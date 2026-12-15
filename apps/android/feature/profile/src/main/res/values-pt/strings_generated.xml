@@ -98,7 +98,7 @@
     <string name="profile_username">Nome de usuário</string>
     <string name="profile_verified">Verificado</string>
     <string name="profile_view_posts">Publicações</string>
-    <string name="profile_where_hero_last_known">Última posição</string>
+    <string name="profile_where_hero_last_known">última localização conhecida</string>
     <string name="profile_where_own_title">Minha localização</string>
     <string name="profile_where_stamp_at">às %1$s</string>
     <string name="profile_where_stamp_just_now">agora mesmo</string>

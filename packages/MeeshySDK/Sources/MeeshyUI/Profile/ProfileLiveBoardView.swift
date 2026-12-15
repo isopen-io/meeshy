@@ -3,7 +3,8 @@ import MeeshySDK
 
 /// Le bloc « En direct · Entre Proches » (#19416), fait du kit : l'en-tête K44 (point en direct, pastille K41 du
 /// cercle), la tuile du lieu sur sa miniature (K34 + K36 fournie par l'app), la batterie sur sa jauge (K42) et le
-/// téléphone. Hors ligne, il devient « Dernières infos · il y a 3 h », en tuiles périmées (pointillé, sans teinte).
+/// téléphone. Hors ligne, il devient « Dernières infos · il y a 3 h », en tuiles périmées (pointillé, sans teinte) :
+/// l'en-tête date le relevé une fois, les tuiles ne le répètent pas (#24049) et VoiceOver garde leurs phrases.
 public struct ProfileLiveBoardView<Map: View>: View {
     private let board: ProfileLiveBoard
     private let now: Date
@@ -24,7 +25,7 @@ public struct ProfileLiveBoardView<Map: View>: View {
             MeeshySectionHeader(title: board.isStale ? ProfileVitrineCopy.staleTitle : ProfileVitrineCopy.liveTitle,
                                 isLive: !board.isStale, lead: { EmptyView() }, accessory: { circleBadge })
             if let place = board.place { placeTile(place) }
-            ProfileDeviceTiles(board: board, now: now)
+            ProfileDeviceTiles(board: board, now: now, writesStaleNote: false)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("profile.vitrine.live")
@@ -43,15 +44,17 @@ public struct ProfileLiveBoardView<Map: View>: View {
     // MARK: Le lieu
 
     private func placeTile(_ place: ProfileLiveBoard.Place) -> some View {
-        let detail = board.staleAge.map { ProfileVitrineCopy.measured(ProfileVitrineCopy.ago($0, now: now)) } ?? place.detail
+        let words = ProfileLiveTileWords.place(name: place.name, liveDetail: place.detail,
+                                               staleAgo: board.staleAge.map { ProfileVitrineCopy.ago($0, now: now) })
         return MeeshyStatusTile(
-            title: board.isStale ? ProfileVitrineCopy.lastPosition : ProfileVitrineCopy.position,
+            title: words.title,
             systemImage: MeeshySymbol.pin,
             value: place.name,
-            detail: detail,
+            detail: words.detail,
             kind: .accent,
             tint: tint,
             isStale: board.isStale,
+            label: words.spoken,
             hint: onOpenMap == nil ? nil : ProfileVitrineCopy.openMapHint,
             onPress: onOpenMap,
             hasMedia: map != nil,
@@ -64,16 +67,19 @@ public struct ProfileLiveBoardView<Map: View>: View {
 
 /// La batterie sur sa jauge (K42) et le téléphone joignable ou injoignable (K34), côte à côte — en colonne aux grandes
 /// tailles de texte. Le bloc « En direct » de la Vitrine et « Son téléphone » de la face Actions (#19433) posent les
-/// MÊMES tuiles : un même état se lit pareil sur les deux faces.
+/// MÊMES tuiles : un même état se lit pareil sur les deux faces. « Peut avoir changé » ne s'écrit que là où aucun
+/// en-tête ne date le relevé (`writesStaleNote`) ; VoiceOver le dit toujours.
 public struct ProfileDeviceTiles: View {
     private let board: ProfileLiveBoard
     private let now: Date
+    private let writesStaleNote: Bool
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    public init(board: ProfileLiveBoard, now: Date) {
+    public init(board: ProfileLiveBoard, now: Date, writesStaleNote: Bool = true) {
         self.board = board
         self.now = now
+        self.writesStaleNote = writesStaleNote
     }
 
     public var body: some View {
@@ -91,14 +97,17 @@ public struct ProfileDeviceTiles: View {
 
     private func batteryTile(_ battery: ProfileLiveBoard.Battery) -> some View {
         let value = ProfileVitrineCopy.percent(battery.level)
-        let detail = board.isStale ? ProfileVitrineCopy.mayHaveChanged : (battery.isCharging ? ProfileVitrineCopy.charging : nil)
+        let words = ProfileLiveTileWords.device(title: ProfileVitrineCopy.battery, value: value,
+                                                liveDetail: battery.isCharging ? ProfileVitrineCopy.charging : nil,
+                                                isStale: board.isStale, writesStaleNote: writesStaleNote)
         return MeeshyStatusTile(
             title: ProfileVitrineCopy.battery,
             systemImage: battery.isCharging ? "battery.100.bolt" : Self.batteryGlyph(battery.level),
             value: value,
-            detail: detail,
+            detail: words.detail,
             kind: Self.batteryKind(battery.level),
-            isStale: board.isStale
+            isStale: board.isStale,
+            label: words.spoken
         ) {
             MeeshyMeter(value: Double(battery.level), total: 100, label: ProfileVitrineCopy.battery, spokenValue: value,
                         kind: Self.meterKind(battery.level), size: .s8, isStale: board.isStale)
@@ -124,9 +133,11 @@ public struct ProfileDeviceTiles: View {
 
     /// L'humeur telle qu'elle était au dernier relevé : hors ligne seulement, elle « peut avoir changé ».
     private func moodTile(_ mood: String) -> some View {
-        MeeshyStatusTile(title: ProfileVitrineCopy.mood, systemImage: "face.smiling", value: mood,
-                         detail: ProfileVitrineCopy.mayHaveChanged, kind: .accent, isStale: board.isStale,
-                         footer: { EmptyView() })
+        let words = ProfileLiveTileWords.device(title: ProfileVitrineCopy.mood, value: mood, liveDetail: nil,
+                                                isStale: true, writesStaleNote: writesStaleNote)
+        return MeeshyStatusTile(title: ProfileVitrineCopy.mood, systemImage: "face.smiling", value: mood,
+                                detail: words.detail, kind: .accent, isStale: board.isStale, label: words.spoken,
+                                footer: { EmptyView() })
             .accessibilityIdentifier("profile.vitrine.live.mood")
     }
 
@@ -146,5 +157,33 @@ public struct ProfileDeviceTiles: View {
         case ..<88: return "battery.75"
         default: return "battery.100"
         }
+    }
+}
+
+/// Ce qu'une tuile du bloc « En direct » écrit et ce que VoiceOver en dit (#24049). Périmée, la tuile n'écrit ni
+/// « Dernière position connue », ni « relevé il y a 3 h », ni « Peut avoir changé » sous un en-tête qui date déjà le
+/// relevé : la phrase entière reste dite.
+struct ProfileLiveTileWords: Equatable {
+    let title: String
+    let detail: String?
+    /// `nil` : la tuile se dit telle qu'elle s'écrit.
+    let spoken: String?
+
+    /// La tuile du lieu. `staleAgo` : l'âge du relevé (« il y a 3 h ») quand le bloc est périmé.
+    static func place(name: String, liveDetail: String?, staleAgo: String?) -> ProfileLiveTileWords {
+        guard let staleAgo else {
+            return ProfileLiveTileWords(title: ProfileVitrineCopy.position, detail: liveDetail, spoken: nil)
+        }
+        let spoken = [ProfileVitrineCopy.lastPosition, name, ProfileVitrineCopy.measured(staleAgo)].joined(separator: ", ")
+        return ProfileLiveTileWords(title: ProfileVitrineCopy.position, detail: nil, spoken: spoken)
+    }
+
+    /// La batterie ou l'humeur. `writesStaleNote` : aucun en-tête ne date le relevé, la tuile l'écrit elle-même.
+    static func device(title: String, value: String, liveDetail: String?, isStale: Bool,
+                       writesStaleNote: Bool) -> ProfileLiveTileWords {
+        guard isStale else { return ProfileLiveTileWords(title: title, detail: liveDetail, spoken: nil) }
+        let note = ProfileVitrineCopy.mayHaveChanged
+        guard !writesStaleNote else { return ProfileLiveTileWords(title: title, detail: note, spoken: nil) }
+        return ProfileLiveTileWords(title: title, detail: nil, spoken: [title, value, note].joined(separator: ", "))
     }
 }

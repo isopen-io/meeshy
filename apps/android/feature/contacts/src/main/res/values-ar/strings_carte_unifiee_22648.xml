@@ -11,6 +11,4 @@
     <string name="map_zone_tab_blood">دمي</string>
     <string name="map_zone_from_zone">على بُعد %1$s من المنطقة</string>
     <string name="map_zone_from_zone_about">على بُعد نحو %1$s من المنطقة</string>
-    <string name="map_zone_from_me">%1$s مني</string>
-    <string name="map_zone_from_me_about">نحو %1$s مني</string>
 </resources>

@@ -31,6 +31,8 @@ struct PersonLocationMapScreen: View {
     @State private var hasArrived = false
     @State private var me: SharedLocationFix?
     @State private var sharesMine = false
+    /// L'itinéraire qui attend le choix de son app (#24049) ; une seule app confirmée ouvre aussitôt.
+    @State private var directions: DirectionsRequest?
     @State private var showsHistory = false
     @State private var bloodHistoryOpen = false
     /// La fiche de la personne se range d'un glissement pour libérer la carte, et revient par son bouton (#19885).
@@ -233,6 +235,7 @@ struct PersonLocationMapScreen: View {
             PersonLocationCard(pin: pin, place: places.name(for: pin), distanceMeters: distanceMeters, actions: actions(pin))
                 .padding(.horizontal, MeeshySpacing.lg)
                 .padding(.bottom, MeeshySpacing.lg)
+                .modifier(DirectionsRequestChooser(request: $directions))
         } else {
             let shareMine = MeeshyStateBlockAction(title: LocationMapCopy.shareMine, systemImage: MeeshySymbol.pin) {
                 sharesMine = true
@@ -264,7 +267,7 @@ struct PersonLocationMapScreen: View {
             onWrite: onWrite.map { write in { dismiss(); write() } },
             onCall: onCall.map { call in { dismiss(); call() } },
             onShareMine: asks.positionIsSharedByDefault(userId) ? nil : { sharesMine = true },
-            onDirections: { Self.openDirections(to: pin) },
+            onDirections: { directions = DirectionsLauncher.shared.start(to: DirectionsDestination(pin: pin)) },
             onHistory: showsHistory && pin.circle == .blood ? { bloodHistoryOpen = true } : nil,
             onAskExtend: asks.canAsk(userId) ? { ask(.extend) } : nil,
             hasAskedExtend: asks.hasAsked(userId)
@@ -316,13 +319,6 @@ struct PersonLocationMapScreen: View {
         let spots: [LocationMapSpot] = [target, mine].compactMap { $0 }
         guard let region = LocationMapRegion.fitting(spots, margin: 1.8) else { return }
         focus = LocationMapFocus(region: region, token: (focus?.token ?? 0) + 1, animated: animated)
-    }
-
-    static func openDirections(to pin: SharedLocationPin) {
-        let coordinate = CLLocationCoordinate2D(latitude: pin.latitude, longitude: pin.longitude)
-        let item = MKMapItem(placemark: MKPlacemark(coordinate: coordinate))
-        item.name = pin.name
-        item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
     }
 }
 

@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -53,10 +54,12 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.PermissionNature
 import me.meeshy.sdk.model.relation.LocationAskNotice
 import me.meeshy.sdk.model.relation.LocationAskStatus
+import me.meeshy.sdk.model.relation.PositionRequestInbox
 import me.meeshy.sdk.model.relation.ProfileLocationGesture
 import me.meeshy.sdk.model.relation.ProfileLocationGestures
 import me.meeshy.sdk.model.relation.SharedLocationPointReplacement
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
+import me.meeshy.sdk.model.relation.SharedLocationShareOrigin
 import me.meeshy.sdk.model.relation.SharedLocationRoster
 import me.meeshy.sdk.model.relation.SharedLocationSendOutcome
 import me.meeshy.sdk.model.relation.SharedLocationShareDuration
@@ -108,7 +111,10 @@ internal fun ProfileShareLocationRow(
     val askStatus by viewModel.askStatus.collectAsStateWithLifecycle()
     val permissions = rememberPermissionFlow()
     val scope = rememberCoroutineScope()
-    var choosing by rememberSaveable(userId) { mutableStateOf(false) }
+    val origin = remember(userId) { PositionRequestInbox.shared.originFor(userId, System.currentTimeMillis()) }
+    var choosing by rememberSaveable(userId) {
+        mutableStateOf(offered && PositionRequestInbox.shared.takeOpening(userId, System.currentTimeMillis()))
+    }
     val gestures = ProfileLocationGestures.of(offered = offered, isSharing = state.entry != null)
     if (gestures.isEmpty()) return
     val asks = ProfileLocationGesture.ASK in gestures
@@ -140,6 +146,7 @@ internal fun ProfileShareLocationRow(
     if (choosing) {
         ShareLocationChoiceSheet(
             displayName = displayName,
+            origin = origin,
             onDismiss = { choosing = false },
             onShare = { precision, duration ->
                 choosing = false
@@ -333,16 +340,20 @@ private fun ProblemLine(problem: SharedLocationShareProblem, onShown: () -> Unit
     )
 }
 
-/** La feuille du choix : durée et précision, la ville par défaut (on ouvre plus, jamais l'inverse). */
+/**
+ * La feuille du choix : durée et précision. La ville est présélectionnée pour un partage spontané, la position exacte
+ * en réponse à une demande (#24087) ; la personne voit le choix et valide elle-même.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ShareLocationChoiceSheet(
     displayName: String,
     onDismiss: () -> Unit,
     onShare: (SharedLocationPrecision, SharedLocationShareDuration) -> Unit,
+    origin: SharedLocationShareOrigin = SharedLocationShareOrigin.SPONTANEOUS,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var precision by rememberSaveable { mutableStateOf(SharedLocationPrecision.CITY) }
+    var precision by rememberSaveable { mutableStateOf(origin.preselectedPrecision) }
     var duration by rememberSaveable { mutableStateOf(SharedLocationShareDuration.ONE_HOUR) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(

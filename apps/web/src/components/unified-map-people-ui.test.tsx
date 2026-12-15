@@ -99,8 +99,9 @@ const model = (overrides: Partial<PersonCardModel> = {}): PersonCardModel => ({
   expiresAt: '2026-12-07T10:42:00Z',
   motion: 'cycling',
   distance: { kind: 'exact', meters: 1_100, walkingMinutes: 14 },
+  directions: 'https://www.google.com/maps/dir/?api=1&destination=48.86%2C2.33',
   actions: ['call', 'write', 'talkie', 'bring'],
-  overflow: ['directions', 'shareMine', 'askExtend'],
+  overflow: ['shareMine', 'askExtend'],
   battery: undefined,
   listening: undefined,
   ...overrides,
@@ -126,26 +127,98 @@ const card = (props: { readonly model?: PersonCardModel; readonly calls?: string
   );
 };
 
+const visibleText = (root: HTMLElement | null | undefined): string => {
+  const copy = root?.cloneNode(true) as HTMLElement | undefined;
+  copy?.querySelectorAll('.sr-only').forEach((hidden) => hidden.remove());
+  return copy?.textContent ?? '';
+};
+
+const accessibleName = (root: HTMLElement | null | undefined): string =>
+  (root?.getAttribute('aria-labelledby') ?? '')
+    .split(' ')
+    .map((id) => root?.ownerDocument.getElementById(id)?.textContent ?? '')
+    .join(', ');
+
 describe('la fiche d’une personne', () => {
-  test('qui, son cercle, où et depuis quand, à quelle distance de moi', async () => {
-    const node = await mount(card());
-    const text = node.textContent ?? '';
-    expect(node.querySelector('[data-unified-map-card="leo"] h3')?.textContent).toBe('Léo');
-    expect(node.querySelector('[data-unified-map-card-circle]')?.textContent).toContain('Proche');
-    expect(text).toContain('Position exacte');
-    expect(text).toMatch(/1,1\s?km · 14 min à pied/);
+  test('l’avatar de la fiche porte le cercle, que la fiche n’écrit plus', async () => {
+    const node = await mount(card({ model: model({ circle: 'BLOOD' }) }));
+    expect(node.querySelector('[data-avatar-circle="BLOOD"]')).not.toBeNull();
   });
 
-  test('un partage flou ne dit qu’« à environ », jamais un chiffre plus fin', async () => {
+  test('sous le nom, l’âge seul de la position : ni précision, ni badge de cercle', async () => {
+    const node = await mount(card());
+    const section = node.querySelector<HTMLElement>('[data-unified-map-card="leo"]');
+    expect(section?.querySelector('h3')?.textContent).toBe('Léo');
+    expect(section?.querySelector('[data-unified-map-card-age]')?.textContent).toBe('il y a 2 min');
+    expect(section?.querySelector('[data-unified-map-card-circle]')).toBeNull();
+    expect(visibleText(section)).not.toContain('Position exacte');
+    expect(visibleText(section)).not.toContain('Proche');
+  });
+
+  test('sous la minute : « à l’instant »', async () => {
+    const node = await mount(card({ model: model({ updatedAt: '2026-12-07T09:59:40Z' }) }));
+    expect(node.querySelector('[data-unified-map-card-age]')?.textContent).toBe('à l’instant');
+  });
+
+  test('le nom accessible de la fiche garde le cercle, la précision et la batterie servie', async () => {
+    const battery = { level: 18, tone: 'low', charging: false, spoken: 'Batterie à 18 %' } as const;
+    const node = await mount(card({ model: model({ battery }) }));
+    expect(accessibleName(node.querySelector<HTMLElement>('[data-unified-map-card="leo"]'))).toBe('Léo, Proche, Position exacte, Batterie à 18 %');
+  });
+
+  test('la batterie vit sur l’avatar seul : aucune pastille de pourcentage', async () => {
+    const battery = { level: 18, tone: 'low', charging: false, spoken: 'Batterie à 18 %' } as const;
+    const node = await mount(card({ model: model({ battery }) }));
+    expect(node.querySelector('[data-unified-map-card-battery]')).toBeNull();
+    expect(visibleText(node.querySelector<HTMLElement>('[data-unified-map-card="leo"]'))).not.toMatch(/18\s?%/);
+  });
+
+  test('sans batterie servie, le nom accessible n’en dit rien', async () => {
+    const node = await mount(card());
+    expect(accessibleName(node.querySelector<HTMLElement>('[data-unified-map-card="leo"]'))).toBe('Léo, Proche, Position exacte');
+  });
+
+  test('la distance est le lien d’itinéraire : le chiffre seul, nommé « Itinéraire »', async () => {
+    const node = await mount(card());
+    const link = node.querySelector<HTMLAnchorElement>('a[data-unified-map-card-distance]');
+    expect(link?.textContent?.replace(/\s/g, ' ')).toBe('1,1 km');
+    expect(link?.getAttribute('href')).toBe('https://www.google.com/maps/dir/?api=1&destination=48.86%2C2.33');
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link?.getAttribute('aria-label')?.replace(/\s/g, ' ')).toBe('Itinéraire, 1,1 km');
+    expect(link?.className).toContain('min-h-[44px]');
+  });
+
+  test('un partage flou s’écrit « ≈ », et se dit « à environ » : jamais un chiffre plus fin', async () => {
     const node = await mount(card({ model: model({ precision: 'neighborhood', distance: { kind: 'approximate', meters: 9_000 } }) }));
-    expect(node.textContent ?? '').toMatch(/à environ 9\s?km/);
+    const link = node.querySelector<HTMLAnchorElement>('a[data-unified-map-card-distance]');
+    expect(link?.textContent?.replace(/\s/g, ' ')).toBe('≈ 9 km');
+    expect(link?.getAttribute('aria-label')?.replace(/\s/g, ' ')).toBe('Itinéraire, à environ 9 km');
+  });
+
+  test('sans ma position, l’itinéraire reste : un lien au glyphe seul, nommé, de 44', async () => {
+    const node = await mount(card({ model: model({ distance: { kind: 'unknown' } }) }));
+    const link = node.querySelector<HTMLAnchorElement>('a[data-unified-map-card-directions]');
+    expect(link?.getAttribute('aria-label')).toBe('Itinéraire');
+    expect(link?.getAttribute('href')).toContain('destination=');
+    expect(link?.className).toContain('size-11');
+    expect(node.querySelector('[data-unified-map-card-distance]')).toBeNull();
   });
 
   test('sans ma position, la distance devient une invitation à l’autoriser', async () => {
     const calls: string[] = [];
     const node = await mount(card({ model: model({ distance: { kind: 'unknown' } }), calls }));
-    await click(buttonNamed(node, 'Voir la distance : autoriser ma position'));
+    await click(node.querySelector<HTMLButtonElement>('button[aria-label="Voir la distance : autoriser ma position"]'));
     expect(calls).toEqual(['authorize']);
+  });
+
+  test('cette invitation tient en un glyphe et un mot ; la phrase entière reste son nom (#24048)', async () => {
+    const node = await mount(card({ model: model({ distance: { kind: 'unknown' } }) }));
+    const button = node.querySelector<HTMLButtonElement>('[data-unified-map-card-authorize]');
+    expect(button?.textContent).toBe('Distance');
+    expect(button?.querySelector('svg')).not.toBeNull();
+    expect(button?.getAttribute('aria-label')).toBe('Voir la distance : autoriser ma position');
+    expect(button?.className).toContain('min-h-[44px]');
   });
 
   test('ce que le lien montre : le déplacement frais, le temps restant', async () => {
@@ -178,17 +251,23 @@ describe('la fiche d’une personne', () => {
     expect(calls).toEqual(['talkie:press', 'talkie:release']);
   });
 
-  test('⋯ déplie le reste : itinéraire, partager la mienne, prolonger', async () => {
+  test('⋯ déplie le reste : partager la mienne, prolonger — l’itinéraire est le lien de la distance', async () => {
     const calls: string[] = [];
     const node = await mount(card({ calls }));
     const more = node.querySelector<HTMLElement>('button[aria-label="Plus d’actions"]');
     expect(more?.getAttribute('aria-expanded')).toBe('false');
+    expect(more?.getAttribute('style')).toContain('var(--color-ios-ink)');
     await click(more);
     expect(more?.getAttribute('aria-expanded')).toBe('true');
     const items = [...node.querySelectorAll<HTMLElement>('[data-unified-map-card-more]')].map((item) => item.textContent?.trim());
-    expect(items).toEqual(['Itinéraire', 'Partager la mienne', 'Demander de prolonger']);
+    expect(items).toEqual(['Partager la mienne', 'Demander de prolonger']);
     await click(buttonNamed(node, 'Demander de prolonger'));
     expect(calls).toEqual(['more:askExtend']);
+  });
+
+  test('sans rien derrière ⋯, pas de ⋯', async () => {
+    const node = await mount(card({ model: model({ overflow: [] }) }));
+    expect(node.querySelector('button[aria-label="Plus d’actions"]')).toBeNull();
   });
 
   test('↑ et ↓ passent à la personne voisine', async () => {

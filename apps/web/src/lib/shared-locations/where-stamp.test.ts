@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 
 import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
 
-import { whereCaption, whereStampOf } from './where-stamp';
+import { whereCaption, whereSpoken, whereStampOf } from './where-stamp';
 
 /**
  * L'HEURE DE LA DERNIÈRE POSITION CONNUE (#20242, iso `ProfileWhereStamp`) — « à l'instant » sous la minute, « il y a
@@ -41,31 +41,45 @@ describe('whereStampOf', () => {
   });
 });
 
-describe('whereCaption', () => {
-  test('« Dernière position · à l’instant »', () => {
-    expect(whereCaption('fr', whereStampOf(ago(5_000), NOW), NOW)).toBe('Dernière position · à l’instant');
+describe('whereCaption — l’âge seul, sur le voile de la minicarte (#24044)', () => {
+  test('« à l’instant »', () => {
+    expect(whereCaption('fr', whereStampOf(ago(5_000), NOW), NOW)).toBe('à l’instant');
   });
 
-  test('« Dernière position · il y a 7 min »', () => {
-    expect(whereCaption('fr', whereStampOf(ago(7 * 60_000), NOW), NOW)).toBe('Dernière position · il y a 7 min');
+  test('« il y a 7 min », sans « Dernière position · »', () => {
+    expect(whereCaption('fr', whereStampOf(ago(7 * 60_000), NOW), NOW)).toBe('il y a 7 min');
   });
 
   test('le même jour : l’heure seule', () => {
-    expect(whereCaption('fr', whereStampOf(new Date(2026, 10, 21, 9, 5).toISOString(), NOW), NOW)).toBe('Dernière position · à 09:05');
+    expect(whereCaption('fr', whereStampOf(new Date(2026, 10, 21, 9, 5).toISOString(), NOW), NOW)).toBe('à 09:05');
   });
 
-  test('un autre jour : la date avec l’heure', () => {
-    const caption = whereCaption('fr', whereStampOf(new Date(2026, 10, 19, 9, 5).toISOString(), NOW), NOW);
-    expect(caption.startsWith('Dernière position · à ')).toBe(true);
-    expect(caption).toContain('19');
-    expect(caption).toContain('09:05');
-  });
-
-  test('sans instant : le seul libellé', () => {
-    expect(whereCaption('fr', null, NOW)).toBe('Dernière position');
+  test('sans instant : rien à écrire', () => {
+    expect(whereCaption('fr', null, NOW)).toBe('');
   });
 
   test('en anglais', () => {
-    expect(whereCaption('en', whereStampOf(ago(3 * 60_000), NOW), NOW)).toBe('Last known position · 3 min ago');
+    expect(whereCaption('en', whereStampOf(ago(3 * 60_000), NOW), NOW)).toBe('3 min ago');
+  });
+});
+
+describe('whereSpoken — la phrase entière, pour le lecteur d’écran', () => {
+  test('« Dernière position · il y a 7 min »', () => {
+    expect(whereSpoken('fr', whereStampOf(ago(7 * 60_000), NOW), NOW)).toBe('Dernière position · il y a 7 min');
+  });
+
+  test('un autre jour : la date avec l’heure', () => {
+    const spoken = whereSpoken('fr', whereStampOf(new Date(2026, 10, 19, 9, 5).toISOString(), NOW), NOW);
+    expect(spoken.startsWith('Dernière position · à ')).toBe(true);
+    expect(spoken).toContain('19');
+    expect(spoken).toContain('09:05');
+  });
+
+  test('sans instant : le seul libellé', () => {
+    expect(whereSpoken('fr', null, NOW)).toBe('Dernière position');
+  });
+
+  test('en anglais', () => {
+    expect(whereSpoken('en', whereStampOf(ago(3 * 60_000), NOW), NOW)).toBe('Last known position · 3 min ago');
   });
 });

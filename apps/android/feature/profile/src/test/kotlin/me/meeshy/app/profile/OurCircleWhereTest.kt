@@ -50,7 +50,7 @@ class OurCircleWhereTest {
         val where = LinkWhere(point, threeMinutesAgo, motion = null)
         compose.setContent { MeeshyTheme { OurCircleWhereContent(where = where, displayName = "Léo", onOpen = {}) } }
         compose.onNodeWithText(heading).assertExists()
-        compose.onNodeWithTag(PROFILE_WHERE_HERO_TAG).assertContentDescriptionEquals("Léo, Last known position · 3 min ago")
+        compose.onNodeWithTag(PROFILE_WHERE_HERO_TAG).assertContentDescriptionEquals("Léo, last known location · 3 min ago")
     }
 
     @Test
@@ -59,7 +59,7 @@ class OurCircleWhereTest {
         val where = LinkWhere(point, threeMinutesAgo, LinkWhereMotion.Shared(SharedLocationMotion.WALKING))
         compose.setContent { MeeshyTheme { OurCircleWhereContent(where = where, displayName = "Léo", onOpen = { opened++ }) } }
         compose.onNodeWithTag(PROFILE_WHERE_HERO_TAG)
-            .assertContentDescriptionEquals("Léo, Walking, Last known position · 3 min ago")
+            .assertContentDescriptionEquals("Léo, Walking, last known location · 3 min ago")
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         assertThat(opened).isEqualTo(1)
@@ -72,6 +72,6 @@ class OurCircleWhereTest {
         val where = LinkWhere(point, threeMinutesAgo, LinkWhereMotion.Blood(state))
         compose.setContent { MeeshyTheme { OurCircleWhereContent(where = where, displayName = "Léo", onOpen = {}) } }
         compose.onNodeWithTag(PROFILE_WHERE_HERO_TAG)
-            .assertContentDescriptionEquals("Léo, On foot for 12 min, Last known position · 3 min ago")
+            .assertContentDescriptionEquals("Léo, On foot for 12 min, last known location · 3 min ago")
     }
 }

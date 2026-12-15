@@ -91,10 +91,11 @@ internal fun SelectedAccountForm(
 internal const val LOGIN_IDENTIFIER_TAG: String = "login.identifier"
 internal const val LOGIN_CONTINUE_TAG: String = "login.continue"
 internal const val LOGIN_FORGOT_PASSWORD_TAG: String = "login.forgotPassword"
+internal const val LOGIN_SIGNUP_TAG: String = "login.signup"
 
 /**
  * La connexion en UN écran et UN bouton (#23997, miroir iOS et web) : l'identifiant — e-mail, téléphone ou
- * pseudo —, le mot de passe FACULTATIF, « Continuer ». La porte se lit de la saisie ([AuthViewModel.continueLogin]) ;
+ * pseudo —, le mot de passe FACULTATIF, « Me connecter ». La porte se lit de la saisie ([AuthViewModel.continueLogin]) ;
  * « Mot de passe oublié ? » ne paraît qu'après un refus du mot de passe.
  */
 @Composable
@@ -143,7 +144,7 @@ internal fun NormalLoginForm(
         onGo = viewModel::continueLogin,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = MeeshySpacing.md),
+            .padding(top = MeeshySpacing.lg),
     )
 
     KeepSignedInToggle(state = state, onChange = viewModel::onKeepSignedInChange)
@@ -160,7 +161,7 @@ internal fun NormalLoginForm(
         isLoading = state.isSubmitting,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = MeeshySpacing.xl)
+            .padding(top = MeeshySpacing.xxl)
             .testTag(LOGIN_CONTINUE_TAG),
     )
 
@@ -180,15 +181,10 @@ internal fun NormalLoginForm(
     }
 }
 
-/** « Pas de compte ? Créer un compte » — le lien discret en dégradé (iOS `LoginView`, pied de page). */
+/** « Je veux créer un compte ! » — UN lien, en dégradé de marque, sans question devant (#24060). */
 @Composable
 internal fun LoginSignupLink(enabled: Boolean, onSignUp: () -> Unit, modifier: Modifier = Modifier) {
-    TextButton(onClick = onSignUp, enabled = enabled, modifier = modifier) {
-        Text(
-            text = stringResource(R.string.login_signup_prompt),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MeeshyTheme.tokens.textMuted,
-        )
+    TextButton(onClick = onSignUp, enabled = enabled, modifier = modifier.testTag(LOGIN_SIGNUP_TAG)) {
         BasicText(
             text = stringResource(R.string.login_signup_link),
             style = MaterialTheme.typography.bodyMedium.merge(
@@ -197,7 +193,6 @@ internal fun LoginSignupLink(enabled: Boolean, onSignUp: () -> Unit, modifier: M
                     fontWeight = FontWeight.SemiBold,
                 ),
             ),
-            modifier = Modifier.padding(start = MeeshySpacing.xs),
         )
     }
 }

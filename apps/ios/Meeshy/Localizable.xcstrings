@@ -50379,6 +50379,53 @@
         }
       }
     },
+    "locationMap.directions.appleMaps": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الخرائط"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Karten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maps"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mapas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plans"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mappe"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mapas"
+          }
+        }
+      }
+    },
     "locationMap.action.history": {
       "extractionState": "manual",
       "localizations": {
@@ -66281,43 +66328,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "غير متصل · آخر المواقع المعروفة"
+            "value": "غير متصل"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Offline · letzte bekannte Standorte"
+            "value": "Offline"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Offline · last known positions"
+            "value": "Offline"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin conexión · últimas posiciones conocidas"
+            "value": "Sin conexión"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hors ligne · dernières positions connues"
+            "value": "Hors ligne"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Offline · ultime posizioni note"
+            "value": "Offline"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Offline · últimas posições conhecidas"
+            "value": "Offline"
           }
         }
       }
@@ -66882,100 +66929,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fechar a área"
-          }
-        }
-      }
-    },
-    "unifiedMap.zone.fromMe": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ مني"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ von mir"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ from me"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a %@ de mí"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ de moi"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a %@ da me"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a %@ de mim"
-          }
-        }
-      }
-    },
-    "unifiedMap.zone.fromMeApprox": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "نحو %@ مني"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "etwa %@ von mir"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "about %@ from me"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a unos %@ de mí"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "environ %@ de moi"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a circa %@ da me"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a cerca de %@ de mim"
           }
         }
       }
@@ -83450,43 +83403,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "إنشاء حساب"
+            "value": "أريد إنشاء حساب!"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Konto erstellen"
+            "value": "Ich möchte ein Konto erstellen!"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create account"
+            "value": "I want to create an account!"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Crear una cuenta"
+            "value": "¡Quiero crear una cuenta!"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Créer un compte"
+            "value": "Je veux créer un compte !"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Crea un account"
+            "value": "Voglio creare un account!"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Criar conta"
+            "value": "Quero criar uma conta!"
           }
         }
       }
@@ -83581,53 +83534,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Senha esquecida"
-          }
-        }
-      }
-    },
-    "auth.login.no_account": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ليس لديك حساب؟"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kein Konto?"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No account?"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿No tienes cuenta?"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pas de compte ?"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Non hai un account?"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Não tem conta?"
           }
         }
       }
@@ -86129,43 +86035,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "لديك حساب بالفعل؟"
+            "value": "لديّ حساب بالفعل"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schon ein Konto?"
+            "value": "Ich habe schon ein Konto"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Already have an account?"
+            "value": "I already have an account"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Ya tienes una cuenta?"
+            "value": "Ya tengo una cuenta"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Déjà un compte ?"
+            "value": "J’ai déjà un compte"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hai già un account?"
+            "value": "Ho già un account"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Já tem uma conta?"
+            "value": "Já tenho uma conta"
           }
         }
       }
@@ -86401,53 +86307,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Idioma de leitura"
-          }
-        }
-      }
-    },
-    "auth.signup.legal": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "بالمتابعة، فإنك توافق على شروط الاستخدام وسياسة الخصوصية."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wenn du fortfährst, stimmst du den Nutzungsbedingungen und der Datenschutzerklärung zu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "By continuing, you agree to the terms of use and the privacy policy."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Al continuar, aceptas las condiciones de uso y la política de privacidad."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En continuant, vous acceptez les conditions d'utilisation et la politique de confidentialité."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Continuando, accetti le condizioni d'uso e l'informativa sulla privacy."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ao continuar, você aceita os termos de uso e a política de privacidade."
           }
         }
       }
@@ -87116,43 +86975,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "إنشاء حساب"
+            "value": "إنشاء حسابي"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Registrieren"
+            "value": "Mein Konto erstellen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign up"
+            "value": "Create my account"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Registrarse"
+            "value": "Crear mi cuenta"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "S’inscrire"
+            "value": "Créer mon compte"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Iscriviti"
+            "value": "Creare il mio account"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cadastrar-me"
+            "value": "Criar a minha conta"
           }
         }
       }
@@ -389277,43 +389136,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "مرئية لك وحدك"
+            "value": "أنت فقط"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur für dich sichtbar"
+            "value": "Nur du"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visible only to you"
+            "value": "Only you"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visible solo para ti"
+            "value": "Solo tú"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visible par toi seul"
+            "value": "Toi seul"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visibile solo a te"
+            "value": "Solo tu"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visível só para você"
+            "value": "Só você"
           }
         }
       }
@@ -390374,43 +390233,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "غير مُشارَك — لا أحد يراك"
+            "value": "لا أحد"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nicht geteilt — niemand sieht dich"
+            "value": "Niemand"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not shared — nobody can see you"
+            "value": "Nobody"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No compartida — nadie puede verte"
+            "value": "Nadie"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non partagée — tu n'es visible par personne"
+            "value": "Personne"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non condivisa — nessuno può vederti"
+            "value": "Nessuno"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Não compartilhada — ninguém pode te ver"
+            "value": "Ninguém"
           }
         }
       }
@@ -390421,43 +390280,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "متوقف مؤقتًا — وضع الشبح يخفيك عن الجميع"
+            "value": "متوقف مؤقتًا"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pausiert — der Geistermodus verbirgt dich vor allen"
+            "value": "Pausiert"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paused — ghost mode hides you from everyone"
+            "value": "Paused"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En pausa — el modo fantasma te oculta a todos"
+            "value": "En pausa"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "En pause — le mode fantôme te masque à tous"
+            "value": "En pause"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "In pausa — la modalità fantasma ti nasconde a tutti"
+            "value": "In pausa"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Em pausa — o modo fantasma te esconde de todos"
+            "value": "Em pausa"
           }
         }
       }
@@ -403501,53 +403360,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "às %@"
-          }
-        }
-      }
-    },
-    "profile.where.hero.lastKnown": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "آخر موقع معروف"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Letzte Position"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Last known position"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Última posición"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dernière position"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultima posizione"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Última posição"
           }
         }
       }
@@ -420534,43 +420346,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "متابعة"
+            "value": "تسجيل دخولي"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weiter"
+            "value": "Mich anmelden"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continue"
+            "value": "Sign me in"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continuar"
+            "value": "Entrar en mi cuenta"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continuer"
+            "value": "Me connecter"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continua"
+            "value": "Accedere al mio account"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continuar"
+            "value": "Entrar na minha conta"
           }
         }
       }

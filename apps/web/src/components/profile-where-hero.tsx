@@ -2,13 +2,15 @@ import { memo, type ReactNode } from 'react';
 
 import type { SharedLocationPrecision } from '@meeshy/shared/types/shared-location-constants';
 
+import { GlyphSvg } from '@/components/glyph';
+import { UNIFIED_MAP_GLYPHS } from '@/components/glyphs-unified-map';
 import { MotionGlyph } from '@/components/motion-glyph';
 import { metersToPixels, tilesCovering, TILE_SIZE, type GeoPoint, type MapView } from '@/lib/map/slippy';
 import type { WhereMotion } from '@/lib/shared-locations/where-motion';
 
 /**
  * **LE BLOC HÉROS DE CARTE D'UNE FICHE** (#20242, iso `ProfileWhereHero.swift`) — la carte pleine largeur centrée sur
- * la DERNIÈRE position connue, le titre et la légende (« Dernière position · il y a 7 min ») posés sur un voile en bas ;
+ * la DERNIÈRE position connue, le titre et la légende (l'âge seul : « il y a 7 min », #24044) posés sur un voile en bas ;
  * un toucher ouvre la carte. L'hôte ne le pose que s'il a une position SERVIE : jamais de carte vide.
  *
  * Le fond est fait des tuiles de la carte (`shared-locations-map-view.tsx`), dessinées pour une largeur fixe et
@@ -33,7 +35,8 @@ export const ProfileWhereHero = memo(function ProfileWhereHero({
   radiusMeters,
   title,
   caption,
-  detail,
+  precisionWord,
+  remaining,
   motion,
   label,
   attribution,
@@ -44,10 +47,12 @@ export const ProfileWhereHero = memo(function ProfileWhereHero({
   readonly precision: SharedLocationPrecision;
   readonly radiusMeters: number;
   readonly title: string;
-  /** « Dernière position · il y a 7 min ». */
+  /** L'âge seul de la position : « il y a 7 min » ; vide, la ligne n'existe pas. */
   readonly caption: string;
-  /** La précision accordée et le temps qui reste ; absente sur ma propre fiche. */
-  readonly detail?: string;
+  /** Le mot d'une précision FLOUE (« À un quartier près ») ; une position exacte ne s'écrit pas, l'épingle la montre (#24048). */
+  readonly precisionWord?: string | undefined;
+  /** Le temps qui reste au partage (« encore 52 min »), derrière son sablier ; absent sur ma propre fiche. */
+  readonly remaining?: string | undefined;
   readonly motion?: WhereMotion | null;
   /** Ce que le lecteur d'écran entend : l'action et la légende. */
   readonly label: string;
@@ -113,8 +118,22 @@ export const ProfileWhereHero = memo(function ProfileWhereHero({
             <span className="truncate">{motion.text}</span>
           </span>
         )}
-        <span className="truncate text-caption">{caption}</span>
-        {detail === undefined ? null : <span className="truncate text-caption opacity-90">{detail}</span>}
+        {caption === '' ? null : <span className="truncate text-caption">{caption}</span>}
+        {precisionWord === undefined && remaining === undefined ? null : (
+          <span className="flex min-w-0 items-center gap-2 text-caption opacity-90">
+            {precisionWord === undefined ? null : (
+              <span data-profile-where-precision="" className="truncate">
+                {precisionWord}
+              </span>
+            )}
+            {remaining === undefined ? null : (
+              <span data-profile-where-remaining="" className="flex shrink-0 items-center gap-1">
+                <GlyphSvg glyph={UNIFIED_MAP_GLYPHS.hourglass} size={12} />
+                {remaining}
+              </span>
+            )}
+          </span>
+        )}
       </span>
     </button>
   );

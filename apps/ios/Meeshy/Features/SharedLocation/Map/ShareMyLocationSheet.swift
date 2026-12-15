@@ -16,7 +16,8 @@ nonisolated struct ShareMyLocationRecipient: Identifiable, Equatable, Sendable {
 /// PARTAGER MA POSITION (#18872, planche Carte-Partage), faite du kit : la durée en tuiles (K47), la précision sur une
 /// échelle à trois crans (K53), ce que la personne verra dit en une note (K46), et la capsule d'envoi (K40). Pendant le
 /// partage, la feuille dit jusqu'à quand et « Arrêter » est à un geste. Plusieurs personnes (depuis la carte de mes
-/// proches) se cherchent, se trient par un rail de sections et se cochent dans une liste (#22733). Rien ne part avant le geste ; la passerelle tronque, ce client ne floute rien.
+/// proches) se cherchent, se trient par un rail de sections et se cochent dans une liste (#22733). La précision s'ouvre sur
+/// la ville, ou sur l'exact en réponse à une demande (`SharedLocationShareOrigin`, #24087). Rien ne part avant le geste ; la passerelle tronque, ce client ne floute rien.
 struct ShareMyLocationSheet: View {
     let recipients: [ShareMyLocationRecipient]
     private let recentStore: ShareRecentRecipientsProviding
@@ -25,7 +26,7 @@ struct ShareMyLocationSheet: View {
     @State private var chosen: Set<String>
     @State private var recents: [String]
     @State private var chosenTerm: SharedLocationShareTerm = .bounded(.oneHour)
-    @State private var precision: SharedLocationPrecision = .city
+    @State private var precision: SharedLocationPrecision
     @State private var openNoteID: String?
     /// « Prévenir » (planche : activé) et « Partager aussi ma batterie » (coupé, ou l'accord du partage en cours).
     @State private var notify = true
@@ -49,8 +50,10 @@ struct ShareMyLocationSheet: View {
     private var theme: ThemeManager { ThemeManager.shared }
 
     init(recipients: [ShareMyLocationRecipient], center: SharedLocationSharingCenter = SharedLocationSharingHolder.center(),
-         recents: ShareRecentRecipientsProviding = ShareRecentRecipientsStore.current()) {
+         recents: ShareRecentRecipientsProviding = ShareRecentRecipientsStore.current(),
+         origin: SharedLocationShareOrigin = .spontaneous) {
         self.recipients = recipients
+        _precision = State(initialValue: origin.preselectedPrecision)
         self.recentStore = recents
         _recents = State(initialValue: recipients.count > 1 ? recents.recent() : [])
         _center = ObservedObject(wrappedValue: center)

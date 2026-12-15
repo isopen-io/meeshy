@@ -17,6 +17,7 @@ const USER_ID = '507f1f77bcf86cd799439011';
 const SID = '507f1f77bcf86cd799439012';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
+const SESSION_SECRET = 'jeton-de-session-de-l-appareil';
 
 const mockVerify = jest.fn<any>(() => ({ userId: USER_ID, sid: SID, iat: Math.floor(Date.now() / 1000) }));
 jest.mock('jsonwebtoken', () => ({
@@ -56,7 +57,14 @@ jest.mock('../../../../services/GeoIPService', () => ({
   lookupGeoIp: (...args: unknown[]) => mockLookupGeoIp(...args),
 }));
 
+const mockReaderKeySecret = jest.fn<any>(() => 'secret-de-test-pour-l-origine-des-rotations');
+jest.mock('../../../../services/posts/readerKey', () => ({
+  ...(jest.requireActual('../../../../services/posts/readerKey') as object),
+  readerKeySecret: (...args: unknown[]) => mockReaderKeySecret(...args),
+}));
+
 import { registerMagicLinkRoutes } from '../../../../routes/auth/magic-link';
+import { hashSessionToken } from '../../../../utils/session-token';
 import { initSessionService } from '../../../../services/SessionService';
 import { resetCacheStore } from '../../../../services/CacheStore';
 import { DEFAULT_REVOCATION_MESSAGES } from '../../../../socketio/disconnectRevokedSessions';
@@ -76,6 +84,8 @@ type SessionRow = {
   userAgent: string | null;
   deviceType: string | null;
   country?: string | null;
+  platform?: string | null;
+  sessionToken?: string;
   invalidatedReason?: string;
   tokenGeneration?: number | null;
   tokenGenerationConfirmedAt?: Date | null;
@@ -92,6 +102,8 @@ const session = (overrides: Partial<SessionRow> = {}): SessionRow => ({
   isTrusted: false,
   userAgent: 'Mozilla/5.0 Chrome/131.0',
   deviceType: 'desktop',
+  platform: 'web',
+  sessionToken: hashSessionToken(SESSION_SECRET),
   ...overrides,
 });
 
@@ -162,14 +174,21 @@ const mount = async (row: SessionRow, options: { readonly birthDate?: Date } = {
   return { app, updateMany, findFirst, generateToken, securityEventCreate, sendSecurityAlertEmail, socket };
 };
 
-const post = async (app: FastifyInstance, headers: Record<string, string> = {}) => {
-  const res = await app.inject({ method: 'POST', url: '/refresh', payload: { token: 'jeton' }, headers });
+type Caller = { readonly userAgent?: string; readonly proof?: boolean };
+
+const post = async (app: FastifyInstance, caller: Caller = {}) => {
+  const res = await app.inject({
+    method: 'POST',
+    url: '/refresh',
+    payload: { token: 'jeton', ...(caller.proof ? { sessionToken: SESSION_SECRET } : {}) },
+    headers: caller.userAgent ? { 'user-agent': caller.userAgent } : {},
+  });
   for (const _round of [1, 2, 3, 4, 5]) await new Promise((resolve) => setImmediate(resolve));
   return res;
 };
 
-const refresh = async (app: FastifyInstance, headers: Record<string, string> = {}) => {
-  const res = await post(app, headers);
+const refresh = async (app: FastifyInstance, caller: Caller = {}) => {
+  const res = await post(app, caller);
   await app.close();
   return res;
 };
@@ -177,7 +196,10 @@ const refresh = async (app: FastifyInstance, headers: Record<string, string> = {
 const rotationWrites = (updateMany: jest.Mock<any>) =>
   updateMany.mock.calls.filter(([args]) => 'tokenGeneration' in ((args as { data: Record<string, unknown> }).data ?? {}));
 
-beforeEach(() => resetCacheStore());
+beforeEach(() => {
+  resetCacheStore();
+  mockReaderKeySecret.mockImplementation(() => 'secret-de-test-pour-l-origine-des-rotations');
+});
 
 const eventsOf = (create: jest.Mock<any>, eventType: string) =>
   create.mock.calls.map(([args]) => (args as { data: { eventType: string; metadata?: Record<string, unknown> } }).data).filter((data) => data.eventType === eventType);
@@ -211,7 +233,7 @@ describe('POST /auth/refresh — la génération du jeton tourne (#24001)', () =
   });
 
   it('le rejeu du jeton précédent après une réponse perdue rend la génération courante, sans révoquer ni avancer', async () => {
-    const row = session({ tokenGeneration: 7, tokenGenerationConfirmedAt: null });
+    const row = session({ tokenGeneration: 7, tokenGenerationConfirmedAt: null, tokenGenerationRotatedAt: new Date(Date.now() - 3000) });
     const { app, generateToken, securityEventCreate } = await mount(row);
     presenting(6);
 
@@ -237,7 +259,7 @@ describe('POST /auth/refresh — la génération du jeton tourne (#24001)', () =
   });
 
   it('le rejeu d’une génération périmée RÉVOQUE la session, répond 401 SESSION_REVOKED, journalise et prévient le titulaire', async () => {
-    const row = session({ tokenGeneration: 7, tokenGenerationConfirmedAt: new Date(Date.now() - SESSION_GENERATION_GRACE_MS - 5000) });
+    const row = session({ tokenGeneration: 7, tokenGenerationConfirmedAt: new Date(Date.now() - SESSION_GENERATION_GRACE_MS - 5000), tokenGenerationRotatedBy: `net:${'b'.repeat(64)}` });
     const { app, generateToken, securityEventCreate, sendSecurityAlertEmail } = await mount(row);
     presenting(6);
 
@@ -272,7 +294,7 @@ describe('POST /auth/refresh — la génération du jeton tourne (#24001)', () =
 
 describe('POST /auth/refresh — la coupure du socket de la session rejouée (#24001)', () => {
   it('annonce une fin de session ordinaire : ni « administrateur », ni message composé sur place', async () => {
-    const row = session({ tokenGeneration: 7, tokenGenerationConfirmedAt: new Date(Date.now() - SESSION_GENERATION_GRACE_MS - 5000) });
+    const row = session({ tokenGeneration: 7, tokenGenerationConfirmedAt: new Date(Date.now() - SESSION_GENERATION_GRACE_MS - 5000), tokenGenerationRotatedBy: `net:${'b'.repeat(64)}` });
     const { app, socket } = await mount(row);
     presenting(6);
 
@@ -326,56 +348,214 @@ describe('POST /auth/refresh — un jeton SANS claim de génération ne révoque
   });
 });
 
-describe('POST /auth/refresh — deux porteurs légitimes de la même origine (#24001)', () => {
+describe('POST /auth/refresh — l’origine d’une rotation est une preuve d’appareil, pas une adresse (#24001)', () => {
+  const STALE = 'SESSION_TOKEN_STALE_PRESENTED';
   const expire = (row: SessionRow) => {
     row.tokenGenerationConfirmedAt = new Date(Date.now() - SESSION_GENERATION_GRACE_MS - 5000);
     row.tokenGenerationRotatedAt = new Date(Date.now() - SESSION_ROTATION_UNCONFIRMED_GRACE_MS - 10 * MINUTE_MS);
   };
-
-  it('la rotation mémorise son origine hachée, jamais l’adresse ni l’agent en clair', async () => {
-    const row = session({ tokenGeneration: 6, tokenGenerationConfirmedAt: new Date(Date.now() - DAY_MS) });
-    const { app } = await mount(row);
+  const rotatedThenReplayed = async (rotation: Caller, replay: Caller, overrides: Partial<SessionRow> = {}) => {
+    const row = session({ tokenGeneration: 6, tokenGenerationConfirmedAt: new Date(Date.now() - DAY_MS), ...overrides });
+    const mounted = await mount(row);
     presenting(6);
-
-    await refresh(app, { 'user-agent': 'Navigateur/1' });
-
-    expect(row.tokenGenerationRotatedBy).toMatch(/^[0-9a-f]{64}$/);
-    expect(row.tokenGenerationRotatedAt).toBeInstanceOf(Date);
-  });
-
-  it('le jeton périmé rejoué depuis l’origine de la rotation gagnante : 401 SESSION_TOKEN_SUPERSEDED, la session vit, personne n’est alerté', async () => {
-    const row = session({ tokenGeneration: 6, tokenGenerationConfirmedAt: new Date(Date.now() - DAY_MS) });
-    const { app, securityEventCreate, sendSecurityAlertEmail, socket } = await mount(row);
-    presenting(6);
-    await post(app, { 'user-agent': 'Navigateur/1' });
+    await post(mounted.app, rotation);
     expire(row);
     presenting(6);
+    const res = await post(mounted.app, replay);
+    return { ...mounted, row, res };
+  };
 
-    const res = await refresh(app, { 'user-agent': 'Navigateur/1' });
+  it('la rotation mémorise si son auteur tenait le jeton de session, et une empreinte hachée de son réseau', async () => {
+    const proven = session({ tokenGeneration: 6, tokenGenerationConfirmedAt: new Date(Date.now() - DAY_MS) });
+    const first = await mount(proven);
+    presenting(6);
+    await refresh(first.app, { userAgent: 'Navigateur/1', proof: true });
+
+    const unproven = session({ tokenGeneration: 6, tokenGenerationConfirmedAt: new Date(Date.now() - DAY_MS) });
+    const second = await mount(unproven);
+    presenting(6);
+    await refresh(second.app, { userAgent: 'Navigateur/1' });
+
+    expect(proven.tokenGenerationRotatedBy).toMatch(/^holder:[0-9a-f]{64}$/);
+    expect(unproven.tokenGenerationRotatedBy).toMatch(/^net:[0-9a-f]{64}$/);
+    expect(proven.tokenGenerationRotatedAt).toBeInstanceOf(Date);
+  });
+
+  it('MOBILE qui a changé de réseau : le même appareil (jeton de session présenté des deux côtés) reçoit le 401 doux, jamais la révocation', async () => {
+    const { app, row, res, securityEventCreate, sendSecurityAlertEmail, socket } = await rotatedThenReplayed(
+      { userAgent: 'Meeshy/2.1 iOS', proof: true },
+      { userAgent: 'Meeshy/2.2 iOS', proof: true },
+      { platform: 'ios' }
+    );
+    await app.close();
 
     expect(res.statusCode).toBe(401);
     expect(res.json().code).toBe('SESSION_TOKEN_SUPERSEDED');
     expect(row.isValid).toBe(true);
-    expect(row.tokenGeneration).toBe(7);
-    expect(eventsOf(securityEventCreate, 'SESSION_TOKEN_REPLAY')).toEqual([]);
     expect(sendSecurityAlertEmail).not.toHaveBeenCalled();
     expect(socket.disconnect).not.toHaveBeenCalled();
+    expect(eventsOf(securityEventCreate, 'SESSION_TOKEN_REPLAY')).toEqual([]);
+    expect(eventsOf(securityEventCreate, STALE)).toEqual([expect.objectContaining({ severity: 'MEDIUM', metadata: expect.objectContaining({ origin: 'same' }) })]);
   });
 
-  it('le même jeton périmé rejoué depuis une AUTRE origine révoque', async () => {
-    const row = session({ tokenGeneration: 6, tokenGenerationConfirmedAt: new Date(Date.now() - DAY_MS) });
-    const { app, sendSecurityAlertEmail } = await mount(row);
-    presenting(6);
-    await post(app, { 'user-agent': 'Navigateur/1' });
-    expire(row);
-    presenting(6);
+  it('MOBILE sans aucune preuve d’appareil, agent commun à toute une version : 401 doux et événement, jamais la révocation', async () => {
+    const { app, row, res, securityEventCreate, sendSecurityAlertEmail } = await rotatedThenReplayed(
+      { userAgent: 'Meeshy/2.1 Android' },
+      { userAgent: 'Autre/9' },
+      { platform: 'android' }
+    );
+    await app.close();
 
-    const res = await refresh(app, { 'user-agent': 'Autre/9' });
+    expect(res.statusCode).toBe(401);
+    expect(res.json().code).toBe('SESSION_TOKEN_SUPERSEDED');
+    expect(row.isValid).toBe(true);
+    expect(sendSecurityAlertEmail).not.toHaveBeenCalled();
+    expect(eventsOf(securityEventCreate, STALE)).toEqual([expect.objectContaining({ severity: 'MEDIUM', metadata: expect.objectContaining({ origin: 'unknown' }) })]);
+  });
+
+  it('le voleur a tourné SANS le jeton de session, le titulaire présente l’ancien jeton AVEC : l’origine diffère, la session est fermée et le titulaire prévenu', async () => {
+    const { app, row, res, sendSecurityAlertEmail } = await rotatedThenReplayed(
+      { userAgent: 'Meeshy/2.1 iOS' },
+      { userAgent: 'Meeshy/2.1 iOS', proof: true },
+      { platform: 'ios' }
+    );
+    await app.close();
 
     expect(res.statusCode).toBe(401);
     expect(res.json().code).toBe('SESSION_REVOKED');
     expect(row.isValid).toBe(false);
     expect(sendSecurityAlertEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('le titulaire a tourné AVEC le jeton de session, un porteur sans preuve présente l’ancien : refusé sans fermer la session du titulaire', async () => {
+    const { app, row, res, securityEventCreate, sendSecurityAlertEmail } = await rotatedThenReplayed(
+      { userAgent: 'Navigateur/1', proof: true },
+      { userAgent: 'Autre/9' }
+    );
+    await app.close();
+
+    expect(res.statusCode).toBe(401);
+    expect(res.json().code).toBe('SESSION_TOKEN_SUPERSEDED');
+    expect(row.isValid).toBe(true);
+    expect(sendSecurityAlertEmail).not.toHaveBeenCalled();
+    expect(eventsOf(securityEventCreate, STALE)).toEqual([expect.objectContaining({ severity: 'MEDIUM' })]);
+  });
+
+  it('WEB sans jeton de session des deux côtés : le repli adresse et agent — identiques, 401 doux ; différents, révocation', async () => {
+    const same = await rotatedThenReplayed({ userAgent: 'Navigateur/1' }, { userAgent: 'Navigateur/1' });
+    await same.app.close();
+    resetCacheStore();
+    const other = await rotatedThenReplayed({ userAgent: 'Navigateur/1' }, { userAgent: 'Autre/9' });
+    await other.app.close();
+
+    expect(same.res.json().code).toBe('SESSION_TOKEN_SUPERSEDED');
+    expect(same.row.isValid).toBe(true);
+    expect(eventsOf(same.securityEventCreate, STALE)).toEqual([expect.objectContaining({ severity: 'LOW' })]);
+    expect(other.res.json().code).toBe('SESSION_REVOKED');
+    expect(other.row.isValid).toBe(false);
+    expect(other.sendSecurityAlertEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('une ligne tournée par la version précédente (empreinte nue) : un porteur qui prouve l’appareil n’est pas révoqué', async () => {
+    const row = session({
+      tokenGeneration: 7,
+      tokenGenerationConfirmedAt: new Date(Date.now() - DAY_MS),
+      tokenGenerationRotatedAt: new Date(Date.now() - DAY_MS),
+      tokenGenerationRotatedBy: 'a'.repeat(64),
+      platform: 'ios',
+    });
+    const { app } = await mount(row);
+    presenting(6);
+
+    const res = await refresh(app, { userAgent: 'Meeshy/2.2 iOS', proof: true });
+
+    expect(res.json().code).toBe('SESSION_TOKEN_SUPERSEDED');
+    expect(row.isValid).toBe(true);
+  });
+
+  it('le rejeu doux RÉPÉTÉ sur la même session web, même réseau, sans preuve : monte d’un cran, puis se tait, sans e-mail', async () => {
+    const { app, res, securityEventCreate, sendSecurityAlertEmail } = await rotatedThenReplayed({ userAgent: 'Navigateur/1' }, { userAgent: 'Navigateur/1' });
+    presenting(6);
+    await post(app, { userAgent: 'Navigateur/1' });
+    presenting(6);
+    await post(app, { userAgent: 'Navigateur/1' });
+    await app.close();
+
+    expect(res.statusCode).toBe(401);
+    expect(eventsOf(securityEventCreate, STALE).map((event) => (event as { severity?: string }).severity)).toEqual(['LOW', 'MEDIUM']);
+    expect(sendSecurityAlertEmail).not.toHaveBeenCalled();
+  });
+
+  it('deux porteurs du jeton de session, hors grâce (vol complet possible) : MEDIUM, puis HIGH et le titulaire prévenu à la répétition, sans fermer la session', async () => {
+    const { app, row, res, securityEventCreate, sendSecurityAlertEmail } = await rotatedThenReplayed(
+      { userAgent: 'Meeshy/2.1 iOS', proof: true },
+      { userAgent: 'Meeshy/2.1 iOS', proof: true },
+      { platform: 'ios' }
+    );
+    const mailsAfterFirst = sendSecurityAlertEmail.mock.calls.length;
+    presenting(6);
+    await post(app, { userAgent: 'Meeshy/2.1 iOS', proof: true });
+    presenting(6);
+    await post(app, { userAgent: 'Meeshy/2.1 iOS', proof: true });
+    await app.close();
+
+    expect(res.json().code).toBe('SESSION_TOKEN_SUPERSEDED');
+    expect(row.isValid).toBe(true);
+    expect(mailsAfterFirst).toBe(0);
+    expect(eventsOf(securityEventCreate, STALE).map((event) => (event as { severity?: string }).severity)).toEqual(['MEDIUM', 'HIGH']);
+    expect(sendSecurityAlertEmail).toHaveBeenCalledTimes(1);
+    expect(sendSecurityAlertEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ to: 'alice@example.com', alertType: 'session_token_reuse_suspected', language: 'de' })
+    );
+  });
+
+  it('un secret d’empreinte indisponible ne fait pas tomber le rafraîchissement, et un rejeu y reste doux', async () => {
+    mockReaderKeySecret.mockImplementation(() => { throw new Error('READER_KEY_HMAC_SECRET must be set'); });
+    const row = session({ tokenGeneration: 6, tokenGenerationConfirmedAt: new Date(Date.now() - DAY_MS) });
+    const { app, generateToken } = await mount(row);
+    presenting(6);
+    const rotated = await post(app, { userAgent: 'Navigateur/1' });
+    expire(row);
+    presenting(6);
+
+    const replay = await refresh(app, { userAgent: 'Autre/9' });
+
+    expect(rotated.statusCode).toBe(200);
+    expect(generateToken).toHaveBeenCalledWith(expect.anything(), SID, 7);
+    expect(replay.statusCode).toBe(401);
+    expect(replay.json().code).toBe('SESSION_TOKEN_SUPERSEDED');
+    expect(row.isValid).toBe(true);
+  });
+});
+
+describe('POST /auth/refresh — un jeton sans claim dépassé laisse une trace (#24001)', () => {
+  it('émis avant la dernière rotation : le 401 doux écrit un événement', async () => {
+    const rotatedAt = new Date(Date.now() - 60 * MINUTE_MS);
+    const row = session({ tokenGeneration: 4, tokenGenerationConfirmedAt: rotatedAt, tokenGenerationRotatedAt: rotatedAt, tokenGenerationRotatedBy: `net:${'b'.repeat(64)}` });
+    const { app, securityEventCreate } = await mount(row);
+    presenting(undefined, new Date(Date.now() - 3 * 60 * MINUTE_MS));
+
+    const res = await refresh(app, { userAgent: 'Autre/9' });
+
+    expect(res.json().code).toBe('SESSION_TOKEN_SUPERSEDED');
+    expect(row.isValid).toBe(true);
+    expect(eventsOf(securityEventCreate, 'SESSION_TOKEN_STALE_PRESENTED')).toEqual([
+      expect.objectContaining({ userId: USER_ID, metadata: expect.objectContaining({ sessionId: SID, unversioned: true }) }),
+    ]);
+  });
+
+  it('émis après la dernière rotation et réémis (déploiement mixte) : la réémission écrit un événement', async () => {
+    const rotatedAt = new Date(Date.now() - 60 * MINUTE_MS);
+    const row = session({ tokenGeneration: 4, tokenGenerationConfirmedAt: rotatedAt, tokenGenerationRotatedAt: rotatedAt });
+    const { app, securityEventCreate } = await mount(row);
+    presenting(undefined, new Date(Date.now() - 5 * MINUTE_MS));
+
+    const res = await refresh(app);
+
+    expect(res.statusCode).toBe(200);
+    expect(eventsOf(securityEventCreate, 'SESSION_TOKEN_REISSUE_SUSPECT')).toEqual([
+      expect.objectContaining({ metadata: expect.objectContaining({ sessionId: SID, generation: 4, cause: 'unversioned' }) }),
+    ]);
   });
 });
 
@@ -386,10 +566,10 @@ describe('POST /auth/refresh — une réémission hors du motif attendu se journ
     const row = session({ tokenGeneration: 6, tokenGenerationConfirmedAt: new Date(Date.now() - DAY_MS) });
     const { app, generateToken, securityEventCreate } = await mount(row);
     presenting(6);
-    await post(app, { 'user-agent': 'Navigateur/1' });
+    await post(app, { userAgent: 'Navigateur/1' });
     presenting(6);
 
-    const res = await refresh(app, { 'user-agent': 'Navigateur/1' });
+    const res = await refresh(app, { userAgent: 'Navigateur/1' });
 
     expect(res.statusCode).toBe(200);
     expect(generateToken).toHaveBeenLastCalledWith(expect.anything(), SID, 7);
@@ -400,10 +580,10 @@ describe('POST /auth/refresh — une réémission hors du motif attendu se journ
     const row = session({ tokenGeneration: 6, tokenGenerationConfirmedAt: new Date(Date.now() - DAY_MS) });
     const { app, securityEventCreate } = await mount(row);
     presenting(6);
-    await post(app, { 'user-agent': 'Navigateur/1' });
+    await post(app, { userAgent: 'Navigateur/1' });
     presenting(6);
 
-    const res = await refresh(app, { 'user-agent': 'Autre/9' });
+    const res = await refresh(app, { userAgent: 'Autre/9' });
 
     expect(res.statusCode).toBe(200);
     const [event, ...others] = eventsOf(securityEventCreate, SUSPECT);
@@ -415,11 +595,11 @@ describe('POST /auth/refresh — une réémission hors du motif attendu se journ
     const row = session({ tokenGeneration: 6, tokenGenerationConfirmedAt: new Date(Date.now() - DAY_MS) });
     const { app, securityEventCreate } = await mount(row);
     presenting(6);
-    await post(app, { 'user-agent': 'Navigateur/1' });
+    await post(app, { userAgent: 'Navigateur/1' });
     row.tokenGenerationRotatedAt = new Date(Date.now() - 4 * MINUTE_MS);
     presenting(6);
 
-    const res = await refresh(app, { 'user-agent': 'Navigateur/1' });
+    const res = await refresh(app, { userAgent: 'Navigateur/1' });
 
     expect(res.statusCode).toBe(200);
     expect(eventsOf(securityEventCreate, SUSPECT)).toHaveLength(1);
@@ -510,5 +690,127 @@ describe('POST /auth/refresh — un rafraîchissement venu d’un autre pays se 
     expect(eventsOf(same.securityEventCreate, 'SESSION_REFRESH_COUNTRY_CHANGED')).toEqual([]);
     expect(eventsOf(unknown.securityEventCreate, 'SESSION_REFRESH_COUNTRY_CHANGED')).toEqual([]);
     expect(eventsOf(unlocated.securityEventCreate, 'SESSION_REFRESH_COUNTRY_CHANGED')).toEqual([]);
+  });
+});
+
+describe('POST /auth/refresh — la réémission exige la preuve que la rotation a donnée (#24001)', () => {
+  const STALE = 'SESSION_TOKEN_STALE_PRESENTED';
+  const rotatedByHolder = async (overrides: Partial<SessionRow> = {}) => {
+    const row = session({ tokenGeneration: 6, tokenGenerationConfirmedAt: new Date(Date.now() - DAY_MS), platform: 'ios', ...overrides });
+    const mounted = await mount(row);
+    presenting(6);
+    await post(mounted.app, { userAgent: 'Meeshy/2.1 iOS', proof: true });
+    mounted.generateToken.mockClear();
+    return { ...mounted, row };
+  };
+
+  it('rotation holder, puis previous présenté SANS preuve dans la grâce : pas de jeton, 401 doux et événement', async () => {
+    const { app, row, generateToken, securityEventCreate } = await rotatedByHolder();
+    presenting(6);
+
+    const res = await refresh(app, { userAgent: 'Meeshy/2.1 iOS' });
+
+    expect(res.statusCode).toBe(401);
+    expect(res.json().code).toBe('SESSION_TOKEN_SUPERSEDED');
+    expect(res.json().data).toBeUndefined();
+    expect(generateToken).not.toHaveBeenCalled();
+    expect(row.tokenGeneration).toBe(7);
+    expect(row.isValid).toBe(true);
+    expect(eventsOf(securityEventCreate, STALE)).toEqual([expect.objectContaining({ severity: 'MEDIUM', metadata: expect.objectContaining({ origin: 'unknown' }) })]);
+  });
+
+  it('rotation holder, puis previous présenté AVEC preuve dans la grâce : la génération courante est réémise', async () => {
+    const { app, generateToken } = await rotatedByHolder();
+    presenting(6);
+
+    const res = await refresh(app, { userAgent: 'Meeshy/2.2 iOS', proof: true });
+
+    expect(res.statusCode).toBe(200);
+    expect(generateToken).toHaveBeenCalledWith(expect.anything(), SID, 7);
+  });
+
+  it('rotation SANS preuve (web), previous présenté sans preuve dans la grâce : réémis comme avant', async () => {
+    const row = session({ tokenGeneration: 6, tokenGenerationConfirmedAt: new Date(Date.now() - DAY_MS) });
+    const { app, generateToken } = await mount(row);
+    presenting(6);
+    await post(app, { userAgent: 'Navigateur/1' });
+    presenting(6);
+
+    const res = await refresh(app, { userAgent: 'Navigateur/1' });
+
+    expect(res.statusCode).toBe(200);
+    expect(generateToken).toHaveBeenLastCalledWith(expect.anything(), SID, 7);
+  });
+});
+
+describe('POST /auth/refresh — une génération jamais utilisée se réémet à son titulaire sans limite de temps (#24001)', () => {
+  const longAgo = () => new Date(Date.now() - SESSION_ROTATION_UNCONFIRMED_GRACE_MS - 30 * MINUTE_MS);
+  const lostResponse = (overrides: Partial<SessionRow> = {}) =>
+    session({
+      platform: 'ios',
+      tokenGeneration: 7,
+      tokenGenerationConfirmedAt: null,
+      tokenGenerationRotatedAt: longAgo(),
+      tokenGenerationRotatedBy: `holder:${'a'.repeat(64)}`,
+      ...overrides,
+    });
+
+  it('réponse perdue, puis plus de six minutes sans réessai : le titulaire (preuve) reçoit la génération courante, la ligne n’avance pas', async () => {
+    const row = lostResponse();
+    const { app, generateToken } = await mount(row);
+    presenting(6);
+
+    const res = await refresh(app, { userAgent: 'Meeshy/2.1 iOS', proof: true });
+
+    expect(res.statusCode).toBe(200);
+    expect(generateToken).toHaveBeenCalledWith(expect.anything(), SID, 7);
+    expect(row.tokenGeneration).toBe(7);
+    expect(row.isValid).toBe(true);
+  });
+
+  it('le même retard SANS preuve reste fermé par la borne de cinq minutes', async () => {
+    const row = lostResponse();
+    const { app, generateToken } = await mount(row);
+    presenting(6);
+
+    const res = await refresh(app, { userAgent: 'Meeshy/2.1 iOS' });
+
+    expect(res.json().code).toBe('SESSION_TOKEN_SUPERSEDED');
+    expect(generateToken).not.toHaveBeenCalled();
+    expect(row.isValid).toBe(true);
+  });
+
+  it('dès que la génération a été UTILISÉE, le titulaire en retard n’est plus réémis', async () => {
+    const row = lostResponse({ tokenGenerationConfirmedAt: new Date(Date.now() - 20 * MINUTE_MS) });
+    const { app, generateToken } = await mount(row);
+    presenting(6);
+
+    const res = await refresh(app, { userAgent: 'Meeshy/2.1 iOS', proof: true });
+
+    expect(res.json().code).toBe('SESSION_TOKEN_SUPERSEDED');
+    expect(generateToken).not.toHaveBeenCalled();
+  });
+
+  it('une génération plus ancienne que la précédente n’est jamais réémise, même au titulaire', async () => {
+    const row = lostResponse();
+    const { app, generateToken } = await mount(row);
+    presenting(5);
+
+    const res = await refresh(app, { userAgent: 'Meeshy/2.1 iOS', proof: true });
+
+    expect(res.statusCode).toBe(401);
+    expect(generateToken).not.toHaveBeenCalled();
+  });
+
+  it('rotation faite SANS preuve et jamais utilisée, titulaire en retard AVEC preuve : l’origine diffère, la session est fermée', async () => {
+    const row = lostResponse({ tokenGenerationRotatedBy: `net:${'b'.repeat(64)}` });
+    const { app, generateToken } = await mount(row);
+    presenting(6);
+
+    const res = await refresh(app, { userAgent: 'Meeshy/2.1 iOS', proof: true });
+
+    expect(res.json().code).toBe('SESSION_REVOKED');
+    expect(row.isValid).toBe(false);
+    expect(generateToken).not.toHaveBeenCalled();
   });
 });

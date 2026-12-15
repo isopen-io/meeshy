@@ -60,6 +60,13 @@ nonisolated struct UnifiedMapSelfCardModel: Equatable, Sendable {
     }
 }
 
+/// Ce que ma fiche ou ma poignée dit de ma position : un glyphe et un mot à l'écran, la phrase pour VoiceOver.
+nonisolated struct UnifiedMapSelfStatus: Equatable, Sendable {
+    let systemImage: String?
+    let text: String
+    let spoken: String
+}
+
 /// Les mots de ma fiche.
 enum UnifiedMapSelfCopy {
     static var title: String {
@@ -149,6 +156,27 @@ enum UnifiedMapSelfCopy {
             .joined(separator: " · ")
     }
 
+    /// La ligne sous le titre de ma fiche : « (œil) 3 · jusqu'à 18:00 », « (œil barré) Personne », ou pourquoi ma
+    /// position manque. La précision ne s'y redit pas : « Ce que je montre » la porte. VoiceOver garde la phrase.
+    static func headline(_ model: UnifiedMapSelfCardModel, given: UnifiedMapSelfAccess, locale: Locale) -> UnifiedMapSelfStatus {
+        if let problem = access(given) {
+            return UnifiedMapSelfStatus(systemImage: nil, text: problem, spoken: problem)
+        }
+        let seen = ProfileActionsCopy.positionStatus(recipients: model.viewers.count, isGhost: false, locale: locale)
+        guard model.isShared else {
+            return UnifiedMapSelfStatus(systemImage: seen.systemImage, text: seen.text, spoken: seen.spoken)
+        }
+        let end = model.soonestEnd.map { until($0, locale: locale) } ?? untilStopped
+        return UnifiedMapSelfStatus(systemImage: seen.systemImage, text: "\(seen.text) · \(end)",
+                                    spoken: status(model, locale: locale))
+    }
+
+    /// Ce que ma poignée repliée dit : rien quand ma position est vue — « qui me voit », en tête de carte, le dit.
+    static func handleStatus(_ model: UnifiedMapSelfCardModel, given: UnifiedMapSelfAccess, locale: Locale) -> UnifiedMapSelfStatus? {
+        guard access(given) != nil || !model.isShared else { return nil }
+        return headline(model, given: given, locale: locale)
+    }
+
     static func viewerDetail(_ viewer: UnifiedMapSelfViewer, locale: Locale) -> String {
         let end = viewer.until.map { until($0, locale: locale) } ?? untilStopped
         return "\(LocationMapCopy.precisionWord(viewer.precision)) · \(end)"
@@ -185,13 +213,13 @@ struct UnifiedMapSelfCard: View {
     /// Ma fiche tirée vers le bas : elle suit le doigt, et revient si on relâche avant les trois quarts.
     @State private var pull: Double = 0
 
-    static let avatarSize: CGFloat = 48
-    static let viewerAvatarSize: CGFloat = 36
+    static let avatarSize: CGFloat = UnifiedMapSizing.cardAvatar
+    static let viewerAvatarSize: CGFloat = UnifiedMapSizing.viewerAvatar
     private var theme: ThemeManager { ThemeManager.shared }
     private var tint: Color { MeeshyColors.brandPrimary }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.md) {
+        VStack(alignment: .leading, spacing: UnifiedMapSizing.cardSpacing) {
             header
                 .contentShape(Rectangle())
                 .gesture(foldGesture)
@@ -201,7 +229,7 @@ struct UnifiedMapSelfCard: View {
             }
             actions
         }
-        .padding(MeeshySpacing.lg)
+        .padding(UnifiedMapSizing.cardPadding)
         .frame(maxWidth: CGFloat(UnifiedMapCardRow.maximumCardWidth))
         .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
         .offset(y: CGFloat(pull))
@@ -223,8 +251,20 @@ struct UnifiedMapSelfCard: View {
             }
     }
 
+    private func statusLine(_ status: UnifiedMapSelfStatus) -> some View {
+        HStack(spacing: MeeshySpacing.xs) {
+            if let systemImage = status.systemImage {
+                Image(systemName: systemImage)
+            }
+            Text(verbatim: status.text).lineLimit(2)
+        }
+        .font(.footnote)
+        .foregroundStyle(theme.textSecondary)
+    }
+
     private var header: some View {
-        HStack(alignment: .center, spacing: MeeshySpacing.md) {
+        let status = UnifiedMapSelfCopy.headline(model, given: access, locale: locale)
+        return HStack(alignment: .center, spacing: MeeshySpacing.md) {
             UnifiedMapPersonAvatar(userId: userId, face: face, size: Self.avatarSize)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -233,21 +273,21 @@ struct UnifiedMapSelfCard: View {
                     .font(.headline)
                     .foregroundStyle(theme.textPrimary)
                     .lineLimit(1)
-                Text(verbatim: UnifiedMapSelfCopy.access(access) ?? UnifiedMapSelfCopy.status(model, locale: locale))
-                    .font(.footnote)
-                    .foregroundStyle(theme.textSecondary)
-                    .lineLimit(2)
+                statusLine(status)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            MeeshyGlassButton(systemImage: "chevron.down", label: UnifiedMapSelfCopy.fold, size: .s44,
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(UnifiedMapSelfCopy.title), \(status.spoken)")
+            MeeshyGlassButton(systemImage: "chevron.down", label: UnifiedMapSelfCopy.fold,
+                              size: UnifiedMapSizing.chromeButton,
                               action: handlers.onFold)
                 .accessibilityIdentifier("unifiedMap.self.fold")
         }
     }
 
     /// Qui me voit, une personne par ligne (#21560) : son avatar complet (décor, présence, humeur, pastille de
-    /// cercle), son nom, ce qu'elle voit et jusqu'à quand, et son cercle. La toucher règle le partage avec elle.
+    /// cercle), son nom, ce qu'elle voit et jusqu'à quand. Son cercle ne s'écrit pas à côté de l'avatar qui le porte :
+    /// VoiceOver le dit. La toucher règle le partage avec elle.
     private var viewersRow: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
             sectionTitle(UnifiedMapSelfCopy.viewers)
@@ -264,14 +304,15 @@ struct UnifiedMapSelfCard: View {
     }
 
     static let visibleViewers = 4
-    static var viewerListMaximumHeight: CGFloat { CGFloat(visibleViewers) * (viewerAvatarSize + MeeshySpacing.md) }
+    static var viewerListMaximumHeight: CGFloat { CGFloat(visibleViewers) * UnifiedMapSizing.personRowHeight }
 
     private func viewerCell(_ viewer: UnifiedMapSelfViewer, showsDivider: Bool) -> some View {
         MeeshyPersonRow(
             title: viewer.name,
             subtitle: UnifiedMapSelfCopy.viewerDetail(viewer, locale: locale),
-            size: .regular,
+            size: UnifiedMapSizing.personRow,
             showsDivider: showsDivider,
+            label: Self.spoken(viewer, locale: locale),
             onPress: { handlers.onViewer(viewer.id) },
             avatar: {
                 UnifiedMapPersonAvatar(
@@ -281,17 +322,15 @@ struct UnifiedMapSelfCard: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             },
-            trailing: { circleBadge(viewer.circle) })
+            trailing: { EmptyView() })
             .accessibilityIdentifier("unifiedMap.self.viewer.\(viewer.id)")
     }
 
-    @ViewBuilder
-    private func circleBadge(_ circle: RelationLevel?) -> some View {
-        if let circle {
-            MeeshyBadge(.label(CircleLevelNames.title(of: circle)),
-                        leading: .systemImage(PersonLocationCard.circleSymbol(circle)),
-                        surface: .outline, tint: LocationMapTint.color(for: circle), size: .s28)
-        }
+    /// Ce que VoiceOver dit d'une personne qui me voit : son nom, ce qu'elle voit, et son cercle.
+    static func spoken(_ viewer: UnifiedMapSelfViewer, locale: Locale) -> String {
+        let said: [String?] = [viewer.name, UnifiedMapSelfCopy.viewerDetail(viewer, locale: locale),
+                               viewer.circle.map { CircleLevelNames.title(of: $0) }]
+        return said.compactMap { $0 }.joined(separator: ", ")
     }
 
     private var shownRow: some View {
@@ -300,15 +339,15 @@ struct UnifiedMapSelfCard: View {
             HStack(spacing: MeeshySpacing.sm) {
                 if let precision = model.finestPrecision {
                     MeeshyBadge(.label(LocationMapCopy.precisionPill(precision)), leading: .systemImage("scope"),
-                                surface: .outline, tint: tint, size: .s28)
+                                surface: .outline, tint: tint, size: UnifiedMapSizing.cardBadge)
                 }
                 if model.isFixedPoint {
                     MeeshyBadge(.label(UnifiedMapSelfCopy.fixedPoint), leading: .systemImage(MeeshySymbol.pin),
-                                surface: .outline, tint: tint, size: .s28)
+                                surface: .outline, tint: tint, size: UnifiedMapSizing.cardBadge)
                 }
                 if model.sharesBattery {
                     MeeshyBadge(.label(UnifiedMapSelfCopy.battery), leading: .systemImage("battery.50"),
-                                surface: .outline, tint: tint, size: .s28)
+                                surface: .outline, tint: tint, size: UnifiedMapSizing.cardBadge)
                 }
             }
         }
@@ -317,20 +356,20 @@ struct UnifiedMapSelfCard: View {
     private var actions: some View {
         HStack(alignment: .top, spacing: MeeshySpacing.sm) {
             if access.offersToEnable {
-                MeeshyLabeledAction(title: UnifiedMapSelfCopy.enableLocation, systemImage: "location.fill", tint: tint,
-                                    action: handlers.onEnableLocation)
+                UnifiedMapCompactAction(title: UnifiedMapSelfCopy.enableLocation, systemImage: "location.fill",
+                                        tint: tint, action: handlers.onEnableLocation)
                     .accessibilityIdentifier("unifiedMap.self.enableLocation")
             }
-            MeeshyLabeledAction(title: model.isShared ? UnifiedMapSelfCopy.manage : LocationMapCopy.shareMyPosition,
-                                systemImage: MeeshySymbol.pin, tint: tint, action: handlers.onManage)
+            UnifiedMapCompactAction(title: model.isShared ? UnifiedMapSelfCopy.manage : LocationMapCopy.shareMyPosition,
+                                    systemImage: MeeshySymbol.pin, tint: tint, action: handlers.onManage)
                 .accessibilityIdentifier("unifiedMap.self.manage")
             if model.isShared {
-                MeeshyLabeledAction(title: UnifiedMapSelfCopy.stopAll, systemImage: "stop.circle",
-                                    tint: MeeshyColors.error, action: handlers.onStopAll)
+                UnifiedMapCompactAction(title: UnifiedMapSelfCopy.stopAll, systemImage: "stop.circle",
+                                        tint: MeeshyColors.error, action: handlers.onStopAll)
                     .accessibilityIdentifier("unifiedMap.self.stopAll")
             }
-            MeeshyLabeledAction(title: UnifiedMapSelfCopy.settings, systemImage: "gearshape", tint: tint,
-                                action: handlers.onSettings)
+            UnifiedMapCompactAction(title: UnifiedMapSelfCopy.settings, systemImage: "gearshape", tint: tint,
+                                    action: handlers.onSettings)
                 .accessibilityIdentifier("unifiedMap.self.settings")
         }
     }
@@ -370,7 +409,8 @@ struct UnifiedMapLocationSettingsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    MeeshyGlassButton(systemImage: "xmark", label: UnifiedMapSelfCopy.close, size: .s44,
+                    MeeshyGlassButton(systemImage: "xmark", label: UnifiedMapSelfCopy.close,
+                                      size: UnifiedMapSizing.chromeButton,
                                       action: { dismiss() })
                 }
             }

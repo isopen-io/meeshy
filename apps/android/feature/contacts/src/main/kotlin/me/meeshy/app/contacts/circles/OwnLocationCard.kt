@@ -26,6 +26,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -33,17 +36,19 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.avatar.AvatarContext
+import me.meeshy.sdk.model.relation.UnifiedMapDensity
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.component.kit.MeeshyGlassTone
-import me.meeshy.ui.component.kit.MeeshyLabeledAction
 import me.meeshy.ui.component.kit.MeeshyMapPin
 import me.meeshy.ui.component.kit.MeeshyMapPinKind
 import me.meeshy.ui.component.kit.MeeshyMapPinRecipe
@@ -53,7 +58,7 @@ import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 
 private const val CARD_MAX_WIDTH_DP = 560
-private const val CARD_AVATAR_DP = 48f
+private val CARD_AVATAR_DP = UnifiedMapDensity.CARD_AVATAR_DP.toFloat()
 private const val HANDLE_AVATAR_DP = 28f
 private const val BADGE_FILL_ALPHA = 0.62f
 private val BADGE_GAP = 22.dp
@@ -135,10 +140,10 @@ private fun batteryTint(tone: OwnBatteryTone): Color = when (tone) {
     OwnBatteryTone.NORMAL -> Color.White
 }
 
-/** La ligne sous « Ma position », dans les sept langues. */
+/** Ce que la VOIX dit de la ligne sous « Ma position », dans les sept langues : la phrase entière. */
 @Composable
 internal fun ownStatusText(status: OwnCardStatus): String = when (status) {
-    OwnCardStatus.Nobody -> stringResource(R.string.map_self_status_nobody)
+    OwnCardStatus.Nobody -> stringResource(R.string.map_self_status_nobody_spoken)
     is OwnCardStatus.SeenBy -> pluralStringResource(R.plurals.map_self_status_seen_by, status.count, status.count)
     is OwnCardStatus.Access -> stringResource(
         when (status.access) {
@@ -148,6 +153,36 @@ internal fun ownStatusText(status: OwnCardStatus): String = when (status) {
         },
     )
 }
+
+/** Ce que la ligne MONTRE (#24046) : « Personne », le nombre de ceux qui me voient, ou la phrase de l'accès. */
+@Composable
+internal fun ownStatusShown(status: OwnCardStatus): String = when (status) {
+    OwnCardStatus.Nobody -> stringResource(R.string.map_self_status_nobody)
+    is OwnCardStatus.SeenBy -> String.format(LocalConfiguration.current.locales[0], "%d", status.count)
+    is OwnCardStatus.Access -> ownStatusText(status)
+}
+
+/** L'icône qui porte le sens à la place des mots : l'œil barré (personne ne me voit), l'œil (N me voient) ; l'accès n'en a pas. */
+internal fun ownStatusGlyph(status: OwnCardStatus): ImageVector? = when (status) {
+    OwnCardStatus.Nobody -> MeeshyIcons.EyeOff
+    is OwnCardStatus.SeenBy -> MeeshyIcons.Eye
+    is OwnCardStatus.Access -> null
+}
+
+/** « (œil barré) Personne », « (œil) 3 » : la ligne d'état en icône et mot simple ; l'hôte en dit la phrase à la voix. */
+@Composable
+private fun OwnStatusLine(status: OwnCardStatus, style: TextStyle, color: Color, maxLines: Int) {
+    Row(
+        modifier = Modifier.testTag(OWN_STATUS_TAG),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        ownStatusGlyph(status)?.let { Icon(it, contentDescription = null, modifier = Modifier.size(14.dp), tint = color) }
+        Text(ownStatusShown(status), style = style, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+internal const val OWN_STATUS_TAG = "map.self.status"
 
 /** Ce que ma carte sait faire : l'hôte fournit chaque geste. */
 internal class OwnCardActions(
@@ -174,6 +209,7 @@ internal fun OwnLocationCard(
     modifier: Modifier = Modifier,
 ) {
     val title = stringResource(R.string.map_self_title)
+    val spoken = "$title, ${ownStatusText(status)}"
     MeeshyGlass(
         modifier
             .widthIn(max = CARD_MAX_WIDTH_DP.dp)
@@ -182,58 +218,61 @@ internal fun OwnLocationCard(
         shape = RoundedCornerShape(24.dp),
         tone = MeeshyGlassTone.Theme,
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.padding(UnifiedMapDensity.CARD_PADDING_DP.dp),
+            verticalArrangement = Arrangement.spacedBy(UnifiedMapDensity.CARD_SPACING_DP.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(UnifiedMapDensity.CARD_SPACING_DP.dp),
+            ) {
                 face?.let { OwnAvatar(it, CARD_AVATAR_DP) }
-                Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
+                Column(
+                    Modifier.weight(1f).semantics(mergeDescendants = true) {
+                        heading()
+                        contentDescription = spoken
+                    },
+                ) {
                     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MeeshyTheme.tokens.textPrimary, maxLines = 1)
-                    Text(ownStatusText(status), style = MaterialTheme.typography.bodySmall, color = MeeshyPalette.Indigo500, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    OwnStatusLine(status, MaterialTheme.typography.bodySmall, MeeshyPalette.Indigo500, maxLines = 2)
                 }
-                MeeshyGlassButton(label = stringResource(R.string.map_self_fold), onClick = actions.onFold) { size ->
+                MeeshyGlassButton(label = stringResource(R.string.map_self_fold), onClick = actions.onFold, size = MeeshyGlassButtonSize.S36) { size ->
                     Icon(MeeshyIcons.ChevronDown, null, Modifier.size(size))
                 }
             }
             sharing.viewers.forEachIndexed { index, viewer ->
                 ViewerRow(viewer, showsDivider = index < sharing.viewers.lastIndex, onPress = { actions.onViewer(viewer.userId) })
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                val shared = sharing.viewers.isNotEmpty()
-                MeeshyLabeledAction(
-                    title = stringResource(if (shared) R.string.map_self_manage else R.string.map_self_share),
-                    icon = MeeshyIcons.LocationFilled,
-                    onClick = actions.onShare,
-                    tint = MeeshyPalette.Indigo500,
-                )
-                if (shared) {
-                    MeeshyLabeledAction(
-                        title = stringResource(R.string.map_self_stop_all),
-                        icon = MeeshyIcons.StopCircle,
-                        onClick = actions.onStopAll,
-                        tint = MeeshyPalette.Error,
-                    )
-                }
-                MeeshyLabeledAction(
-                    title = stringResource(R.string.map_self_settings_action),
-                    icon = MeeshyIcons.SettingsFilled,
-                    onClick = actions.onSettings,
-                    tint = MeeshyPalette.Indigo500,
-                )
-                if (access.offersToEnable) {
-                    MeeshyLabeledAction(
-                        title = stringResource(R.string.map_self_enable),
-                        icon = MeeshyIcons.MyLocation,
-                        onClick = actions.onEnable,
-                        tint = MeeshyPalette.Indigo500,
-                    )
-                }
-            }
+            val shared = sharing.viewers.isNotEmpty()
+            val shareTitle = stringResource(if (shared) R.string.map_self_manage else R.string.map_self_share)
+            val stopTitle = stringResource(R.string.map_self_stop_all)
+            val settingsTitle = stringResource(R.string.map_self_settings_action)
+            val enableTitle = stringResource(R.string.map_self_enable)
+            MapCompactActionRow(
+                actions = listOfNotNull<@Composable () -> Unit>(
+                    { MapCompactAction(shareTitle, MeeshyIcons.LocationFilled, onClick = actions.onShare, tint = MeeshyPalette.Indigo500) },
+                    if (shared) {
+                        { MapCompactAction(stopTitle, MeeshyIcons.StopCircle, onClick = actions.onStopAll, tint = MeeshyPalette.Error) }
+                    } else {
+                        null
+                    },
+                    { MapCompactAction(settingsTitle, MeeshyIcons.SettingsFilled, onClick = actions.onSettings, tint = MeeshyPalette.Indigo500) },
+                    if (access.offersToEnable) {
+                        { MapCompactAction(enableTitle, MeeshyIcons.MyLocation, onClick = actions.onEnable, tint = MeeshyPalette.Indigo500) }
+                    } else {
+                        null
+                    },
+                ),
+            )
         }
     }
 }
 
 /**
  * MA CARTE REPLIÉE, iso `UnifiedMapSelfHandle` (iOS #22230) : une poignée — mon avatar, « Ma position », ce qu'elle dit — qui
- * la rouvre d'un toucher ou d'un glissé vers le haut. Elle ne couvre rien de plus que sa hauteur.
+ * la rouvre d'un toucher ou d'un glissé vers le haut. Elle ne couvre rien de plus que sa hauteur. Elle ne redit pas le
+ * compte de ceux qui me voient (#24074) : la capsule « qui me voit », montrée en même temps qu'elle, le porte ; elle n'écrit
+ * que « Personne » ou pourquoi ma position manque. La voix garde la phrase entière.
  */
 @Composable
 internal fun OwnLocationHandle(face: OwnMapFace?, status: OwnCardStatus, onOpen: () -> Unit, modifier: Modifier = Modifier) {
@@ -242,7 +281,7 @@ internal fun OwnLocationHandle(face: OwnMapFace?, status: OwnCardStatus, onOpen:
     val hint = stringResource(R.string.map_self_open)
     MeeshyGlass(
         modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = UnifiedMapDensity.TARGET_DP.dp)
             .clickable(role = Role.Button, onClickLabel = hint, onClick = onOpen)
             .unifiedMapPull(downward = false, onCommit = onOpen)
             .clearAndSetSemantics { contentDescription = "$title, $line" },
@@ -257,7 +296,9 @@ internal fun OwnLocationHandle(face: OwnMapFace?, status: OwnCardStatus, onOpen:
             face?.let { OwnAvatar(it, HANDLE_AVATAR_DP) }
             Column {
                 Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MeeshyTheme.tokens.textPrimary, maxLines = 1)
-                Text(line, style = MaterialTheme.typography.labelSmall, color = MeeshyTheme.tokens.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (status !is OwnCardStatus.SeenBy) {
+                    OwnStatusLine(status, MaterialTheme.typography.labelSmall, MeeshyTheme.tokens.textSecondary, maxLines = 1)
+                }
             }
             Icon(MeeshyIcons.ChevronUp, null, Modifier.size(16.dp), tint = MeeshyTheme.tokens.textSecondary)
         }

@@ -4,7 +4,6 @@ import { useStore } from 'zustand/react';
 import { AuthColumn } from '@/components/auth-column';
 import { AuthHeader } from '@/components/auth-header';
 import { AuthSiteFooter } from '@/components/auth-site-footer';
-import { AuthStoreBadges } from '@/components/auth-store-badges';
 import { useInterfaceLanguage } from '@/components/public-header';
 import { CountrySheet } from '@/components/country-sheet';
 import { DerivedIdentity } from '@/components/derived-identity';
@@ -337,9 +336,6 @@ export default function SignupScreen({
       <AuthHeader back="login" backSearch={loginSearch} />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-6" data-signup-phase={phase}>
-        <div className="flex justify-start pt-1">
-          <AuthStoreBadges />
-        </div>
         <SignupInviterHero language={interfaceLanguage} hero={referral.hero} />
         <form id="signup-form" onSubmit={handlePrimary} noValidate>
           <div className="grid gap-2 pt-4 pb-8">

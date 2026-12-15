@@ -106,7 +106,8 @@ const model = (overrides: Partial<PersonCardModel> = {}): PersonCardModel => ({
   motion: undefined,
   distance: { kind: 'exact', meters: 1_100, walkingMinutes: 14 },
   actions: ['call', 'write', 'talkie', 'bring'],
-  overflow: ['directions', 'shareMine', 'askExtend'],
+  directions: 'https://www.google.com/maps/dir/?api=1&destination=48.86%2C2.33',
+  overflow: ['shareMine', 'askExtend'],
   battery: undefined,
   listening: undefined,
   ...overrides,
@@ -140,10 +141,10 @@ describe('la fiche au clavier et au lecteur d’écran (#22715)', () => {
     expect(section?.getAttribute('aria-description')).toBe('↑ ↓ : personne voisine · Échap : refermer');
   });
 
-  test('chaque action, ⋯ ouvert compris, est un bouton nommé ; hors de la grille d’actions, Tab les atteint tous', async () => {
+  test('chaque action, ⋯ ouvert et lien d’itinéraire compris, est nommée ; hors de la grille d’actions, Tab les atteint toutes', async () => {
     const node = await mount(card([]));
     await click(node.querySelector<HTMLElement>('[data-unified-map-card="leo"] button[aria-label="Plus d’actions"]'));
-    const buttons = [...node.querySelectorAll<HTMLButtonElement>('[data-unified-map-card="leo"] button')];
+    const buttons = [...node.querySelectorAll<HTMLElement>('[data-unified-map-card="leo"] button, [data-unified-map-card="leo"] a')];
     expect(buttons.length).toBeGreaterThanOrEqual(8);
     expect(buttons.filter((button) => accessibleName(button) === '').map((button) => button.outerHTML.slice(0, 120))).toEqual([]);
     expect(buttons.filter((button) => !button.hasAttribute('data-kit-action-hit') && button.tabIndex < 0).map(accessibleName)).toEqual([]);
@@ -179,7 +180,7 @@ describe('la fiche au clavier et au lecteur d’écran (#22715)', () => {
     const node = await mount(card(calls));
     await click(node.querySelector<HTMLElement>('[data-unified-map-card="leo"] button[aria-label="Plus d’actions"]'));
     const section = node.querySelector('[data-unified-map-card="leo"]');
-    await key(section?.querySelector('[data-unified-map-card-more="directions"]') ?? null, 'Escape');
+    await key(section?.querySelector('[data-unified-map-card-more="shareMine"]') ?? null, 'Escape');
     expect(node.querySelector('[data-unified-map-card-more]')).toBeNull();
     expect(calls).toEqual([]);
     await key(section, 'Escape');

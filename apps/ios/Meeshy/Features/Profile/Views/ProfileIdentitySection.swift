@@ -133,13 +133,19 @@ struct ProfileCityField: View {
         }
     }
 
+    /// Au repos (#24049) : « Ville · Dakar », et qui la voit en une icône et un mot — « (œil) Ami », « (œil barré)
+    /// Toi seul ». VoiceOver garde la phrase.
     private var resting: some View {
-        MeeshyToggleRowFace(content: MeeshyToggleRowContent(title: ProfileCityCopy.label, subtitle: city,
-                                                            accessory: .value(ProfileCityCopy.seenBy(circle))))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(MeeshyToggleRowRecipe.accessibilityLabel(title: ProfileCityCopy.label, titleAccessory: nil,
-                                                                         subtitle: "\(city), \(ProfileCityCopy.seenBy(circle))"))
-            .accessibilityIdentifier("profile.city")
+        MeeshyToggleRowFace(
+            content: MeeshyToggleRowContent(title: ProfileCityCopy.label, subtitle: city),
+            leading: { MeeshyToggleRowNoSlot() },
+            titleAccessory: { MeeshyToggleRowNoSlot() },
+            trailing: { ProfileCityAudienceTag(systemImage: ProfileCityCopy.audienceGlyph(circle), text: ProfileCityCopy.audience(circle)) }
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(MeeshyToggleRowRecipe.accessibilityLabel(title: ProfileCityCopy.label, titleAccessory: nil,
+                                                                     subtitle: "\(city), \(ProfileCityCopy.seenBy(circle))"))
+        .accessibilityIdentifier("profile.city")
     }
 
     private var editing: some View {
@@ -173,6 +179,25 @@ struct ProfileCityField: View {
     }
 }
 
+/// Qui voit ma ville, au bout de sa rangée : l'œil et le cercle, l'œil barré et « Toi seul ». Dessin muet.
+struct ProfileCityAudienceTag: View, Equatable {
+    let systemImage: String
+    let text: String
+
+    var body: some View {
+        Label {
+            Text(verbatim: text)
+        } icon: {
+            Image(systemName: systemImage)
+        }
+        .labelStyle(.titleAndIcon)
+        .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
+        .foregroundStyle(ThemeManager.shared.textSecondary)
+        .lineLimit(1)
+        .accessibilityHidden(true)
+    }
+}
+
 /// Les mots de ma ville déclarée (#19388).
 nonisolated enum ProfileCityCopy {
     static var label: String {
@@ -191,13 +216,24 @@ nonisolated enum ProfileCityCopy {
         String(localized: "profile.city.onlyMe", defaultValue: "Toi seul la vois tant que tu ne choisis pas de cercle.", bundle: .main)
     }
 
-    /// « Visible dès Ami », ou « Visible par toi seul » sans cercle choisi.
+    /// Ce que VoiceOver dit : « Visible dès Ami », ou « Toi seul la vois tant que tu ne choisis pas de cercle. ».
     static func seenBy(_ circle: RelationLevel?) -> String {
-        guard let circle else {
-            return String(localized: "profile.city.seenBy.onlyMe", defaultValue: "Visible par toi seul", bundle: .main)
-        }
+        guard let circle else { return onlyMe }
         let format = String(localized: "profile.city.seenBy.circle", defaultValue: "Visible dès %@", bundle: .main)
         return String(format: format, CircleLevelNames.title(of: circle))
+    }
+
+    /// Ce qui s'écrit derrière l'œil : le cercle, ou « Toi seul » sans cercle choisi.
+    static func audience(_ circle: RelationLevel?) -> String {
+        guard let circle else {
+            return String(localized: "profile.city.seenBy.onlyMe", defaultValue: "Toi seul", bundle: .main)
+        }
+        return CircleLevelNames.title(of: circle)
+    }
+
+    /// L'œil quand un cercle la voit, l'œil barré quand je suis seul à la voir.
+    static func audienceGlyph(_ circle: RelationLevel?) -> String {
+        circle == nil ? "eye.slash" : "eye"
     }
 }
 

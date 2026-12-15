@@ -2,6 +2,7 @@ import * as relationsEndpoints from '@meeshy/shared/api/endpoints/relations';
 import { SHARED_LOCATION_CIRCLES, SHARED_LOCATION_DEFAULT_PRECISION, SHARED_LOCATION_MOTIONS, SHARED_LOCATION_PRECISIONS, type SharedLocationRequestKind, type SharedLocationSource } from '@meeshy/shared/types/shared-location-constants';
 import type { SharedLocationChangedEventData, SharedLocationEndedItem, SharedLocationOwnRecipient, SharedLocationOwnSnapshot } from '@meeshy/shared/types/shared-location';
 
+import { finestPerPerson } from '@/lib/map/person-dedupe';
 import { bboxQuery, type GeoBbox } from '@/lib/map/slippy';
 
 import { unwrap } from './client';
@@ -83,7 +84,10 @@ export function decodeSharedLocationEnded(raw: unknown): SharedLocationEndedItem
 async function loadSharedLocationsServed(
   deps: SharedLocationDeps & { readonly bbox: GeoBbox; readonly includeEnded?: boolean; readonly signal?: AbortSignal },
 ): Promise<ApiResult<SharedLocationsServed>> {
-  if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true, data: { items: [], ended: [] } };
+  if (__FIXTURES__ && deps.source === 'fixtures') {
+    const { fixtureSharedLocations } = await import('./fixtures-map');
+    return { ok: true, data: { items: fixtureSharedLocations(deps.bbox), ended: [] } };
+  }
   const result = await deps.transport.request<unknown>({
     method: 'GET',
     path: `${relationsEndpoints.locations}?bbox=${bboxQuery(deps.bbox)}${deps.includeEnded === true ? '&include=ended' : ''}`,
@@ -94,7 +98,7 @@ async function loadSharedLocationsServed(
   const rows = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
   return {
     ok: true,
-    data: { items: rows(wire?.items).flatMap((row) => decodeSharedLocation(row) ?? []), ended: rows(wire?.ended).flatMap((row) => decodeSharedLocationEnded(row) ?? []) },
+    data: { items: finestPerPerson(rows(wire?.items).flatMap((row) => decodeSharedLocation(row) ?? [])), ended: rows(wire?.ended).flatMap((row) => decodeSharedLocationEnded(row) ?? []) },
   };
 }
 

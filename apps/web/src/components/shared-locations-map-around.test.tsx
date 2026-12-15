@@ -412,6 +412,8 @@ describe('la carte unifiée : focus, filtre, fond et ma position (#22651)', () =
     expect(node.querySelector('[data-map-publication-pin="r1"]')).toBeNull();
     expect(node.querySelector('[data-map-publication-pin="p1"]')).not.toBeNull();
     await click(node.querySelector('[data-unified-map-chip="POST"]'));
+    await click(node.querySelector('[data-unified-map-chip="STATUS"]'));
+    expect(node.querySelector('[data-unified-map-chip="STATUS"]')?.getAttribute('aria-pressed')).toBe('false');
     await click(node.querySelector('[data-unified-map-chip="STORY"]'));
     expect(node.querySelector('[data-unified-map-chip="STORY"]')?.getAttribute('aria-pressed')).toBe('true');
   });
@@ -547,6 +549,22 @@ describe('la feuille d’une zone (#22653)', () => {
     expect([...(sheet?.querySelectorAll('[data-map-zone-tab]') ?? [])].map((tab) => tab.getAttribute('data-map-zone-tab'))).toEqual(['publications', 'close']);
   });
 
+  test('une rangée de la zone dit ma distance au glyphe, le chiffre seul ; « de moi » reste au lecteur d’écran (#24044)', async () => {
+    const { deps } = aroundDeps({ cells: [{ cellLat: 48.88, cellLng: 2.4, count: 8, byType: { POST: 1, REEL: 6, STORY: 1 } }] });
+    const node = await mount(map({ view: ZONE_VIEW, around: deps, locate: here, people: [nearZone('u-awa', 'CLOSE')] }));
+    await settle();
+    await tapAt(node, zoneAt);
+    await settle();
+    await click(document.querySelector('[data-map-zone-tab="close"]'));
+    const row = document.querySelector('[data-map-zone-person="u-awa"]');
+    const distance = row?.querySelector('[data-map-zone-person-distance]');
+    expect(distance?.textContent).toMatch(/^(≈ )?[\d.,]+\s(km|m)$/);
+    expect(distance?.getAttribute('aria-hidden')).toBe('true');
+    expect(distance?.querySelector('svg')).not.toBeNull();
+    expect(row?.textContent).not.toContain('de moi');
+    expect(row?.querySelector('button')?.getAttribute('aria-label')).toMatch(/de moi$/);
+  });
+
   test('l’onglet « Mes proches » range ses personnes de la plus proche de la zone, et en toucher une ouvre sa fiche', async () => {
     const { deps } = aroundDeps({ cells: [{ cellLat: 48.88, cellLng: 2.4, count: 8, byType: { POST: 1, REEL: 6, STORY: 1 } }] });
     const node = await mount(map({ view: ZONE_VIEW, around: deps, people: [{ ...nearZone('u-ines', 'CLOSE'), latitude: 48.89 }, nearZone('u-awa', 'CLOSE')] }));
@@ -578,7 +596,7 @@ describe('ma fiche suit #21420 (#22653)', () => {
     expect(card?.querySelector('[data-map-self-settings]')).not.toBeNull();
   });
 
-  test('quelqu’un me voit : à quelle précision et jusqu’à quand, ce que je montre, gérer et tout arrêter', async () => {
+  test('quelqu’un me voit : jusqu’à quand (la précision se dit, « Ce que je montre » l’écrit une fois), gérer et tout arrêter', async () => {
     nameInConversations([{ id: ADA, displayName: 'Ada Lovelace' }]);
     const stopped: string[] = [];
     const sharing = { ...sharingOf(roster), stopSharing: async (userId: string) => {
@@ -589,7 +607,11 @@ describe('ma fiche suit #21420 (#22653)', () => {
     await settle();
     await click(node.querySelector('[data-map-self-pin] button'));
     const card = node.querySelector('[data-map-self-card]');
-    expect(card?.querySelector('[data-map-self-status]')?.textContent).toMatch(/Visible par 1 personne · À un quartier près · jusqu’à/);
+    const status = card?.querySelector('[data-map-self-status]');
+    expect(status?.querySelector('[data-map-self-status-shown]')?.textContent).toMatch(/^1 · jusqu’à/);
+    expect(status?.querySelector('[data-map-self-status-shown] svg')).not.toBeNull();
+    expect(status?.querySelector('[data-map-self-status-shown]')?.getAttribute('aria-hidden')).toBe('true');
+    expect(status?.querySelector('.sr-only')?.textContent).toMatch(/^Visible par 1 personne · À un quartier près · jusqu’à/);
     expect(card?.querySelector('[data-map-self-shown]')?.textContent).toContain('À un quartier près');
     expect(card?.querySelector('[data-map-self-manage]')?.textContent).toContain('Gérer le partage');
     await click(card?.querySelector('[data-map-self-stop-all]') ?? null);

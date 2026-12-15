@@ -97,9 +97,10 @@ export const cardSignalsOpen = (circle: RelationLevel | undefined): { readonly b
 
 /**
  * Ce qui vit derrière ⋯, dans l'ordre du menu. L'historique d'un Sang n'y est pas : le web n'a pas l'écran qui le
- * montre, et un geste n'existe que s'il a un effet sur ce client.
+ * montre, et un geste n'existe que s'il a un effet sur ce client. L'itinéraire n'y est plus (#24044) : c'est le lien
+ * de la distance, sur la fiche.
  */
-export const CARD_OVERFLOW = ['directions', 'shareMine', 'askExtend', 'pullBattery'] as const;
+export const CARD_OVERFLOW = ['shareMine', 'askExtend', 'pullBattery'] as const;
 export type CardOverflow = (typeof CARD_OVERFLOW)[number];
 
 export function cardOverflow({
@@ -115,7 +116,6 @@ export function cardOverflow({
   readonly canAskExtend: boolean;
 }): readonly CardOverflow[] {
   const offers: Readonly<Record<CardOverflow, boolean>> = {
-    directions: true,
     shareMine: !sharesMineByDefault,
     askExtend: canAskExtend && !offline,
     pullBattery: circleOpens(circle, 'device.battery.pull') && !offline,

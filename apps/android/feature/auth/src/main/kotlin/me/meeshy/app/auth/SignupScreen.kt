@@ -58,9 +58,14 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -86,6 +91,9 @@ import me.meeshy.ui.component.input.PhoneNumberHintChip
 internal const val SIGNUP_EMAIL_TAG: String = "signup.email"
 internal const val SIGNUP_PRIMARY_TAG: String = "signup.primary"
 internal const val SIGNUP_SIGN_IN_TAG: String = "signup.signIn"
+internal const val SIGNUP_LEGAL_TAG: String = "signup.legal"
+private const val LEGAL_TERMS_LINK = "signup.legal.terms"
+private const val LEGAL_PRIVACY_LINK = "signup.legal.privacy"
 
 private const val PHASE_RESPONSE = 0.42f
 private const val PHASE_DAMPING = 0.8f
@@ -93,7 +101,7 @@ private const val PHASE_SCALE_FROM = 0.97f
 private const val REDUCED_FADE_MS = 200
 private const val INACTIVE_ALPHA = 0.6f
 private val PRIMARY_MIN_HEIGHT = 52.dp
-private val PHASE_GAP = MeeshySpacing.xl
+private val PHASE_GAP = MeeshySpacing.xxl
 
 /**
  * L'inscription épurée (iOS `SignupView`, #23998) : téléphone, e-mail, « S'inscrire ». UN écran qui se déplie à
@@ -203,8 +211,16 @@ fun SignupScreen(
                     Box(Modifier.padding(top = PHASE_GAP)) { GlobalErrorBanner(error = state.globalError) }
                 }
                 SignupPrimaryButton(state = state, onClick = viewModel::onPrimary, modifier = Modifier.padding(top = PHASE_GAP))
-                LegalNotice(onOpenTerms = onOpenTerms, onOpenPrivacy = onOpenPrivacy)
-                SignInPrompt(enabled = !state.isSubmitting, onSignIn = { viewModel.onSwitchToLogin(); onSignIn() })
+                LegalNotice(
+                    onOpenTerms = onOpenTerms,
+                    onOpenPrivacy = onOpenPrivacy,
+                    modifier = Modifier.padding(top = MeeshySpacing.lg),
+                )
+                SignInPrompt(
+                    enabled = !state.isSubmitting,
+                    onSignIn = { viewModel.onSwitchToLogin(); onSignIn() },
+                    modifier = Modifier.padding(top = MeeshySpacing.lg),
+                )
             }
         }
     }
@@ -321,7 +337,7 @@ private fun EmailPhase(
 }
 
 /**
- * « S'inscrire » : dégradé de marque pleine largeur, ACTIF dès les puces parues et un formulaire prêt,
+ * « Créer mon compte » : dégradé de marque pleine largeur, ACTIF dès les puces parues et un formulaire prêt,
  * à 0,6 d'opacité sinon — inactif à l'œil, jamais sourd au doigt : le toucher fait dire au
  * numéro son refus ([SignupViewModel.register]).
  */
@@ -386,55 +402,47 @@ private fun GlobalErrorBanner(error: SignupSubmitError?) {
 
 
 /**
- * La phrase légale, puis les deux documents qu'elle nomme, chacun derrière son
- * propre bouton — la loi 4 : un texte qui nomme un document doit permettre de
- * l'ouvrir. Ils mènent aux écrans `settings/legal/{terms,privacy}` déjà livrés,
- * pas à une copie de plus.
+ * UNE phrase légale, dont « conditions d'utilisation » et « politique de confidentialité » sont les
+ * liens (#24060, comme le site et iOS) — la loi 4 : un texte qui nomme un document permet de l'ouvrir.
+ * Ils mènent aux écrans `settings/legal/{terms,privacy}` déjà livrés.
  */
 @Composable
-private fun LegalNotice(onOpenTerms: () -> Unit, onOpenPrivacy: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = stringResource(R.string.signup_legal),
-            style = MaterialTheme.typography.labelSmall,
-            color = MeeshyTheme.tokens.textSecondary,
-            textAlign = TextAlign.Center,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
-            TextButton(onClick = onOpenTerms) {
-                Text(
-                    text = stringResource(R.string.signup_legal_terms),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MeeshyPalette.Indigo500,
-                )
-            }
-            TextButton(onClick = onOpenPrivacy) {
-                Text(
-                    text = stringResource(R.string.signup_legal_privacy),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MeeshyPalette.Indigo500,
-                )
+private fun LegalNotice(onOpenTerms: () -> Unit, onOpenPrivacy: () -> Unit, modifier: Modifier = Modifier) {
+    val segments = SignupLegalNotice.segments(
+        format = stringResource(R.string.signup_legal_consent),
+        terms = stringResource(R.string.signup_legal_terms),
+        privacy = stringResource(R.string.signup_legal_privacy),
+    )
+    val linkStyles = TextLinkStyles(style = SpanStyle(color = MeeshyPalette.Indigo500, fontWeight = FontWeight.SemiBold))
+    val sentence = buildAnnotatedString {
+        segments.forEach { segment ->
+            when (segment.link) {
+                SignupLegalLink.Terms -> withLink(
+                    LinkAnnotation.Clickable(tag = LEGAL_TERMS_LINK, styles = linkStyles, linkInteractionListener = { onOpenTerms() }),
+                ) { append(segment.text) }
+                SignupLegalLink.Privacy -> withLink(
+                    LinkAnnotation.Clickable(tag = LEGAL_PRIVACY_LINK, styles = linkStyles, linkInteractionListener = { onOpenPrivacy() }),
+                ) { append(segment.text) }
+                null -> append(segment.text)
             }
         }
     }
+    Text(
+        text = sentence,
+        style = MaterialTheme.typography.labelSmall,
+        color = MeeshyTheme.tokens.textSecondary,
+        textAlign = TextAlign.Center,
+        modifier = modifier.fillMaxWidth().testTag(SIGNUP_LEGAL_TAG),
+    )
 }
 
 
 @Composable
-private fun SignInPrompt(enabled: Boolean, onSignIn: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.signup_have_account),
-            style = MaterialTheme.typography.bodySmall,
-            color = MeeshyTheme.tokens.textSecondary,
-        )
+private fun SignInPrompt(enabled: Boolean, onSignIn: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         TextButton(onClick = onSignIn, enabled = enabled, modifier = Modifier.testTag(SIGNUP_SIGN_IN_TAG)) {
             Text(
-                text = stringResource(R.string.signup_sign_in),
+                text = stringResource(R.string.signup_have_account),
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
             )

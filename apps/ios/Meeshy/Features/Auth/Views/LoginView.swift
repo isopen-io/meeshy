@@ -140,27 +140,8 @@ struct LoginView: View {
             VStack(spacing: 0) {
                 Spacer()
 
-                AnimatedLogoView(
-                    color: isDark ? .white : MeeshyColors.indigo950,
-                    lineWidth: 10,
-                    continuous: false
-                )
-                .frame(width: 100, height: 100)
-                .padding(.bottom, MeeshySpacing.xxl)
-                .accessibilityHidden(true)
-
-                Text(verbatim: "Meeshy")
-                    .font(MeeshyFont.relative(MeeshyFont.largeTitleSize + 6, weight: .bold, design: .rounded))
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [MeeshyColors.purple700, MeeshyColors.purple600, MeeshyColors.purple500],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .shadow(color: MeeshyColors.purple700.opacity(isDark ? 0.5 : 0.25), radius: MeeshyShadow.strong.radius, x: 0, y: MeeshyShadow.medium.y)
+                brandHeader
                     .padding(.bottom, MeeshySpacing.xxxl + MeeshySpacing.lg)
-                    .accessibilityAddTraits(.isHeader)
 
                 if authManager.requires2FA {
                     twoFactorSection
@@ -173,23 +154,21 @@ struct LoginView: View {
                 Spacer()
 
                 Button { showRegister = true } label: {
-                    HStack(spacing: MeeshySpacing.xs) {
-                        Text(String(localized: "auth.login.no_account", bundle: .main))
-                            .foregroundStyle(theme.textMuted)
-                        Text(String(localized: "auth.login.create_account", bundle: .main))
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [MeeshyColors.purple700, MeeshyColors.purple600],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
+                    Text(String(localized: "auth.login.create_account", bundle: .main))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [MeeshyColors.purple700, MeeshyColors.purple600],
+                                startPoint: .leading,
+                                endPoint: .trailing
                             )
-                    }
-                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+                        )
+                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+                        .frame(minHeight: MeeshyControlSize.tapTarget)
                 }
                 .bounceOnTap(scale: 0.94)
                 .accessibilityLabel(String(localized: "auth.login.create_account", bundle: .main))
-                .padding(.bottom, MeeshySpacing.md)
+                .padding(.top, MeeshySpacing.xl)
+                .padding(.bottom, MeeshySpacing.lg)
                 .opacity(showFields ? 1 : 0)
 
                 // Sélecteur d'environnement (Production/Staging/Localhost/Custom +
@@ -339,10 +318,38 @@ struct LoginView: View {
         }
     }
 
+    // MARK: - Brand Header
+
+    private var brandHeader: some View {
+        HStack(spacing: MeeshySpacing.md) {
+            AnimatedLogoView(
+                color: isDark ? .white : MeeshyColors.indigo950,
+                lineWidth: 6,
+                continuous: false
+            )
+            .frame(width: 56, height: 56)
+            .accessibilityHidden(true)
+
+            Text(verbatim: "Meeshy")
+                .font(MeeshyFont.relative(MeeshyFont.largeTitleSize + 6, weight: .bold, design: .rounded))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [MeeshyColors.purple700, MeeshyColors.purple600, MeeshyColors.purple500],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .shadow(color: MeeshyColors.purple700.opacity(isDark ? 0.5 : 0.25), radius: MeeshyShadow.strong.radius, x: 0, y: MeeshyShadow.medium.y)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
     // MARK: - Normal Login Section
 
     private var normalLoginSection: some View {
-        VStack(spacing: MeeshySpacing.lg) {
+        VStack(spacing: MeeshySpacing.xl) {
             if showNormalLogin && !authManager.savedAccounts.isEmpty {
                 // Back to picker button
                 HStack {
@@ -442,7 +449,7 @@ struct LoginView: View {
             doorErrorRow
 
             loginButton(
-                title: String(localized: "auth.login.continue", defaultValue: "Continuer", bundle: .main),
+                title: String(localized: "auth.login.continue", defaultValue: "Me connecter", bundle: .main),
                 isBusy: isRequestingEmailCode,
                 action: attemptContinue,
                 disabled: !LoginDoor.canContinue(identifier: username)
@@ -533,7 +540,7 @@ struct LoginView: View {
         .disabled(authManager.isLoading || isBusy || disabled)
         .opacity(disabled ? 0.6 : 1)
         .bounceOnTap()
-        .padding(.top, MeeshySpacing.sm)
+        .padding(.top, MeeshySpacing.lg)
         .accessibilityLabel(title)
         .accessibilityIdentifier("auth.login.submit")
     }
@@ -647,7 +654,7 @@ struct LoginView: View {
         authManager.offersKeepSignedIn ? keepSignedIn : true
     }
 
-    /// « Continuer » (#23997) : la porte se lit dans ce qui est saisi
+    /// « Me connecter » (#23997) : la porte se lit dans ce qui est saisi
     /// (`LoginDoor`) — mot de passe rempli, la connexion ; vide avec une
     /// adresse, le code et le lien partent ; vide sans adresse, le refus se
     /// dit sous les champs.

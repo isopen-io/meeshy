@@ -448,7 +448,8 @@ export function persist(storage: SessionStorage, session: PersistedSession): voi
 
 /**
  * UNE SESSION TENUE NE RÉÉCRIT QUE SA PROPRE ENTRÉE (#18914, audit C3 ;
- * #19132). Deux onglets partagent `meeshy.session`, et aucun ne suit l'autre :
+ * #19132). Deux onglets partagent `meeshy.session`, et chacun peut y tenir un autre
+ * compte (seul le JETON d'un même compte se suit, D-254, `session-shared.ts`) :
  * l'onglet d'Ada qui persistait une édition — ou la projection de `GET /me`,
  * qui tourne en fond (`served-profile-session.ts`) — écrivait sa session
  * par-dessus celle de Bob, ouverte dans l'autre onglet, et Bob rechargé se
@@ -472,6 +473,9 @@ function persistHeld(storage: SessionStorage, held: AuthenticatedSession, user: 
  * toute entrée d'avant lui. */
 export const keptField = (kept: boolean | undefined): { readonly kept?: false } => (kept === false ? { kept: false } : {});
 
+/** Le jeton renouvelé ne réécrit que l'entrée de SA session : même compte,
+ * même identifiant de session. Un autre onglet qui s'est reconnecté garde la
+ * sienne (même règle que `persistHeld`). */
 function persistRenewed(storage: SessionStorage, previous: AuthenticatedSession, renewed: AuthenticatedSession): void {
   const persisted = readPersisted(storage);
   if (typeof persisted !== 'object' || persisted.kind === 'guest') return;
@@ -485,10 +489,8 @@ const endsAtHorizon = (persisted: PersistedSession): boolean => persisted.kind =
 
 function heldByAnother(storage: SessionStorage, session: SessionState): boolean {
   const persisted = readPersisted(storage);
-  if (typeof persisted !== 'object') return false;
   const account = heldAccountOf(session);
-  if (account !== null) return persisted.kind === 'guest' || persisted.user.id !== account.user.id;
-  return session.status === 'guest' && (persisted.kind !== 'guest' || persisted.sessionToken !== session.sessionToken);
+  return account !== null && typeof persisted === 'object' && (persisted.kind === 'guest' || persisted.user.id !== account.user.id);
 }
 
 function purge(storage: SessionStorage): void {
@@ -735,6 +737,4 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
 
 /** L'UNIQUE instance que l'application partage — `auth.ts`, `dev-harness.ts`
  * et, demain, le socket temps réel (#5494) et tout écran. */
-export const sessionDisk: { readonly storage: SessionStorage; readonly origin: string } = { storage: safeLocalStorage(), origin: apiConfig.base };
-
-export const sessionStore = createSessionStore(sessionDisk);
+export const sessionStore = createSessionStore();

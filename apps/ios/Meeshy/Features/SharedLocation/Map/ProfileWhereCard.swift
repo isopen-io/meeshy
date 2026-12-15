@@ -18,6 +18,8 @@ struct ProfileWhereCard: View {
     @StateObject private var circle: ProfileCircleViewModel
     @ObservedObject private var sharing = SharedLocationSharingHolder.center()
     @State private var sharesMine = false
+    /// L'itinéraire qui attend le choix de son app (#24049) ; une seule app confirmée ouvre aussitôt.
+    @State private var directions: DirectionsRequest?
     @Environment(\.meeshyHasKeyboard) private var hasKeyboard
 
     init(userId: String, displayName: String, openMap: @escaping () -> Void) {
@@ -75,6 +77,7 @@ struct ProfileWhereCard: View {
             ShareMyLocationSheet(recipients: [ShareMyLocationRecipient(userId: userId, name: displayName, circle: pin?.circle,
                                                                        avatarURL: pin?.avatarURL)])
         }
+        .modifier(DirectionsRequestChooser(request: $directions))
     }
 
     // MARK: - La carte
@@ -83,11 +86,13 @@ struct ProfileWhereCard: View {
         let tint = LocationMapTint.color(for: pin.circle)
         let place = places.name(for: pin)
         let window = LocationMapCopy.whereDetail(pin.precision, window: SharedLocationWindow(deadline: pin.deadline, now: now))
-        let detail = [ProfileWhereStamp.of(pin.updatedAt, now: now).map { ProfileWhereStamp.caption($0, now: now) }, window]
+        let stamp = ProfileWhereStamp.of(pin.updatedAt, now: now)
+        let detail = [stamp?.text(now: now), window].compactMap { $0 }.joined(separator: " · ")
+        let spokenDetail = [stamp.map { LocationMapCopy.lastKnown($0, now: now) }, window]
             .compactMap { $0 }
             .joined(separator: " · ")
-        let spoken = place.map { LocationMapCopy.whereLabel(name: displayName, place: $0, detail: detail) }
-            ?? [displayName, detail].joined(separator: ", ")
+        let spoken = place.map { LocationMapCopy.whereLabel(name: displayName, place: $0, detail: spokenDetail) }
+            ?? [displayName, spokenDetail].joined(separator: ", ")
         return MeeshyGroupCard(
             layout: .preview, tint: tint,
             accessory: { EmptyView() },
@@ -111,7 +116,7 @@ struct ProfileWhereCard: View {
                     } secondary: {
                         MeeshyButton(LocationMapCopy.directions, systemImage: "location.north.fill", kind: .tinted,
                                      size: .s44, width: .fill, tint: tint,
-                                     action: { PersonLocationMapScreen.openDirections(to: pin) })
+                                     action: { directions = DirectionsLauncher.shared.start(to: DirectionsDestination(pin: pin)) })
                     }
                 }
                 .padding(EdgeInsets(top: MeeshySpacing.lg, leading: MeeshySpacing.lg, bottom: MeeshySpacing.md,

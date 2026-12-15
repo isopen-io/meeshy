@@ -47,16 +47,37 @@ enum UnifiedMapPeopleCopy {
         (Double(state.level) / 100).formatted(.percent.locale(locale))
     }
 
-    /// « Bastille » si le lieu est nommé, sinon la précision servie ; puis la fraîcheur.
-    static func whereAndWhen(_ card: UnifiedMapPersonCardModel, now: Date) -> String {
-        let place = card.place ?? LocationMapCopy.precisionWord(card.precision)
-        let fresh = LocationMapCopy.freshness(SharedLocationFreshness(updatedAt: card.updatedAt, now: now))
-        return "\(place) · \(fresh)"
+    /// Sous le nom : l'âge de la position, « il y a 11 min » ; un lieu NOMMÉ le précède, « Bastille · il y a 11 min ».
+    /// La précision générique ne s'écrit pas : l'épingle la dessine. `nil` quand rien ne se dit.
+    static func whereAndWhen(_ card: UnifiedMapPersonCardModel, now: Date) -> String? {
+        let parts = [namedPlace(card), age(card, now: now)].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    /// La distance à moi : « 1,2 km de moi », « environ 3 km de moi » pour un partage flou ; `nil` sans ma position.
+    /// Ce que le lecteur d'écran dit du lieu : le lieu nommé, sinon la précision servie ; puis l'âge.
+    static func spokenWhereAndWhen(_ card: UnifiedMapPersonCardModel, now: Date) -> String {
+        [namedPlace(card) ?? LocationMapCopy.precisionWord(card.precision), age(card, now: now)]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+    }
+
+    private static func namedPlace(_ card: UnifiedMapPersonCardModel) -> String? {
+        guard let place = card.place?.trimmingCharacters(in: .whitespacesAndNewlines), !place.isEmpty else { return nil }
+        return place
+    }
+
+    private static func age(_ card: UnifiedMapPersonCardModel, now: Date) -> String? {
+        ProfileWhereStamp.of(card.updatedAt, now: now)?.text(now: now)
+    }
+
+    /// La distance à moi, sans phrase : « 1,2 km » ; `nil` sans ma position.
     static func distance(_ card: UnifiedMapPersonCardModel, locale: Locale) -> String? {
         UnifiedMapPublicationCopy.fromMe(card.distance, locale: locale)
+    }
+
+    /// Ce que le bouton de distance dit au lecteur d'écran : « Itinéraire, 1,2 km ».
+    static func directionsLabel(_ distance: String) -> String {
+        "\(LocationMapCopy.directions), \(distance)"
     }
 
     /// Les raccourcis ↑ et ↓ du grand écran (#22642).
@@ -79,7 +100,7 @@ enum UnifiedMapPeopleCopy {
         let parts: [String?] = [
             card.name,
             card.circle.map(CircleLevelNames.title(of:)),
-            whereAndWhen(card, now: now),
+            spokenWhereAndWhen(card, now: now),
             distance(card, locale: locale),
             card.shownMotion(now: now).map(LocationMotionGlyph.label(for:)),
             card.shownBattery(now: now).map { BloodLocationCopy.battery(level: $0.level) },

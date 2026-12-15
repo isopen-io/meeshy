@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import '@/styles/unified-map.css';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 
 import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
@@ -10,6 +11,7 @@ import type { SharedLocation } from '@/lib/api/shared-locations';
 import { spreadPins, type ScreenPoint } from '@/lib/map/fan';
 import { metersToPixels, screenPoint, tilesCovering, TILE_SIZE, type MapView } from '@/lib/map/slippy';
 import { ESRI_ATTRIBUTION, tileUrlOf } from '@/lib/map/tiles';
+import { CHROME_FADE_IN_MS, CHROME_FADE_OUT_MS, MAP_DENSITY } from '@/lib/map/unified-map-chrome-law';
 import type { MapStyle } from '@/lib/map/unified-map-rules';
 import { groupPins, type PinGroup } from '@/lib/map/unified-map-grouping';
 import { lastKnownStamp, spokenPin } from '@/lib/map/unified-map-pins';
@@ -147,6 +149,14 @@ const FAN_DISTANCE = PIN_SIZE + 4;
 /** Un bouton posé sur la carte (épingle, zoom) garde son toucher : la carte capture le pointeur pour glisser, et un
  * pointeur capturé enverrait le clic à la carte, jamais au bouton. Glisser part donc du fond de carte. */
 const keepsItsTouch = (event: { stopPropagation(): void }): void => event.stopPropagation();
+
+const FADES: CSSProperties & Record<'--map-fade-in' | '--map-fade-out', string> = { '--map-fade-in': `${CHROME_FADE_IN_MS}ms`, '--map-fade-out': `${CHROME_FADE_OUT_MS}ms` };
+
+function markMoving(section: HTMLElement | null, moving: boolean): void {
+  if (section === null || section.hasAttribute('data-map-moving') === moving) return;
+  section.toggleAttribute('data-map-moving', moving);
+  section.querySelectorAll('[data-map-fades]').forEach((part) => part.toggleAttribute('inert', moving));
+}
 
 export function rowText({ language, location, person, formatTime }: { readonly language: InterfaceLanguage; readonly location: SharedLocation; readonly person: SharedLocationPerson; readonly formatTime: (iso: string) => string }): string {
   const name = person.name ?? translateCircles(language, 'positions.someone');
@@ -405,6 +415,8 @@ export function SharedLocationsMapView({
   const t = (key: PlainKey): string => translateCircles(language, key);
   const drag = useRef<{ readonly x: number; readonly y: number } | null>(null);
   const tap = useRef<{ readonly x: number; readonly y: number } | null>(null);
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => () => markMoving(section.current, false), []);
   const rows = locations.map((location) => ({ location, person: personOf(location.userId) })).map((row) => ({ ...row, text: rowText({ language, ...row, formatTime }) }));
   const onScreen = rows.map(({ location }) => ({ id: location.userId, ...screenPoint(location, view) })).filter((pin) => isOnMap(pin, view));
   const grouping = onGroup === undefined ? { singles: onScreen.map((pin) => pin.id), groups: [] } : groupPins(onScreen, new Set(selectedUserId === null ? [] : [selectedUserId]));
@@ -430,15 +442,16 @@ export function SharedLocationsMapView({
     if (event.key === '-') onZoom(-1);
   };
   const zoomButton = (delta: 1 | -1, label: PlainKey, glyph: GlyphShape) => (
-    <MeeshyGlassButton size={44} tone="plain" label={t(label)} onPress={() => onZoom(delta)} glyph={<GlyphSvg glyph={glyph} size={18} />} />
+    <MeeshyGlassButton size={MAP_DENSITY.chromeButton} tone="theme" label={t(label)} onPress={() => onZoom(delta)} glyph={<GlyphSvg glyph={glyph} size={MAP_DENSITY.chromeGlyph} />} />
   );
   return (
     <section
+      ref={section}
       className="relative isolate w-full overflow-hidden"
       data-shared-locations=""
       data-map-style={mapStyle}
       data-map-center={`${view.center.latitude.toFixed(5)},${view.center.longitude.toFixed(5)}`}
-      style={{ height: view.height }}
+      style={{ height: view.height, ...FADES }}
     >
       <div
         role="application"
@@ -457,12 +470,14 @@ export function SharedLocationsMapView({
           drag.current = { x: event.clientX, y: event.clientY };
           const start = tap.current;
           if (start !== null && Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_SLOP_PX) tap.current = null;
+          if (tap.current === null) markMoving(section.current, true);
           onPan(from.x - event.clientX, from.y - event.clientY);
         }}
         onPointerUp={(event) => {
           const start = tap.current;
           drag.current = null;
           tap.current = null;
+          markMoving(section.current, false);
           if (start === null || onTap === undefined || Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_SLOP_PX) return;
           const box = event.currentTarget.getBoundingClientRect();
           onTap({ x: event.clientX - box.left, y: event.clientY - box.top });
@@ -470,6 +485,7 @@ export function SharedLocationsMapView({
         onPointerCancel={() => {
           drag.current = null;
           tap.current = null;
+          markMoving(section.current, false);
         }}
         className="absolute inset-0 overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2"
         style={{ backgroundColor: 'var(--color-bg-sunken)', touchAction: 'none' }}
@@ -500,8 +516,12 @@ export function SharedLocationsMapView({
         </small>
       </div>
       {top}
-      {rail}
-      <div className="absolute end-2 top-1/2 z-10 grid -translate-y-1/2 gap-2" onPointerDown={keepsItsTouch}>
+      {rail === null ? null : (
+        <div data-map-fades="" className="pointer-events-none absolute inset-0 z-10">
+          {rail}
+        </div>
+      )}
+      <div data-map-fades="" className="absolute end-2 top-1/2 z-10 grid -translate-y-1/2 gap-2" onPointerDown={keepsItsTouch}>
         {side}
         <MeeshyGlassGroup className="grid gap-2">
           {zoomButton(1, 'positions.zoomIn', CALL_VIEW_GLYPHS.plus)}

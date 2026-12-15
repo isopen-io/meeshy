@@ -47,7 +47,8 @@ function setup({
       state.isDue = false;
       state.token = 'jwt-new';
     },
-    renewAfterRefusal: async (presented) => {
+    renewAfterRefusal: async (presented, _owner, replayed) => {
+      if (replayed === true) return null;
       renewals.push(presented);
       if (outcome === 'renewed') state.token = 'jwt-new';
       if (outcome === 'abandoned') state.identity = 'u:bob';
@@ -199,5 +200,84 @@ describe('createHttpTransport — avant la requête', () => {
     await transport.request({ method: 'POST', path: '/api/v1/auth/refresh', credential: null });
 
     expect(freshens).toEqual([]);
+  });
+});
+
+describe('createHttpTransport — le rejeu refusé relit une fois avant de fermer', () => {
+  function replaying(second: RenewalOutcome | null) {
+    const state = { token: 'jwt-old' };
+    const asked: { readonly presented: string; readonly replayed: boolean }[] = [];
+    const unauthorized: unknown[] = [];
+    const { impl, calls } = scriptedFetch((call) => (call.authorization === 'Bearer jwt-newest' ? OK : EXPIRED_401));
+    const transport = createHttpTransport({
+      base: '',
+      fetchImpl: impl,
+      credential: () => ({ kind: 'registered', token: state.token }),
+      identity: () => 'u:ada',
+      onUnauthorized: (refusal) => unauthorized.push(refusal),
+      renewal: {
+        isDue: () => false,
+        ensureFresh: async () => undefined,
+        renewAfterRefusal: async (presented, _owner, replayed) => {
+          asked.push({ presented, replayed: replayed === true });
+          if (replayed !== true) {
+            state.token = 'jwt-new';
+            return 'renewed';
+          }
+          if (second === 'renewed') state.token = state.token === 'jwt-new' ? 'jwt-newest' : 'jwt-again';
+          return second;
+        },
+      },
+    });
+    return { transport, calls, asked, unauthorized };
+  }
+
+  test('le second 401 fait relire : un jeton adopté rejoue une dernière fois, la session reste', async () => {
+    const { transport, calls, asked, unauthorized } = replaying('renewed');
+
+    const result = await transport.request({ method: 'GET', path: '/x' });
+
+    expect(result.ok).toBe(true);
+    expect(calls.map((call) => call.authorization)).toEqual(['Bearer jwt-old', 'Bearer jwt-new', 'Bearer jwt-newest']);
+    expect(asked).toEqual([
+      { presented: 'jwt-old', replayed: false },
+      { presented: 'jwt-new', replayed: true },
+    ]);
+    expect(unauthorized).toEqual([]);
+  });
+
+  test('rien à adopter : la session se ferme, comme avant, sans troisième envoi', async () => {
+    const { transport, calls, unauthorized } = replaying(null);
+
+    const result = await transport.request({ method: 'GET', path: '/x' });
+
+    expect(result).toMatchObject({ ok: false, status: 401 });
+    expect(calls).toHaveLength(2);
+    expect(unauthorized).toHaveLength(1);
+  });
+
+  test('la relecture n’a lieu qu’une fois : un troisième 401 ferme la session', async () => {
+    const state = { token: 'jwt-old' };
+    const unauthorized: unknown[] = [];
+    const { impl, calls } = scriptedFetch(() => EXPIRED_401);
+    const transport = createHttpTransport({
+      base: '',
+      fetchImpl: impl,
+      credential: () => ({ kind: 'registered', token: state.token }),
+      identity: () => 'u:ada',
+      onUnauthorized: (refusal) => unauthorized.push(refusal),
+      renewal: {
+        isDue: () => false,
+        ensureFresh: async () => undefined,
+        renewAfterRefusal: async () => {
+          state.token = `${state.token}+`;
+          return 'renewed';
+        },
+      },
+    });
+
+    expect(await transport.request({ method: 'GET', path: '/x' })).toMatchObject({ ok: false, status: 401 });
+    expect(calls).toHaveLength(3);
+    expect(unauthorized).toHaveLength(1);
   });
 });

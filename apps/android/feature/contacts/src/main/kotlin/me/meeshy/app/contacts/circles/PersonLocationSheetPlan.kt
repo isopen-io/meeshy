@@ -16,7 +16,7 @@ internal data class PersonLocationSheetPlan(
     val freshness: SharedLocationFreshness?,
     val distanceMeters: Double?,
     val walkMinutes: Int?,
-    val directionsUri: String,
+    val directions: PersonDirections,
 ) {
     /** La jauge passe en alerte sous 15 % de la durée ouverte (iso iOS). */
     val isUrgent: Boolean get() = !window.isOver && window.fraction < URGENT_FRACTION
@@ -34,7 +34,7 @@ internal data class PersonLocationSheetPlan(
                 freshness = updatedAtMillis?.let { SharedLocationFreshness.of(it, nowMillis) },
                 distanceMeters = meters,
                 walkMinutes = meters?.let(LocationMapRules::walkingMinutes),
-                directionsUri = "geo:${point.latitude},${point.longitude}?q=${point.latitude},${point.longitude}",
+                directions = PersonDirections.to(point),
             )
         }
     }

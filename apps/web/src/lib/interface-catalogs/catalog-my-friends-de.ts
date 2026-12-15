@@ -7,7 +7,6 @@ const de = {
   'myFriends.search.label': 'In meinen Freunden suchen',
   'myFriends.search.empty': 'Kein Freund passt zu „{query}“',
   'myFriends.empty.title': 'Noch keine Freunde auf Meeshy',
-  'myFriends.empty.message': 'Hier erscheinen die Personen, deren Anfrage du annimmst oder die deine annehmen.',
   'myFriends.empty.action': 'Freunde finden',
   'myFriends.presence.online': 'online',
   'myFriends.presence.away': 'abwesend',
