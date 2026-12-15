@@ -1,4 +1,5 @@
-import { createHmac } from 'crypto';
+import { createHmac, timingSafeEqual } from 'crypto';
+import type { RotationOutcome } from './session-generation';
 import { readerKeySecret } from '../posts/readerKey';
 import { hashSessionToken } from '../../utils/session-token';
 import { enhancedLogger } from '../../utils/logger-enhanced';
@@ -31,6 +32,12 @@ export const networkOriginOf = (trace: { readonly ipAddress: string; readonly us
   }
 };
 
+const sameHash = (computed: string, stored: string): boolean => {
+  const left = Buffer.from(computed, 'utf8');
+  const right = Buffer.from(stored, 'utf8');
+  return left.length === right.length && timingSafeEqual(left, right);
+};
+
 export const presenterOriginOf = (params: {
   readonly presentedSessionToken?: string | null;
   readonly sessionTokenHash?: string | null;
@@ -41,7 +48,7 @@ export const presenterOriginOf = (params: {
     typeof params.presentedSessionToken === 'string' &&
     params.presentedSessionToken.length > 0 &&
     typeof params.sessionTokenHash === 'string' &&
-    hashSessionToken(params.presentedSessionToken) === params.sessionTokenHash,
+    sameHash(hashSessionToken(params.presentedSessionToken), params.sessionTokenHash),
   net: networkOriginOf(params.trace),
   web: WEB_PLATFORMS.has((params.platform ?? '').trim().toLowerCase()),
 });
@@ -72,6 +79,28 @@ export function originVerdict(stamp: string | null | undefined, presenter: Prese
     return rotation.proof === 'none' ? 'different' : 'unknown';
   }
   return rotation.proof === 'holder' ? 'unknown' : networkVerdict(rotation, presenter);
+}
+
+const neverUsed = (outcome: Extract<RotationOutcome, { kind: 'replayed' | 'superseded' }>): boolean =>
+  outcome.row.tokenGenerationRotatedAt instanceof Date && !(outcome.row.tokenGenerationConfirmedAt instanceof Date);
+
+export function outcomeUnderProof(
+  outcome: RotationOutcome,
+  presenter: PresenterOrigin,
+  presentedGeneration: number | null
+): RotationOutcome {
+  if (outcome.kind === 'reissued') {
+    const rotationProven = readStamp(outcome.row.tokenGenerationRotatedBy)?.proof === 'holder';
+    if (outcome.cause !== 'previous' || presenter.holder || !rotationProven) return outcome;
+    return presentedGeneration === null
+      ? { kind: 'superseded', current: outcome.generation, row: outcome.row }
+      : { kind: 'replayed', presented: presentedGeneration, current: outcome.generation, row: outcome.row };
+  }
+  if (outcome.kind !== 'replayed' && outcome.kind !== 'superseded') return outcome;
+  const justBehind = outcome.kind === 'replayed' ? outcome.presented === outcome.current - 1 : outcome.current === 1;
+  if (!presenter.holder || !justBehind || !neverUsed(outcome)) return outcome;
+  if (originVerdict(outcome.row.tokenGenerationRotatedBy, presenter) === 'different') return outcome;
+  return { kind: 'reissued', generation: outcome.current, cause: 'previous', row: outcome.row };
 }
 
 export function staleTokenResponse(params: {
