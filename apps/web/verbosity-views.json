@@ -407,6 +407,10 @@
       "path": "/me/starred-messages"
     },
     {
+      "name": "minors",
+      "path": "/minors"
+    },
+    {
       "name": "mood-post",
       "path": "/mood/:post",
       "uncovered": "route paramétrée sans identifiant de fixture désigné"

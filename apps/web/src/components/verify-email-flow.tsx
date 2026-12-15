@@ -347,6 +347,7 @@ export function VerifyEmailFlow({
             verifyEmail={deps.verifyEmail}
             {...(deps.verificationStatus === undefined ? {} : { verificationStatus: deps.verificationStatus })}
             pendingSessionToken={pending?.pendingSessionToken ?? null}
+            {...(pending?.keepsSession === undefined ? {} : { keepsSession: pending.keepsSession })}
             {...(deps.accountGestures === undefined ? {} : { accountGestures: deps.accountGestures })}
             onVerified={() => setVerified(true)}
             autoFocus

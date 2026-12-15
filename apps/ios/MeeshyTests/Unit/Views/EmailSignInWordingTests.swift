@@ -166,18 +166,38 @@ final class EmailSignInWordingTests: XCTestCase {
         XCTAssertNil(try catalog()["auth.magiclink.instructions"])
     }
 
-    // MARK: - L'entrée de connexion garde la baguette
+    // MARK: - La connexion par e-mail n'a plus d'entrée : une adresse sans mot de passe la demande (#23997)
 
-    func test_loginEntry_readsSignInWithEmail_besideTheWand() throws {
+    /// Un écran, un bouton : « Continuer » décide de la porte (`LoginDoor`).
+    /// Le lien « Se connecter par e-mail » quitte le repos, et l'écran du code
+    /// s'ouvre DÉJÀ envoyé — il ne redemande pas l'adresse qu'on vient d'écrire.
+    func test_loginEntry_hasNoSeparateEmailLink_continueOpensTheCodeAlreadySent() throws {
         let body = try code(Self.loginView)
-        let start = try XCTUnwrap(body.range(of: "showMagicLink = true"),
-                                  "l'entrée qui ouvre la connexion par e-mail est introuvable")
-        let end = try XCTUnwrap(body.range(of: "auth.login.forgot_password", range: start.upperBound..<body.endIndex))
-        let entry = body[start.lowerBound..<end.lowerBound]
 
-        XCTAssertTrue(entry.contains("auth.login.passwordless"))
-        XCTAssertTrue(entry.contains("\"wand.and.stars\""),
-                      "la baguette reste l'icône de la connexion par e-mail — c'est le mot qui part, pas le signe")
+        XCTAssertFalse(body.contains("showMagicLink"), "plus d'entrée séparée vers la connexion par e-mail")
+        XCTAssertFalse(body.contains("auth.login.passwordless"), "le lien quitte le repos")
+        XCTAssertTrue(body.contains("LoginDoor.resolve(identifier: username, password: password)"),
+                      "la porte est décidée par la loi pure, la même sur les trois clients")
+        XCTAssertTrue(body.contains("linkRequester.requestEmailCode(email:"),
+                      "une adresse sans mot de passe demande le code et le lien")
+        XCTAssertTrue(body.contains("alreadySent: sent"), "l'écran du code s'ouvre sur l'envoi déjà fait")
+        XCTAssertTrue(try code(Self.magicLinkView).contains("\"wand.and.stars\""),
+                      "la baguette reste le signe de la connexion par e-mail, sur son écran")
+    }
+
+    /// « Mot de passe oublié ? » ne se propose qu'APRÈS un refus du mot de passe.
+    func test_loginForgotPassword_showsOnlyAfterAPasswordRefusal() throws {
+        let body = try code(Self.loginView)
+        let gate = try XCTUnwrap(body.range(of: "if passwordWasRefused {"), "le lien n'est plus conditionné au refus")
+        let link = try XCTUnwrap(body.range(of: "auth.login.forgot_password", range: gate.upperBound..<body.endIndex))
+        XCTAssertLessThan(body.distance(from: gate.upperBound, to: link.lowerBound), 900,
+                          "le lien vit dans la branche du refus")
+        XCTAssertTrue(body.contains("passwordWasRefused = true"))
+    }
+
+    /// Le code à deux facteurs se propose depuis le clavier (SMS, trousseau).
+    func test_loginTwoFactorField_offersTheOneTimeCode() throws {
+        XCTAssertTrue(try code(Self.loginView).contains(".textContentType(.oneTimeCode)"))
     }
 
     // MARK: - La phrase propre à Meeshy se lit au repos (épure #17671, règle 7)

@@ -1114,6 +1114,16 @@ jobs:
             echo "::error title=XCTest échec (suite)::${line}"
           done
 
+      # Les captures jointes par les témoins (`XCTAttachment`, p. ex. AuthScreensPhotoTests) sortent du
+      # `.xcresult` vers `shard-summary/photos` : elles partent avec l'artefact de la tranche. Jamais bloquant.
+      - name: Exporter les captures jointes aux témoins
+        if: always()
+        run: |
+          [ -d TestResults.xcresult ] || exit 0
+          mkdir -p shard-summary/photos
+          xcrun xcresulttool export attachments --path TestResults.xcresult --output-path shard-summary/photos || true
+          ls -l shard-summary/photos || true
+
       - name: Publish shard summary
         if: always()
         uses: actions/upload-artifact@v7

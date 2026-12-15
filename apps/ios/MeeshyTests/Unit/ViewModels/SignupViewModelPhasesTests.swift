@@ -113,6 +113,50 @@ final class SignupViewModelPhasesTests: XCTestCase {
         XCTAssertEqual(sut.primaryAction, .signUp(enabled: true))
     }
 
+    // MARK: - L'éditeur d'identité s'ouvre de lui-même sur un refus (#23998)
+
+    /// Au repos, l'identité déduite tient dans une puce : rien ne la déplie.
+    func test_identityNeedsAttention_atRestWithADerivedIdentity_isFalse() {
+        let (sut, _, _, _) = makeSUT()
+        toCard(sut)
+        XCTAssertFalse(sut.identityNeedsAttention)
+    }
+
+    /// Un pseudo refusé par le serveur arrive avec ses rechanges : ils doivent
+    /// atteindre un pixel, donc l'éditeur s'ouvre sans geste.
+    func test_identityNeedsAttention_afterUsernameTaken_isTrue() async {
+        let (sut, registrar, _, _) = makeSUT()
+        registrar.registerResult = .failure(MeeshyError.rejected(APIRejection(
+            statusCode: 409, code: "USERNAME_TAKEN", field: "username",
+            message: "pris", suggestions: ["awa2", "awa3"], violations: []
+        )))
+        toCard(sut)
+
+        let created = await sut.submit()
+
+        XCTAssertFalse(created)
+        XCTAssertEqual(sut.usernameSuggestions, ["awa2", "awa3"])
+        XCTAssertTrue(sut.identityNeedsAttention)
+    }
+
+    /// Une saisie hors bornes éteint « S'inscrire » : le champ fautif ne peut
+    /// pas rester replié derrière la puce.
+    func test_identityNeedsAttention_withATooShortPassword_isTrue() {
+        let (sut, _, _, _) = makeSUT()
+        toCard(sut)
+        sut.form.password = "abc"
+        XCTAssertTrue(sut.identityNeedsAttention)
+        sut.form.password = ""
+        XCTAssertFalse(sut.identityNeedsAttention)
+    }
+
+    func test_identityNeedsAttention_withARefusedTypedUsername_isTrue() {
+        let (sut, _, _, _) = makeSUT()
+        toCard(sut)
+        sut.form.username = "a"
+        XCTAssertTrue(sut.identityNeedsAttention)
+    }
+
     // MARK: - Phase 4 — le code dans la carte
 
     func test_validateNow_createsTheAccount_holdsTheSession_andShowsTheCode() async {

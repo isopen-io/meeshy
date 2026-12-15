@@ -8,9 +8,9 @@
     },
     "android:feature/auth": {
       "labels": 438,
-      "words": 2218,
+      "words": 2205,
       "long": 15,
-      "explanations": 18
+      "explanations": 17
     },
     "android:feature/calls": {
       "labels": 519,
@@ -188,7 +188,7 @@
     },
     "ios:Meeshy/auth": {
       "labels": 94,
-      "words": 461,
+      "words": 455,
       "long": 1,
       "explanations": 7
     },

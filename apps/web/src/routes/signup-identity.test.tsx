@@ -36,8 +36,8 @@ describe('à l’ouverture, le TÉLÉPHONE et lui seul', () => {
     expect(html).not.toContain('signup-password');
   });
 
-  test('« S’inscrire » est là, inactif : il n’y a rien à créer encore', () => {
-    expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled=""[^>]*>S’inscrire<\/button>/u);
+  test('« Créer mon compte » est là, inactif : il n’y a rien à créer encore', () => {
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled=""[^>]*>Créer mon compte<\/button>/u);
   });
 
   test('aucun libellé ne dit « magique »', () => expect(html).not.toMatch(/magi(que|c)/iu));

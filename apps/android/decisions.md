@@ -1213,3 +1213,45 @@ iOS : `KnownPeopleCache`, `IdentityRefResolver`, `ConversationIdentityHydrator`.
 - **Hors de ce lot** : l'auteur du dernier message (`lastMessage.sender`) n'est pas décodé par Android, donc sa réduction ne
   retire rien d'affiché ; les surfaces qui n'ont qu'un identifiant (notifications, cartes) ne lisent pas encore le cache, et il
   n'est alimenté que par la liste des conversations.
+
+## ADR-041 — La connexion tient en un bouton, l'inscription au repos en deux puces (2026-12-15, #23997, #23998, parent #23995)
+
+Directive porteur du 2026-12-15 : entrer doit être court, cohérent et sans explication au repos ; le détail vit dans les
+conditions d'utilisation. Miroirs : iOS (`apps/ios`, écrans `Login` et `Signup`) et web (`apps/web/src/routes/login.tsx`).
+
+- **Un bouton, une porte lue de la saisie** : `LoginDoor` (`:core:model`, prouvée par `jvm-check`). Mot de passe non vide ⇒
+  `Password` (le chemin `AuthViewModel.login()` d'avant, inchangé : second facteur, vérification en attente, comptes gardés,
+  « Rester connecté »). Sinon identifiant qui est une adresse (même validation que `SignupFieldValidation`) ⇒ `EmailCode`.
+  Sinon ⇒ `NeedsPasswordOrEmail` : rien ne part, le formulaire dit « Saisissez votre mot de passe, ou votre e-mail pour
+  recevoir un code. ». « Continuer » est actif dès qu'un identifiant existe (`LoginDoor.canContinue`).
+- **Le code par e-mail ne reçoit pas de second écran** : `AuthViewModel.continueLogin()` appelle
+  `AuthRepository.requestEmailCode` (lié à l'appareil), dépose `SentEmailCode` dans `LoginHandoffs.sentEmailCode` et émet
+  `LoginEffect.OpenEmailCode` ; `LoginScreen` ouvre `Routes.MAGIC_LINK`, dont `MagicLinkViewModel` adopte l'envoi et s'ouvre
+  sur l'attente du code. C'est le relais que « C'est moi » de l'inscription employait déjà. Écarté : une saisie de code
+  réécrite dans l'écran de connexion (deux attentes à tenir).
+- **« Mot de passe oublié ? » ne paraît qu'après un refus du mot de passe** (`LoginDoor.offersForgotPassword` : refusé ou
+  trop de tentatives ; jamais hors ligne ni sur une erreur technique), et s'efface quand l'identifiant change. Le lien « Se
+  connecter par e-mail » quitte l'état de repos ; `MagicLinkSheet` reste pour les App Links et l'attente.
+- **Le formulaire du compte enregistré choisi ne change pas** : il exige toujours le mot de passe (`canSubmit`, `login()`).
+- **Inscription, repos sans note** : aucune phrase permanente sous un champ (aide du numéro, explication du mot de passe
+  retirées) ; les refus de champ restent, la phrase légale est la seule ligne sous le bouton.
+- **Deux puces au lieu de la carte dépliée** : `SignupIdentityChips` (`@pseudo`, langue de lecture), 48 dp, décrites pour
+  TalkBack. La puce d'identité ouvre la carte d'édition (nom, pseudo, mot de passe facultatif). La carte s'ouvre d'elle-même
+  quand elle porte quelque chose à corriger (`SignupUiState.identityNeedsAttention` : pseudo pris, nom ou mot de passe
+  refusé, identité indéfinie) et ne se referme alors pas : lois `SignupPhases.identityEditorOpen` / `identityEditorAfterTap`.
+- **Un seul bouton « S'inscrire »** : l'entrée « Valider mon compte maintenant » et la session tenue derrière elle quittent
+  `SignupViewModel` (`validateNow`, `applyHeld`). La charge `RegisterRequest` ne perd aucun champ.
+- **Ce qui reste, volontairement** : « Ce n'est pas moi » (`claimEmail`) crée un compte sans session et attend un code ; la
+  carte garde donc ses états `AwaitingCode` et `Verified` (`SignupCodeStep`, `SignupVerifiedStep`), atteints par ce seul
+  chemin.
+- **`signup_phone_conflict`** dit désormais « saisissez-en un autre ou connectez-vous », comme iOS : le numéro est requis,
+  « laissez-le vide » envoyait dans une impasse.
+- **Chaînes** : les nouvelles vivent dans `strings_entree_un_geste.xml` (sept langues, réservées dans
+  `i18n/manifest/auth.d/entree-un-geste-23997.json`). Cinq clés générées que l'écran ne lit plus
+  (`signup_phone_benefit`, `signup_validate_now`, `signup_language_pill`, `signup_language_change`,
+  `login_username_label`) quittent le manifeste et `strings_generated.xml` ; `login_magic_link` y reste tant qu'un témoin
+  iOS (`EmailSignInWordingTests`) épingle `auth.login.passwordless` au catalogue ; les trois clés iOS orphelines des deux côtés
+  (`auth.signup.phone.benefit`, `auth.signup.language.change`, `auth.signup.card.validateNow`) quittent le catalogue.
+- **Hors de ce lot** : `ProvenSessionOpener.hold` / `installHeld` / `discardHeld` (`sdk-core`) n'ont plus d'appelant dans
+  l'application ; `SignupCodeStep.signedIn` est toujours faux, donc `SignupViewModel.onLinkOpenedElsewhere` n'a plus
+  d'effet et `SignupProof.LINK` n'est plus produit. Leur retrait est un lot à part, avec un compilateur.

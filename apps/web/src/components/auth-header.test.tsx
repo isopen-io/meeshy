@@ -10,9 +10,10 @@ import { APP_STORE_URL, GOOGLE_PLAY_URL } from '@/lib/store-links';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { AuthHeader } from './auth-header';
-import { AuthSiteFooter, googlePlayBadgeSrc } from './auth-site-footer';
+import { AuthTitle } from './auth-chrome';
+import { AuthSiteFooter } from './auth-site-footer';
+import { AuthStoreBadges, googlePlayBadgeSrc } from './auth-store-badges';
 import { EmailSentNotice, SpamFolderHint } from './email-sent-notice';
-import { SignupIdentityCard } from './signup-identity-card';
 
 /**
  * UN EN-TÊTE POUR TOUTES LES PAGES D'ACCÈS, LES INDÉSIRABLES DITS EN CLAIR, ET
@@ -119,29 +120,6 @@ describe('les indésirables, dits EN CLAIR dès qu’un e-mail part', () => {
     expect(el.querySelector('button[aria-expanded]')).toBeNull();
   });
 
-  test('le code envoyé pendant l’inscription le dit aussi', async () => {
-    const el = await mount(
-      <SignupIdentityCard
-        language="fr"
-        verification={{ kind: 'awaiting-code', email: 'ada@meeshy.example', pendingSessionToken: null, signedIn: false }}
-        identity={null}
-        refusals={null}
-        extra={null}
-        canValidate={false}
-        isValidating={false}
-        onValidateNow={() => undefined}
-        onVerified={() => undefined}
-        codeDeps={{
-          verifyEmail: async () => ({ ok: false, status: 0, error: 'hors sujet' }),
-          verificationStatus: async () => ({ ok: false, status: 0, error: 'hors sujet' }),
-        }}
-      />,
-    );
-    expect(el.querySelector('[data-signup-code] [data-spam-hint]')?.textContent).toBe(
-      'Rien reçu ? Regardez aussi dans vos spams ou courriers indésirables.',
-    );
-  });
-
   test('la phrase existe, traduite et distincte, dans chaque langue d’interface', async () => {
     const texts = await Promise.all(
       SUPPORTED_INTERFACE_LANGUAGES.map(async (language) => {
@@ -158,27 +136,10 @@ describe('AuthSiteFooter — les applis et les pages du site, sur le WEB seuleme
     expect(renderToStaticMarkup(<AuthSiteFooter shell />)).toBe('');
   });
 
-  test('le web montre les deux badges officiels, vers les vraies fiches, au texte alternatif traduit', async () => {
+  test('les badges des boutiques n’y sont plus : ils se disent une fois, sous la marque (#24012)', async () => {
     const el = await mount(<AuthSiteFooter shell={false} />);
-    const appStore = el.querySelector<HTMLAnchorElement>('a[data-store="app-store"]');
-    const play = el.querySelector<HTMLAnchorElement>('a[data-store="google-play"]');
-    expect(appStore?.getAttribute('href')).toBe(APP_STORE_URL);
-    expect(play?.getAttribute('href')).toBe(GOOGLE_PLAY_URL);
-    expect(GOOGLE_PLAY_URL).toContain('id=me.meeshy.app');
-    expect(appStore?.querySelector('img')?.getAttribute('alt')).toBe('Télécharger dans l’App Store');
-    expect(play?.querySelector('img')?.getAttribute('alt')).toBe('Disponible sur Google Play');
-    expect(play?.querySelector('img')?.getAttribute('src')).toBe('/store-badges/google-play-fr.png');
-    for (const link of [appStore, play]) {
-      expect(link?.getAttribute('target')).toBe('_blank');
-      expect(link?.getAttribute('rel')).toContain('noopener');
-    }
-  });
-
-  test('le badge Google Play suit la langue d’interface', async () => {
-    await setInterfaceLanguage('de');
-    const el = await mount(<AuthSiteFooter shell={false} />);
-    expect(el.querySelector('a[data-store="google-play"] img')?.getAttribute('src')).toBe('/store-badges/google-play-de.png');
-    expect(el.querySelector('a[data-store="google-play"] img')?.getAttribute('alt')).toBe('Jetzt bei Google Play');
+    expect(el.querySelector('[data-store]')).toBeNull();
+    expect(el.querySelector('img')).toBeNull();
   });
 
   test('les cinq pages du site, dans cet ordre, en cibles de 44 px', async () => {
@@ -196,6 +157,55 @@ describe('AuthSiteFooter — les applis et les pages du site, sur le WEB seuleme
     for (const link of links) expect(link.style.minHeight).toBe('44px');
   });
 
+  test('chaque libellé du pied est traduit dans chaque langue, jamais recopié du français', async () => {
+    const keys = ['authFooter.links', 'authFooter.terms', 'authFooter.privacy', 'authFooter.help', 'authFooter.about'] as const;
+    await Promise.all(SUPPORTED_INTERFACE_LANGUAGES.map((language) => loadInterfaceCatalog(language)));
+    for (const key of keys) {
+      const values = SUPPORTED_INTERFACE_LANGUAGES.map((language) => translate(language, key));
+      expect(new Set(values).size).toBe(SUPPORTED_INTERFACE_LANGUAGES.length);
+    }
+  });
+});
+
+describe('la marque et les boutiques, en haut de la connexion et de l’inscription (#24012)', () => {
+  test('« (logo) Meeshy » tient sur UNE ligne : le logo et le nom côte à côte, sans retour à la ligne', async () => {
+    const el = await mount(<AuthTitle gradient="login" inline />);
+    const brand = el.querySelector('[data-auth-brand]');
+    expect(brand?.className).toContain('flex');
+    expect(brand?.className).toContain('whitespace-nowrap');
+    expect(brand?.querySelectorAll('line')).toHaveLength(3);
+    expect(brand?.querySelector('h1')?.textContent).toBe('Meeshy');
+  });
+
+  test('la coque Capacitor ne propose pas de télécharger l’app', () => {
+    expect(renderToStaticMarkup(<AuthStoreBadges shell />)).toBe('');
+  });
+
+  test('le web montre les deux badges officiels, vers les vraies fiches, au texte alternatif traduit', async () => {
+    const el = await mount(<AuthStoreBadges shell={false} />);
+    const appStore = el.querySelector<HTMLAnchorElement>('a[data-store="app-store"]');
+    const play = el.querySelector<HTMLAnchorElement>('a[data-store="google-play"]');
+    expect(appStore?.getAttribute('href')).toBe(APP_STORE_URL);
+    expect(play?.getAttribute('href')).toBe(GOOGLE_PLAY_URL);
+    expect(GOOGLE_PLAY_URL).toContain('id=me.meeshy.app');
+    expect(appStore?.getAttribute('aria-label')).toBe('Télécharger dans l’App Store');
+    expect(play?.getAttribute('aria-label')).toBe('Disponible sur Google Play');
+    expect(appStore?.style.minHeight).toBe('44px');
+    expect(play?.style.minHeight).toBe('44px');
+    expect(play?.querySelector('img')?.getAttribute('src')).toBe('/store-badges/google-play-fr.png');
+    for (const link of [appStore, play]) {
+      expect(link?.getAttribute('target')).toBe('_blank');
+      expect(link?.getAttribute('rel')).toContain('noopener');
+    }
+  });
+
+  test('le badge Google Play suit la langue d’interface', async () => {
+    await setInterfaceLanguage('de');
+    const el = await mount(<AuthStoreBadges shell={false} />);
+    expect(el.querySelector('a[data-store="google-play"] img')?.getAttribute('src')).toBe('/store-badges/google-play-de.png');
+    expect(el.querySelector('a[data-store="google-play"]')?.getAttribute('aria-label')).toBe('Jetzt bei Google Play');
+  });
+
   test('un badge Google Play existe pour chaque langue d’interface', async () => {
     const { existsSync } = await import('node:fs');
     const publicDir = new URL('../../public', import.meta.url).pathname;
@@ -205,12 +215,9 @@ describe('AuthSiteFooter — les applis et les pages du site, sur le WEB seuleme
     expect(existsSync(`${publicDir}/store-badges/app-store-en.svg`)).toBe(true);
   });
 
-  test('chaque libellé du pied est traduit dans chaque langue, jamais recopié du français', async () => {
-    const keys = ['authFooter.apps', 'authFooter.links', 'authFooter.terms', 'authFooter.privacy', 'authFooter.help', 'authFooter.about'] as const;
+  test('la liste se nomme, traduite dans chaque langue', async () => {
     await Promise.all(SUPPORTED_INTERFACE_LANGUAGES.map((language) => loadInterfaceCatalog(language)));
-    for (const key of keys) {
-      const values = SUPPORTED_INTERFACE_LANGUAGES.map((language) => translate(language, key));
-      expect(new Set(values).size).toBe(SUPPORTED_INTERFACE_LANGUAGES.length);
-    }
+    const values = SUPPORTED_INTERFACE_LANGUAGES.map((language) => translate(language, 'authFooter.apps'));
+    expect(new Set(values).size).toBe(SUPPORTED_INTERFACE_LANGUAGES.length);
   });
 });

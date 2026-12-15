@@ -67,8 +67,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.auth.R
-import me.meeshy.sdk.model.LanguageData
-import me.meeshy.sdk.model.auth.LanguageStepSelection
 import me.meeshy.sdk.model.auth.SignupField
 import me.meeshy.sdk.model.auth.SignupPrimaryAction
 import me.meeshy.sdk.model.auth.SignupSubmitError
@@ -98,10 +96,10 @@ private val PRIMARY_MIN_HEIGHT = 52.dp
 private val PHASE_GAP = MeeshySpacing.xl
 
 /**
- * L'inscription en phases vivantes (iOS `SignupView`) : UN écran qui se déplie à mesure que la
- * saisie avance — le téléphone d'abord, l'adresse dès qu'un numéro plausible existe, puis la
- * carte « Votre compte » (nom et @pseudo pré-dérivés et modifiables, mot de passe facultatif).
- * Une phase parue ne disparaît jamais.
+ * L'inscription épurée (iOS `SignupView`, #23998) : téléphone, e-mail, « S'inscrire ». UN écran qui se déplie à
+ * mesure que la saisie avance — le téléphone d'abord, l'adresse dès qu'un numéro plausible existe, puis deux puces
+ * compactes qui disent ce qui a été DÉDUIT (`@pseudo`, langue de lecture) et se touchent pour le modifier. Aucune
+ * note sous un champ au repos ; la seule ligne sous le bouton est la phrase légale. Une phase parue ne disparaît jamais.
  *
  * L'écran ne décide de rien : phases, refus, état du bouton viennent de [SignupUiState], au-dessus
  * des cœurs purs `SignupPhases` / `SignupForm`. Aucune attente ne précède la saisie ni ne la suit.
@@ -129,7 +127,6 @@ fun SignupScreen(
             onSuggestionPicked = viewModel::onUsernameSuggestionPicked,
             onPasswordChange = viewModel::onPasswordChange,
             onSubmit = viewModel::onPrimary,
-            onValidateNow = viewModel::validateNow,
             onSignIn = { viewModel.onSwitchToLogin(); onSignIn() },
         )
     }
@@ -184,14 +181,22 @@ fun SignupScreen(
                 PhaseReveal(visible = state.progress.cardShown) {
                     Column(
                         modifier = Modifier.padding(top = PHASE_GAP),
-                        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xl),
+                        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
                     ) {
-                        SignupIdentityCard(
-                            state = state,
-                            actions = actions,
-                            codeStep = { step -> SignupCodeHost(step, viewModel, codeEntry()) },
-                        )
-                        if (state.card is SignupCard.Editing) LanguagePill(state = state, viewModel = viewModel)
+                        if (state.showsIdentityChips) {
+                            SignupIdentityChips(
+                                state = state,
+                                onIdentity = viewModel::onIdentityChipTapped,
+                                onLanguagePicked = viewModel::onSystemLanguageChange,
+                            )
+                        }
+                        PhaseReveal(visible = state.showsIdentityCard) {
+                            SignupIdentityCard(
+                                state = state,
+                                actions = actions,
+                                codeStep = { step -> SignupCodeHost(step, viewModel, codeEntry()) },
+                            )
+                        }
                     }
                 }
                 if (state.globalError != null) {
@@ -237,7 +242,8 @@ private fun SignupHeader() {
 
 /**
  * Une phase qui PARAÎT : ressort 0,42 / 0,8 — opacité, déplacement et échelle 0,97 — ou fondu
- * seul sous « Réduire les animations ». Une phase n'en sort jamais : [visible] ne redevient pas faux.
+ * seul sous « Réduire les animations ». Une phase n'en sort jamais ; seule l'édition de l'identité se
+ * referme, d'un geste sur sa puce, et elle disparaît alors sans mouvement.
  */
 @Composable
 private fun PhaseReveal(visible: Boolean, content: @Composable () -> Unit) {
@@ -315,7 +321,7 @@ private fun EmailPhase(
 }
 
 /**
- * « S'inscrire » : dégradé de marque pleine largeur, ACTIF dès la carte et un formulaire prêt,
+ * « S'inscrire » : dégradé de marque pleine largeur, ACTIF dès les puces parues et un formulaire prêt,
  * à 0,6 d'opacité sinon — inactif à l'œil, jamais sourd au doigt : le toucher fait dire au
  * numéro son refus ([SignupViewModel.register]).
  */
@@ -335,7 +341,7 @@ private fun SignupPrimaryButton(state: SignupUiState, onClick: () -> Unit, modif
             .alpha(if (active || state.isSubmitting) 1f else INACTIVE_ALPHA)
             .clip(RoundedCornerShape(MeeshyRadius.md))
             .background(Brush.linearGradient(MeeshyPalette.BrandGradient))
-            .clickable(enabled = !state.isSubmitting && !state.isValidating, role = Role.Button, onClick = onClick)
+            .clickable(enabled = !state.isSubmitting, role = Role.Button, onClick = onClick)
             .semantics {
                 contentDescription = title
                 if (state.isSubmitting) stateDescription = inProgress
@@ -357,7 +363,7 @@ private fun SignupPrimaryButton(state: SignupUiState, onClick: () -> Unit, modif
 
 private const val SIGNUP_CODE_ENTRY_KEY = "signup-code"
 
-/** La saisie du code dans la carte : son ViewModel est celui de l'écran du code, une instance par écran d'inscription. */
+/** La saisie du code dans la carte, après « Ce n'est pas moi » seulement : son ViewModel est celui de l'écran du code, une instance par écran d'inscription. */
 @Composable
 private fun SignupCodeHost(step: SignupCodeStep, viewModel: SignupViewModel, entry: EmailVerificationViewModel) {
     SignupCodeStepContent(
@@ -367,64 +373,6 @@ private fun SignupCodeHost(step: SignupCodeStep, viewModel: SignupViewModel, ent
         onProvenElsewhere = viewModel::onLinkOpenedElsewhere,
     )
 }
-
-/**
- * La langue de lecture, annoncée plutôt que demandée : elle est déjà déduite de
- * l'appareil, et « Changer » n'est là que pour la minorité qui lit dans une
- * autre langue que celle de son téléphone.
- */
-@Composable
-private fun LanguagePill(state: SignupUiState, viewModel: SignupViewModel) {
-    var showLanguagePicker by remember { mutableStateOf(false) }
-    val code = state.form.systemLanguage
-    val languageName = remember(code) { LanguageStepSelection.selectedLanguageName(code) }
-    val flag = remember(code) { LanguageData.info(code)?.flag.orEmpty() }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(MeeshyRadius.md))
-            .background(MeeshyTheme.tokens.backgroundSecondary)
-            .padding(
-                start = MeeshySpacing.md,
-                end = MeeshySpacing.xs,
-                top = MeeshySpacing.xs,
-                bottom = MeeshySpacing.xs,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
-    ) {
-        Text(text = flag, style = MaterialTheme.typography.bodyLarge)
-        Text(
-            text = stringResource(R.string.signup_language_pill, languageName),
-            style = MaterialTheme.typography.bodySmall,
-            color = MeeshyTheme.tokens.textPrimary,
-            modifier = Modifier.weight(1f),
-        )
-        // Un vrai bouton, pas un texte cliquable : c'est lui qui porte le rôle
-        // annoncé au lecteur d'écran et la cible tactile de 48 dp.
-        TextButton(onClick = { showLanguagePicker = true }, enabled = !state.isSubmitting) {
-            Text(
-                text = stringResource(R.string.signup_language_change),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MeeshyPalette.Indigo500,
-            )
-        }
-    }
-
-    if (showLanguagePicker) {
-        LanguagePickerSheet(
-            selectedCode = code,
-            onSelect = { picked ->
-                viewModel.onSystemLanguageChange(picked)
-                showLanguagePicker = false
-            },
-            onDismiss = { showLanguagePicker = false },
-        )
-    }
-}
-
 
 @Composable
 private fun GlobalErrorBanner(error: SignupSubmitError?) {

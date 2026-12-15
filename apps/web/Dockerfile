@@ -162,12 +162,12 @@ RUN bun -e "\
   fs.writeFileSync('dist/build-info.json', JSON.stringify(info)); \
 "
 
-# La preuve que les huit documents ET la révision sont là — ici, pas en
+# La preuve que les neuf documents ET la révision sont là — ici, pas en
 # production. Sans elle, une régression du greffon donnerait une image qui
 # démarre, sert l'application, et rend une page blanche sur /about au
 # deuxième passage ; sans la seconde, le gate de dérive rougirait sur CHAQUE
 # image plutôt que sur une seule périmée.
-RUN set -eu; for p in about child-safety contact faq help partners privacy terms; do \
+RUN set -eu; for p in about child-safety contact faq help minors partners privacy terms; do \
       test -s "/app/dist/$p.html" || { echo "MANQUE dist/$p.html"; exit 1; }; \
       test -s "/app/dist/$p/index.html" || { echo "MANQUE dist/$p/index.html"; exit 1; }; \
     done; \

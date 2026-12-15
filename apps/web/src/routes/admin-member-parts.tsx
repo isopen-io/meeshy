@@ -24,8 +24,7 @@ import { translateAdmin, type AdminPlainCatalogKey, type AdminLanguage } from '@
 /**
  * LA CARTE DE VERRE (#8289, design validé de l'inscription #8288) — la matière
  * est celle du site UNIQUE `styles/glass.css` (`glass glass-card`, jamais un
- * flou réécrit ici) ; le bord et l'ombre sont ceux de la carte d'identité de
- * l'inscription (`signup-identity-card.tsx`), en jetons, donc justes dans les
+ * flou réécrit ici) ; le bord et l'ombre sont en jetons, donc justes dans les
  * deux schémas.
  */
 export const GLASS_CARD_CLASS = 'glass glass-card rounded-[26px]';

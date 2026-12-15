@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, test } from 'bun:test';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
-import { LoginDoors, loginServerLabel } from '@/routes/login';
+import { LoginForm, loginServerLabel } from '@/routes/login';
 
 /**
  * LE SERVEUR DE L'ÉCRAN DE CONNEXION (#8287) — miroir du sélecteur iOS,
@@ -31,12 +31,12 @@ describe('loginServerLabel', () => {
 
 describe('l’écran de connexion', () => {
   test('ne montre aucun serveur par défaut', () => {
-    const html = renderToStaticMarkup(<LoginDoors method="password" />);
+    const html = renderToStaticMarkup(<LoginForm />);
     expect(html).not.toContain('Connecté à');
   });
 
   test('montre le serveur quand on le lui donne (développement)', () => {
-    const html = renderToStaticMarkup(<LoginDoors method="password" serverLabel="https://gate.staging.meeshy.me" />);
+    const html = renderToStaticMarkup(<LoginForm serverLabel="https://gate.staging.meeshy.me" />);
     expect(html).toContain('Connecté à : https://gate.staging.meeshy.me');
   });
 });

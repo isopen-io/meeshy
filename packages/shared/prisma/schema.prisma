@@ -4022,6 +4022,19 @@ model UserSession {
   /// naît courte : `expiresAt` est sa fenêtre d'adoption, et ce champ l'échéance
   /// qu'elle prend au premier usage. Nul ou absent : rien n'est en attente.
   adoptedExpiresAt  DateTime?
+  /// #24001 — génération du jeton de la session : incrémentée à chaque
+  /// rafraîchissement et portée par le JWT (claim `gen`). Nulle ou absente : 0,
+  /// la génération de l'ouverture — aucune migration. Loi unique :
+  /// `services/gateway/src/services/auth/session-generation.ts`.
+  tokenGeneration            Int?
+  /// Premier usage vu de la génération courante. Nul : émise, jamais revue —
+  /// la génération précédente reste alors admise (réponse perdue, rejeu).
+  tokenGenerationConfirmedAt DateTime?
+  /// Dernière rotation : borne la grâce de la génération précédente tant que la
+  /// courante n'est pas confirmée, et date un jeton émis sans claim `gen`.
+  tokenGenerationRotatedAt   DateTime?
+  /// Origine de cette rotation : HMAC de l'adresse et de l'agent, jamais en clair.
+  tokenGenerationRotatedBy   String?
   isValid           Boolean   @default(true)
   invalidatedAt     DateTime?
   invalidatedReason String? // "LOGOUT" | "PASSWORD_RESET" | "USER_REVOKED" | "ADMIN_ACTION" | "EXPIRED" | "SECURITY_BREACH"

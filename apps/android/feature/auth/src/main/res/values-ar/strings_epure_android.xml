@@ -48,8 +48,7 @@
     <string name="session_closed_signed_out_message">أُغلقت هذه الجلسة.</string>
     <string name="session_closed_user_revoke_message">أُغلقت من جهاز آخر لديك. لست أنت؟ غيّر كلمة المرور.</string>
     <string name="signup_display_name_invalid_characters">حروف ومسافات وفواصل عليا ونقاط وشرطات فقط.</string>
-    <string name="signup_password_why_detail">بدون كلمة مرور، تسجّل الدخول عبر رابط يصلك بالبريد الإلكتروني.</string>
-    <string name="signup_phone_conflict">الرقم مرتبط بحساب بالفعل: اتركه فارغًا للمتابعة.</string>
+    <string name="signup_phone_conflict">الرقم مرتبط بحساب بالفعل: أدخل رقمًا آخر أو سجّل الدخول.</string>
     <string name="visitor_body">للتفاعل والتعليق وقراءة كل شيء بلغتك.</string>
     <string name="welcome_tagline">كل رسالة بلغتك.</string>
 </resources>

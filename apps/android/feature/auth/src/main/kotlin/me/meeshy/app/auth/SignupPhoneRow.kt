@@ -70,7 +70,8 @@ private val SEPARATOR_HEIGHT = 24.dp
 /**
  * Le téléphone d'abord (iOS `SignupView+Phone.phoneField`) : le pays (drapeau, indicatif,
  * chevron) et le numéro dans UNE barre de verre au liseré qui passe à l'indigo au focus, le
- * refus en rouge dessous (avec secousse), puis le rappel de ce que le numéro ouvre.
+ * refus en rouge dessous (avec secousse). Aucune note au repos (#23998) : ce que le numéro ouvre se lit dans les
+ * conditions d'utilisation.
  *
  * Le bouton pays mesure 48 dp au moins et s'annonce « France, +33 » ; son indice d'action est
  * « Changer de pays ». Le champ est piloté par l'état : [onPhoneChange] reçoit la saisie brute
@@ -102,7 +103,6 @@ internal fun SignupPhoneRow(
     val countryLabel = CountryCatalog.accessibilityLabel(country)
     val changeCountryHint = stringResource(R.string.signup_phone_country_hint)
     val phoneLabel = stringResource(R.string.signup_phone_label)
-    val benefit = stringResource(R.string.signup_phone_benefit)
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
         Text(
@@ -157,12 +157,6 @@ internal fun SignupPhoneRow(
             )
         }
         ErrorHaptic(errorText)
-        Text(
-            text = benefit,
-            style = MaterialTheme.typography.bodySmall,
-            color = tokens.textSecondary,
-            modifier = Modifier.clearAndSetSemantics { },
-        )
     }
 }
 

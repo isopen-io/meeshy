@@ -34,6 +34,7 @@ import { bindPresenceLive } from './presence-live';
 import { presenceStore } from './presence-store';
 import { apiDeps } from './deps';
 import { endGuestAccess } from './guest-access-end';
+import { sessionRenewal } from './client';
 import { appQueryClient } from './query-client';
 import { setAttachmentReactionEmitter } from './attachment-reaction-emit';
 import { watchIdentityScopedStores } from './identity-scoped-stores';
@@ -114,6 +115,15 @@ function endWithReason(reason?: string): void {
     .catch(() => undefined)
     .finally(() => endRevokedSession(sessionStore));
 }
+
+/**
+ * `auth:token-expired` SUR LA CONNEXION D'UN COMPTE (#23996, D-250) — le jeton
+ * que la poignée de main a présenté se renouvelle, dans le même vol que le
+ * transport HTTP. Renouvelé, le magasin change de jeton et la connexion se
+ * refait d'elle-même (`realtimeIdentityOf` la clé par jeton) ; refusé, le
+ * renouveleur ferme la session ; sans réponse, elle reste.
+ */
+const renewOnTokenExpired = (presentedToken: string) => (): void => void sessionRenewal.renewAfterRefusal(presentedToken);
 
 function bridgeCalls(next: RealtimeConnection | null): void {
   unbridgeCalls?.();
@@ -207,6 +217,7 @@ const liveConnection = keepRealtimeConnection<RealtimeConnection>({
       outbox: outboxStore,
       viewerId: currentViewerId,
       onClearSession: endWithReason,
+      ...(typeof auth.token === 'string' ? { onTokenExpired: renewOnTokenExpired(auth.token) } : {}),
       notificationsApi: apiDeps,
       onAccountDeleted: retireDeletedAccountLater,
       account,

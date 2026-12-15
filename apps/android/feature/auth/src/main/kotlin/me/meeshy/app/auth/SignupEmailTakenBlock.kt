@@ -71,7 +71,7 @@ internal fun SignupEmailTakenBlock(
     if (!state.showsEmailTakenActions) return
     val tokens = MeeshyTheme.tokens
     val owner = state.emailTaken?.owner
-    val busy = state.isSubmitting || state.isValidating
+    val busy = state.isSubmitting
     Column(
         modifier = modifier
             .fillMaxWidth()

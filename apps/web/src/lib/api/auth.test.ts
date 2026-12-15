@@ -315,6 +315,105 @@ describe('logout() — wipe D’ABORD (miroir SessionSnapshotStore.wipe(), login
 });
 
 /**
+ * SE DÉCONNECTER AVEC UN JETON ÉCHU (#23996, D-250) — `POST /auth/logout`
+ * exige un JWT valide : présenté échu, il rend 401 et la session reste ouverte
+ * côté passerelle. Le jeton se renouvelle donc d'abord, sans que la purge
+ * locale attende quoi que ce soit.
+ */
+describe('logout() — un jeton échu se renouvelle avant de fermer la session serveur', () => {
+  const segment = (value: unknown): string => btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const jwt = (name: string, expiresAtMs: number): string => `${segment({ alg: 'HS256' })}.${segment({ name, exp: expiresAtMs / 1000 })}.s`;
+  const EXPIRED = jwt('ancien', FIXED_NOW - 1_000);
+  const LIVE = jwt('vivant', FIXED_NOW + 86_400_000);
+  const FRESH = jwt('neuf', FIXED_NOW + 86_400_000);
+
+  function signedIn(token: string, respond: (request: HttpRequest, statusAtCallTime: string) => Promise<ApiResult<unknown>>, logoutRenewalDelayMs = 50) {
+    const store = memoryStore();
+    store.getState().establish({ user: { id: 'u-1', username: 'ada' }, token, sessionToken: 'sess-1', expiresIn: 365 * 86_400 });
+    const calls: HttpRequest[] = [];
+    const statuses: string[] = [];
+    const transport = {
+      request: async <T>(request: HttpRequest) => {
+        calls.push(request);
+        statuses.push(store.getState().session.status);
+        return (await respond(request, store.getState().session.status)) as ApiResult<T>;
+      },
+    };
+    return { store, calls, statuses, auth: createAuthClient({ transport, store, now: () => FIXED_NOW, logoutRenewalDelayMs }) };
+  }
+
+  const DONE: ApiResult<unknown> = { ok: true, data: { message: 'Déconnexion réussie' } };
+
+  test('le jeton neuf ferme la session serveur ; la purge locale a eu lieu avant le premier appel', async () => {
+    const { store, calls, statuses, auth } = signedIn(EXPIRED, async (request) =>
+      request.path === '/api/v1/auth/refresh' ? { ok: true, data: { token: FRESH, sessionToken: 'sess-2', expiresIn: 86_400 } } : DONE,
+    );
+
+    const result = await auth.logout();
+
+    expect(result.ok).toBe(true);
+    expect(statuses).toEqual(['anonymous', 'anonymous']);
+    expect(calls.map((call) => call.path)).toEqual(['/api/v1/auth/refresh', '/api/v1/auth/logout']);
+    expect(calls[0]).toMatchObject({ method: 'POST', credential: null, body: { token: EXPIRED, sessionToken: 'sess-1' } });
+    expect(calls[1]?.headers).toEqual({ Authorization: `Bearer ${FRESH}`, 'X-Session-Token': 'sess-2' });
+    expect(store.getState().session).toEqual({ status: 'anonymous' });
+  });
+
+  test('le jeton neuf n’est JAMAIS réécrit dans le magasin : un déconnecté le reste', async () => {
+    const { store, auth } = signedIn(EXPIRED, async (request) =>
+      request.path === '/api/v1/auth/refresh' ? { ok: true, data: { token: FRESH, expiresIn: 86_400 } } : DONE,
+    );
+
+    await auth.logout();
+
+    expect(store.getState().session).toEqual({ status: 'anonymous' });
+  });
+
+  test('un renouvellement sans identifiant de session neuf garde celui de la session', async () => {
+    const { calls, auth } = signedIn(EXPIRED, async (request) =>
+      request.path === '/api/v1/auth/refresh' ? { ok: true, data: { token: FRESH, expiresIn: 86_400 } } : DONE,
+    );
+
+    await auth.logout();
+
+    expect(calls[1]?.headers).toEqual({ Authorization: `Bearer ${FRESH}`, 'X-Session-Token': 'sess-1' });
+  });
+
+  test('un jeton encore valide part tel quel : aucun renouvellement', async () => {
+    const { calls, auth } = signedIn(LIVE, async () => DONE);
+
+    await auth.logout();
+
+    expect(calls.map((call) => call.path)).toEqual(['/api/v1/auth/logout']);
+    expect(calls[0]?.headers).toEqual({ Authorization: `Bearer ${LIVE}`, 'X-Session-Token': 'sess-1' });
+  });
+
+  test('le renouvellement échoue : la déconnexion part quand même, sous le jeton tenu', async () => {
+    const { calls, auth } = signedIn(EXPIRED, async (request) =>
+      request.path === '/api/v1/auth/refresh' ? { ok: false, status: 503, error: 'panne' } : DONE,
+    );
+
+    await auth.logout();
+
+    expect(calls.map((call) => call.path)).toEqual(['/api/v1/auth/refresh', '/api/v1/auth/logout']);
+    expect(calls[1]?.headers).toEqual({ Authorization: `Bearer ${EXPIRED}`, 'X-Session-Token': 'sess-1' });
+  });
+
+  test('le renouvellement ne répond pas : passé le délai, la déconnexion part sous le jeton tenu', async () => {
+    const { calls, auth } = signedIn(
+      EXPIRED,
+      (request) => (request.path === '/api/v1/auth/refresh' ? new Promise<ApiResult<unknown>>(() => undefined) : Promise.resolve(DONE)),
+      15,
+    );
+
+    const result = await auth.logout();
+
+    expect(result.ok).toBe(true);
+    expect(calls[1]?.headers).toEqual({ Authorization: `Bearer ${EXPIRED}`, 'X-Session-Token': 'sess-1' });
+  });
+});
+
+/**
  * LE LIEN MAGIQUE ET LE MOT DE PASSE OUBLIÉ (#5816, T3a-c) — miroir
  * `MagicLinkView.swift` / `MeeshyForgotPasswordView.swift`, § 3 de la
  * spécification.
