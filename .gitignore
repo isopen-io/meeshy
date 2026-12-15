@@ -55,6 +55,10 @@ backend/node_modules/
 # par ts-jest) — sans lui, `tsc -p tsconfig.test.json` lève TS2307 sur un
 # fichier présent dans l'arbre de travail et absent d'un clone frais.
 !services/gateway/src/__tests__/bun-test-shim.d.ts
+# Même classe hors apps/web (#24031) : `index.d.mts` type le module ESM que
+# `apps/web/scripts/stickers-cadre.test.ts` importe — sans lui, un clone frais
+# lève TS7016/TS7006 sur `@meeshy/web#type-check`.
+!tools/stickers-generateurs/cadre/*.d.mts
 **/*/build/
 **/*/dist/
 **/*/*.*.map

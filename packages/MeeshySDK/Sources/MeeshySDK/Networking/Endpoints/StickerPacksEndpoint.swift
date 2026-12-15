@@ -12,6 +12,7 @@
 import Foundation
 
 public enum StickerPacksEndpoint: MeeshyEndpoint, Sendable {
+    case aliases
     case bySlug(slug: String)
     case bySlugInstall(slug: String)
     case bySlugReview(slug: String)
@@ -25,6 +26,7 @@ public enum StickerPacksEndpoint: MeeshyEndpoint, Sendable {
 
     public var path: String {
         switch self {
+        case .aliases: return "/api/v1/sticker-packs/aliases"
         case .bySlug(let slug): return "/api/v1/sticker-packs/\(slug)"
         case .bySlugInstall(let slug): return "/api/v1/sticker-packs/\(slug)/install"
         case .bySlugReview(let slug): return "/api/v1/sticker-packs/\(slug)/review"

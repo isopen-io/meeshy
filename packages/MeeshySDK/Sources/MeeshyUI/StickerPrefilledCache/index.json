@@ -2,23 +2,23 @@
   "revisions": [
     {
       "slug": "mee-emotions",
-      "rev": 1
+      "rev": 2
     },
     {
       "slug": "mee-moments",
-      "rev": 1
+      "rev": 2
     },
     {
       "slug": "meo-emotions",
-      "rev": 1
+      "rev": 2
     },
     {
       "slug": "meo-moments",
-      "rev": 1
+      "rev": 2
     },
     {
       "slug": "mee-et-meo",
-      "rev": 2
+      "rev": 3
     }
   ]
 }

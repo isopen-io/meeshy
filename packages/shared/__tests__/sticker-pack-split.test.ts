@@ -13,7 +13,7 @@ import { PACK_LANGUAGES } from '../types/content-pack';
 import { STICKER_CATALOGUE_PACKS, stickerCatalogueKeyOf, type StickerCatalogueCore, type StickerCatalogueLanguageDoc } from '../types/sticker-catalogue';
 import { parseStickerPackAliases, resolveStickerIdentity, stickerPackSuccessors, STICKER_SORTS } from '../types/sticker-pack-aliases';
 import { PACK_SIZE, SIZE_EXCEPTIONS } from '../../../tools/stickers-generateurs/packs-thematiques/regles';
-import { decoupe, readSplitSources, splitFiles } from '../../../tools/stickers-generateurs/packs-thematiques/decoupage';
+import { decoupe, destinationOf, readSplitSources, splitFiles } from '../../../tools/stickers-generateurs/packs-thematiques/decoupage';
 
 const REPO = join(__dirname, '../../..');
 const CATALOGUE = join(REPO, 'apps/web/public/stickers/catalogue');
@@ -79,6 +79,12 @@ describe('le découpage thématique des packs (#23999)', () => {
       }),
     );
     expect(unnamed).toEqual([]);
+  });
+
+  it('un sticker du socle (`<dossier>.socle-<pack>-<sorte>`) entre dans son pack sous le nom de sa sorte (#24016)', () => {
+    expect(destinationOf({ id: 'instants.socle-instants-sport-texte', f: 'instants-sport', c: 'message', r: 'svg' })).toEqual({ pack: 'instants-sport', key: 'texte' });
+    expect(destinationOf({ id: 'fait-main.socle-main-heure-heure', f: 'main-heure', c: 'heure', r: 'svg' })).toEqual({ pack: 'main-heure', key: 'heure' });
+    expect(destinationOf({ id: 'moqueurs.socle-il-fait-froid-rebours', f: 'il-fait-froid', c: 'rebours', r: 'svg' })).toEqual({ pack: 'il-fait-froid', key: 'rebours' });
   });
 
   it('les scènes de Mee et de Meo s’appellent « moments », jamais « instants » (#24015)', () => {
