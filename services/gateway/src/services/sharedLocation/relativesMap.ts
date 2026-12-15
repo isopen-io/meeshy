@@ -47,8 +47,8 @@ export async function composeRelativesMap(
     options.include.ended ? sources.ended() : Promise.resolve(null),
     readKnown ? readKnown().catch(() => null) : Promise.resolve(null),
   ]);
-  const sharing = new Set(snapshot.items.map((item) => item.userId));
-  const shownBlood = blood?.filter((point) => !sharing.has(point.userId) && withinBbox(point, options.bbox)) ?? null;
+  const sharingExact = new Set(snapshot.items.filter((item) => item.precision === 'exact').map((item) => item.userId));
+  const shownBlood = blood?.filter((point) => !sharingExact.has(point.userId) && withinBbox(point, options.bbox)) ?? null;
   const onMap = new Set([...snapshot.items.map((item) => item.userId), ...(blood ?? []).map((point) => point.userId)]);
   return {
     items: snapshot.items,

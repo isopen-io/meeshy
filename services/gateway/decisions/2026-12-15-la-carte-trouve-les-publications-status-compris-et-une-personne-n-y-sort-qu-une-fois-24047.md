@@ -21,7 +21,7 @@ Tout est ADDITIF (#9223) : aucun champ retiré ni renommé, aucun paramètre req
 |---|---|---|
 | `byType` d'une cellule de densité | `{ POST, REEL, STORY }` | `{ POST, REEL, STORY, STATUS }` |
 | `GET /posts/nearby`, `GET /social/posts?scope=nearby` | `lat, lng, radiusKm, cursor, limit` | les mêmes, plus `q` facultatif (1 à 80 caractères) |
-| `blood` de `GET /relations/locations?include=blood` | tous les points Sang | moins les `userId` déjà dans `items` |
+| `blood` de `GET /relations/locations?include=blood` | tous les points Sang | moins les `userId` déjà dans `items` À LA PRÉCISION EXACTE |
 | `@meeshy/shared/types/map-publication` | absent | `MapPublicationMarker`, `dedupeMapPublications` |
 
 **`byType.STATUS` ne déplace pas le seuil.** Il se juge toujours sur POST + REEL +
@@ -92,3 +92,15 @@ Sang vivent sur leurs propres routes, que ce lot ne touche pas.
   elle reste une présence, et la liste de la zone les sert.
 - Le manifeste des routes et les catalogues ne bougent pas : aucune adresse n'est
   ajoutée, et ils ne portent pas les paramètres de requête.
+
+**Correction après l'audit adversarial (même jour).** Le premier jet retirait
+le point Sang dès qu'un partage en direct existait, quelle que soit sa
+précision. Or le défaut d'un partage est `city` : un Sang recevait alors une
+maille de 12 km à la place du point exact que le pacte lui doit, et un partage
+flouté renouvelé masquait le point indéfiniment sans « descendre » (#20359).
+Le point Sang ne cède donc qu'à un partage EXACT. Un partage flouté et un point
+Sang sortent tous deux ; le client les réduit à un repère en gardant le plus
+fin. `q` s'additionne aux gardes existantes, il n'en remplace aucune ; la borne
+de temps de la recherche, l'écho « recherche appliquée » et le refus des
+caractères de contrôle sont des suivis ouverts en issues.
+

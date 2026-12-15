@@ -85,16 +85,23 @@ describe('un appel, trois rubriques', () => {
 
 describe('une personne = un repère (#24047)', () => {
   const leoSang: SharedLocationBloodItem = { userId: LEO, latitude: 38.7102, longitude: -9.1401, accuracy: 5, recordedAt: '2026-11-17T10:06:00.000Z', circle: 'BLOOD' };
-  const avecLeoSang = () => {
+  const partageExact = { ...partage, precision: 'exact', radiusMeters: 10 } as const;
+  const avecLeoSang = (enDirect: SharedLocationSnapshot['items'][number] = partageExact) => {
     const { sources: s } = sources();
-    return { ...s, blood: async () => [mina, leoSang, loin] };
+    return { ...s, snapshot: async (): Promise<SharedLocationSnapshot> => ({ items: [enDirect] }), blood: async () => [mina, leoSang, loin] };
   };
 
-  it('qui partage en direct ne sort pas AUSSI en point Sang : le partage l\'emporte', async () => {
+  it('qui partage en direct À L\'EXACT ne sort pas AUSSI en point Sang : le partage l\'emporte', async () => {
     const map = await composeRelativesMap(avecLeoSang(), { include: { blood: true, ended: false, known: false } });
 
-    expect(map.items).toEqual([partage]);
+    expect(map.items).toEqual([partageExact]);
     expect(map.blood).toEqual([mina, loin]);
+  });
+
+  it.each(['neighborhood', 'city'] as const)('un partage flouté (%s) ne retire jamais le point exact dû à un Sang', async (precision) => {
+    const map = await composeRelativesMap(avecLeoSang({ ...partage, precision }), { include: { blood: true, ended: false, known: false } });
+
+    expect(map.blood).toEqual([mina, leoSang, loin]);
   });
 
   it('chaque `userId` n\'apparaît qu\'une fois sur l\'ensemble des rubriques qui portent une position ou un état', async () => {
