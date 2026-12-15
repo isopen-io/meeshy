@@ -53,6 +53,7 @@ export const SECURITY_EVENT_ACTORS: Readonly<Record<string, SecurityEventActor>>
   SESSION_TOKEN_REPLAY: 'unproven',
   SESSION_REFRESH_COUNTRY_CHANGED: 'unproven',
   SESSION_TOKEN_REISSUE_SUSPECT: 'unproven',
+  SESSION_TOKEN_STALE_PRESENTED: 'unproven',
   // Lien magique (MagicLinkService)
   MAGIC_LINK_LOGIN_SUCCESS: 'holder',
   MAGIC_LINK_REQUESTED: 'unproven',

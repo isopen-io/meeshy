@@ -29,7 +29,17 @@ export function AuthAmbient() {
 /** Les trois traits + « Meeshy », `gradient` DIT quelle rampe teindre le
  * titre — la violette de `LoginView.swift:109` (connexion), ou `brand`
  * (indigo500 → indigo700 diagonal, `WelcomeView.swift:42-46`, l'accueil). */
-export function AuthTitle({ gradient, inline = false }: { gradient: 'login' | 'brand'; readonly inline?: boolean }) {
+export function AuthTitle({
+  gradient,
+  inline = false,
+  heading: Name = 'h1',
+}: {
+  gradient: 'login' | 'brand';
+  readonly inline?: boolean;
+  /** `p` là où la page porte son propre titre de premier niveau : la marque
+   * n'est alors pas le titre. */
+  readonly heading?: 'h1' | 'p';
+}) {
   const background =
     gradient === 'login'
       ? 'linear-gradient(90deg, var(--ios-purple-700), var(--ios-purple-600), var(--ios-purple-500))'
@@ -40,12 +50,12 @@ export function AuthTitle({ gradient, inline = false }: { gradient: 'login' | 'b
     </span>
   );
   const name = (
-    <h1
+    <Name
       className="text-large-title font-bold"
       style={{ background, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}
     >
       Meeshy
-    </h1>
+    </Name>
   );
   if (!inline) {
     return (
