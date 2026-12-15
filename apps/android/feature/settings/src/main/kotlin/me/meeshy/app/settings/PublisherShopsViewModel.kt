@@ -57,7 +57,7 @@ data class PublisherShopsUiState(
 
     /** Ce que la fiche (ou la boutique) peint : des lignes fantômes à froid, jamais un spinner sur un cache non vide. */
     val phase: PackShelfPhase
-        get() = PackShelfPhase.of(if (shop == null) shops?.let { offered } else packs, loadFailed)
+        get() = PackShelfPhase.ofSize(if (shop == null) shops?.let { offered.size } else packs?.size, loadFailed)
 
     /** L'élément d'une décoration à dessiner par sa clé, s'il est connu de cet appareil. */
     fun drawnItem(pack: PublisherShopPack, key: String): ShopItem? =

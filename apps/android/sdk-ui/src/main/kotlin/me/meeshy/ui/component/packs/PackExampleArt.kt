@@ -14,7 +14,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
@@ -54,28 +54,36 @@ public fun PackExampleArt(
     modifier: Modifier = Modifier,
     fallback: ImageVector = MeeshyIcons.Sticker,
 ) {
-    Box(modifier.clipToBounds().clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+    val placeholder: @Composable () -> Unit = {
         Icon(fallback, contentDescription = null, tint = MeeshyTheme.tokens.textMuted, modifier = Modifier.size(20.dp))
+    }
+    Box(modifier.clipToBounds().clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
         when (PackExampleArtKind.of(url, isFilm)) {
-            PackExampleArtKind.FILM -> ExampleFilm(checkNotNull(url))
-            PackExampleArtKind.STILL -> AsyncImage(
+            PackExampleArtKind.FILM -> ExampleFilm(checkNotNull(url), placeholder)
+            PackExampleArtKind.STILL -> SubcomposeAsyncImage(
                 model = url,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize().padding(4.dp),
+                loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { placeholder() } },
+                error = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { placeholder() } },
             )
-            PackExampleArtKind.DRAWN -> Unit
+            PackExampleArtKind.DRAWN -> placeholder()
         }
     }
 }
 
+/** Le film tourne coupé à sa composition ET à sa case ; tant qu'il n'est pas lu (ou s'il est illisible), l'icône tient la place. */
 @Composable
-private fun ExampleFilm(url: String) {
+private fun ExampleFilm(url: String, placeholder: @Composable () -> Unit) {
     val composition by rememberLottieComposition(LottieCompositionSpec.Url(url))
-    val still = LocalReduceMotion.current
+    if (composition == null) {
+        placeholder()
+        return
+    }
     LottieAnimation(
         composition = composition,
-        isPlaying = !still,
+        isPlaying = !LocalReduceMotion.current,
         iterations = LottieConstants.IterateForever,
         clipToCompositionBounds = true,
         contentScale = ContentScale.Fit,

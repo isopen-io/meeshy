@@ -145,7 +145,7 @@ private fun Identity(ui: PublisherShopsUiState) {
 /** « Édité par » : le compte Meeshy qui édite ; un toucher ouvre son profil quand l'app sait y mener. */
 @Composable
 private fun OwnerRow(owner: PackPublisherOwner, onOpen: (() -> Unit)?) {
-    val hint = stringResource(R.string.publisher_profile_hint)
+    val hint = stringResource(R.string.publisher_profile_a11y)
     val opens = onOpen?.let { Modifier.clickable(role = Role.Button, onClickLabel = hint, onClick = it) } ?: Modifier
     Row(
         modifier = Modifier

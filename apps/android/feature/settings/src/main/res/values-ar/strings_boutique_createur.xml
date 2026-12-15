@@ -3,10 +3,7 @@
     <string name="publisher_shop_stickers">الملصقات</string>
     <string name="publisher_shop_decorations">الزخارف</string>
     <string name="publisher_shop_achievements">الإنجازات</string>
-    <string name="publisher_shop_stickers_hint">ملصقات متحركة وثابتة</string>
-    <string name="publisher_shop_decorations_hint">للافتتك وصورتك الرمزية</string>
-    <string name="publisher_shop_achievements_hint">إطارات المجد من لعبة Meeshy</string>
-    <string name="publisher_shop_open_hint">يفتح هذا المتجر</string>
+    <string name="publisher_shop_open_a11y">يفتح هذا المتجر</string>
     <string name="publisher_sample_title">لمحة عن إبداعاته</string>
     <string name="publisher_sample_banner">زخارف اللافتة</string>
     <string name="publisher_sample_avatar">زخارف الصورة الرمزية</string>

@@ -25,13 +25,13 @@
         {
           "catalog": "ui",
           "iosKey": "shop.publisher.profile.hint",
-          "androidName": "publisher_profile_hint",
+          "androidName": "publisher_profile_a11y",
           "status": "adopted"
         },
         {
           "catalog": "ui",
           "iosKey": "shop.publisher.open.hint",
-          "androidName": "publisher_open_hint",
+          "androidName": "publisher_open_a11y",
           "status": "adopted"
         },
         {
@@ -47,19 +47,7 @@
           "status": "android-only"
         },
         {
-          "androidName": "publisher_shop_stickers_hint",
-          "status": "android-only"
-        },
-        {
-          "androidName": "publisher_shop_decorations_hint",
-          "status": "android-only"
-        },
-        {
-          "androidName": "publisher_shop_achievements_hint",
-          "status": "android-only"
-        },
-        {
-          "androidName": "publisher_shop_open_hint",
+          "androidName": "publisher_shop_open_a11y",
           "status": "android-only"
         },
         {

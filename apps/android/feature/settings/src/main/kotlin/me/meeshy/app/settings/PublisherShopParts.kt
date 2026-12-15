@@ -53,12 +53,6 @@ internal fun PublisherShop.titleRes(): Int = when (this) {
     PublisherShop.ACHIEVEMENTS -> R.string.publisher_shop_achievements
 }
 
-internal fun PublisherShop.hintRes(): Int = when (this) {
-    PublisherShop.STICKERS -> R.string.publisher_shop_stickers_hint
-    PublisherShop.DECORATIONS -> R.string.publisher_shop_decorations_hint
-    PublisherShop.ACHIEVEMENTS -> R.string.publisher_shop_achievements_hint
-}
-
 internal val PublisherShop.icon: ImageVector
     get() = when (this) {
         PublisherShop.STICKERS -> MeeshyIcons.Sticker
@@ -160,10 +154,10 @@ internal fun PublisherFailureLine(text: String) {
     )
 }
 
-/** Le bouton d'une boutique sur la fiche du créateur : son icône, son nom, ce qu'elle contient. */
+/** Le bouton d'une boutique sur la fiche du créateur : son icône et son nom. */
 @Composable
 internal fun PublisherShopButton(shop: PublisherShop, onOpen: () -> Unit) {
-    val hint = stringResource(R.string.publisher_shop_open_hint)
+    val hint = stringResource(R.string.publisher_shop_open_a11y)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -181,10 +175,12 @@ internal fun PublisherShopButton(shop: PublisherShop, onOpen: () -> Unit) {
         ) {
             androidx.compose.material3.Icon(shop.icon, contentDescription = null, tint = MeeshyPalette.White, modifier = Modifier.size(22.dp))
         }
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(shop.titleRes()), style = meeshyText(MeeshyFontSize.body, FontWeight.SemiBold), color = MeeshyTheme.tokens.textPrimary)
-            Text(stringResource(shop.hintRes()), style = meeshyText(MeeshyFontSize.small), color = MeeshyTheme.tokens.textSecondary)
-        }
+        Text(
+            stringResource(shop.titleRes()),
+            style = meeshyText(MeeshyFontSize.body, FontWeight.SemiBold),
+            color = MeeshyTheme.tokens.textPrimary,
+            modifier = Modifier.weight(1f),
+        )
         androidx.compose.material3.Icon(MeeshyIcons.ChevronForward, contentDescription = null, tint = MeeshyTheme.tokens.textMuted, modifier = Modifier.size(20.dp))
     }
 }

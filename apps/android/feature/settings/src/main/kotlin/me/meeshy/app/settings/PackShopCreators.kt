@@ -40,7 +40,7 @@ import me.meeshy.ui.theme.meeshyText
 @Composable
 internal fun PackShopCreators(publishers: List<PackPublisherRef>, onOpen: (String) -> Unit) {
     if (publishers.isEmpty()) return
-    val hint = stringResource(R.string.publisher_open_hint)
+    val hint = stringResource(R.string.publisher_open_a11y)
     Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
         Text(
             stringResource(R.string.publisher_creators_title),

@@ -3,10 +3,7 @@
     <string name="publisher_shop_stickers">Sticker</string>
     <string name="publisher_shop_decorations">Decorazioni</string>
     <string name="publisher_shop_achievements">Obiettivi</string>
-    <string name="publisher_shop_stickers_hint">Sticker animati e fissi</string>
-    <string name="publisher_shop_decorations_hint">Per il tuo banner e il tuo avatar</string>
-    <string name="publisher_shop_achievements_hint">Cornici di gloria del gioco Meeshy</string>
-    <string name="publisher_shop_open_hint">Apre questo negozio</string>
+    <string name="publisher_shop_open_a11y">Apre questo negozio</string>
     <string name="publisher_sample_title">Un assaggio delle sue creazioni</string>
     <string name="publisher_sample_banner">Decorazioni del banner</string>
     <string name="publisher_sample_avatar">Decorazioni dell’avatar</string>

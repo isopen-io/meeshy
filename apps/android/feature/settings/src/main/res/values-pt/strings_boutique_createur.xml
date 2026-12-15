@@ -3,10 +3,7 @@
     <string name="publisher_shop_stickers">Figurinhas</string>
     <string name="publisher_shop_decorations">Decorações</string>
     <string name="publisher_shop_achievements">Conquistas</string>
-    <string name="publisher_shop_stickers_hint">Figurinhas animadas e fixas</string>
-    <string name="publisher_shop_decorations_hint">Para o seu banner e o seu avatar</string>
-    <string name="publisher_shop_achievements_hint">Molduras de glória do jogo Meeshy</string>
-    <string name="publisher_shop_open_hint">Abre esta loja</string>
+    <string name="publisher_shop_open_a11y">Abre esta loja</string>
     <string name="publisher_sample_title">Uma amostra das criações</string>
     <string name="publisher_sample_banner">Decorações de banner</string>
     <string name="publisher_sample_avatar">Decorações de avatar</string>

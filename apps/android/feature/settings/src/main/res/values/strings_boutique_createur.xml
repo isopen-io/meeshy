@@ -3,10 +3,7 @@
     <string name="publisher_shop_stickers">Stickers</string>
     <string name="publisher_shop_decorations">Decorations</string>
     <string name="publisher_shop_achievements">Achievements</string>
-    <string name="publisher_shop_stickers_hint">Animated and still stickers</string>
-    <string name="publisher_shop_decorations_hint">For your banner and your avatar</string>
-    <string name="publisher_shop_achievements_hint">Glory frames from the Meeshy game</string>
-    <string name="publisher_shop_open_hint">Opens this shop</string>
+    <string name="publisher_shop_open_a11y">Opens this shop</string>
     <string name="publisher_sample_title">A taste of their creations</string>
     <string name="publisher_sample_banner">Banner decorations</string>
     <string name="publisher_sample_avatar">Avatar decorations</string>

@@ -161,8 +161,8 @@
     <string name="privacy_typing_indicator">Indicador de digitação</string>
     <string name="publisher_edited_by">Publicado por</string>
     <string name="publisher_official">Editor oficial do Meeshy</string>
-    <string name="publisher_open_hint">Abre a página do editor</string>
-    <string name="publisher_profile_hint">Abre o perfil</string>
+    <string name="publisher_open_a11y">Abre a página do editor</string>
+    <string name="publisher_profile_a11y">Abre o perfil</string>
     <string name="publisher_verified">editor verificado</string>
     <string name="purge_action_empty">Selecione o que limpar</string>
     <string name="purge_action_hint">Exclui definitivamente os dados selecionados; eles serão baixados novamente quando necessário</string>
