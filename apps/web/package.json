@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview --port 4173",
-    "type-check": "tsc --noEmit",
+    "type-check": "NODE_OPTIONS=--max-old-space-size=8192 tsc --noEmit",
     "measure": "node scripts/measure-weight.mjs",
     "cap:sync": "cap sync",
     "capacitor:copy:before": "node scripts/shell-start-path-hook.mjs before",
