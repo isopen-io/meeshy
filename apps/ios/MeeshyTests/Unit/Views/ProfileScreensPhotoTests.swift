@@ -234,11 +234,7 @@ final class ProfileScreensPhotoTests: XCTestCase {
 
         XCTAssertEqual(parts.count, 3, "VoiceOver dit le cercle, la distance et la fraîcheur")
         XCTAssertEqual(shown.count, 2, "la ligne n'écrit que la distance et la fraîcheur")
-        XCTAssertFalse(shown.contains { part in
-            if case .lastSeen = part { return false }
-            if case .distance = part { return false }
-            return true
-        })
+        XCTAssertEqual(shown.first, .distance(bloodDistance().distance))
     }
 
     func test_apercuPhotographie_montreLaBatterieSurLAvatarSeul() {

@@ -18,6 +18,7 @@
 - [2025-01: Build - Script shell custom (`meeshy.sh`)](decisions/2025-01-build-script-shell-custom-meeshy-sh.md)
 - [2025-02: Dpendances - 5 librairies SPM](decisions/2025-02-dpendances-5-librairies-spm.md)
 - [2026-12-15 : la distance d'une fiche de carte ouvre l'itinéraire dans l'app choisie (`DirectionsLauncher`), et la fiche se lit par des signaux — âge seul, batterie après le nom, plus de cercle répété (#24045)](decisions/2026-12-15-la-distance-d-une-fiche-de-carte-ouvre-l-itineraire-dans-l-app-choisie.md)
+- [2026-12-15 : les profils et les amis disent moins — l'avatar porte le cercle et la batterie, l'icône porte le mot, « Itinéraire » part partout dans l'app choisie (#24049)](decisions/2026-12-15-les-profils-et-les-amis-disent-moins-l-avatar-porte-le-cercle-et-la-batterie.md)
 - [2026-05: Suppression de Kingfisher (dpendance morte)](decisions/2026-05-suppression-de-kingfisher-dpendance-morte.md)
 - [2026-05: Stories - Immuabilit post-publication](decisions/2026-05-stories-immuabilit-post-publication.md)
 - [2026-05: Mdia snapshot - Reflink (COPYFILE_FICLONE) ct gateway](decisions/2026-05-mdia-snapshot-reflink-copyfile-ficlone-ct-gateway.md)

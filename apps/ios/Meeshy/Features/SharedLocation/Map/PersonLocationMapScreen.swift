@@ -320,7 +320,6 @@ struct PersonLocationMapScreen: View {
         guard let region = LocationMapRegion.fitting(spots, margin: 1.8) else { return }
         focus = LocationMapFocus(region: region, token: (focus?.token ?? 0) + 1, animated: animated)
     }
-
 }
 
 /// Ma position, telle que l'appareil la connaît DÉJÀ : jamais de demande d'autorisation depuis la carte (seul
