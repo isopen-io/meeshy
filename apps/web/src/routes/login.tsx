@@ -532,7 +532,7 @@ export function LoginForm({
           to="signup"
           search={nextSearch}
           data-login-signup
-          className="inline-flex items-center text-title font-semibold"
+          className="flex w-full items-center justify-center text-title font-semibold"
           style={{ minHeight: 44, background: TITLE_GRADIENT, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}
         >
           {translate(language, 'login.createAccount')}
