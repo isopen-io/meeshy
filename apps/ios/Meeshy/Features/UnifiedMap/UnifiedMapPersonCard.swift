@@ -35,7 +35,7 @@ struct UnifiedMapPersonCard: View, Equatable {
     @State private var directionsApps: [DirectionsApp] = []
     @Environment(\.locale) private var locale
 
-    static let avatarSize: CGFloat = UnifiedMapDensity.cardAvatar
+    static let avatarSize: CGFloat = UnifiedMapSizing.cardAvatar
     private var theme: ThemeManager { ThemeManager.shared }
     private var tint: Color { LocationMapTint.color(for: model.circle) }
 
@@ -55,7 +55,7 @@ struct UnifiedMapPersonCard: View, Equatable {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 15)) { context in
-            VStack(alignment: .leading, spacing: UnifiedMapDensity.cardSpacing) {
+            VStack(alignment: .leading, spacing: UnifiedMapSizing.cardSpacing) {
                 header(now: context.date)
                 distanceLine
                 if showsSignals(now: context.date) {
@@ -187,15 +187,15 @@ struct UnifiedMapPersonCard: View, Equatable {
         HStack(spacing: MeeshySpacing.sm) {
             if let motion = model.shownMotion(now: now), let symbol = LocationMotionGlyph.symbol(for: motion) {
                 MeeshyBadge(.label(LocationMotionGlyph.label(for: motion)), leading: .systemImage(symbol),
-                            surface: .outline, tint: tint, size: UnifiedMapDensity.cardBadge)
+                            surface: .outline, tint: tint, size: UnifiedMapSizing.cardBadge)
             }
             if let window = model.remaining(now: now) {
                 MeeshyBadge(.label(LocationMapCopy.remaining(window)), leading: .systemImage("hourglass"),
-                            surface: .outline, tint: tint, size: UnifiedMapDensity.cardBadge)
+                            surface: .outline, tint: tint, size: UnifiedMapSizing.cardBadge)
             }
             if let listening = model.listening {
                 MeeshyBadge(.label("\(listening.glyph) \(listening.text)"), surface: .outline, tint: tint,
-                            size: UnifiedMapDensity.cardBadge)
+                            size: UnifiedMapSizing.cardBadge)
                     .accessibilityLabel(listening.spoken)
             }
         }

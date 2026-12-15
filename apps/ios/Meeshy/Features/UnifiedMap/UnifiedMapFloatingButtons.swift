@@ -20,18 +20,18 @@ struct UnifiedMapFloatingButtons: View {
     var body: some View {
         VStack(spacing: MeeshySpacing.sm) {
             MeeshyGlassButton(systemImage: Self.symbol(of: mode), label: UnifiedMapPublicationCopy.modeButton,
-                              value: UnifiedMapPublicationCopy.mode(mode), size: UnifiedMapDensity.chromeButton,
+                              value: UnifiedMapPublicationCopy.mode(mode), size: UnifiedMapSizing.chromeButton,
                               action: onCycleMode)
                 .accessibilityIdentifier("unifiedMap.button.mode")
                 .modifier(UnifiedMapChromePresenceModifier(presence: modePresence))
             MeeshyGlassButton(systemImage: Self.symbol(of: style), label: UnifiedMapPublicationCopy.styleButton,
-                              value: UnifiedMapPublicationCopy.style(style), size: UnifiedMapDensity.chromeButton,
+                              value: UnifiedMapPublicationCopy.style(style), size: UnifiedMapSizing.chromeButton,
                               action: onCycleStyle)
                 .accessibilityIdentifier("unifiedMap.button.style")
                 .modifier(UnifiedMapChromePresenceModifier(presence: stylePresence))
             MeeshyGlassButton(systemImage: isLocationRefused ? "location.slash" : "location.fill",
                               label: UnifiedMapPublicationCopy.locate(isRefused: isLocationRefused),
-                              size: UnifiedMapDensity.chromeButton, action: onLocate)
+                              size: UnifiedMapSizing.chromeButton, action: onLocate)
                 .accessibilityIdentifier("unifiedMap.button.locate")
                 .modifier(UnifiedMapChromePresenceModifier(presence: locatePresence))
         }

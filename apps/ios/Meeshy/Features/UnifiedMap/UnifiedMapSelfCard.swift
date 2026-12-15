@@ -213,13 +213,13 @@ struct UnifiedMapSelfCard: View {
     /// Ma fiche tirée vers le bas : elle suit le doigt, et revient si on relâche avant les trois quarts.
     @State private var pull: Double = 0
 
-    static let avatarSize: CGFloat = UnifiedMapDensity.cardAvatar
-    static let viewerAvatarSize: CGFloat = UnifiedMapDensity.viewerAvatar
+    static let avatarSize: CGFloat = UnifiedMapSizing.cardAvatar
+    static let viewerAvatarSize: CGFloat = UnifiedMapSizing.viewerAvatar
     private var theme: ThemeManager { ThemeManager.shared }
     private var tint: Color { MeeshyColors.brandPrimary }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: UnifiedMapDensity.cardSpacing) {
+        VStack(alignment: .leading, spacing: UnifiedMapSizing.cardSpacing) {
             header
                 .contentShape(Rectangle())
                 .gesture(foldGesture)
@@ -229,7 +229,7 @@ struct UnifiedMapSelfCard: View {
             }
             actions
         }
-        .padding(UnifiedMapDensity.cardPadding)
+        .padding(UnifiedMapSizing.cardPadding)
         .frame(maxWidth: CGFloat(UnifiedMapCardRow.maximumCardWidth))
         .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
         .offset(y: CGFloat(pull))
@@ -279,7 +279,7 @@ struct UnifiedMapSelfCard: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(UnifiedMapSelfCopy.title), \(status.spoken)")
             MeeshyGlassButton(systemImage: "chevron.down", label: UnifiedMapSelfCopy.fold,
-                              size: UnifiedMapDensity.chromeButton,
+                              size: UnifiedMapSizing.chromeButton,
                               action: handlers.onFold)
                 .accessibilityIdentifier("unifiedMap.self.fold")
         }
@@ -304,13 +304,13 @@ struct UnifiedMapSelfCard: View {
     }
 
     static let visibleViewers = 4
-    static var viewerListMaximumHeight: CGFloat { CGFloat(visibleViewers) * UnifiedMapDensity.personRowHeight }
+    static var viewerListMaximumHeight: CGFloat { CGFloat(visibleViewers) * UnifiedMapSizing.personRowHeight }
 
     private func viewerCell(_ viewer: UnifiedMapSelfViewer, showsDivider: Bool) -> some View {
         MeeshyPersonRow(
             title: viewer.name,
             subtitle: UnifiedMapSelfCopy.viewerDetail(viewer, locale: locale),
-            size: UnifiedMapDensity.personRow,
+            size: UnifiedMapSizing.personRow,
             showsDivider: showsDivider,
             label: Self.spoken(viewer, locale: locale),
             onPress: { handlers.onViewer(viewer.id) },
@@ -339,15 +339,15 @@ struct UnifiedMapSelfCard: View {
             HStack(spacing: MeeshySpacing.sm) {
                 if let precision = model.finestPrecision {
                     MeeshyBadge(.label(LocationMapCopy.precisionPill(precision)), leading: .systemImage("scope"),
-                                surface: .outline, tint: tint, size: UnifiedMapDensity.cardBadge)
+                                surface: .outline, tint: tint, size: UnifiedMapSizing.cardBadge)
                 }
                 if model.isFixedPoint {
                     MeeshyBadge(.label(UnifiedMapSelfCopy.fixedPoint), leading: .systemImage(MeeshySymbol.pin),
-                                surface: .outline, tint: tint, size: UnifiedMapDensity.cardBadge)
+                                surface: .outline, tint: tint, size: UnifiedMapSizing.cardBadge)
                 }
                 if model.sharesBattery {
                     MeeshyBadge(.label(UnifiedMapSelfCopy.battery), leading: .systemImage("battery.50"),
-                                surface: .outline, tint: tint, size: UnifiedMapDensity.cardBadge)
+                                surface: .outline, tint: tint, size: UnifiedMapSizing.cardBadge)
                 }
             }
         }
@@ -410,7 +410,7 @@ struct UnifiedMapLocationSettingsSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     MeeshyGlassButton(systemImage: "xmark", label: UnifiedMapSelfCopy.close,
-                                      size: UnifiedMapDensity.chromeButton,
+                                      size: UnifiedMapSizing.chromeButton,
                                       action: { dismiss() })
                 }
             }

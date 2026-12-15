@@ -102,7 +102,7 @@ struct UnifiedMapPersonCardRow: View {
             UnifiedMapPersonCard(model: card, face: faces[card.id] ?? UnifiedMapPersonFace(name: card.name),
                                  talkie: talkie, handlers: handlers(card.id))
                 .equatable()
-                .padding(UnifiedMapDensity.cardPadding)
+                .padding(UnifiedMapSizing.cardPadding)
                 .frame(width: width, alignment: .topLeading)
                 .fixedSize(horizontal: false, vertical: true)
                 .background(GeometryReader { measured in

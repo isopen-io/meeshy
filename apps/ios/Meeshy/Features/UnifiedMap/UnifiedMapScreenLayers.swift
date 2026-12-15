@@ -173,7 +173,7 @@ struct UnifiedMapViewersCapsule: View {
         Button(action: onOpen) {
             MeeshyBadge(.label(status.text), leading: .systemImage(status.systemImage), surface: .glass, kind: .ok,
                         size: .s28)
-                .frame(minWidth: UnifiedMapDensity.target, minHeight: UnifiedMapDensity.target)
+                .frame(minWidth: UnifiedMapSizing.target, minHeight: UnifiedMapSizing.target)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

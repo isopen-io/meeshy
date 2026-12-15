@@ -40,21 +40,21 @@ private struct UnifiedMapCompactActionStyle: ButtonStyle {
     let isDark: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        VStack(spacing: UnifiedMapDensity.actionLabelGap) {
+        VStack(spacing: UnifiedMapSizing.actionLabelGap) {
             disc(isPressed: configuration.isPressed)
             Text(verbatim: title)
-                .font(MeeshyFont.relative(UnifiedMapDensity.actionLabelSize, weight: .semibold))
+                .font(MeeshyFont.relative(UnifiedMapSizing.actionLabelSize, weight: .semibold))
                 .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
-        .frame(maxWidth: .infinity, minHeight: UnifiedMapDensity.actionMinHeight, alignment: .top)
+        .frame(maxWidth: .infinity, minHeight: UnifiedMapSizing.actionMinHeight, alignment: .top)
         .contentShape(Rectangle())
     }
 
     @ViewBuilder
     private func disc(isPressed: Bool) -> some View {
-        let face = MeeshyGlassButtonFace(systemImage: systemImage, size: UnifiedMapDensity.actionDisc, glyphTint: tint,
+        let face = MeeshyGlassButtonFace(systemImage: systemImage, size: UnifiedMapSizing.actionDisc, glyphTint: tint,
                                          isPressed: isPressed)
         if let badge, !badge.isEmpty {
             face.glassBadge { MeeshyBadge(.label(badge), kind: .accent, size: .s18) }
