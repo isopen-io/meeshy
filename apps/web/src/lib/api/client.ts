@@ -4,7 +4,6 @@ import { withEmailGate } from '../activation/email-gated-transport';
 import { apiConfig } from './config';
 import { createHttpTransport, type ApiFailure, type ApiResult, type Credential, type HttpTransport } from './http';
 import { navigate } from '../router';
-import { safeLocalStorage } from '../storage';
 
 import { endRevokedSession } from './account-caches';
 import { retireDeletedAccountLater } from './account-deleted';
@@ -12,7 +11,7 @@ import { endGuestAccess } from './guest-access-end';
 import { VIEWER_ID } from './fixtures-viewer-id';
 import { ownerCredentialOf, ownerScopeOf, type OwnerCredential } from './owner-session';
 import { isJwtDue } from './jwt-expiry';
-import { heldAccountOf, sessionIdentityKey, sessionStore, type SessionState } from './session';
+import { heldAccountOf, sessionDisk, sessionIdentityKey, sessionStore, type SessionState } from './session';
 import { followSharedSession } from './session-follow';
 import type { RenewalOutcome, SessionRenewer } from './session-renewal';
 
@@ -120,16 +119,22 @@ const bareTransport: HttpTransport = createHttpTransport({
  * pour l'écran de connexion (`lib/session-end.ts`, chargé au signal), et un
  * compte supprimé quitte l'appareil comme sur tout autre 401 qui le nomme.
  */
-if (typeof window !== 'undefined') followSharedSession({ store: sessionStore, target: window });
+if (typeof window !== 'undefined') {
+  followSharedSession({
+    target: window,
+    react: () => void import('./session-shared').then(({ followStorageChange }) => followStorageChange(sessionStore, sessionDisk)).catch(() => undefined),
+  });
+}
 
 let renewerLoad: Promise<SessionRenewer> | null = null;
 
 function loadRenewer(): Promise<SessionRenewer> {
   if (renewerLoad !== null) return renewerLoad;
   const load = Promise.all([import('./session-renewal'), import('./accounts')]).then(([{ createSessionRenewer, refreshCallOver, sessionEndReasonOfRefusal }, { createAccountVault }]) => {
-    const vault = createAccountVault({ storage: safeLocalStorage(), now: () => Date.now() });
+    const vault = createAccountVault({ storage: sessionDisk.storage, now: () => Date.now(), origin: sessionDisk.origin });
     return createSessionRenewer({
       store: sessionStore,
+      disk: sessionDisk,
       shelved: { read: (userId) => vault.preserved(userId), write: (userId, session) => vault.restash(userId, session) },
       call: refreshCallOver((request) => bareTransport.request(request)),
       onRefused: (refusal, userId) => {

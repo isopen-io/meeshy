@@ -5,6 +5,7 @@ import { keepRealtimeConnection } from './realtime-identity';
 import { exclusiveOver, type LockManagerLike } from './renewal-lock';
 import { createSessionStore, heldAccountOf, type SessionStorage, type SessionStoreApi } from './session';
 import { followSharedSession, type StorageEventTarget } from './session-follow';
+import { adoptPersisted, followStorageChange, renewHeldToken } from './session-shared';
 import { createSessionRenewer, type RenewalCall, type RenewedSession } from './session-renewal';
 import type { ApiResult } from './http';
 
@@ -80,16 +81,18 @@ function fakeLocks(): LockManagerLike {
 }
 
 function twoTabs({ following = false, locks }: { readonly following?: boolean; readonly locks?: LockManagerLike } = {}) {
-  const disk = sharedDisk();
+  const shared = sharedDisk();
   const calls: { readonly tab: 'a' | 'b'; readonly token: string }[] = [];
   const refused: string[] = [];
   const responders: { a: RenewalCall; b: RenewalCall } = { a: async () => served(GEN1), b: async () => served(GEN1) };
   const open = (name: 'a' | 'b') => {
-    const { storage, target } = disk.tab();
+    const { storage, target } = shared.tab();
+    const disk = { storage, origin: ORIGIN };
     const store = createSessionStore({ storage, now: () => NOW, origin: ORIGIN });
     const vault = createAccountVault({ storage, now: () => NOW, origin: ORIGIN });
     const renewer = createSessionRenewer({
       store,
+      disk,
       now: () => NOW,
       call: (request) => {
         calls.push({ tab: name, token: request.token });
@@ -102,14 +105,14 @@ function twoTabs({ following = false, locks }: { readonly following?: boolean; r
       shelved: { read: (userId) => vault.preserved(userId), write: (userId, session) => vault.restash(userId, session) },
       ...(locks === undefined ? {} : { exclusive: exclusiveOver(locks) }),
     });
-    const unfollow = following ? followSharedSession({ store, target }) : () => undefined;
-    return { store, storage, vault, renewer, unfollow };
+    const unfollow = following ? followSharedSession({ target, react: () => followStorageChange(store, disk) }) : () => undefined;
+    return { store, storage, disk, vault, renewer, unfollow };
   };
   const a = open('a');
   a.store.getState().establish({ user: ADA, token: GEN0, sessionToken: 'sess-ada', expiresIn: 365 * 86_400 });
   const b = open('b');
   b.store.getState().restoreSession();
-  return { disk, a, b, calls, refused, responders };
+  return { disk: shared, a, b, calls, refused, responders };
 }
 
 describe('deux onglets, une session — le jeton persisté est adopté, jamais rejoué (#24006, #24001)', () => {
@@ -162,7 +165,7 @@ describe('deux onglets, une session — le jeton persisté est adopté, jamais r
     const { b, disk } = twoTabs();
     disk.raw.set(KEY, JSON.stringify({ user: ADA, token: GEN1, sessionToken: 'sess-ada', expiresAt: NOW + 1, origin: 'https://ailleurs.test' }));
 
-    expect(b.store.getState().adoptPersisted()).toBe('foreign');
+    expect(adoptPersisted(b.store, b.disk)).toBe('foreign');
     expect(tokenOf(b.store)).toBe(GEN0);
   });
 
@@ -172,7 +175,7 @@ describe('deux onglets, une session — le jeton persisté est adopté, jamais r
     a.store.getState().establish({ user: ADA, token: GEN1, sessionToken: 'sess-ada', expiresIn: 86_400 });
     expect(disk.persistedToken()).toBe(GEN1);
 
-    expect(b.store.getState().adoptPersisted()).toBe('unchanged');
+    expect(adoptPersisted(b.store, b.disk)).toBe('unchanged');
 
     expect(tokenOf(b.store)).toBe(GEN2);
     expect(disk.persistedToken()).toBe(GEN2);
@@ -183,7 +186,7 @@ describe('deux onglets, une session — le jeton persisté est adopté, jamais r
     b.store.getState().adoptAnonymous({ sessionToken: 'anon-1', guest: { participantId: null, nickname: 'x', conversationId: 'c-1', link: 'l-1', mayWrite: true } });
     a.store.getState().renewToken({ userId: 'u-ada', presentedToken: GEN0, token: GEN1, sessionToken: 'sess-ada', expiresIn: 86_400 });
 
-    expect(b.store.getState().adoptPersisted()).toBe('adopted');
+    expect(adoptPersisted(b.store, b.disk)).toBe('adopted');
     expect(b.store.getState().session).toMatchObject({ status: 'guest', sessionToken: 'anon-1', account: { token: GEN1 } });
   });
 });
@@ -193,7 +196,7 @@ describe('deux onglets — un écrit plus ancien n’écrase jamais un plus réc
     const { a, b, disk } = twoTabs();
     a.store.getState().renewToken({ userId: 'u-ada', presentedToken: GEN0, token: GEN2, sessionToken: 'sess-ada', expiresIn: 86_400 });
 
-    expect(b.store.getState().renewToken({ userId: 'u-ada', presentedToken: GEN0, token: GEN1, sessionToken: 'sess-ada', expiresIn: 86_400 })).toBe(true);
+    expect(renewHeldToken(b.store, b.disk, { userId: 'u-ada', presentedToken: GEN0, token: GEN1, sessionToken: 'sess-ada', expiresIn: 86_400 })).toBe(true);
 
     expect(disk.persistedToken()).toBe(GEN2);
     expect(tokenOf(b.store)).toBe(GEN2);
@@ -202,7 +205,7 @@ describe('deux onglets — un écrit plus ancien n’écrase jamais un plus réc
   test('même génération servie aux deux onglets : le dernier émis reste, quel que soit l’ordre d’écriture', () => {
     const { a, b, disk } = twoTabs();
     a.store.getState().renewToken({ userId: 'u-ada', presentedToken: GEN0, token: GEN1_LATER, sessionToken: 'sess-ada', expiresIn: 86_400 });
-    b.store.getState().renewToken({ userId: 'u-ada', presentedToken: GEN0, token: GEN1, sessionToken: 'sess-ada', expiresIn: 86_400 });
+    renewHeldToken(b.store, b.disk, { userId: 'u-ada', presentedToken: GEN0, token: GEN1, sessionToken: 'sess-ada', expiresIn: 86_400 });
 
     expect(disk.persistedToken()).toBe(GEN1_LATER);
     expect(tokenOf(b.store)).toBe(GEN1_LATER);
@@ -234,7 +237,7 @@ describe('deux onglets — l’événement `storage`', () => {
   test('une déconnexion suivie d’une autre connexion, vue en retard, n’efface pas la session du nouveau compte', () => {
     const { a, b, disk } = twoTabs();
     const late: Listener[] = [];
-    followSharedSession({ store: b.store, target: { addEventListener: (_type, listener) => void late.push(listener), removeEventListener: () => undefined } });
+    followSharedSession({ react: () => followStorageChange(b.store, b.disk), target: { addEventListener: (_type, listener) => void late.push(listener), removeEventListener: () => undefined } });
     a.store.getState().clearSession();
     a.store.getState().establish({ user: BOB, token: 'jeton-bob', sessionToken: 'sess-bob', expiresIn: 86_400 });
 
@@ -258,7 +261,7 @@ describe('deux onglets — l’événement `storage`', () => {
   test('une autre clé du stockage ne fait rien relire ; un `clear()` (clé nulle) fait relire', () => {
     const { b, disk } = twoTabs();
     const listeners: Listener[] = [];
-    const unfollow = followSharedSession({ store: b.store, target: { addEventListener: (_type, listener) => void listeners.push(listener), removeEventListener: () => void listeners.splice(0) } });
+    const unfollow = followSharedSession({ react: () => followStorageChange(b.store, b.disk), target: { addEventListener: (_type, listener) => void listeners.push(listener), removeEventListener: () => void listeners.splice(0) } });
     disk.raw.delete(KEY);
 
     listeners.forEach((listener) => listener({ key: 'meeshy.scheme' }));
@@ -276,7 +279,7 @@ describe('deux onglets — l’événement `storage`', () => {
     const { storage, target } = disk.tab();
     const store = createSessionStore({ storage, now: () => NOW, origin: ORIGIN });
     store.getState().establishGuest({ sessionToken: 'anon-1', guest: { participantId: null, nickname: 'x', conversationId: 'c-1', link: 'l-1', mayWrite: true } });
-    followSharedSession({ store, target });
+    followSharedSession({ target, react: () => followStorageChange(store, { storage, origin: ORIGIN }) });
 
     disk.tab().storage.removeItem(KEY);
 

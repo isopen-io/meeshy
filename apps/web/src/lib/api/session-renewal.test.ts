@@ -47,6 +47,7 @@ function setup({ token = EXPIRED, respond }: { readonly token?: string; readonly
   let clock = NOW;
   const renewer = createSessionRenewer({
     store,
+    disk: { storage },
     now: () => clock,
     call: (request) => {
       requests.push(request);
@@ -89,19 +90,22 @@ describe('createSessionRenewer — avant la requête', () => {
   });
 
   test('sans compte, rien n’est dû — ni un invité, ni un visiteur', () => {
-    const store = createSessionStore({ storage: fakeStorage(), now: () => NOW });
+    const storage = fakeStorage();
+    const store = createSessionStore({ storage, now: () => NOW });
     store.getState().establishGuest({ sessionToken: 'anon_1', guest: { participantId: null, nickname: 'x', conversationId: 'c', link: 'l', mayWrite: true } });
-    const renewer = createSessionRenewer({ store, now: () => NOW, call: async () => served(FRESH), onRefused: () => undefined });
+    const renewer = createSessionRenewer({ store, disk: { storage }, now: () => NOW, call: async () => served(FRESH), onRefused: () => undefined });
 
     expect(renewer.isDue()).toBe(false);
   });
 
   test('un jeton de session vide (reprise du legacy) ne voyage pas : le jeton seul est présenté', async () => {
-    const store = createSessionStore({ storage: fakeStorage(), now: () => NOW });
+    const storage = fakeStorage();
+    const store = createSessionStore({ storage, now: () => NOW });
     store.getState().establish({ user: { id: 'u-ada', username: 'ada' }, token: EXPIRED, sessionToken: '', expiresIn: 86_400 });
     const requests: unknown[] = [];
     const renewer = createSessionRenewer({
       store,
+      disk: { storage },
       now: () => NOW,
       call: async (request) => {
         requests.push(request);
@@ -398,6 +402,7 @@ describe('de bout en bout — le transport, le renouveleur et le magasin ensembl
     });
     const renewer = createSessionRenewer({
       store,
+      disk: { storage },
       now: () => NOW,
       call: refreshCallOver((request) => transport.request(request)),
       onRefused: (refusal) => {
@@ -481,7 +486,8 @@ describe('de bout en bout — une requête ne part jamais sous le jeton d’un a
     readonly loadMs: number;
     readonly gateway: (path: string, authorization: string | null) => Promise<{ readonly status: number; readonly body: unknown }>;
   }) {
-    const store = createSessionStore({ storage: fakeStorage(), now: () => NOW });
+    const storage = fakeStorage();
+    const store = createSessionStore({ storage, now: () => NOW });
     store.getState().establish({ user: { id: 'u-ada', username: 'ada' }, token, sessionToken: 'sess-ada', expiresIn: 365 * 86_400 });
     const calls: { readonly path: string; readonly authorization: string | null }[] = [];
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -509,6 +515,7 @@ describe('de bout en bout — une requête ne part jamais sous le jeton d’un a
     });
     const renewer = createSessionRenewer({
       store,
+      disk: { storage },
       now: () => NOW,
       call: refreshCallOver((request) => transport.request(request)),
       onRefused: () => store.getState().clearSession(),

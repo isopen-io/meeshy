@@ -5,7 +5,6 @@ import type { User } from '@meeshy/shared/types/user';
 import { safeLocalStorage } from '../storage';
 
 import { apiConfig } from './config';
-import { isJwtSuperseded } from './jwt-expiry';
 import { claimLegacySession } from './legacy-session';
 
 /**
@@ -233,8 +232,6 @@ export type SessionStoreState = {
     readonly sessionToken?: string;
     readonly expiresIn: number;
   }): boolean;
-  adoptPersisted(): PersistedAdoption;
-  releaseHeld(): void;
   restoreSession(): void;
   clearSession(): void;
   /**
@@ -254,8 +251,6 @@ export type SessionStoreState = {
    * ou remplacée par une jonction du compte) — le compte reste. */
   dropAnonymous(conversationId: string): void;
 };
-
-export type PersistedAdoption = 'adopted' | 'unchanged' | 'absent' | 'foreign';
 
 export type SessionStoreApi = StoreApi<SessionStoreState>;
 
@@ -305,7 +300,7 @@ export const GUEST_SESSION_HOURS = 24;
  * d'une entrée d'avant ce lot, qui appartient alors à l'origine qui la lit. */
 type PersistedOrigin = { readonly origin?: string };
 
-type PersistedAccount = PersistedOrigin & {
+export type PersistedAccount = PersistedOrigin & {
   readonly kind?: 'account';
   readonly token: string;
   readonly sessionToken: string;
@@ -321,7 +316,7 @@ type PersistedGuest = PersistedOrigin & {
   readonly expiresAt: number;
 };
 
-type PersistedSession = PersistedAccount | PersistedGuest;
+export type PersistedSession = PersistedAccount | PersistedGuest;
 
 /** Ce que la connexion SERT de la preuve d'adresse (#8365) — lu sur la charge
  * brute, que le type ne déclare pas : `emailVerifiedAt` explicitement `null`,
@@ -425,7 +420,7 @@ function isPersistedSession(value: unknown): value is PersistedSession {
   return typeof user.id === 'string' && typeof user.username === 'string';
 }
 
-function readPersisted(storage: SessionStorage): PersistedSession | 'absent' | 'corrupted' {
+export function readPersisted(storage: SessionStorage): PersistedSession | 'absent' | 'corrupted' {
   let raw: string | null;
   try {
     raw = storage.getItem(STORAGE_KEY);
@@ -442,7 +437,7 @@ function readPersisted(storage: SessionStorage): PersistedSession | 'absent' | '
   return isPersistedSession(parsed) ? parsed : 'corrupted';
 }
 
-function persist(storage: SessionStorage, session: PersistedSession): void {
+export function persist(storage: SessionStorage, session: PersistedSession): void {
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify(session));
   } catch {
@@ -475,12 +470,13 @@ function persistHeld(storage: SessionStorage, held: AuthenticatedSession, user: 
 
 /** Seul le refus s'écrit : une session gardée ne porte pas le champ, comme
  * toute entrée d'avant lui. */
-const keptField = (kept: boolean | undefined): { readonly kept?: false } => (kept === false ? { kept: false } : {});
+export const keptField = (kept: boolean | undefined): { readonly kept?: false } => (kept === false ? { kept: false } : {});
 
-function ownEntryOf(storage: SessionStorage, account: AuthenticatedSession): PersistedAccount | null {
+function persistRenewed(storage: SessionStorage, previous: AuthenticatedSession, renewed: AuthenticatedSession): void {
   const persisted = readPersisted(storage);
-  if (typeof persisted !== 'object' || persisted.kind === 'guest') return null;
-  return persisted.user.id === account.user.id && persisted.sessionToken === account.sessionToken ? persisted : null;
+  if (typeof persisted !== 'object' || persisted.kind === 'guest') return;
+  if (persisted.user.id !== previous.user.id || persisted.sessionToken !== previous.sessionToken) return;
+  persist(storage, { ...persisted, token: renewed.token, sessionToken: renewed.sessionToken, expiresAt: renewed.expiresAt });
 }
 
 /** L'invité, et le compte qui n'a pas voulu rester connecté, finissent à
@@ -646,45 +642,15 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
       const current = get().session;
       const account = heldAccountOf(current);
       if (account === null || account.user.id !== userId || account.token !== presentedToken) return false;
-      const served: AuthenticatedSession = {
+      const renewed: AuthenticatedSession = {
         ...account,
         token,
         sessionToken: sessionToken === undefined || sessionToken === '' ? account.sessionToken : sessionToken,
         expiresAt: account.kept === false ? account.expiresAt : Math.max(account.expiresAt, now() + expiresIn * 1000),
       };
-      const own = ownEntryOf(storage, account);
-      const overtaken = own !== null && isJwtSuperseded(served.token, own.token);
-      const renewed: AuthenticatedSession = overtaken ? { ...served, token: own.token } : served;
-      if (own !== null && !overtaken) persist(storage, { ...own, token: renewed.token, sessionToken: renewed.sessionToken, expiresAt: renewed.expiresAt });
+      persistRenewed(storage, account, renewed);
       set({ session: current.status === 'guest' ? { ...current, account: renewed } : renewed });
       return true;
-    },
-    adoptPersisted: () => {
-      const current = get().session;
-      const account = heldAccountOf(current);
-      if (account === null) return 'unchanged';
-      const persisted = readPersisted(storage);
-      if (persisted === 'absent') return 'absent';
-      if (persisted === 'corrupted' || persisted.kind === 'guest') return 'foreign';
-      if (persisted.user.id !== account.user.id || (persisted.origin ?? origin) !== origin) return 'foreign';
-      if (persisted.token === account.token) return 'unchanged';
-      if (isJwtSuperseded(persisted.token, account.token)) {
-        persist(storage, { ...persisted, token: account.token, sessionToken: account.sessionToken, expiresAt: account.expiresAt });
-        return 'unchanged';
-      }
-      const { kept: _choice, ...held } = account;
-      const adopted: AuthenticatedSession = {
-        ...held,
-        token: persisted.token,
-        sessionToken: persisted.sessionToken,
-        expiresAt: persisted.expiresAt,
-        ...keptField(persisted.kept),
-      };
-      set({ session: current.status === 'guest' ? { ...current, account: adopted } : adopted });
-      return 'adopted';
-    },
-    releaseHeld: () => {
-      if (heldAccountOf(get().session) !== null) set({ session: { status: 'anonymous' } });
     },
     restoreSession: () => {
       if (readPersisted(storage) === 'absent') adoptLegacySession(storage, now());
@@ -769,4 +735,6 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
 
 /** L'UNIQUE instance que l'application partage — `auth.ts`, `dev-harness.ts`
  * et, demain, le socket temps réel (#5494) et tout écran. */
-export const sessionStore = createSessionStore();
+export const sessionDisk: { readonly storage: SessionStorage; readonly origin: string } = { storage: safeLocalStorage(), origin: apiConfig.base };
+
+export const sessionStore = createSessionStore(sessionDisk);

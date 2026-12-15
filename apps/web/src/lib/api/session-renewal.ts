@@ -1,9 +1,11 @@
 import * as authEndpoints from '@meeshy/shared/api/endpoints/auth';
 
 import type { ApiResult, HttpRequest } from './http';
-import { isJwtDue, isJwtSuperseded } from './jwt-expiry';
+import { isJwtDue } from './jwt-expiry';
+import { isJwtSuperseded } from './jwt-order';
 import { browserLocks, exclusiveOver, renewalLockName, type Exclusive } from './renewal-lock';
 import { heldAccountOf, type AuthenticatedSession, type SessionStoreApi } from './session';
+import { adoptPersisted, renewHeldToken, type SharedDisk } from './session-shared';
 
 /**
  * LA SESSION SE RENOUVELLE (#23996, D-250) — le JWT vit 24 heures, la session
@@ -126,6 +128,7 @@ type Flight = { readonly userId: string; readonly token: string; readonly promis
 
 export function createSessionRenewer({
   store,
+  disk,
   call,
   onRefused,
   now = () => Date.now(),
@@ -133,6 +136,7 @@ export function createSessionRenewer({
   shelved,
 }: {
   readonly store: SessionStoreApi;
+  readonly disk: SharedDisk;
   readonly call: RenewalCall;
   /** Ferme la session refusée, celle du compte nommé. Jamais appelé pour une
    * identité quittée. */
@@ -171,7 +175,7 @@ export function createSessionRenewer({
   }
 
   function adoptShared(account: AuthenticatedSession): boolean {
-    const adoption = store.getState().adoptPersisted();
+    const adoption = adoptPersisted(store, disk);
     const adopted = adoption === 'adopted' || ((adoption === 'foreign' || adoption === 'absent') && adoptShelved(account));
     if (adopted) {
       unreached = null;
@@ -207,7 +211,7 @@ export function createSessionRenewer({
       return 'refused';
     }
     if (typeof result.data?.token !== 'string' || result.data.token === '') return keep(account, null);
-    const applied = store.getState().renewToken({
+    const applied = renewHeldToken(store, disk, {
       userId: account.user.id,
       presentedToken: account.token,
       token: result.data.token,
