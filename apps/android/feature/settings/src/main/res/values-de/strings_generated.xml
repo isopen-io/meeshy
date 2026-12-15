@@ -159,6 +159,11 @@
     <string name="privacy_section_encryption">Verschlüsselung</string>
     <string name="privacy_section_visibility">Sichtbarkeit</string>
     <string name="privacy_typing_indicator">Schreibanzeige</string>
+    <string name="publisher_edited_by">Herausgegeben von</string>
+    <string name="publisher_official">Offizieller Herausgeber von Meeshy</string>
+    <string name="publisher_open_a11y">Öffnet die Seite des Herausgebers</string>
+    <string name="publisher_profile_a11y">Öffnet das Profil</string>
+    <string name="publisher_verified">verifizierter Herausgeber</string>
     <string name="purge_action_empty">Wählen Sie aus, was geleert werden soll</string>
     <string name="purge_action_hint">Löscht die ausgewählten Daten endgültig; sie werden bei Bedarf erneut geladen</string>
     <string name="purge_action_with_size">Leeren – bis zu %1$s</string>

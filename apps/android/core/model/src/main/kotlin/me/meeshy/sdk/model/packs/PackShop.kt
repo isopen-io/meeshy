@@ -43,7 +43,19 @@ data class ShopPack(
     val names: JsonObject? = null,
     /** Ce qui reste à débloquer ; seul le verdict `met` du serveur est lu ici. */
     val requirementPreview: JsonElement? = null,
+    /** L'éditeur du pack (#16274), additif ; lu au mieux par [publisherRef] : un éditeur illisible ne fait pas tomber le pack. */
+    val publisher: JsonObject? = null,
 ) : InstallablePack<ShopPack> {
+    /** L'éditeur servi, `null` s'il est absent ou illisible (sans adresse ni nom). */
+    val publisherRef: PackPublisherRef?
+        get() {
+            val served = publisher ?: return null
+            fun text(field: String) = (served[field] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+            fun flag(field: String) = (served[field] as? JsonPrimitive)?.booleanOrNull ?: false
+            val slug = text("slug") ?: return null
+            return PackPublisherRef(slug, text("name") ?: slug, verified = flag("verified"), official = flag("official"))
+        }
+
     override val isBundled: Boolean get() = builtin
 
     override fun withInstall(installed: Boolean, installCount: Int): ShopPack = copy(installed = installed, installCount = installCount)

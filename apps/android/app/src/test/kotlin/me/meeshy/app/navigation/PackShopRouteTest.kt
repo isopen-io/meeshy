@@ -20,4 +20,15 @@ class PackShopRouteTest {
     fun `a pack slug cannot break out of the query`() {
         assertThat(Routes.packShop(pack = "a&domain=banner")).isEqualTo("settings/packs?pack=a%26domain%3Dbanner")
     }
+
+    @Test
+    fun `a creator page and each of its shops have their own address`() {
+        assertThat(Routes.publisher("meeshy")).isEqualTo("settings/publishers/meeshy")
+        assertThat(Routes.publisherShop("meeshy", "achievements")).isEqualTo("settings/publishers/meeshy/shops/achievements")
+    }
+
+    @Test
+    fun `a creator slug cannot break out of its segment`() {
+        assertThat(Routes.publisher("a/b?c")).isEqualTo("settings/publishers/a%2Fb%3Fc")
+    }
 }
