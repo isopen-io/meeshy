@@ -88,37 +88,6 @@ export function sessionEmailUnproven(session: SessionState): boolean {
   return session.status === 'authenticated' && session.user.emailUnproven === true;
 }
 
-const bareTransport: HttpTransport = createHttpTransport({
-  base: apiConfig.base,
-  credential: currentCredential,
-  identity: () => sessionIdentityKey(sessionStore.getState().session),
-  deviceLocale: currentDeviceLocale,
-  onUnauthorized: () => endRevokedSession(sessionStore),
-  onAccountDeleted: retireDeletedAccountLater,
-  onGuestAccessEnded: (reason) => endGuestAccess({ reason, store: sessionStore, end: endRevokedSession, navigate }),
-  renewal: {
-    isDue: () => sessionRenewal.isDue(),
-    ensureFresh: () => sessionRenewal.ensureFresh(),
-    renewAfterRefusal: (presentedToken, owner) => sessionRenewal.renewAfterRefusal(presentedToken, owner),
-  },
-});
-
-/**
- * L'UNIQUE RENOUVELEUR DE L'APPLICATION (#23996, D-250) — le transport, le
- * socket (`realtime.ts`) et le démarrage partagent son vol.
- *
- * Sa machine (`session-renewal.ts`) se charge AU PREMIER BESOIN : le socle ne
- * porte que la lecture de l'échéance (`jwt-expiry.ts`), si bien qu'un jeton
- * frais ne coûte rien à la première peinture (`budgets.json › first_paint`).
- * UNE promesse, donc UN renouveleur et UN vol, quel que soit le nombre
- * d'appelants. Un chargement manqué (hors ligne, chunk absent) vaut une
- * session GARDÉE, jamais un refus ; il se retente au besoin suivant.
- *
- * Un renouvellement REFUSÉ ferme la session dans le tour — aucune requête ne
- * repart sous un jeton que la passerelle vient de refuser ; le motif est noté
- * pour l'écran de connexion (`lib/session-end.ts`, chargé au signal), et un
- * compte supprimé quitte l'appareil comme sur tout autre 401 qui le nomme.
- */
 let renewerLoad: Promise<SessionRenewer> | null = null;
 
 function loadRenewer(): Promise<SessionRenewer> {
@@ -144,16 +113,7 @@ function loadRenewer(): Promise<SessionRenewer> {
   return load;
 }
 
-if (typeof window !== 'undefined') {
-  followSharedSession({
-    target: window,
-    react: () =>
-      void loadRenewer().then(
-        (renewer) => renewer.storageChanged(),
-        () => undefined,
-      ),
-  });
-}
+if (typeof window !== 'undefined') followSharedSession(window, () => void loadRenewer().then((renewer) => renewer.storageChanged(), () => undefined));
 
 export const sessionRenewal: HttpRenewal = {
   isDue: () => {
@@ -167,9 +127,9 @@ export const sessionRenewal: HttpRenewal = {
           () => undefined,
         )
       : Promise.resolve(),
-  renewAfterRefusal: (presentedToken, owner) =>
+  renewAfterRefusal: (presentedToken, owner, replayed) =>
     loadRenewer().then(
-      (renewer) => renewer.renewAfterRefusal(presentedToken, owner),
+      (renewer) => renewer.renewAfterRefusal(presentedToken, owner, replayed),
       (): RenewalOutcome => 'kept',
     ),
 };
@@ -177,6 +137,33 @@ export const sessionRenewal: HttpRenewal = {
 /** Enveloppé par la garde de l'e-mail (#8365) : un refus `EMAIL_NOT_VERIFIED`
  * ouvre la validation et la requête repart au code validé
  * (`lib/activation/email-gated-transport.ts`). */
+const bareTransport: HttpTransport = createHttpTransport({
+  base: apiConfig.base,
+  credential: currentCredential,
+  identity: () => sessionIdentityKey(sessionStore.getState().session),
+  deviceLocale: currentDeviceLocale,
+  onUnauthorized: () => endRevokedSession(sessionStore),
+  onAccountDeleted: retireDeletedAccountLater,
+  onGuestAccessEnded: (reason) => endGuestAccess({ reason, store: sessionStore, end: endRevokedSession, navigate }),
+  renewal: sessionRenewal,
+});
+
+/**
+ * L'UNIQUE RENOUVELEUR DE L'APPLICATION (#23996, D-250) — le transport, le
+ * socket (`realtime.ts`) et le démarrage partagent son vol.
+ *
+ * Sa machine (`session-renewal.ts`) se charge AU PREMIER BESOIN : le socle ne
+ * porte que la lecture de l'échéance (`jwt-expiry.ts`), si bien qu'un jeton
+ * frais ne coûte rien à la première peinture (`budgets.json › first_paint`).
+ * UNE promesse, donc UN renouveleur et UN vol, quel que soit le nombre
+ * d'appelants. Un chargement manqué (hors ligne, chunk absent) vaut une
+ * session GARDÉE, jamais un refus ; il se retente au besoin suivant.
+ *
+ * Un renouvellement REFUSÉ ferme la session dans le tour — aucune requête ne
+ * repart sous un jeton que la passerelle vient de refuser ; le motif est noté
+ * pour l'écran de connexion (`lib/session-end.ts`, chargé au signal), et un
+ * compte supprimé quitte l'appareil comme sur tout autre 401 qui le nomme.
+ */
 export const httpTransport: HttpTransport = withEmailGate(bareTransport, {
   ask: emailGate.ask,
   emailUnproven: () => sessionEmailUnproven(sessionStore.getState().session),

@@ -168,7 +168,7 @@ final class EmailSignInWordingTests: XCTestCase {
 
     // MARK: - La connexion par e-mail n'a plus d'entrée : une adresse sans mot de passe la demande (#23997)
 
-    /// Un écran, un bouton : « Continuer » décide de la porte (`LoginDoor`).
+    /// Un écran, un bouton : « Me connecter » décide de la porte (`LoginDoor`).
     /// Le lien « Se connecter par e-mail » quitte le repos, et l'écran du code
     /// s'ouvre DÉJÀ envoyé — il ne redemande pas l'adresse qu'on vient d'écrire.
     func test_loginEntry_hasNoSeparateEmailLink_continueOpensTheCodeAlreadySent() throws {

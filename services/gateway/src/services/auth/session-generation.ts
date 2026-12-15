@@ -45,14 +45,14 @@ const previousStillAdmitted = (session: GenerationRow, now: Date): boolean => {
   const settledAt = [confirmedAt, rotatedAt === null ? null : rotatedAt + SESSION_ROTATION_UNCONFIRMED_GRACE_MS]
     .filter((instant): instant is number => instant !== null)
     .reduce<number | null>((earliest, instant) => (earliest === null ? instant : Math.min(earliest, instant)), null);
-  return settledAt === null || now.getTime() <= settledAt + SESSION_GENERATION_GRACE_MS;
+  return settledAt !== null && now.getTime() <= settledAt + SESSION_GENERATION_GRACE_MS;
 };
 
 const unversionedStanding = (claims: GenerationClaims, session: GenerationRow, now: Date): GenerationStanding => {
   const current = sessionGenerationOf(session);
   if (current === 0) return 'current';
   const rotatedAt = timeOf(session.tokenGenerationRotatedAt);
-  if (rotatedAt === null) return 'unversioned';
+  if (rotatedAt === null) return 'outdated';
   const iat = claims.iat;
   if (typeof iat === 'number' && Number.isFinite(iat) && iat >= Math.floor(rotatedAt / 1000)) return 'unversioned';
   return current === 1 && previousStillAdmitted(session, now) ? 'previous' : 'outdated';
@@ -75,7 +75,7 @@ export type RotationOutcome =
   | { readonly kind: 'rotated'; readonly generation: number }
   | { readonly kind: 'reissued'; readonly generation: number; readonly cause: 'previous' | 'unversioned'; readonly row: GenerationRow }
   | { readonly kind: 'replayed'; readonly presented: number; readonly current: number; readonly row: GenerationRow }
-  | { readonly kind: 'superseded' }
+  | { readonly kind: 'superseded'; readonly current: number; readonly row: GenerationRow }
   | { readonly kind: 'gone' };
 
 type SessionStore = Pick<PrismaClient, 'userSession'>;
@@ -98,7 +98,7 @@ export function settledOutcome(claims: GenerationClaims, session: GenerationRow,
   const current = sessionGenerationOf(session);
   const standing = generationStanding(claims, session, now);
   if (standing === 'stale') return { kind: 'replayed', presented: tokenGenerationOf(claims) ?? 0, current, row: session };
-  if (standing === 'outdated') return { kind: 'superseded' };
+  if (standing === 'outdated') return { kind: 'superseded', current, row: session };
   if (standing === 'previous' || standing === 'unversioned') return { kind: 'reissued', generation: current, cause: standing, row: session };
   return null;
 }

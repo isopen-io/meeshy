@@ -83403,43 +83403,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "إنشاء حساب"
+            "value": "أريد إنشاء حساب!"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Konto erstellen"
+            "value": "Ich möchte ein Konto erstellen!"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create account"
+            "value": "I want to create an account!"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Crear una cuenta"
+            "value": "¡Quiero crear una cuenta!"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Créer un compte"
+            "value": "Je veux créer un compte !"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Crea un account"
+            "value": "Voglio creare un account!"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Criar conta"
+            "value": "Quero criar uma conta!"
           }
         }
       }
@@ -83534,53 +83534,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Senha esquecida"
-          }
-        }
-      }
-    },
-    "auth.login.no_account": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ليس لديك حساب؟"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kein Konto?"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No account?"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿No tienes cuenta?"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pas de compte ?"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Non hai un account?"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Não tem conta?"
           }
         }
       }
@@ -86082,43 +86035,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "لديك حساب بالفعل؟"
+            "value": "لديّ حساب بالفعل"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schon ein Konto?"
+            "value": "Ich habe schon ein Konto"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Already have an account?"
+            "value": "I already have an account"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Ya tienes una cuenta?"
+            "value": "Ya tengo una cuenta"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Déjà un compte ?"
+            "value": "J’ai déjà un compte"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hai già un account?"
+            "value": "Ho già un account"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Já tem uma conta?"
+            "value": "Já tenho uma conta"
           }
         }
       }
@@ -86354,53 +86307,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Idioma de leitura"
-          }
-        }
-      }
-    },
-    "auth.signup.legal": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "بالمتابعة، فإنك توافق على شروط الاستخدام وسياسة الخصوصية."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wenn du fortfährst, stimmst du den Nutzungsbedingungen und der Datenschutzerklärung zu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "By continuing, you agree to the terms of use and the privacy policy."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Al continuar, aceptas las condiciones de uso y la política de privacidad."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En continuant, vous acceptez les conditions d'utilisation et la politique de confidentialité."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Continuando, accetti le condizioni d'uso e l'informativa sulla privacy."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ao continuar, você aceita os termos de uso e a política de privacidade."
           }
         }
       }
@@ -87069,43 +86975,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "إنشاء حساب"
+            "value": "إنشاء حسابي"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Registrieren"
+            "value": "Mein Konto erstellen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign up"
+            "value": "Create my account"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Registrarse"
+            "value": "Crear mi cuenta"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "S’inscrire"
+            "value": "Créer mon compte"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Iscriviti"
+            "value": "Creare il mio account"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cadastrar-me"
+            "value": "Criar a minha conta"
           }
         }
       }
@@ -420440,43 +420346,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "متابعة"
+            "value": "تسجيل دخولي"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weiter"
+            "value": "Mich anmelden"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continue"
+            "value": "Sign me in"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continuar"
+            "value": "Entrar en mi cuenta"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continuer"
+            "value": "Me connecter"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continua"
+            "value": "Accedere al mio account"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continuar"
+            "value": "Entrar na minha conta"
           }
         }
       }

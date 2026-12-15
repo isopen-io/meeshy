@@ -152,9 +152,13 @@ describe('l’en-tête public change la langue d’interface (#10007)', () => {
     const header = el.querySelector('[data-auth-header]');
     expect(header).not.toBeNull();
     expect(header?.querySelector('select[data-interface-language]')).not.toBeNull();
-    const home = header?.querySelector('a[data-auth-home]');
+    const blazon = header?.nextElementSibling;
+    expect(blazon?.hasAttribute('data-auth-blazon')).toBe(true);
+    expect(el.querySelectorAll('a[data-auth-home]')).toHaveLength(1);
+    const home = blazon?.querySelector('a[data-auth-home]');
     expect(home?.getAttribute('href')).toBe('/');
     expect(home?.querySelectorAll('line')).toHaveLength(3);
+    expect(blazon?.querySelector('[data-auth-stores]')).not.toBeNull();
     expect(header?.querySelector('a[aria-label="Retour"]')?.getAttribute('href')).toBe(href('login'));
   });
 });

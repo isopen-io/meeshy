@@ -24,8 +24,8 @@ Loi unique : `services/auth/session-generation.ts` (`generationStanding`).
 |---|---|---|
 | **courant** (`gen` = génération de la ligne) | la génération avance de 1, la confirmation s'efface, la rotation est horodatée et signée de son origine | admis ; confirme la génération à son premier usage |
 | **précédent** (`gen` = ligne − 1), dans la grâce | rend un jeton de la génération COURANTE, sans avancer | admis |
-| **précédent** hors grâce, ou **plus ancien** — présenté par l'ORIGINE de la rotation gagnante | `401 SESSION_TOKEN_SUPERSEDED`, la session vit, personne n'est alerté | refusé (401 générique), sans révoquer |
-| **précédent** hors grâce, ou **plus ancien** — autre origine | **rejeu** : session révoquée, `401 SESSION_REVOKED`, titulaire prévenu | refusé, sans révoquer |
+| **précédent** hors grâce, ou **plus ancien** — origine DIFFÉRENTE connue | **rejeu** : session révoquée, `401 SESSION_REVOKED`, titulaire prévenu | refusé (401 générique), sans révoquer |
+| **précédent** hors grâce, ou **plus ancien** — même origine, ou origine inconnue | `401 SESSION_TOKEN_SUPERSEDED`, la session vit, `SecurityEvent` `SESSION_TOKEN_STALE_PRESENTED` | refusé, sans révoquer |
 | **en avance** (ligne restaurée d'une sauvegarde) | la ligne se resynchronise au-dessus du jeton | admis |
 | **sans claim `gen`**, ligne jamais tournée | courant : la ligne passe en génération 1 | admis |
 | **sans claim `gen`**, émis APRÈS la dernière rotation | resynchronisé : rend la génération courante, sans avancer | admis |
@@ -57,14 +57,39 @@ Loi unique : `services/auth/session-generation.ts` (`generationStanding`).
   qui lève, la ligne est RELUE et le jeton porte la génération qu'elle dit
   (jamais un maximum calculé) ; si la relecture lève aussi, il garde la
   génération lue à l'entrée.
-- **Deux porteurs légitimes ne se révoquent pas.** Un jeton périmé présenté par
-  la même origine (adresse + agent) que la rotation gagnante — deux onglets
-  d'un navigateur, une application qui a perdu sa réponse — reçoit
-  `401 SESSION_TOKEN_SUPERSEDED` : « relisez le jeton de la session ». La
-  session vit, aucun e-mail ne part. Seule une AUTRE origine révoque. La limite
-  est écrite : un attaquant derrière la même adresse qui recopie l'agent du
-  titulaire reçoit ce 401 au lieu de déclencher l'alerte — il n'obtient aucun
-  jeton.
+- **L'origine d'une rotation est une preuve d'APPAREIL, pas une adresse**
+  (`services/auth/session-rotation-origin.ts`). Un mobile change d'adresse
+  (Wi-Fi, 4G), un CGNAT la partage, et l'agent d'une application est commun à
+  tous les utilisateurs d'une version. Aucun client n'envoie d'identifiant
+  d'appareil unique : `X-Meeshy-Device` est un MODÈLE, et `utils/new-device.ts`
+  ne lit que des champs dérivés de l'agent. La seule preuve liée à l'appareil
+  que les trois clients envoient à `/auth/refresh` est le `sessionToken` du
+  corps (iOS : trousseau, optionnel ; Android : `saved.sessionToken` ; web :
+  quand il n'est pas vide), comparé au hachage de `UserSession.sessionToken` de
+  la session NOMMÉE. La rotation écrit `holder:<réseau>` quand son auteur l'a
+  présenté, `net:<réseau>` sinon (`<réseau>` = HMAC adresse + agent).
+
+  | la rotation gagnante | celui qui présente le jeton périmé | verdict |
+  |---|---|---|
+  | avec preuve | avec preuve | **même** appareil : 401 doux, événement LOW |
+  | SANS preuve | avec preuve | **différente** : on le SAIT — révocation, e-mail |
+  | avec preuve | sans preuve | inconnu : 401 doux, événement MEDIUM (la session est chez son titulaire ; le refus suffit) |
+  | sans preuve | sans preuve, session WEB | le réseau tranche : identique ⇒ doux, différent ⇒ révocation |
+  | sans preuve | sans preuve, mobile ou plateforme inconnue | inconnu : 401 doux, événement MEDIUM — jamais de révocation |
+  | empreinte nue (version précédente) ou absente | avec preuve | inconnu : 401 doux |
+
+  La plateforme se lit sur la LIGNE de session (`platform` ∈ `web`, `pwa`),
+  jamais sur un en-tête de la requête jugée. Le 401 doux écrit
+  `SESSION_TOKEN_STALE_PRESENTED` une fois par session et par heure ; une
+  répétition monte d'un cran (LOW → MEDIUM, MEDIUM → HIGH), puis se tait.
+  Limite écrite : qui a volé le JWT ET le `sessionToken` est indiscernable du
+  titulaire.
+- **Un secret d'empreinte indisponible dégrade en « origine inconnue »**
+  (donc 401 doux sur rejeu) et se journalise en `error` ; `/auth/refresh` ne
+  rend pas 500. La garde de démarrage existe bien : `server.ts` appelle
+  `readerKeySecret()` au lancement, et la passerelle refuse de démarrer en
+  production comme en staging sans `READER_KEY_HMAC_SECRET` d'au moins 32
+  caractères. Le repli couvre ce qu'elle ne couvre pas (tests, scripts).
 - **Seul le rafraîchissement révoque.** La porte des requêtes ordinaires
   (`session-admission.ts`, partagée par REST, socket et TUS) REFUSE un jeton
   périmé mais ne révoque ni ne prévient : elle lisait déjà la ligne de session à
@@ -101,11 +126,25 @@ Loi unique : `services/auth/session-generation.ts` (`generationStanding`).
 - Jeton sans `gen` et session sans champ sont COURANTS l'un pour l'autre : le
   parc livré ne voit rien, son premier rafraîchissement le fait passer en
   génération 1. Aucune migration.
-- **Un jeton sans claim n'est jamais un rejeu.** Le nouveau serveur pose `gen`
-  à chaque émission ; un jeton qui n'en porte pas vient d'un serveur d'avant la
-  rotation. Deux versions de passerelle pendant un déploiement, ou un retour
-  arrière suivi d'un redéploiement, produisent donc des jetons sans claim sur
-  des lignes déjà tournées : ils sont resynchronisés, pas révoqués.
+- **Un jeton sans claim n'est pas un rejeu avant le butoir.** Le nouveau
+  serveur pose `gen` à chaque émission ; un jeton qui n'en porte pas vient d'un
+  serveur d'avant la rotation. Émis après la dernière rotation (deux versions
+  pendant un déploiement, retour arrière), il est resynchronisé, et la
+  réémission écrit `SESSION_TOKEN_REISSUE_SUSPECT` (cause `unversioned`, une
+  fois par session et par génération). Émis avant, il reçoit le 401 doux et
+  écrit `SESSION_TOKEN_STALE_PRESENTED` (`unversioned: true`) : un jeton
+  d'avant le lot, volé puis rafraîchi par le voleur, laisse donc une trace
+  quand le titulaire se présente.
+- **Butoir daté : `UNVERSIONED_TOKEN_WINDOW_CLOSES_AT` = 2027-02-15.** À partir
+  de cette date, « sans claim + émis avant la rotation + origine différente
+  connue » vaut rejeu et révoque comme un jeton à claim. Pourquoi cette date :
+  le lot est en staging le 2026-12-15 ; deux mois laissent la promotion en
+  production, puis plus de trente jours (la durée d'une session de bureau, le
+  butoir de `LEGACY_SID_MAX_TOKEN_AGE_MS`) pour que tout client vivant ait
+  rafraîchi une fois et porte un claim. Si la promotion glisse au-delà du
+  2027-01-15, la date se repousse dans le même lot. Un retour arrière APRÈS le
+  butoir reste couvert : ses jetons sont postérieurs à la rotation, donc
+  resynchronisés.
 - **Procédure de retour arrière** : (1) redéployer l'image précédente — elle
   ignore les quatre colonnes et le claim, rien à défaire en base ; ses
   rafraîchissements rendent des jetons sans claim et ne font plus tourner les
@@ -133,20 +172,40 @@ l'appareil, calculait un maximum au lieu de relire après une rotation manquée,
 et laissait `invalidateSession` échouer en silence. Les sept sont corrigés
 ci-dessus.
 
+### Ce qui a changé après le second audit
+
+- L'origine n'est plus adresse + agent : c'est la possession du `sessionToken`
+  (tableau ci-dessus) ; le réseau ne tranche plus que pour une session web sans
+  preuve des deux côtés. Un mobile sans preuve n'est jamais révoqué.
+- Tout 401 doux écrit un `SecurityEvent`, jeton sans claim compris, et la
+  répétition monte de gravité ; la réémission `unversioned` aussi.
+- Butoir daté des jetons sans claim (2027-02-15).
+- Une ligne en génération > 0 SANS `tokenGenerationRotatedAt` (tournée par le
+  premier jet, présente sur staging) est une rotation ÉCHUE : sa génération
+  précédente ne vit que par la grâce de confirmation, et un jeton sans claim y
+  est dépassé (401 doux, jamais de révocation : l'empreinte y manque).
+- Les lignes tournées par la version déjà fusionnée gardent leur empreinte nue
+  (64 hexadécimaux) : elle se compare comme un réseau pour le web, et ne
+  contredit jamais une preuve d'appareil.
+
 ### Reste ouvert, et non vérifié
 
 - **Non vérifié** : MongoDB réel (l'atomicité repose sur `updateMany`
   conditionnel ; les témoins l'exercent contre un monde qui évalue le `where`),
-  deux instances de passerelle, et les envois de fond iOS (une application
-  suspendue plus de cinq minutes entre son rafraîchissement et l'enregistrement
-  du jeton rendu, réveillée sous une autre adresse, est lue comme un rejeu).
+  deux instances de passerelle, les envois de fond iOS (trousseau verrouillé :
+  un rafraîchissement de fond part alors SANS `sessionToken`, et un rejeu
+  ultérieur avec preuve du même appareil serait lu « origine différente »), et
+  la valeur réelle de `UserSession.platform` sur les sessions Android natives.
+- Le 401 doux déconnecte localement un client seul porteur de sa session
+  (application suspendue entre son rafraîchissement et l'enregistrement du
+  jeton rendu) : il se reconnecte, sans alerte ; la session orpheline s'éteint
+  à son échéance.
 - L'adoption inter-onglets côté web (relire le jeton persisté sur
-  `SESSION_TOKEN_SUPERSEDED`) : sans elle, l'onglet dépassé se déconnecte
-  localement ; il ne ferme plus la session de l'autre.
+  `SESSION_TOKEN_SUPERSEDED`).
 - Le motif socket `security_revoke` (plateforme partagée).
 - Pas de notification in-app sur les autres appareils du titulaire.
-- Un voleur qui tient le jeton COURANT reste indiscernable jusqu'au premier
-  rafraîchissement de l'un des deux.
+- Un voleur qui tient le jeton COURANT, ou le JWT et le `sessionToken`, reste
+  indiscernable jusqu'au premier rafraîchissement de l'un des deux.
 - Durée de vie absolue d'une session et plafond de sessions : inchangés
   (#23996).
 
@@ -159,4 +218,6 @@ sans claim, rotation, concurrence, tentatives épuisées, confirmation, porte),
 socket, relecture après échec, autre pays),
 `src/__tests__/unit/routes/auth/session-generation-chain-24001.test.ts` (vrai
 jeton, vraie route, vrai `middleware/auth`, vrai `AuthHandler`),
-`src/__tests__/unit/services/session-invalidate-logs-24001.test.ts`.
+`src/__tests__/unit/services/session-invalidate-logs-24001.test.ts`,
+`src/__tests__/unit/services/session-rotation-origin-24001.test.ts` (verdict
+d'origine, butoir).

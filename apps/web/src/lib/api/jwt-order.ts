@@ -16,6 +16,11 @@ const finiteClaim = (payload: object, name: string): number | null => {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 };
 
+export function jwtNamesAccount(token: string, userId: string): boolean {
+  const payload = payloadOf(token);
+  return payload !== null && userId !== '' && Reflect.get(payload, 'userId') === userId;
+}
+
 type JwtStamp = { readonly session: string | null; readonly generation: number; readonly issuedAt: number };
 
 function stampOf(token: string): JwtStamp | null {

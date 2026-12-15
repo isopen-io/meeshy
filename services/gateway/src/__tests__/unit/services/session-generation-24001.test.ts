@@ -88,8 +88,9 @@ describe('la loi de génération (#24001)', () => {
     expect(generationStanding({ gen: 2 }, rotated(bound + 1), NOW)).toBe('stale');
   });
 
-  it('une ligne tournée avant l’horodatage des rotations garde sa génération précédente tant que la courante n’est pas confirmée', () => {
-    expect(generationStanding({ gen: 2 }, { tokenGeneration: 3, tokenGenerationConfirmedAt: null }, NOW)).toBe('previous');
+  it('une ligne tournée SANS horodatage (version précédente) est une rotation échue : sa génération précédente ne vit que par la grâce de confirmation', () => {
+    expect(generationStanding({ gen: 2 }, { tokenGeneration: 3, tokenGenerationConfirmedAt: null }, NOW)).toBe('stale');
+    expect(generationStanding({ gen: 2 }, { tokenGeneration: 3, tokenGenerationConfirmedAt: ago(1000) }, NOW)).toBe('previous');
   });
 
   it('la génération précédente est admise pendant la grâce qui suit la confirmation, plus après', () => {
@@ -140,8 +141,8 @@ describe('un jeton SANS claim de génération a été émis hors rotation (#2400
     expect(generationStanding({ iat: issuedAt(ago(DAY_MS)) }, justRotated, NOW)).toBe('previous');
   });
 
-  it('sur une ligne sans horodatage de rotation, rien ne le date : hors rotation', () => {
-    expect(generationStanding({ iat: issuedAt(ago(DAY_MS)) }, { tokenGeneration: 2, tokenGenerationConfirmedAt: null }, NOW)).toBe('unversioned');
+  it('sur une ligne tournée sans horodatage, rien ne prouve qu’il suit la rotation : dépassé', () => {
+    expect(generationStanding({ iat: issuedAt(ago(DAY_MS)) }, { tokenGeneration: 2, tokenGenerationConfirmedAt: null }, NOW)).toBe('outdated');
   });
 
   it('une génération illisible se lit comme une absence de claim', () => {

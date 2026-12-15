@@ -231,7 +231,7 @@ describe('POST /auth/refresh — une session utilisée ne se ferme plus (#23996)
       isTrusted: true,
       userAgent: true,
       deviceType: true,
-      country: true,
+      country: true, platform: true, sessionToken: true,
       tokenGeneration: true,
       tokenGenerationConfirmedAt: true, tokenGenerationRotatedAt: true, tokenGenerationRotatedBy: true,
     });

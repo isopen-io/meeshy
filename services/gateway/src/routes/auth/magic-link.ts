@@ -251,7 +251,17 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       // NOMMER au lieu de compter. Deux régimes, et un seul est permanent :
       const sid = decoded.sid;
       let attenteAdoption: Date | null = null;
-      let generationLue: (GenerationRow & { readonly country?: string | null }) | null = null;
+      let generationLue: (GenerationRow & { readonly country?: string | null; readonly platform?: string | null; readonly sessionToken?: string | null }) | null = null;
+      const generationParams = (session: NonNullable<typeof generationLue>, sessionId: string) => ({
+        sessionId,
+        userId: decoded.userId,
+        claims: decoded,
+        session,
+        now: new Date(),
+        presentedSessionToken: sessionToken ?? null,
+        sessionTokenHash: session.sessionToken ?? null,
+        platform: session.platform ?? null,
+      });
       const replayDeps = () => ({
         prisma: context.prisma,
         emailService: fastify.emailService,
@@ -269,7 +279,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
         // passage ; seul l'intervalle entre l'échéance et le balayage change.
         const sessionNommee = await context.prisma.userSession.findFirst({
           where: { id: sid, userId: decoded.userId, isValid: true, expiresAt: { gt: new Date() } },
-          select: { id: true, adoptedExpiresAt: true, expiresAt: true, isTrusted: true, userAgent: true, deviceType: true, country: true, ...SESSION_GENERATION_SELECT },
+          select: { id: true, adoptedExpiresAt: true, expiresAt: true, isTrusted: true, userAgent: true, deviceType: true, country: true, platform: true, sessionToken: true, ...SESSION_GENERATION_SELECT },
         });
 
         if (!sessionNommee) {
@@ -285,11 +295,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
           logger.warn('Refus de refresh : jeton plus vieux que la durée de sa session', { userId: decoded.userId, sid });
           return refuseSession(decoded.userId);
         }
-        const refusGeneration = await refusalOfUnrotatableToken(
-          replayDeps(),
-          { sessionId: sid, userId: decoded.userId, claims: decoded, session: sessionNommee, now: new Date() },
-          request
-        );
+        const refusGeneration = await refusalOfUnrotatableToken(replayDeps(), generationParams(sessionNommee, sid), request);
         if (refusGeneration) return refuseGeneration(decoded.userId, refusGeneration);
         generationLue = sessionNommee;
         attenteAdoption = sessionNommee.adoptedExpiresAt ?? null;
@@ -371,11 +377,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       }
 
       const generation = sid && generationLue
-        ? await settleRefreshGeneration(
-            replayDeps(),
-            { sessionId: sid, userId: decoded.userId, claims: decoded, session: generationLue, now: new Date() },
-            request
-          )
+        ? await settleRefreshGeneration(replayDeps(), generationParams(generationLue, sid), request)
         : null;
       if (generation?.kind === 'refuse') return refuseGeneration(decoded.userId, generation.refusal);
 

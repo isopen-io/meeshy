@@ -5,7 +5,7 @@ import { safeLocalStorage } from '../storage';
 import { apiConfig } from './config';
 import type { ApiResult, HttpRequest } from './http';
 import { isJwtDue } from './jwt-expiry';
-import { isJwtSuperseded } from './jwt-order';
+import { isJwtSuperseded, jwtNamesAccount } from './jwt-order';
 import { browserLocks, exclusiveOver, renewalLockName, type Exclusive } from './renewal-lock';
 import { heldAccountOf, type AuthenticatedSession, type SessionStoreApi } from './session';
 import { adoptPersisted, followStorageChange, renewHeldToken, type SharedDisk } from './session-shared';
@@ -67,7 +67,7 @@ export type SessionRenewer = {
   ensureFresh(): Promise<void>;
   /** `owner` : le compte qui a présenté le jeton, quand l'appelant le connaît.
    * Un autre compte tenu depuis ⇒ `abandoned`, jamais `renewed`. */
-  renewAfterRefusal(presentedToken: string, owner?: string | null): Promise<RenewalOutcome>;
+  renewAfterRefusal(presentedToken: string, owner?: string | null, replayed?: boolean): Promise<RenewalOutcome | null>;
   storageChanged(): void;
 };
 
@@ -75,6 +75,10 @@ export type SessionRenewer = {
 export const RENEWAL_RETRY_DELAY_MS = 30_000;
 
 const AGE_BELOW_MINIMUM = 'AGE_BELOW_MINIMUM';
+
+/** Trois renouvellements de suite répondus sans trancher, chacun confirmé par
+ * un 401 de la passerelle : la session se ferme. */
+export const RENEWAL_UNDECIDED_LIMIT = 3;
 
 export const SESSION_TOKEN_SUPERSEDED = 'SESSION_TOKEN_SUPERSEDED';
 
@@ -182,7 +186,7 @@ export function createSessionRenewer({
 
   function adoptShelved(account: AuthenticatedSession): boolean {
     const kept = shelved?.read(account.user.id) ?? null;
-    if (kept === null || kept.token === '' || kept.token === account.token || isJwtSuperseded(kept.token, account.token)) return false;
+    if (kept === null || kept.token === account.token || !jwtNamesAccount(kept.token, account.user.id) || isJwtSuperseded(kept.token, account.token)) return false;
     return store.getState().renewToken({
       userId: account.user.id,
       presentedToken: account.token,
@@ -304,12 +308,13 @@ export function createSessionRenewer({
       if (account === null || !isDue()) return;
       await renew(account);
     },
-    renewAfterRefusal: async (presentedToken, owner) => {
+    renewAfterRefusal: async (presentedToken, owner, replayed) => {
       const account = held();
       if (account === null) return 'abandoned';
       if (owner !== undefined && owner !== null && account.user.id !== owner) return 'abandoned';
       if (account.token !== presentedToken) return 'renewed';
       if (adoptShared(account)) return 'renewed';
+      if (replayed === true) return null;
       if (account.kept === false) {
         onRefused({ status: 401 }, account.user.id);
         return 'refused';

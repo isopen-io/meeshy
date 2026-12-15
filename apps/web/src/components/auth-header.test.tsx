@@ -71,15 +71,35 @@ describe('AuthHeader — retour, marque puis langue, dans cet ordre', () => {
     expect(home?.getAttribute('aria-label')).toContain('Meeshy');
   });
 
-  test('ordre : retour, marque, sélecteur de langue — puis le titre, qui ouvre le contenu', async () => {
+  test('ordre : retour et sélecteur de langue, puis le blason (marque vers l’accueil, boutiques), puis le titre (#24012)', async () => {
     const el = await mount(<AuthHeader back="login" title="Connexion par e-mail" />);
     const header = el.querySelector('[data-auth-header]');
     const order = [...(header?.querySelectorAll('[data-auth-back], [data-auth-home], select[data-interface-language]') ?? [])].map((node) =>
       node.hasAttribute('data-auth-back') ? 'back' : node.hasAttribute('data-auth-home') ? 'home' : 'language',
     );
-    expect(order).toEqual(['back', 'home', 'language']);
-    expect(header?.nextElementSibling?.tagName).toBe('H1');
-    expect(header?.nextElementSibling?.textContent).toBe('Connexion par e-mail');
+    expect(order).toEqual(['back', 'language']);
+    const blazon = header?.nextElementSibling;
+    expect(blazon?.hasAttribute('data-auth-blazon')).toBe(true);
+    expect(blazon?.querySelectorAll('a[data-auth-home]')).toHaveLength(1);
+    expect(blazon?.querySelector('a[data-auth-home] + [data-auth-stores]')).not.toBeNull();
+    expect(blazon?.querySelector('h1')).toBeNull();
+    expect(blazon?.nextElementSibling?.tagName).toBe('H1');
+    expect(blazon?.nextElementSibling?.textContent).toBe('Connexion par e-mail');
+    expect(el.querySelectorAll('h1')).toHaveLength(1);
+  });
+
+  test('`blazon="none"` : rien sous la rangée, la marque revient petite dans la rangée — jamais deux fois', async () => {
+    const el = await mount(<AuthHeader back="login" blazon="none" />);
+    expect(el.querySelector('[data-auth-blazon]')).toBeNull();
+    expect(el.querySelectorAll('[data-auth-header] a[data-auth-home]')).toHaveLength(1);
+    expect(el.querySelector('[data-auth-stores]')).toBeNull();
+  });
+
+  test('`blazon="brand"` : la marque seule, sans boutiques', async () => {
+    const el = await mount(<AuthHeader back="login" blazon="brand" />);
+    expect(el.querySelectorAll('a[data-auth-home]')).toHaveLength(1);
+    expect(el.querySelector('[data-auth-blazon] [data-auth-brand]')).not.toBeNull();
+    expect(el.querySelector('[data-auth-stores]')).toBeNull();
   });
 
   test('choisir une langue relit l’en-tête dans cette langue', async () => {
