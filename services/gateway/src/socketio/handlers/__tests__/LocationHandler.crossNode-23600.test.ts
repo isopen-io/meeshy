@@ -1,7 +1,7 @@
 /**
  * #23600 — LE RATTRAPAGE DES PARTAGES EN DIRECT TRAVERSE LES NŒUDS.
  *
- * `LocationHandler.sessions` est une `Map` d'INSTANCE : à deux nœuds,
+ * le registre des partages est une `Map` d'INSTANCE : à deux nœuds,
  * `replayLiveLocationsTo` ne parcourait que la sienne, donc un pair qui ouvre
  * le fil ne voyait pas une position pourtant vivante — et ce rattrapage est le
  * SEUL qui existe, `location:live-started` n'ayant pas de variante
