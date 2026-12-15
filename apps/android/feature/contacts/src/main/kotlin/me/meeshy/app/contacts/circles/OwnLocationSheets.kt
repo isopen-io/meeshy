@@ -46,6 +46,7 @@ import me.meeshy.sdk.model.relation.OwnLocationViewer
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
 import me.meeshy.sdk.model.relation.SharedLocationShareDuration
+import me.meeshy.sdk.model.relation.UnifiedMapDensity
 import me.meeshy.sdk.relation.SharedLocationShareProblem
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.MeeshyAvatar
@@ -65,6 +66,7 @@ import me.meeshy.ui.component.kit.MeeshyMapPin
 import me.meeshy.ui.component.kit.MeeshyMapPinKind
 import me.meeshy.ui.component.kit.MeeshyMapPinRecipe
 import me.meeshy.ui.component.kit.MeeshyPersonRow
+import me.meeshy.ui.component.kit.MeeshyPersonRowSize
 import me.meeshy.ui.component.kit.MeeshyPersonRowSelection
 import me.meeshy.ui.component.kit.MeeshySegmented
 import me.meeshy.ui.component.kit.MeeshySegmentedOption
@@ -134,19 +136,24 @@ internal fun OwnLocationSheet(
     }
 }
 
-/** Une personne qui me voit : son avatar décoré, son nom, ce qu'elle voit, jusqu'à quand, et son cercle. */
+/**
+ * Une personne qui me voit, en rangée dense (52 dp, avatar de 36 ; #24074) : son avatar, qui porte déjà son cercle, son nom,
+ * ce qu'elle voit et jusqu'à quand. Le cercle ne s'écrit plus à côté de l'avatar ; la voix le garde.
+ */
 @Composable
 internal fun ViewerRow(viewer: OwnLocationViewer, showsDivider: Boolean, onPress: () -> Unit) {
     val name = viewer.name ?: stringResource(R.string.circles_locations_someone)
     val context = LocalContext.current
     val until = remember(viewer.untilMillis) { DateFormat.getTimeFormat(context).format(Date(viewer.untilMillis)) }
+    val shown = stringResource(R.string.map_self_viewer_until, stringResource(precisionRes(viewer.precision)), until)
     MeeshyPersonRow(
         title = name,
-        subtitle = stringResource(R.string.map_self_viewer_until, stringResource(precisionRes(viewer.precision)), until),
-        levelLabel = viewer.circle?.let { circleLabel(it) },
+        subtitle = shown,
+        size = MeeshyPersonRowSize.Compact,
         showsDivider = showsDivider,
+        label = listOfNotNull(name, viewer.circle?.let { circleLabel(it) }, shown).joinToString(", "),
         onPress = onPress,
-        avatar = { PersonAvatar(name = name, imageUrl = viewer.avatarUrl, presence = rememberPresence(viewer.userId), userId = viewer.userId) },
+        avatar = { MapPersonAvatar(viewer.userId, name, viewer.avatarUrl, ring = null, sizeDp = UnifiedMapDensity.ROW_AVATAR_DP, onTap = onPress) },
     )
 }
 

@@ -57,6 +57,7 @@ import me.meeshy.sdk.model.relation.MapPublicationMode
 import me.meeshy.sdk.model.relation.PublicationKind
 import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.SharedLocationsMap
+import me.meeshy.sdk.model.relation.UnifiedMapDensity
 import me.meeshy.sdk.model.relation.UnifiedMapDistance
 import me.meeshy.sdk.model.relation.UnifiedMapZoneHeadline
 import me.meeshy.sdk.model.relation.UnifiedMapZonePersonRow
@@ -75,6 +76,7 @@ import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
 import me.meeshy.ui.component.kit.MeeshyMapPin
 import me.meeshy.ui.component.kit.MeeshyMapPinPrecision
 import me.meeshy.ui.component.kit.MeeshyPersonRow
+import me.meeshy.ui.component.kit.MeeshyPersonRowSize
 import me.meeshy.ui.icons.MeeshyIcons
 
 private const val KILOMETERS_PER_DEGREE = 111.32
@@ -262,6 +264,7 @@ internal fun ZonePeople(rows: List<UnifiedMapZonePersonRow>, onPickPerson: (Stri
             MeeshyPersonRow(
                 title = name,
                 subtitle = fromMe ?: fromZone,
+                size = MeeshyPersonRowSize.Compact,
                 showsDivider = row.userId != rows.lastOrNull()?.userId,
                 label = listOfNotNull(name, fromMeSaid ?: fromZone).joinToString(", "),
                 onPress = pick,
@@ -294,7 +297,7 @@ private fun tabRes(tab: UnifiedMapZoneTab): Int = when (tab) {
     UnifiedMapZoneTab.BLOOD -> R.string.map_zone_tab_blood
 }
 
-private const val ZONE_AVATAR_DP = 44
+private const val ZONE_AVATAR_DP = UnifiedMapDensity.ROW_AVATAR_DP
 
 /**
  * Une publication du cadre, à la couleur de son type ; la toucher l'ouvre. Placée par son LIEU, une épingle précise ;

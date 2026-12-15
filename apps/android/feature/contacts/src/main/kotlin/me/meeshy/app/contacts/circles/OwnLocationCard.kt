@@ -42,12 +42,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.avatar.AvatarContext
+import me.meeshy.sdk.model.relation.UnifiedMapDensity
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.component.kit.MeeshyGlassTone
-import me.meeshy.ui.component.kit.MeeshyLabeledAction
 import me.meeshy.ui.component.kit.MeeshyMapPin
 import me.meeshy.ui.component.kit.MeeshyMapPinKind
 import me.meeshy.ui.component.kit.MeeshyMapPinRecipe
@@ -57,7 +58,7 @@ import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 
 private const val CARD_MAX_WIDTH_DP = 560
-private const val CARD_AVATAR_DP = 48f
+private const val CARD_AVATAR_DP = UnifiedMapDensity.CARD_AVATAR_DP.toFloat()
 private const val HANDLE_AVATAR_DP = 28f
 private const val BADGE_FILL_ALPHA = 0.62f
 private val BADGE_GAP = 22.dp
@@ -217,8 +218,14 @@ internal fun OwnLocationCard(
         shape = RoundedCornerShape(24.dp),
         tone = MeeshyGlassTone.Theme,
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.padding(UnifiedMapDensity.CARD_PADDING_DP.dp),
+            verticalArrangement = Arrangement.spacedBy(UnifiedMapDensity.CARD_SPACING_DP.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(UnifiedMapDensity.CARD_SPACING_DP.dp),
+            ) {
                 face?.let { OwnAvatar(it, CARD_AVATAR_DP) }
                 Column(
                     Modifier.weight(1f).semantics(mergeDescendants = true) {
@@ -229,51 +236,43 @@ internal fun OwnLocationCard(
                     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MeeshyTheme.tokens.textPrimary, maxLines = 1)
                     OwnStatusLine(status, MaterialTheme.typography.bodySmall, MeeshyPalette.Indigo500, maxLines = 2)
                 }
-                MeeshyGlassButton(label = stringResource(R.string.map_self_fold), onClick = actions.onFold) { size ->
+                MeeshyGlassButton(label = stringResource(R.string.map_self_fold), onClick = actions.onFold, size = MeeshyGlassButtonSize.S36) { size ->
                     Icon(MeeshyIcons.ChevronDown, null, Modifier.size(size))
                 }
             }
             sharing.viewers.forEachIndexed { index, viewer ->
                 ViewerRow(viewer, showsDivider = index < sharing.viewers.lastIndex, onPress = { actions.onViewer(viewer.userId) })
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                val shared = sharing.viewers.isNotEmpty()
-                MeeshyLabeledAction(
-                    title = stringResource(if (shared) R.string.map_self_manage else R.string.map_self_share),
-                    icon = MeeshyIcons.LocationFilled,
-                    onClick = actions.onShare,
-                    tint = MeeshyPalette.Indigo500,
-                )
-                if (shared) {
-                    MeeshyLabeledAction(
-                        title = stringResource(R.string.map_self_stop_all),
-                        icon = MeeshyIcons.StopCircle,
-                        onClick = actions.onStopAll,
-                        tint = MeeshyPalette.Error,
-                    )
-                }
-                MeeshyLabeledAction(
-                    title = stringResource(R.string.map_self_settings_action),
-                    icon = MeeshyIcons.SettingsFilled,
-                    onClick = actions.onSettings,
-                    tint = MeeshyPalette.Indigo500,
-                )
-                if (access.offersToEnable) {
-                    MeeshyLabeledAction(
-                        title = stringResource(R.string.map_self_enable),
-                        icon = MeeshyIcons.MyLocation,
-                        onClick = actions.onEnable,
-                        tint = MeeshyPalette.Indigo500,
-                    )
-                }
-            }
+            val shared = sharing.viewers.isNotEmpty()
+            val shareTitle = stringResource(if (shared) R.string.map_self_manage else R.string.map_self_share)
+            val stopTitle = stringResource(R.string.map_self_stop_all)
+            val settingsTitle = stringResource(R.string.map_self_settings_action)
+            val enableTitle = stringResource(R.string.map_self_enable)
+            MapCompactActionRow(
+                actions = listOfNotNull<@Composable () -> Unit>(
+                    { MapCompactAction(shareTitle, MeeshyIcons.LocationFilled, onClick = actions.onShare, tint = MeeshyPalette.Indigo500) },
+                    if (shared) {
+                        { MapCompactAction(stopTitle, MeeshyIcons.StopCircle, onClick = actions.onStopAll, tint = MeeshyPalette.Error) }
+                    } else {
+                        null
+                    },
+                    { MapCompactAction(settingsTitle, MeeshyIcons.SettingsFilled, onClick = actions.onSettings, tint = MeeshyPalette.Indigo500) },
+                    if (access.offersToEnable) {
+                        { MapCompactAction(enableTitle, MeeshyIcons.MyLocation, onClick = actions.onEnable, tint = MeeshyPalette.Indigo500) }
+                    } else {
+                        null
+                    },
+                ),
+            )
         }
     }
 }
 
 /**
  * MA CARTE REPLIÉE, iso `UnifiedMapSelfHandle` (iOS #22230) : une poignée — mon avatar, « Ma position », ce qu'elle dit — qui
- * la rouvre d'un toucher ou d'un glissé vers le haut. Elle ne couvre rien de plus que sa hauteur.
+ * la rouvre d'un toucher ou d'un glissé vers le haut. Elle ne couvre rien de plus que sa hauteur. Elle ne redit pas le
+ * compte de ceux qui me voient (#24074) : la capsule « qui me voit », montrée en même temps qu'elle, le porte ; elle n'écrit
+ * que « Personne » ou pourquoi ma position manque. La voix garde la phrase entière.
  */
 @Composable
 internal fun OwnLocationHandle(face: OwnMapFace?, status: OwnCardStatus, onOpen: () -> Unit, modifier: Modifier = Modifier) {
@@ -282,7 +281,7 @@ internal fun OwnLocationHandle(face: OwnMapFace?, status: OwnCardStatus, onOpen:
     val hint = stringResource(R.string.map_self_open)
     MeeshyGlass(
         modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = UnifiedMapDensity.TARGET_DP.dp)
             .clickable(role = Role.Button, onClickLabel = hint, onClick = onOpen)
             .unifiedMapPull(downward = false, onCommit = onOpen)
             .clearAndSetSemantics { contentDescription = "$title, $line" },
@@ -297,7 +296,9 @@ internal fun OwnLocationHandle(face: OwnMapFace?, status: OwnCardStatus, onOpen:
             face?.let { OwnAvatar(it, HANDLE_AVATAR_DP) }
             Column {
                 Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MeeshyTheme.tokens.textPrimary, maxLines = 1)
-                OwnStatusLine(status, MaterialTheme.typography.labelSmall, MeeshyTheme.tokens.textSecondary, maxLines = 1)
+                if (status !is OwnCardStatus.SeenBy) {
+                    OwnStatusLine(status, MaterialTheme.typography.labelSmall, MeeshyTheme.tokens.textSecondary, maxLines = 1)
+                }
             }
             Icon(MeeshyIcons.ChevronUp, null, Modifier.size(16.dp), tint = MeeshyTheme.tokens.textSecondary)
         }
