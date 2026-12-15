@@ -2,7 +2,7 @@ import { emailGate } from '../activation/email-gate';
 import { withEmailGate } from '../activation/email-gated-transport';
 
 import { apiConfig } from './config';
-import { createHttpTransport, type ApiFailure, type ApiResult, type Credential, type HttpTransport } from './http';
+import { createHttpTransport, type ApiFailure, type ApiResult, type Credential, type HttpRenewal, type HttpTransport } from './http';
 import { navigate } from '../router';
 
 import { endRevokedSession } from './account-caches';
@@ -119,23 +119,15 @@ const bareTransport: HttpTransport = createHttpTransport({
  * pour l'écran de connexion (`lib/session-end.ts`, chargé au signal), et un
  * compte supprimé quitte l'appareil comme sur tout autre 401 qui le nomme.
  */
-if (typeof window !== 'undefined') {
-  followSharedSession({
-    target: window,
-    react: () => void import('./session-shared').then(({ followStorageChange }) => followStorageChange(sessionStore, sessionDisk)).catch(() => undefined),
-  });
-}
-
 let renewerLoad: Promise<SessionRenewer> | null = null;
 
 function loadRenewer(): Promise<SessionRenewer> {
   if (renewerLoad !== null) return renewerLoad;
-  const load = Promise.all([import('./session-renewal'), import('./accounts')]).then(([{ createSessionRenewer, refreshCallOver, sessionEndReasonOfRefusal }, { createAccountVault }]) => {
-    const vault = createAccountVault({ storage: sessionDisk.storage, now: () => Date.now(), origin: sessionDisk.origin });
-    return createSessionRenewer({
+  const load = import('./session-renewal').then(async ({ createSessionRenewer, deviceShelf, refreshCallOver, sessionEndReasonOfRefusal }) =>
+    createSessionRenewer({
       store: sessionStore,
       disk: sessionDisk,
-      shelved: { read: (userId) => vault.preserved(userId), write: (userId, session) => vault.restash(userId, session) },
+      shelved: await deviceShelf(sessionDisk),
       call: refreshCallOver((request) => bareTransport.request(request)),
       onRefused: (refusal, userId) => {
         endRevokedSession(sessionStore);
@@ -144,8 +136,8 @@ function loadRenewer(): Promise<SessionRenewer> {
         if (reason === null) return;
         void import('../session-end').then(({ sessionEnd }) => sessionEnd.note(reason)).catch(() => undefined);
       },
-    });
-  });
+    }),
+  );
   renewerLoad = load;
   load.catch(() => {
     if (renewerLoad === load) renewerLoad = null;
@@ -153,7 +145,18 @@ function loadRenewer(): Promise<SessionRenewer> {
   return load;
 }
 
-export const sessionRenewal: SessionRenewer = {
+if (typeof window !== 'undefined') {
+  followSharedSession({
+    target: window,
+    react: () =>
+      void loadRenewer().then(
+        (renewer) => renewer.storageChanged(),
+        () => undefined,
+      ),
+  });
+}
+
+export const sessionRenewal: HttpRenewal = {
   isDue: () => {
     const account = heldAccountOf(sessionStore.getState().session);
     return account !== null && account.kept !== false && isJwtDue(account.token, Date.now());

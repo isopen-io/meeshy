@@ -66,7 +66,7 @@ export function AuthHeader({
             to="home"
             data-auth-home
             aria-label={translate(language, 'publicHeader.home')}
-            className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-chip px-1"
+            className="flex min-w-0 items-center gap-2 whitespace-nowrap rounded-chip px-1"
             style={{ minHeight: 44, color: 'var(--color-ios-ink)' }}
           >
             <BrandMark size={28} lineWidth={3} />

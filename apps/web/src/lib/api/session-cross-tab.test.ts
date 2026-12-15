@@ -6,7 +6,7 @@ import { exclusiveOver, type LockManagerLike } from './renewal-lock';
 import { createSessionStore, heldAccountOf, type SessionStorage, type SessionStoreApi } from './session';
 import { followSharedSession, type StorageEventTarget } from './session-follow';
 import { adoptPersisted, followStorageChange, renewHeldToken } from './session-shared';
-import { createSessionRenewer, type RenewalCall, type RenewedSession } from './session-renewal';
+import { SUPERSEDED_WAIT_MS, createSessionRenewer, type RenewalCall, type RenewedSession } from './session-renewal';
 import type { ApiResult } from './http';
 
 const NOW = Date.UTC(2026, 11, 15, 12, 0, 0);
@@ -84,6 +84,8 @@ function twoTabs({ following = false, locks }: { readonly following?: boolean; r
   const shared = sharedDisk();
   const calls: { readonly tab: 'a' | 'b'; readonly token: string }[] = [];
   const refused: string[] = [];
+  const pauses: number[] = [];
+  const during: { pause: () => void | Promise<void> } = { pause: () => undefined };
   const responders: { a: RenewalCall; b: RenewalCall } = { a: async () => served(GEN1), b: async () => served(GEN1) };
   const open = (name: 'a' | 'b') => {
     const { storage, target } = shared.tab();
@@ -104,6 +106,10 @@ function twoTabs({ following = false, locks }: { readonly following?: boolean; r
       },
       shelved: { read: (userId) => vault.preserved(userId), write: (userId, session) => vault.restash(userId, session) },
       ...(locks === undefined ? {} : { exclusive: exclusiveOver(locks) }),
+      pause: async (ms) => {
+        pauses.push(ms);
+        await during.pause();
+      },
     });
     const unfollow = following ? followSharedSession({ target, react: () => followStorageChange(store, disk) }) : () => undefined;
     return { store, storage, disk, vault, renewer, unfollow };
@@ -112,7 +118,7 @@ function twoTabs({ following = false, locks }: { readonly following?: boolean; r
   a.store.getState().establish({ user: ADA, token: GEN0, sessionToken: 'sess-ada', expiresIn: 365 * 86_400 });
   const b = open('b');
   b.store.getState().restoreSession();
-  return { disk: shared, a, b, calls, refused, responders };
+  return { disk: shared, a, b, calls, refused, responders, pauses, during };
 }
 
 describe('deux onglets, une session — le jeton persisté est adopté, jamais rejoué (#24006, #24001)', () => {
@@ -284,6 +290,58 @@ describe('deux onglets — l’événement `storage`', () => {
     disk.tab().storage.removeItem(KEY);
 
     expect(store.getState().session.status).toBe('guest');
+  });
+});
+
+const SUPERSEDED: ApiResult<RenewedSession> = { ok: false, status: 401, error: 'Jeton remplacé', code: 'SESSION_TOKEN_SUPERSEDED' };
+
+describe('401 SESSION_TOKEN_SUPERSEDED — la session vit, le jeton est ailleurs (#24001)', () => {
+  test('le jeton plus récent est déjà sur le disque : adopté, la requête se rejoue, la session reste', async () => {
+    const { a, b, refused, responders, pauses } = twoTabs();
+    responders.b = async () => {
+      a.store.getState().renewToken({ userId: 'u-ada', presentedToken: GEN0, token: GEN1, sessionToken: 'sess-ada', expiresIn: 86_400 });
+      return SUPERSEDED;
+    };
+
+    expect(await b.renewer.renewAfterRefusal(GEN0, 'u-ada')).toBe('renewed');
+
+    expect(tokenOf(b.store)).toBe(GEN1);
+    expect(refused).toEqual([]);
+    expect(pauses).toEqual([]);
+  });
+
+  test('rien de plus récent encore : l’onglet attend l’écriture de l’autre, puis l’adopte', async () => {
+    const { a, b, refused, responders, pauses, during } = twoTabs();
+    responders.b = async () => SUPERSEDED;
+    during.pause = () => {
+      if (pauses.length === 3) a.store.getState().renewToken({ userId: 'u-ada', presentedToken: GEN0, token: GEN1, sessionToken: 'sess-ada', expiresIn: 86_400 });
+    };
+
+    expect(await b.renewer.renewAfterRefusal(GEN0, 'u-ada')).toBe('renewed');
+
+    expect(tokenOf(b.store)).toBe(GEN1);
+    expect(refused).toEqual([]);
+    expect(pauses).toHaveLength(3);
+  });
+
+  test('l’événement `storage` arrive pendant l’attente : la mémoire a déjà le jeton, la session reste', async () => {
+    const { a, b, refused, responders, during } = twoTabs({ following: true });
+    responders.b = async () => SUPERSEDED;
+    during.pause = () => void a.store.getState().renewToken({ userId: 'u-ada', presentedToken: GEN0, token: GEN1, sessionToken: 'sess-ada', expiresIn: 86_400 });
+
+    expect(await b.renewer.renewAfterRefusal(GEN0, 'u-ada')).toBe('renewed');
+    expect(tokenOf(b.store)).toBe(GEN1);
+    expect(refused).toEqual([]);
+  });
+
+  test('aucun jeton plus récent n’arrive dans le délai : alors seulement la session se ferme', async () => {
+    const { b, refused, responders, pauses } = twoTabs();
+    responders.b = async () => SUPERSEDED;
+
+    expect(await b.renewer.renewAfterRefusal(GEN0, 'u-ada')).toBe('refused');
+
+    expect(refused).toEqual(['b']);
+    expect(pauses.reduce((total, ms) => total + ms, 0)).toBe(SUPERSEDED_WAIT_MS);
   });
 });
 

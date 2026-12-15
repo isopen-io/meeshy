@@ -674,6 +674,35 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: ${{ steps.robolectric-images.outputs.key }}
 
+      # Un conteneur de session ne peut pas télécharger un artefact (stockage refusé par son proxy) : il ne lit que le
+      # JOURNAL du job. Chaque photo y est donc imprimée en base64 (lignes de 1 000 caractères), entre
+      # `PHOTO-BEGIN <fichier>` et `PHOTO-END <fichier>`, réduite en JPEG quand ImageMagick est là, brute sinon.
+      - name: Imprimer les photos des écrans d'auth dans le journal
+        if: ${{ always() && inputs.auth_photos }}
+        run: |
+          dir=feature/auth/build/outputs/auth-photos
+          shopt -s nullglob
+          files=("$dir"/*.png)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::warning::aucune photo dans $dir"
+            exit 0
+          fi
+          for f in "${files[@]}"; do
+            stem="$(basename "$f" .png)"
+            out="$RUNNER_TEMP/$stem.jpg"
+            if command -v convert > /dev/null && convert "$f" -resize '720x>' -quality 85 "$out" 2> /dev/null && [ -s "$out" ]; then
+              name="$stem.jpg"
+            else
+              out="$f"
+              name="$stem.png"
+            fi
+            echo "::group::photo $name ($(stat -c %s "$out") octets)"
+            echo "PHOTO-BEGIN $name"
+            base64 -w 1000 "$out"
+            echo "PHOTO-END $name"
+            echo "::endgroup::"
+          done
+
       - name: Publier les photos des écrans d'auth
         if: ${{ always() && inputs.auth_photos }}
         uses: actions/upload-artifact@v7
