@@ -94,6 +94,7 @@ on:
       - 'packages/shared/fixtures/sticker-ref/**'
       - 'packages/shared/types/sticker-ref.ts'
       - 'packages/shared/fixtures/sticker-pack-revision/**'
+      - 'packages/shared/fixtures/sticker-pack-aliases/**'
       - 'packages/shared/types/sticker-pack-revision.ts'
       # L'adaptateur de révision de sticker (#23663) : StickerRevisionCombinationVectorTests relit
       # ce vecteur littéralement.
@@ -206,6 +207,7 @@ on:
       - 'packages/shared/fixtures/sticker-ref/**'
       - 'packages/shared/types/sticker-ref.ts'
       - 'packages/shared/fixtures/sticker-pack-revision/**'
+      - 'packages/shared/fixtures/sticker-pack-aliases/**'
       - 'packages/shared/types/sticker-pack-revision.ts'
       # L'adaptateur de révision de sticker (#23663) : StickerRevisionCombinationVectorTests relit
       # ce vecteur littéralement.
