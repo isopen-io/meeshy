@@ -2,6 +2,7 @@ import type { RemovedContentType } from '@meeshy/shared/types/notification';
 
 import { DISCOVER_TAB_PARAM, REQUEST_FILTER_PARAM } from '@/lib/discover/view';
 import { MAP_PERSON_PARAM } from '@/lib/shared-locations/map-person';
+import { SHARE_ORIGIN_PARAM, SHARE_ORIGIN_REQUEST } from '@/lib/shared-locations/share-origin';
 import { THREAD_ANCHOR_PARAM } from '@/lib/view/thread-anchor';
 
 import type { NotificationRecord } from './record';
@@ -52,7 +53,7 @@ export type NotificationTarget =
   | { readonly route: 'thread'; readonly params: { readonly conversation: string }; readonly search?: Readonly<Record<string, string>> }
   | { readonly route: 'story' | 'post' | 'mood'; readonly params: { readonly post: string } }
   | { readonly route: 'discover'; readonly search: Readonly<Record<string, string>> }
-  | { readonly route: 'userProfile'; readonly params: { readonly username: string } }
+  | { readonly route: 'userProfile'; readonly params: { readonly username: string }; readonly search?: Readonly<Record<string, string>> }
   | { readonly route: 'community'; readonly params: { readonly community: string } }
   | { readonly route: 'progression'; readonly search?: Readonly<Record<string, string>> }
   | { readonly route: 'sharedLocations'; readonly search: Readonly<Record<string, string>> }
@@ -150,6 +151,14 @@ const REQUEST_TYPES: ReadonlySet<string> = new Set(['friend_request', 'contact_r
  * GÉNÉRIQUE, la fiche dit le reste. « Tout va bien ? » (`wellness_check`) n'en est PAS : son acteur est soi, et la toucher répond « Je vais bien ».
  */
 const PROFILE_TYPES: ReadonlySet<string> = new Set(['contact_joined', 'contact_recently_active', 'device_battery', 'device_unreachable', 'inactivity_alert', 'safety_alert', 'safety_alert_cleared']);
+
+/**
+ * LES DEMANDES DE POSITION (#24087) — « Tu es où ? », « Redemander », « Demander à prolonger » : la fiche du
+ * demandeur s'ouvre avec `?share=request`, et la feuille de partage s'y ouvre sur la position exacte
+ * (`SHARED_LOCATION_REQUEST_NOTIFICATION_TYPES`, `packages/shared/types/shared-location-constants.ts`).
+ */
+const POSITION_REQUEST_TYPES: ReadonlySet<string> = new Set(['location_ask', 'location_share_requested']);
+const ANSWERING_A_REQUEST: Readonly<Record<string, string>> = { [SHARE_ORIGIN_PARAM]: SHARE_ORIGIN_REQUEST };
 
 /**
  * LES TYPES QUI OUVRENT LA CARTE D'UNE PERSONNE (#20540) : « Lina est tout près » ouvre la carte de Lina
@@ -302,6 +311,7 @@ export function resolveTarget(input: NotificationTargetInput): PushTapTarget | n
   if (MAP_TYPES.has(type) && person !== '') return { route: 'sharedLocations', search: { [MAP_PERSON_PARAM]: person } };
 
   const username = present(input.senderUsername);
+  if (POSITION_REQUEST_TYPES.has(type) && username !== '') return { route: 'userProfile', params: { username }, search: ANSWERING_A_REQUEST };
   if (PROFILE_TYPES.has(type) && username !== '') return { route: 'userProfile', params: { username } };
   if (MISSED_CALL_TYPES.has(type) && username !== '') return { route: 'userProfile', params: { username } };
 

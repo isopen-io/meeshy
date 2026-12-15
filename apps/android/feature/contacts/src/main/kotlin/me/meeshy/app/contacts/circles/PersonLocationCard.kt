@@ -39,19 +39,19 @@ import me.meeshy.sdk.model.location.ProfileWhereStamp
 import me.meeshy.sdk.model.relation.SharedLocationFix
 import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
+import me.meeshy.sdk.model.relation.UnifiedMapDensity
 import me.meeshy.sdk.model.relation.UnifiedMapPersonRemaining
 import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.circles.tint
-import me.meeshy.ui.component.kit.MeeshyActionGrid
 import me.meeshy.ui.component.kit.MeeshyBadge
 import me.meeshy.ui.component.kit.MeeshyBadgeContent
 import me.meeshy.ui.component.kit.MeeshyBadgeKind
 import me.meeshy.ui.component.kit.MeeshyBadgeLeading
 import me.meeshy.ui.component.kit.MeeshyBadgeSize
 import me.meeshy.ui.component.kit.MeeshyBadgeSurface
-import me.meeshy.ui.component.kit.MeeshyLabeledAction
+import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
@@ -69,11 +69,12 @@ internal object PersonCardTags {
     const val ACTIONS = "map.card.actions"
     const val SPOKEN = "map.card.spoken"
     const val ROW = "map.cards"
+    const val SURFACE = "map.card.surface"
 
     fun more(item: PersonCardMore): String = "map.card.more.${item.name.lowercase()}"
 }
 
-private const val AVATAR_DP = 48
+private const val AVATAR_DP = UnifiedMapDensity.CARD_AVATAR_DP
 private val TAP_TARGET = 48.dp
 
 /**
@@ -100,7 +101,7 @@ internal fun PersonLocationCard(
     val layout = PersonCardLayout.of(actions, distance)
     val tint = pin.circle?.level?.tint() ?: MeeshyPalette.Indigo500
     val directions = { onDirections(plan.directions) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(UnifiedMapDensity.CARD_SPACING_DP.dp)) {
         PersonCardHeader(pin, updatedAtMillis, layout.more, actions, nowMillis, onDirections = directions)
         PersonCardDistanceLine(distance = distance, tint = tint, onDirections = directions, onAuthorize = onAuthorizeLocation)
         PersonCardSignals(pin, plan, nowMillis, tint)
@@ -125,7 +126,7 @@ private fun PersonCardHeader(
     Row(
         modifier = Modifier.fillMaxWidth().testTag(PersonCardTags.HEADER),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(UnifiedMapDensity.CARD_SPACING_DP.dp),
     ) {
         MeeshyAvatar(
             name = name,
@@ -285,60 +286,68 @@ private fun PersonCardDistanceLine(distance: PersonCardDistance, tint: Color, on
 
 /**
  * Ce que le lien montre : le déplacement (servi et frais), puis le temps de partage restant (#22681, iso `remaining(now:)`),
- * en alerte sous 15 % ; un partage échu ou sans échéance ne dit aucun temps.
+ * en alerte sous 15 % ; un partage échu ou sans échéance ne dit aucun temps. Sans rien à dire, la rangée ne se monte pas
+ * (#24074) : elle ne laisse aucun vide entre la distance et les actions.
  */
 @Composable
 private fun PersonCardSignals(pin: SharedLocationPin, plan: PersonLocationSheetPlan, nowMillis: Long, tint: Color) {
+    val motion = pin.drawnMotion(nowMillis)
+    val icon = motion?.let(::motionIcon)
+    val word = motionWord(pin, nowMillis)
+    val moving = if (icon != null && word != null) icon to word else null
+    val window = UnifiedMapPersonRemaining.of(pin.deadlineMillis, nowMillis)
+    if (moving == null && window == null) return
     Row(
         modifier = Modifier.fillMaxWidth().testTag(PersonCardTags.SIGNALS),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(UnifiedMapDensity.CARD_SPACING_DP.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val motion = pin.drawnMotion(nowMillis)
-        val icon = motion?.let(::motionIcon)
-        val word = motionWord(pin, nowMillis)
-        if (icon != null && word != null) {
+        moving?.let { (glyph, said) ->
             MeeshyBadge(
-                content = MeeshyBadgeContent.Label(word),
-                leading = MeeshyBadgeLeading.Icon(icon),
+                content = MeeshyBadgeContent.Label(said),
+                leading = MeeshyBadgeLeading.Icon(glyph),
                 surface = MeeshyBadgeSurface.Outline,
                 tint = tint,
-                size = MeeshyBadgeSize.S28,
+                size = MeeshyBadgeSize.S22,
             )
         }
-        UnifiedMapPersonRemaining.of(pin.deadlineMillis, nowMillis)?.let { window ->
+        window?.let {
             MeeshyBadge(
-                content = MeeshyBadgeContent.Label(remainingText(window)),
+                content = MeeshyBadgeContent.Label(remainingText(it)),
                 leading = MeeshyBadgeLeading.Icon(MeeshyIcons.Timer),
                 surface = MeeshyBadgeSurface.Outline,
                 kind = if (plan.isUrgent) MeeshyBadgeKind.Warn else MeeshyBadgeKind.Neutral,
                 tint = if (plan.isUrgent) null else tint,
-                size = MeeshyBadgeSize.S28,
+                size = MeeshyBadgeSize.S22,
             )
         }
     }
 }
 
+/**
+ * Les actions sous le pouce, DENSES (#24074) : une seule ligne de disques de 36 dp, de même largeur. Appeler et Écrire sont
+ * composés ici ; Talkie et Bring sont les tuiles de l'hôte, qui les compose à la même densité ([MapCompactAction]).
+ */
 @Composable
 private fun PersonCardActions(order: List<PersonCardAction>, actions: LocationMapActions, tint: Color) {
     if (order.isEmpty()) return
     val call = stringResource(R.string.location_map_call)
     val write = stringResource(R.string.location_map_write)
-    val tiles = buildList<PersonCardTile> {
+    val tiles = buildList<@Composable () -> Unit> {
         order.forEach { action ->
             when (action) {
                 PersonCardAction.CALL -> actions.onCall?.let { onCall ->
-                    add { size -> MeeshyLabeledAction(call, MeeshyIcons.Call, onClick = onCall, size = size, tint = tint) }
+                    add { MapCompactAction(call, MeeshyIcons.Call, onClick = onCall, tint = tint) }
                 }
                 PersonCardAction.WRITE -> actions.onWrite?.let { onWrite ->
-                    add { size -> MeeshyLabeledAction(write, MeeshyIcons.Chat, onClick = onWrite, size = size, tint = tint) }
+                    add { MapCompactAction(write, MeeshyIcons.Chat, onClick = onWrite, tint = tint) }
                 }
-                PersonCardAction.TALKIE -> actions.talkie?.let { add(it) }
-                PersonCardAction.BRING -> actions.bring?.let { add(it) }
+                PersonCardAction.TALKIE -> actions.talkie?.let { tile -> add { tile(MeeshyLabeledActionSize.S56) } }
+                PersonCardAction.BRING -> actions.bring?.let { tile -> add { tile(MeeshyLabeledActionSize.S56) } }
             }
         }
     }
-    MeeshyActionGrid(actions = tiles, modifier = Modifier.testTag(PersonCardTags.ACTIONS))
+    MapCompactActionRow(actions = tiles, modifier = Modifier.testTag(PersonCardTags.ACTIONS))
 }
 
 private fun precisionWordRes(precision: SharedLocationPrecision): Int = when (precision) {
