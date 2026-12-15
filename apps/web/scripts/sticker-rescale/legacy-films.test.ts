@@ -28,8 +28,11 @@ import { PACK_STORE, catalogueLegacyFilms, convertFromDisk, currentToolchain, me
 import { sampleFilms } from './sample';
 import type { LegacyFilm } from './sources';
 
-/** Les films hérités, comptés le 2026-12-10 : 29 rayons du catalogue (dont sept langues de « Moqueurs » et de « Calendrier »), et Mee, Meo, Mee & Meo. */
-const CATALOGUE_FILMS = 5847;
+/**
+ * Les films hérités, comptés le 2026-12-10 : 29 rayons du catalogue (dont sept langues de « Moqueurs » et de « Calendrier »), et Mee, Meo, Mee & Meo ;
+ * puis le socle des packs (#24016) : 49 films des treize packs d'Instants.
+ */
+const CATALOGUE_FILMS = 5896;
 const MEE_FILMS = 264;
 
 const index = readLegacyFilmIndex();
@@ -55,7 +58,7 @@ describe('les films hérités sur la toile 512', () => {
     expect(entries.length).toBeGreaterThan(0);
   });
 
-  test('les 5 847 films du catalogue et les 264 de Mee y sont tous, chacun sous son identité et dans la langue de son dessin', () => {
+  test(`les ${CATALOGUE_FILMS} films du catalogue et les 264 de Mee y sont tous, chacun sous son identité et dans la langue de son dessin`, () => {
     expect({ catalogue: catalogue.length, mee: mee.length }).toEqual({ catalogue: CATALOGUE_FILMS, mee: MEE_FILMS });
     expect(entries.map(keyOf)).toEqual(films.map((film) => keyOf({ id: film.identity, lang: film.lang })).sort());
   });

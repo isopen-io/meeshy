@@ -51,7 +51,7 @@ describe('le socle de chaque pack officiel (#24016)', () => {
       const mine = core.filter((entry) => entry.f === pack);
       return SOCLE.every(({ key, datum, sort }) => mine.some((entry) => keyOf(entry) === key && entry.d === datum && entry.o === sort)) && mine.some((entry) => entry.o === 'live');
     };
-    expect(official.filter((pack) => !complete(pack))).toEqual([...SANS_SOCLE]);
+    expect(official.filter((pack) => !complete(pack)).sort()).toEqual([...SANS_SOCLE].sort());
   });
 
   it('chaque sticker du socle déclare sa sorte, sa donnée et 1 à 3 emoji, et se nomme dans les sept langues', () => {
