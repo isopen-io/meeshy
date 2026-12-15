@@ -78,12 +78,15 @@ import me.meeshy.sdk.model.relation.SharedLocationMotion
 import me.meeshy.sdk.model.relation.UnifiedMapPinStamp
 import me.meeshy.sdk.model.relation.SharedLocationsMap
 import me.meeshy.sdk.model.relation.UnifiedMapBanners
+import me.meeshy.sdk.model.relation.UnifiedMapChromePart
+import me.meeshy.sdk.model.relation.UnifiedMapDensity
 import me.meeshy.sdk.model.relation.UnifiedMapEntry
 import me.meeshy.sdk.model.relation.UnifiedMapViewers
 import me.meeshy.sdk.model.relation.UnifiedMapFocus
 import me.meeshy.sdk.model.relation.UnifiedMapKeys
 import me.meeshy.sdk.model.relation.UnifiedMapLayer
 import me.meeshy.sdk.model.relation.UnifiedMapRail
+import me.meeshy.sdk.model.relation.UnifiedMapSituation
 import me.meeshy.sdk.model.relation.UnifiedMapPersonTrace
 import me.meeshy.sdk.model.relation.UnifiedMapZonePlacement
 import me.meeshy.sdk.model.relation.UnifiedMapStyle
@@ -119,6 +122,12 @@ private const val ASK_NOTICE_VISIBLE_MS = 4_000L
 
 /** L'écart entre la carte et le panneau d'une zone sur grand écran : le chrome du bord de fin reste sur la carte. */
 private const val PANEL_GAP_DP = 16
+
+/** La marge de ma fiche et de sa poignée autour de la carte : 12 dp (16 avant, #24074). */
+private const val CARD_MARGIN_DP = UnifiedMapDensity.CARD_PADDING_DP
+
+/** La pastille de précision passe sous la rangée de tête : marge, cible de 48 dp, écart. */
+private const val PRECISION_TOP_DP = 8 + UnifiedMapDensity.TARGET_DP + 4
 
 /** L'âge d'une position pend sous l'avatar de l'épingle, sans déplacer sa pointe (iso `stampDrop`) : demi-avatar, écart, demi-étiquette. */
 private const val STAMP_DROP_DP = PIN_AVATAR_DP / 2 + 4 + 9
@@ -178,6 +187,7 @@ internal fun LocationMapScreen(
     publications: MapPublicationsViewModel = hiltViewModel(),
     own: OwnLocationSharingViewModel = hiltViewModel(),
     self: OwnMapPositionViewModel = hiltViewModel(),
+    titles: UnifiedMapPlaceTitleViewModel = hiltViewModel(),
 ) {
     val pins by viewModel.pins.collectAsStateWithLifecycle()
     val layer by publications.state.collectAsStateWithLifecycle()
@@ -228,6 +238,13 @@ internal fun LocationMapScreen(
     }
     val cardsShown = plan.showsPersonSheet && layer.zone == null && (panel == null || panel == OwnLocationPanel.CARD)
     val trace = remember(selected, cardsShown, me.point) { UnifiedMapPersonTrace.make(selected?.takeIf { cardsShown }, me.point) }
+    val moving = remember { mutableStateOf(false) }
+    val situation = UnifiedMapSituation.resolve(
+        showsCards = cardsShown && selected != null,
+        showsSelfCard = panel != null,
+        zoneIsOpen = layer.zone != null,
+    )
+    val scene = remember(situation) { UnifiedMapChromeScene(situation) { moving.value } }
     var flight by remember { mutableStateOf<LocationMapFlight?>(null) }
     val fly: (GeoPoint) -> Unit = { point -> flight = LocationMapFlight(point, (flight?.token ?: 0) + 1) }
     LaunchedEffect(me.flight) { if (me.flight > 0) me.point?.let(fly) }
@@ -276,7 +293,9 @@ internal fun LocationMapScreen(
                 onViewport = { bounds ->
                     viewModel.regionChanged(bounds)
                     publications.frameChanged(bounds)
+                    titles.moved(bounds)
                 },
+                onMoving = { moving.value = it },
                 layer = layer,
                 onOpenPublication = { touched(UnifiedMapTouch.PUBLICATION); openPublication(it) },
                 onTapMap = {
@@ -346,6 +365,8 @@ internal fun LocationMapScreen(
             spoken = PeopleSpokenInputs(updatedAt, me.point, rememberNowMillis()),
             offersReask = { reasks.offers(it) },
             askNotice = askNotice,
+            scene = scene,
+            placeTitle = { MapPlaceTitleHost(titles, isOverImagery = style == UnifiedMapStyle.SATELLITE) },
         )
         selected?.let { pin -> PrecisionBadge(pin.precision) }
         val shown = panel
@@ -375,7 +396,7 @@ internal fun LocationMapScreen(
                 onClose = publications::closeZone,
                 placement = zonePlacement,
             )
-            bottom == OwnSelfBottom.CARD -> Box(Modifier.fillMaxSize().navigationBarsPadding().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
+            bottom == OwnSelfBottom.CARD -> Box(Modifier.fillMaxSize().navigationBarsPadding().padding(CARD_MARGIN_DP.dp), contentAlignment = Alignment.BottomCenter) {
                 OwnLocationCard(
                     face = me.face,
                     status = status,
@@ -391,8 +412,10 @@ internal fun LocationMapScreen(
                     ),
                 )
             }
-            bottom == OwnSelfBottom.HANDLE -> Box(Modifier.fillMaxSize().navigationBarsPadding().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
-                OwnLocationHandle(face = me.face, status = status, onOpen = { panel = OwnLocationPanel.CARD })
+            bottom == OwnSelfBottom.HANDLE -> Box(Modifier.fillMaxSize().navigationBarsPadding().padding(CARD_MARGIN_DP.dp), contentAlignment = Alignment.BottomCenter) {
+                MapChromePiece(UnifiedMapChromePart.SELF_HANDLE, scene) {
+                    OwnLocationHandle(face = me.face, status = status, onOpen = { panel = OwnLocationPanel.CARD })
+                }
             }
             listShown -> MapPublicationsSheet(layer, openPublication)
             plan.showsPersonSheet && selected != null -> PersonCardRow(
@@ -408,17 +431,20 @@ internal fun LocationMapScreen(
                 onDismiss = { selectedId = null },
             ) { pin ->
                 val directionsTitle = stringResource(R.string.location_map_directions)
-                PersonLocationCard(
-                    pin,
-                    updatedAt[pin.userId],
-                    me.point,
-                    personCardActions(pin, actionsFor(pin.userId), onClose).copy(
-                        onAskExtend = { viewModel.extend(pin.userId) }.takeIf { reasks.offers(pin.userId) && !layer.isOffline },
-                        hasAskedExtend = pin.userId in asked,
-                    ),
-                    { openDirections(context, it, directionsTitle) },
-                    if (me.access == OwnMapAccess.LOCATING) null else enableLocation,
+                val actions = personCardActions(pin, actionsFor(pin.userId), onClose).copy(
+                    onAskExtend = { viewModel.extend(pin.userId) }.takeIf { reasks.offers(pin.userId) && !layer.isOffline },
+                    hasAskedExtend = pin.userId in asked,
                 )
+                PersonCardSurface(backdrop = actions.talkieField) {
+                    PersonLocationCard(
+                        pin,
+                        updatedAt[pin.userId],
+                        me.point,
+                        actions,
+                        { openDirections(context, it, directionsTitle) },
+                        if (me.access == OwnMapAccess.LOCATING) null else enableLocation,
+                    )
+                }
             }
         }
         if (mine.replacing != null) ReplacePointQuestion(onConfirm = own::confirmReplacingPoint, onKeep = own::keepChosenPoint)
@@ -451,6 +477,7 @@ private fun SharedTransitionScope.MapStage(
     onTapMap: (GeoPoint) -> Unit,
     onOpenZone: (MapZonePin) -> Unit,
     onOpenMine: () -> Unit,
+    onMoving: (Boolean) -> Unit = {},
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val widthDp = maxWidth.value.toInt()
@@ -516,7 +543,10 @@ private fun SharedTransitionScope.MapStage(
             interactive = true,
             onCenterChange = { center = it },
             onZoomChange = { zoom = it },
-            onInteractionChange = { touching -> if (touching) userMoved = true },
+            onInteractionChange = { touching ->
+                if (touching) userMoved = true
+                onMoving(touching)
+            },
             markers = stage,
             marker = { point ->
                 Box(contentAlignment = Alignment.Center) {
@@ -654,15 +684,18 @@ private fun PinFace(pin: SharedLocationPin, sizeDp: Int, onPress: () -> Unit) {
     )
 }
 
-/** La précision de la personne choisie, au centre du haut (iso K15) : ce que je vois d'elle, jamais plus fin. */
+/**
+ * La précision de la personne choisie (iso K15) : ce que je vois d'elle, jamais plus fin. Sous le titre de lieu, qui tient
+ * la tête de la carte (#24074).
+ */
 @Composable
 private fun PrecisionBadge(precision: SharedLocationPrecision) {
-    Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 8.dp)) {
+    Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = PRECISION_TOP_DP.dp)) {
         MeeshyBadge(
             content = MeeshyBadgeContent.Label(stringResource(viewRes(precision))),
             leading = MeeshyBadgeLeading.Icon(MeeshyIcons.Location),
             surface = MeeshyBadgeSurface.Glass,
-            size = MeeshyBadgeSize.S36,
+            size = MeeshyBadgeSize.S28,
             modifier = Modifier.align(Alignment.TopCenter),
         )
     }
@@ -731,4 +764,11 @@ private fun deviceCountry(): String {
     val system = android.content.res.Resources.getSystem().configuration.locales
     val fromSystem = (0 until system.size()).map { system.get(it).country }.firstOrNull { it.isNotBlank() }
     return fromSystem ?: Locale.getDefault().country
+}
+
+/** Le titre de lieu : seul cet hôte lit le nom, donc seul lui se recompose quand la carte change de lieu. */
+@Composable
+private fun MapPlaceTitleHost(titles: UnifiedMapPlaceTitleViewModel, isOverImagery: Boolean) {
+    val title by titles.title.collectAsStateWithLifecycle()
+    UnifiedMapPlaceTitleView(title, isOverImagery)
 }
