@@ -294,7 +294,7 @@ describe('/signup — l’inscription porte le même choix', () => {
     await submit(el, '#signup-form');
 
     expect(sent).toHaveLength(1);
-    expect(sent[0]).not.toHaveProperty('rememberDevice');
+    expect(Object.keys(sent[0] ?? {})).not.toContain('rememberDevice');
     expect(heldKept()).toBe(true);
   });
 

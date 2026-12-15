@@ -88,7 +88,7 @@ const browserSession = (overrides: Partial<SessionRow> = {}): SessionRow => ({
 
 type UpdateManyCall = {
   where: { id: string; userId?: string; isValid?: boolean; expiresAt?: { gt?: Date; lt?: Date }; adoptedExpiresAt?: Date };
-  data: { expiresAt?: Date; adoptedExpiresAt?: null; lastActivityAt?: Date };
+  data: { expiresAt?: Date; adoptedExpiresAt?: null; lastActivityAt?: Date; tokenGeneration?: number };
 };
 
 type MountOptions = {
@@ -159,8 +159,13 @@ const refresh = async (
   return { res, before, after };
 };
 
+const isRotation = (args: UpdateManyCall): boolean => args.data.tokenGeneration !== undefined;
+
+const expiryWrites = (updateMany: jest.Mock<any>): UpdateManyCall[] =>
+  (updateMany.mock.calls.map(([args]) => args) as UpdateManyCall[]).filter((args) => !isRotation(args));
+
 const slides = (updateMany: jest.Mock<any>): UpdateManyCall[] =>
-  (updateMany.mock.calls.map(([args]) => args) as UpdateManyCall[]).filter((args) => args.where.adoptedExpiresAt === undefined);
+  expiryWrites(updateMany).filter((args) => args.where.adoptedExpiresAt === undefined);
 
 const expectSlidBy = (call: UpdateManyCall, days: number, window: { before: number; after: number }) => {
   const next = call.data.expiresAt?.getTime() ?? Number.NaN;
@@ -226,6 +231,9 @@ describe('POST /auth/refresh — une session utilisée ne se ferme plus (#23996)
       isTrusted: true,
       userAgent: true,
       deviceType: true,
+      country: true,
+      tokenGeneration: true,
+      tokenGenerationConfirmedAt: true,
     });
   });
 
@@ -235,7 +243,7 @@ describe('POST /auth/refresh — une session utilisée ne se ferme plus (#23996)
     const { res } = await refresh(app);
 
     expect(res.statusCode).toBe(200);
-    expect(updateMany).not.toHaveBeenCalled();
+    expect(expiryWrites(updateMany)).toEqual([]);
   });
 
   it("une échéance plus LOINTAINE que celle de la classe n'est jamais raccourcie", async () => {
@@ -243,7 +251,7 @@ describe('POST /auth/refresh — une session utilisée ne se ferme plus (#23996)
 
     await refresh(app);
 
-    expect(updateMany).not.toHaveBeenCalled();
+    expect(expiryWrites(updateMany)).toEqual([]);
   });
 
   it('une session refusée (révoquée, invalide ou échue) reste refusée et ne glisse pas', async () => {
@@ -266,8 +274,8 @@ describe('POST /auth/refresh — une session utilisée ne se ferme plus (#23996)
     const { res } = await refresh(app);
 
     expect(res.statusCode).toBe(200);
-    expect(updateMany).toHaveBeenCalledTimes(1);
-    expect(updateMany.mock.calls[0][0].data).toEqual({ expiresAt: attendue, adoptedExpiresAt: null });
+    expect(expiryWrites(updateMany)).toHaveLength(1);
+    expect(expiryWrites(updateMany)[0].data).toEqual({ expiresAt: attendue, adoptedExpiresAt: null });
     expect(slides(updateMany)).toEqual([]);
   });
 
@@ -314,7 +322,10 @@ describe('POST /auth/refresh — une session utilisée ne se ferme plus (#23996)
     await refresh(app);
     const expected = { ...row };
 
-    expect(await updateMany.mock.results[0]?.value).toEqual({ count: 0 });
+    const expiryResults = await Promise.all(
+      updateMany.mock.calls.flatMap(([args], index) => (isRotation(args as UpdateManyCall) ? [] : [updateMany.mock.results[index]?.value]))
+    );
+    expect(expiryResults).toEqual(expiryResults.map(() => ({ count: 0 })));
     expect(row).toEqual(expected);
     expect(row.lastActivityAt).toBeUndefined();
   });

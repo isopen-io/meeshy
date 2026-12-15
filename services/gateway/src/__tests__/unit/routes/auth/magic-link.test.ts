@@ -580,8 +580,11 @@ describe('POST /refresh — with trusted session', () => {
       payload: { token: 'valid-jwt-token', sessionToken: 'my-session-token' },
     });
 
-    expect(update).toHaveBeenCalledTimes(1);
-    const arg = update.mock.calls[0][0] as { data: Record<string, unknown> };
+    const slides = update.mock.calls
+      .map(([args]) => args as { data: Record<string, unknown> })
+      .filter((args) => args.data.tokenGeneration === undefined);
+    expect(slides).toHaveLength(1);
+    const [arg] = slides;
     expect(arg.data.expiresAt).toBeInstanceOf(Date);
     expect(arg.data.lastActivityAt).toBeInstanceOf(Date);
     expect(arg.data.lastActiveAt).toBeUndefined();
@@ -722,7 +725,7 @@ describe('POST /refresh — deux sessions, une révoquée (#4264, critère 5)', 
 
     await app.inject({ method: 'POST', url: '/refresh', payload: { token: 'jwt' } });
 
-    expect(authService.generateToken).toHaveBeenCalledWith(expect.anything(), SID_COURANTE);
+    expect(authService.generateToken).toHaveBeenCalledWith(expect.anything(), SID_COURANTE, expect.any(Number));
     await app.close();
   });
 });
@@ -758,7 +761,9 @@ describe('POST /refresh — renouveler adopte une session prouvée par un lien (
 
     await app.inject({ method: 'POST', url: '/refresh', payload: { token: 'jwt' } });
 
-    expect(updateMany).not.toHaveBeenCalled();
+    expect(
+      updateMany.mock.calls.filter(([args]) => (args as { data: Record<string, unknown> }).data.tokenGeneration === undefined)
+    ).toEqual([]);
     await app.close();
   });
 });

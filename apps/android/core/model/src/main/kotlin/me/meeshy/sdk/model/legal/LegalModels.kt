@@ -32,6 +32,7 @@ public enum class LegalSectionKey {
     // Terms of Service (iOS TermsOfServiceView, in order)
     TOS_ACCEPTANCE,
     TOS_ACCOUNT_ACCESS,
+    TOS_MINORS,
     TOS_LICENSE,
     TOS_USER_CONDUCT,
     TOS_CONTENT,

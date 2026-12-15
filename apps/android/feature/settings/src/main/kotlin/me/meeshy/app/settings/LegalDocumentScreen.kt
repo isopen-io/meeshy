@@ -201,6 +201,7 @@ private fun LegalDocumentKind.titleRes(): Int = when (this) {
 private fun LegalSectionKey.titleRes(): Int = when (this) {
     LegalSectionKey.TOS_ACCEPTANCE -> R.string.legal_tos_acceptance_title
     LegalSectionKey.TOS_ACCOUNT_ACCESS -> R.string.legal_tos_account_access_title
+    LegalSectionKey.TOS_MINORS -> R.string.legal_tos_minors_title
     LegalSectionKey.TOS_LICENSE -> R.string.legal_tos_license_title
     LegalSectionKey.TOS_USER_CONDUCT -> R.string.legal_tos_user_conduct_title
     LegalSectionKey.TOS_CONTENT -> R.string.legal_tos_content_title
@@ -222,6 +223,7 @@ private fun LegalSectionKey.titleRes(): Int = when (this) {
 private fun LegalSectionKey.bodyRes(): Int = when (this) {
     LegalSectionKey.TOS_ACCEPTANCE -> R.string.legal_tos_acceptance_body
     LegalSectionKey.TOS_ACCOUNT_ACCESS -> R.string.legal_tos_account_access_body
+    LegalSectionKey.TOS_MINORS -> R.string.legal_tos_minors_body
     LegalSectionKey.TOS_LICENSE -> R.string.legal_tos_license_body
     LegalSectionKey.TOS_USER_CONDUCT -> R.string.legal_tos_user_conduct_body
     LegalSectionKey.TOS_CONTENT -> R.string.legal_tos_content_body

@@ -275,8 +275,6 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
           logger.warn('Refus de refresh : jeton plus vieux que la durée de sa session', { userId: decoded.userId, sid });
           return refuseSession(decoded.userId);
         }
-        // #24001 — une génération périmée est un REJEU : la session nommée est
-        // révoquée et son titulaire prévenu, avant toute autre lecture.
         if (generationStanding(decoded, sessionNommee, new Date()) === 'stale') {
           await closeReplayedSession(
             replayDeps(),
@@ -364,9 +362,6 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
         await adoptProvenSession(context.prisma, { sessionId: sid, adoptedExpiresAt: attenteAdoption, now: new Date() });
       }
 
-      // #24001 — après toutes les preuves, la génération de la session nommée
-      // tourne (écriture conditionnelle : deux rafraîchissements concurrents du
-      // même jeton rendent la même génération) et le jeton rendu la porte.
       const generation = sid && generationLue
         ? await rotateOrCloseReplayedSession(
             replayDeps(),

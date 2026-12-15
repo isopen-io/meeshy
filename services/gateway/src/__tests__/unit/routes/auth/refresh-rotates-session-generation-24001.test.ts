@@ -13,12 +13,6 @@ import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 import { matchesMongoWhere, type MongoDocument } from '../../../helpers/mongo-where';
 
-jest.mock('../../../../utils/logger-enhanced', () => ({
-  enhancedLogger: {
-    child: jest.fn(() => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() })),
-  },
-}));
-
 const USER_ID = '507f1f77bcf86cd799439011';
 const SID = '507f1f77bcf86cd799439012';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -158,7 +152,7 @@ const mount = async (row: SessionRow, options: { readonly birthDate?: Date } = {
 
 const refresh = async (app: FastifyInstance) => {
   const res = await app.inject({ method: 'POST', url: '/refresh', payload: { token: 'jeton' } });
-  await new Promise((resolve) => setImmediate(resolve));
+  for (const _round of [1, 2, 3, 4, 5]) await new Promise((resolve) => setImmediate(resolve));
   await app.close();
   return res;
 };
@@ -262,6 +256,22 @@ describe('POST /auth/refresh — la génération du jeton tourne (#24001)', () =
     expect(res.statusCode).toBe(403);
     expect(generateToken).not.toHaveBeenCalled();
     expect(row.tokenGeneration).toBe(3);
+  });
+});
+
+describe('POST /auth/refresh — une rotation qui échoue ne ferme rien (#24001)', () => {
+  it('une écriture de génération qui lève rend un jeton de la génération lue, et le rafraîchissement aboutit', async () => {
+    const row = session({ tokenGeneration: 4, tokenGenerationConfirmedAt: new Date(Date.now() - DAY_MS) });
+    const { app, generateToken, updateMany } = await mount(row);
+    updateMany.mockRejectedValue(new Error('base'));
+    presenting(4);
+
+    const res = await refresh(app);
+
+    expect(res.statusCode).toBe(200);
+    expect(generateToken).toHaveBeenCalledWith(expect.anything(), SID, 4);
+    expect(row.isValid).toBe(true);
+    expect(row.tokenGeneration).toBe(4);
   });
 });
 

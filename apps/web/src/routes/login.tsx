@@ -3,6 +3,7 @@ import { useStore } from 'zustand/react';
 
 import { AuthBrandFooter, AuthRefusal, AuthSubmitButton, AuthTitle } from '@/components/auth-chrome';
 import { AgeBlocked, AuthColumn, isAgeBelowMinimum } from '@/components/auth-column';
+import { AuthStoreBadges } from '@/components/auth-store-badges';
 import { Field } from '@/components/field';
 import { KeepSignedIn } from '@/components/keep-signed-in';
 import { MagicLinkPanel, defaultMagicLinkDeps, magicLinkRefusalText, type MagicLinkPanelDeps, type MagicLinkSent } from '@/components/magic-link-panel';
@@ -110,6 +111,11 @@ export function loginPropsFromSearch(search: URLSearchParams): {
 const TITLE_GRADIENT = 'linear-gradient(90deg, var(--ios-purple-700), var(--ios-purple-600), var(--ios-purple-500))';
 const FOCUS_TINT = 'var(--ios-purple-600)';
 
+/** L'écran s'aère quand la hauteur le permet (#24012) : 24 px entre les
+ * champs dès 760 px de haut, 12 px sur un téléphone court — les espaces
+ * plient, pas l'écran (#8418). */
+const FORM_GAP = 'clamp(12px, calc(100dvh - 736px), 24px)';
+
 /** Le retour de la connexion (#16452) — la landing sur le web ; dans la coque,
  * où `/` renvoie à la liste puis… à la connexion, l'accueil à deux portes. */
 const LOGIN_BACK = __SHELL__ ? 'welcome' : 'home';
@@ -198,6 +204,9 @@ export function LoginForm({
 
   const requires2FA = session.status === 'pending2fa';
   const showsBrand = !shortViewport && codeSent === null;
+  /** Le blason « (logo) Meeshy », sur UNE ligne (#24012) : quand il paraît,
+   * l'en-tête tait sa marque — elle ne se dit pas deux fois. */
+  const showsBlazon = requires2FA || showsBrand;
   /** Ce que le lien vers l'inscription transmet — il ne doit pas perdre
    * l'invitation, ni propager un `next` hostile. `undefined` : `href()` omet
    * alors le paramètre. */
@@ -340,14 +349,19 @@ export function LoginForm({
        `scripts/check-phone-frame.mjs`, 375×667. */
     <AuthColumn className="items-center px-6 py-2">
       {/* L'EN-TÊTE PUBLIC (#10007) — la langue, posée EN HAUT. */}
-      <AuthHeader back={LOGIN_BACK} />
+      <AuthHeader back={LOGIN_BACK} brand={!showsBlazon} />
       <div className="flex w-full flex-1 flex-col items-center justify-evenly gap-2">
         {/* LE BLASON CÈDE AUX CHAMPS SUR UN TÉLÉPHONE COURT (#10007), et à la
             saisie du code, qui porte déjà son enveloppe et son compte à
             rebours. Le second facteur le garde toujours : c'est un écran
             d'arrêt, où savoir de QUI vient la demande de code n'est pas un
             ornement. */}
-        {requires2FA || showsBrand ? <AuthTitle gradient="login" /> : null}
+        {showsBlazon ? (
+          <div className="grid justify-items-center gap-2">
+            <AuthTitle gradient="login" inline />
+            {requires2FA ? null : <AuthStoreBadges />}
+          </div>
+        ) : null}
 
         {/* L'ÉCRAN SE NOMME (épure #17584, règle 7) : « Connexion » — le titre
             de premier niveau là où le blason se tait, de second niveau sous lui.
@@ -438,7 +452,7 @@ export function LoginForm({
             onCancel={() => setCodeSent(null)}
           />
         ) : (
-          <form onSubmit={handleLoginSubmit} className="grid w-full gap-4" noValidate>
+          <form onSubmit={handleLoginSubmit} className="grid w-full" style={{ gap: FORM_GAP }} noValidate>
             <Field
               id="login-username"
               label={translate(language, 'login.username.label')}
@@ -514,12 +528,15 @@ export function LoginForm({
           </form>
         )}
 
-        <p className="text-title" style={{ color: 'var(--color-ios-ink-2)' }}>
-          {translate(language, 'login.noAccount')}{' '}
-          <Link to="signup" search={nextSearch} className="font-semibold" style={{ background: TITLE_GRADIENT, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>
-            {translate(language, 'login.createAccount')}
-          </Link>
-        </p>
+        <Link
+          to="signup"
+          search={nextSearch}
+          data-login-signup
+          className="inline-flex items-center text-title font-semibold"
+          style={{ minHeight: 44, background: TITLE_GRADIENT, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}
+        >
+          {translate(language, 'login.createAccount')}
+        </Link>
 
         {serverLabel === null ? null : (
           <p data-login-server className="font-mono text-caption" style={{ color: 'var(--color-ios-ink-3)' }}>

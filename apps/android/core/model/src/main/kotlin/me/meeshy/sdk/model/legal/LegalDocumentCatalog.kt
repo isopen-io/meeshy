@@ -14,6 +14,7 @@ public object LegalDocumentCatalog {
     private val TERMS: List<LegalSectionKey> = listOf(
         LegalSectionKey.TOS_ACCEPTANCE,
         LegalSectionKey.TOS_ACCOUNT_ACCESS,
+        LegalSectionKey.TOS_MINORS,
         LegalSectionKey.TOS_LICENSE,
         LegalSectionKey.TOS_USER_CONDUCT,
         LegalSectionKey.TOS_CONTENT,

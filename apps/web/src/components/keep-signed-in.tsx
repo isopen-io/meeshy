@@ -18,7 +18,7 @@ export function KeepSignedIn({
   return (
     <label
       data-keep-signed-in
-      className="flex cursor-pointer items-center gap-3 justify-self-start text-body"
+      className="-my-2 flex cursor-pointer items-center gap-3 justify-self-start text-caption"
       style={{ minHeight: 44, color: 'var(--color-ios-ink-2)' }}
     >
       <input

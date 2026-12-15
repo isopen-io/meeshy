@@ -4,6 +4,7 @@ import { useStore } from 'zustand/react';
 import { AuthColumn } from '@/components/auth-column';
 import { AuthHeader } from '@/components/auth-header';
 import { AuthSiteFooter } from '@/components/auth-site-footer';
+import { AuthStoreBadges } from '@/components/auth-store-badges';
 import { useInterfaceLanguage } from '@/components/public-header';
 import { CountrySheet } from '@/components/country-sheet';
 import { DerivedIdentity } from '@/components/derived-identity';
@@ -336,15 +337,18 @@ export default function SignupScreen({
       <AuthHeader back="login" backSearch={loginSearch} />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-6" data-signup-phase={phase}>
+        <div className="flex justify-start pt-1">
+          <AuthStoreBadges />
+        </div>
         <SignupInviterHero language={interfaceLanguage} hero={referral.hero} />
         <form id="signup-form" onSubmit={handlePrimary} noValidate>
-          <div className="grid gap-2 pt-2 pb-6">
+          <div className="grid gap-2 pt-4 pb-8">
             <h1 className="text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
               {translate(interfaceLanguage, 'signup.title')}
             </h1>
           </div>
 
-          <div className="grid gap-5 pb-5">
+          <div className="grid gap-6 pb-6">
             {/* PHASE 1 — LE TÉLÉPHONE D'ABORD (#8288), REQUIS (#9343). */}
             <SignupPhoneGlass
               language={interfaceLanguage}
@@ -463,7 +467,7 @@ export default function SignupScreen({
           </div>
         </form>
 
-        <div className="grid gap-5 pb-8">
+        <div className="grid gap-6 pb-8">
           {!online ? (
             <p
               className="rounded-field px-4 py-2 text-center text-caption"
@@ -515,10 +519,11 @@ export default function SignupScreen({
             to="login"
             search={loginSearch}
             replace
-            className="inline-flex items-center justify-self-center text-title font-semibold"
-            style={{ minHeight: 44, color: 'var(--color-ios-ink-2)' }}
+            data-signup-login
+            className={`inline-flex items-center justify-self-center text-title font-semibold ${INDIGO_LINK}`}
+            style={{ minHeight: 44 }}
           >
-            {translate(interfaceLanguage, 'signup.haveAccount')}&nbsp;<span className={INDIGO_LINK}>{translate(interfaceLanguage, 'signup.signIn')}</span>
+            {translate(interfaceLanguage, 'signup.haveAccount')}
           </Link>
         </div>
         <AuthSiteFooter omit={['terms', 'privacy']} />

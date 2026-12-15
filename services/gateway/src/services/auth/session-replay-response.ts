@@ -6,7 +6,14 @@ import { invalidateSession } from '../SessionService';
 import { disconnectSession, type DisconnectSessionIO } from '../../socketio/disconnectSession';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
 import { enhancedLogger } from '../../utils/logger-enhanced';
-import { rotateSessionGeneration, type GenerationClaims, type GenerationRow } from './session-generation';
+import {
+  rotateSessionGeneration,
+  sessionGenerationOf,
+  tokenGenerationOf,
+  type GenerationClaims,
+  type GenerationRow,
+  type RotationOutcome,
+} from './session-generation';
 
 const logger = enhancedLogger.child({ module: 'SessionReplayResponse' });
 
@@ -118,7 +125,16 @@ export async function rotateOrCloseReplayedSession(
   },
   request: FastifyRequest
 ): Promise<number | null> {
-  const outcome = await rotateSessionGeneration(deps.prisma, params);
+  const outcome = await rotateSessionGeneration(deps.prisma, params).catch((error: unknown): RotationOutcome => {
+    logger.warn('Génération de session non tournée — le jeton rendu garde la génération lue', {
+      sessionId: params.sessionId,
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return {
+      kind: 'reissued',
+      generation: Math.max(tokenGenerationOf(params.claims), sessionGenerationOf(params.session)),
+    };
+  });
   if (outcome.kind === 'rotated' || outcome.kind === 'reissued') return outcome.generation;
   if (outcome.kind === 'replayed') {
     await closeReplayedSession(

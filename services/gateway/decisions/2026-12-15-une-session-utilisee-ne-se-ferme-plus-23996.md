@@ -96,7 +96,7 @@ en veut une, est une décision produit distincte.
   génération par session, incrémentée à chaque rafraîchissement et portée par
   le jeton (réutilisation d'une génération dépassée ⇒ session révoquée), avec
   une tolérance pour les rafraîchissements concurrents d'un même client. Non
-  fait dans ce lot.
+  fait dans ce lot. **Livré par #24001** (décision du même jour).
 - **Plafond de sessions à mesurer.** Des sessions qui ne se ferment plus
   s'accumulent jusqu'à `MAX_SESSIONS_PER_USER` (10) : la fréquence à laquelle
   ce plafond évince une session encore utilisée n'est pas mesurée.
