@@ -3714,3 +3714,19 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   produits de test, elle, est verte deux fois. Les témoins du lot n'ont donc pas encore tourné : PR NON fusionnée.
   Relance ciblée re-dispatchée à la fin du réveil ; le prochain réveil lit son verdict et fusionne s'il est vert.
 - Prochain : fusionner #23972 dès un verdict vert de ses témoins, puis #23953, #23954.
+
+## 2026-12-15 — réveil de 01 h 13 UTC : un Bring annulé avant sa sonnerie ne laisse aucun échec (#23953)
+
+- Reprise : #23972 (#23343) fusionnée à 00 h 33 (50d7afe20), #23343 fermée. Lot pris : #23953 (`lot-libre.mjs` : LIBRE).
+- Passerelle : quand l'avance « en attente » → « a sonné » échoue, la phase est relue AVANT le retrait ; « arrêté » ⇒
+  `404 BRING_CANCELLED` (nouveau code de `BRING_ERROR_CODES`), évincée ou illisible ⇒ `404 BRING_NOT_FOUND` comme
+  avant. Le statut ne change pas : un client d'avant garde sa lecture (« réessayez »). Le code ne dit pas QUI a
+  arrêté : un blocage posé à cet instant se lit de même et n'annonce rien au bloqué.
+- Clients : web (`cancelled`, aucun avis, bouton gardé), iOS (`BringSendOutcome.cancelled`, l'envoi passe par
+  `TypedRefusals` pour lire le code d'un 404), Android (`BringSendOutcome.Cancelled`, `ApiError.code`).
+- Témoins : passerelle `bring-annulation-avant-sonnerie-23351` (+3, 2 rouges avant) ; 11 suites Bring (189) et `tsc`
+  verts ; `gates-transverses.mjs gateway` → 224/227, les 3 rouges sont la famille des binaires absents (PARTIEL).
+  Web `src/lib/bring` + fiche (45) et `tsc` verts. iOS (SDK + app) et Android (`BringRepositoryTest`,
+  `BringSendControlTest`) : preuve par la CI de la PR ; gardes iOS vertes.
+- Prochain : #23954 (sonnerie reçue après son arrêt sur iOS et Android — vérifier `BringCenter.seen` et
+  `BringRingLedger`, peut-être une fermeture par preuve).
