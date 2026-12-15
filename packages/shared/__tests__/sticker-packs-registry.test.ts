@@ -22,7 +22,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { PACK_LANGUAGES, type PackAssetRef } from '../types/content-pack';
 import { parsePackIndex, parseStickerPackRetained, type PackIndexEntry } from '../types/content-pack-index';
-import { STICKER_CATALOGUE_PACKS, type StickerCatalogueEntry } from '../types/sticker-catalogue';
+import { STICKER_CATALOGUE_PACKS, stickerCatalogueKeyOf, type StickerCatalogueEntry } from '../types/sticker-catalogue';
 import { fitStickerText } from '../types/sticker-pack';
 import { stickerZoneWritten } from '../types/sticker-zone-pieces';
 import { STICKER_PACK_REVISION_LIMITS, readStickerPackRevision, stickerAssetFile, type StickerPackItem, type StickerPackRevision } from '../types/sticker-pack-revision';
@@ -221,7 +221,7 @@ describe('chaque manifeste passe le lecteur que rejouent les clients', () => {
 
   it('chaque pack compte autant d’items que le catalogue d’aujourd’hui, dans son ordre et sous la clé que le découpage lui donne', () => {
     for (const pack of STICKER_CATALOGUE_PACKS) {
-      const expected = stickersOf(pack.slug).map((sticker) => sticker.n);
+      const expected = stickersOf(pack.slug).map(stickerCatalogueKeyOf);
       expect({ pack: pack.slug, keys: itemsOf(pack.slug).map((item) => item.key) }).toEqual({ pack: pack.slug, keys: expected });
     }
     expect(MEESHY_STICKER_PACKS.reduce((sum, pack) => sum + itemsOf(pack.slug).length, 0)).toBe(sources.core.length);
@@ -436,7 +436,7 @@ describe('les capacités : zones des Instants de Mee, combinaisons des seuls sti
     const writing = sources.core.filter((sticker) => sticker.r !== 'mee' && sources.catalogueInstants.has(sticker.id));
     expect(writing.length).toBeGreaterThanOrEqual(500);
     const zoned = [...current.entries()].flatMap(([slug, manifest]) => manifest.items.filter((item) => item.zones.length > 0).map((item) => `${slug}/${item.key}`));
-    expect(zoned.sort()).toEqual([...meeInstants, ...writing].map((sticker) => `${sticker.f}/${sticker.n}`).sort());
+    expect(zoned.sort()).toEqual([...meeInstants, ...writing].map((sticker) => `${sticker.f}/${stickerCatalogueKeyOf(sticker)}`).sort());
   });
 
   it('la zone d’un Instant du catalogue est celle que la loi tire de sa ligne du relevé (#23796)', () => {
@@ -451,7 +451,7 @@ describe('les capacités : zones des Instants de Mee, combinaisons des seuls sti
     const gauged = [...current.entries()].flatMap(([slug, manifest]) => manifest.items.filter((item) => (item.gauges ?? []).length > 0).map((item) => ({ slug, item })));
     expect(gauged.length).toBeGreaterThanOrEqual(40);
     for (const { slug, item } of gauged) {
-      const sticker = sources.core.find((candidate) => candidate.f === slug && candidate.n === item.key);
+      const sticker = sources.core.find((candidate) => candidate.f === slug && stickerCatalogueKeyOf(candidate) === item.key);
       const instant = sticker === undefined ? undefined : catalogueIndex.items[sticker.id];
       expect(instant?.gauge, `${slug}/${item.key}`).toBeDefined();
       expect(item.gauges).toEqual(catalogueInstantGauges(instant as NonNullable<typeof instant>, catalogueIndex, item.zones.map((zone) => zone.slot)));
@@ -512,7 +512,7 @@ describe('les capacités : zones des Instants de Mee, combinaisons des seuls sti
     for (const slug of combining) {
       const marked = stickersOf(slug).filter((sticker) => sticker.u !== undefined);
       const roles = (current.get(slug)?.combinations ?? []).flatMap((combination) => (['a', 'b', 'fusion'] as const).map((role) => `${combination[role]}:${role}`));
-      expect({ slug, roles: [...roles].sort() }).toEqual({ slug, roles: marked.map((sticker) => `${sticker.n}:${sticker.u?.role}`).sort() });
+      expect({ slug, roles: [...roles].sort() }).toEqual({ slug, roles: marked.map((sticker) => `${stickerCatalogueKeyOf(sticker)}:${sticker.u?.role}`).sort() });
     }
   });
 
@@ -541,7 +541,7 @@ describe('la couverture de chaque pack est un WebP fixe de son premier item, ou 
     for (const entry of entries) {
       const items = itemsOf(entry.slug);
       const pack = STICKER_CATALOGUE_PACKS.find((candidate) => candidate.slug === entry.slug);
-      const writes = (item: StickerPackItem): boolean => sources.core.some((sticker) => sticker.f === entry.slug && sticker.n === item.key && sources.catalogueInstants.has(sticker.id));
+      const writes = (item: StickerPackItem): boolean => sources.core.some((sticker) => sticker.f === entry.slug && stickerCatalogueKeyOf(sticker) === item.key && sources.catalogueInstants.has(sticker.id));
       const chosen = pack !== undefined && 'cover' in pack ? items.find((item) => item.key === pack.cover) : undefined;
       const first = chosen ?? items.find((item) => !writes(item)) ?? items[0];
       const any = first?.variants.find((variant) => variant.lang === '*');

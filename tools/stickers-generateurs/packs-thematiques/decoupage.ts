@@ -2,14 +2,15 @@
  * `bun tools/stickers-generateurs/packs-thematiques/decoupage.ts [--check]` (#23999, #24015) — range chaque
  * sticker du catalogue dans son pack THÉMATIQUE, d'après `regles.ts`, et écrit ce que le découpage produit :
  *
- *   apps/web/public/stickers/catalogue/core.json         `f` = le pack, `n` = la clé dans le pack, `o` = la sorte
+ *   apps/web/public/stickers/catalogue/core.json         `f` = le pack, `n` = la clé quand elle n'est pas le nom, `o` = la sorte
  *   apps/web/public/stickers/catalogue/<langue>.json     le nom et la description de chaque pack, sept langues
  *   packages/shared/types/sticker-catalogue-packs.ts     la liste des packs (`STICKER_CATALOGUE_PACKS`)
  *   packages/MeeshySDK/…/StickerCataloguePack+Drawn.swift la même liste, pour le SDK iOS (`StickerCataloguePack.drawn`)
  *   packages/shared/design/sticker-packs/aliases.json    l'ancien id → le nouveau, servi par la passerelle
  *
  * L'identifiant d'un sticker est `créateur.pack.clé` (`meeshy.humour.fou-rire`) : `f` en donne le pack, `n`
- * la clé. Son `id` d'hier (`fait-main.combo-fiche-0`) RESTE dans le catalogue : il adresse ses dessins et ses
+ * la clé quand le découpage l'a renommée (Mee et Meo perdent leur préfixe), son nom de dossier sinon : le
+ * catalogue est embarqué, chaque octet compte. Son `id` d'hier (`fait-main.combo-fiche-0`) RESTE dans le catalogue : il adresse ses dessins et ses
  * films, et c'est lui que la table d'alias traduit. Rien ne se perd d'un passage à l'autre : la destination
  * d'un sticker ne se lit que dans son dossier et ses attributs (catégorie, style, personnage), jamais dans
  * son pack courant — sauf pour les Instants, rangés en treize packs par #23748, dont le pack d'hier
@@ -276,7 +277,8 @@ export function decoupe(sources: SplitSources): Split {
 
   const stickers = placed.map(({ entry, pack, key, sort }) => {
     const { id, f: _f, n: _n, o: _o, ...rest } = entry;
-    return { id, f: pack, n: key, o: sort, ...rest } as unknown as CoreEntry;
+    const renamed = key === nameOf(entry) ? {} : { n: key };
+    return { id, f: pack, ...renamed, o: sort, ...rest } as unknown as CoreEntry;
   });
   const docs = Object.fromEntries(
     LANGUAGES.map((language) => {

@@ -4,6 +4,7 @@ import {
   stickerCatalogueAssetPath,
   stickerCatalogueDocPath,
   stickerCatalogueIdOf,
+  stickerCatalogueKeyOf,
   stickerCatalogueTemplateId,
   type StickerCatalogueCore,
   type StickerCatalogueEntry,
@@ -196,7 +197,6 @@ export function catalogueEntryOfTemplate(index: StickerSearchIndex, templateId: 
   return index.entries.find((entry) => entry.r === 'mee' && entry.id.slice(entry.id.indexOf('.') + 1) === meeId);
 }
 
-const keyOf = (entry: StickerCatalogueEntry): string => entry.n ?? entry.id.slice(entry.id.indexOf('.') + 1);
 
 /**
  * La table d'alias que le catalogue chargé porte à lui seul : chaque id d'hier vers sa place d'aujourd'hui. Les
@@ -206,7 +206,7 @@ const catalogueAliases = new WeakMap<StickerSearchIndex, StickerPackAliases>();
 const aliasesOfIndex = (index: StickerSearchIndex): StickerPackAliases => {
   const known = catalogueAliases.get(index);
   if (known !== undefined) return known;
-  const built: StickerPackAliases = { version: 1, publisher: 'meeshy', packs: {}, items: Object.fromEntries(index.entries.map((entry) => [entry.id, `${entry.f}/${keyOf(entry)}`])) };
+  const built: StickerPackAliases = { version: 1, publisher: 'meeshy', packs: {}, items: Object.fromEntries(index.entries.map((entry) => [entry.id, `${entry.f}/${stickerCatalogueKeyOf(entry)}`])) };
   catalogueAliases.set(index, built);
   return built;
 };
@@ -222,7 +222,7 @@ export function catalogueEntryOfIdentity(index: StickerSearchIndex, identity: st
   const table: StickerPackAliases = aliases === undefined ? own : { ...own, packs: aliases.packs, items: { ...own.items, ...aliases.items } };
   const address = resolveStickerIdentity(table, identity);
   if (address === null) return undefined;
-  return index.entries.find((entry) => entry.f === address.pack && keyOf(entry) === address.key);
+  return index.entries.find((entry) => entry.f === address.pack && stickerCatalogueKeyOf(entry) === address.key);
 }
 
 export type CataloguePackView = { readonly slug: string; readonly stage: 'stable' | 'apercu' | 'archive' };

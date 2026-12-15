@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 import { BUILTIN_STICKER_PACKS } from '../types/sticker-pack';
 import { PACK_LANGUAGES } from '../types/content-pack';
-import { STICKER_CATALOGUE_PACKS, type StickerCatalogueCore, type StickerCatalogueLanguageDoc } from '../types/sticker-catalogue';
+import { STICKER_CATALOGUE_PACKS, stickerCatalogueKeyOf, type StickerCatalogueCore, type StickerCatalogueLanguageDoc } from '../types/sticker-catalogue';
 import { parseStickerPackAliases, resolveStickerIdentity, stickerPackSuccessors, STICKER_SORTS } from '../types/sticker-pack-aliases';
 import { PACK_SIZE, SIZE_EXCEPTIONS } from '../../../tools/stickers-generateurs/packs-thematiques/regles';
 import { decoupe, readSplitSources, splitFiles } from '../../../tools/stickers-generateurs/packs-thematiques/decoupage';
@@ -56,7 +56,8 @@ describe('le découpage thématique des packs (#23999)', () => {
   });
 
   it('chaque sticker a un identifiant `meeshy.pack.clé` unique, sa clé dans son pack, et une sorte déclarée', () => {
-    const ids = core.stickers.map((entry) => `meeshy.${entry.f}.${entry.n}`);
+    const ids = core.stickers.map((entry) => `meeshy.${entry.f}.${stickerCatalogueKeyOf(entry)}`);
+    expect(core.stickers.filter((entry) => entry.n !== undefined && entry.n === entry.id.slice(entry.id.indexOf('.') + 1)).map((entry) => entry.id)).toEqual([]);
     expect(ids.filter((id) => !CANONICAL.test(id))).toEqual([]);
     expect(new Set(ids).size).toBe(ids.length);
     expect(core.stickers.filter((entry) => !(STICKER_SORTS as readonly string[]).includes(entry.o))).toEqual([]);
@@ -103,10 +104,10 @@ describe('la table d’alias (#23999) : chaque ancien id reste résolu', () => {
     const misses = core.stickers.flatMap((entry) => {
       const dir = entry.id.slice(0, entry.id.indexOf('.'));
       const name = entry.id.slice(entry.id.indexOf('.') + 1);
-      const want = { pack: entry.f, key: entry.n };
+      const want = { pack: entry.f, key: stickerCatalogueKeyOf(entry) };
       const legacyPack = Object.entries(aliases!.packs).find(([, pack]) => pack.dir === dir && pack.successors.includes(entry.f))?.[0];
       const forms = [entry.id, `cat.${entry.id}`, `${legacyPack}/${name}`];
-      return forms.filter((form) => JSON.stringify(resolveStickerIdentity(aliases!, form)) !== JSON.stringify(want)).map((form) => `${form} → ${entry.f}/${entry.n}`);
+      return forms.filter((form) => JSON.stringify(resolveStickerIdentity(aliases!, form)) !== JSON.stringify(want)).map((form) => `${form} → ${entry.f}/${stickerCatalogueKeyOf(entry)}`);
     });
     expect(misses).toEqual([]);
   });

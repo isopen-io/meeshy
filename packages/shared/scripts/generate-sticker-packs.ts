@@ -47,7 +47,7 @@ import { fileURLToPath } from 'node:url';
 import { PACK_LANGUAGES, type PackAssetRef, type PackLanguage, type PackNames } from '../types/content-pack.js';
 import { parsePackIndex } from '../types/content-pack-index.js';
 import { MEESHY_PUBLISHER } from '../types/pack-publisher.js';
-import { STICKER_CATALOGUE_PACKS, type StickerCatalogueEntry, type StickerCatalogueLanguageDoc, type StickerMood } from '../types/sticker-catalogue.js';
+import { STICKER_CATALOGUE_PACKS, stickerCatalogueKeyOf, type StickerCatalogueEntry, type StickerCatalogueLanguageDoc, type StickerMood } from '../types/sticker-catalogue.js';
 import { BUILTIN_STICKER_PACKS, type StickerTextZone } from '../types/sticker-pack.js';
 import { readStickerPackRevision, type StickerAssetFormat } from '../types/sticker-pack-revision.js';
 import { meeInstantZones, parseMeeInstantIndex, type MeeInstant } from './sticker-pack-instant-zones.js';
@@ -170,7 +170,7 @@ export const legacyNameOf = (sticker: Pick<StickerCatalogueEntry, 'id'>): string
  * La clé d'un sticker dans son pack : celle que le découpage thématique lui a donnée (`n`, #23999 :
  * `meo.meo-salut` → `meo-emotions/salut`), son nom de dossier pour un catalogue d'avant le découpage.
  */
-export const itemKeyOf = (sticker: Pick<StickerCatalogueEntry, 'id' | 'n'>): string => sticker.n ?? legacyNameOf(sticker);
+export const itemKeyOf = (sticker: Pick<StickerCatalogueEntry, 'id' | 'n'>): string => stickerCatalogueKeyOf(sticker);
 
 /** L'identité qu'un message d'aujourd'hui porte (`templateId`) : `mee.<nom>` pour Mee, Meo et Mee & Meo, `cat.<dossier>.<nom>` sinon. */
 export const legacyIdentityOf = (sticker: Pick<StickerCatalogueEntry, 'id' | 'r'>): string =>

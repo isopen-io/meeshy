@@ -140,7 +140,7 @@ export type StickerCatalogueEntry = {
   /** `<dossier du pack>.<nom>` — il devient `cat.<id>` dans le `templateId` du message. */
   readonly id: string;
   readonly f: StickerCataloguePackSlug;
-  /** La clé du sticker dans son pack (#23999) : son identifiant est `meeshy.<f>.<n>`. Absente d'un catalogue d'avant le découpage. */
+  /** La clé du sticker dans son pack (#23999), quand elle n'est pas son nom de dossier (`stickerCatalogueKeyOf`). */
   readonly n?: string;
   /** Sa sorte, déclarée (#23999) : fixe, animé, instant (rempli à l'envoi) ou live (mis à jour en direct). */
   readonly o?: StickerSort;
@@ -156,6 +156,12 @@ export type StickerCatalogueEntry = {
   readonly u?: StickerDuo;
   readonly r: 'svg' | 'mee';
 };
+
+/**
+ * La clé d'un sticker dans son pack (#23999) : `n` quand le découpage thématique l'a renommé
+ * (`mee.mee-coucou` → `coucou`), son nom de dossier sinon. Son identifiant est `meeshy.<f>.<clé>`.
+ */
+export const stickerCatalogueKeyOf = (entry: Pick<StickerCatalogueEntry, 'id' | 'n'>): string => entry.n ?? entry.id.slice(entry.id.indexOf('.') + 1);
 
 export type StickerCatalogueCore = {
   readonly version: number;
