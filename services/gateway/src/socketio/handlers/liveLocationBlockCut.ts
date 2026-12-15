@@ -145,10 +145,15 @@ type CutSession = {
 type LiveLocationBlockCutDeps<S extends CutSession> = {
   readonly io: SocketIOServer;
   readonly prisma: PrismaClient;
-  readonly sessions: Map<string, S>;
   /**
-   * LA PORTE D'ÉCRITURE du registre du handler (#23600), reçue en dépendance
-   * plutôt que remplacée par un `sessions.set` d'ici.
+   * La carte en LECTURE SEULE (#23983). Elle était déclarée `Map` — donc
+   * écrivable — alors que cette unité n'en lit que les entrées : le type dit
+   * désormais ce que la porte ci-dessous exige.
+   */
+  readonly sessions: ReadonlyMap<string, S>;
+  /**
+   * LA PORTE D'ÉCRITURE du registre (#23600, extraite en unité par #23983),
+   * reçue en dépendance plutôt que remplacée par un `sessions.set` d'ici.
    *
    * Depuis que la carte est MIROITÉE dans le sac des sockets qui hébergent les
    * partages, toute écriture doit republier le miroir. La coupure n'écrit

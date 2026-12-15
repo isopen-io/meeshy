@@ -88,7 +88,7 @@ const EIGHT_HOURS_MINUTES = 480;
  * Le monde, avec la DERNIÈRE lecture du démarrage tenue en vol.
  *
  * `user.findMany` (la résolution du blocage) est la sixième et dernière lecture
- * de `handleLiveLocationStart` : la retenir place `_openSession` après tout ce
+ * de `handleLiveLocationStart` : la retenir place `registry.open` après tout ce
  * qu'une autre émission peut faire entre-temps, ce qui EST la fenêtre de
  * l'issue. Aucun `setTimeout` n'est nécessaire — l'arrêt, lui, ne franchit que
  * des lectures qui résolvent au microtask près.

@@ -107,7 +107,7 @@ export async function resolveLiveLocationParticipantId(
  * `stopped` qu'un démarrage relaie ferme la paire `(fil, compte)` sur toute la
  * grappe (#23721), donc refuser APRÈS l'avoir émis couperait le partage VIVANT
  * d'un second appareil sans rien ouvrir à la place — un défaut pire que celui
- * qu'on ferme. C'est aussi pourquoi elle ne vit pas dans `_openSession`.
+ * qu'on ferme. C'est aussi pourquoi elle ne vit pas dans `registry.open`.
  */
 export function callerSocketStillAlive(socket: Pick<Socket, 'connected'>): boolean {
   return socket.connected === true;
