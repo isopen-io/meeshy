@@ -47,7 +47,7 @@ import { fileURLToPath } from 'node:url';
 import { PACK_LANGUAGES, type PackAssetRef, type PackLanguage, type PackNames } from '../types/content-pack.js';
 import { parsePackIndex } from '../types/content-pack-index.js';
 import { MEESHY_PUBLISHER } from '../types/pack-publisher.js';
-import { STICKER_CATALOGUE_PACKS, type StickerCatalogueEntry, type StickerCatalogueLanguageDoc, type StickerMood } from '../types/sticker-catalogue.js';
+import { STICKER_CATALOGUE_PACKS, stickerCatalogueKeyOf, type StickerCatalogueEntry, type StickerCatalogueLanguageDoc, type StickerMood } from '../types/sticker-catalogue.js';
 import { BUILTIN_STICKER_PACKS, type StickerTextZone } from '../types/sticker-pack.js';
 import { readStickerPackRevision, type StickerAssetFormat } from '../types/sticker-pack-revision.js';
 import { meeInstantZones, parseMeeInstantIndex, type MeeInstant } from './sticker-pack-instant-zones.js';
@@ -62,6 +62,8 @@ export const RETAINED_FILE = join(STICKER_PACKS_DIR, 'retained.json');
 export const COVERS_FILE = join(STICKER_PACKS_DIR, 'covers.json');
 export const PACK_ASSETS_DIR = join(REPO_ROOT, 'services/gateway/assets/packs');
 export const LEGACY_IDENTITIES_FILE = join(REPO_ROOT, 'services/gateway/src/services/stickers/legacy-sticker-identities.json');
+/** Les fichiers que le magasin sert encore sans qu'aucun registre courant les nomme (`<domaine>/<slug>@<version>` → fichiers). */
+export const PACK_RETAINED_FILES_FILE = join(REPO_ROOT, 'packages/shared/design/packs/retained.json');
 export const STICKER_PACK_REGISTRY_PATH = 'packages/shared/design/sticker-packs/packs.json';
 export const STICKER_PACK_RETAINED_PATH = 'packages/shared/design/sticker-packs/retained.json';
 const CATALOGUE_DIR = join(REPO_ROOT, 'apps/web/public/stickers/catalogue');
@@ -86,6 +88,8 @@ export type MeeshyStickerPack = {
   readonly stage: 'stable' | 'apercu' | 'archive';
   /** Les langues d'un pack ÉCRIT, sa langue d'écriture en tête ; `null` pour un pack dessiné sans texte. */
   readonly drawnIn: readonly PackLanguage[] | null;
+  /** La clé de l'item dont la couverture vient (#23999), quand le premier n'a rien à montrer à son image 0. */
+  readonly cover: string | null;
 };
 
 export const MEESHY_STICKER_PACKS: readonly MeeshyStickerPack[] = STICKER_CATALOGUE_PACKS.map((pack) => ({
@@ -94,6 +98,7 @@ export const MEESHY_STICKER_PACKS: readonly MeeshyStickerPack[] = STICKER_CATALO
   origin: pack.render === 'mee' ? 'builtin' : 'official',
   stage: pack.stage,
   drawnIn: 'drawnIn' in pack ? pack.drawnIn : null,
+  cover: 'cover' in pack ? pack.cover : null,
 }));
 
 /** Un actif du magasin, tel que les index de C2a et C1 le rangent. */
@@ -140,6 +145,11 @@ export type GeneratedStickerPacks = {
   readonly retained: Readonly<Record<string, PackAssetRef>>;
   /** Ancienne identité → (pack, clé), dans l'ordre des identités. */
   readonly identities: Readonly<Record<string, LegacyIdentityTarget>>;
+  /**
+   * La couverture de chaque pack qui a quitté le registre (`sticker/<slug>@<version>` → `[<couverture>]`) : un
+   * ancien client garde la boutique qu'il a lue, et sa vignette doit s'afficher encore (#23999).
+   */
+  readonly retainedCovers: Readonly<Record<string, readonly string[]>>;
 };
 
 const sha256 = (bytes: string | Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
@@ -153,12 +163,18 @@ export function addressedJson(value: unknown): { readonly ref: PackAssetRef; rea
 
 export const jsonText = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 
-/** Le nom d'un sticker dans son pack : ce qui suit son dossier (`meo.meo-salut` → `meo-salut`). */
-export const itemKeyOf = (sticker: Pick<StickerCatalogueEntry, 'id'>): string => sticker.id.slice(sticker.id.indexOf('.') + 1);
+/** Le nom d'un sticker dans son dossier : ce qui suit le dossier (`meo.meo-salut` → `meo-salut`), qui adresse ses dessins. */
+export const legacyNameOf = (sticker: Pick<StickerCatalogueEntry, 'id'>): string => sticker.id.slice(sticker.id.indexOf('.') + 1);
+
+/**
+ * La clé d'un sticker dans son pack : celle que le découpage thématique lui a donnée (`n`, #23999 :
+ * `meo.meo-salut` → `meo-emotions/salut`), son nom de dossier pour un catalogue d'avant le découpage.
+ */
+export const itemKeyOf = (sticker: Pick<StickerCatalogueEntry, 'id' | 'n'>): string => stickerCatalogueKeyOf(sticker);
 
 /** L'identité qu'un message d'aujourd'hui porte (`templateId`) : `mee.<nom>` pour Mee, Meo et Mee & Meo, `cat.<dossier>.<nom>` sinon. */
 export const legacyIdentityOf = (sticker: Pick<StickerCatalogueEntry, 'id' | 'r'>): string =>
-  sticker.r === 'mee' ? `mee.${itemKeyOf(sticker)}` : `cat.${sticker.id}`;
+  sticker.r === 'mee' ? `mee.${legacyNameOf(sticker)}` : `cat.${sticker.id}`;
 
 /**
  * L'emoji de repli d'un sticker que le catalogue n'a pas doté du sien : celui de son humeur. Une
@@ -242,8 +258,9 @@ function variantsOf(sticker: StickerCatalogueEntry, pack: MeeshyStickerPack, sou
 
 function itemOf(sticker: StickerCatalogueEntry, pack: MeeshyStickerPack, sources: StickerPackSources) {
   const key = itemKeyOf(sticker);
-  const instant = sticker.r === 'mee' && sticker.d !== undefined ? sources.instants.get(key) : undefined;
-  if (sticker.r === 'mee' && sticker.d !== undefined && instant === undefined) throw new Error(`l'Instant ${key} n'est pas dans l'index mesuré`);
+  const legacyName = legacyNameOf(sticker);
+  const instant = sticker.r === 'mee' && sticker.d !== undefined ? sources.instants.get(legacyName) : undefined;
+  if (sticker.r === 'mee' && sticker.d !== undefined && instant === undefined) throw new Error(`l'Instant ${legacyName} n'est pas dans l'index mesuré`);
   const zones = instant !== undefined ? meeInstantZones(instant) : sticker.r === 'mee' ? [] : (sources.catalogueInstants.get(sticker.id) ?? []);
   const gauges = zones.length === 0 || sticker.r === 'mee' ? [] : (sources.catalogueGauges?.get(sticker.id) ?? []);
   return {
@@ -259,6 +276,7 @@ function itemOf(sticker: StickerCatalogueEntry, pack: MeeshyStickerPack, sources
     variants: variantsOf(sticker, pack, sources),
     ...(zones.length === 0 ? {} : { zones }),
     ...(gauges.length === 0 ? {} : { gauges }),
+    ...(sticker.o === undefined ? {} : { sort: sticker.o }),
   };
 }
 
@@ -348,7 +366,8 @@ function downloadBytesOf(manifest: PackAssetRef, cover: PackAssetRef, body: Body
  */
 export function coverSourceOf(pack: MeeshyStickerPack, sources: StickerPackSources): { readonly key: string; readonly asset: StickerAssetRecord } {
   const stickers = stickersOf(pack, sources);
-  const first = stickers.find((sticker) => !sources.catalogueInstants.has(sticker.id)) ?? stickers[0];
+  const chosen = pack.cover === null ? undefined : stickers.find((sticker) => itemKeyOf(sticker) === pack.cover);
+  const first = chosen ?? stickers.find((sticker) => !sources.catalogueInstants.has(sticker.id)) ?? stickers[0];
   if (first === undefined) throw new Error(`le pack ${pack.slug} n'a aucun sticker`);
   const lang = pack.drawnIn === null ? ANY_LANGUAGE : (pack.drawnIn[0] ?? FRENCH);
   const asset = sources.assets.get(legacyIdentityOf(first))?.get(lang);
@@ -381,20 +400,26 @@ const placementOf = (pack: MeeshyStickerPack) => ({
  * base, puis le registre commité) entre dans `retained`, où la passerelle la sert encore aux messages qui
  * la citent.
  */
-function retainDeparted(sources: StickerPackSources, retained: Record<string, PackAssetRef>): void {
+function retainDeparted(sources: StickerPackSources, retained: Record<string, PackAssetRef>, covers: Record<string, readonly string[]>): void {
   const generated = new Set(MEESHY_STICKER_PACKS.map((pack) => pack.slug));
   [...(sources.baseline ?? []), ...sources.registry]
     .filter((entry) => !generated.has(entry.slug))
-    .forEach(({ slug, version, contract }) => {
+    .forEach(({ slug, version, contract, cover }) => {
       if (version !== undefined && contract !== undefined && retained[`${slug}@${version}`] === undefined) retained[`${slug}@${version}`] = contract;
+      const src = isAssetRef(cover) ? cover.src : null;
+      if (version !== undefined && src !== null) covers[`sticker/${slug}@${version}`] = [src];
     });
 }
+
+const isAssetRef = (value: unknown): value is PackAssetRef =>
+  typeof value === 'object' && value !== null && typeof (value as { src?: unknown }).src === 'string';
 
 /** Régénère, en mémoire, les manifestes, le registre, les versions retenues et la table des anciennes identités. */
 export function buildStickerPacks(sources: StickerPackSources): GeneratedStickerPacks {
   const files = new Map<string, string>();
   const retained: Record<string, PackAssetRef> = { ...sources.retained };
-  retainDeparted(sources, retained);
+  const retainedCovers: Record<string, readonly string[]> = {};
+  retainDeparted(sources, retained, retainedCovers);
   const registry = MEESHY_STICKER_PACKS.map((pack, order) => {
     const body = manifestBody(pack, sources);
     const version = versionOf(pack, body, sources, retained);
@@ -420,7 +445,7 @@ export function buildStickerPacks(sources: StickerPackSources): GeneratedSticker
   const identities = Object.fromEntries(
     sources.core.map((sticker) => [legacyIdentityOf(sticker), { pack: sticker.f, key: itemKeyOf(sticker) }] as const).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
   );
-  return { registry, files, retained: Object.fromEntries(Object.entries(retained).sort(([left], [right]) => (left < right ? -1 : 1))), identities };
+  return { registry, files, retained: Object.fromEntries(Object.entries(retained).sort(([left], [right]) => (left < right ? -1 : 1))), identities, retainedCovers };
 }
 
 /** La table des anciennes identités, une identité par ligne : `JSON.parse` la lit telle quelle. */
@@ -553,6 +578,9 @@ function main(): void {
   writeFileSync(REGISTRY_FILE, jsonText(generated.registry));
   writeFileSync(RETAINED_FILE, jsonText(generated.retained));
   writeFileSync(LEGACY_IDENTITIES_FILE, identitiesText(generated.identities));
+  const packFiles = existsSync(PACK_RETAINED_FILES_FILE) ? (readJson(PACK_RETAINED_FILES_FILE) as Record<string, readonly string[]>) : {};
+  const keptCovers = Object.fromEntries(Object.entries(generated.retainedCovers).filter(([key]) => packFiles[key] === undefined));
+  if (Object.keys(keptCovers).length > 0) writeFileSync(PACK_RETAINED_FILES_FILE, jsonText({ ...packFiles, ...keptCovers }));
   for (const entry of parsePackIndex(generated.registry).entries) {
     process.stdout.write(`${entry.slug}@${entry.version} : manifeste ${(entry.contract.bytes / 1024).toFixed(0)} Kio, ${(entry.downloadBytes.story / 1_048_576).toFixed(2)} Mo en tout\n`);
   }

@@ -134,6 +134,12 @@ export type PackDomainSpec<S, D extends S> = {
    */
   readonly removalGuard: ((userId: string, slug: string) => Promise<boolean>) | null;
   readonly toSummary: (detail: D) => S;
+  /**
+   * Les packs qui ont REMPLACÉ un pack d'hier (#23999) ; `null` pour un slug qui n'en est pas un. Le choix gardé
+   * sous l'ancien slug vaut pour chaque successeur qui n'a pas le sien, sans migration des lignes ; installer ou
+   * retirer l'ancien slug agit sur ses successeurs. Absent : le domaine n'a pas d'alias.
+   */
+  readonly successorsOf?: (slug: string) => readonly string[] | null;
 };
 
 export type SetInstalledOutcome<S> =
@@ -299,7 +305,7 @@ export class PackCatalog<S, D extends S> {
   async setInstalled(userId: string, slug: string, installed: boolean): Promise<SetInstalledOutcome<S>> {
     const pack = this.registryPack(slug) ?? this.versionedPacks().find((candidate) => candidate.slug === slug);
     const target = pack === undefined && this.spec.community !== null ? await this.spec.community.installable(slug, userId) : null;
-    if (pack === undefined && target === null) return { kind: 'not-found' };
+    if (pack === undefined && target === null) return this.setInstalledSuccessors(userId, slug, installed);
     if (installed && target?.offered === false && !this.installedOf(await this.choices(userId))(slug)) return { kind: 'not-found' };
     if (pack?.hidden === true && installed && !(await this.isInstalledNow(userId, pack))) return { kind: 'not-found' };
     if (installed && pack !== undefined && !(await this.shelvedOf(userId, () => false))(pack) && !(await this.isInstalledNow(userId, pack))) return { kind: 'not-found' };
@@ -315,6 +321,17 @@ export class PackCatalog<S, D extends S> {
     if (target === null) return { kind: 'done', pack: this.spec.toSummary((pack as RegistryPack<D>).project(installed, true)) };
     const installCount = delta === 0 ? target.installCount : await (this.spec.community as CommunityPackStore<D>).addInstalls(target.id, delta);
     return { kind: 'done', pack: this.spec.toSummary(target.project(installed, installCount, true)) };
+  }
+
+  /**
+   * Un ancien slug (#23999) : le geste porte sur chacun de ses successeurs, dans leur ordre. Rend le premier qui
+   * a abouti, sinon le premier refus ; `not-found` pour un slug qui n'est ni un pack ni un ancien pack.
+   */
+  private async setInstalledSuccessors(userId: string, slug: string, installed: boolean): Promise<SetInstalledOutcome<S>> {
+    const successors = (this.spec.successorsOf?.(slug) ?? []).filter((successor) => successor !== slug);
+    const outcomes: SetInstalledOutcome<S>[] = [];
+    for (const successor of successors) outcomes.push(await this.setInstalled(userId, successor, installed));
+    return outcomes.find((outcome) => outcome.kind === 'done') ?? outcomes[0] ?? { kind: 'not-found' };
   }
 
   /**
@@ -493,13 +510,30 @@ export class PackCatalog<S, D extends S> {
     return (slug) => isPackInstalled(this.domain, slug, choices.get(slug), registries);
   }
 
-  /** Les choix de l'utilisateur DANS CE DOMAINE, par slug, dans l'ordre de leur dernière écriture. */
+  /**
+   * Les choix de l'utilisateur DANS CE DOMAINE, par slug, dans l'ordre de leur dernière écriture. Un choix gardé
+   * sous un ancien slug (#23999) se lit sous chacun de ses successeurs qui n'a pas le sien.
+   */
   private async choices(userId: string): Promise<Choices> {
     const rows = await this.prisma.userStickerPack.findMany({ where: { userId }, orderBy: { updatedAt: 'asc' } });
-    return new Map(
+    const stored: Choices = new Map(
       rows.flatMap((row) => {
         const parsed = parsePackChoiceKey(row.packSlug);
         return parsed !== null && parsed.domain === this.domain ? [[parsed.slug, { installed: row.installedAt !== null }] as const] : [];
+      }),
+    );
+    return this.withSuccessors(stored);
+  }
+
+  /** Les choix gardés sous un ancien slug, portés par ses successeurs ; un pack encore au registre garde le sien. */
+  private withSuccessors(stored: Choices): Choices {
+    const successorsOf = this.spec.successorsOf;
+    if (successorsOf === undefined) return stored;
+    return new Map(
+      [...stored].flatMap(([slug, choice]) => {
+        const successors = successorsOf(slug);
+        if (successors === null || successors.includes(slug) || this.registryPack(slug) !== undefined) return [[slug, choice] as const];
+        return successors.filter((successor) => !stored.has(successor)).map((successor) => [successor, choice] as const);
       }),
     );
   }

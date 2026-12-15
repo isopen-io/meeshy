@@ -138,11 +138,15 @@ final class InstalledStickerShelfStore: ObservableObject, InstalledStickerShelfP
         served = keys
     }
 
+    /// La table d'alias que l'application embarque (#23999) : un favori rangé avant le découpage thématique des packs
+    /// se relit par elle. Lue une fois, hors du fil principal.
+    nonisolated static let bundledAliases: StickerPackAliases? = StickerPrefilledCache.bundled()?.aliases
+
     /// L'index de recherche des 200 gabarits et des packs se bâtit hors du fil principal.
     @concurrent
     nonisolated static func build(_ revisions: [StickerPackRevision], language: String,
                                   lexicons: [StickerMoodLexicon]) async -> StickerInstalledShelf {
-        StickerInstalledShelf(revisions: revisions, language: language, lexicons: lexicons)
+        StickerInstalledShelf(revisions: revisions, language: language, lexicons: lexicons, aliases: bundledAliases)
     }
 
     /// Les manifestes gardés, dans l'ordre de l'étagère ; une version dont le manifeste manque n'est pas montrée.

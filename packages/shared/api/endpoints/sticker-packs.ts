@@ -12,6 +12,9 @@
  * Les paramètres sont encodés ICI (encodeURIComponent) : passer la valeur brute.
  */
 
+/** GET /api/v1/sticker-packs/aliases */
+export const aliases = '/api/v1/sticker-packs/aliases';
+
 /** GET /api/v1/sticker-packs/:slug */
 export const bySlug = (slug: string): string => `/api/v1/sticker-packs/${encodeURIComponent(slug)}`;
 

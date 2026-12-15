@@ -288,28 +288,6 @@ public struct StickerCataloguePack: Equatable, Sendable, Identifiable {
         self.stage = stage
     }
 
-    /// Les packs dessinés que ce binaire connaît. Les trois packs Mee n'y sont
-    /// pas : la feuille a déjà leurs pages.
-    public static let drawn: [StickerCataloguePack] = [
-        StickerCataloguePack(slug: "meeshy-animes", stage: .stable),
-        StickerCataloguePack(slug: "meeshy-fait-main", stage: .stable),
-        StickerCataloguePack(slug: "meeshy-instants-heure", stage: .stable),
-        StickerCataloguePack(slug: "meeshy-instants-jours", stage: .stable),
-        StickerCataloguePack(slug: "meeshy-instants-meteo", stage: .stable),
-        StickerCataloguePack(slug: "meeshy-instants-route", stage: .stable),
-        StickerCataloguePack(slug: "meeshy-instants-voyage", stage: .stable),
-        StickerCataloguePack(slug: "meeshy-instants-sport", stage: .stable),
-        StickerCataloguePack(slug: "meeshy-instants-routines", stage: .stable),
-        StickerCataloguePack(slug: "meeshy-instants-mobile", stage: .stable),
-        StickerCataloguePack(slug: "meeshy-instants-ecrans", stage: .stable),
-        StickerCataloguePack(slug: "meeshy-instants-lien", stage: .stable),
-        StickerCataloguePack(slug: "meeshy-instants-pratique", stage: .stable),
-        StickerCataloguePack(slug: "meeshy-instants-fetes", stage: .stable),
-        StickerCataloguePack(slug: "meeshy-instants-jeux", stage: .stable),
-        StickerCataloguePack(slug: "meeshy-monde-reel", stage: .stable),
-        StickerCataloguePack(slug: "mee-meo-nouveau-trait", stage: .stable),
-        StickerCataloguePack(slug: "meeshy-v1", stage: .archive),
-    ]
 
     /// Les packs à présenter pour ces stickers : les connus dans leur ordre,
     /// puis ceux que le catalogue a gagnés depuis ce binaire, dans l'ordre où

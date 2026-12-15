@@ -1,16 +1,24 @@
 {
   "revisions": [
     {
-      "slug": "mee",
+      "slug": "mee-emotions",
       "rev": 1
     },
     {
-      "slug": "meo",
+      "slug": "mee-moments",
+      "rev": 1
+    },
+    {
+      "slug": "meo-emotions",
+      "rev": 1
+    },
+    {
+      "slug": "meo-moments",
       "rev": 1
     },
     {
       "slug": "mee-et-meo",
-      "rev": 1
+      "rev": 2
     }
   ]
 }

@@ -355,6 +355,9 @@ describe('Le recensement des adresses en sursis', () => {
 const SUCCESSEURS: readonly { readonly cle: string; readonly issue: string }[] = [
   { cle: 'links/user.ts GET /links', issue: '#4170 — cible de /my-links et /links/stats' },
   { cle: 'me/index.ts GET /', issue: '#4178 — cible de /auth/me' },
+  // #23999 — la route SERT la table d'alias des stickers (ancien id de pack ou de sticker → `créateur.pack.clé`) :
+  // elle parle des noms d'hier parce qu'elle les traduit, et n'est elle-même l'alias d'aucune route.
+  { cle: 'sticker-packs.ts GET /aliases', issue: '#23999 — sert la table des anciens noms de stickers, alias d’aucune route' },
   // L'entrée `user-deletions.ts POST ${basePath}/conversations/:conversationId/restore-for-me`
   // (#4332) a QUITTÉ cette liste au lot #4317 : la route a désormais un
   // successeur RÉEL (`apiPath('/conversations/:conversationId/restore-for-me')`,

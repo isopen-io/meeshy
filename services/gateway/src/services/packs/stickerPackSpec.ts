@@ -27,6 +27,8 @@ import type { CommunityPackStore, PackDomainSpec, PackViewer, RegistryPack } fro
 import type { PackIndex } from './PackIndex';
 import { PACK_ASSET_PATH } from './gloryFramePackSpec';
 import { defaultPackPublishers, servedAuthor, withPublishers, type PackPublishers } from './PackPublishers';
+import type { StickerPackAliases } from '@meeshy/shared/types/sticker-pack-aliases';
+import { aliasedPackSuccessors, startupStickerPackAliases } from '../stickers/stickerPackAliases';
 
 export type StickerItemRow = {
   readonly key: string;
@@ -242,10 +244,17 @@ export function prismaStickerPackStore(prisma: PrismaClient, publishers: PackPub
 /**
  * Le domaine `sticker` : intégrés INCLUS (non retirables, #10738), magasin communautaire, aucune garde de retrait.
  * `official` : l'index qui porte les packs officiels versionnés, lu à la demande — absent, aucun n'est connu.
+ * `aliases` : la table des packs d'hier (#23999), celle du dépôt par défaut.
  */
-export function stickerPackSpec(prisma: PrismaClient, publishers?: PackPublishers, official?: () => PackIndex): PackDomainSpec<StickerPackSummary, StickerPackDetail> {
+export function stickerPackSpec(
+  prisma: PrismaClient,
+  publishers?: PackPublishers,
+  official?: () => PackIndex,
+  aliases: () => StickerPackAliases = () => startupStickerPackAliases().table,
+): PackDomainSpec<StickerPackSummary, StickerPackDetail> {
   return {
     domain: 'sticker',
+    successorsOf: aliasedPackSuccessors(aliases),
     registry: STICKER_REGISTRY,
     ...(official === undefined ? {} : { versioned: () => officialStickerRegistry(official()) }),
     community: prismaStickerPackStore(prisma, publishers),
