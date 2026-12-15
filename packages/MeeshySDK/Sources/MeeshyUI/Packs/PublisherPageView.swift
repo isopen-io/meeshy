@@ -34,11 +34,13 @@ extension View {
 }
 
 /// **La page d'un éditeur** : son nom de boutique et sa vérification tout de suite (la vitrine les
-/// porte), puis le profil Meeshy qui l'édite et son site quand la passerelle les sert, et tout son
-/// catalogue rangé par catégorie — chaque pack ouvre sa fiche.
+/// porte), puis le profil Meeshy qui l'édite et son site quand la passerelle les sert, puis ses
+/// boutiques — stickers, décorations, achievements — chacune présente seulement s'il y a des
+/// créations, avec un échantillon de ce qu'elle vend (#24017).
 struct PublisherPageView: View {
     let publisher: PackPublisherRef
-    let context: (PackDomain) -> PackShowcaseContext
+    @ObservedObject var model: PackShowcaseModel
+    var language: String = "fr"
     let onRoute: (PackShowcaseRoute) -> Void
     var service: any PackPublisherProviding = PackPublisherService.shared
 
@@ -47,15 +49,13 @@ struct PublisherPageView: View {
     @State private var loaded = false
     @State private var shownOwner: PackPublisherOwner?
 
-    private var catalogue: PackShopState { context(.sticker).catalogue }
-    private var language: String { context(.sticker).language }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
                 identity
                 ownerSection
-                catalogueSections
+                PublisherShopsPanel(publisher: publisher, model: model,
+                                    store: model.publisherShopStore(for: publisher.slug), onRoute: onRoute)
             }
             .padding(MeeshySpacing.lg)
         }
@@ -152,34 +152,6 @@ struct PublisherPageView: View {
                 .fill(Color.primary.opacity(0.05))
                 .frame(height: 68)
                 .accessibilityHidden(true)
-        }
-    }
-
-    @ViewBuilder
-    private var catalogueSections: some View {
-        let sections = PublisherCatalogue.sections(of: publisher.slug, in: catalogue)
-        Text(String(localized: "shop.publisher.catalogue", defaultValue: "Son catalogue", bundle: .module))
-            .font(MeeshyFont.relative(17, weight: .semibold))
-            .accessibilityAddTraits(.isHeader)
-        if sections.isEmpty {
-            Text(String(localized: "shop.empty", defaultValue: "Rien à découvrir ici pour l’instant.", bundle: .module))
-                .font(MeeshyFont.relative(13))
-                .foregroundStyle(.secondary)
-        }
-        ForEach(sections) { section in
-            VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-                Text(UnifiedShopView.title(of: section.domain))
-                    .font(MeeshyFont.relative(14, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .accessibilityAddTraits(.isHeader)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: MeeshySpacing.md)], spacing: MeeshySpacing.md) {
-                    ForEach(section.packs) { pack in
-                        PackCatalogueTile(row: UnifiedShopView.row(pack, language: language)) {
-                            onRoute(.pack(PackDetailTarget(domain: section.domain, slug: pack.slug)))
-                        }
-                    }
-                }
-            }
         }
     }
 }
