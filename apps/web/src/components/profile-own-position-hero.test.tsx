@@ -86,14 +86,16 @@ describe('le bloc héros de ma dernière position', () => {
 });
 
 describe('l’entrée « Ma position » de mon profil (#21567)', () => {
-  test('je ne partage pas encore : l’entrée existe, dit « Partagée avec personne » et propose de partager', async () => {
+  test('je ne partage pas encore : l’entrée se lit « Ma position · Partager », « Partagée avec personne » reste dit (#24048)', async () => {
     const node = await mount(<ProfileOwnPositionHero language="fr" name="Moi" sharing={storeOf(EMPTY_ROSTER)} locate={async () => known(0)} />);
     await settle();
     const entry = node.querySelector<HTMLButtonElement>('[data-own-position-entry]');
     expect(entry).not.toBeNull();
     expect(entry?.textContent).toContain('Ma position');
-    expect(entry?.textContent).toContain('Partagée avec personne');
     expect(entry?.textContent).toContain('Partager');
+    expect(entry?.textContent).not.toContain('Partagée avec personne');
+    expect(entry?.querySelector('[data-own-position-viewers]')).toBeNull();
+    expect(entry?.getAttribute('aria-label')).toBe('Ma position, Partagée avec personne');
   });
 
   test('toucher l’entrée ouvre la carte centrée sur moi ET la feuille de partage', async () => {
@@ -104,12 +106,17 @@ describe('l’entrée « Ma position » de mon profil (#21567)', () => {
     expect(opened).toEqual(['/positions?share=1']);
   });
 
-  test('ma position part et se connaît : le bloc héros ouvre la même adresse, et dit à combien de personnes', async () => {
+  test('ma position part et se connaît : le bloc héros ouvre la même adresse, et l’œil compte ceux qui la voient', async () => {
     const opened: string[] = [];
     const node = await mount(<ProfileOwnPositionHero language="fr" name="Moi" sharing={storeOf(SHARING)} locate={async () => known(0)} open={(url) => opened.push(url)} />);
     await settle();
     await act(async () => undefined);
-    expect(node.querySelector('[data-own-position-entry]')?.textContent).toContain('Visible par 1 personne');
+    const entry = node.querySelector('[data-own-position-entry]');
+    const viewers = entry?.querySelector('[data-own-position-viewers]');
+    expect(viewers?.querySelector('svg')).not.toBeNull();
+    expect(viewers?.textContent).toBe('1');
+    expect(entry?.textContent).not.toContain('Visible par');
+    expect(entry?.getAttribute('aria-label')).toBe('Ma position, Visible par 1 personne');
     await act(async () => node.querySelector<HTMLButtonElement>('[data-profile-where-hero]')?.click());
     expect(opened).toEqual(['/positions?share=1']);
   });

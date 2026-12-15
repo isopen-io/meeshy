@@ -249,6 +249,7 @@ const de = {
   'map.battery.failed': 'Nicht angefragt, versuch es erneut',
   'map.card.more': 'Weitere Aktionen',
   'map.card.authorize': 'Entfernung sehen: meinen Standort erlauben',
+  'map.card.authorizeShort': 'Entfernung',
   'map.card.distanceApprox': 'etwa {distance} entfernt',
   'map.card.call': 'Anrufen',
   'map.card.write': 'Schreiben',

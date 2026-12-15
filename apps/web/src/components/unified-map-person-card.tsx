@@ -218,11 +218,14 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({ languag
           </a>
           <button
             type="button"
+            data-unified-map-card-authorize=""
+            aria-label={translateCircles(language, 'map.card.authorize')}
             onClick={handlers.onAuthorizeLocation}
-            className="btn-press min-h-[44px] text-start text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="btn-press inline-flex min-h-[44px] items-center gap-1.5 text-start text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ color: tint(model.circle) }}
           >
-            {translateCircles(language, 'map.card.authorize')}
+            <GlyphSvg glyph={UNIFIED_MAP_GLYPHS.mapPin} size={16} />
+            {translateCircles(language, 'map.card.authorizeShort')}
           </button>
         </div>
       )}

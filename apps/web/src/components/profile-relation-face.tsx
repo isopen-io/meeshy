@@ -1,5 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 
+import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
+import { InfoHintScope, InfoNoted } from '@/components/info-hint';
 import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
@@ -57,27 +59,47 @@ export function ProfileNextCircles({ language, steps, name }: { readonly languag
     <section data-profile-next-circles="" aria-label={fillProfileNext(catalog, 'profileNext.title')} className="grid gap-3">
       <MeeshySectionHeader title={fillProfileNext(catalog, 'profileNext.title')} level={2} />
       <MeeshyGlass tone="theme" className="grid gap-4 rounded-card p-4">
-        {steps.map((step) => {
-          const opens = list(step);
-          return (
-            <div key={step.level} data-next-circle={step.level} data-next={step.isNext ? '' : undefined} className="flex items-start gap-3" style={{ opacity: step.isNext ? 1 : 0.72 }}>
-              <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full text-body" style={{ backgroundColor: `color-mix(in srgb, ${relationLevelTint(step.level)} ${step.isNext ? 28 : 14}%, transparent)` }}>
-                {relationLevelIcon(step.level)}
-              </span>
-              <span className="grid min-w-0 gap-1">
-                <span className="text-body font-bold">{fillProfileNext(catalog, `profileNext.${NEXT_KEY[step.level]}.title`)}</span>
-                <span className="text-caption" style={{ color: 'var(--color-ios-ink-secondary, inherit)' }}>
-                  {fillProfileNext(catalog, `profileNext.${NEXT_KEY[step.level]}.how`, { name })}
+        <InfoHintScope>
+          {steps.map((step) => {
+            const opens = list(step);
+            const title = fillProfileNext(catalog, `profileNext.${NEXT_KEY[step.level]}.title`);
+            const how = fillProfileNext(catalog, `profileNext.${NEXT_KEY[step.level]}.how`, { name });
+            return (
+              <div key={step.level} data-next-circle={step.level} data-next={step.isNext ? '' : undefined} className="flex items-start gap-3">
+                <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full text-body" style={{ opacity: step.isNext ? 1 : 0.72, backgroundColor: `color-mix(in srgb, ${relationLevelTint(step.level)} ${step.isNext ? 28 : 14}%, transparent)` }}>
+                  {relationLevelIcon(step.level)}
                 </span>
-                {opens === null ? null : <span className="text-caption font-semibold">{opens}</span>}
-              </span>
-            </div>
-          );
-        })}
+                <span className="grid min-w-0 flex-1 gap-1">
+                  {step.isNext ? (
+                    <>
+                      <span className="text-body font-bold">{title}</span>
+                      <span className="text-caption" style={HOW_INK}>
+                        {how}
+                      </span>
+                    </>
+                  ) : (
+                    <InfoNoted inline note={{ label: fillProfileNext(catalog, 'profileNext.how.question', { title }), text: how, glyph: SETTINGS_GLYPHS.info }}>
+                      <span className="text-body font-bold" style={{ opacity: 0.72 }}>
+                        {title}
+                      </span>
+                    </InfoNoted>
+                  )}
+                  {opens === null ? null : (
+                    <span className="text-caption font-semibold" style={{ opacity: step.isNext ? 1 : 0.72 }}>
+                      {opens}
+                    </span>
+                  )}
+                </span>
+              </div>
+            );
+          })}
+        </InfoHintScope>
       </MeeshyGlass>
     </section>
   );
 }
+
+const HOW_INK = { color: 'var(--color-ios-ink-secondary, inherit)' } as const;
 
 const NEXT_KEY = { FRIEND: 'FRIEND', CLOSE: 'CLOSE', BLOOD: 'BLOOD', PUBLIC: 'FRIEND', COMMUNITY: 'FRIEND', ACQUAINTANCE: 'FRIEND' } as const;
 

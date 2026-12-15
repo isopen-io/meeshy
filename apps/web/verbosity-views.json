@@ -547,8 +547,11 @@
     },
     {
       "name": "u-username",
-      "path": "/u/:username",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "path": "/u/u-amina"
+    },
+    {
+      "name": "u-username-actions",
+      "path": "/u/u-amina?face=actions"
     },
     {
       "name": "welcome",

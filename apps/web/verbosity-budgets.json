@@ -141,8 +141,8 @@
       "firstScreen": 22
     },
     "discover": {
-      "total": 29,
-      "firstScreen": 29
+      "total": 26,
+      "firstScreen": 26
     },
     "download": {
       "total": 66,
@@ -205,7 +205,7 @@
       "firstScreen": 32
     },
     "me": {
-      "total": 548,
+      "total": 546,
       "firstScreen": 56
     },
     "me-bookmarks": {
@@ -293,8 +293,8 @@
       "firstScreen": 11
     },
     "positions-person": {
-      "total": 46,
-      "firstScreen": 46
+      "total": 36,
+      "firstScreen": 36
     },
     "post-post": {
       "total": 70,
@@ -372,6 +372,14 @@
       "total": 1196,
       "firstScreen": 97
     },
+    "u-username": {
+      "total": 122,
+      "firstScreen": 41
+    },
+    "u-username-actions": {
+      "total": 60,
+      "firstScreen": 43
+    },
     "welcome": {
       "total": 19,
       "firstScreen": 19
@@ -418,8 +426,7 @@
     "reel-post": "route paramétrée sans identifiant de fixture désigné",
     "signup-affiliate-token": "route paramétrée sans identifiant de fixture désigné",
     "status-new": "hors périmètre de l’épure : studio de publication (planche du composer)",
-    "stories-new": "hors périmètre de l’épure : studio de publication (planche du composer)",
-    "u-username": "route paramétrée sans identifiant de fixture désigné"
+    "stories-new": "hors périmètre de l’épure : studio de publication (planche du composer)"
   },
   "releves": {
     "communities": {

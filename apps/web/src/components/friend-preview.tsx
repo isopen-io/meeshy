@@ -35,7 +35,6 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useListeningBand } from '@/lib/now-playing/listening-band';
 import { usePhoneUnreachableLasting } from '@/lib/phone-reachability/use-phone-reachability';
 import { PROFILE_FACE_PARAM } from '@/lib/profile/relation-face';
-import { relationLevelLabel } from '@/lib/relations/level-labels';
 import { directionsHref } from '@/lib/shared-locations/position-card';
 import { sharedLocationsStore } from '@/lib/shared-locations/shared-locations-live';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
@@ -189,12 +188,8 @@ export function FriendPreview(props: FriendPreviewProps) {
   };
 
   /* Les pastilles d'iOS (`FriendPreview.chips`) : le badge contour du kit, 28, une par donnée servie. */
-  const pills = friendPreviewPillsOf({ language, distance: model.detail.distance, distanceFigure: distance?.figure, batteryLevel: battery?.level, listening });
-  const glyphOf = (key: (typeof pills)[number]['key']): ReactNode => {
-    if (key === 'distance') return <DistanceGlyph size={14} />;
-    if (key === 'battery' && battery !== undefined) return <BatteryGlyph level={battery.level} tone={battery.tone} charging={battery.charging} width={18} />;
-    return null;
-  };
+  const pills = friendPreviewPillsOf({ language, distance: model.detail.distance, distanceFigure: distance?.figure, listening });
+  const glyphOf = (key: (typeof pills)[number]['key']): ReactNode => (key === 'distance' ? <DistanceGlyph size={14} /> : null);
   const freshness = shared === undefined ? null : previewFreshnessOf(language, Date.parse(shared.updatedAt), props.now.getTime());
   const place = shared === undefined || !circlesReady ? null : translateCircles(language, `positions.card.${shared.precision}`);
   const said = [model.speech, place, freshness].filter((part): part is string => part !== null && part !== '').join(', ');
@@ -272,11 +267,6 @@ export function FriendPreview(props: FriendPreviewProps) {
                     <FriendMenuGlyph item={item} />
                   </span>
                   <span className="min-w-0 flex-1">{labelOf(item)}</span>
-                  {item === 'circle' && model.circle !== undefined ? (
-                    <span className="text-caption font-semibold" style={{ color: 'var(--color-ios-brand)' }}>
-                      {relationLevelLabel(language, model.circle.level)}
-                    </span>
-                  ) : null}
                 </button>
               ))}
             </Fragment>

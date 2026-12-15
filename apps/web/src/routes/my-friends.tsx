@@ -219,7 +219,6 @@ export function MyFriendsBody({ language, body, friends, presences, query, searc
         <MeeshyStateBlock
           kind="empty"
           title={translateMyFriends(language, 'myFriends.empty.title')}
-          message={translateMyFriends(language, 'myFriends.empty.message')}
           glyph={<DiscoverGlyph name="userCheck" size={28} />}
           primary={{ title: translateMyFriends(language, 'myFriends.empty.action'), perform: () => navigate(href('discover')) }}
         />

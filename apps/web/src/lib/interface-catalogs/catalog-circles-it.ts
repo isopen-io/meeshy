@@ -249,6 +249,7 @@ const it = {
   'map.battery.failed': 'Lettura non chiesta, riprova',
   'map.card.more': 'Altre azioni',
   'map.card.authorize': 'Vedi la distanza: consenti la mia posizione',
+  'map.card.authorizeShort': 'Distanza',
   'map.card.distanceApprox': 'a circa {distance}',
   'map.card.call': 'Chiama',
   'map.card.write': 'Scrivi',

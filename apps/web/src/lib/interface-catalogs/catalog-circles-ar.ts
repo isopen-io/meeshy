@@ -249,6 +249,7 @@ const ar = {
   'map.battery.failed': 'لم تُطلب القراءة، أعد المحاولة',
   'map.card.more': 'إجراءات أخرى',
   'map.card.authorize': 'رؤية المسافة: السماح بموقعي',
+  'map.card.authorizeShort': 'المسافة',
   'map.card.distanceApprox': 'على بعد نحو {distance}',
   'map.card.call': 'اتصال',
   'map.card.write': 'كتابة',

@@ -251,6 +251,7 @@ const fr = {
   'map.battery.failed': 'Relevé non demandé, réessaie',
   'map.card.more': 'Plus d’actions',
   'map.card.authorize': 'Voir la distance : autoriser ma position',
+  'map.card.authorizeShort': 'Distance',
   'map.card.distanceApprox': 'à environ {distance}',
   'map.card.call': 'Appeler',
   'map.card.write': 'Écrire',

@@ -112,7 +112,7 @@ describe('le bloc héros de la dernière position connue', () => {
     expect(hero?.textContent).toContain('il y a 7 min');
     expect(hero?.textContent).not.toContain('Dernière position');
     expect(hero?.textContent).toContain('À un quartier près');
-    expect(hero?.getAttribute('aria-label')).toBe('Voir Léo Marchetti sur la carte, Dernière position · il y a 7 min');
+    expect(hero?.getAttribute('aria-label')).toMatch(/^Voir Léo Marchetti sur la carte, Dernière position · il y a 7 min, À un quartier près, encore \d+\s?min$/);
   });
 
   test('une position toute fraîche : « à l’instant »', async () => {

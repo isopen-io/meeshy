@@ -93,10 +93,12 @@ describe('les états dessinés', () => {
     expect(html).toContain('Réessayer');
   });
 
-  test('vide : une phrase et une sortie vers la vue Amis', () => {
+  test('vide : une ligne et une sortie vers la vue Amis, sans phrase d’explication (#24048, règle 4)', () => {
     const html = render({ body: 'empty', friends: [] });
     expect(html).toContain('Pas encore d’amis sur Meeshy');
     expect(html).toContain('Trouver des amis');
+    expect(html).not.toContain('apparaissent ici');
+    expect(html.replace(/<[^>]+>/g, ' ').trim().split(/\s+/).length).toBeLessThanOrEqual(9);
   });
 
   test('aucun ami ne répond à la recherche : la phrase le dit avec la saisie', () => {

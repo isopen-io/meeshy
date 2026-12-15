@@ -208,8 +208,17 @@ describe('la fiche d’une personne', () => {
   test('sans ma position, la distance devient une invitation à l’autoriser', async () => {
     const calls: string[] = [];
     const node = await mount(card({ model: model({ distance: { kind: 'unknown' } }), calls }));
-    await click(buttonNamed(node, 'Voir la distance : autoriser ma position'));
+    await click(node.querySelector<HTMLButtonElement>('button[aria-label="Voir la distance : autoriser ma position"]'));
     expect(calls).toEqual(['authorize']);
+  });
+
+  test('cette invitation tient en un glyphe et un mot ; la phrase entière reste son nom (#24048)', async () => {
+    const node = await mount(card({ model: model({ distance: { kind: 'unknown' } }) }));
+    const button = node.querySelector<HTMLButtonElement>('[data-unified-map-card-authorize]');
+    expect(button?.textContent).toBe('Distance');
+    expect(button?.querySelector('svg')).not.toBeNull();
+    expect(button?.getAttribute('aria-label')).toBe('Voir la distance : autoriser ma position');
+    expect(button?.className).toContain('min-h-[44px]');
   });
 
   test('ce que le lien montre : le déplacement frais, le temps restant', async () => {
