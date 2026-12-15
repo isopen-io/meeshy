@@ -189,6 +189,17 @@ describe('envoyer un Bring', () => {
     expect(notices).toEqual([]);
   });
 
+  test('un envoi que l’expéditeur a annulé avant la sonnerie ne dit aucun échec, et le bouton reste offert (#23953)', async () => {
+    appQueryClient.setQueryData(bringAvailabilityQueryKey('u-ada'), availability());
+    const notices: string[] = [];
+    const { deps } = scripted({ 'POST /api/v1/bring/u-ada': { ok: false, status: 404, error: 'x', code: 'BRING_CANCELLED' } });
+    const node = await mount(<ProfileBringRow language="fr" person={ADA} friend store={createBringStore()} deps={deps} onNotice={(text) => notices.push(text)} />);
+    await click(node.querySelector<HTMLButtonElement>('[data-bring-send]'));
+    await click(document.querySelector<HTMLButtonElement>('[data-confirm-dialog="bring-send"] [data-confirm="confirm"]'));
+    expect(notices).toEqual([]);
+    expect(node.querySelector('[data-bring-send]')).not.toBeNull();
+  });
+
   test('quota atteint entre-temps : « Plus de Bring aujourd’hui vers Ada »', async () => {
     appQueryClient.setQueryData(bringAvailabilityQueryKey('u-ada'), availability());
     const notices: string[] = [];

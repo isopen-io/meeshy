@@ -51,13 +51,20 @@ sealed interface BringSendOutcome {
     /** Pas de réseau. */
     data object Offline : BringSendOutcome
 
+    /** 404 `BRING_CANCELLED` (#23953) — un arrêt a devancé la sonnerie : l'expéditeur vient d'annuler, rien à dire. */
+    data object Cancelled : BringSendOutcome
+
     /** Tout le reste (503, panne, réponse illisible) : réessayer. */
     data object Failed : BringSendOutcome
 
     companion object {
+        /** Le code servi quand un arrêt devance la sonnerie (`BRING_ERROR_CODES.CANCELLED`). */
+        const val CANCELLED_CODE: String = "BRING_CANCELLED"
+
         fun of(error: ApiError): BringSendOutcome = when {
             error.httpStatus == 403 -> Gone
             error.httpStatus == 429 -> Quota
+            error.code == CANCELLED_CODE -> Cancelled
             error.code == "NETWORK" -> Offline
             else -> Failed
         }
