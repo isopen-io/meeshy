@@ -34,35 +34,100 @@
     "bytes": 23689,
     "sha256": "0b34fe0cfe0b1628704cd61880a99b4741262ed41d754da35893ba34cc8bba95"
   },
+  "instants-ecrans@1": {
+    "src": "d6e645b62a23657e.json",
+    "bytes": 42581,
+    "sha256": "d6e645b62a23657e4aaf51f30618f328215f049fcab122ca0773a0d22c8f0b1b"
+  },
   "instants-fetes@1": {
     "src": "ac2c963bdf44b784.json",
     "bytes": 41159,
     "sha256": "ac2c963bdf44b784f9c30018a8bbd70d030f540fdce63e3f315c7511ca529d73"
+  },
+  "instants-fetes@2": {
+    "src": "90c0c220b84334bc.json",
+    "bytes": 41159,
+    "sha256": "90c0c220b84334bc34d0c22c25b5ad4cf9da038e8d45514eb0168670c9270395"
   },
   "instants-heure@1": {
     "src": "bd8ed0389bacb3e7.json",
     "bytes": 42647,
     "sha256": "bd8ed0389bacb3e773b8001b18e41b141dd3adec9136f99ea33a5a6c2c40dbb5"
   },
+  "instants-heure@2": {
+    "src": "48923cbd2357b232.json",
+    "bytes": 42656,
+    "sha256": "48923cbd2357b23265c20c2eff310edc70000496d86912c5e29c19d9de9ef0c7"
+  },
+  "instants-jeux@1": {
+    "src": "60fce10be94aa677.json",
+    "bytes": 41671,
+    "sha256": "60fce10be94aa6777be72c916d0f4fe197ebfe17887ea52619b8a2a01ce3c838"
+  },
+  "instants-jours@1": {
+    "src": "abcac1981fc9de46.json",
+    "bytes": 38974,
+    "sha256": "abcac1981fc9de4675e1322753d42ca61137a99496cbc58b3394573c0c16770a"
+  },
   "instants-lien@1": {
     "src": "0b786b4346111bee.json",
     "bytes": 40373,
     "sha256": "0b786b4346111bee7d368a26b1a0c8a0a8235e4c135b2b10886c2b24a50dde4d"
+  },
+  "instants-lien@2": {
+    "src": "881315bfc3b9571c.json",
+    "bytes": 40374,
+    "sha256": "881315bfc3b9571cbde6917f7c7b88f5fca67b5948155f71394d81c96f4476fa"
+  },
+  "instants-meteo@1": {
+    "src": "7843197f55dbf38b.json",
+    "bytes": 45267,
+    "sha256": "7843197f55dbf38bc1d3022317da4bef587185f03b840456e5c8b079df3f2a5f"
   },
   "instants-mobile@1": {
     "src": "0a858d00aa5eebf4.json",
     "bytes": 48981,
     "sha256": "0a858d00aa5eebf4ce9cae4640ff2627866f9db7b9b290ef710364545122f449"
   },
+  "instants-mobile@2": {
+    "src": "db8312ad6d211fb2.json",
+    "bytes": 48981,
+    "sha256": "db8312ad6d211fb2c5d1e9266c0735134c407845e1dbfaa89fab1af9cedcb602"
+  },
   "instants-pratique@1": {
     "src": "677a9827486e2e52.json",
     "bytes": 40425,
     "sha256": "677a9827486e2e52b2ddb27affe8a2f278e8e91fba8f2eda98d99084877c1ba5"
   },
+  "instants-pratique@2": {
+    "src": "edb1d0ebac880ae9.json",
+    "bytes": 40425,
+    "sha256": "edb1d0ebac880ae9819640901e0c8ef93b121fc55926fb0b740d6475c6b1cf84"
+  },
+  "instants-route@1": {
+    "src": "7ed17eeb6398e740.json",
+    "bytes": 45057,
+    "sha256": "7ed17eeb6398e7402718ae5f58472c610eb17e788bfdf3cbea5e74a153c55fa0"
+  },
   "instants-routines@1": {
     "src": "9621a9b54cae073a.json",
     "bytes": 42683,
     "sha256": "9621a9b54cae073a032a2ff04bb821a5c0ec78669f085bf3d2ceb871ee30ddb2"
+  },
+  "instants-routines@2": {
+    "src": "785a09c060968523.json",
+    "bytes": 42692,
+    "sha256": "785a09c060968523d3b4780346dc7f8c4e6c663231ab507553c43b7c818a83a5"
+  },
+  "instants-sport@1": {
+    "src": "239339089fb4133f.json",
+    "bytes": 43682,
+    "sha256": "239339089fb4133f810329c1b6b32dd9b4454c479f8def689c9417c53edeefef"
+  },
+  "instants-voyage@1": {
+    "src": "be471d72173d0717.json",
+    "bytes": 42625,
+    "sha256": "be471d72173d071723880855a3549c071e6cf9d48b492e1ede665f7176bde7ab"
   },
   "langage-jeune@1": {
     "src": "09ba258eed6c6c3c.json",

@@ -1542,7 +1542,7 @@
     "slug": "instants-heure",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 27,
     "installedByDefault": false,
     "removable": true,
@@ -1555,13 +1555,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "48923cbd2357b232.json",
-      "bytes": 42656,
-      "sha256": "48923cbd2357b23265c20c2eff310edc70000496d86912c5e29c19d9de9ef0c7"
+      "src": "f9a0616206dcb7ba.json",
+      "bytes": 48558,
+      "sha256": "f9a0616206dcb7bad33f9240f83592117637c4518936cb67d7339d707fe13183"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 181367,
+      "story": 211618,
       "square": null
     },
     "names": {
@@ -1599,7 +1599,7 @@
     "slug": "instants-jours",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 28,
     "installedByDefault": false,
     "removable": true,
@@ -1612,13 +1612,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "abcac1981fc9de46.json",
-      "bytes": 38974,
-      "sha256": "abcac1981fc9de4675e1322753d42ca61137a99496cbc58b3394573c0c16770a"
+      "src": "d8f5c7ee595475b9.json",
+      "bytes": 44901,
+      "sha256": "d8f5c7ee595475b9e95cbeed13b928a1f061ff36860dd3db62674b293430170f"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 2698094,
+      "story": 2725115,
       "square": null
     },
     "names": {
@@ -1656,7 +1656,7 @@
     "slug": "instants-meteo",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 29,
     "installedByDefault": false,
     "removable": true,
@@ -1669,13 +1669,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "7843197f55dbf38b.json",
-      "bytes": 45267,
-      "sha256": "7843197f55dbf38bc1d3022317da4bef587185f03b840456e5c8b079df3f2a5f"
+      "src": "7543ce85202f56dc.json",
+      "bytes": 51210,
+      "sha256": "7543ce85202f56dcbf9d667aaf436d3aebf3392e1654b3f61ce51526555a2754"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 2154432,
+      "story": 2179517,
       "square": null
     },
     "names": {
@@ -1713,7 +1713,7 @@
     "slug": "instants-route",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 30,
     "installedByDefault": false,
     "removable": true,
@@ -1726,13 +1726,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "7ed17eeb6398e740.json",
-      "bytes": 45057,
-      "sha256": "7ed17eeb6398e7402718ae5f58472c610eb17e788bfdf3cbea5e74a153c55fa0"
+      "src": "2ee5aa7aed056901.json",
+      "bytes": 49331,
+      "sha256": "2ee5aa7aed0569010c886b889d35567c3a1df5d0cc6ab49e7e4c8607bac10c8f"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 2425084,
+      "story": 2446070,
       "square": null
     },
     "names": {
@@ -1770,7 +1770,7 @@
     "slug": "instants-voyage",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 31,
     "installedByDefault": false,
     "removable": true,
@@ -1783,13 +1783,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "be471d72173d0717.json",
-      "bytes": 42625,
-      "sha256": "be471d72173d071723880855a3549c071e6cf9d48b492e1ede665f7176bde7ab"
+      "src": "9762f72d476dfd24.json",
+      "bytes": 46805,
+      "sha256": "9762f72d476dfd2473660755ca2056715845b011526997c1350c5b16010c2123"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 1229895,
+      "story": 1247693,
       "square": null
     },
     "names": {
@@ -1827,7 +1827,7 @@
     "slug": "instants-sport",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 32,
     "installedByDefault": false,
     "removable": true,
@@ -1840,13 +1840,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "239339089fb4133f.json",
-      "bytes": 43682,
-      "sha256": "239339089fb4133f810329c1b6b32dd9b4454c479f8def689c9417c53edeefef"
+      "src": "88ea6af5a8a906cc.json",
+      "bytes": 47964,
+      "sha256": "88ea6af5a8a906ccb507a57a6bb61c33e2be6028cc80dc73d9f0005109edc324"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 505444,
+      "story": 524838,
       "square": null
     },
     "names": {
@@ -1884,7 +1884,7 @@
     "slug": "instants-routines",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 33,
     "installedByDefault": false,
     "removable": true,
@@ -1897,13 +1897,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "785a09c060968523.json",
-      "bytes": 42692,
-      "sha256": "785a09c060968523d3b4780346dc7f8c4e6c663231ab507553c43b7c818a83a5"
+      "src": "a44a77c8f2262f38.json",
+      "bytes": 48720,
+      "sha256": "a44a77c8f2262f38d100bb05640d60ba4558dd31f4f230b633c6c299fa874033"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 656489,
+      "story": 681775,
       "square": null
     },
     "names": {
@@ -1941,7 +1941,7 @@
     "slug": "instants-mobile",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 34,
     "installedByDefault": false,
     "removable": true,
@@ -1954,13 +1954,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "db8312ad6d211fb2.json",
-      "bytes": 48981,
-      "sha256": "db8312ad6d211fb2c5d1e9266c0735134c407845e1dbfaa89fab1af9cedcb602"
+      "src": "1fd9ae3e09fe58ba.json",
+      "bytes": 54973,
+      "sha256": "1fd9ae3e09fe58ba8fb05f7ef8bf7663ec492cc3724097ba93f29058ea539f38"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 169346,
+      "story": 195204,
       "square": null
     },
     "names": {
@@ -1998,7 +1998,7 @@
     "slug": "instants-ecrans",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 35,
     "installedByDefault": false,
     "removable": true,
@@ -2011,13 +2011,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "d6e645b62a23657e.json",
-      "bytes": 42581,
-      "sha256": "d6e645b62a23657e4aaf51f30618f328215f049fcab122ca0773a0d22c8f0b1b"
+      "src": "ac1deacb09e6a397.json",
+      "bytes": 48766,
+      "sha256": "ac1deacb09e6a39704da5b8460a6aa09d0312400de31b832e60349403e0a6d3a"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 497043,
+      "story": 522438,
       "square": null
     },
     "names": {
@@ -2055,7 +2055,7 @@
     "slug": "instants-lien",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 36,
     "installedByDefault": false,
     "removable": true,
@@ -2068,13 +2068,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "881315bfc3b9571c.json",
-      "bytes": 40374,
-      "sha256": "881315bfc3b9571cbde6917f7c7b88f5fca67b5948155f71394d81c96f4476fa"
+      "src": "84bd7371816e51fa.json",
+      "bytes": 46305,
+      "sha256": "84bd7371816e51fa19e57dedd22928f8bdf5471509c392203d0446f0755a7ca0"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 430968,
+      "story": 451488,
       "square": null
     },
     "names": {
@@ -2112,7 +2112,7 @@
     "slug": "instants-pratique",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 37,
     "installedByDefault": false,
     "removable": true,
@@ -2125,13 +2125,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "edb1d0ebac880ae9.json",
-      "bytes": 40425,
-      "sha256": "edb1d0ebac880ae9819640901e0c8ef93b121fc55926fb0b740d6475c6b1cf84"
+      "src": "a520880a6981e79c.json",
+      "bytes": 46442,
+      "sha256": "a520880a6981e79ccdf10f02883ed28c58428fb141765355f1e8bbe0df1d51b6"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 523176,
+      "story": 551162,
       "square": null
     },
     "names": {
@@ -2169,7 +2169,7 @@
     "slug": "instants-fetes",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 38,
     "installedByDefault": false,
     "removable": true,
@@ -2182,13 +2182,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "90c0c220b84334bc.json",
-      "bytes": 41159,
-      "sha256": "90c0c220b84334bc34d0c22c25b5ad4cf9da038e8d45514eb0168670c9270395"
+      "src": "7cd4eb689f3342f7.json",
+      "bytes": 47247,
+      "sha256": "7cd4eb689f3342f70bd43030eec6d1bb8a8bbb2af6728d5cfe5893fb05b3ae7b"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 1053024,
+      "story": 1072957,
       "square": null
     },
     "names": {
@@ -2226,7 +2226,7 @@
     "slug": "instants-jeux",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 39,
     "installedByDefault": false,
     "removable": true,
@@ -2239,13 +2239,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "60fce10be94aa677.json",
-      "bytes": 41671,
-      "sha256": "60fce10be94aa6777be72c916d0f4fe197ebfe17887ea52619b8a2a01ce3c838"
+      "src": "66435971276ec588.json",
+      "bytes": 47883,
+      "sha256": "66435971276ec588a8d54f6cd025e7c89fae0573eb8e467a3c3baafa3b3c064d"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 583058,
+      "story": 611150,
       "square": null
     },
     "names": {

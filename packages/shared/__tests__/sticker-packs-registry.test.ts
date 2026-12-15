@@ -120,7 +120,8 @@ describe('les packs Meeshy sont FRAIS (generate:sticker-packs)', () => {
 const BUMPED: Readonly<Record<string, number>> = {
   /** Mee & Meo garde son slug ; ses items déclarent leur sorte (#23999), puis ses films tiennent dans leur scène (#24022). */
   'mee-et-meo': 3,
-  /** Les films qui dessinaient hors de leur toile sont recadrés, et ceux de Mee et de Meo avec eux (#24022). */
+  /** Les films qui dessinaient hors de leur toile sont recadrés, et ceux de Mee et de Meo avec eux (#24022) ; les packs
+   * reçoivent leur socle — texte, heure, position et un direct (#24016). */
   'mee-emotions': 2,
   'mee-moments': 2,
   'meo-emotions': 2,
@@ -141,18 +142,25 @@ const BUMPED: Readonly<Record<string, number>> = {
   'main-lieux': 2,
   'main-fetes': 2,
   'main-calendrier': 2,
-  'instants-heure': 2,
-  'instants-routines': 2,
-  'instants-mobile': 2,
-  'instants-lien': 2,
-  'instants-pratique': 2,
-  'instants-fetes': 2,
+  'instants-heure': 3,
+  'instants-routines': 3,
+  'instants-mobile': 3,
+  'instants-lien': 3,
+  'instants-pratique': 3,
+  'instants-fetes': 3,
   'monde-craie': 2,
   'monde-neon': 2,
   'situations': 2,
   'trait-mee': 2,
   'trait-meo': 2,
   'archive-v1': 2,
+  'instants-jours': 2,
+  'instants-meteo': 2,
+  'instants-route': 2,
+  'instants-voyage': 2,
+  'instants-sport': 2,
+  'instants-ecrans': 2,
+  'instants-jeux': 2,
 };
 
 /** Les trente-deux packs d'avant le découpage thématique (#23999) et la dernière version de chacun : tous retenus. */
@@ -420,7 +428,9 @@ describe('chaque actif passe le juge de son format', () => {
 });
 
 describe('les 390 Instants se rangent en treize packs de trente, sans rien perdre de leur capacité (#23748)', () => {
-  const instants = sources.core.filter((sticker) => sticker.id.startsWith('instants.'));
+  /** Les 390 Instants d'hier ; le SOCLE de chaque pack (#24016, `instants.socle-…`) s'y ajoute sans rien en retirer. */
+  const isSocle = (key: string): boolean => /^(texte|heure|position|rebours|trajet)$/.test(key);
+  const instants = sources.core.filter((sticker) => sticker.id.startsWith('instants.') && !sticker.id.startsWith('instants.socle-'));
   const themeOf = (sticker: StickerCatalogueEntry): string => sticker.id.slice('instants.'.length).split('-')[0] ?? '';
   const departedManifest = (): StickerPackRevision => {
     const ref = retained.revisions.find((revision) => revision.slug === 'meeshy-instants' && revision.rev === 2);
@@ -431,7 +441,7 @@ describe('les 390 Instants se rangent en treize packs de trente, sans rien perdr
   it('chaque Instant du dossier « instants » est dans l’un des treize packs, chacun de trente items', () => {
     expect(instants).toHaveLength(390);
     expect([...new Set(instants.map((sticker) => sticker.f))].sort()).toEqual([...INSTANT_PACKS].sort());
-    expect(INSTANT_PACKS.map((slug) => itemsOf(slug).length)).toEqual(INSTANT_PACKS.map(() => 30));
+    expect(INSTANT_PACKS.map((slug) => itemsOf(slug).filter((item) => !isSocle(item.key)).length)).toEqual(INSTANT_PACKS.map(() => 30));
   });
 
   it('un thème ne se coupe jamais entre deux packs : ses six variantes voyagent ensemble', () => {
@@ -442,7 +452,7 @@ describe('les 390 Instants se rangent en treize packs de trente, sans rien perdr
 
   it('chaque item garde la clé, les titres et le sens qu’il avait dans « Instants » v2 ; celui qui n’écrivait ni n’écrit par zones garde tout, sa sorte déclarée en plus (#23999)', () => {
     const before = new Map(departedManifest().items.map((item) => [item.key, item] as const));
-    const after = INSTANT_PACKS.flatMap((slug) => itemsOf(slug));
+    const after = INSTANT_PACKS.flatMap((slug) => itemsOf(slug)).filter((item) => !isSocle(item.key));
     expect(after.map((item) => item.key).sort()).toEqual([...before.keys()].sort());
     const meaning = (item: StickerPackItem | undefined) => (item === undefined ? null : { key: item.key, titles: item.titles, alt: item.alt, meaning: item.meaning });
     expect(after.filter((item) => JSON.stringify(meaning(item)) !== JSON.stringify(meaning(before.get(item.key)))).map((item) => item.key)).toEqual([]);

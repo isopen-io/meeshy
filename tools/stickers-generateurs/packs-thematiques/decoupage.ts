@@ -123,10 +123,19 @@ const mondeReelPackOf = (entry: CoreEntry): string => {
   return `monde-${entry.s}`;
 };
 
+/**
+ * Le SOCLE d'un pack (#24016) : `<dossier>.socle-<pack>-<sorte>`, dessiné par `tools/stickers-generateurs/socle/`
+ * dans le dossier du style qu'il partage. Il entre dans le pack que son nom porte, sous le nom de sa sorte
+ * (`texte`, `heure`, `position`, `rebours`, `trajet`) : `meeshy.<pack>.<sorte>`.
+ */
+const SOCLE = /^socle-([a-z0-9-]+)-([a-z]+)$/;
+
 /** Le pack et la clé d'un sticker : son dossier et ses attributs, jamais un rang. */
 export function destinationOf(entry: CoreEntry): { readonly pack: string; readonly key: string } {
   const dir = dirOf(entry);
   const name = nameOf(entry);
+  const socle = SOCLE.exec(name);
+  if (socle !== null) return { pack: socle[1] as string, key: socle[2] as string };
   switch (dir) {
     case 'mee':
     case 'meo': {
