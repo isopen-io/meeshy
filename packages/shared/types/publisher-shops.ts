@@ -50,7 +50,8 @@ export const shopExamples = <T>(items: readonly T[]): readonly T[] => items.slic
 
 /**
  * Un exemple : la clé de l'item dans son pack et, quand l'item a sa propre
- * image, son adresse servie (`/api/v1/pack-assets/<sha16>.<ext>`, immuable).
+ * image, son adresse servie (`/api/v1/pack-assets/<sha16>.<ext>`, immuable) —
+ * une image fixe (`.webp`) quand le pack en a une, sinon son film (`.lottie`).
  * `image` nul : le client dessine l'item par sa clé depuis le contrat du pack
  * (`contract`), comme il le fait déjà pour un pack installé.
  */

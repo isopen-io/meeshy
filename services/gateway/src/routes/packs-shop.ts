@@ -85,6 +85,21 @@ const officialStickerVitrine = (catalog: { vitrine(userId: string): Promise<read
   catalogue: (userId) => catalog.vitrine(userId),
 });
 
+/**
+ * Les packs que la vitrine unique sert au lecteur, domaine par domaine dans l'ordre de `PACK_DOMAINS`,
+ * réduits à `domains`. Exportée parce que les boutiques d'un créateur (#24020) montrent CETTE vitrine,
+ * restreinte à son éditeur : la même source, jamais une copie.
+ */
+export const servedShopPacks =
+  (catalogs: ShopCatalogs, index: PackIndex) =>
+  (userId: string, domains: readonly PackDomain[]): Promise<readonly { readonly domain: PackDomain; readonly packs: readonly object[] }[]> =>
+    Promise.all(
+      PACK_DOMAINS.filter((domain) => catalogs[domain] !== undefined && domains.includes(domain)).map(async (domain) => ({
+        domain,
+        packs: (await (catalogs[domain] as ShopCatalog).catalogue(userId)).map((pack) => ({ domain, ...pack, ...servedStickerPack(domain, pack, index) })),
+      })),
+    );
+
 export function defaultShopCatalogs(fastify: FastifyInstance, index: PackIndex): ShopCatalogs {
   return {
     sticker: officialStickerVitrine(new PackCatalog({ prisma: fastify.prisma, spec: stickerPackSpec(fastify.prisma, undefined, () => index) })),
@@ -120,11 +135,7 @@ export async function packsShopRoutes(fastify: FastifyInstance, options: PacksSh
     },
     guard('[GET /packs/shop]', async (request: FastifyRequest<{ Querystring: { domains?: string } }>, reply, viewer) => {
       const wanted = parseShopDomains(request.query.domains);
-      const served = PACK_DOMAINS.filter((domain) => catalogs[domain] !== undefined && (wanted === null || wanted.includes(domain)));
-      const [packs, solde] = await Promise.all([
-        Promise.all(served.map(async (domain) => ({ domain, packs: (await (catalogs[domain] as ShopCatalog).catalogue(viewer.userId)).map((pack) => ({ domain, ...pack, ...servedStickerPack(domain, pack, index) })) }))),
-        balance(viewer.userId),
-      ]);
+      const [packs, solde] = await Promise.all([servedShopPacks(catalogs, index)(viewer.userId, wanted ?? PACK_DOMAINS), balance(viewer.userId)]);
       reply.header('Cache-Control', 'private, no-cache');
       return sendSuccess(reply, { domains: packs, balance: solde });
     }),
