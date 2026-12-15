@@ -276,7 +276,7 @@ export type HttpRenewal = {
    * fait patienter la requête. */
   isDue(): boolean;
   ensureFresh(): Promise<void>;
-  renewAfterRefusal(presentedToken: string): Promise<RenewalOutcome>;
+  renewAfterRefusal(presentedToken: string, owner?: string | null): Promise<RenewalOutcome>;
 };
 
 /** Ce que dit un 401 — lu dans son corps, pour que la fin de session sache pourquoi. */
@@ -451,11 +451,16 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
     /* Seul un appel qui présente le crédential de la SESSION se renouvelle :
        ni un crédential forcé, ni une identité nommée par l'appelant. */
     const renewal = forced || namesAnIdentity(req.headers) ? undefined : options.renewal;
-    if (renewal?.isDue() === true) await renewal.ensureFresh();
-    const credential = forced ? (req.credential ?? null) : (options.credential?.() ?? null);
-    const presentsIdentity = !forced && (credential !== null || namesAnIdentity(req.headers));
+    /* L'identité se lit AVANT le renouvellement (#23996) : lue après, une
+       requête écrite par A partait sous le jeton de B arrivé pendant l'attente. */
     const issuedUnder = options.identity?.() ?? null;
     const identityChanged = (): boolean => !forced && options.identity !== undefined && options.identity() !== issuedUnder;
+    if (renewal?.isDue() === true) {
+      await renewal.ensureFresh();
+      if (identityChanged()) return NEVER;
+    }
+    const credential = forced ? (req.credential ?? null) : (options.credential?.() ?? null);
+    const presentsIdentity = !forced && (credential !== null || namesAnIdentity(req.headers));
     /** La charge d'une identité quittée — seulement quand CE transport a
      * présenté le crédential de session : une requête publique ne porte
      * rien de personnel. */
@@ -522,8 +527,8 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
        ferme jamais la session de B ouverte entre-temps. */
     if (unauthorized && presentsIdentity && !identityChanged()) {
       const renewable = renewal !== undefined && !replayed && credential?.kind === 'registered' && deletedAccount === null;
-      const outcome = renewable ? await renewal.renewAfterRefusal(credential.token) : null;
-      if (outcome === 'renewed') return request<T>(req, true);
+      const outcome = renewable ? await renewal.renewAfterRefusal(credential.token, tokenOwner) : null;
+      if (outcome === 'renewed') return identityChanged() ? NEVER : request<T>(req, true);
       if (outcome === 'abandoned') return NEVER;
       if (outcome === null) options.onUnauthorized?.(refusalOf(envelope));
     }

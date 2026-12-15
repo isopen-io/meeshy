@@ -98,7 +98,7 @@ const bareTransport: HttpTransport = createHttpTransport({
   renewal: {
     isDue: () => sessionRenewal.isDue(),
     ensureFresh: () => sessionRenewal.ensureFresh(),
-    renewAfterRefusal: (presentedToken) => sessionRenewal.renewAfterRefusal(presentedToken),
+    renewAfterRefusal: (presentedToken, owner) => sessionRenewal.renewAfterRefusal(presentedToken, owner),
   },
 });
 
@@ -145,7 +145,7 @@ function loadRenewer(): Promise<SessionRenewer> {
 export const sessionRenewal: SessionRenewer = {
   isDue: () => {
     const account = heldAccountOf(sessionStore.getState().session);
-    return account !== null && isJwtDue(account.token, Date.now());
+    return account !== null && account.kept !== false && isJwtDue(account.token, Date.now());
   },
   ensureFresh: () =>
     sessionRenewal.isDue()
@@ -154,9 +154,9 @@ export const sessionRenewal: SessionRenewer = {
           () => undefined,
         )
       : Promise.resolve(),
-  renewAfterRefusal: (presentedToken) =>
+  renewAfterRefusal: (presentedToken, owner) =>
     loadRenewer().then(
-      (renewer) => renewer.renewAfterRefusal(presentedToken),
+      (renewer) => renewer.renewAfterRefusal(presentedToken, owner),
       (): RenewalOutcome => 'kept',
     ),
 };

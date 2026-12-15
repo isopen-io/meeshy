@@ -350,6 +350,16 @@ describe('le script de la landing — qui est là', () => {
     expect(document.documentElement.getAttribute('data-session')).toBe('none');
   });
 
+  test('un compte NON gardé dont l’horizon est passé n’est plus un membre : l’application le purgera (#23996)', () => {
+    harness({ language: 'en', stored: session({ token: 't', sessionToken: 's', user: { id: 'u' }, expiresAt: Date.now() - 1, kept: false }) });
+    expect(document.documentElement.getAttribute('data-session')).toBe('none');
+  });
+
+  test('un compte NON gardé reste un membre jusqu’à son horizon', () => {
+    harness({ language: 'en', stored: session({ token: 't', sessionToken: 's', user: { id: 'u' }, expiresAt: future, kept: false }) });
+    expect(document.documentElement.getAttribute('data-session')).toBe('member');
+  });
+
   test('un compte dont l’échéance annoncée est passée reste un membre : l’application le restaure et renouvelle son jeton (#23996)', () => {
     harness({ language: 'en', stored: session({ token: 't', sessionToken: 's', user: { id: 'u' }, expiresAt: Date.now() - 1 }) });
     expect(document.documentElement.getAttribute('data-session')).toBe('member');

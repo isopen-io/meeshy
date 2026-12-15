@@ -745,3 +745,101 @@ describe('createSessionStore — renewToken() (#23996)', () => {
     expect(store.getState().renewToken({ userId: 'u-ada', presentedToken: 'jwt-old', token: 'jwt-new', expiresIn: 86_400 })).toBe(false);
   });
 });
+
+/**
+ * « RESTER CONNECTÉ » DÉCOCHÉ (#23996, D-250) — une session que son lecteur n'a
+ * pas voulu garder finit à l'horizon annoncé à sa connexion, et le
+ * renouvellement ne le repousse pas. Une entrée d'avant ce champ est gardée.
+ */
+describe('createSessionStore — une session NON gardée finit à son horizon', () => {
+  const ADA: SessionUser = { id: 'u-ada', username: 'ada' };
+
+  function unkept() {
+    const storage = fakeStorage();
+    const clock = { now: FIXED_NOW };
+    const store = createSessionStore({ storage, now: () => clock.now });
+    store.getState().establish({ user: ADA, token: 'jwt-ada', sessionToken: 'sess-ada', expiresIn: 86_400 });
+    store.getState().keepSession(false);
+    return { storage, clock, store };
+  }
+
+  test('le choix s’écrit dans la session tenue et sur le disque', () => {
+    const { storage, store } = unkept();
+
+    expect(store.getState().session).toMatchObject({ status: 'authenticated', kept: false });
+    expect(JSON.parse(storage.raw.get('meeshy.session') ?? '')).toMatchObject({ token: 'jwt-ada', kept: false });
+  });
+
+  test('passé l’horizon, elle est PURGÉE à la restauration', () => {
+    const { storage, clock } = unkept();
+    clock.now = FIXED_NOW + 86_400_000;
+    const reopened = createSessionStore({ storage, now: () => clock.now });
+
+    reopened.getState().restoreSession();
+
+    expect(reopened.getState().session).toEqual({ status: 'anonymous' });
+    expect(storage.raw.has('meeshy.session')).toBe(false);
+  });
+
+  test('avant l’horizon, elle est restaurée, et reste non gardée', () => {
+    const { storage, clock } = unkept();
+    clock.now = FIXED_NOW + 86_400_000 - 1;
+    const reopened = createSessionStore({ storage, now: () => clock.now });
+
+    reopened.getState().restoreSession();
+
+    expect(reopened.getState().session).toMatchObject({ status: 'authenticated', token: 'jwt-ada', kept: false });
+  });
+
+  test('un renouvellement ne repousse pas son horizon', () => {
+    const { clock, store } = unkept();
+    clock.now = FIXED_NOW + 80_000_000;
+
+    store.getState().renewToken({ userId: 'u-ada', presentedToken: 'jwt-ada', token: 'jwt-neuf', expiresIn: 86_400 });
+
+    expect(store.getState().session).toMatchObject({ token: 'jwt-neuf', expiresAt: FIXED_NOW + 86_400_000, kept: false });
+  });
+
+  test('la recocher la rend gardée : son horizon passé ne la purge plus', () => {
+    const { storage, clock, store } = unkept();
+    store.getState().keepSession(true);
+    clock.now = FIXED_NOW + 86_400_000;
+    const reopened = createSessionStore({ storage, now: () => clock.now });
+
+    reopened.getState().restoreSession();
+
+    expect(reopened.getState().session).toMatchObject({ status: 'authenticated', token: 'jwt-ada' });
+  });
+
+  test('une session GARDÉE voit son horizon repoussé par le renouvellement', () => {
+    const clock = { now: FIXED_NOW };
+    const store = createSessionStore({ storage: fakeStorage(), now: () => clock.now });
+    store.getState().establish({ user: ADA, token: 'jwt-ada', sessionToken: 'sess-ada', expiresIn: 86_400 });
+    clock.now = FIXED_NOW + 80_000_000;
+
+    store.getState().renewToken({ userId: 'u-ada', presentedToken: 'jwt-ada', token: 'jwt-neuf', expiresIn: 86_400 });
+
+    expect(store.getState().session).toMatchObject({ expiresAt: FIXED_NOW + 80_000_000 + 86_400_000 });
+  });
+
+  test('`establish` peut ouvrir une session non gardée d’un seul geste', () => {
+    const storage = fakeStorage();
+    const store = createSessionStore({ storage, now: () => FIXED_NOW });
+
+    store.getState().establish({ user: ADA, token: 'jwt-ada', sessionToken: 'sess-ada', expiresIn: 86_400, kept: false });
+
+    expect(JSON.parse(storage.raw.get('meeshy.session') ?? '')).toMatchObject({ kept: false });
+  });
+
+  test('un `kept` qui n’est pas un booléen corrompt l’entrée : purgée, fail-closed', () => {
+    const storage = fakeStorage({
+      'meeshy.session': JSON.stringify({ token: 'jwt', sessionToken: 's', user: ADA, expiresAt: FIXED_NOW + 1_000, kept: 'non' }),
+    });
+    const store = createSessionStore({ storage, now: () => FIXED_NOW });
+
+    store.getState().restoreSession();
+
+    expect(store.getState().session).toEqual({ status: 'anonymous' });
+    expect(storage.raw.has('meeshy.session')).toBe(false);
+  });
+});

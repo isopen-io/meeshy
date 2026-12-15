@@ -19,8 +19,14 @@ import { heldAccountOf, type AuthenticatedSession, type SessionStoreApi } from '
  *    transport qui rejoue UNE fois ;
  *  - UN SEUL renouvellement en vol, attaché à l'identité : celui qui change de
  *    compte pendant le vol ne reçoit ni le jeton ni le refus d'un autre ;
- *  - SEUL UN REFUS ferme la session (401, ou 403 d'âge) ; hors ligne, panne ou
- *    délai, elle est GARDÉE.
+ *  - SEUL UN REFUS ferme la session (401, 403 d'âge, 404 du compte désactivé) ;
+ *    hors ligne, panne ou délai, elle est GARDÉE, sans limite ;
+ *  - une passerelle qui RÉPOND au renouvellement par un autre 4xx pendant
+ *    qu'elle refuse les requêtes par 401 ne laisse pas une session morte à
+ *    l'écran : au troisième renouvellement ainsi répondu, elle se ferme.
+ *
+ *  - une session NON gardée (`kept: false`, « Rester connecté » décoché) ne se
+ *    renouvelle pas : son 401 la ferme, comme avant ce module.
  *
  * L'invité d'un lien (`X-Session-Token`) n'a rien à renouveler.
  */
@@ -53,7 +59,9 @@ export type RenewalOutcome = 'renewed' | 'refused' | 'kept' | 'abandoned';
 export type SessionRenewer = {
   isDue(): boolean;
   ensureFresh(): Promise<void>;
-  renewAfterRefusal(presentedToken: string): Promise<RenewalOutcome>;
+  /** `owner` : le compte qui a présenté le jeton, quand l'appelant le connaît.
+   * Un autre compte tenu depuis ⇒ `abandoned`, jamais `renewed`. */
+  renewAfterRefusal(presentedToken: string, owner?: string | null): Promise<RenewalOutcome>;
 };
 
 /** Une passerelle qui ne répond pas n'est pas rappelée avant CHAQUE requête. */
@@ -61,11 +69,24 @@ export const RENEWAL_RETRY_DELAY_MS = 30_000;
 
 const AGE_BELOW_MINIMUM = 'AGE_BELOW_MINIMUM';
 
+/** Trois renouvellements de suite répondus sans trancher, chacun confirmé par
+ * un 401 de la passerelle : la session se ferme. */
+export const RENEWAL_UNDECIDED_LIMIT = 3;
+
 /** La règle d'Android (`SessionRefresher.refuses`) : un 403 sans code d'âge
- * vient d'un intermédiaire, pas de la passerelle qui juge la session. */
+ * vient d'un intermédiaire, pas de la passerelle qui juge la session. Le 404
+ * est celui d'un compte désactivé, que `/auth/refresh` ne trouve plus. */
 export function isRenewalRefusal(failure: RenewalRefusal): boolean {
-  if (failure.status === 401) return true;
+  if (failure.status === 401 || failure.status === 404) return true;
   return failure.status === 403 && failure.code === AGE_BELOW_MINIMUM;
+}
+
+/** La passerelle a RÉPONDU sans trancher : un 4xx qui n'est ni un refus, ni
+ * une attente (408), ni un débit (429). Une panne, un délai ou l'absence de
+ * réseau ne répondent rien. */
+function answersWithoutDeciding(failure: RenewalRefusal): boolean {
+  if (failure.status < 400 || failure.status >= 500) return false;
+  return failure.status !== 408 && failure.status !== 429 && !isRenewalRefusal(failure);
 }
 
 /**
@@ -89,7 +110,7 @@ export function refreshCallOver(request: (req: HttpRequest) => Promise<ApiResult
  * refusé ont leur propre écran : rien à dire de plus.
  */
 export function sessionEndReasonOfRefusal(refusal: RenewalRefusal): 'session_expired' | null {
-  if (refusal.status !== 401) return null;
+  if (refusal.status === 403 && refusal.code === AGE_BELOW_MINIMUM) return null;
   return refusal.code === 'ACCOUNT_DELETED' || refusal.code === 'ACCOUNT_ACTIVATION_REQUIRED' ? null : 'session_expired';
 }
 
@@ -109,7 +130,11 @@ export function createSessionRenewer({
   readonly now?: () => number;
 }): SessionRenewer {
   let flight: Flight | null = null;
-  let unreached: { readonly token: string; readonly until: number } | null = null;
+  /** La dernière tentative sans verdict : `answered` porte ce que la
+   * passerelle a répondu sans trancher, `counted` dit qu'un 401 l'a déjà
+   * confirmée. */
+  let unreached: { readonly token: string; readonly until: number; readonly answered: RenewalRefusal | null; readonly counted: boolean } | null = null;
+  let undecided: { readonly token: string; readonly count: number } | null = null;
 
   const held = (): AuthenticatedSession | null => heldAccountOf(store.getState().session);
 
@@ -130,11 +155,11 @@ export function createSessionRenewer({
     if (!stillHolds(account)) return settledElsewhere(account);
     if (!result.ok) {
       const refusal: RenewalRefusal = { status: result.status, ...(result.code === undefined ? {} : { code: result.code }) };
-      if (!isRenewalRefusal(refusal)) return keep(account);
+      if (!isRenewalRefusal(refusal)) return keep(account, answersWithoutDeciding(refusal) ? refusal : null);
       onRefused(refusal, account.user.id);
       return 'refused';
     }
-    if (typeof result.data?.token !== 'string' || result.data.token === '') return keep(account);
+    if (typeof result.data?.token !== 'string' || result.data.token === '') return keep(account, null);
     const applied = store.getState().renewToken({
       userId: account.user.id,
       presentedToken: account.token,
@@ -143,12 +168,31 @@ export function createSessionRenewer({
       expiresIn: typeof result.data.expiresIn === 'number' && result.data.expiresIn > 0 ? result.data.expiresIn : 0,
     });
     unreached = null;
+    undecided = null;
     return applied ? 'renewed' : settledElsewhere(account);
   }
 
-  function keep(account: AuthenticatedSession): RenewalOutcome {
-    unreached = { token: account.token, until: now() + RENEWAL_RETRY_DELAY_MS };
+  function keep(account: AuthenticatedSession, answered: RenewalRefusal | null): RenewalOutcome {
+    unreached = { token: account.token, until: now() + RENEWAL_RETRY_DELAY_MS, answered, counted: false };
+    if (answered === null) undecided = null;
     return 'kept';
+  }
+
+  /** Un 401 de la passerelle vient de confirmer que le jeton est refusé. Si
+   * le renouvellement a lui aussi reçu une réponse, la tentative compte, une
+   * fois ; à la limite, la session se ferme. */
+  function confirmedByRefusal(account: AuthenticatedSession): RenewalOutcome {
+    if (unreached === null || unreached.token !== account.token || unreached.answered === null || !stillHolds(account)) return 'kept';
+    const answered = unreached.answered;
+    if (!unreached.counted) {
+      unreached = { ...unreached, counted: true };
+      undecided = { token: account.token, count: (undecided?.token === account.token ? undecided.count : 0) + 1 };
+    }
+    if (undecided === null || undecided.token !== account.token || undecided.count < RENEWAL_UNDECIDED_LIMIT) return 'kept';
+    undecided = null;
+    unreached = null;
+    onRefused(answered, account.user.id);
+    return 'refused';
   }
 
   function renew(account: AuthenticatedSession): Promise<RenewalOutcome> {
@@ -164,7 +208,7 @@ export function createSessionRenewer({
 
   const isDue = (): boolean => {
     const account = held();
-    return account !== null && isJwtDue(account.token, now()) && !waitsToRetry(account);
+    return account !== null && account.kept !== false && isJwtDue(account.token, now()) && !waitsToRetry(account);
   };
 
   return {
@@ -174,11 +218,17 @@ export function createSessionRenewer({
       if (account === null || !isDue()) return;
       await renew(account);
     },
-    renewAfterRefusal: async (presentedToken) => {
+    renewAfterRefusal: async (presentedToken, owner) => {
       const account = held();
       if (account === null) return 'abandoned';
+      if (owner !== undefined && owner !== null && account.user.id !== owner) return 'abandoned';
       if (account.token !== presentedToken) return 'renewed';
-      return renew(account);
+      if (account.kept === false) {
+        onRefused({ status: 401 }, account.user.id);
+        return 'refused';
+      }
+      const outcome = waitsToRetry(account) ? 'kept' : await renew(account);
+      return outcome === 'kept' ? confirmedByRefusal(account) : outcome;
     },
   };
 }

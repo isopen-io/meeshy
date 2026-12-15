@@ -42,6 +42,9 @@ import { claimLegacySession } from './legacy-session';
  *    `expiresAt` n'est que l'horizon ANNONCÉ, le JWT ne vit que 24 h et la
  *    session se renouvelle (`session-renewal.ts`) — seule la passerelle sait
  *    si elle vaut encore, et c'est son refus qui la ferme, avec son motif.
+ *    SAUF la session que son lecteur n'a pas voulu garder (`kept: false`,
+ *    « Rester connecté » décoché) : elle finit à cet horizon, purgée à la
+ *    restauration, et aucun renouvellement ne le repousse.
  */
 
 /**
@@ -126,6 +129,9 @@ export type AuthenticatedSession = {
    * la passerelle a servi le jeton : l'horizon ANNONCÉ de la session. Ce
    * n'est pas l'échéance du JWT, qui se lit dans le jeton (`jwt-expiry.ts`). */
   readonly expiresAt: number;
+  /** `false` : « Rester connecté » décoché — la session finit à `expiresAt`
+   * et ne se renouvelle pas. Absent : gardée (toute entrée d'avant #23996). */
+  readonly kept?: false;
 };
 
 export type SessionState =
@@ -189,7 +195,13 @@ export type SessionStoreState = {
      * `login.ts:339-346`) — jamais une échéance déjà calculée : deux sites
      * qui la calculent divergeraient. */
     readonly expiresIn: number;
+    /** `false` : la session ne sera ni gardée ni renouvelée passé son horizon. */
+    readonly kept?: boolean;
   }): void;
+  /** « Rester connecté sur cet appareil », tel que la connexion vient de le
+   * choisir — écrit dans la session TENUE et dans son entrée persistée. Sans
+   * effet hors d'un compte effectif. */
+  keepSession(kept: boolean): void;
   /**
    * OUVRE UNE SESSION D'INVITÉ (#5561). Aucune `expiresIn` n'est servie par la
    * porte de jonction : l'horizon est posé ICI, côté client
@@ -210,7 +222,8 @@ export type SessionStoreState = {
    * LE JETON RENOUVELÉ du compte tenu (#23996) — écrit seulement si ce compte
    * tient encore le jeton PRÉSENTÉ au renouvellement : un changement de compte
    * pendant le vol n'écrit pas le jeton d'un autre. L'horizon annoncé ne
-   * recule jamais. Rend `false` quand rien n'a été écrit.
+   * recule jamais, et celui d'une session non gardée n'avance pas non plus.
+   * Rend `false` quand rien n'a été écrit.
    */
   renewToken(payload: {
     readonly userId: string;
@@ -293,6 +306,7 @@ type PersistedAccount = PersistedOrigin & {
   readonly sessionToken: string;
   readonly user: SessionUser;
   readonly expiresAt: number;
+  readonly kept?: false;
 };
 
 type PersistedGuest = PersistedOrigin & {
@@ -395,6 +409,7 @@ function isPersistedSession(value: unknown): value is PersistedSession {
   if (typeof v.sessionToken !== 'string') return false;
   if (typeof v.expiresAt !== 'number' || !Number.isFinite(v.expiresAt)) return false;
   if (v.origin !== undefined && typeof v.origin !== 'string') return false;
+  if (v.kept !== undefined && typeof v.kept !== 'boolean') return false;
   /* Un invité EXIGE un jeton non vide : c'est sa seule créance. Un compte, lui,
      peut en porter un vide — la reprise du legacy en écrit un quand le legacy
      n'en avait pas (`legacy-session.ts:148`), et son `token` suffit. */
@@ -449,8 +464,13 @@ function persist(storage: SessionStorage, session: PersistedSession): void {
 function persistHeld(storage: SessionStorage, held: AuthenticatedSession, user: SessionUser): void {
   const persisted = readPersisted(storage);
   if (typeof persisted !== 'object' || persisted.kind === 'guest' || persisted.token !== held.token || persisted.sessionToken !== held.sessionToken) return;
-  persist(storage, { ...persisted, user, token: held.token, sessionToken: held.sessionToken, expiresAt: held.expiresAt });
+  const { kept: _choice, ...entry } = persisted;
+  persist(storage, { ...entry, user, token: held.token, sessionToken: held.sessionToken, expiresAt: held.expiresAt, ...keptField(held.kept) });
 }
+
+/** Seul le refus s'écrit : une session gardée ne porte pas le champ, comme
+ * toute entrée d'avant lui. */
+const keptField = (kept: boolean | undefined): { readonly kept?: false } => (kept === false ? { kept: false } : {});
 
 /** Le jeton renouvelé ne réécrit que l'entrée de SA session : même compte,
  * même identifiant de session. Un autre onglet qui s'est reconnecté garde la
@@ -461,6 +481,10 @@ function persistRenewed(storage: SessionStorage, previous: AuthenticatedSession,
   if (persisted.user.id !== previous.user.id || persisted.sessionToken !== previous.sessionToken) return;
   persist(storage, { ...persisted, token: renewed.token, sessionToken: renewed.sessionToken, expiresAt: renewed.expiresAt });
 }
+
+/** L'invité, et le compte qui n'a pas voulu rester connecté, finissent à
+ * l'horizon écrit ; un compte gardé le dépasse et se renouvelle. */
+const endsAtHorizon = (persisted: PersistedSession): boolean => persisted.kind === 'guest' || persisted.kept === false;
 
 function purge(storage: SessionStorage): void {
   try {
@@ -572,11 +596,19 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
 
   return createStore<SessionStoreState>((set, get) => ({
     session: { status: 'anonymous' },
-    establish: ({ user, token, sessionToken, expiresIn }) => {
+    establish: ({ user, token, sessionToken, expiresIn, kept }) => {
       const projected = pickSessionUser(user);
       const expiresAt = now() + expiresIn * 1000;
-      persist(storage, { user: projected, token, sessionToken, expiresAt, origin });
-      set({ session: { status: 'authenticated', user: projected, token, sessionToken, expiresAt } });
+      persist(storage, { user: projected, token, sessionToken, expiresAt, origin, ...keptField(kept) });
+      set({ session: { status: 'authenticated', user: projected, token, sessionToken, expiresAt, ...keptField(kept) } });
+    },
+    keepSession: (kept) => {
+      const current = get().session;
+      if (current.status !== 'authenticated') return;
+      const { kept: _previous, ...held } = current;
+      const next: AuthenticatedSession = { ...held, ...keptField(kept) };
+      persistHeld(storage, next, next.user);
+      set({ session: next });
     },
     establishGuest: ({ sessionToken, guest }) => {
       const projected = pickGuest(guest);
@@ -609,7 +641,7 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
         ...account,
         token,
         sessionToken: sessionToken === undefined || sessionToken === '' ? account.sessionToken : sessionToken,
-        expiresAt: Math.max(account.expiresAt, now() + expiresIn * 1000),
+        expiresAt: account.kept === false ? account.expiresAt : Math.max(account.expiresAt, now() + expiresIn * 1000),
       };
       persistRenewed(storage, account, renewed);
       set({ session: current.status === 'guest' ? { ...current, account: renewed } : renewed });
@@ -619,7 +651,7 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
       if (readPersisted(storage) === 'absent') adoptLegacySession(storage, now());
       const persisted = readPersisted(storage);
       if (persisted === 'absent') return;
-      if (persisted === 'corrupted' || (persisted.kind === 'guest' && persisted.expiresAt <= now())) {
+      if (persisted === 'corrupted' || (endsAtHorizon(persisted) && persisted.expiresAt <= now())) {
         purge(storage);
         return;
       }
@@ -646,6 +678,7 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
           token: persisted.token,
           sessionToken: persisted.sessionToken,
           expiresAt: persisted.expiresAt,
+          ...keptField(persisted.kept),
         },
       });
     },

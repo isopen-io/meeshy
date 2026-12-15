@@ -148,7 +148,10 @@ export function createAccountVault({
     );
   };
 
-  const live = (session: PreservedSession | null): session is PreservedSession => session !== null && session.expiresAt > now();
+  /* Seule une session GARDÉE est rangée (`leaveActive`), et une session
+     gardée dépasse son horizon annoncé : elle se renouvelle une fois reprise
+     (#23996), et c'est le refus de la passerelle qui la ferme. */
+  const live = (session: PreservedSession | null): session is PreservedSession => session !== null;
 
   return {
     list: () => sorted(here()),
@@ -255,6 +258,7 @@ export function createAccountSwitcher({
 
   return {
     admit: (user, keepsSession) => {
+      if (keepsSession !== undefined && heldAccountOf(store.getState().session)?.user.id === user.id) store.getState().keepSession(keepsSession);
       vault.noteActive(user, keepsSession);
       keepWithinLimit(user.id);
     },
@@ -272,6 +276,7 @@ export function createAccountSwitcher({
         token: session.token,
         sessionToken: session.sessionToken,
         expiresIn: (session.expiresAt - now()) / 1000,
+        kept: target.keepsSession,
       });
       vault.noteActive(target.user);
       keepWithinLimit(target.user.id);

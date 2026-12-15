@@ -136,14 +136,37 @@ describe('changer de compte', () => {
     expect(stored).toContain('"tB"');
   });
 
-  test('une session gardée mais ÉCHUE redemande le mot de passe, et quitte le coffre', () => {
+  test('une session GARDÉE dont l’horizon annoncé est passé se reprend sans mot de passe : c’est son renouvellement qui dira si elle vaut encore (#23996)', () => {
     const device = makeDevice();
     device.signIn(alice, 'tA');
     device.switcher.suspend();
     device.clock.now = NOW + (DAY_S + 1) * 1000;
 
-    expect(device.switcher.switchTo('a1')).toBe('needs-password');
-    expect(device.vault.hasPreservedSession('a1')).toBe(false);
+    expect(device.vault.hasPreservedSession('a1')).toBe(true);
+    expect(device.switcher.switchTo('a1')).toBe('switched');
+    expect(device.activeToken()).toBe('tA');
+  });
+
+  test('« Rester connecté » décoché à la connexion : la session ouverte porte ce choix (#23996)', () => {
+    const device = makeDevice();
+    device.signIn(alice, 'tA');
+    device.switcher.suspend();
+    device.store.getState().establish({ user: bob, token: 'tB', sessionToken: 's-tB', expiresIn: DAY_S });
+
+    device.switcher.admit(bob, false);
+
+    expect(device.store.getState().session).toMatchObject({ user: { id: 'b2' }, kept: false });
+    expect(JSON.parse(device.storage.raw.get('meeshy.session') ?? '')).toMatchObject({ kept: false });
+  });
+
+  test('la case cochée, ou non proposée : la session ouverte est gardée', () => {
+    const device = makeDevice();
+    device.store.getState().establish({ user: alice, token: 'tA', sessionToken: 's-tA', expiresIn: DAY_S });
+
+    device.switcher.admit(alice);
+
+    const session = device.store.getState().session;
+    expect(session.status === 'authenticated' ? session.kept : false).toBeUndefined();
   });
 
   test('un compte inconnu redemande le mot de passe', () => {
