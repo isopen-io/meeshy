@@ -4,9 +4,11 @@ import { useStore } from 'zustand/react';
 import { AuthBrandFooter, AuthRefusal, AuthSubmitButton, AuthTitle } from '@/components/auth-chrome';
 import { AgeBlocked, AuthColumn, isAgeBelowMinimum } from '@/components/auth-column';
 import { Field } from '@/components/field';
+import { KeepSignedIn } from '@/components/keep-signed-in';
 import { MagicLinkPanel, defaultMagicLinkDeps, magicLinkRefusalText, type MagicLinkPanelDeps, type MagicLinkSent } from '@/components/magic-link-panel';
 import { auth, isVerificationRequired } from '@/lib/api/auth';
 import { apiConfig } from '@/lib/api/config';
+import { createKeepChoice } from '@/lib/api/keep-choice';
 import { sessionStore } from '@/lib/api/session';
 import { useOnline } from '@/lib/net/online';
 import { holdPendingVerification } from '@/lib/pending-verification';
@@ -45,6 +47,8 @@ import { AuthSiteFooter } from '@/components/auth-site-footer';
  * paramètre, et son ancienne écriture `?methode=motdepasse`, restent ACCEPTÉS —
  * des liens déjà partis les portent — et ne changent plus rien : aucune lecture
  * n'en dépend, donc aucune valeur n'en est refusée.
+ *
+ * « Rester connecté » (#24012, D-253) est UNE ligne, cochée, sous les champs.
  *
  * La liste des comptes de l'appareil (#8286) précède le formulaire — elle
  * ouvre un compte GARDÉ sans mot de passe, et préremplit l'identifiant des
@@ -186,17 +190,14 @@ export function LoginForm({
   const language = useInterfaceLanguage();
   const shortViewport = useShortViewport();
   const [deviceAccounts, setDeviceAccounts] = useState<readonly DeviceAccount[]>(() => accounts.vault.list());
-  /** Proposée au compte SUPPLÉMENTAIRE seulement : le premier est gardé sans
-   * question. Lue au montage — la liste ne change pas sous la saisie. */
-  const [offersKeepSignedIn] = useState(() => accounts.switcher.offersKeepSignedIn());
-  const [keepSignedIn, setKeepSignedIn] = useState(true);
+  /** « RESTER CONNECTÉ » (#24012, D-253) : cochée par défaut, au premier
+   * compte du navigateur comme à un compte supplémentaire ; elle voyage en
+   * `rememberDevice` avec le mot de passe comme avec la demande de code. */
+  const [rememberDevice, setRememberDevice] = useState(true);
+  const applyKeepChoice = createKeepChoice({ store: sessionStore, switcher: accounts.switcher });
 
   const requires2FA = session.status === 'pending2fa';
   const showsBrand = !shortViewport && codeSent === null;
-  /** LE PREMIER COMPTE DE L'APPAREIL EST GARDÉ SANS QUESTION (#23997, miroir
-   * de `KeepSignedInPolicy` sur Android) : sans case à cocher, la session est
-   * demandée gardée ; avec, c'est la case qui parle. */
-  const rememberDevice = offersKeepSignedIn ? keepSignedIn : true;
   /** Ce que le lien vers l'inscription transmet — il ne doit pas perdre
    * l'invitation, ni propager un `next` hostile. `undefined` : `href()` omet
    * alors le paramètre. */
@@ -212,7 +213,7 @@ export function LoginForm({
    */
   useEffect(() => {
     if (session.status !== 'authenticated') return;
-    accounts.switcher.admit(session.user, offersKeepSignedIn ? keepSignedIn : undefined);
+    applyKeepChoice(rememberDevice);
     navigate(landingAfterSession(next, href('list')), true);
   }, [session.status, next]);
 
@@ -290,7 +291,7 @@ export function LoginForm({
        l'adresse. */
     if (isVerificationRequired(result.data)) {
       const { email, accountCreated, pendingSessionToken } = result.data;
-      holdPendingVerification({ email, password, accountCreated, ...(pendingSessionToken !== undefined ? { pendingSessionToken } : {}) });
+      holdPendingVerification({ email, password, accountCreated, keepsSession: rememberDevice, ...(pendingSessionToken !== undefined ? { pendingSessionToken } : {}) });
       navigate(href('verifyEmail', undefined, { email: result.data.email, ...nextSearch }));
     }
     // Un succès (avec ou sans 2FA) écrit le magasin — `session.status` change
@@ -429,7 +430,7 @@ export function LoginForm({
              la machine que l'écran plein `/auth/magic-link` monte aussi : compte
              à rebours, renvoi, saisie du code. « Annuler » rend le formulaire. */
           <MagicLinkPanel
-            deps={magicLinkDeps}
+            deps={{ ...magicLinkDeps, keepChoice: applyKeepChoice }}
             next={next}
             initialEmail={codeSent.email}
             sent={codeSent.sent}
@@ -487,18 +488,7 @@ export function LoginForm({
 
             {errorMessage !== null ? <AuthRefusal>{errorMessage}</AuthRefusal> : null}
 
-            {offersKeepSignedIn ? (
-              <label data-keep-signed-in className="flex items-center gap-3 text-body" style={{ minHeight: 44, color: 'var(--color-ios-ink)' }}>
-                <input
-                  type="checkbox"
-                  checked={keepSignedIn}
-                  onChange={(e) => setKeepSignedIn(e.currentTarget.checked)}
-                  className="size-5 shrink-0"
-                  style={{ accentColor: 'var(--color-ios-brand)' }}
-                />
-                {translate(language, 'accounts.keep_signed_in')}
-              </label>
-            ) : null}
+            <KeepSignedIn language={language} checked={rememberDevice} onChange={setRememberDevice} />
 
             <AuthSubmitButton
               disabled={username.trim() === '' || !online}

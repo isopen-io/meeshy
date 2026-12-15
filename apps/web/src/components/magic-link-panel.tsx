@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { auth } from '@/lib/api/auth';
+import type { KeepChoice } from '@/lib/api/keep-choice';
 import { isEmailValid } from '@/lib/signup-form';
 import { useOnline } from '@/lib/net/online';
 import { safeNextPath } from '@/lib/session-guard';
@@ -23,6 +24,7 @@ import { EmailSentNotice } from './email-sent-notice';
 import { Field } from './field';
 import { GlyphSvg } from './glyph';
 import { AUTH_GLYPHS } from './glyphs-auth';
+import { KeepSignedIn } from './keep-signed-in';
 import { InfoHintButton, InfoHintText, useInfoHint, type InfoHint } from './info-hint';
 
 /**
@@ -51,6 +53,8 @@ export type MagicLinkPanelDeps = {
   readonly verifyEmail?: typeof auth.verifyEmail;
   /** L'état de l'adresse via le jeton d'attente (#8083) — `auth.verificationStatus` si absent. */
   readonly verificationStatus?: typeof auth.verificationStatus;
+  /** Pose « Rester connecté » sur la session que le code ouvre — celui de l'appareil si absent. */
+  readonly keepChoice?: KeepChoice;
 };
 
 export const defaultMagicLinkDeps: MagicLinkPanelDeps = {
@@ -137,7 +141,9 @@ export type MagicLinkPanelProps = {
   readonly sendOnMount?: boolean;
   /** La demande que l'hôte a déjà faite (`/login`, #23997). */
   readonly sent?: MagicLinkSent;
-  /** Voyage avec chaque demande de ce panneau — omis si absent, comme `auth.login`. */
+  /** « Rester connecté », quand l'HÔTE l'a déjà recueilli (`/login`,
+   * `/signup`) : il voyage avec chaque demande, et le panneau ne montre pas de
+   * seconde case. Absent : le panneau porte la sienne, cochée (#24012). */
   readonly rememberDevice?: boolean;
 };
 
@@ -150,7 +156,7 @@ export function MagicLinkPanel({
   initialEmail = '',
   sendOnMount = false,
   sent,
-  rememberDevice,
+  rememberDevice: hostChoice,
 }: MagicLinkPanelProps) {
   const online = useOnline();
   const [step, setStep] = useState<'input' | 'waiting'>(sent === undefined ? 'input' : 'waiting');
@@ -162,6 +168,8 @@ export function MagicLinkPanel({
   const [focused, setFocused] = useState(false);
   const [codeVerified, setCodeVerified] = useState(false);
   const [pendingSessionToken, setPendingSessionToken] = useState<string | null>(sent?.pendingSessionToken ?? null);
+  const [ownChoice, setOwnChoice] = useState(true);
+  const rememberDevice = hostChoice ?? ownChoice;
   const howItWorksState = useInfoHint();
   const language = currentInterfaceLanguage();
 
@@ -175,7 +183,7 @@ export function MagicLinkPanel({
     const returnUrl = safeNextPath(next);
     const result = await deps.request({
       email,
-      ...(rememberDevice !== undefined ? { rememberDevice } : {}),
+      rememberDevice,
       ...(returnUrl !== null ? { returnUrl } : {}),
     });
     setSubmitting(false);
@@ -256,6 +264,8 @@ export function MagicLinkPanel({
                   {...(deps.verifyEmail === undefined ? {} : { verifyEmail: deps.verifyEmail })}
                   {...(deps.verificationStatus === undefined ? {} : { verificationStatus: deps.verificationStatus })}
                   pendingSessionToken={pendingSessionToken}
+                  keepsSession={rememberDevice}
+                  {...(deps.keepChoice === undefined ? {} : { keepChoice: deps.keepChoice })}
                   onVerified={() => setCodeVerified(true)}
                 />
               )}
@@ -346,6 +356,8 @@ export function MagicLinkPanel({
       </Field>
 
       {banner !== null ? <AuthRefusal>{banner}</AuthRefusal> : null}
+
+      {hostChoice === undefined ? <KeepSignedIn language={language} checked={ownChoice} onChange={setOwnChoice} /> : null}
 
       <AuthSubmitButton
         disabled={!isEmailValid(email) || !online}

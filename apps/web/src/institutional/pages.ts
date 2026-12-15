@@ -3,6 +3,7 @@ import { PAGE_CHILD_SAFETY } from './child-safety';
 import { PAGE_CONTACT } from './contact';
 import { PAGE_FAQ } from './faq';
 import { PAGE_HELP } from './help';
+import { PAGE_MINORS } from './minors';
 import { PAGE_PARTNERS } from './partners';
 import { PAGE_PRIVACY } from './privacy';
 import { PAGE_TERMS } from './terms';
@@ -27,6 +28,7 @@ export const INSTITUTIONAL_PAGES: readonly { readonly route: SitePage; readonly 
      les ouvre depuis l'App Store, et elles rendaient « adresse inconnue ». */
   { route: 'faq', page: PAGE_FAQ },
   { route: 'help', page: PAGE_HELP },
+  { route: 'minors', page: PAGE_MINORS },
   { route: 'partners', page: PAGE_PARTNERS },
   { route: 'privacy', page: PAGE_PRIVACY },
   { route: 'terms', page: PAGE_TERMS },

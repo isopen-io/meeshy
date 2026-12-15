@@ -4,6 +4,7 @@ import { renderToStaticMarkup as render } from 'react-dom/server';
 
 import { PAGE_ABOUT } from './about';
 import { PAGE_CHILD_SAFETY } from './child-safety';
+import { PAGE_MINORS } from './minors';
 import { PAGE_PARTNERS } from './partners';
 import { PAGE_PRIVACY } from './privacy';
 import { PAGE_TERMS } from './terms';
@@ -19,6 +20,7 @@ import type { Block, ContentPage } from './type';
 const LONG_PAGES = [
   ['about', PAGE_ABOUT],
   ['child-safety', PAGE_CHILD_SAFETY],
+  ['minors', PAGE_MINORS],
   ['partners', PAGE_PARTNERS],
   ['privacy', PAGE_PRIVACY],
   ['terms', PAGE_TERMS],
@@ -50,10 +52,11 @@ const bodyFingerprint = (page: ContentPage): string =>
 describe('Pages longues — le texte reste mot pour mot', () => {
   const recorded: Record<(typeof LONG_PAGES)[number][0], string> = {
     about: '440934f41ee5918b',
-    'child-safety': '2c5630eb00cf5dc1',
+    'child-safety': '6df7ae14a3a50cbd',
+    minors: 'f5faa39d25e6af05',
     partners: '4dcbeb4b485f5776',
-    privacy: '23851f7e59ebfec8',
-    terms: '5c2e2c9ce6680b10',
+    privacy: 'f7364dcab25d4781',
+    terms: '1334355534e74ee2',
   };
   for (const [route, page] of LONG_PAGES) {
     test(`/${route} : hors titres, le contenu est celui d’avant le gabarit`, () => {

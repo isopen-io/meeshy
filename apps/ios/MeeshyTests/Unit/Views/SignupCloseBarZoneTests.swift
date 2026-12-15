@@ -1,4 +1,8 @@
 import XCTest
+import SwiftUI
+import UIKit
+import MeeshySDK
+@testable import Meeshy
 
 /// La croix « Fermer » de l'inscription vit dans SA zone (#8080).
 ///
@@ -29,5 +33,51 @@ final class SignupCloseBarZoneTests: XCTestCase {
         let code = try signupSource()
         XCTAssertFalse(code.contains("safeAreaInset(edge:.top){closeBar}"),
                        "un inset sans fond laisse le formulaire défiler sous la croix")
+    }
+}
+
+@MainActor
+final class AuthScreensPhotoTests: XCTestCase {
+
+    private static let screen = CGSize(width: 402, height: 874)
+
+    private func photograph<Content: View>(_ content: Content, named name: String, style: UIUserInterfaceStyle) throws {
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
+            throw XCTSkip("aucune scène de fenêtre : la photo \(name) ne peut pas être prise")
+        }
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(origin: .zero, size: Self.screen)
+        window.overrideUserInterfaceStyle = style
+        let host = UIHostingController(rootView: content)
+        host.view.frame = window.bounds
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(2))
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        let attachment = XCTAttachment(image: image)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTAssertGreaterThan(image.size.width * image.size.height, 0)
+    }
+
+    func test_login_clair() throws {
+        try photograph(LoginView().environmentObject(AuthManager.shared), named: "login-clair", style: .light)
+    }
+
+    func test_login_sombre() throws {
+        try photograph(LoginView().environmentObject(AuthManager.shared), named: "login-sombre", style: .dark)
+    }
+
+    func test_signup_clair() throws {
+        try photograph(SignupView(), named: "signup-clair", style: .light)
+    }
+
+    func test_signup_sombre() throws {
+        try photograph(SignupView(), named: "signup-sombre", style: .dark)
     }
 }

@@ -42,6 +42,8 @@ const logger = enhancedLogger.child({ module: 'SessionJwt' });
 /** Nom du claim qui rattache un jeton à sa ligne `UserSession`. */
 export const SESSION_CLAIM = 'sid' as const;
 
+export const GENERATION_CLAIM = 'gen' as const;
+
 /** Durée de vie d'un JWT d'authentification — inchangée par ce lot. */
 export const TOKEN_TTL: jwt.SignOptions['expiresIn'] = '24h';
 
@@ -62,6 +64,7 @@ export interface SessionBoundTokenPayload {
   role: string;
   /** Identifiant de la ligne `UserSession` qui a émis ce jeton. */
   sid?: string;
+  gen?: number;
   /** Émission, en secondes epoch — posé par `jsonwebtoken`. */
   iat?: number;
   /** Expiration, en secondes epoch — posé par `jsonwebtoken`. */
@@ -180,15 +183,19 @@ export function signSessionToken(params: {
   readonly user: TokenSubject;
   readonly secret: string;
   readonly sessionId?: string | null;
+  readonly generation?: number | null;
   readonly expiresIn?: jwt.SignOptions['expiresIn'];
 }): string {
-  const { user, secret, sessionId, expiresIn = TOKEN_TTL } = params;
+  const { user, secret, sessionId, generation, expiresIn = TOKEN_TTL } = params;
 
   const payload: SessionBoundTokenPayload = {
     userId: user.id,
     username: user.username,
     role: user.role,
     ...(sessionId ? { [SESSION_CLAIM]: sessionId } : {}),
+    ...(sessionId && typeof generation === 'number' && Number.isInteger(generation) && generation > 0
+      ? { [GENERATION_CLAIM]: generation }
+      : {}),
   };
 
   return jwt.sign(payload, secret, { expiresIn });

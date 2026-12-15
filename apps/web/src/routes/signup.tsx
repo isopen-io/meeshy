@@ -10,8 +10,9 @@ import { DerivedIdentity } from '@/components/derived-identity';
 import { EmailTakenActions } from '@/components/email-taken-actions';
 import { Field } from '@/components/field';
 import { Glyph } from '@/components/glyph';
+import { KeepSignedIn } from '@/components/keep-signed-in';
 import { LanguageSheet } from '@/components/language-sheet';
-import { MagicLinkPanel, type MagicLinkPanelDeps } from '@/components/magic-link-panel';
+import { MagicLinkPanel, defaultMagicLinkDeps, type MagicLinkPanelDeps } from '@/components/magic-link-panel';
 import { RungReveal } from '@/components/rung-reveal';
 import { SIGNUP_IDENTITY_EDITOR_ID, SignupChips } from '@/components/signup-chips';
 import {
@@ -29,6 +30,7 @@ import { getLanguageInfo } from '@meeshy/shared/utils/languages';
 
 import { auth, isPhoneConflict, isVerificationRequired, type RegisterBody, type RegisterResponseData } from '@/lib/api/auth';
 import type { ApiResult } from '@/lib/api/http';
+import { keepChoice as deviceKeepChoice, type KeepChoice } from '@/lib/api/keep-choice';
 import { type Country } from '@/lib/countries';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -153,11 +155,14 @@ export default function SignupScreen({
   referralDeps = defaultReferralDeps,
   register = auth.register,
   magicLinkDeps,
+  keepChoice = deviceKeepChoice,
 }: {
   readonly referralDeps?: SignupReferralDeps;
   readonly register?: SignupRegister;
   /** La demande du lien de connexion d'une adresse déjà utilisée (#8216). */
   readonly magicLinkDeps?: MagicLinkPanelDeps;
+  /** Pose « Rester connecté » sur la session du compte créé (#24012). */
+  readonly keepChoice?: KeepChoice;
 } = {}) {
   const session = useStore(sessionStore, (s) => s.session);
   const online = useOnline();
@@ -173,6 +178,8 @@ export default function SignupScreen({
   const [isSubmitting, setSubmitting] = useState(false);
   /** La zone que la puce `@pseudo` replie a été DEMANDÉE (#23998). */
   const [isIdentityRequested, setIdentityRequested] = useState(false);
+  /** « Rester connecté » (#24012, D-253) — cochée par défaut. */
+  const [keepSignedIn, setKeepSignedIn] = useState(true);
   const [isShowingCountrySheet, setShowingCountrySheet] = useState(false);
   const [isShowingLanguageSheet, setShowingLanguageSheet] = useState(false);
   const referral = useSignupReferral(referralDeps);
@@ -268,10 +275,11 @@ export default function SignupScreen({
     setTakenEmail(null);
     if (isVerificationRequired(result.data)) {
       const { email, accountCreated, pendingSessionToken } = result.data;
-      holdPendingVerification({ email, accountCreated, ...(pendingSessionToken !== undefined ? { pendingSessionToken } : {}) });
+      holdPendingVerification({ email, accountCreated, keepsSession: keepSignedIn, ...(pendingSessionToken !== undefined ? { pendingSessionToken } : {}) });
       navigate(href('verifyEmail', undefined, { email, ...(safeNext !== null ? { next: safeNext } : {}) }));
       return;
     }
+    keepChoice(keepSignedIn);
     navigate(landingAfterRegistration({ next }), true);
   }
 
@@ -312,7 +320,8 @@ export default function SignupScreen({
       <AuthColumn className="min-h-0">
         <AuthHeader back="login" backSearch={loginSearch} />
         <MagicLinkPanel
-          {...(magicLinkDeps === undefined ? {} : { deps: magicLinkDeps })}
+          deps={{ ...(magicLinkDeps ?? defaultMagicLinkDeps), keepChoice }}
+          rememberDevice={keepSignedIn}
           next={next}
           initialEmail={signInLinkEmail}
           sendOnMount
@@ -476,6 +485,8 @@ export default function SignupScreen({
               </p>
             </div>
           ) : null}
+
+          {progress.identityShown ? <KeepSignedIn language={interfaceLanguage} checked={keepSignedIn} onChange={setKeepSignedIn} /> : null}
 
           {/* « S'INSCRIRE » — le SEUL bouton (#23998) : présent dès
               l'ouverture, actif dès les puces. */}

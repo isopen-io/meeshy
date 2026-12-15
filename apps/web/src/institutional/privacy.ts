@@ -165,7 +165,12 @@ export const PAGE_PRIVACY: ContentPage = {
             "Meeshy est réservé aux personnes de 13 ans et plus. Une date de naissance indiquant moins de 13 ans est refusée et n'est pas enregistrée.",
             "Votre date de naissance vous est demandée après l'inscription, et sa déclaration est facultative : vous pouvez passer cette étape.",
             "Si vous la déclarez, elle sert uniquement à calculer votre tranche d'âge, à chaque fois que c'est nécessaire, sans qu'aucun autre indicateur ne soit conservé : Meeshy Global n'est ouverte en écriture qu'à partir de 18 ans. De 13 à 17 ans, vous pouvez la lire sans y écrire, et l'écriture s'ouvre d'elle-même le jour de vos 18 ans.",
+            "De 13 à 17 ans, vous utilisez Meeshy avec l'accord de l'un de vos parents ou de votre représentant légal, qui peut exercer vos droits pour vous et demander la fermeture de votre compte.",
           ],
+        },
+        {
+          kind: 'encadre',
+          rows: [{ text: 'Mineurs sur Meeshy : règles d’usage et informations pour les parents', href: '/minors' }],
         },
       ],
     },
@@ -440,6 +445,7 @@ export const PAGE_PRIVACY: ContentPage = {
       { label: 'Contact', href: '/contact' },
       { label: 'Partenaires', href: '/partners' },
       { label: 'Sécurité des enfants', href: '/child-safety' },
+      { label: 'Mineurs', href: '/minors' },
     ],
   },
 };

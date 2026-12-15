@@ -86,9 +86,15 @@ export const PAGE_TERMS: ContentPage = {
           kind: 'paragraphes',
           body: [
             "Meeshy est réservé aux personnes de 13 ans et plus. Si vous avez moins de 13 ans, vous ne pouvez ni créer de compte ni utiliser le service.",
+            "De 13 à 17 ans, vous utilisez Meeshy avec l'accord de l'un de vos parents ou de votre représentant légal, et vous suivez les règles d'usage de la page « Mineurs sur Meeshy ».",
+            "Meeshy ne contrôle pas l'âge à l'inscription : en créant un compte, vous déclarez avoir au moins 13 ans.",
             "Déclarer votre date de naissance est facultatif. Une date déclarée n'est enregistrée qu'une fois ; pour la corriger, contactez le support.",
             "Meeshy Global, l'espace ouvert à tous, n'est ouvert en écriture qu'à partir de 18 ans. De 13 à 17 ans, vous pouvez y lire les messages sans pouvoir y écrire, et l'écriture s'ouvre d'elle-même le jour de vos 18 ans.",
           ],
+        },
+        {
+          kind: 'encadre',
+          rows: [{ text: 'Mineurs sur Meeshy : règles d’usage et informations pour les parents', href: '/minors' }],
         },
       ],
     },
@@ -218,6 +224,7 @@ export const PAGE_TERMS: ContentPage = {
       { label: 'Partenaires', href: '/partners' },
       { label: 'Politique de confidentialité', href: '/privacy' },
       { label: 'Sécurité des enfants', href: '/child-safety' },
+      { label: 'Mineurs', href: '/minors' },
     ],
   },
 };

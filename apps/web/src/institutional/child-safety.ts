@@ -180,6 +180,7 @@ export const PAGE_CHILD_SAFETY: ContentPage = {
     links: [
       { label: "Conditions d'utilisation", href: '/terms' },
       { label: 'Politique de confidentialité', href: '/privacy' },
+      { label: 'Mineurs', href: '/minors' },
       { label: "Centre d'aide", href: '/help' },
       { label: 'Contact', href: '/contact' },
     ],
