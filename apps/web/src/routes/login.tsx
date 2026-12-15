@@ -34,7 +34,7 @@ import { AuthSiteFooter } from '@/components/auth-site-footer';
  * L'ÉCRAN DE CONNEXION (#5555) — anatomie de `LoginView.swift`.
  *
  * UN ÉCRAN, UN BOUTON (#23997, D-251) : un identifiant (« E-mail, téléphone ou
- * pseudo »), un mot de passe FACULTATIF, « Continuer ».
+ * pseudo »), un mot de passe FACULTATIF, « Me connecter ».
  *
  *  - mot de passe rempli ⇒ la connexion par mot de passe (second facteur et
  *    adresse inconnue ⇒ `/auth/verify-email`, inchangés) ;

@@ -83,7 +83,7 @@ export type { SignupReferralDeps } from '@/components/signup-extras';
  *    que le compte sera, modifiable d'un toucher — la première ouvre le nom
  *    affiché, le pseudo et le mot de passe facultatif, et s'ouvre d'elle-même
  *    quand un de ces champs porte un refus ;
- * 4. UN bouton, « S'inscrire » : il crée le compte, ouvre la session et mène
+ * 4. UN bouton, « Créer mon compte » : il crée le compte, ouvre la session et mène
  *    à l'application.
  *
  * AUCUNE note permanente sous un champ : seul un REFUS s'y dit. La preuve de
@@ -237,7 +237,7 @@ export default function SignupScreen({
   }
 
   /**
-   * CRÉE LE COMPTE — la MÊME inscription pour « S'inscrire » et pour « Ce
+   * CRÉE LE COMPTE — la MÊME inscription pour « Créer mon compte » et pour « Ce
    * n'est pas moi » (#8214, `claimEmail`). Une réponse AVEC session entre
    * aussitôt ; une réponse SANS session (revendication, passerelle
    * antérieure) va saisir son code sur `/auth/verify-email`, la machine du
@@ -492,7 +492,7 @@ export default function SignupScreen({
 
           {progress.identityShown ? <KeepSignedIn language={interfaceLanguage} checked={keepSignedIn} onChange={setKeepSignedIn} /> : null}
 
-          {/* « S'INSCRIRE » — le SEUL bouton (#23998) : présent dès
+          {/* « CRÉER MON COMPTE » — le SEUL bouton (#23998) : présent dès
               l'ouverture, actif dès les puces. */}
           <button
             type="submit"

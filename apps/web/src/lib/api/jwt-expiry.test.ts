@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { JWT_RENEWAL_MARGIN_MS, isJwtDue, jwtExpiresAtMs } from './jwt-expiry';
+import { JWT_RENEWAL_MARGIN_MS, isJwtDue, isJwtSuperseded, jwtExpiresAtMs } from './jwt-expiry';
 
 const segment = (value: unknown): string =>
   btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -47,5 +47,40 @@ describe('isJwtDue — échu, ou proche de l’être', () => {
 
   test('une échéance illisible n’est jamais « due » : seul un 401 dira que le jeton ne vaut plus', () => {
     expect(isJwtDue('jwt-1', NOW)).toBe(false);
+  });
+});
+
+const stamped = (claims: Record<string, unknown>): string => `${segment({ alg: 'HS256' })}.${segment({ userId: 'u-1', ...claims })}.signature`;
+
+describe('isJwtSuperseded — un jeton plus ancien de la MÊME session se reconnaît (#24006)', () => {
+  test('même session, génération plus haute ⇒ dépassé', () => {
+    expect(isJwtSuperseded(stamped({ sid: 's-1', gen: 1, iat: 200 }), stamped({ sid: 's-1', gen: 2, iat: 100 }))).toBe(true);
+  });
+
+  test('même session, génération plus basse ⇒ pas dépassé, même émis plus tard', () => {
+    expect(isJwtSuperseded(stamped({ sid: 's-1', gen: 2, iat: 100 }), stamped({ sid: 's-1', gen: 1, iat: 200 }))).toBe(false);
+  });
+
+  test('même génération : l’émission la plus récente gagne', () => {
+    expect(isJwtSuperseded(stamped({ sid: 's-1', gen: 3, iat: 100 }), stamped({ sid: 's-1', gen: 3, iat: 101 }))).toBe(true);
+    expect(isJwtSuperseded(stamped({ sid: 's-1', gen: 3, iat: 101 }), stamped({ sid: 's-1', gen: 3, iat: 100 }))).toBe(false);
+    expect(isJwtSuperseded(stamped({ sid: 's-1', gen: 3, iat: 100 }), stamped({ sid: 's-1', gen: 3, iat: 100 }))).toBe(false);
+  });
+
+  test('un jeton sans `gen` se lit génération 0, comme la passerelle', () => {
+    expect(isJwtSuperseded(stamped({ sid: 's-1', iat: 100 }), stamped({ sid: 's-1', gen: 1, iat: 100 }))).toBe(true);
+    expect(isJwtSuperseded(stamped({ iat: 100 }), stamped({ iat: 200 }))).toBe(true);
+  });
+
+  test('deux sessions différentes ne se comparent pas : rien n’est dit dépassé', () => {
+    expect(isJwtSuperseded(stamped({ sid: 's-1', gen: 5, iat: 100 }), stamped({ sid: 's-2', iat: 900 }))).toBe(false);
+    expect(isJwtSuperseded(stamped({ sid: 's-2', iat: 900 }), stamped({ sid: 's-1', gen: 5, iat: 100 }))).toBe(false);
+    expect(isJwtSuperseded(stamped({ iat: 100 }), stamped({ sid: 's-1', gen: 5, iat: 900 }))).toBe(false);
+  });
+
+  test('un jeton illisible ne dépasse rien et n’est dépassé par rien', () => {
+    expect(isJwtSuperseded('jwt-1', stamped({ sid: 's-1', gen: 9, iat: 900 }))).toBe(false);
+    expect(isJwtSuperseded(stamped({ sid: 's-1', gen: 9, iat: 900 }), 'jwt-2')).toBe(false);
+    expect(isJwtSuperseded('jwt-1', 'jwt-2')).toBe(false);
   });
 });

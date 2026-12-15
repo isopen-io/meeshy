@@ -89,8 +89,8 @@
       "firstScreen": 14
     },
     "auth-magic-link": {
-      "total": 26,
-      "firstScreen": 26
+      "total": 28,
+      "firstScreen": 28
     },
     "auth-magic-link-validate": {
       "total": 26,
@@ -289,7 +289,7 @@
       "firstScreen": 74
     },
     "privacy": {
-      "total": 2114,
+      "total": 2126,
       "firstScreen": 98
     },
     "reels": {
@@ -349,7 +349,7 @@
       "firstScreen": 13
     },
     "terms": {
-      "total": 1131,
+      "total": 1196,
       "firstScreen": 120
     },
     "welcome": {
@@ -388,15 +388,15 @@
     },
     "auth-magic-link": {
       "de": {
-        "total": 14,
-        "firstScreen": 14
-      },
-      "a": {
         "total": 26,
         "firstScreen": 26
       },
-      "motif": "Même panneau que /login : la phrase du lien e-mail, absente avant l'épure, dit ce que le bouton déclenche",
-      "issue": 17584
+      "a": {
+        "total": 28,
+        "firstScreen": 28
+      },
+      "motif": "L'avant-épure ne portait pas la case « Rester connecté » (décision porteur du 2026-12-15, #24012) : un choix nouveau, deux mots, pas un retour du bavardage. Relèvement précédent (#17584, 14 → 26) : Même panneau que /login : la phrase du lien e-mail, absente avant l'épure, dit ce que le bouton déclenche",
+      "issue": 24012
     },
     "links-tracking": {
       "de": {
@@ -524,11 +524,11 @@
         "firstScreen": 98
       },
       "a": {
-        "total": 2114,
+        "total": 2126,
         "firstScreen": 98
       },
-      "motif": "La politique de confidentialité (§ « Informations collectées », version 2026-12-15) cesse de dire le numéro de téléphone « optionnel » alors que l'écran d'inscription le demande, et donne la durée des sessions (30 à 365 jours sans utilisation, #23996) : une information due à l'utilisateur (RGPD art. 13), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#23190, 1901 → 2084) : La politique de confidentialité (§ « Services tiers intégrés », version 2026-12-10) nomme KLIPY et ce qu'il reçoit (adresse IP, recherche, média, identifiant tiré au hasard), y compris en conversation chiffrée, information que l'app ne répète plus au moment de l'usage (décision porteur 2026-12-10) : une information due à l'utilisateur (RGPD art. 13, App Store 5.1.1(i)), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#20637, 1796 → 1901) : La politique de confidentialité (§ « Utilisation de vos données », version 2026-12-07) nomme les jours d'activité des trente premiers jours (`User.signupActiveDays`, #20620) : ce qui est gardé, pourquoi, sur quelle base, combien de temps, ce qui en sort et comment s'y opposer — une information due à l'utilisateur (RGPD art. 13(1)(c) et (d)), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#22384, 1781 → 1796) : Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, que l'avant-épure ne portait pas — la feature n'existait pas. Moitié manquante du relèvement #22384 : 4daa3b3af a relevé le budget sans relever le plafond, et le plafond n'étant alors interrogé qu'au franchissement (#22433), aucun run ne l'a dit. Le premier écran ne bouge pas. Relèvement précédent (#21170, 1725/76 → 1781/98) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
-      "issue": 24003
+      "motif": "La politique de confidentialité (§ « Âge et mineurs », version 2026-12-15) lie la page « Mineurs sur Meeshy », où un parent trouve comment exercer les droits d'un mineur et faire fermer son compte (décision porteur 2026-12-15, #24011) : une information due à l'utilisateur (RGPD art. 12 et 13), que l'avant-épure ne portait pas — la page n'existait pas ; le premier écran ne bouge pas. Le relèvement part du budget de la base (2084) et cumule celui de #24003 (2084 → 2114), pas encore fusionné. Relèvement de la même branche (#24003) : La politique de confidentialité (§ « Informations collectées », version 2026-12-15) cesse de dire le numéro de téléphone « optionnel » alors que l'écran d'inscription le demande, et donne la durée des sessions (30 à 365 jours sans utilisation, #23996) : une information due à l'utilisateur (RGPD art. 13), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#23190, 1901 → 2084) : La politique de confidentialité (§ « Services tiers intégrés », version 2026-12-10) nomme KLIPY et ce qu'il reçoit (adresse IP, recherche, média, identifiant tiré au hasard), y compris en conversation chiffrée, information que l'app ne répète plus au moment de l'usage (décision porteur 2026-12-10) : une information due à l'utilisateur (RGPD art. 13, App Store 5.1.1(i)), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#20637, 1796 → 1901) : La politique de confidentialité (§ « Utilisation de vos données », version 2026-12-07) nomme les jours d'activité des trente premiers jours (`User.signupActiveDays`, #20620) : ce qui est gardé, pourquoi, sur quelle base, combien de temps, ce qui en sort et comment s'y opposer — une information due à l'utilisateur (RGPD art. 13(1)(c) et (d)), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#22384, 1781 → 1796) : Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, que l'avant-épure ne portait pas — la feature n'existait pas. Moitié manquante du relèvement #22384 : 4daa3b3af a relevé le budget sans relever le plafond, et le plafond n'étant alors interrogé qu'au franchissement (#22433), aucun run ne l'a dit. Le premier écran ne bouge pas. Relèvement précédent (#21170, 1725/76 → 1781/98) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 24033
     },
     "terms": {
       "de": {
@@ -536,11 +536,11 @@
         "firstScreen": 120
       },
       "a": {
-        "total": 1131,
+        "total": 1196,
         "firstScreen": 120
       },
-      "motif": "Les CGU (§ « Inscription et connexion », version 2026-12-15) portent ce que les écrans d'inscription et de connexion épurés ne disent plus (directive porteur 2026-12-15, #23995) : à quoi sert le numéro, la preuve de l'adresse et son délai de grâce, le mot de passe facultatif et le compte créé par une adresse saisie à la connexion, la session gardée et ses plafonds ; une information contractuelle due à l'utilisateur (RGPD art. 13), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#23190, 734 → 900) : Les CGU (§ « Services tiers intégrés », version 2026-12-10) disent une fois pour toutes ce qu'un service tiers intégré reçoit, KLIPY pour les GIF et les stickers, y compris en conversation chiffrée, information que l'app ne répète plus au moment de l'usage (décision porteur 2026-12-10) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#22384, 630 → 734) : Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, que l'avant-épure ne portait pas — la feature n'existait pas. Moitié manquante du relèvement #22384 : 4daa3b3af a relevé le budget sans relever le plafond, et le plafond n'étant alors interrogé qu'au franchissement (#22433), aucun run ne l'a dit. Le premier écran ne bouge pas. Relèvement précédent (#21170, 587/97 → 630/120) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
-      "issue": 24003
+      "motif": "Les CGU (§ « Âge minimum », version 2026-12-15) disent que de 13 à 17 ans l'usage se fait avec l'accord du représentant légal, que l'âge n'est pas contrôlé à l'inscription (on le déclare en créant un compte), et lient la page « Mineurs sur Meeshy » (décision porteur 2026-12-15, #24011) : une information contractuelle due à l'utilisateur, que l'avant-épure ne portait pas — la règle n'était pas écrite ; le premier écran ne bouge pas. Le relèvement part du budget de la base (900) et cumule celui de #24003 (900 → 1131), pas encore fusionné. Relèvement de la même branche (#24003) : Les CGU (§ « Inscription et connexion », version 2026-12-15) portent ce que les écrans d'inscription et de connexion épurés ne disent plus (directive porteur 2026-12-15, #23995) : à quoi sert le numéro, la preuve de l'adresse et son délai de grâce, le mot de passe facultatif et le compte créé par une adresse saisie à la connexion, la session gardée et ses plafonds ; une information contractuelle due à l'utilisateur (RGPD art. 13), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#23190, 734 → 900) : Les CGU (§ « Services tiers intégrés », version 2026-12-10) disent une fois pour toutes ce qu'un service tiers intégré reçoit, KLIPY pour les GIF et les stickers, y compris en conversation chiffrée, information que l'app ne répète plus au moment de l'usage (décision porteur 2026-12-10) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#22384, 630 → 734) : Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, que l'avant-épure ne portait pas — la feature n'existait pas. Moitié manquante du relèvement #22384 : 4daa3b3af a relevé le budget sans relever le plafond, et le plafond n'étant alors interrogé qu'au franchissement (#22433), aucun run ne l'a dit. Le premier écran ne bouge pas. Relèvement précédent (#21170, 587/97 → 630/120) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 24033
     },
     "discover": {
       "de": {
