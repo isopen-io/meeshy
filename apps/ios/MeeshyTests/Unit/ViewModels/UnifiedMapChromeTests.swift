@@ -193,6 +193,43 @@ final class UnifiedMapChromeTests: XCTestCase {
                                             isFixedPoint: false, now: Date())
     }
 
+    // MARK: - Le bouton « ma position » se vide quand la carte est sur moi (#24118)
+
+    private func viewport(centeredAt latitude: Double, _ longitude: Double, span: Double = 0.03) -> LocationMapViewport {
+        LocationMapViewport(centerLatitude: latitude, centerLongitude: longitude, latitudeDelta: span,
+                            longitudeDelta: span, width: 390, height: 844)
+    }
+
+    func test_locate_whenTheMapIsOnMe_isTheOutlinePin() {
+        let me = UnifiedMapPoint(latitude: 48.8566, longitude: 2.3522)
+        let isOnMe = UnifiedMapLocateGlyph.isOnMe(viewport(centeredAt: 48.8566, 2.3522), me: me)
+
+        XCTAssertTrue(isOnMe)
+        XCTAssertEqual(UnifiedMapLocateGlyph.symbol(isRefused: false, isOnMe: isOnMe), "location")
+    }
+
+    func test_locate_whenMyCardLiftsMeAboveTheCenter_stillCountsAsOnMe() {
+        let me = UnifiedMapPoint(latitude: 48.8566 + 0.004, longitude: 2.3522)
+
+        XCTAssertTrue(UnifiedMapLocateGlyph.isOnMe(viewport(centeredAt: 48.8566, 2.3522), me: me))
+    }
+
+    func test_locate_elsewhere_orTooFarOut_isTheFilledPin() {
+        let me = UnifiedMapPoint(latitude: 48.8566, longitude: 2.3522)
+        let elsewhere = UnifiedMapLocateGlyph.isOnMe(viewport(centeredAt: 45.7640, 4.8357), me: me)
+        let farOut = UnifiedMapLocateGlyph.isOnMe(viewport(centeredAt: 48.8566, 2.3522, span: 20), me: me)
+
+        XCTAssertFalse(elsewhere)
+        XCTAssertFalse(farOut)
+        XCTAssertEqual(UnifiedMapLocateGlyph.symbol(isRefused: false, isOnMe: false), "location.fill")
+    }
+
+    func test_locate_withoutPositionOrViewport_isNeverOnMe_andRefusalWins() {
+        XCTAssertFalse(UnifiedMapLocateGlyph.isOnMe(nil, me: UnifiedMapPoint(latitude: 1, longitude: 1)))
+        XCTAssertFalse(UnifiedMapLocateGlyph.isOnMe(viewport(centeredAt: 1, 1), me: nil))
+        XCTAssertEqual(UnifiedMapLocateGlyph.symbol(isRefused: true, isOnMe: true), "location.slash")
+    }
+
     private func source(_ path: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

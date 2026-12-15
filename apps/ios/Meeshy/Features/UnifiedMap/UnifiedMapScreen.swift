@@ -262,13 +262,16 @@ struct UnifiedMapStageView: View {
 
     private func buttons(isMoving: Bool) -> some View {
         VStack(spacing: MeeshySpacing.sm) {
-            UnifiedMapFloatingButtons(mode: model.publicationMode, style: model.style,
-                                      isLocationRefused: model.isLocationRefused,
-                                      onCycleMode: { cyclePublicationMode() },
-                                      onCycleStyle: { model.cycleStyle() }, onLocate: { locate() },
-                                      modePresence: presence(.modeButton, isMoving: isMoving),
-                                      stylePresence: presence(.styleButton, isMoving: isMoving),
-                                      locatePresence: presence(.locateButton, isMoving: isMoving))
+            UnifiedMapViewportReader(holder: viewport) { shown in
+                UnifiedMapFloatingButtons(mode: model.publicationMode, style: model.style,
+                                          isLocationRefused: model.isLocationRefused,
+                                          isOnMe: UnifiedMapLocateGlyph.isOnMe(shown, me: model.myPosition),
+                                          onCycleMode: { cyclePublicationMode() },
+                                          onCycleStyle: { model.cycleStyle() }, onLocate: { locate() },
+                                          modePresence: presence(.modeButton, isMoving: isMoving),
+                                          stylePresence: presence(.styleButton, isMoving: isMoving),
+                                          locatePresence: presence(.locateButton, isMoving: isMoving))
+            }
             if let onStaffTool {
                 MeeshyGlassButton(systemImage: "binoculars.fill", label: UnifiedMapScreenCopy.staffDiscover,
                                   size: UnifiedMapSizing.chromeButton, action: onStaffTool)
