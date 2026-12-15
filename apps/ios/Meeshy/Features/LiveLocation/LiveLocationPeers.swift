@@ -72,11 +72,8 @@ enum LiveLocationPeersCopy {
         String(localized: "common.close", defaultValue: "Fermer", bundle: .main)
     }
 
-    static func freshness(of session: ActiveLiveLocation, now: Date, locale: Locale = .current) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = locale
-        formatter.unitsStyle = .short
-        let ago = formatter.localizedString(for: min(session.lastUpdated, now), relativeTo: now)
+    static func freshness(of session: ActiveLiveLocation, now: Date) -> String {
+        let ago = RelativeTimeFormatter.longString(for: min(session.lastUpdated, now), now: now)
         let format = LiveLocationPeers.isStale(session, now: now)
             ? String(localized: "location.live.peers.stale", defaultValue: "Position ancienne · %@", bundle: .main)
             : String(localized: "location.live.peers.updated", defaultValue: "Mise à jour %@", bundle: .main)

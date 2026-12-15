@@ -1,5 +1,6 @@
 import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { MeeshySocket as Socket } from './typed-socket';
+import { SerialQueue } from './utils/serial-queue';
 import { guardedTimeout } from '../utils/guarded-timer';
 
 export type AfterReadReader = {
@@ -214,7 +215,7 @@ export class AfterReadDepartureTracker {
   private readonly holdSince = new Map<string, number>();
   /** Les clés dont le départ a été retenu par un appel : à sa fin, une grâce entière se rouvre. */
   private readonly heldByCall = new Set<string>();
-  private readonly queueBySocket = new Map<string, Promise<void>>();
+  private readonly queueBySocket = new SerialQueue();
   private readonly overflows = new Map<string, Overflow>();
   private readonly viewStarts = new Map<string, readonly number[]>();
   private readonly userViewStarts = new Map<string, readonly number[]>();
@@ -754,14 +755,15 @@ export class AfterReadDepartureTracker {
     this.pendingDepartures.delete(key);
   }
 
+  /**
+   * Le mécanisme vit dans `socketio/utils/serial-queue.ts` depuis #23880 — il y
+   * était écrit QUATRE fois. La politique d'erreur reste ici, et elle n'est PAS
+   * celle de sa jumelle : l'échec part au `onError` de ce suiveur, si bien que
+   * la promesse rendue à l'appelant ne rejette jamais. C'est ce qui n'a pas
+   * déménagé avec le mécanisme, et pourquoi.
+   */
   private inOrder(socketId: string, task: () => Promise<void>): Promise<void> {
-    const previous = this.queueBySocket.get(socketId) ?? Promise.resolve();
-    const run = previous.then(task).catch((error: unknown) => this.onError(error));
-    const settled = run.then(() => {
-      if (this.queueBySocket.get(socketId) === settled) this.queueBySocket.delete(socketId);
-    });
-    this.queueBySocket.set(socketId, settled);
-    return run;
+    return this.queueBySocket.inOrder(socketId, task).catch((error: unknown) => this.onError(error));
   }
 }
 

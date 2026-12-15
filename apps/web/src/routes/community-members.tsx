@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query';
-import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { ChromeActionDisc, CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
@@ -22,6 +22,7 @@ import { translateMembership } from '@/lib/i18n-community-membership-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
+import { ExitPresence } from '@/lib/view/exit-presence';
 import { returnToOrigin } from '@/lib/view/header-back';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { useListReorderFlip } from '@/lib/view/list-reorder-flip';
@@ -137,6 +138,17 @@ export default function CommunityMembersScreen() {
   const order = useMemo(() => [...requests, ...sections.flatMap((section) => section.members)], [requests, sections]);
   useListReorderFlip(scroller, order);
 
+  /* UNE LIGNE RETIRÉE SE REPLIE, UNE LIGNE QUI CHANGE DE SECTION NE LAISSE AUCUN FANTÔME (#18318, M1) :
+     une ligne ne sort que si son membre n'est plus nulle part ; une section vidée ne sort que si aucun
+     de ses derniers membres ne vit ailleurs (sinon le fantôme de la section le montrerait deux fois). */
+  const liveIds = useMemo(() => new Set(sections.flatMap((section) => section.members.map((member) => member.id))), [sections]);
+  const lastSectionIds = useRef(new Map<string, readonly string[]>());
+  useLayoutEffect(() => {
+    sections.forEach((section) => lastSectionIds.current.set(section.role, section.members.map((member) => member.id)));
+  }, [sections]);
+  const rowMayExit = (id: string) => !liveIds.has(id);
+  const sectionMayExit = (role: string) => (lastSectionIds.current.get(role) ?? []).every(rowMayExit);
+
   const actionDeps = { ...apiDeps, queryClient: appQueryClient, isOnline: () => navigator.onLine };
 
   const settle = (target: CommunityMember, outcome: MemberGestureOutcome): GestureFailure | null => {
@@ -214,26 +226,30 @@ export default function CommunityMembersScreen() {
             failure={failure === null || failedRow === null ? null : { requestId: failure.targetId, ...failedRow }}
           />
         )}
-        {sections.map((section) => (
-          <MemberSection key={section.role} language={language} role={section.role} count={section.members.length}>
-            {section.members.map((member, index) => (
-              <MemberRow
-                key={member.id}
-                language={language}
-                member={member}
-                first={index === 0}
-                isViewer={member.userId === viewerId}
-                gestures={memberGesturesOf({ member, viewerRole: community?.viewerRole, viewerId, createdBy: community?.createdBy ?? null })}
-                expanded={expanded === member.id}
-                pending={pending === member.id || !online}
-                onToggle={() => setExpanded((open) => (open === member.id ? null : member.id))}
-                onRole={(role) => void changeRole(member, role)}
-                onRemove={() => setRemoving(member)}
-                failure={rowFailureOf(member.id)}
-              />
-            ))}
-          </MemberSection>
-        ))}
+        <ExitPresence scope={communityId} mayExit={sectionMayExit}>
+          {sections.map((section) => (
+            <MemberSection key={section.role} language={language} role={section.role} count={section.members.length}>
+              <ExitPresence scope={communityId} mayExit={rowMayExit}>
+                {section.members.map((member, index) => (
+                  <MemberRow
+                    key={member.id}
+                    language={language}
+                    member={member}
+                    first={index === 0}
+                    isViewer={member.userId === viewerId}
+                    gestures={memberGesturesOf({ member, viewerRole: community?.viewerRole, viewerId, createdBy: community?.createdBy ?? null })}
+                    expanded={expanded === member.id}
+                    pending={pending === member.id || !online}
+                    onToggle={() => setExpanded((open) => (open === member.id ? null : member.id))}
+                    onRole={(role) => void changeRole(member, role)}
+                    onRemove={() => setRemoving(member)}
+                    failure={rowFailureOf(member.id)}
+                  />
+                ))}
+              </ExitPresence>
+            </MemberSection>
+          ))}
+        </ExitPresence>
         {members.hasNextPage ? <div ref={sentinel.observe} aria-hidden="true" style={{ height: 1 }} /> : null}
       </div>
     );

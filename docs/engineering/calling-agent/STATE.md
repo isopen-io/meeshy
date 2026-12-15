@@ -4685,3 +4685,84 @@ socket jusqu'au client.
 3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`), avec `conversationTitle` dans le push VoIP. Passerelle : #23583, #23558, #23569.
 4. #23746 et #16615 attendent le porteur.
 5. Rappel : la CI des PR est gelée ; la preuve passe par `workflow_dispatch` sur la branche.
+
+## Cycle 142 — 2026-12-14 (#23907 : sur Android, la route d'appel déclare ses arguments une seule fois)
+
+- **Base** : `origin/dev` @ `2fde519f3`, aucune avance de `dev` avant la fusion. **Branche** : `claude/determined-volta-9o0crs`. `lot-libre.mjs 23907` rendait LIBRE.
+- Vérifié en ouverture : #23967 (cycle 141) est fusionnée (15:28 UTC) et #23906 est fermée.
+- **PR** : #23973.
+- **Livré** :
+  - `CallRoute.navArguments` déclare une fois les neuf `navArgument` de `PATTERN`.
+  - `CallNavGraph` et `CallRouteNavigationDecodingTest` lisent cette liste ; la copie du témoin est retirée.
+  - La chaîne de route, les types, les nullabilités et les défauts sont inchangés, donc le lot est rétrocompatible.
+- **Tests** : nouveau témoin `CallRouteNavArgumentsTest` (Robolectric).
+  - Il vérifie les noms et leur ordre face aux paramètres de `PATTERN`, puis le type, la nullabilité et le défaut de chaque argument.
+  - Rouge : `6d8e99eaa`. Le témoin ne compile pas sans la propriété ; ce rouge n'a pas été joué en CI, faute de dispatch sur ce SHA.
+  - Vert : `2cfddf4e0`.
+- **CI** : la CI des PR est gelée, donc `android.yml` a été lancé à la main sur `2cfddf4e0` (run 49349730768) : success. `:app:testDebugUnitTest` a été exécutée, et la release R8 est verte.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - R1 : la preuve CI attendait encore le run, qui est venu vert depuis.
+  - R2 : aucun test ne prouve que `CallNavGraph` lit bien `navArguments` ; c'est établi par lecture du code.
+  - R3 : le témoin tourne sous Robolectric alors qu'il pourrait s'en passer.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de #23973 et la fermeture de #23907 (`Closes` ne joue pas sur `dev` : fermer à la main avec la preuve).
+1. #23943 (un jar Robolectric tronqué ne se fige pas dans le cache).
+2. #23843, #23800, #23769, #23770.
+3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`), avec `conversationTitle` dans le push VoIP. Passerelle : #23583, #23558, #23569.
+4. #23746 et #16615 attendent le porteur.
+5. Rappel : la CI des PR est gelée ; la preuve passe par `workflow_dispatch` sur la branche.
+
+## Cycle 143 — 2026-12-14 (#23843 : la sonnerie par push et la sonnerie par socket disent le même nom de groupe)
+
+- **Base** : `origin/dev` @ `c354d2473`, aucune avance de `dev` avant la PR. **Branche** : `claude/determined-volta-stj4vz`. `lot-libre.mjs 23843` rendait LIBRE.
+- Vérifié en ouverture : #23973 (cycle 142) fusionnée (18:07 UTC) et #23907 fermée. #23943 reportée : elle couvre un cas hypothétique de la CI, et #23843 touche ce que voit l'utilisateur.
+- **Livré** :
+  - `servedCallTitle` (`services/gateway/src/services/calls/served-call-title.ts`) trime le titre et le coupe à 80 points de code, puis ajoute « … » ; un titre blanc donne `null`.
+  - Cette fonction est la seule borne. Le push l'applique (sa règle « pas de titre pour `direct` » est inchangée), ainsi que les trois émetteurs de `call:initiated` : `call-ring.ts`, le rattrapage de `CallEventsHandler.ts` et la bascule de groupe de `call-invite-events.ts`.
+  - Le type `string | null` est inchangé, donc le lot est rétrocompatible. Un titre blanc arrive désormais `null` : le web retombe alors sur le nom de l'appelant.
+  - `CallEventsHandler.ts` garde ses 4073 lignes.
+- **Tests** : `call-title-push-socket-parity.test.ts` (initiation et rattrapage par un vrai `CallEventsHandler`, titre de 79 « a », puis 😀, puis 40 « b »), plus un cas d'invitation.
+  - Rouge : `c7acefbd2`, 5 témoins sur 31 rouges, confirmé une seconde fois par QA en contre-épreuve.
+  - Vert : `8e792f739`, 31/31.
+  - Les 97 suites qui touchent ces fichiers : 97/97 et 1898/1898. `tsc --noEmit` : 0. `gates-transverses gateway` : verdict partiel (3), les seuls rouges venant des suites à binaires absents.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - R1 : `call:conversation-changed` sert encore le titre entier. Ouverte en #23980.
+  - R2 : l'historique des appels et la recherche servent le titre entier, ce qui reste voulu (ces écrans ne sonnent pas).
+  - R3 : le commentaire d'en-tête du nouveau module. Mineur.
+- **Découvert** : le rattrapage de `CallEventsHandler.ts` reconstruit `call:initiated` à la main au lieu d'appeler `buildCallInitiatedEvent`. Ouverte en #23979.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR du cycle 143 et la fermeture de #23843 (à fermer à la main avec la preuve si `Closes` ne joue pas).
+1. #23980 (une ligne et un témoin), puis #23979.
+2. #23943, #23800, #23769, #23770.
+3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`). Passerelle : #23583, #23558, #23569.
+4. #23746 et #16615 attendent le porteur.
+5. Rappel : la CI des PR est gelée ; la preuve passe par `workflow_dispatch` sur la branche.
+
+## Cycle 144 — 2026-12-14 (#23980 : les membres déjà en appel voient le même nom de groupe borné que l'invité)
+
+- **Base** : `origin/dev` @ `925cb08b9`. **Branche** : `claude/determined-volta-qxs0p9`. `lot-libre.mjs 23980` rendait LIBRE.
+- Vérifié en ouverture : #23981 (cycle 143) fusionnée (21:12 UTC) et #23843 fermée.
+- **Livré** : `callConversationRebranch.ts` émet `conversationTitle: servedCallTitle(target.title)` sur `call:conversation-changed`. Le type `string | null` est inchangé ; un titre blanc part désormais `null`, comme sur `call:initiated`. Le `title` rendu par `rebranchCall` reste brut : son seul consommateur (`call-invite-events.ts`) le borne déjà.
+- **Tests** : deux témoins dans `callConversationRebranch.test.ts` (titre de 79 « a » + 😀 + 40 « b » comparé à `buildCallInitiatedEvent(...).conversationTitle` ; titre blanc ⇒ `null`).
+  - Rouge : `f0f0e5275`, 2/12 rouges.
+  - Vert : `c27af4e15`, 12/12 ; suites d'appel ciblées 62/62 et 755/755 ; `tsc --noEmit` : 0.
+- **QA** (`qa-regression`) : **favorable avec réserves**. Contre-épreuve rejouée (fichier de prod de `dev` ⇒ 2/12 rouges), 62/62 et 755/755, `tsc` 0, cliquet `tsc-never-loaded-tests-ratchet` vert. Clients web, iOS et Android relus : un `null` est déjà accepté partout.
+  - R1 : `RebranchOutcome.title` reste brut, borné en aval par son seul consommateur. Ouverte en #23986.
+  - R2 : `call-recording-ready.ts` et `callHistory.ts` servent le titre entier ; ils ne sonnent pas, donc c'est hors règle (même lecture que R2 du cycle 143).
+  - R3 : suite entière et `gates-transverses` non joués (le fichier de prod gagne une ligne nette).
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR du cycle 144 et la fermeture de #23980 (à fermer à la main avec la preuve si `Closes` ne joue pas).
+1. #23979 (rattrapage de sonnerie par `buildCallInitiatedEvent`), puis #23986.
+2. #23943, #23800, #23769, #23770.
+3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`). Passerelle : #23583, #23558, #23569.
+4. #23746 et #16615 attendent le porteur.
+5. Rappel : la CI des PR est gelée ; la preuve passe par `workflow_dispatch` sur la branche.
