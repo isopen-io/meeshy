@@ -106,7 +106,7 @@ class UnifiedMapChromeViewTest {
         compose.waitForIdle()
 
         assertThat(taps).isEqualTo(0)
-        assertThat(compose.onAllNodesWithTag(piece, useUnmergedTree = true).fetchSemanticsNodes()).isEmpty()
+        assertThat(compose.onAllNodesWithTag(piece).fetchSemanticsNodes()).isEmpty()
     }
 
     @Test
