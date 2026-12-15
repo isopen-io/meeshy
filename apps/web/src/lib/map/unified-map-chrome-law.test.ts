@@ -38,8 +38,8 @@ describe('quelle pièce se montre', () => {
     });
   });
 
-  test('le web : la loupe se retire devant une fiche d’une personne, le zoom reste partout (seul moyen de zoomer à la souris)', () => {
-    expect(row('searchButton')).toEqual({ rest: 'shown', personCard: 'absent', selfCard: 'shown', zone: 'shown', search: 'shown' });
+  test('le web : la loupe (elle devient le champ) et le zoom (seul moyen de zoomer à la souris) restent partout', () => {
+    expect(row('searchButton')).toEqual({ rest: 'shown', personCard: 'shown', selfCard: 'shown', zone: 'shown', search: 'shown' });
     expect(row('zoomButtons')).toEqual({ rest: 'shown', personCard: 'shown', selfCard: 'shown', zone: 'shown', search: 'shown' });
   });
 

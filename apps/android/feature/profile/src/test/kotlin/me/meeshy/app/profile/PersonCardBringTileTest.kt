@@ -75,19 +75,33 @@ class PersonCardBringTileTest {
         assertThat(tile).isNull()
     }
 
+    private fun badges() = compose.onAllNodesWithTag(MAP_COMPACT_ACTION_BADGE_TAG, useUnmergedTree = true).fetchSemanticsNodes()
+
     @Test
-    fun `la tuile offerte dit ce qui reste aujourd hui`() {
+    fun `la tuile offerte n ecrit plus le compte, la voix le garde (#24076)`() {
         show(Gateway(BringAvailability("u2", available = true, perDay = 3, remainingToday = 2)))
 
         assertThat(tile).isNotNull()
         compose.onNodeWithText("Bring", useUnmergedTree = true).assertExists()
-        compose.onNodeWithText("2 / 3", useUnmergedTree = true).assertExists()
+        assertThat(compose.onAllNodesWithText("2 / 3", useUnmergedTree = true).fetchSemanticsNodes()).isEmpty()
+        assertThat(badges()).isEmpty()
+        val state = compose.onNodeWithTag(PROFILE_BRING_SEND_TAG).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        assertThat(state).contains("2")
     }
 
     @Test
-    fun `sans quota servi, la tuile ne porte aucune pastille`() {
-        assertThat(bringCounter(BringAvailability("u2", available = true))).isNull()
-        assertThat(bringCounter(BringAvailability("u2", available = true, perDay = 3, remainingToday = 5))).isEqualTo("3 / 3")
+    fun `il n en reste qu un, une pastille sur la cloche`() {
+        show(Gateway(BringAvailability("u2", available = true, perDay = 3, remainingToday = 1)))
+
+        assertThat(badges()).hasSize(1)
+    }
+
+    @Test
+    fun `sans limite, aucune pastille`() {
+        show(Gateway(BringAvailability("u2", available = true)))
+
+        assertThat(tile).isNotNull()
+        assertThat(badges()).isEmpty()
     }
 
     @Test

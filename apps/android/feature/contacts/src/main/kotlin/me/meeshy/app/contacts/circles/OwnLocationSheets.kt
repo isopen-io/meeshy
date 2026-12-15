@@ -70,8 +70,6 @@ import me.meeshy.ui.component.kit.MeeshyPersonRowSize
 import me.meeshy.ui.component.kit.MeeshyPersonRowSelection
 import me.meeshy.ui.component.kit.MeeshySegmented
 import me.meeshy.ui.component.kit.MeeshySegmentedOption
-import me.meeshy.ui.component.people.PersonAvatar
-import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.component.sharing.OwnSharingSettings
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.hexColor

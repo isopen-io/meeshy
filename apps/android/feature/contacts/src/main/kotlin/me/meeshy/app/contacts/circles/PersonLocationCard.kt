@@ -216,7 +216,7 @@ private fun MoreMenu(more: List<PersonCardMore>, actions: LocationMapActions, on
     val label = stringResource(UiR.string.viewer_more)
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.testTag(PersonCardTags.MORE).semantics { contentDescription = label }) {
-            Icon(MeeshyIcons.MoreHorizontal, contentDescription = null, tint = MeeshyTheme.tokens.textSecondary)
+            Icon(MeeshyIcons.MoreHorizontal, contentDescription = null, modifier = Modifier.size(18.dp), tint = MeeshyTheme.tokens.textSecondary)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             more.forEach { item ->

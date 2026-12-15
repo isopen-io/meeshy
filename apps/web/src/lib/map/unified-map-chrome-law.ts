@@ -17,7 +17,7 @@ const KEPT_IN_SEARCH: ReadonlySet<ChromePart> = new Set(['searchButton', 'zoomBu
 
 const ABSENT: Readonly<Record<MapSituation, ReadonlySet<ChromePart>>> = {
   rest: new Set(),
-  personCard: new Set(['rail', 'kindChips', 'modeButton', 'searchButton']),
+  personCard: new Set(['rail', 'kindChips', 'modeButton']),
   selfCard: new Set(['viewersCapsule']),
   zone: new Set(['rail', 'modeButton']),
   search: new Set(CHROME_PARTS.filter((part) => !ALWAYS_SHOWN.has(part) && !KEPT_IN_SEARCH.has(part))),

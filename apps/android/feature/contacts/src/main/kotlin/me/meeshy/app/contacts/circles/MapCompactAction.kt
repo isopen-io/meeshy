@@ -22,14 +22,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -107,24 +108,27 @@ public fun MapCompactAction(
             },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        MeeshyGlassButtonFace(
-            icon = icon,
-            kind = if (isLive) MeeshyGlassButtonKind.Active else MeeshyGlassButtonKind.Normal,
-            size = MeeshyGlassButtonSize.S36,
-            glyphTint = tint.takeIf { !isLive },
-            enabled = enabled,
-            pressed = isPressed || isLive,
-            badge = badge?.takeIf { it.isNotEmpty() }?.let { text ->
-                {
-                    MeeshyBadge(
-                        content = MeeshyBadgeContent.Label(text),
-                        modifier = Modifier.offset(x = BADGE_NUDGE_DP.dp, y = (-BADGE_NUDGE_DP).dp).testTag(MAP_COMPACT_ACTION_BADGE_TAG),
-                        kind = MeeshyBadgeKind.Accent,
-                        size = MeeshyBadgeSize.S18,
-                    )
-                }
-            },
-        )
+        Box {
+            MeeshyGlassButtonFace(
+                icon = icon,
+                kind = if (isLive) MeeshyGlassButtonKind.Active else MeeshyGlassButtonKind.Normal,
+                size = MeeshyGlassButtonSize.S36,
+                glyphTint = tint.takeIf { !isLive },
+                enabled = enabled,
+                pressed = isPressed || isLive,
+            )
+            if (!badge.isNullOrEmpty()) {
+                MeeshyBadge(
+                    content = MeeshyBadgeContent.Label(badge),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = BADGE_NUDGE_DP.dp, y = (-BADGE_NUDGE_DP).dp)
+                        .clearAndSetSemantics { testTag = MAP_COMPACT_ACTION_BADGE_TAG },
+                    kind = MeeshyBadgeKind.Accent,
+                    size = MeeshyBadgeSize.S18,
+                )
+            }
+        }
         Spacer(Modifier.height(UnifiedMapDensity.ACTION_LABEL_GAP_DP.dp))
         Text(
             text = title,
