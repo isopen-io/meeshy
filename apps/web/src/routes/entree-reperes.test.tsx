@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
 import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
 
-import { LoginDoors } from './login';
+import { LoginForm } from './login';
 import { WelcomeDoors } from './welcome';
 
 /**
@@ -19,25 +19,17 @@ beforeAll(async () => {
 
 const withoutFolded = (html: string): string => html.replace(/<(p|span)[^>]*class="[^"]*sr-only[^"]*"[^>]*>.*?<\/\1>/gsu, '');
 
-describe('/login — l’écran se nomme et dit ce que fait son bouton', () => {
-  const html = renderToStaticMarkup(<LoginDoors method="lien" />);
+describe('/login — l’écran se nomme, et ne dit rien d’autre que ses libellés (#23997)', () => {
+  const html = renderToStaticMarkup(<LoginForm />);
 
-  test('un titre de premier niveau : « Connexion »', () => {
-    expect(html).toMatch(/<h1[^>]*>Connexion<\/h1>/u);
+  test('l’écran porte son nom : « Connexion »', () => {
+    expect(html).toMatch(/<h[12][^>]*>Connexion<\/h[12]>/u);
   });
 
-  test('la phrase du lien e-mail se lit au repos, hors de toute note repliée', () => {
-    expect(withoutFolded(html)).toContain('Nous vous envoyons un lien par e-mail : ouvrez-le, vous êtes connecté.');
-  });
-
-  test('le (i) ne porte plus que le détail : la durée de vie du lien', () => {
-    expect(html).toContain('aria-label="Combien de temps le lien reste-t-il valable ?"');
-    expect(html).toContain('Le lien est valable 10 minutes et ne sert qu’une fois.');
-    expect(html).not.toContain('Pas de mot de passe à retenir');
-  });
-
-  test('la porte du mot de passe porte le même nom d’écran', () => {
-    expect(renderToStaticMarkup(<LoginDoors method="password" />)).toContain('>Connexion</h');
+  test('la phrase du lien e-mail n’est plus au repos : le bouton « Continuer » suffit, le reste est dans l’e-mail reçu', () => {
+    expect(withoutFolded(html)).not.toContain('Nous vous envoyons un lien par e-mail');
+    expect(html).not.toContain('Combien de temps le lien reste-t-il valable ?');
+    expect(html).toContain('Continuer');
   });
 });
 

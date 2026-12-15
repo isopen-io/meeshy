@@ -7,7 +7,7 @@ import type { RegisterBody, RegisterResponseData } from '@/lib/api/auth';
 import type { ApiResult } from '@/lib/api/http';
 import { sessionStore } from '@/lib/api/session';
 import ForgotPasswordScreen from '@/routes/forgot-password';
-import { LoginDoors } from '@/routes/login';
+import { LoginForm } from '@/routes/login';
 import SignupScreen from '@/routes/signup';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -279,15 +279,9 @@ describe('l’adresse est PRÉREMPLIE partout où l’inscription bascule vers l
     expect(login?.getAttribute('href')).toBe('/login');
   });
 
-  test('la connexion par e-mail reçoit l’adresse', () => {
+  test('la connexion reçoit l’adresse comme identifiant', () => {
     window.history.replaceState({}, '', '/login');
-    const el = render(<LoginDoors method="lien" email={EMAIL} />);
-    expect((el.querySelector('#magic-link-email') as HTMLInputElement | null)?.value).toBe(EMAIL);
-  });
-
-  test('la porte du mot de passe reçoit l’adresse comme identifiant', () => {
-    window.history.replaceState({}, '', '/login?methode=password');
-    const el = render(<LoginDoors method="password" email={EMAIL} />);
+    const el = render(<LoginForm email={EMAIL} />);
     expect((el.querySelector('#login-username') as HTMLInputElement | null)?.value).toBe(EMAIL);
   });
 

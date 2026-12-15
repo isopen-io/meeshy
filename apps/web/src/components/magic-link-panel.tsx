@@ -97,6 +97,16 @@ function bannerFor(outcome: MagicLinkRequestOutcome | null, language: InterfaceL
   return null;
 }
 
+/** Le refus d'une demande, dit par un hôte qui n'a PAS le champ e-mail du
+ * panneau sous lequel poser « adresse invalide » (`/login`, #23997). */
+export function magicLinkRefusalText(outcome: MagicLinkRequestOutcome, language: InterfaceLanguage): string | null {
+  return outcome.kind === 'invalid-email' ? translate(language, 'magicLink.email.invalid') : bannerFor(outcome, language);
+}
+
+/** Une demande DÉJÀ partie, faite par l'hôte : le panneau s'ouvre sur
+ * l'attente du code, sans montrer sa propre saisie. */
+export type MagicLinkSent = { readonly deadline: MagicLinkDeadline; readonly pendingSessionToken: string | null };
+
 export type MagicLinkPanelProps = {
   readonly deps?: MagicLinkPanelDeps;
   /** Ce que rend l'hôte SOUS le formulaire de saisie — l'autre porte, un lien
@@ -125,6 +135,10 @@ export type MagicLinkPanelProps = {
    * déjà reçu le geste qui la demande (« Recevoir un lien de connexion » d'une
    * adresse déjà utilisée). Une seule fois par montage. */
   readonly sendOnMount?: boolean;
+  /** La demande que l'hôte a déjà faite (`/login`, #23997). */
+  readonly sent?: MagicLinkSent;
+  /** Voyage avec chaque demande de ce panneau — omis si absent, comme `auth.login`. */
+  readonly rememberDevice?: boolean;
 };
 
 export function MagicLinkPanel({
@@ -135,17 +149,19 @@ export function MagicLinkPanel({
   next = null,
   initialEmail = '',
   sendOnMount = false,
+  sent,
+  rememberDevice,
 }: MagicLinkPanelProps) {
   const online = useOnline();
-  const [step, setStep] = useState<'input' | 'waiting'>('input');
+  const [step, setStep] = useState<'input' | 'waiting'>(sent === undefined ? 'input' : 'waiting');
   const [stepChanged, setStepChanged] = useState(false);
   const [email, setEmail] = useState(initialEmail);
   const [submitting, setSubmitting] = useState(false);
   const [outcome, setOutcome] = useState<MagicLinkRequestOutcome | null>(null);
-  const [deadline, setDeadline] = useState<MagicLinkDeadline | null>(null);
+  const [deadline, setDeadline] = useState<MagicLinkDeadline | null>(sent?.deadline ?? null);
   const [focused, setFocused] = useState(false);
   const [codeVerified, setCodeVerified] = useState(false);
-  const [pendingSessionToken, setPendingSessionToken] = useState<string | null>(null);
+  const [pendingSessionToken, setPendingSessionToken] = useState<string | null>(sent?.pendingSessionToken ?? null);
   const howItWorksState = useInfoHint();
   const language = currentInterfaceLanguage();
 
@@ -157,7 +173,11 @@ export function MagicLinkPanel({
     setSubmitting(true);
     setOutcome(null);
     const returnUrl = safeNextPath(next);
-    const result = await deps.request({ email, ...(returnUrl !== null ? { returnUrl } : {}) });
+    const result = await deps.request({
+      email,
+      ...(rememberDevice !== undefined ? { rememberDevice } : {}),
+      ...(returnUrl !== null ? { returnUrl } : {}),
+    });
     setSubmitting(false);
     const resolved = resolveMagicLinkRequest(result);
     if (resolved.kind === 'sent') {

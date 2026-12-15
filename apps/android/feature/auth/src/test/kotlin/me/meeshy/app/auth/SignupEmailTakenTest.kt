@@ -32,6 +32,7 @@ import me.meeshy.sdk.model.AuthSession
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.RegisterRequest
 import me.meeshy.sdk.model.auth.EmailCodeDispatch
+import me.meeshy.sdk.model.auth.LoginOutcome
 import me.meeshy.sdk.model.auth.SentEmailCode
 import me.meeshy.sdk.model.net.MaskedEmailOwner
 import me.meeshy.sdk.net.ApiError
@@ -185,6 +186,29 @@ class SignupEmailTakenTest {
         assertThat(card.step.email).isEqualTo("ada@meeshy.me")
         assertThat(card.step.pendingSessionToken).isEqualTo("pend")
         assertThat(rig.viewModel.state.value.showsEmailTakenActions).isFalse()
+    }
+
+    @Test
+    fun `a claimed address proven by its code opens the account with the session the proof returned`() {
+        val rig = rig()
+        coEvery { rig.repository.register(match { it.claimEmail == true }) } returns
+            NetworkResult.Success(RegisterOutcome.VerificationRequired("ada@meeshy.me", "pend"))
+        rig.viewModel.claimEmail()
+
+        rig.viewModel.onPrimary()
+        assertThat(rig.viewModel.state.value.needsSignIn).isTrue()
+        assertThat(rig.viewModel.state.value.isRegistered).isFalse()
+
+        rig.viewModel.onCodeVerified(
+            LoginOutcome.Authenticated(AuthSession(MeeshyUser(id = "u1", username = "ada"), token = "jwt-code")),
+        )
+        assertThat(rig.viewModel.state.value.card).isInstanceOf(SignupCard.Verified::class.java)
+        assertThat(rig.viewModel.state.value.showsIdentityCard).isTrue()
+        assertThat(rig.viewModel.state.value.showsIdentityChips).isFalse()
+
+        rig.viewModel.onPrimary()
+
+        assertThat(rig.viewModel.state.value.isRegistered).isTrue()
     }
 
     @Test

@@ -45,6 +45,7 @@ class EpureEntreeStringsTest {
         "auth_login_two_factor_description", "email_verification_nav_title", "onboarding_languages_failed", "signup_back",
         "signup_display_name_label", "signup_email_label", "signup_error_generic", "signup_password_hide",
         "signup_password_label", "signup_password_show", "world_entry_name_label",
+        "signup_password_why_detail",
     )
 
     private fun specifiers(text: String) = Regex("""%(\d+)\$[sd]""").findAll(text).map { it.value }.sorted().toList()
@@ -104,7 +105,6 @@ class EpureEntreeStringsTest {
         assertThat(fr["auth_magic_subtitle"]).isEqualTo("Pas de mot de passe : nous envoyons un lien par e-mail.")
         assertThat(fr["auth_magic_sent_title"]).isEqualTo("Code et lien envoyés")
         assertThat(fr["auth_forgot_sent_title"]).isEqualTo("Lien envoyé")
-        assertThat(fr["signup_password_why_detail"]).isEqualTo("Sans mot de passe, vous vous connectez par un lien reçu par e-mail.")
         assertThat(fr["onboarding_story_verify"]).isEqualTo("Confirme ton e-mail pour publier ta story")
         assertThat(fr["email_verification_title"]).isEqualTo("Vérifiez votre e-mail")
         assertThat(fr["email_verification_success"]).isEqualTo("E-mail vérifié !")
@@ -112,7 +112,7 @@ class EpureEntreeStringsTest {
         assertThat(fr["link_signin_message_replacing"]).isEqualTo(
             "Ce lien n'a pas été demandé depuis cet appareil. Il remplace %2\$s, qui reste au sélecteur de comptes. Continuez seulement s'il vous appartient.",
         )
-        assertThat(fr["signup_phone_conflict"]).isEqualTo("Numéro déjà rattaché à un compte : laissez-le vide pour continuer.")
+        assertThat(fr["signup_phone_conflict"]).isEqualTo("Numéro déjà rattaché à un compte : saisissez-en un autre ou connectez-vous.")
         assertThat(fr["signup_display_name_invalid_characters"]).isEqualTo("Lettres, espaces, apostrophes, points et tirets uniquement.")
         assertThat(fr["email_verification_subtitle_account_created"]).isEqualTo("Compte créé. Code et lien envoyés à <b>%1\$s</b>.")
         assertThat(fr["session_closed_admin_title"]).isEqualTo("Session fermée par l'équipe Meeshy")
@@ -133,7 +133,7 @@ class EpureEntreeStringsTest {
         assertThat(fr["onboarding_friends_badge"]).isEqualTo("+%1\$d chacun")
         assertThat(fr["onboarding_story_badge"]).isEqualTo("24 h")
         assertThat(fr["onboarding_age_picker_hint"]).isNotEmpty()
-        assertThat(fr["signup_language_pill"]).isNotEmpty()
+        assertThat(fr["signup_language_chip_description"]).isEqualTo("Langue de lecture : %1\$s. Changer")
     }
 
     @Test
@@ -184,6 +184,26 @@ class EpureEntreeStringsTest {
             val dir = File(appRes, folder)
             val keys = dir.listFiles { f -> f.extension == "xml" }.orEmpty().flatMap { pattern.findAll(it.readText()).map { m -> m.groupValues[1] }.toList() }
             assertThat(keys).doesNotContain("login_welcome_back")
+        }
+    }
+
+    @Test
+    fun `the one-gesture entry is said in the seven languages with the same arguments`() {
+        val keys = listOf(
+            "login_identifier_label", "login_continue", "login_door_needs_password_or_email",
+            "signup_identity_chip_description", "signup_language_chip_description",
+        )
+        val fr = all("values-fr")
+        assertThat(fr["login_identifier_label"]).isEqualTo("E-mail, téléphone ou pseudo")
+        assertThat(fr["login_continue"]).isEqualTo("Continuer")
+        assertThat(fr["login_door_needs_password_or_email"])
+            .isEqualTo("Saisissez votre mot de passe, ou votre e-mail pour recevoir un code.")
+        folders.forEach { folder ->
+            val texts = all(folder)
+            keys.forEach { key ->
+                assertWithMessage("$folder/$key").that(texts[key]).isNotEmpty()
+                assertWithMessage("$folder/$key").that(specifiers(texts.getValue(key))).isEqualTo(specifiers(fr.getValue(key)))
+            }
         }
     }
 }

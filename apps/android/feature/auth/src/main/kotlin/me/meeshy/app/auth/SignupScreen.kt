@@ -190,7 +190,7 @@ fun SignupScreen(
                                 onLanguagePicked = viewModel::onSystemLanguageChange,
                             )
                         }
-                        AnimatedVisibility(visible = state.showsIdentityCard) {
+                        PhaseReveal(visible = state.showsIdentityCard) {
                             SignupIdentityCard(
                                 state = state,
                                 actions = actions,
@@ -242,7 +242,8 @@ private fun SignupHeader() {
 
 /**
  * Une phase qui PARAÎT : ressort 0,42 / 0,8 — opacité, déplacement et échelle 0,97 — ou fondu
- * seul sous « Réduire les animations ». Une phase n'en sort jamais : [visible] ne redevient pas faux.
+ * seul sous « Réduire les animations ». Une phase n'en sort jamais ; seule l'édition de l'identité se
+ * referme, d'un geste sur sa puce, et elle disparaît alors sans mouvement.
  */
 @Composable
 private fun PhaseReveal(visible: Boolean, content: @Composable () -> Unit) {

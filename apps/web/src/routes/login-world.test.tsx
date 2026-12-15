@@ -76,16 +76,14 @@ async function choose(select: HTMLSelectElement, language: string): Promise<void
 }
 
 describe('/login ne propose plus World Wide (#10784)', () => {
-  for (const method of ['lien', 'password'] as const) {
-    test(`porte « ${method} » : ni carte World Wide, ni séparateur, ni lien vers /world — l’écran s’ouvre sur la connexion`, async () => {
-      const el = await mount(<LoginForm />);
-      expect(el.querySelector('[data-login-world]')).toBeNull();
-      expect(el.querySelector('[data-login-world-separator]')).toBeNull();
-      expect(el.querySelector(`a[href="${href('world')}"]`)).toBeNull();
-      expect(text(el)).not.toContain('World Wide');
-      expect(el.querySelector(method === 'lien' ? '#magic-link-email' : '#login-username')).not.toBeNull();
-    });
-  }
+  test('ni carte World Wide, ni séparateur, ni lien vers /world — l’écran s’ouvre sur la connexion', async () => {
+    const el = await mount(<LoginForm />);
+    expect(el.querySelector('[data-login-world]')).toBeNull();
+    expect(el.querySelector('[data-login-world-separator]')).toBeNull();
+    expect(el.querySelector(`a[href="${href('world')}"]`)).toBeNull();
+    expect(text(el)).not.toContain('World Wide');
+    expect(el.querySelector('#login-username')).not.toBeNull();
+  });
 });
 
 describe('l’en-tête public change la langue d’interface (#10007)', () => {
@@ -118,7 +116,7 @@ describe('l’en-tête public change la langue d’interface (#10007)', () => {
 
     expect(document.documentElement.lang).toBe('en');
     expect(localStorage.getItem(INTERFACE_LANGUAGE_KEY)).toBe('en');
-    expect(text(el)).toContain('Your email address');
+    expect(text(el)).toContain('Email, phone or username');
     expect(text(el)).not.toContain('Votre adresse e-mail');
     expect((el.querySelector('select[data-interface-language]') as HTMLSelectElement).value).toBe('en');
   });

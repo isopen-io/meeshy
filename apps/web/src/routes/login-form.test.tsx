@@ -111,7 +111,7 @@ describe('/login — un seul formulaire', () => {
     const el = mount();
     const form = el.querySelector('form') as HTMLFormElement;
 
-    expect(text(form)).toBe('E-mail, téléphone ou pseudo Mot de passe Continuer'.replace(/ /gu, ' '));
+    expect((form.textContent ?? '').trim()).toBe(['E-mail, téléphone ou pseudo', 'Mot de passe', 'Continuer'].join(''));
     expect(form.querySelector('p')).toBeNull();
     expect(forgotPassword(el)).toBeUndefined();
     expect(el.querySelector('[data-magic-link-lead]')).toBeNull();

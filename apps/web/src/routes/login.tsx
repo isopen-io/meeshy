@@ -106,11 +106,6 @@ export function loginPropsFromSearch(search: URLSearchParams): {
 const TITLE_GRADIENT = 'linear-gradient(90deg, var(--ios-purple-700), var(--ios-purple-600), var(--ios-purple-500))';
 const FOCUS_TINT = 'var(--ios-purple-600)';
 
-/** L'ENCRE DES ACTIONS EN TEXTE — un pas de rampe par schéma, comme
- * `signup.tsx` : `indigo500` nu tombe sous 4,5:1 pour du petit texte dans les
- * DEUX schémas. */
-const INDIGO_LINK = 'text-[color:var(--ios-indigo-400)] light:text-[color:var(--ios-indigo-600)]';
-
 /** Le retour de la connexion (#16452) — la landing sur le web ; dans la coque,
  * où `/` renvoie à la liste puis… à la connexion, l'accueil à deux portes. */
 const LOGIN_BACK = __SHELL__ ? 'welcome' : 'home';
@@ -508,7 +503,7 @@ export function LoginForm({
             <AuthSubmitButton
               disabled={username.trim() === '' || !online}
               isSubmitting={isSubmitting}
-              label={translate(language, 'login.submit')}
+              label={translate(language, 'login.continue')}
               busyLabel={translate(language, 'login.submit.busy')}
             />
 

@@ -103,13 +103,24 @@ const envoie = (page) => page.click('button[type="submit"]');
  * à l'état mesuré ; `fin` (sélecteur) ou `disparait` dit qu'il est atteint.
  * Aucun libellé n'y sert de repère : le vocabulaire change dans ce même lot.
  */
-const REFERENCE = { nom: 'connexion — e-mail (porte par défaut)', chemin: '/login', pret: '#magic-link-email' };
+const REFERENCE = { nom: 'connexion', chemin: '/login', pret: '#login-username' };
 const ETATS = [
   REFERENCE,
-  { nom: 'connexion — mot de passe', chemin: '/login?methode=password', pret: '#login-username' },
+  /* `?methode=password` : un lien d'avant #23997, accepté, qui ouvre le MÊME écran. */
+  { nom: 'connexion — ancien lien `?methode=password`', chemin: '/login?methode=password', pret: '#login-username' },
+  {
+    nom: 'connexion — code par e-mail, saisi sur place',
+    chemin: '/login',
+    pret: '#login-username',
+    geste: async (page) => {
+      await remplit(page, [['#login-username', EMAIL]]);
+      await envoie(page);
+    },
+    fin: '[role="timer"]',
+  },
   {
     nom: 'connexion — double authentification',
-    chemin: '/login?methode=password',
+    chemin: '/login',
     pret: '#login-username',
     geste: async (page) => {
       await remplit(page, [['#login-username', 'ada'], ['#login-password', 'secret-du-temoin']]);

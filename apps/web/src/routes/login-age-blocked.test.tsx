@@ -20,7 +20,7 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 const { mount, unmountAll, click } = createActMounter();
 
 beforeAll(async () => {
-  ensureHappyDomRegistered({ url: 'http://localhost/login?methode=password' });
+  ensureHappyDomRegistered({ url: 'http://localhost/login' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
 });
@@ -32,7 +32,7 @@ afterAll(async () => {
 
 afterEach(() => {
   unmountAll();
-  window.history.replaceState({}, '', '/login?methode=password');
+  window.history.replaceState({}, '', '/login');
 });
 
 const BLOCKED: ApiResult<never> = { ok: false, status: 403, error: 'Meeshy is for 13+', code: 'AGE_BELOW_MINIMUM' };

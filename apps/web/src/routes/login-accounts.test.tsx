@@ -20,7 +20,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 beforeAll(async () => {
-  ensureHappyDomRegistered({ url: 'http://localhost/login?methode=password' });
+  ensureHappyDomRegistered({ url: 'http://localhost/login' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
 });
@@ -39,7 +39,7 @@ afterEach(() => {
   });
   container.remove();
   sessionStore.getState().clearSession();
-  window.history.replaceState({}, '', '/login?methode=password');
+  window.history.replaceState({}, '', '/login');
 });
 
 function memoryStorage(): SessionStorage {
@@ -165,7 +165,7 @@ describe('« Rester connecté sur cet appareil »', () => {
 
     expect(el.querySelector('[data-keep-signed-in]')).toBeNull();
     await submit(el);
-    expect(stub.calls[0]).toEqual({ username: 'carol', password: 'secret-1' });
+    expect(stub.calls[0]).toEqual({ username: 'carol', password: 'secret-1', rememberDevice: true });
   });
 
   test('est proposée, cochée, dès qu’un autre compte garde sa session', async () => {

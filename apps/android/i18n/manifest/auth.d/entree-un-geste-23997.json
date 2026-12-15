@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:auth": {
+      "resDir": "feature/auth/src/main/res",
+      "entries": [
+        {
+          "androidName": "login_continue",
+          "status": "android-only"
+        },
+        {
+          "androidName": "login_door_needs_password_or_email",
+          "status": "android-only"
+        },
+        {
+          "androidName": "login_identifier_label",
+          "status": "android-only"
+        },
+        {
+          "androidName": "signup_identity_chip_description",
+          "status": "android-only"
+        },
+        {
+          "androidName": "signup_language_chip_description",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}
