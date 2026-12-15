@@ -76,6 +76,10 @@ export const RENEWAL_RETRY_DELAY_MS = 30_000;
 
 const AGE_BELOW_MINIMUM = 'AGE_BELOW_MINIMUM';
 
+/** Trois renouvellements de suite répondus sans trancher, chacun confirmé par
+ * un 401 de la passerelle : la session se ferme. */
+export const RENEWAL_UNDECIDED_LIMIT = 3;
+
 export const SESSION_TOKEN_SUPERSEDED = 'SESSION_TOKEN_SUPERSEDED';
 
 export const SUPERSEDED_WAIT_MS = 3_000;

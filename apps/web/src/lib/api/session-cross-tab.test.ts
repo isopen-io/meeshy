@@ -45,10 +45,7 @@ function sharedDisk() {
           if (raw.delete(key)) tell(key);
         },
       },
-      target: {
-        addEventListener: (_type, listener) => void self.listeners.add(listener),
-        removeEventListener: (_type, listener) => void self.listeners.delete(listener),
-      },
+      target: { addEventListener: (_type, listener) => void self.listeners.add(listener) },
     };
   };
   return { raw, tab, persistedToken: (): string | null => (raw.has(KEY) ? (JSON.parse(raw.get(KEY) ?? '{}') as { token?: string }).token ?? null : null) };
@@ -111,8 +108,8 @@ function twoTabs({ following = false, locks }: { readonly following?: boolean; r
         await during.pause();
       },
     });
-    const unfollow = following ? followSharedSession({ target, react: () => followStorageChange(store, disk) }) : () => undefined;
-    return { store, storage, disk, vault, renewer, unfollow };
+    if (following) followSharedSession(target, () => followStorageChange(store, disk));
+    return { store, storage, disk, vault, renewer };
   };
   const a = open('a');
   a.store.getState().establish({ user: ADA, token: GEN0, sessionToken: 'sess-ada', expiresIn: 365 * 86_400 });
@@ -243,7 +240,7 @@ describe('deux onglets — l’événement `storage`', () => {
   test('une déconnexion suivie d’une autre connexion, vue en retard, n’efface pas la session du nouveau compte', () => {
     const { a, b, disk } = twoTabs();
     const late: Listener[] = [];
-    followSharedSession({ react: () => followStorageChange(b.store, b.disk), target: { addEventListener: (_type, listener) => void late.push(listener), removeEventListener: () => undefined } });
+    followSharedSession({ addEventListener: (_type, listener) => void late.push(listener) }, () => followStorageChange(b.store, b.disk));
     a.store.getState().clearSession();
     a.store.getState().establish({ user: BOB, token: 'jeton-bob', sessionToken: 'sess-bob', expiresIn: 86_400 });
 
@@ -267,7 +264,7 @@ describe('deux onglets — l’événement `storage`', () => {
   test('une autre clé du stockage ne fait rien relire ; un `clear()` (clé nulle) fait relire', () => {
     const { b, disk } = twoTabs();
     const listeners: Listener[] = [];
-    const unfollow = followSharedSession({ react: () => followStorageChange(b.store, b.disk), target: { addEventListener: (_type, listener) => void listeners.push(listener), removeEventListener: () => void listeners.splice(0) } });
+    followSharedSession({ addEventListener: (_type, listener) => void listeners.push(listener) }, () => followStorageChange(b.store, b.disk));
     disk.raw.delete(KEY);
 
     listeners.forEach((listener) => listener({ key: 'meeshy.scheme' }));
@@ -275,9 +272,6 @@ describe('deux onglets — l’événement `storage`', () => {
 
     listeners.forEach((listener) => listener({ key: null }));
     expect(b.store.getState().session).toEqual({ status: 'anonymous' });
-
-    unfollow();
-    expect(listeners).toEqual([]);
   });
 
   test('un invité de lien sans compte n’est pas fermé par la disparition d’une session', () => {
@@ -285,7 +279,7 @@ describe('deux onglets — l’événement `storage`', () => {
     const { storage, target } = disk.tab();
     const store = createSessionStore({ storage, now: () => NOW, origin: ORIGIN });
     store.getState().establishGuest({ sessionToken: 'anon-1', guest: { participantId: null, nickname: 'x', conversationId: 'c-1', link: 'l-1', mayWrite: true } });
-    followSharedSession({ target, react: () => followStorageChange(store, { storage, origin: ORIGIN }) });
+    followSharedSession(target, () => followStorageChange(store, { storage, origin: ORIGIN }));
 
     disk.tab().storage.removeItem(KEY);
 

@@ -144,16 +144,7 @@ function loadRenewer(): Promise<SessionRenewer> {
   return load;
 }
 
-if (typeof window !== 'undefined') {
-  followSharedSession({
-    target: window,
-    react: () =>
-      void loadRenewer().then(
-        (renewer) => renewer.storageChanged(),
-        () => undefined,
-      ),
-  });
-}
+if (typeof window !== 'undefined') followSharedSession(window, () => void loadRenewer().then((renewer) => renewer.storageChanged(), () => undefined));
 
 export const sessionRenewal: HttpRenewal = {
   isDue: () => {

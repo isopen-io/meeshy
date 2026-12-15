@@ -472,6 +472,9 @@ function persistHeld(storage: SessionStorage, held: AuthenticatedSession, user: 
  * toute entrée d'avant lui. */
 export const keptField = (kept: boolean | undefined): { readonly kept?: false } => (kept === false ? { kept: false } : {});
 
+/** Le jeton renouvelé ne réécrit que l'entrée de SA session : même compte,
+ * même identifiant de session. Un autre onglet qui s'est reconnecté garde la
+ * sienne (même règle que `persistHeld`). */
 function persistRenewed(storage: SessionStorage, previous: AuthenticatedSession, renewed: AuthenticatedSession): void {
   const persisted = readPersisted(storage);
   if (typeof persisted !== 'object' || persisted.kind === 'guest') return;
@@ -485,10 +488,8 @@ const endsAtHorizon = (persisted: PersistedSession): boolean => persisted.kind =
 
 function heldByAnother(storage: SessionStorage, session: SessionState): boolean {
   const persisted = readPersisted(storage);
-  if (typeof persisted !== 'object') return false;
   const account = heldAccountOf(session);
-  if (account !== null) return persisted.kind === 'guest' || persisted.user.id !== account.user.id;
-  return session.status === 'guest' && (persisted.kind !== 'guest' || persisted.sessionToken !== session.sessionToken);
+  return account !== null && typeof persisted === 'object' && (persisted.kind === 'guest' || persisted.user.id !== account.user.id);
 }
 
 function purge(storage: SessionStorage): void {
