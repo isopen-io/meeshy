@@ -87,7 +87,7 @@ class FriendPreviewHostTest {
     }
 
     @Test
-    fun `sans batterie ni ecoute servies, l'apercu ne pose aucune de leurs pastilles`() {
+    fun `sans ecoute servie, l'apercu ne pose pas sa pastille`() {
         compose.setContent {
             MeeshyTheme {
                 FriendPreviewHost(friend = friend, gestures = FriendPreviewGestures(), onDismiss = {}, viewModel = viewModel())
@@ -95,7 +95,6 @@ class FriendPreviewHostTest {
         }
 
         compose.onNodeWithTag(FriendPreviewTestTag).assertExists()
-        compose.onNodeWithTag(FriendPreviewBatteryTestTag, useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag(FriendPreviewListeningTestTag, useUnmergedTree = true).assertDoesNotExist()
     }
 

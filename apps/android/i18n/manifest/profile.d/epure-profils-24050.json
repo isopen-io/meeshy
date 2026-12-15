@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:profile": {
+      "resDir": "feature/profile/src/main/res",
+      "entries": [
+        {
+          "androidName": "profile_connection_context_received_short",
+          "status": "android-only"
+        },
+        {
+          "androidName": "profile_connection_context_sent_short",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

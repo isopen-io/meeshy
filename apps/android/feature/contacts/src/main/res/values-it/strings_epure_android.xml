@@ -3,4 +3,7 @@
 <resources>
     <string name="circles_intro">Il cerchio di ogni persona stabilisce ciò che condividi con lei.</string>
     <string name="map_self_status_nobody_spoken">Nessuno può vederti</string>
+    <string name="contacts_list_seen_minutes">%1$d min fa</string>
+    <string name="contacts_list_seen_hours">%1$d h fa</string>
+    <string name="contacts_list_seen_days">%1$d g fa</string>
 </resources>

@@ -122,6 +122,13 @@ on:
         type: boolean
         required: false
         default: false
+      # L'en-tête de mon profil, le haut de la face Actions, la feuille « Notre cercle » et les rangées d'amis (#24050),
+      # photographiés par Roborazzi et publiés en artefact (`android-profile-screens`). Même régime que `map_photos`.
+      profile_photos:
+        description: "Photographier les profils et les rangées d'amis (artefact seulement, aucun commit)"
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: android-${{ github.ref }}
@@ -261,7 +268,7 @@ jobs:
   android:
     name: Android (assemble + unit tests)
     needs: i18n
-    if: needs.i18n.outputs.android_touched == 'true' && !inputs.record_snapshots && !inputs.auth_photos && !inputs.map_photos
+    if: needs.i18n.outputs.android_touched == 'true' && !inputs.record_snapshots && !inputs.auth_photos && !inputs.map_photos && !inputs.profile_photos
     runs-on: ubuntu-latest
     # Measured on the first green runs (2026-08-12): ~8-10 min wall clock for
     # the whole job on a cold Gradle cache — of which assembleDebug is the bulk
@@ -516,7 +523,7 @@ jobs:
   release-r8:
     name: Release minifiée (R8 garde Retrofit et les modèles)
     needs: i18n
-    if: needs.i18n.outputs.android_touched == 'true' && !inputs.record_snapshots && !inputs.auth_photos && !inputs.map_photos
+    if: needs.i18n.outputs.android_touched == 'true' && !inputs.record_snapshots && !inputs.auth_photos && !inputs.map_photos && !inputs.profile_photos
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -584,7 +591,7 @@ jobs:
   # Enregistrement des références d'instantanés du kit (K00). Uniquement sur demande (workflow_dispatch).
   kit-snapshots-record:
     name: Enregistrer les instantanés du kit
-    if: github.event_name == 'workflow_dispatch' && (inputs.record_snapshots || inputs.auth_photos || inputs.map_photos)
+    if: github.event_name == 'workflow_dispatch' && (inputs.record_snapshots || inputs.auth_photos || inputs.map_photos || inputs.profile_photos)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -664,6 +671,15 @@ jobs:
         if: ${{ !cancelled() && inputs.map_photos }}
         run: ./gradlew :feature:contacts:testDebugUnitTest --tests '*MapScreensPhotoTest' -Pmeeshy.map.photos=record --no-daemon
 
+      # Les photos des profils (#24050) : huit PNG sous build/ (jamais dans src), publiés en artefact plus bas.
+      - name: Photographier les profils et les rangées d'amis
+        if: ${{ !cancelled() && inputs.profile_photos }}
+        run: >-
+          ./gradlew
+          :feature:profile:testDebugUnitTest --tests '*ProfileScreensPhotoTest'
+          :feature:contacts:testDebugUnitTest --tests '*FriendRowPhotoTest'
+          -Pmeeshy.profile.photos=record --no-daemon
+
       # #23866 — la clé est l'empreinte des jars présents : on ne sauve que si le run en a ajouté (une entrée par
       # ensemble d'images, pas une par run). `!cancelled()` : un job annulé peut couper un déplacement en cours.
       - name: Empreinte des images Robolectric
@@ -734,6 +750,20 @@ jobs:
           name: android-map-screens
           path: |
             apps/android/feature/contacts/build/outputs/map-photos/
+            apps/android/feature/contacts/build/reports/tests/testDebugUnitTest/
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: warn
+
+      - name: Publier les photos des profils
+        if: ${{ always() && inputs.profile_photos }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-profile-screens
+          path: |
+            apps/android/feature/profile/build/outputs/profile-photos/
+            apps/android/feature/contacts/build/outputs/profile-photos/
+            apps/android/feature/profile/build/reports/tests/testDebugUnitTest/
             apps/android/feature/contacts/build/reports/tests/testDebugUnitTest/
           retention-days: 7
           overwrite: true

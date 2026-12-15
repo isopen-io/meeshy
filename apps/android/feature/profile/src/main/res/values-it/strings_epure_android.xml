@@ -3,4 +3,6 @@
 <resources>
     <string name="profile_connection_context_sent">Richiesta inviata a %1$s, in attesa della sua risposta.</string>
     <string name="profile_voice_what">La sua voce clonata legge i suoi vocali tradotti nella tua lingua.</string>
+    <string name="profile_connection_context_sent_short">Richiesta inviata</string>
+    <string name="profile_connection_context_received_short">Richiesta ricevuta</string>
 </resources>

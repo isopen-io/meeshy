@@ -3,4 +3,7 @@
 <resources>
     <string name="circles_intro">Le cercle de chaque personne règle ce que tu partages avec elle.</string>
     <string name="map_self_status_nobody_spoken">Tu n\'es visible par personne</string>
+    <string name="contacts_list_seen_minutes">il y a %1$d min</string>
+    <string name="contacts_list_seen_hours">il y a %1$d h</string>
+    <string name="contacts_list_seen_days">il y a %1$d j</string>
 </resources>

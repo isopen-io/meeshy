@@ -68,7 +68,6 @@ import me.meeshy.app.contacts.circles.motionRes
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.sdk.model.avatar.AvatarContext
-import me.meeshy.sdk.model.battery.BatteryState
 import me.meeshy.sdk.model.ServedProfileDecor
 import me.meeshy.sdk.model.battery.BatteryAskOutcome
 import me.meeshy.sdk.model.friend.FriendPreviewAction
@@ -91,7 +90,6 @@ import me.meeshy.ui.component.avatar.LocalSocialChrome
 import me.meeshy.ui.component.avatar.listeningOrbitText
 import me.meeshy.ui.component.avatar.listeningSpoken
 import me.meeshy.ui.component.avatar.rememberListening
-import me.meeshy.ui.component.battery.BatteryPillVector
 import me.meeshy.ui.component.battery.LocalBatteryAsk
 import me.meeshy.ui.component.battery.batteryDescription
 import me.meeshy.ui.component.battery.rememberBattery
@@ -128,7 +126,6 @@ internal const val FriendPreviewTestTag: String = "friend-preview"
 internal const val FriendPreviewDetailTestTag: String = "friend-preview-detail"
 internal const val FriendPreviewMapTestTag: String = "friend-preview-map"
 internal const val FriendPreviewActionTestTag: String = "friend-preview-action"
-internal const val FriendPreviewBatteryTestTag: String = "friend-preview-battery"
 internal const val FriendPreviewListeningTestTag: String = "friend-preview-listening"
 
 /**
@@ -261,6 +258,7 @@ private fun FriendPreviewCard(friend: FriendRequestUser, facts: FriendPreviewFac
     val containerColor = hexColor(DynamicColorGenerator.colorForName(friend.id.ifBlank { name }))
     val detail = previewDetail(facts, place, nowMillis)
     val circleOnly = detail.spoken.takeIf { detail.shown == null }
+    val nameSpoken = previewNameSpoken(name, circleOnly, battery?.let { batteryDescription(it, name) })
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -311,7 +309,7 @@ private fun FriendPreviewCard(friend: FriendRequestUser, facts: FriendPreviewFac
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .weight(1f, fill = false)
-                            .then(circleOnly?.let { circle -> Modifier.semantics { contentDescription = "$name, $circle" } } ?: Modifier),
+                            .then(nameSpoken?.let { spoken -> Modifier.semantics { contentDescription = spoken } } ?: Modifier),
                     )
                     flameDays?.let { FriendFlamePill(days = it) }
                 }
@@ -327,31 +325,22 @@ private fun FriendPreviewCard(friend: FriendRequestUser, facts: FriendPreviewFac
                 PreviewDetailLine(detail)
             }
         }
-        PreviewChips(
-            facts = facts,
-            blood = blood,
-            battery = battery?.let { it to batteryDescription(it, name) },
-            listening = listening,
-        )
+        PreviewChips(facts = facts, blood = blood, listening = listening)
     }
 }
 
 /**
- * Les pastilles servies, et elles seules (B1, iso `FriendPreviewCard.chips` iOS) : la distance, le déplacement, la
- * batterie (« 18 % ») et l'écoute, en contour teinté du cercle. Chacune dit sa phrase à TalkBack.
+ * Les pastilles servies, et elles seules (B1, iso `FriendPreviewCard.chips` iOS) : la distance, le déplacement et
+ * l'écoute, en contour teinté du cercle. Chacune dit sa phrase à TalkBack. La batterie n'en a pas (#24050) : la capsule
+ * de l'avatar la montre, une seule fois, et le nom la dit ([previewNameSpoken]).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PreviewChips(
-    facts: FriendPreviewFacts,
-    blood: BloodDistanceWords?,
-    battery: Pair<BatteryState, String>?,
-    listening: ListeningEntry?,
-) {
-    val distance = facts.distanceMeters?.let { formatDistance(it, LocalConfiguration.current.locales[0]) } ?: blood?.shown
+private fun PreviewChips(facts: FriendPreviewFacts, blood: BloodDistanceWords?, listening: ListeningEntry?) {
+    val distance = facts.distanceMeters?.let { formatDistance(it, LocalConfiguration.current.locales[0]) } ?: blood?.figure
     val motion = facts.motion?.let { m -> motionIcon(m)?.let { icon -> motionRes(m)?.let { res -> icon to res } } }
     val heard = listening?.let { entry -> listeningOrbitText(entry).takeIf { it.isNotBlank() }?.let { it to listeningSpoken(entry) } }
-    if (distance == null && motion == null && battery == null && heard == null) return
+    if (distance == null && motion == null && heard == null) return
     val tint = facts.circle?.tint()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
         distance?.let {
@@ -373,17 +362,6 @@ private fun PreviewChips(
                 size = MeeshyBadgeSize.S28,
             )
         }
-        battery?.let { (state, spoken) ->
-            MeeshyBadge(
-                content = MeeshyBadgeContent.Label(stringResource(UiR.string.battery_level, state.level)),
-                leading = MeeshyBadgeLeading.Icon(BatteryPillVector),
-                surface = MeeshyBadgeSurface.Outline,
-                tint = tint,
-                size = MeeshyBadgeSize.S28,
-                label = spoken,
-                modifier = Modifier.testTag(FriendPreviewBatteryTestTag),
-            )
-        }
         heard?.let { (shown, spoken) ->
             MeeshyBadge(
                 content = MeeshyBadgeContent.Label(shown),
@@ -396,6 +374,13 @@ private fun PreviewChips(
         }
     }
 }
+
+/**
+ * CE QUE LE NOM DIT EN PLUS DE CE QU'IL ÉCRIT (#24050) : le cercle quand la ligne de détail est absente, et la batterie —
+ * la capsule de l'avatar la montre, muette. `null` : le nom se lit tel quel.
+ */
+internal fun previewNameSpoken(name: String, circle: String?, battery: String?): String? =
+    listOfNotNull(circle, battery).takeIf { it.isNotEmpty() }?.let { extras -> (listOf(name) + extras).joinToString(", ") }
 
 /**
  * CE QUE LA LIGNE DE DÉTAIL MONTRE ET CE QU'ELLE DIT (#24046) : « Belleville · il y a 4 min » — le lieu, la fraîcheur. Le

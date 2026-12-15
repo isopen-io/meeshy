@@ -115,6 +115,22 @@ class EpureContactsStringsTest {
     }
 
     @Test
+    fun `behind its clock, a friend's last activity is an age - Seen stays for the voice (#24050)`() {
+        assertThat(epure("values-fr")["contacts_list_seen_minutes"]).isEqualTo("il y a %1\$d min")
+        assertThat(epure("values-fr")["contacts_list_seen_hours"]).isEqualTo("il y a %1\$d h")
+        assertThat(epure("values-fr")["contacts_list_seen_days"]).isEqualTo("il y a %1\$d j")
+        assertThat(epure("values")["contacts_list_seen_hours"]).isEqualTo("%1\$dh ago")
+        assertThat(all("values-fr")["contacts_list_last_seen_hours"]).isEqualTo("Vu il y a %1\$d h")
+        folders.forEach { folder ->
+            listOf("minutes", "hours", "days").forEach { unit ->
+                val short = all(folder).getValue("contacts_list_seen_$unit")
+                val spoken = all(folder).getValue("contacts_list_last_seen_$unit")
+                assertWithMessage("$folder $unit").that(short.length).isLessThan(spoken.length)
+            }
+        }
+    }
+
+    @Test
     fun `every label born of the epure exists in the seven languages with the same arguments, translated`() {
         val reference = epure("values")
         assertThat(reference).isNotEmpty()
