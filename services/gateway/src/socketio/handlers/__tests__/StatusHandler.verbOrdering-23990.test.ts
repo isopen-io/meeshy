@@ -69,7 +69,8 @@ import {
 } from './status-handler-fixtures';
 
 /**
- * Tout ce que la socket a émis, QUEL QUE SOIT le rang de l'appel à `to()`.
+ * Tout ce que la socket a émis, QUEL QUE SOIT le rang de l'appel à `to()`, et
+ * chaque émission UNE seule fois.
  *
  * Lire `socket.to.mock.results[1]` — l'idiome des suites voisines — ne peut pas
  * servir ici : sous le défaut, l'arrêt sort AVANT d'appeler `to()`, donc le
@@ -77,13 +78,25 @@ import {
  * nommer ce qui manque.
  */
 function emittedEvents(socket: { to: unknown }): readonly string[] {
-  const calls = (socket.to as jest.Mock).mock.results;
-  return calls.flatMap((result) => {
-    const value = (result as { value?: { emit?: jest.Mock; except?: jest.Mock } }).value;
-    const direct = (value?.emit as jest.Mock | undefined)?.mock.calls ?? [];
-    const excepted = ((value?.except as jest.Mock | undefined)?.mock.results ?? []).flatMap(
-      (r) => ((r as { value?: { emit?: jest.Mock } }).value?.emit as jest.Mock | undefined)?.mock.calls ?? [],
-    );
+  // `makeSocket` rend le MÊME objet à chaque `socket.to(...)` (un
+  // `mockReturnValue`, pas un `mockImplementation`). Compter par RÉSULTAT
+  // d'appel comptait donc chaque émission autant de fois qu'il y a eu d'appels
+  // à `to()` — deux verbes, deux fois la même paire. On dédoublonne par
+  // IDENTITÉ de l'émetteur, et c'est le témoin ORDONNÉ qui l'a vu : celui qui
+  // demandait seulement « un `typing:stop` est-il parti ? » y était insensible.
+  const seen = new Set<object>();
+  const emitters = ((socket.to as jest.Mock).mock.results as Array<{ value?: object }>)
+    .map((result) => result.value)
+    .filter((value): value is object => value !== undefined && !seen.has(value) && seen.add(value) !== undefined);
+
+  return emitters.flatMap((emitter) => {
+    const value = emitter as { emit?: jest.Mock; except?: jest.Mock };
+    const direct = value.emit?.mock.calls ?? [];
+    const exceptSeen = new Set<object>();
+    const excepted = ((value.except?.mock.results ?? []) as Array<{ value?: object }>)
+      .map((result) => result.value)
+      .filter((v): v is object => v !== undefined && !exceptSeen.has(v) && exceptSeen.add(v) !== undefined)
+      .flatMap((v) => (v as { emit?: jest.Mock }).emit?.mock.calls ?? []);
     return [...direct, ...excepted].map((args) => String((args as unknown[])[0]));
   });
 }
@@ -135,24 +148,39 @@ describe('#23990 — l’ordre d’APPLICATION des verbes de frappe d’une sock
     expect(typingEvents).toEqual([SERVER_EVENTS.TYPING_START, SERVER_EVENTS.TYPING_STOP]);
   });
 
-  /**
-   * CE QUE CETTE SUITE NE PROUVE PAS, et pourquoi — « deux sockets ne
-   * s'attendent pas », le quatrième témoin du cycle 303.
-   *
-   * Il n'est pas écrit ici parce qu'il n'est pas OBSERVABLE sur ce handler, et
-   * c'est mesuré, pas supposé : l'étranglement de `typing:start` est keyé
-   * `userId:conversationId` et vaut 2 s (`TYPING_THROTTLE_MS`), si bien que de
-   * deux sockets du MÊME compte dans la MÊME conversation, une seule émet — et
-   * laquelle dépend de l'ordre des microtasks. Un témoin posé là rend `[]` pour
-   * l'une des deux, sans que la file y soit pour rien (mesuré en l'écrivant).
-   *
-   * Le porter sur deux conversations distinctes exigerait une seconde scène
-   * d'audience (les occupants de `makeRoomIo` ne portent que la room de
-   * `CONV_ID`, donc une autre conversation rendrait un verdict qui TAIT la
-   * frappe). La propriété est donc portée par la clé elle-même — la SOCKET, et
-   * la doctrine de `serial-queue.ts` qui dit pourquoi — et par le témoin de la
-   * file partagée, qui l'exerce directement.
-   */
+  it('deux sockets ne s’attendent pas — la clé est la SOCKET, pas le compte', async () => {
+    const CONV_ID_2 = '507f1f77bcf86cd799439099';
+    const dbUser = { id: USER_ID, username: 'alice', firstName: 'Alice', lastName: null, displayName: 'Alice' };
+    const prisma = makePrisma({ user: { findUnique: jest.fn<any>().mockResolvedValue(dbUser) } });
+    const first = makeSocket({ id: 'socket-first' });
+    const second = makeSocket({ id: 'socket-second' });
+    const handler = makeHandler({
+      prisma,
+      socketToUser: new Map([['socket-first', USER_ID], ['socket-second', USER_ID]]),
+      userSockets: new Map([[USER_ID, new Set(['socket-first', 'socket-second'])]]),
+    });
+
+    // La PREMIÈRE socket est parquée sur sa normalisation ; la seconde doit
+    // passer quand même. Ici la chorégraphie du harnais est légitime — elle
+    // crée la CONTENTION, elle ne rétablit pas l'ordre que le code doit
+    // garantir (c'est la distinction du cycle 303).
+    let release: (id: string) => void = () => undefined;
+    mockNormalizeConversationId
+      .mockImplementationOnce(() => new Promise<string>((resolve) => { release = resolve; }))
+      .mockResolvedValue(CONV_ID_2);
+
+    const blocked = handler.handleTypingStart(first, { conversationId: CONV_ID });
+    await handler.handleTypingStart(second, { conversationId: CONV_ID_2 });
+
+    // Les deux fils sont DISTINCTS : l'étranglement, keyé `(compte, fil)`, ne
+    // coalesce donc pas la seconde annonce — sans quoi ce témoin ne pourrait
+    // pas tomber (mesuré : sur un MÊME fil, une seule des deux émet, et
+    // laquelle dépend de l'ordre des microtasks).
+    expect(emittedEvents(second)).toContain(SERVER_EVENTS.TYPING_START);
+
+    release(CONV_ID);
+    await blocked;
+  });
 
   it('la room visée reste celle de la conversation', async () => {
     const { socket, handler } = scene();

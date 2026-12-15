@@ -44,6 +44,7 @@ import {
 import { guardedInterval } from '../../utils/guarded-timer.js';
 import { createEndToEndRegimeReader } from '../../services/e2ee/e2ee-signal-channel';
 import { TypingAnnounceThrottle } from './typingAnnounceThrottle';
+import { TypingVerbQueue } from './typingVerbQueue';
 
 /**
  * #20990 — ce que la lecture de l'audience de frappe REND, y compris quand elle
@@ -197,6 +198,8 @@ export class StatusHandler {
     maxSize: IDENTITY_CACHE_MAX_SIZE,
     ttlMs: IDENTITY_CACHE_TTL_MS
   });
+  /** L'ordre d'application des verbes de frappe (#23990) — doctrine : `typingVerbQueue.ts`. */
+  private readonly verbQueue = new TypingVerbQueue();
   /** L'étranglement de l'annonce (#23991) — doctrine et clé : `typingAnnounceThrottle.ts`. */
   private readonly throttle = new TypingAnnounceThrottle();
   /**
@@ -614,7 +617,11 @@ export class StatusHandler {
   /**
    * Gère l'événement typing:start
    */
-  async handleTypingStart(socket: Socket, data: { conversationId: string }): Promise<void> {
+  handleTypingStart(socket: Socket, data: { conversationId: string }): Promise<void> {
+    return this.verbQueue.inOrder(socket, () => this._startInOrder(socket, data));
+  }
+
+  private async _startInOrder(socket: Socket, data: { conversationId: string }): Promise<void> {
     const schemaValidation = validateSocketEvent(SocketTypingSchema, data);
     if (!schemaValidation.success) return;
     const validated = schemaValidation.data;
@@ -767,7 +774,11 @@ export class StatusHandler {
   /**
    * Gère l'événement typing:stop
    */
-  async handleTypingStop(socket: Socket, data: { conversationId: string }): Promise<void> {
+  handleTypingStop(socket: Socket, data: { conversationId: string }): Promise<void> {
+    return this.verbQueue.inOrder(socket, () => this._stopInOrder(socket, data));
+  }
+
+  private async _stopInOrder(socket: Socket, data: { conversationId: string }): Promise<void> {
     const schemaValidation = validateSocketEvent(SocketTypingSchema, data);
     if (!schemaValidation.success) return;
     const validated = schemaValidation.data;
