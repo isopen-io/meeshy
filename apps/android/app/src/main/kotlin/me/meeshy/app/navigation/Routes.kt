@@ -142,6 +142,10 @@ object Routes {
     const val PACK_SHOP = "settings/packs"
     /** Lien profond de la Boutique (iOS `meeshy://settings/packs?domaine=…&pack=…`) ; `domaine` alimente l'argument `domain`. */
     const val PACK_SHOP_DEEP_LINK = "meeshy://$PACK_SHOP?domaine={domain}&pack={pack}"
+    /** La fiche d'un créateur de packs (#24018) : la seule porte de ses boutiques. */
+    const val PUBLISHER = "settings/publishers/{slug}"
+    /** Une boutique d'un créateur : `stickers`, `decorations` ou `achievements`. */
+    const val PUBLISHER_SHOP = "settings/publishers/{slug}/shops/{shop}"
     const val PRIVACY = "settings/privacy"
     const val ACTIVE_SESSIONS = "settings/sessions"
     const val ENCRYPTED_DEVICES = "settings/encrypted-devices"
@@ -233,6 +237,8 @@ object Routes {
     fun packShop(domain: String? = null, pack: String? = null): String =
         listOfNotNull(domain?.let { "domain=${Uri.encode(it)}" }, pack?.let { "pack=${Uri.encode(it)}" })
             .joinToString("&").let { query -> if (query.isEmpty()) PACK_SHOP else "$PACK_SHOP?$query" }
+    fun publisher(slug: String): String = "settings/publishers/${Uri.encode(slug)}"
+    fun publisherShop(slug: String, shop: String): String = "settings/publishers/${Uri.encode(slug)}/shops/${Uri.encode(shop)}"
     fun call(conversationId: String, peerName: String, isVideo: Boolean, isGroupConversation: Boolean = false): String =
         CallRoute.path(conversationId, peerName, isVideo, isGroupConversation)
 }

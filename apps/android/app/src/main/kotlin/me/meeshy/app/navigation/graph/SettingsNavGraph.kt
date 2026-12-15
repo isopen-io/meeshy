@@ -106,8 +106,10 @@ internal fun NavGraphBuilder.settingsNavGraph(
                     popUpTo(entry.destination.id) { inclusive = true }
                 }
             },
+            onOpenPublisher = { slug -> navController.pushFrom(entry, Routes.publisher(slug)) },
         )
     }
+    publisherNavGraph(navController)
     sheetComposable(Routes.DATA_EXPORT, navController) { _, dismiss ->
         DataExportScreen(onBack = dismiss)
     }

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.PackOrigin
 import me.meeshy.sdk.model.ServedProfileDecor
 import me.meeshy.sdk.model.ServedProfileDecorItem
@@ -32,6 +33,12 @@ data class ShopViewerMe(
 ) {
     companion object {
         const val DEFAULT_ACCENT_HEX = "#6366F1"
+
+        /** Moi, tel que la session me connaît ; personne (déconnecté) = un lecteur anonyme. */
+        fun of(user: MeeshyUser?): ShopViewerMe = user?.let {
+            val name = it.displayName?.takeIf(String::isNotBlank) ?: it.username
+            ShopViewerMe(name, it.avatar, it.banner, it.servedDecor, DynamicColorGenerator.profileAccentHex(it.id, name))
+        } ?: ShopViewerMe()
     }
 }
 
@@ -65,11 +72,7 @@ class PackShopBrowseViewModel @Inject constructor(
     private val asked = mutableSetOf<String>()
 
     val state: StateFlow<PackShopBrowseUiState> = combine(stack, contents, session.currentUser, equipFailed) { routes, known, user, failed ->
-        val me = user?.let {
-            val name = it.displayName?.takeIf(String::isNotBlank) ?: it.username
-            ShopViewerMe(name, it.avatar, it.banner, it.servedDecor, DynamicColorGenerator.profileAccentHex(it.id, name))
-        } ?: ShopViewerMe()
-        PackShopBrowseUiState(routes, known, me, failed)
+        PackShopBrowseUiState(routes, known, ShopViewerMe.of(user), failed)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, PackShopBrowseUiState())
 
     /** Lit, une fois chacun, le contenu des packs d'un domaine : la fiche, le plein écran et « Autres propositions ». */

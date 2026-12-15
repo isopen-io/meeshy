@@ -133,6 +133,8 @@ internal object NavBackChrome {
         sheet("Routes.MEDIA_DOWNLOAD", Routes.MEDIA_DOWNLOAD, IosPresentation.SHEET, settings("MediaDownloadScreen.kt")),
         sheet("Routes.MEDIA_CACHE", Routes.MEDIA_CACHE, IosPresentation.SHEET, settings("DataStorageScreen.kt")),
         sheet("Routes.PACK_SHOP", "${Routes.PACK_SHOP}?domain={domain}&pack={pack}", IosPresentation.SHEET, settings("PackShopScreen.kt")),
+        sheet("Routes.PUBLISHER", Routes.PUBLISHER, IosPresentation.SHEET, settings("PublisherScreen.kt")),
+        sheet("Routes.PUBLISHER_SHOP", Routes.PUBLISHER_SHOP, IosPresentation.SHEET, settings("PublisherShopScreen.kt")),
         sheet("Routes.DATA_EXPORT", Routes.DATA_EXPORT, IosPresentation.SHEET, settings("DataExportScreen.kt")),
         sheet("Routes.DIAGNOSTICS", Routes.DIAGNOSTICS, IosPresentation.SHEET, settings("CrashReportScreen.kt")),
         sheet("Routes.ABOUT", Routes.ABOUT, IosPresentation.SHEET, settings("AboutScreen.kt")),
