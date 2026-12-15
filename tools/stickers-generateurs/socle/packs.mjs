@@ -6,6 +6,7 @@
 // à côté des dessins dont il partage le style.
 
 const inst = (pack, o) => ({ pack, family: 'instants', dir: 'instants', ...o });
+const main = (pack, seed, o) => ({ pack, seed, family: 'fait-main', dir: 'fait-main', ...o });
 
 export const SOCLE_PACKS = [
   inst('instants-heure', { emoji: '⏰', skins: { heure: 'widget', position: 'pilule', texte: 'bulle' }, pal: 0, motion: 'mF', tilt: -3, icon: 'alarm', label: 'À L’HEURE', texte: 'J’arrive !', heureLabel: 'RENDEZ-VOUS', heureSub: 'je serai là', positionSub: 'on se retrouve ici', live: 'rebours', reboursLabel: 'BIENTÔT', reboursSub: 'avant le grand jour' }),
@@ -21,4 +22,26 @@ export const SOCLE_PACKS = [
   inst('instants-pratique', { emoji: '🛒', skins: { position: 'plaque' }, pal: 4, motion: 'mF', tilt: -3, icon: 'shopping-cart', label: 'PRATIQUE', texte: 'C’est noté !', heureLabel: 'LIVRAISON', heureSub: 'créneau confirmé', positionSub: 'retrait ici', live: 'trajet', trajetLabel: 'LIVREUR', trajetSub: 'ton colis arrive' }),
   inst('instants-fetes', { emoji: '🎉', skins: { texte: 'holo', heure: 'anneau', position: 'polaroid' }, pal: 4, motion: 'mW', tilt: 3, icon: 'confetti', label: 'FÊTE', texte: 'Bonne fête !', heureLabel: 'LA FÊTE', heureSub: 'commence à', positionSub: 'la fête est ici', live: 'rebours', reboursLabel: 'LA FÊTE', reboursSub: 'avant la fête' }),
   inst('instants-jeux', { emoji: '🎮', skins: { texte: 'holo', rebours: 'led' }, pal: 7, motion: 'mH', tilt: -2, icon: 'game-controller', label: 'ON JOUE', texte: 'À toi de jouer !', heureLabel: 'COUP D’ENVOI', heureSub: 'match en direct', positionSub: 'on joue ici', live: 'rebours', reboursLabel: 'LE MATCH', reboursSub: 'avant le coup d’envoi' }),
+
+  main('langage-jeune', 11, { clock: 'reveil', place: 'panneau', emoji: '😎', paper: 'tag', font: 'knewave', ink: '#7048e8', tints: ['#c6ff4d', '#22d3ee'], emblem: 'tag', texte: 'TKT !', live: 'trajet' }),
+  main('amis', 12, { clock: 'cadran', place: 'panneau', emoji: '🤝', paper: 'postit', font: 'gochi-hand', ink: '#1c1941', tints: ['#ffe27a', '#ffc78a'], emblem: 'amis', texte: 'Ça marche !', live: 'trajet' }),
+  main('amour', 13, { clock: 'montre', place: 'epingle', countdown: 'calendrier', emoji: '❤️', paper: 'dechire', font: 'covered-by-your-grace', ink: '#c2255c', tints: ['#ffd6e7', '#ffc2dd'], emblem: 'coeur', texte: 'Je t’aime', live: 'rebours' }),
+  main('couple', 14, { clock: 'cadran', place: 'carte', countdown: 'sablier', emoji: '💑', paper: 'postit', font: 'caveat-brush', ink: '#a61e4d', tints: ['#ffd6e7', '#e7d9ff'], emblem: 'deux-coeurs', texte: 'Tu me manques', live: 'rebours' }),
+  main('famille', 15, { clock: 'reveil', place: 'panneau', countdown: 'calendrier', emoji: '🏡', paper: 'postit', font: 'patrick-hand', ink: '#1c1941', tints: ['#d7ffd9', '#ffe9c9'], emblem: 'maison', texte: 'Bisous à tous', live: 'rebours' }),
+  main('travail', 16, { clock: 'montre', place: 'carte', countdown: 'sablier', emoji: '💼', paper: 'postit', font: 'permanent-marker', ink: '#1c1941', tints: ['#c9f0ff', '#e2dcff'], emblem: 'mallette', texte: 'C’est noté', live: 'rebours' }),
+  main('metiers', 17, { clock: 'montre', place: 'epingle', countdown: 'sablier', emoji: '🩺', paper: 'tampon', font: 'special-elite', ink: '#c92a2a', tints: ['#ffe2c2', '#c9f0ff'], emblem: 'stethoscope', texte: 'Au boulot !', live: 'rebours' }),
+  main('metiers-route', 18, { clock: 'montre', place: 'carte', emoji: '🚚', paper: 'dechire', font: 'permanent-marker', ink: '#1c1941', tints: ['#c9f0ff', '#fff0a8'], emblem: 'volant', texte: 'En chemin', live: 'trajet' }),
+  main('actu', 19, { clock: 'cadran', place: 'panneau', countdown: 'calendrier', emoji: '📣', paper: 'tampon', font: 'special-elite', ink: '#2b8a3e', tints: ['#f1dcc4', '#ffe9c9'], emblem: 'megaphone', texte: 'Incroyable !', live: 'rebours' }),
+  main('ecole', 20, { clock: 'reveil', place: 'carte', countdown: 'calendrier', emoji: '✏️', paper: 'postit', font: 'gloria-hallelujah', ink: '#1c1941', tints: ['#fff0a8', '#c9f0ff'], emblem: 'crayon', texte: 'Bon courage !', live: 'rebours' }),
+  main('main-calendrier', 21, { clock: 'cadran', place: 'epingle', countdown: 'calendrier', emoji: '📆', paper: 'dechire', font: 'caveat-brush', ink: '#5f3dc4', tints: ['#e7d9ff', '#c9f0ff'], emblem: 'calendrier', texte: 'Bonne journée', live: 'rebours' }),
+  main('main-fetes', 22, { clock: 'reveil', place: 'panneau', countdown: 'calendrier', emoji: '🎂', paper: 'bulle', font: 'finger-paint', ink: '#e8590c', tints: ['#fff0a8', '#ffd6e7'], emblem: 'gateau', texte: 'Joyeux anniv !', live: 'rebours' }),
+  main('main-heure', 23, { clock: 'reveil', place: 'epingle', countdown: 'sablier', emoji: '⏰', paper: 'postit', font: 'permanent-marker', ink: '#1c1941', tints: ['#e7d9ff', '#c9f0ff'], emblem: 'horloge', texte: 'J’arrive !', live: 'rebours' }),
+  main('main-lieux', 24, { clock: 'montre', place: 'carte', emoji: '📌', paper: 'dechire', font: 'permanent-marker', ink: '#1c1941', tints: ['#ffd0d0', '#ffe9c9'], emblem: 'epingle', texte: 'Je suis là', live: 'trajet' }),
+  main('main-meteo', 25, { clock: 'cadran', place: 'epingle', countdown: 'calendrier', emoji: '☂️', paper: 'bulle', font: 'gochi-hand', ink: '#1864ab', tints: ['#c9e2ff', '#d6e4f5'], emblem: 'parapluie', texte: 'Quel temps !', live: 'rebours' }),
+  main('humour', 26, { clock: 'reveil', place: 'panneau', emoji: '😂', paper: 'explosion', font: 'luckiest-guy', ink: '#1c1941', tints: ['#ffe27a', '#ffc78a'], emblem: 'rire', texte: 'MDR !', live: 'trajet' }),
+  main('mots-doux', 27, { clock: 'montre', place: 'epingle', countdown: 'sablier', emoji: '🌸', paper: 'bulle', font: 'covered-by-your-grace', ink: '#c2255c', tints: ['#ffd6e7', '#d7ffd9'], emblem: 'fleur', texte: 'Pense à toi', live: 'rebours' }),
+  main('ras-le-bol', 28, { clock: 'reveil', place: 'panneau', countdown: 'sablier', emoji: '😤', paper: 'explosion', font: 'bangers', ink: '#c92a2a', tints: ['#ffd0a8', '#ffe27a'], emblem: 'eclair', texte: 'ÇA SUFFIT !', live: 'rebours' }),
+  main('aie', 29, { clock: 'cadran', place: 'epingle', countdown: 'sablier', emoji: '🤕', paper: 'postit', font: 'gochi-hand', ink: '#1c1941', tints: ['#ffd9a8', '#ffd0d0'], emblem: 'aie', texte: 'Aïe aïe aïe', live: 'rebours' }),
+  main('bouderie', 30, { clock: 'montre', place: 'carte', countdown: 'calendrier', emoji: '😒', paper: 'dechire', font: 'rock-salt', ink: '#e8590c', tints: ['#d6dbe6', '#e7d9ff'], emblem: 'boude', texte: 'Je boude', live: 'rebours' }),
+  main('defis', 31, { clock: 'cadran', place: 'carte', countdown: 'sablier', emoji: '🏆', paper: 'tampon', font: 'permanent-marker', ink: '#2b8a3e', tints: ['#fff0a8', '#d7ffd9'], emblem: 'trophee', texte: 'Même pas peur', live: 'rebours' }),
 ];

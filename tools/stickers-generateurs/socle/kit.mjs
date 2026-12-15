@@ -42,12 +42,18 @@ export function font(id) {
   }
   return opened.get(id);
 }
+/**
+ * La mise en ligne SANS substitution contextuelle (ligatures, alternances) : chaque caractère garde le glyphe que
+ * sa table de caractères désigne, le seul que le relevé et les clients connaissent.
+ */
+const PLAIN = { liga: false, clig: false, calt: false, dlig: false, rlig: false, salt: false, swsh: false };
+const layout = (f, str) => f.layout(str, PLAIN);
 const capHeight = (f) => (f['OS/2']?.capHeight || f.capHeight || 0.7 * f.unitsPerEm) / f.unitsPerEm;
 
 /** La largeur d'une ligne à la taille `size`. */
 export function measure(str, fontId, size, ls = 0) {
   const f = font(fontId);
-  const run = f.layout(str);
+  const run = layout(f, str);
   const k = size / f.unitsPerEm;
   return run.positions.reduce((sum, p) => sum + p.xAdvance * k, 0) + ls * size * Math.max(0, run.glyphs.length - 1);
 }
@@ -66,11 +72,11 @@ export function line(str, fontId, size0, o = {}) {
   const x0 = o.anchor === 'start' ? x : o.anchor === 'end' ? x - w : x - w / 2;
   const base = o.cy !== undefined ? o.cy + (capHeight(f) * size) / 2 : o.y ?? 120;
   const k = size / f.unitsPerEm;
-  const run = f.layout(str);
+  const run = layout(f, str);
   let pen = x0;
   let d = '';
   run.glyphs.forEach((glyph, i) => {
-    const P = (args, j) => `${r1(pen + args[j] * k)} ${r1(base - args[j + 1] * k)}`;
+    const P = (args, j) => `${r2(pen + args[j] * k)} ${r2(base - args[j + 1] * k)}`;
     for (const c of glyph.path.commands) {
       if (c.command === 'moveTo') d += `M${P(c.args, 0)}L${P(c.args, 0)}`;
       else if (c.command === 'lineTo') d += `L${P(c.args, 0)}`;

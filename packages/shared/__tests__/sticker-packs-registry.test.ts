@@ -69,6 +69,8 @@ const manifestOf = (ref: PackAssetRef): StickerPackRevision => {
 const current = new Map(entries.map((entry) => [entry.slug, manifestOf(entry.contract)] as const));
 const stickersOf = (slug: string): readonly StickerCatalogueEntry[] => sources.core.filter((sticker) => sticker.f === slug);
 const itemsOf = (slug: string): readonly StickerPackItem[] => current.get(slug)?.items ?? [];
+/** Les clés du socle d'un pack (#24016) : `texte`, `heure`, `position` et son direct. */
+const SOCLE_KEYS: ReadonlySet<string> = new Set(['texte', 'heure', 'position', 'rebours', 'trajet']);
 
 describe('les packs Meeshy sont FRAIS (generate:sticker-packs)', () => {
   it('régénéré en mémoire, le registre égale celui du dépôt, champs calculés compris', () => {
@@ -126,41 +128,46 @@ const BUMPED: Readonly<Record<string, number>> = {
   'mee-moments': 2,
   'meo-emotions': 2,
   'meo-moments': 2,
-  'langage-jeune': 2,
-  'amour': 2,
-  'couple': 2,
-  'travail': 2,
-  'metiers': 2,
-  'metiers-route': 2,
-  'ecole': 2,
-  'ras-le-bol': 2,
-  'bouderie': 2,
-  'defis': 2,
-  'mots-doux': 2,
-  'actu': 2,
-  'main-heure': 2,
-  'main-lieux': 2,
-  'main-fetes': 2,
-  'main-calendrier': 2,
-  'instants-heure': 3,
-  'instants-routines': 3,
-  'instants-mobile': 3,
-  'instants-lien': 3,
-  'instants-pratique': 3,
-  'instants-fetes': 3,
+  'langage-jeune': 3,
+  'amour': 3,
+  'couple': 3,
+  'travail': 3,
+  'metiers': 3,
+  'metiers-route': 3,
+  'ecole': 3,
+  'ras-le-bol': 3,
+  'bouderie': 3,
+  'defis': 3,
+  'mots-doux': 3,
+  'actu': 3,
+  'main-heure': 3,
+  'main-lieux': 3,
+  'main-fetes': 3,
+  'main-calendrier': 3,
+  'instants-heure': 4,
+  'instants-routines': 4,
+  'instants-mobile': 4,
+  'instants-lien': 4,
+  'instants-pratique': 4,
+  'instants-fetes': 4,
   'monde-craie': 2,
   'monde-neon': 2,
   'situations': 2,
   'trait-mee': 2,
   'trait-meo': 2,
   'archive-v1': 2,
-  'instants-jours': 2,
-  'instants-meteo': 2,
-  'instants-route': 2,
-  'instants-voyage': 2,
-  'instants-sport': 2,
-  'instants-ecrans': 2,
-  'instants-jeux': 2,
+  'instants-jours': 3,
+  'instants-meteo': 3,
+  'instants-route': 3,
+  'instants-voyage': 3,
+  'instants-sport': 3,
+  'instants-ecrans': 3,
+  'instants-jeux': 3,
+  'amis': 2,
+  'famille': 2,
+  'aie': 2,
+  'humour': 2,
+  'main-meteo': 2,
 };
 
 /** Les trente-deux packs d'avant le découpage thématique (#23999) et la dernière version de chacun : tous retenus. */
@@ -276,7 +283,8 @@ describe('chaque manifeste passe le lecteur que rejouent les clients', () => {
   });
 
   it('les tailles d’avant le découpage (#23144) se retrouvent, réparties entre leurs successeurs', () => {
-    const bySlug = (slugs: readonly string[]) => slugs.reduce((sum, slug) => sum + itemsOf(slug).length, 0);
+    /** Le socle de chaque pack (#24016) s'ajoute à ces tailles sans en rien retirer : il n'en fait pas partie. */
+    const bySlug = (slugs: readonly string[]) => slugs.reduce((sum, slug) => sum + itemsOf(slug).filter((item) => !SOCLE_KEYS.has(item.key)).length, 0);
     expect(bySlug(['mee-emotions', 'mee-moments'])).toBe(100);
     expect(bySlug(['meo-emotions', 'meo-moments'])).toBe(100);
     expect(bySlug(STICKER_CATALOGUE_PACKS.filter((pack) => pack.dir === 'fait-main').map((pack) => pack.slug))).toBe(985);
@@ -429,7 +437,7 @@ describe('chaque actif passe le juge de son format', () => {
 
 describe('les 390 Instants se rangent en treize packs de trente, sans rien perdre de leur capacité (#23748)', () => {
   /** Les 390 Instants d'hier ; le SOCLE de chaque pack (#24016, `instants.socle-…`) s'y ajoute sans rien en retirer. */
-  const isSocle = (key: string): boolean => /^(texte|heure|position|rebours|trajet)$/.test(key);
+  const isSocle = (key: string): boolean => SOCLE_KEYS.has(key);
   const instants = sources.core.filter((sticker) => sticker.id.startsWith('instants.') && !sticker.id.startsWith('instants.socle-'));
   const themeOf = (sticker: StickerCatalogueEntry): string => sticker.id.slice('instants.'.length).split('-')[0] ?? '';
   const departedManifest = (): StickerPackRevision => {
