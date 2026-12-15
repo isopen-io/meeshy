@@ -209,8 +209,10 @@ class RouteManifestRatchetTest {
          * pour lever un bannissement), servie par la passerelle et lue par le web ; #23697 la portera avec le geste.
          * 190 : moins `GET /conversations/:id/participants/banned`, portée par `ConversationChatRestApi.bannedParticipants`
          * (#23697 : la section « Bannis » de la feuille des membres).
+         * 189 : moins `GET /publishers/:slug/page`, portée par `PackPublisherApi.page` (#24018 : la fiche d'un créateur
+         * nomme le profil qui l'édite et son site, puis ouvre ses trois boutiques).
          */
-        const val TO_PORT_CEILING = 190
+        const val TO_PORT_CEILING = 189
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 
