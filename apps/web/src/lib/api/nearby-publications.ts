@@ -1,8 +1,10 @@
 import * as postsEndpoints from '@meeshy/shared/api/endpoints/posts';
 import * as socialEndpoints from '@meeshy/shared/api/endpoints/social';
-import { NEARBY_DENSITY_TYPES, type NearbyDensityCell, type NearbyDensityType } from '@meeshy/shared/types/nearby-density';
+import { dedupeMapPublications } from '@meeshy/shared/types/map-publication';
+import type { NearbyDensityCell } from '@meeshy/shared/types/nearby-density';
 
-import { densityCellSize, GEO_SOURCES, type MapPublication } from '@/lib/map/publications';
+import { mapSearchQuery, matchesPublicationSearch } from '@/lib/map/map-search';
+import { densityCellSize, GEO_SOURCES, PUBLICATION_KINDS, type MapPublication } from '@/lib/map/publications';
 import type { GeoPoint } from '@/lib/map/slippy';
 
 import { unwrap } from './client';
@@ -38,8 +40,6 @@ const finiteWithin = (value: unknown, min: number, max: number): number | null =
   typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value : null;
 const countOf = (value: unknown): number => (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0);
 
-const KINDS: readonly NearbyDensityType[] = NEARBY_DENSITY_TYPES;
-
 function pointOf(raw: unknown): GeoPoint | null {
   const coordinates = objectOf(raw)?.coordinates;
   if (!Array.isArray(coordinates)) return null;
@@ -51,7 +51,7 @@ function pointOf(raw: unknown): GeoPoint | null {
 export function decodeNearbyPublication(raw: unknown): MapPublication | null {
   const wire = objectOf(raw);
   const id = typeof wire?.id === 'string' && wire.id !== '' ? wire.id : null;
-  const kind = KINDS.find((candidate) => candidate === wire?.type);
+  const kind = PUBLICATION_KINDS.find((candidate) => candidate === wire?.type);
   const point = pointOf(wire?.geoPoint);
   if (wire === null || id === null || kind === undefined || point === null) return null;
   const distanceMeters = finiteWithin(wire.distanceMeters, 0, Number.MAX_SAFE_INTEGER);
@@ -68,7 +68,8 @@ export function decodeNearbyDensityCell(raw: unknown): NearbyDensityCell | null 
   const byType = objectOf(wire.byType);
   const count = Math.max(1, countOf(wire.count));
   if (byType === null) return { cellLat, cellLng, count };
-  return { cellLat, cellLng, count, byType: { POST: countOf(byType.POST), REEL: countOf(byType.REEL), STORY: countOf(byType.STORY) } };
+  const moods = byType.STATUS === undefined ? {} : { STATUS: countOf(byType.STATUS) };
+  return { cellLat, cellLng, count, byType: { POST: countOf(byType.POST), REEL: countOf(byType.REEL), STORY: countOf(byType.STORY), ...moods } };
 }
 
 const roundTo = (value: number, step: number): number => Math.round(Math.round(value / step) * step * 1e6) / 1e6;
@@ -84,15 +85,21 @@ const queryOf = (frame: NearbyFrame): Record<string, string> => ({ lat: String(f
 
 const withSignal = (signal: AbortSignal | undefined) => (signal === undefined ? {} : { signal });
 
-export async function loadNearbyPublications(deps: NearbyDeps & { readonly frame: NearbyFrame; readonly signal?: AbortSignal }): Promise<ApiResult<readonly MapPublication[]>> {
+const servedFor = (publications: readonly MapPublication[], q: string | null): readonly MapPublication[] => {
+  const unique = dedupeMapPublications(publications);
+  return q === null ? unique : unique.filter((publication) => matchesPublicationSearch(publication, q));
+};
+
+export async function loadNearbyPublications(deps: NearbyDeps & { readonly frame: NearbyFrame; readonly q?: string | null; readonly signal?: AbortSignal }): Promise<ApiResult<readonly MapPublication[]>> {
+  const q = mapSearchQuery(deps.q ?? '');
   if (__FIXTURES__ && deps.source === 'fixtures') {
     const { fixtureNearbyPublications } = await import('./fixtures-map');
-    return { ok: true, data: fixtureNearbyPublications(deps.frame) };
+    return { ok: true, data: servedFor(fixtureNearbyPublications(deps.frame), q) };
   }
-  const query = new URLSearchParams({ scope: 'nearby', ...queryOf(deps.frame), limit: String(PAGE_LIMIT) });
+  const query = new URLSearchParams({ scope: 'nearby', ...queryOf(deps.frame), limit: String(PAGE_LIMIT), ...(q === null ? {} : { q }) });
   const result = await deps.transport.request<unknown>({ method: 'GET', path: `${socialEndpoints.posts}?${query.toString()}`, headers: CANVAS_CAPS_HEADERS, ...withSignal(deps.signal) });
   if (!result.ok) return result;
-  return { ok: true, data: Array.isArray(result.data) ? result.data.flatMap((row) => decodeNearbyPublication(row) ?? []) : [] };
+  return { ok: true, data: servedFor(Array.isArray(result.data) ? result.data.flatMap((row) => decodeNearbyPublication(row) ?? []) : [], q) };
 }
 
 export async function loadNearbyDensity(deps: NearbyDeps & { readonly frame: NearbyFrame; readonly signal?: AbortSignal }): Promise<ApiResult<readonly NearbyDensityCell[]>> {
@@ -109,10 +116,10 @@ export async function loadNearbyDensity(deps: NearbyDeps & { readonly frame: Nea
 const NEARBY_STALE_TIME = 60_000;
 const frameKey = (frame: NearbyFrame): string => `${frame.latitude},${frame.longitude},${frame.radiusKm}`;
 
-export const nearbyPublicationsQueryOptions = (deps: NearbyDeps, frame: NearbyFrame) => ({
-  queryKey: ['map', 'nearby-publications', frameKey(frame)] as const,
+export const nearbyPublicationsQueryOptions = (deps: NearbyDeps, frame: NearbyFrame, q: string | null = null) => ({
+  queryKey: ['map', 'nearby-publications', frameKey(frame), q ?? ''] as const,
   staleTime: NEARBY_STALE_TIME,
-  queryFn: async ({ signal }: { readonly signal?: AbortSignal }) => unwrap(await loadNearbyPublications({ ...deps, frame, ...withSignal(signal) })),
+  queryFn: async ({ signal }: { readonly signal?: AbortSignal }) => unwrap(await loadNearbyPublications({ ...deps, frame, q, ...withSignal(signal) })),
 });
 
 export const nearbyDensityQueryOptions = (deps: NearbyDeps, frame: NearbyFrame) => ({

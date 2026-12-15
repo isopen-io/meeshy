@@ -6351,3 +6351,27 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 **Le poids.** Toute l'adoption vit dans le chunk paresseux du renouvellement (`session-shared.ts`, `jwt-order.ts`, `renewal-lock.ts`) ; la première peinture ne porte que le filtre de l'événement `storage` et la garde de `clearSession()`.
 
 **Preuve.** `src/lib/api/session-cross-tab.test.ts` (deux onglets simulés sur un même disque : adoption avant renouvellement et sur 401, événement `storage`, déconnexion, ordre des écrits, `SESSION_TOKEN_SUPERSEDED`, verrou et repli, coffre, socket), `jwt-expiry.test.ts`.
+
+## D-255 — La carte se lit par des signaux : la fiche et la ligne d'ami n'écrivent plus le cercle, la distance est le lien d'itinéraire, les humeurs s'y posent, et la recherche est re-filtrée sur place (2026-12-15, #24044, #24048, #24047)
+
+**Le contexte.** Demande du porteur du 2026-12-15 : « une carte qui se lit par des signaux simples, des indicateurs », puis « dans la carte il faut avoir une possibilité de trouver les posts aussi », « le post, réel ou status doit apparaître sur les cartes en évitant de doublonner ». La fiche d'une personne écrivait son cercle, sa précision et sa batterie en toutes lettres à côté d'un avatar qui les portait déjà ; la carte ne posait que trois types de publication, sans rien pour en trouver une.
+
+**La décision.**
+- **L'avatar porte le cercle, la fiche et la ligne d'ami ne l'écrivent plus** (#24044, #24048). C'est un ÉCART ASSUMÉ à la planche A6, qui dessine un badge de cercle en toutes lettres : règle porteur du 2026-12-15, un signal ne se dit qu'une fois. Le cercle, la précision et le niveau de batterie restent dans le nom accessible.
+- **La batterie se montre une seule fois**, sur l'avatar. Aucun badge de batterie à côté.
+- **La distance EST le lien d'itinéraire** : le chiffre seul derrière son glyphe (« ≈ » pour un partage flou). Sans ma position, le lien reste, au glyphe seul, à côté de l'invitation courte à l'autoriser.
+- **« Visible par N personnes » s'écrit (œil) N** sur la capsule de la carte et sur ma fiche ; la phrase reste le nom accessible. La carte ne dit toujours pas « personne » (#21420) : sans destinataire, ni capsule ni ligne.
+- **Les humeurs (STATUS) sont le quatrième type de la carte** (#24047) : même repère qu'une publication, à l'icône et à la teinte près (`--map-publication-status`), quatrième puce de filtre, nommée du mot que l'app emploie déjà (« Humeur »). `PublicationKind` suit `NEARBY_DENSITY_COUNTED_TYPES` ; la nappe lit `byType.STATUS` quand la passerelle le sert, et ne l'invente pas quand elle ne le sert pas. Une humeur s'ouvre sur `/mood/<id>`.
+- **Un `id` = un repère, un `userId` = un repère.** Les publications passent par `dedupeMapPublications` (`@meeshy/shared/types/map-publication`) dès le port (`loadNearbyPublications`), donc pour le cadre, la zone et la recherche. Les positions servies passent par `finestPerPerson` (`lib/map/person-dedupe.ts`) : exact avant quartier avant ville, puis le plus récent.
+- **Trouver : une loupe, un champ.** Repliée en un bouton de 44 px qui n'ajoute aucun mot au repos. Ouverte, un champ unique cherche les personnes DÉJÀ sur la carte (sur place, aucune requête) et les publications (`q` envoyé après 350 ms de calme, la requête précédente annulée par son signal). La carte ne garde que les repères qui correspondent, la nappe se retire (elle ne se filtre pas), et une liste courte mène au repère. Échap referme et rend la carte entière. L'adresse `?q=` ouvre la carte en recherche.
+- **LA RECHERCHE EST RE-FILTRÉE SUR PLACE** (`lib/map/map-search.ts`, appelé par le port). Une passerelle d'avant #24047 ignore `q` et rend la page entière : le client apparie lui-même le texte, ses traductions, le nom du lieu, la ville d'origine et l'auteur, de sorte qu'un résultat affiché correspond toujours à ce qui est cherché, quelle que soit la passerelle.
+- **L'étiquette du trait ne passe plus sous les boutons** (`lib/map/trace-label.ts`) : le milieu du trait est ramené dans la zone libre de la carte ; hors d'elle, aucune étiquette (la fiche dit déjà la distance).
+
+**Alternatives rejetées.**
+- **Un écran de recherche à part.** On y perd la carte, donc le signal « où ».
+- **Se fier au seul `q` du serveur.** Contre une passerelle d'avant, la liste afficherait tout sous un champ rempli.
+- **Garder la nappe sous une recherche.** Elle compterait des publications qui ne correspondent pas.
+
+**Ce qui reste.** La recherche ne porte que sur le cadre regardé et sur une page (50 publications). Une cellule de STATUS seuls reste une présence sans compte (décision serveur). Les boutons flottants gardent une encre claire, pensée pour un fond de carte sombre ou satellite.
+
+**Preuve.** `src/lib/map/map-search.test.ts`, `person-dedupe.test.ts`, `trace-label.test.ts`, `publications.test.ts`, `src/lib/api/nearby-publications.test.ts`, `shared-locations.test.ts`, `fixtures-map.test.ts`, `src/components/unified-map-chrome.test.tsx`, `shared-locations-map-search.test.tsx`, `map-publications-layer.test.tsx`, `unified-map-people-ui.test.tsx` ; gate de verbosité, vues `positions`, `positions-person`, `positions-search`.

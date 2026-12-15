@@ -23,6 +23,8 @@ import { relationLinksQueryOptions } from '@/lib/api/relations';
 import type { NearbyDeps } from '@/lib/api/nearby-publications';
 import { statusMoodsQueryOptions } from '@/lib/api/stories';
 import { publicationHref, showsDensity, zoneAt, type MapPublication, type MapZone } from '@/lib/map/publications';
+import { mapSearchResults, matchesPersonSearch, publicationSearchCaption } from '@/lib/map/map-search';
+import { resolveFeedText } from '@/lib/feed/text';
 import { groupTap } from '@/lib/map/unified-map-grouping';
 import { modeOfKey } from '@/lib/map/unified-map-keys';
 import { createMapPreferences, type MapPreferencesStore } from '@/lib/map/unified-map-preferences';
@@ -54,6 +56,8 @@ import { MapZoneSheet } from './map-zone-sheet';
 import { MapPersonTrace, MapSelfPin, useMapPublications, useOwnPosition } from './shared-locations-map-layers';
 import { UnifiedMapFloatingButtons, UnifiedMapTopChrome } from './unified-map-chrome';
 import { useUnifiedMapChoices } from './use-unified-map-choices';
+import { useUnifiedMapSearch } from './use-unified-map-search';
+import type { MapSearchRow } from './unified-map-search';
 import { ThreadHeaderNotice, useTransientNotice } from './thread-header-notice';
 import { UnifiedMapCardRow } from './unified-map-card-row';
 import { cardHandlers, requestNotice, UnifiedMapBringFlow, UnifiedMapHostedCard } from './unified-map-people';
@@ -125,6 +129,7 @@ export function SharedLocationsMap({
   preferences,
   aroundDeps = apiDeps,
   open = navigate,
+  initialSearch,
 }: {
   readonly language: InterfaceLanguage;
   readonly store?: SharedLocationsStoreApi;
@@ -157,6 +162,7 @@ export function SharedLocationsMap({
   readonly aroundDeps?: NearbyDeps;
   /** Ouvre une publication ; le routeur par défaut. */
   readonly open?: (url: string) => void;
+  readonly initialSearch?: string;
 }) {
   const ready = useCirclesCatalog(language);
   const online = useOnline();
@@ -207,7 +213,8 @@ export function SharedLocationsMap({
     const [latitude = 0, longitude = 0, zoom = view.zoom] = calmCenter.split(',').map(Number);
     return { center: { latitude, longitude }, zoom, ...size };
   }, [calmCenter, size.width, size.height]);
-  const nearby = useMapPublications({ deps: aroundDeps, calmView, mode: choices.mode, enabled: online, kinds: choices.kinds });
+  const search = useUnifiedMapSearch(initialSearch);
+  const nearby = useMapPublications({ deps: aroundDeps, calmView, mode: choices.mode, enabled: online, kinds: choices.kinds, query: search.query, servedQuery: search.servedQuery });
   const { languages: readerLanguages } = useReaderLanguages();
   const own = useOwnPosition(locate);
   const myPosition = located ?? own.position;
@@ -319,9 +326,37 @@ export function SharedLocationsMap({
     const location = byUser[userId];
     if (location !== undefined) setView((current) => ({ ...current, center: { latitude: location.latitude, longitude: location.longitude } }));
   };
+  const searchQuery = search.query;
+  const shownLocations = searchQuery === null ? locations : locations.filter((location) => matchesPersonSearch({ name: personOf(location.userId).name, handle: personOf(location.userId).handle }, searchQuery));
+  const found =
+    searchQuery === null
+      ? []
+      : mapSearchResults({
+          query: searchQuery,
+          people: shownLocations.map((location) => {
+            const person = personOf(location.userId);
+            return { id: location.userId, name: person.name, handle: person.handle, avatar: person.avatar, point: { latitude: location.latitude, longitude: location.longitude } };
+          }),
+          publications: nearby.publications.filter((publication) => choices.kinds.has(publication.kind)),
+        });
+  const searchRows = found.map((result): MapSearchRow => {
+    if (result.kind === 'person') return { kind: 'person', id: result.id, name: result.person.name ?? someone, avatar: result.person.avatar };
+    const post = result.publication.post;
+    const text = resolveFeedText({ preferredLanguages: readerLanguages, originalLanguage: post.originalLanguage, translations: post.translations, content: post.content ?? '' }).text;
+    return { kind: 'publication', id: result.id, type: result.publication.kind, caption: publicationSearchCaption({ text, publication: result.publication }) };
+  });
+  const pickFound = (row: MapSearchRow): void => {
+    if (row.kind === 'person') return choose(row.id, 'person');
+    const target = nearby.publications.find((publication) => publication.id === row.id);
+    if (target === undefined) return;
+    choices.touched('publication');
+    setSelected(null);
+    placed.current = true;
+    setView((current) => ({ center: target.point, zoom: Math.max(current.zoom, PLACE_ZOOM) }));
+  };
   const rail = railOrder({
-    people: locations.map((location) => ({ id: location.userId, circle: levelOf(location.userId), distanceMeters: myPosition === null ? null : sharedLocationDistanceMeters(myPosition, location) })),
-    names: Object.fromEntries(locations.map((location) => [location.userId, personOf(location.userId).name ?? location.userId])),
+    people: shownLocations.map((location) => ({ id: location.userId, circle: levelOf(location.userId), distanceMeters: myPosition === null ? null : sharedLocationDistanceMeters(myPosition, location) })),
+    names: Object.fromEntries(shownLocations.map((location) => [location.userId, personOf(location.userId).name ?? location.userId])),
   });
   /** Toucher la pastille d'un groupe (#22713) : la carte se rapproche jusqu'à les montrer tous, ou ouvre la première personne d'un groupe qui tient en un point. */
   const openGroup = (ids: readonly string[]): void => {
@@ -450,7 +485,7 @@ export function SharedLocationsMap({
       <div className="relative h-full min-w-0 flex-1">
         <SharedLocationsMapView
           language={language}
-          locations={locations}
+          locations={shownLocations}
           view={mapView}
           personOf={personOf}
           formatTime={timeFormatter(language)}
@@ -503,6 +538,7 @@ export function SharedLocationsMap({
                 publications={nearby.publications}
                 enabled={choices.kinds}
                 densityOpacity={opacities.density}
+                searching={searchQuery !== null}
                 onOpen={openPublication}
                 onZone={(cell) => openZone({ cell, degrees: nearby.cellDegrees })}
               />
@@ -510,7 +546,7 @@ export function SharedLocationsMap({
             </>
           }
           onTap={(point) => {
-            const cell = showsDensity(choices.mode) ? zoneAt(geoAt(point, mapView), nearby.cells, nearby.cellDegrees, choices.kinds) : null;
+            const cell = searchQuery === null && showsDensity(choices.mode) ? zoneAt(geoAt(point, mapView), nearby.cells, nearby.cellDegrees, choices.kinds) : null;
             if (cell !== null) {
               openZone({ cell, degrees: nearby.cellDegrees });
               return;
@@ -540,6 +576,7 @@ export function SharedLocationsMap({
               onToggleKind={choices.toggleKind}
               notices={notices}
               onRetry={(layer) => (layer === 'people' ? void caught.refetch() : nearby.retry())}
+              search={{ open: search.open, text: search.text, searching: searchQuery !== null, pending: nearby.searchPending, rows: searchRows, onOpen: search.openSearch, onClose: search.close, onText: search.setText, onPick: pickFound }}
             />
           }
           side={

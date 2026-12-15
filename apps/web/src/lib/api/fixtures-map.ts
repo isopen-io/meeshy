@@ -5,7 +5,7 @@ import type { MapPublication } from '@/lib/map/publications';
 import type { GeoBbox, GeoPoint } from '@/lib/map/slippy';
 
 import { minutesAgo } from './fixtures-base';
-import { POST_IMAGE_FR, POST_TEXT_RANK2, REEL_PORTRAIT } from './fixtures-feed';
+import { feedPostDefaults, POST_IMAGE_FR, POST_TEXT_RANK2, REEL_PORTRAIT } from './fixtures-feed';
 import type { SharedLocation } from './shared-locations';
 
 /**
@@ -85,17 +85,30 @@ const publication = (post: MapPublication['post'], kind: MapPublication['kind'],
 
 type Frame = GeoPoint & { readonly radiusKm: number };
 
+const MOOD_CANAL: MapPublication['post'] = {
+  ...feedPostDefaults,
+  id: 'status-canal',
+  type: 'STATUS',
+  createdAt: minutesAgo(9),
+  author: { id: 'u-feed-omar', username: 'omar.haddad', displayName: 'Omar Haddad' },
+  content: 'Café au bord du canal',
+  originalLanguage: 'fr',
+  moodEmoji: '☕',
+  metadata: { location: { latitude: 48.8722, longitude: 2.3655, name: 'Canal Saint-Martin', address: null, category: null } },
+};
+
 export function fixtureNearbyPublications(frame: Frame): readonly MapPublication[] {
   return [
     publication(POST_IMAGE_FR, 'POST', 48.8584, 2.2945, 4300),
     publication(POST_TEXT_RANK2, 'POST', 48.853, 2.3499, 430),
     publication(REEL_PORTRAIT, 'REEL', 48.8738, 2.295, 4600),
+    publication(MOOD_CANAL, 'STATUS', 48.8722, 2.3655, 2000),
   ].filter((item) => within(item.point, frame));
 }
 
 export function fixtureNearbyDensity(frame: Frame): readonly NearbyDensityCell[] {
   const cells: readonly NearbyDensityCell[] = [
-    { cellLat: MAP_FIXTURE_CENTER.latitude, cellLng: MAP_FIXTURE_CENTER.longitude, count: 2, byType: { POST: 1, REEL: 1, STORY: 0 } },
+    { cellLat: MAP_FIXTURE_CENTER.latitude, cellLng: MAP_FIXTURE_CENTER.longitude, count: 3, byType: { POST: 1, REEL: 1, STORY: 0, STATUS: 1 } },
     { cellLat: 48.8584, cellLng: 2.2945, count: 1, byType: { POST: 1, REEL: 0, STORY: 0 } },
   ];
   return cells.filter((cell) => within({ latitude: cell.cellLat, longitude: cell.cellLng }, frame));

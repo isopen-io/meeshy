@@ -107,13 +107,16 @@ function ViewerRow({
 
 const PRECISION_KEY = { exact: 'positions.card.exact', neighborhood: 'positions.card.neighborhood', city: 'positions.card.city' } as const;
 
-function statusOf(language: InterfaceLanguage, summary: SelfSummary, viewers: number): string | null {
+type SelfStatus = { readonly shown: string; readonly spoken: string };
+
+function statusOf(language: InterfaceLanguage, summary: SelfSummary, viewers: number): SelfStatus | null {
   if (!summary.shared) return null;
   const form = new Intl.PluralRules(language).select(viewers) === 'one' ? 'one' : 'other';
   const seen = translateCircles(language, form === 'one' ? 'map.profile.sharedWith.one' : 'map.profile.sharedWith.other', { count: String(viewers) });
   const precision = summary.finestPrecision === null ? null : translateCircles(language, PRECISION_KEY[summary.finestPrecision]);
   const until = summary.soonestEnd === null ? null : translateCircles(language, 'map.self.until', { time: timeOf(language, summary.soonestEnd) });
-  return [seen, precision, until].filter((part): part is string => part !== null).join(' · ');
+  const said = (head: string): string => [head, precision, until].filter((part): part is string => part !== null).join(' · ');
+  return { shown: said(new Intl.NumberFormat(language).format(viewers)), spoken: said(seen) };
 }
 
 function SelfAction({ title, onPress, data, tone = 'brand' }: { readonly title: string; readonly onPress: () => void; readonly data: `data-${string}`; readonly tone?: 'brand' | 'danger' }) {
@@ -164,7 +167,7 @@ export const MapSelfCard = memo(function MapSelfCard({
   const viewersId = useId();
   const pull = useUnifiedMapPull({ onCommit: onClose });
   const summary = selfSummary(viewers);
-  const status = located ? statusOf(language, summary, viewers.length) : translateCircles(language, 'map.self.askable');
+  const status = located ? statusOf(language, summary, viewers.length) : null;
   return (
     <section
       data-map-self-card=""
@@ -182,9 +185,18 @@ export const MapSelfCard = memo(function MapSelfCard({
           <h2 id={titleId} className="text-title font-bold" style={{ color: 'var(--color-ios-ink)' }}>
             {translateCircles(language, 'map.self.title')}
           </h2>
+          {located ? null : (
+            <p data-map-self-status="" className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+              {translateCircles(language, 'map.self.askable')}
+            </p>
+          )}
           {status === null ? null : (
             <p data-map-self-status="" className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-              {status}
+              <span aria-hidden="true" data-map-self-status-shown="" className="inline-flex items-center gap-1 tabular-nums">
+                <Glyph name="eye" size={14} />
+                {status.shown}
+              </span>
+              <span className="sr-only">{status.spoken}</span>
             </p>
           )}
         </div>

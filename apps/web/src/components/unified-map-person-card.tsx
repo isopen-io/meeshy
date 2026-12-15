@@ -184,7 +184,7 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({ languag
         {model.overflow.length === 0 ? null : (
           <MeeshyGlassButton
             size={44}
-            tone="plain"
+            tone="theme"
             label={translateCircles(language, 'map.card.more')}
             glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.dotsThree} size={20} />}
             activation={{ expanded: more, controls: moreId }}

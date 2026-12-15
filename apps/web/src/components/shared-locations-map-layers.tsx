@@ -1,12 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
+import { dedupeMapPublications } from '@meeshy/shared/types/map-publication';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
 
 import { nearbyDensityQueryOptions, nearbyPublicationsQueryOptions, nearbyRequestFrame, type NearbyDeps } from '@/lib/api/nearby-publications';
 import { appQueryClient } from '@/lib/api/query-client';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { densityCellSize, formatDistance, loadsPublications, publicationsNearestFirst, viewRadiusKm, type PublicationKind, type PublicationMode, type PublicationRow } from '@/lib/map/publications';
+import { matchesPublicationSearch } from '@/lib/map/map-search';
+import { densityCellSize, formatDistance, loadsPublications, publicationsNearestFirst, viewRadiusKm, type MapPublication, type PublicationKind, type PublicationMode, type PublicationRow } from '@/lib/map/publications';
+import { traceLabelPoint, type TraceSafeArea } from '@/lib/map/trace-label';
 import { screenPoint, type GeoPoint, type MapView } from '@/lib/map/slippy';
 import type { PersonTrace } from '@/lib/map/unified-map-people';
 import { relationLevelTint } from '@/lib/relations/level-labels';
@@ -16,6 +19,7 @@ import { initialsOf } from '@/lib/view/conversation';
 import { Avatar } from './avatar';
 import { GlyphSvg } from './glyph';
 import { UNIFIED_MAP_GLYPHS } from './glyphs-unified-map';
+import { MeeshyBadge } from './kit/meeshy-badge';
 import { MeeshyMapPin } from './kit/meeshy-map-pin';
 import { MeeshyMapTrace } from './kit/meeshy-map-trace';
 
@@ -37,6 +41,8 @@ export function useMapPublications({
   mode,
   enabled,
   kinds,
+  query = null,
+  servedQuery = null,
 }: {
   readonly deps: NearbyDeps;
   readonly calmView: MapView;
@@ -44,13 +50,19 @@ export function useMapPublications({
   readonly enabled: boolean;
   /** Les types allumés : la liste ne garde que les leurs. */
   readonly kinds: ReadonlySet<PublicationKind>;
+  readonly query?: string | null;
+  readonly servedQuery?: string | null;
 }) {
   const radiusKm = viewRadiusKm(calmView);
   const frame = nearbyRequestFrame(calmView.center, radiusKm);
-  const loads = loadsPublications(mode, radiusKm);
+  const loads = servedQuery !== null || loadsPublications(mode, radiusKm);
   const density = useQuery({ ...nearbyDensityQueryOptions(deps, frame), enabled, placeholderData: (previous) => previous }, appQueryClient);
-  const page = useQuery({ ...nearbyPublicationsQueryOptions(deps, frame), enabled: enabled && loads, placeholderData: (previous) => previous }, appQueryClient);
-  const publications = loads ? (page.data ?? []) : [];
+  const page = useQuery({ ...nearbyPublicationsQueryOptions(deps, frame, servedQuery), enabled: enabled && loads, placeholderData: (previous) => previous }, appQueryClient);
+  const publications = useMemo<readonly MapPublication[]>(() => {
+    const served = loads ? dedupeMapPublications(page.data ?? []) : [];
+    return query === null ? served : served.filter((publication) => matchesPublicationSearch(publication, query));
+  }, [loads, page.data, query]);
+  const searchPending = query !== null && (query !== servedQuery || page.isFetching);
   const rows = useMemo<readonly PublicationRow[]>(
     () => (mode === 'list' ? publicationsNearestFirst(publications.filter((publication) => kinds.has(publication.kind)), calmView.center) : []),
     [mode, publications, kinds, calmView.center.latitude, calmView.center.longitude],
@@ -59,7 +71,7 @@ export function useMapPublications({
     void density.refetch();
     if (loads) void page.refetch();
   };
-  return { radiusKm, cellDegrees: densityCellSize(frame.radiusKm).degrees, cells: density.data ?? [], publications, rows, failed: density.isError || (loads && page.isError), retry };
+  return { radiusKm, cellDegrees: densityCellSize(frame.radiusKm).degrees, cells: density.data ?? [], publications, rows, failed: density.isError || (loads && page.isError), retry, searchPending };
 }
 
 /** Ma dernière position connue, lue une fois par ouverture, sans jamais demander la permission. */
@@ -87,19 +99,30 @@ export function useOwnPosition(locate: () => Promise<OwnLastPosition | null> = b
  * mon point au sien tel que servi, sa distance dite dans la langue de l'APPLICATION. Muet au lecteur d'écran : la
  * fiche la dit déjà. Ne reçoit le toucher d'aucune épingle.
  */
+const TRACE_LABEL_GAP = 12;
+const TRACE_SIDE_INSET = 104;
+const TRACE_TOP_INSET = 136;
+const TRACE_VISIBLE_SHARE = 0.62;
+
+const traceSafeArea = (view: MapView): TraceSafeArea => {
+  const roomy = view.width > TRACE_SIDE_INSET * 2 && view.height * TRACE_VISIBLE_SHARE > TRACE_TOP_INSET;
+  return roomy ? { left: TRACE_SIDE_INSET, top: TRACE_TOP_INSET, right: view.width - TRACE_SIDE_INSET, bottom: view.height * TRACE_VISIBLE_SHARE } : { left: 0, top: 0, right: view.width, bottom: view.height };
+};
+
 export function MapPersonTrace({ language, trace, view, circle }: { readonly language: InterfaceLanguage; readonly trace: PersonTrace; readonly view: MapView; readonly circle: RelationLevel | undefined }) {
   const distance = formatDistance(language, trace.meters);
   const label = translateCircles(language, 'map.zone.fromMe', { distance });
+  const from = screenPoint(trace.from, view);
+  const to = screenPoint(trace.to, view);
+  const anchor = traceLabelPoint({ from, to, safe: traceSafeArea(view) });
   return (
     <span aria-hidden="true" data-unified-map-trace="" className="pointer-events-none absolute inset-0">
-      <MeeshyMapTrace
-        label={label}
-        kind="link"
-        tint={circle === undefined ? 'var(--color-brand)' : relationLevelTint(circle)}
-        points={[screenPoint(trace.from, view), screenPoint(trace.to, view)]}
-        midCaption={distance}
-        midGlyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.navigationArrow} size={14} />}
-      />
+      <MeeshyMapTrace label={label} kind="link" tint={circle === undefined ? 'var(--color-brand)' : relationLevelTint(circle)} points={[from, to]} />
+      {anchor === null ? null : (
+        <span data-unified-map-trace-label="" className="absolute" style={{ left: anchor.x, top: anchor.y - TRACE_LABEL_GAP, transform: 'translate(-50%, -100%)' }}>
+          <MeeshyBadge content={{ label: distance }} leading={{ glyph: <GlyphSvg glyph={UNIFIED_MAP_GLYPHS.navigationArrow} size={14} /> }} surface="glass" size={36} scheme="dark" />
+        </span>
+      )}
     </span>
   );
 }

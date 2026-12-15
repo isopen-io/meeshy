@@ -436,6 +436,10 @@
       "path": "/positions?person=u-amina"
     },
     {
+      "name": "positions-search",
+      "path": "/positions?q=amina"
+    },
+    {
       "name": "post-post",
       "path": "/post/post-text-rank2"
     },

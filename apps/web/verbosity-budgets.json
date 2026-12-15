@@ -289,12 +289,16 @@
       "firstScreen": 74
     },
     "positions": {
-      "total": 11,
-      "firstScreen": 11
+      "total": 12,
+      "firstScreen": 12
     },
     "positions-person": {
-      "total": 36,
-      "firstScreen": 36
+      "total": 37,
+      "firstScreen": 37
+    },
+    "positions-search": {
+      "total": 12,
+      "firstScreen": 12
     },
     "post-post": {
       "total": 70,

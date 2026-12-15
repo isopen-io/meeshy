@@ -66,7 +66,7 @@ export type ZoneSheetPerson = {
 };
 
 const TAB_KEY = { publications: 'map.zone.tab.publications', friends: 'map.zone.tab.friends', close: 'map.zone.tab.close', blood: 'map.zone.tab.blood' } as const satisfies Readonly<Record<ZoneTab, string>>;
-const HEADLINE_KEY = { POST: 'map.zone.headline.POST', REEL: 'map.zone.headline.REEL', STORY: 'map.zone.headline.STORY' } as const satisfies Readonly<Record<PublicationKind, string>>;
+const HEADLINE_KEY = { POST: 'map.zone.headline.POST', REEL: 'map.zone.headline.REEL', STORY: 'map.zone.headline.STORY', STATUS: 'map.zone.headline.STATUS' } as const satisfies Readonly<Record<PublicationKind, string>>;
 const CIRCLE_TABS: readonly ZoneCircleTab[] = ['friends', 'close', 'blood'];
 const AVATAR = 44;
 

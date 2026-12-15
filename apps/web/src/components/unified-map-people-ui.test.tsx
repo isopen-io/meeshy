@@ -256,6 +256,7 @@ describe('la fiche d’une personne', () => {
     const node = await mount(card({ calls }));
     const more = node.querySelector<HTMLElement>('button[aria-label="Plus d’actions"]');
     expect(more?.getAttribute('aria-expanded')).toBe('false');
+    expect(more?.getAttribute('style')).toContain('var(--color-ios-ink)');
     await click(more);
     expect(more?.getAttribute('aria-expanded')).toBe('true');
     const items = [...node.querySelectorAll<HTMLElement>('[data-unified-map-card-more]')].map((item) => item.textContent?.trim());

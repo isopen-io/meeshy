@@ -37,7 +37,8 @@ describe('le corpus de recette de la carte (#24044)', () => {
     const publications = await loadNearbyPublications({ ...deps, frame: PARIS });
     const density = await loadNearbyDensity({ ...deps, frame: PARIS });
     if (!publications.ok || !density.ok) throw new Error('attendu servi');
-    expect(publications.data.map((publication) => publication.kind)).toEqual(['POST', 'POST', 'REEL']);
+    expect(publications.data.map((publication) => publication.kind)).toEqual(['POST', 'POST', 'REEL', 'STATUS']);
+    expect(density.data.some((cell) => (cell.byType?.STATUS ?? 0) > 0)).toBe(true);
     expect(density.data.length).toBeGreaterThan(0);
   });
 
