@@ -126,7 +126,7 @@ export function MagicLinkValidation({
 
   return (
     <AuthColumn>
-      <AuthHeader back="login" />
+      <AuthHeader back="login" blazon="brand" />
       <div className="flex flex-1 flex-col justify-center gap-6 px-8 text-center">
         {state === 'validating' ? (
           <>

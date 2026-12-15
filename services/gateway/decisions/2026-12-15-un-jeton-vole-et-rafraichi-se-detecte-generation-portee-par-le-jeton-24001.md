@@ -23,7 +23,8 @@ Loi unique : `services/auth/session-generation.ts` (`generationStanding`).
 | le jeton présenté est | au rafraîchissement | sur une requête ordinaire (REST, socket, TUS) |
 |---|---|---|
 | **courant** (`gen` = génération de la ligne) | la génération avance de 1, la confirmation s'efface, la rotation est horodatée et signée de son origine | admis ; confirme la génération à son premier usage |
-| **précédent** (`gen` = ligne − 1), dans la grâce | rend un jeton de la génération COURANTE, sans avancer | admis |
+| **précédent** (`gen` = ligne − 1), dans la grâce | rend un jeton de la génération COURANTE, sans avancer — sauf rotation prouvée (`holder:`) et présentateur sans preuve : `401 SESSION_TOKEN_SUPERSEDED` | admis |
+| **précédent**, hors grâce, génération courante JAMAIS utilisée, présentateur qui prouve le `sessionToken` (origine non différente) | rend la génération courante, sans avancer, sans limite de temps | refusé, sans révoquer |
 | **précédent** hors grâce, ou **plus ancien** — origine DIFFÉRENTE connue | **rejeu** : session révoquée, `401 SESSION_REVOKED`, titulaire prévenu | refusé (401 générique), sans révoquer |
 | **précédent** hors grâce, ou **plus ancien** — même origine, ou origine inconnue | `401 SESSION_TOKEN_SUPERSEDED`, la session vit, `SecurityEvent` `SESSION_TOKEN_STALE_PRESENTED` | refusé, sans révoquer |
 | **en avance** (ligne restaurée d'une sauvegarde) | la ligne se resynchronise au-dessus du jeton | admis |
@@ -188,6 +189,53 @@ ci-dessus.
   (64 hexadécimaux) : elle se compare comme un réseau pour le web, et ne
   contredit jamais une preuve d'appareil.
 
+### Ce qui a changé après le troisième audit
+
+- **La réémission de grâce exige la preuve que la rotation a donnée.** Quand la
+  rotation porte `holder:`, un jeton précédent présenté SANS `sessionToken`
+  valide ne reçoit plus la génération courante, même dans la grâce : `401
+  SESSION_TOKEN_SUPERSEDED` et `SESSION_TOKEN_STALE_PRESENTED` (MEDIUM).
+  Une rotation faite sans preuve (`net:`, ou empreinte nue d'une ligne déjà
+  tournée sur staging) réémet comme avant.
+- **Une génération jamais utilisée se réémet à son titulaire, sans limite de
+  temps.** `tokenGenerationConfirmedAt` nul (N+1 jamais présentée à une porte),
+  rotation datée, jeton juste derrière (N), présentateur qui prouve le
+  `sessionToken`, origine non « différente » : la génération courante est
+  réémise, la ligne n'avance pas. C'est la réponse de rafraîchissement perdue
+  puis rejouée des heures plus tard. La borne « la rotation vaut confirmation
+  après 5 minutes » reste entière pour un présentateur SANS preuve, et pour les
+  portes ordinaires (REST, socket, TUS), qui ne lisent aucune preuve. Une
+  rotation faite sans preuve et rejouée avec preuve reste « origine
+  différente » : révoquée hors grâce, jamais réémise sans limite.
+- **Deux porteurs du `sessionToken`, hors grâce** (la génération a été
+  utilisée) : signature du vol complet. `SESSION_TOKEN_STALE_PRESENTED` part en
+  MEDIUM, puis HIGH à la répétition, et le titulaire reçoit alors l'e-mail
+  `session_token_reuse_suspected` (la session reste ouverte, il est invité à la
+  fermer lui-même), dédupliqué avec l'e-mail de rejeu (un par heure et par
+  compte). Le LOW ne reste qu'au repli réseau d'une session web sans preuve.
+- Les hachés de `sessionToken` se comparent en temps constant
+  (`timingSafeEqual`).
+- **Une session ouverte sur le web ne devient jamais mobile par déclaration** :
+  `clientInfoChanges` n'écrit plus `platform` quand la ligne dit `web` ou `pwa`
+  et que le client déclare autre chose. Sans cela, celui qui gagne une rotation
+  pouvait déclarer une plateforme mobile et éteindre le repli réseau.
+
+### Limites assumées
+
+- **Vol complet (JWT + `sessionToken`) : indiscernable.** Les deux ordres :
+  le voleur tourne le premier, avec preuve, et le titulaire en retard reçoit la
+  même génération tant qu'elle n'a pas servi, puis un 401 doux dès que le
+  voleur s'en sert ; le titulaire tourne le premier, et le voleur est dans la
+  même position. Aucun des deux n'est révoqué : la génération ne voit que des
+  alertes (MEDIUM, HIGH, e-mail à la répétition). Seule une preuve liée au
+  matériel (clé d'appareil) lèverait cette limite.
+- **Anciens clients mobiles sans `sessionToken` : aucune détection.** Sans
+  preuve d'aucun côté et hors web, le verdict est « inconnu » : 401 doux et
+  événement, jamais de révocation.
+- Une réponse perdue sur un client qui ne prouve rien (web sans `sessionToken`,
+  ancien mobile) se ferme toujours après 5 minutes + 60 secondes : il se
+  reconnecte.
+
 ### Reste ouvert, et non vérifié
 
 - **Non vérifié** : MongoDB réel (l'atomicité repose sur `updateMany`
@@ -204,8 +252,12 @@ ci-dessus.
   `SESSION_TOKEN_SUPERSEDED`).
 - Le motif socket `security_revoke` (plateforme partagée).
 - Pas de notification in-app sur les autres appareils du titulaire.
-- Un voleur qui tient le jeton COURANT, ou le JWT et le `sessionToken`, reste
-  indiscernable jusqu'au premier rafraîchissement de l'un des deux.
+- Un voleur qui tient le jeton COURANT reste indiscernable jusqu'au premier
+  rafraîchissement de l'un des deux (pour JWT + `sessionToken`, voir « Limites
+  assumées »).
+- Le gel de `platform` vaut pour le relevé au rafraîchissement et à la socket ;
+  une session web dont la ligne n'a PAS de plateforme (ancien client) peut
+  encore en recevoir une mobile.
 - Durée de vie absolue d'une session et plafond de sessions : inchangés
   (#23996).
 

@@ -93,7 +93,7 @@ export function AuthHeader({
       </header>
       {showsBlazon ? (
         <div data-auth-blazon className="grid w-full shrink-0 justify-items-center gap-2 px-6 pt-1">
-          <Link to="home" data-auth-home aria-label={translate(language, 'publicHeader.home')} className="grid place-items-center rounded-chip" style={{ minHeight: 44 }}>
+          <Link to="home" data-auth-home aria-label={translate(language, 'publicHeader.home')} className="btn-press grid place-items-center rounded-chip" style={{ minHeight: 44 }}>
             <AuthTitle gradient="login" inline heading={brandHeading ? 'h1' : 'p'} />
           </Link>
           {blazon === 'stores' ? <AuthStoreBadges /> : null}

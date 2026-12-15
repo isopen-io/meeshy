@@ -38,6 +38,17 @@ final class PackShopUnifiedRoutingGuardTests: XCTestCase {
                       "« Rang Voix — Gloire manquante » : le nom du rang est celui que le jeu affiche (#11306)")
     }
 
+    /// #24017 — la Boutique ouverte sans domaine s'ouvre par ses créateurs ; un domaine demandé (lien
+    /// profond, fonds d'une conversation) garde sa vitrine filtrée.
+    func test_laBoutiqueSansDomaineSOuvreParSesCreateurs() throws {
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.path))
+        XCTAssertTrue(source.contains("self.browsesCreators = initialDomain == nil && focusedPack == nil"),
+                      "seule la Boutique ouverte sans domaine ni pack passe par les créateurs (#24017)")
+        XCTAssertTrue(source.contains("case .shop where browsesCreators:\n                PackCreatorsView("),
+                      "la Boutique des Réglages liste les créateurs, d'où s'ouvrent leurs trois boutiques (#24017)")
+        XCTAssertTrue(source.contains("case .shop: shop"), "un lien vers un domaine garde la vitrine filtrée")
+    }
+
     func test_lesOngletsDeCadresSuiventCeQueLaVitrineInstalle() {
         let state = PackShopState().loaded(PackShopResponse(sections: [
             PackShopSection(domain: .gloryFrame, packs: [

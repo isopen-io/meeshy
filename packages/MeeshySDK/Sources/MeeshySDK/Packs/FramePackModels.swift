@@ -72,7 +72,9 @@ public struct PackAssetFile: Hashable, Sendable {
 }
 
 enum PackAssetName {
-    static let extensions: Set<String> = ["webp", "png", "json", "woff2"]
+    /// `lottie` : le film d'un sticker, publié dans le même magasin depuis #23999 et servi en
+    /// exemple par les boutiques d'un créateur (#24017).
+    static let extensions: Set<String> = ["webp", "png", "json", "woff2", "lottie"]
 
     static func isContentAddressed(_ name: String) -> Bool {
         let parts = name.split(separator: ".", omittingEmptySubsequences: false)

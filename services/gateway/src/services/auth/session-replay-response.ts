@@ -11,12 +11,14 @@ import {
   rotateSessionGeneration,
   sessionGenerationOf,
   settledOutcome,
+  tokenGenerationOf,
   type GenerationClaims,
   type GenerationRow,
   type RotationOutcome,
 } from './session-generation';
 import {
   originVerdict,
+  outcomeUnderProof,
   presenterOriginOf,
   rotationOriginStamp,
   staleTokenResponse,
@@ -28,6 +30,7 @@ const logger = enhancedLogger.child({ module: 'SessionReplayResponse' });
 
 export const SESSION_TOKEN_REPLAY_REASON = 'token_replay';
 export const SESSION_TOKEN_REPLAY_ALERT_TYPE = 'session_closed_token_replay';
+export const SESSION_TOKEN_REUSE_ALERT_TYPE = 'session_token_reuse_suspected';
 export const SESSION_TOKEN_REPLAY_EMAIL_WINDOW_SECONDS = 60 * 60;
 export const SESSION_REFRESH_COUNTRY_WINDOW_SECONDS = 24 * 60 * 60;
 export const SESSION_REISSUE_LATE_MS = 2 * 60 * 1000;
@@ -61,7 +64,7 @@ const traceOf = (request: FastifyRequest): RequestTrace => ({
 });
 
 async function informHolderOfReplay(deps: ReplayResponseDeps, replay: ReplayedSession, trace: RequestTrace): Promise<void> {
-  const { prisma, emailService } = deps;
+  const { prisma } = deps;
   try {
     await prisma.securityEvent.create({
       data: {
@@ -79,28 +82,29 @@ async function informHolderOfReplay(deps: ReplayResponseDeps, replay: ReplayedSe
     logger.error('token replay security event not recorded', { error });
   }
 
+  await mailHolder(deps, replay.userId, SESSION_TOKEN_REPLAY_ALERT_TYPE);
+}
+
+async function mailHolder(deps: ReplayResponseDeps, userId: string, alertType: string): Promise<void> {
+  const { prisma, emailService } = deps;
   try {
     if (!emailService) return;
-    const claimed = await getCacheStore().setnx(
-      `session-token-replay-email:${replay.userId}`,
-      '1',
-      SESSION_TOKEN_REPLAY_EMAIL_WINDOW_SECONDS
-    );
+    const claimed = await getCacheStore().setnx(`session-token-replay-email:${userId}`, '1', SESSION_TOKEN_REPLAY_EMAIL_WINDOW_SECONDS);
     if (!claimed) return;
     const holder = await prisma.user.findUnique({
-      where: { id: replay.userId },
+      where: { id: userId },
       select: { email: true, username: true, firstName: true, displayName: true, ...RECIPIENT_LANG_SELECT },
     });
     if (!holder?.email) return;
     await emailService.sendSecurityAlertEmail({
       to: holder.email,
       name: holder.displayName || holder.firstName || holder.username,
-      alertType: SESSION_TOKEN_REPLAY_ALERT_TYPE,
+      alertType,
       details: '',
       language: recipientLanguage(holder, 'fr'),
     });
   } catch (error: unknown) {
-    logger.error('token replay e-mail not sent', { error });
+    logger.error('token replay e-mail not sent', { error, alertType });
   }
 }
 
@@ -200,7 +204,7 @@ const SEVERITY_ABOVE = { LOW: 'MEDIUM', MEDIUM: 'HIGH' } as const;
 async function noteStalePresented(
   deps: ReplayResponseDeps,
   params: RefreshGenerationParams,
-  stale: { readonly verdict: OriginVerdict; readonly unversioned: boolean; readonly current: number },
+  stale: { readonly verdict: OriginVerdict; readonly unversioned: boolean; readonly current: number; readonly proven: boolean },
   trace: RequestTrace
 ): Promise<void> {
   const cache = getCacheStore();
@@ -209,7 +213,7 @@ async function noteStalePresented(
   const repeated = !first && (await cache.setnx(`${key}:repeat`, '1', SESSION_STALE_PRESENTED_WINDOW_SECONDS));
   if (!first && !repeated) return;
 
-  const base = stale.verdict === 'same' ? 'LOW' : 'MEDIUM';
+  const base = stale.verdict === 'same' && !stale.proven ? 'LOW' : 'MEDIUM';
   await deps.prisma.securityEvent.create({
     data: {
       userId: params.userId,
@@ -222,12 +226,14 @@ async function noteStalePresented(
         currentGeneration: stale.current,
         origin: stale.verdict,
         unversioned: stale.unversioned,
+        proven: stale.proven,
         repeated,
       },
       ipAddress: trace.ipAddress,
       userAgent: trace.userAgent,
     },
   });
+  if (repeated && stale.proven && stale.verdict === 'same') await mailHolder(deps, params.userId, SESSION_TOKEN_REUSE_ALERT_TYPE);
 }
 
 async function refuseStaleToken(
@@ -237,7 +243,8 @@ async function refuseStaleToken(
   request: FastifyRequest
 ): Promise<RefreshGeneration> {
   const trace = traceOf(request);
-  const verdict = originVerdict(stale.row.tokenGenerationRotatedBy, presenterOf(params, trace));
+  const presenter = presenterOf(params, trace);
+  const verdict = originVerdict(stale.row.tokenGenerationRotatedBy, presenter);
   const replay = { userId: params.userId, sessionId: params.sessionId, presented: stale.presented, current: stale.current };
 
   if (staleTokenResponse({ verdict, unversioned: stale.unversioned, now: params.now }) === 'revoke') {
@@ -249,18 +256,27 @@ async function refuseStaleToken(
     origin: verdict,
     unversioned: stale.unversioned,
   });
-  void noteStalePresented(deps, params, { verdict, unversioned: stale.unversioned, current: stale.current }, trace).catch(
+  void noteStalePresented(
+    deps,
+    params,
+    { verdict, unversioned: stale.unversioned, current: stale.current, proven: presenter.holder },
+    trace
+  ).catch(
     (error: unknown) => logger.warn('stale token presentation not recorded', { error })
   );
   return { kind: 'refuse', refusal: 'superseded' };
 }
 
+const underProof = (params: RefreshGenerationParams, outcome: RotationOutcome, request: FastifyRequest): RotationOutcome =>
+  outcomeUnderProof(outcome, presenterOf(params, traceOf(request)), tokenGenerationOf(params.claims));
+
 async function settle(
   deps: ReplayResponseDeps,
   params: RefreshGenerationParams,
-  outcome: RotationOutcome,
+  settled: RotationOutcome,
   request: FastifyRequest
 ): Promise<RefreshGeneration> {
+  const outcome = underProof(params, settled, request);
   if (outcome.kind === 'rotated') return { kind: 'issue', generation: outcome.generation };
   if (outcome.kind === 'gone') return { kind: 'refuse', refusal: 'gone' };
   if (outcome.kind === 'reissued') {
@@ -284,8 +300,10 @@ export async function refusalOfUnrotatableToken(
   params: RefreshGenerationParams,
   request: FastifyRequest
 ): Promise<GenerationRefusal | null> {
-  const outcome = settledOutcome(params.claims, params.session, params.now);
-  if (!outcome || outcome.kind === 'reissued') return null;
+  const read = settledOutcome(params.claims, params.session, params.now);
+  if (!read) return null;
+  const outcome = underProof(params, read, request);
+  if (outcome.kind === 'reissued') return null;
   const settled = await settle(deps, params, outcome, request);
   return settled.kind === 'refuse' ? settled.refusal : null;
 }
