@@ -1118,7 +1118,7 @@ jobs:
       # `shard-summary/photos` et partent avec l'artefact de la tranche — seulement quand l'entrée `only_testing`
       # nomme cette suite : une passe normale ne grossit ni ses artefacts ni son journal. Jamais bloquant.
       - name: Exporter les captures jointes aux témoins
-        if: ${{ always() && contains(inputs.only_testing, 'AuthScreensPhotoTests') }}
+        if: ${{ always() && contains(inputs.only_testing, 'PhotoTests') }}
         run: |
           [ -d TestResults.xcresult ] || exit 0
           mkdir -p shard-summary/photos
@@ -1129,7 +1129,7 @@ jobs:
       # capture y est imprimée en base64 (lignes de 1 000 caractères) entre `PHOTO-BEGIN <fichier>` et
       # `PHOTO-END <fichier>`, réduite en JPEG par `sips`, brute sinon. Le nom vient de `manifest.json`.
       - name: Imprimer les captures dans le journal
-        if: ${{ always() && contains(inputs.only_testing, 'AuthScreensPhotoTests') }}
+        if: ${{ always() && contains(inputs.only_testing, 'PhotoTests') }}
         run: |
           dir=shard-summary/photos
           [ -d "$dir" ] || exit 0
