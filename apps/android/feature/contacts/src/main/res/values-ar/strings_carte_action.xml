@@ -9,8 +9,6 @@
     <string name="location_map_view_city">عرض المدينة</string>
     <string name="location_map_remaining_minutes">متبقي %1$d د</string>
     <string name="location_map_remaining_hours">متبقي %1$d س %2$02d</string>
-    <string name="location_map_fresh_live">موقع مباشر · تم التحديث قبل %1$d ث</string>
-    <string name="location_map_fresh_stale">تم التحديث قبل %1$d د</string>
     <string name="location_map_directions">المسار</string>
     <string name="location_map_write">مراسلة</string>
     <string name="location_map_call">اتصال</string>

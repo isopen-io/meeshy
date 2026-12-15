@@ -57,6 +57,11 @@ describe('le détail (A6)', () => {
     expect(friendDetailOf({ level: 'FRIEND', distance: null, presence: 'online', seen: 'Vu il y a 2 min' }).seen).toBeNull();
   });
 
+  test('le cercle seul ne fait pas de ligne de détail : l’avatar le porte (#24048)', () => {
+    expect(hasFriendDetail(friendDetailOf({ level: 'FRIEND', distance: null, presence: 'online', seen: null }))).toBe(false);
+    expect(hasFriendDetail(friendDetailOf({ level: 'FRIEND', distance: null, presence: 'offline', seen: 'Vu il y a 12 min' }))).toBe(true);
+  });
+
   test('Public ou sans lien servi : pas de cercle, et rien à montrer', () => {
     const detail = friendDetailOf({ level: 'PUBLIC', distance: null, presence: 'online', seen: null });
     expect(detail.circle).toBeNull();

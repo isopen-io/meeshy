@@ -270,6 +270,35 @@ describe('ProfileRelationSection — un contrôle existe s’il a un effet', () 
     expect(el.querySelector('[data-profile-action="write"]')?.hasAttribute('disabled')).toBe(false);
   });
 
+  const seenText = (node: Element | null | undefined): string => {
+    const copy = node?.cloneNode(true) as HTMLElement | undefined;
+    copy?.querySelectorAll('.sr-only').forEach((hidden) => hidden.remove());
+    return (copy?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  };
+
+  test('une demande reçue se lit en deux mots et deux verbes ; la phrase entière et le nom restent dits (#24048)', () => {
+    const el = relationSection({ relation: { kind: 'pendingReceived', request: PENDING_ROW } });
+    const banner = el.querySelector('[data-profile-context]');
+    expect(seenText(banner)).toBe('À répondre');
+    expect(banner?.querySelector('.sr-only')?.textContent).toBe('Kwame Mensah souhaite entrer en contact avec vous. Acceptez pour échanger des messages.');
+    const accept = el.querySelector('[data-profile-action="accept"]');
+    const reject = el.querySelector('[data-profile-action="reject"]');
+    expect(seenText(accept)).toBe('Accepter');
+    expect(seenText(reject)).toBe('Refuser');
+    expect(accept?.getAttribute('aria-label')).toBe('Accepter la demande de Kwame Mensah');
+    expect(reject?.getAttribute('aria-label')).toBe('Refuser la demande de Kwame Mensah');
+  });
+
+  test('une demande envoyée : « Demande envoyée » et « Annuler », le nom dit et non redit', () => {
+    const el = relationSection({ relation: { kind: 'pendingSent', request: PENDING_ROW } });
+    const banner = el.querySelector('[data-profile-context]');
+    expect(seenText(banner)).toBe('Demande envoyée');
+    expect(banner?.querySelector('.sr-only')?.textContent).toBe('Demande envoyée à Kwame Mensah.');
+    const cancel = el.querySelector('[data-profile-action="cancel"]');
+    expect(seenText(cancel)).toBe('Annuler');
+    expect(cancel?.getAttribute('aria-label')).toBe('Annuler la demande envoyée à Kwame Mensah');
+  });
+
   /* SANS SA LIGNE, LE GESTE N'EXISTE PAS — il n'est plus grisé (#7122) :
      il n'y a plus d'attente au bout de laquelle il s'armerait. */
   test('sans la ligne de la demande, ni « Accepter » ni « Refuser » ne sont peints', () => {

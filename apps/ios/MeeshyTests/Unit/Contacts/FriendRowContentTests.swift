@@ -126,6 +126,54 @@ final class FriendRowContentTests: XCTestCase {
                        [.circle(.blood), .distance(shared.distance), .lastSeen(seen)])
     }
 
+    // MARK: - #24049 · Ce que la ligne de détail ÉCRIT
+
+    /// Le cercle ne s'écrit pas à côté de l'avatar qui le porte : il reste dans ce que VoiceOver dit.
+    func test_shown_dropsTheCircle_keepsDistanceThenLastSeen() {
+        let now = noon(2)
+        let seen = now.addingTimeInterval(-3_600)
+        let shared = distance(expiresIn: 600, at: now)
+        let parts = FriendRowDetail.parts(circle: .blood, distance: shared, presence: .offline, lastActiveAt: seen, at: now)
+
+        XCTAssertEqual(FriendRowDetail.shown(parts), [.distance(shared.distance), .lastSeen(seen)])
+        XCTAssertEqual(FriendRowDetail.shown([.circle(.close)]), [], "un cercle seul : aucune ligne de détail")
+    }
+
+    func test_shown_theCircleStaysSpoken() {
+        let parts = FriendRowDetail.parts(circle: .close, distance: nil, presence: .online, lastActiveAt: nil, at: noon(2))
+        let label = FriendRowSpeech.label(name: "Awa", username: "awa", presence: .online, detail: parts, flameDays: nil,
+                                          battery: nil, listening: nil)
+
+        XCTAssertTrue(FriendRowDetail.shown(parts).isEmpty)
+        XCTAssertTrue(label.contains(AvatarCircleBadge.spoken(.close)), label)
+    }
+
+    /// « (horloge) il y a 2 h » : l'horloge remplace « Vu », que VoiceOver dit toujours.
+    func test_lastSeen_isWrittenWithoutItsVerb_andSpokenWithIt() {
+        let seen = Date().addingTimeInterval(-2 * 3_600)
+        let shown = FriendRowDetail.lastSeenShown(seen)
+        let spoken = FriendRowDetail.lastSeenText(seen)
+
+        XCTAssertEqual(shown, seen.relativeTimeString.lowercased())
+        XCTAssertTrue(spoken.contains(shown), spoken)
+        XCTAssertGreaterThan(spoken.count, shown.count, "la phrase dite porte le verbe")
+        XCTAssertEqual(FriendRowDetailLine.lastSeenSymbol, "clock")
+    }
+
+    /// « (flèche) 3,2 km » : le glyphe dit « à », la phrase reste à VoiceOver.
+    func test_distance_isWrittenBare_andSpokenAsASentence() throws {
+        let fr = Locale(identifier: "fr_FR")
+        let value = BloodDistanceValue(meters: 3_200, bucket: .km)
+
+        XCTAssertEqual(BloodDistanceWording.figure(value, locale: fr),
+                       BloodDistanceDisplay.figure(of: value, spelledOut: false, locale: fr))
+        XCTAssertEqual(BloodDistanceWording.figure(BloodDistanceValue(meters: 0, bucket: .near), locale: fr),
+                       String(localized: "bloodDistance.near", defaultValue: "tout près", bundle: .main))
+        XCTAssertNotEqual(BloodDistanceWording.figure(value, locale: fr), BloodDistanceWording.line(value, locale: fr))
+        let row = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Contacts/FriendRowLive.swift"))
+        XCTAssertTrue(row.contains("Text(BloodDistanceWording.figure(value))"))
+    }
+
     // MARK: - A9 · Ce que VoiceOver dit de la ligne
 
     func test_speech_saysOnlyWhatTheRowShows() {

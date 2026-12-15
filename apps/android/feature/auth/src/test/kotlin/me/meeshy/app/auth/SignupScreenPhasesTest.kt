@@ -1,7 +1,10 @@
 package me.meeshy.app.auth
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -11,6 +14,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.LinkAnnotation
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -226,5 +230,43 @@ class SignupScreenPhasesTest {
         compose.waitForIdle()
 
         notes.forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
+    }
+
+    @Test
+    fun `the primary button and the sign-in link say what they do`() {
+        show(rig())
+
+        compose.onNodeWithTag(SIGNUP_PRIMARY_TAG).assert(hasContentDescription("Create my account"))
+        compose.onAllNodesWithText("Already have an account?").assertCountEquals(0)
+        compose.onAllNodesWithText("Log in").assertCountEquals(0)
+        compose.onNodeWithTag(SIGNUP_SIGN_IN_TAG).assertTextContains("I already have an account")
+    }
+
+    @Test
+    fun `the consent is one sentence whose two groups of words open the two documents`() {
+        val opened = mutableListOf<String>()
+        val rig = rig()
+        compose.setContent {
+            MeeshyTheme {
+                SignupScreen(
+                    onClose = {},
+                    onRegistered = {},
+                    onOpenTerms = { opened += "terms" },
+                    onOpenPrivacy = { opened += "privacy" },
+                    viewModel = rig.viewModel,
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onAllNodesWithText("Terms of Service").assertCountEquals(0)
+        compose.onAllNodesWithText("Privacy Policy").assertCountEquals(0)
+        val sentence = compose.onNodeWithTag(SIGNUP_LEGAL_TAG).fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        assertThat(sentence.text).isEqualTo("By continuing, you agree to the terms of use and the privacy policy.")
+        val links = sentence.getLinkAnnotations(0, sentence.length)
+        assertThat(links.map { sentence.text.substring(it.start, it.end) }).containsExactly("terms of use", "privacy policy").inOrder()
+        links.forEach { range -> (range.item as LinkAnnotation.Clickable).linkInteractionListener?.onClick(range.item) }
+
+        assertThat(opened).containsExactly("terms", "privacy").inOrder()
     }
 }

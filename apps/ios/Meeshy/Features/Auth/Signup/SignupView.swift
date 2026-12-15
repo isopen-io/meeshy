@@ -3,7 +3,7 @@ import Combine
 import MeeshySDK
 import MeeshyUI
 
-/// L'inscription épurée (#23998) : téléphone, e-mail, « S'inscrire ».
+/// L'inscription épurée (#23998) : téléphone, e-mail, « Créer mon compte ».
 ///
 /// Elle remplace un assistant de huit étapes (#5218), puis les phases vivantes
 /// (#8288) ; la directive porteur du 2026-12-15 la réduit à ce qu'il faut
@@ -18,7 +18,7 @@ import MeeshyUI
 ///    La puce d'identité déplie le nom affiché, le pseudo et le mot de passe
 ///    facultatif (`SignupView+Card.swift`), et s'ouvre d'elle-même quand un
 ///    refus les vise (pseudo pris) ;
-/// 4. « S'inscrire » crée le compte et ouvre la session. La preuve de
+/// 4. « Créer mon compte » crée le compte et ouvre la session. La preuve de
 ///    l'adresse se fait APRÈS, par la carte e-mail de l'accueil et
 ///    l'invitation à valider (délai de grâce #8238).
 ///
@@ -47,7 +47,7 @@ struct SignupView: View {
     /// quand elle est complète (#8216) — l'hôte la préremplit.
     var onSwitchToLogin: ((_ email: String?) -> Void)?
     /// Une session TENUE est à ouvrir (#8059, #8288) — la carte l'a validée, ou
-    /// « S'inscrire » entre sans code. L'hôte referme l'inscription et ouvre la
+    /// « Créer mon compte » entre sans code. L'hôte referme l'inscription et ouvre la
     /// session dans SON `onDismiss` : l'ouvrir plus tôt démonte l'écran qui
     /// présente l'inscription et la laisse orpheline. `nil` ⇒ ouverte aussitôt.
     var onVerified: ((@escaping ProvenSessionOpener) -> Void)?
@@ -104,7 +104,7 @@ struct SignupView: View {
             VStack(spacing: 0) {
                 closeBar
                 ScrollView {
-                    VStack(alignment: .leading, spacing: MeeshySpacing.xl) {
+                    VStack(alignment: .leading, spacing: MeeshySpacing.xxl) {
                         header
                         phoneField
                         if viewModel.progress.emailShown {
@@ -363,7 +363,7 @@ struct SignupView: View {
         }
     }
 
-    // MARK: - « S'inscrire », puis « Parler aux autres »
+    // MARK: - « Créer mon compte », puis « Parler aux autres »
 
     private var submitSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
@@ -428,7 +428,7 @@ struct SignupView: View {
         case .talk:
             return String(localized: "auth.signup.talk", defaultValue: "Parler aux autres", bundle: .main)
         case .signUp:
-            return String(localized: "auth.signup.submit", defaultValue: "S’inscrire", bundle: .main)
+            return String(localized: "auth.signup.submit", defaultValue: "Créer mon compte", bundle: .main)
         }
     }
 
@@ -471,21 +471,17 @@ struct SignupView: View {
             HapticFeedback.light()
             onSwitchToLogin?(viewModel.loginEmail)
         } label: {
-            HStack(spacing: MeeshySpacing.xs) {
-                Text(String(localized: "auth.signup.haveAccount", defaultValue: "Déjà un compte ?", bundle: .main))
-                    .foregroundStyle(theme.textMuted)
-                Text(String(localized: "auth.signup.signIn", defaultValue: "Se connecter", bundle: .main))
-                    .foregroundStyle(MeeshyColors.indigo500)
-            }
-            .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-            .frame(maxWidth: .infinity, minHeight: 44)
+            Text(String(localized: "auth.signup.haveAccount", defaultValue: "J’ai déjà un compte", bundle: .main))
+                .foregroundStyle(MeeshyColors.indigo500)
+                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+                .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .accessibilityLabel(String(localized: "auth.signup.signIn", defaultValue: "Se connecter", bundle: .main))
+        .accessibilityLabel(String(localized: "auth.signup.haveAccount", defaultValue: "J’ai déjà un compte", bundle: .main))
     }
 
     // MARK: - Action
 
-    /// Le bouton principal : « S'inscrire » crée le compte et ouvre la session
+    /// Le bouton principal : « Créer mon compte » crée le compte et ouvre la session
     /// — sans code, le délai de grâce le permet (#8238). « Parler aux autres »
     /// ne paraît qu'au compte SANS session dont le code vient d'être validé.
     func attemptPrimary() {

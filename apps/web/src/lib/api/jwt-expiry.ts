@@ -25,26 +25,17 @@ function decodeSegment(segment: string): unknown {
   return JSON.parse(new TextDecoder().decode(bytes));
 }
 
-export function jwtPayloadOf(token: string): object | null {
+export function jwtExpiresAtMs(token: string): number | null {
   const parts = token.split('.');
   if (parts.length !== 3) return null;
   try {
     const payload = decodeSegment(parts[1] ?? '');
-    return typeof payload === 'object' && payload !== null ? payload : null;
+    if (typeof payload !== 'object' || payload === null) return null;
+    const exp: unknown = Reflect.get(payload, 'exp');
+    return typeof exp === 'number' && Number.isFinite(exp) ? exp * 1000 : null;
   } catch {
     return null;
   }
-}
-
-export const finiteJwtClaim = (payload: object, name: string): number | null => {
-  const value: unknown = Reflect.get(payload, name);
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-};
-
-export function jwtExpiresAtMs(token: string): number | null {
-  const payload = jwtPayloadOf(token);
-  const exp = payload === null ? null : finiteJwtClaim(payload, 'exp');
-  return exp === null ? null : exp * 1000;
 }
 
 export function isJwtDue(token: string, now: number, marginMs: number = JWT_RENEWAL_MARGIN_MS): boolean {

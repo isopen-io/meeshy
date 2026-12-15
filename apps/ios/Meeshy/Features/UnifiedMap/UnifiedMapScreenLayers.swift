@@ -17,6 +17,55 @@ final class UnifiedMapViewportHolder: ObservableObject {
     }
 }
 
+/// La carte bouge sous le doigt, ou non. Seuls les lecteurs du chrome l'observent : un geste ne redessine pas l'écran.
+@MainActor
+final class UnifiedMapMotionHolder: ObservableObject {
+    @Published private(set) var isMoving = false
+
+    nonisolated deinit {}
+
+    func publish(_ isMoving: Bool) {
+        guard isMoving != self.isMoving else { return }
+        self.isMoving = isMoving
+    }
+}
+
+/// Ce qui se dessine selon que la carte bouge : la seule vue qui observe le mouvement.
+struct UnifiedMapMotionReader<Content: View>: View {
+    @ObservedObject var motion: UnifiedMapMotionHolder
+    @ViewBuilder let content: (Bool) -> Content
+
+    var body: some View {
+        content(motion.isMoving)
+    }
+}
+
+/// Une pièce du chrome telle que la loi la sert (`UnifiedMapChrome`) : montrée, estompée à sa place, ou absente.
+struct UnifiedMapChromePresenceModifier: ViewModifier {
+    let presence: UnifiedMapChromePresence
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if presence.isMounted {
+            content
+                .opacity(presence.opacity)
+                .allowsHitTesting(presence.takesTouches)
+                .accessibilityHidden(!presence.takesTouches)
+                .meeshyAnimation(.easeInOut(duration: UnifiedMapChrome.fade(to: presence)), reduced: nil, value: presence)
+        }
+    }
+}
+
+/// Le titre de lieu tel que son teneur le sait : la seule vue qui l'observe.
+struct UnifiedMapPlaceTitleHost: View {
+    @ObservedObject var titler: UnifiedMapPlaceTitler
+    let isOverImagery: Bool
+
+    var body: some View {
+        UnifiedMapPlaceTitleView(title: titler.title, isOverImagery: isOverImagery)
+    }
+}
+
 /// LES PERSONNES AU-DESSUS DE LA CARTE (#21326) : les épingles de `LocationMapPinsLayer`, habillées de l'avatar
 /// complet, posées là où la carte unifiée dit qu'elle montre.
 struct UnifiedMapPeoplePins: View {
@@ -35,7 +84,8 @@ struct UnifiedMapPeoplePins: View {
     /// Maintenir l'épingle d'un Proche ou d'un Sang lui parle (#21408) : le même talkie que les fiches.
     let talkie: TalkieSender
     let dress: LocationMapPinDress
-    /// Le trait de moi à la personne choisie (#22643), sous les épingles ; `nil` : aucun.
+    /// Le trait de moi à la personne choisie (#22643), sous les épingles ; `nil` : aucun. Il ne redit pas la distance :
+    /// la fiche la porte, en bouton d'itinéraire.
     let trace: UnifiedMapPersonTrace?
     let traceTint: Color
     let onSelect: (String) -> Void
@@ -60,7 +110,7 @@ struct UnifiedMapPeoplePins: View {
                            points: [viewport.point(latitude: trace.from.latitude, longitude: trace.from.longitude),
                                     viewport.point(latitude: trace.to.latitude, longitude: trace.to.longitude)],
                            kind: .link, tint: traceTint) {
-                MeeshyBadge(.label(label), leading: .systemImage("location.north.fill"), surface: .glass, size: .s28)
+                EmptyView()
             }
             .frame(width: CGFloat(viewport.width), height: CGFloat(viewport.height))
             .allowsHitTesting(false)
@@ -109,19 +159,26 @@ struct UnifiedMapNoticeStack: View {
     }
 }
 
-/// « N personnes voient ta position » (planche A1, loi de transparence) : toujours là dès que quelqu'un me voit ; la
-/// toucher ouvre le partage, où il s'arrête d'un geste. Le compte arrive en valeur.
+/// « (œil) N » (planche A1, loi de transparence) : là dès que quelqu'un me voit, sauf quand ma fiche le dit déjà ; la
+/// toucher ouvre le partage, où il s'arrête d'un geste. VoiceOver dit « Visible par N personne(s) ». Le compte arrive
+/// en valeur.
 struct UnifiedMapViewersCapsule: View {
     let count: Int
     let onOpen: () -> Void
 
+    @Environment(\.locale) private var locale
+
     var body: some View {
+        let status = ProfileActionsCopy.positionStatus(recipients: count, isGhost: false, locale: locale)
         Button(action: onOpen) {
-            MeeshyNote(LocationMapCopy.seenBy(count), form: .live, kind: .ok, lead: .pulse)
-                .frame(minHeight: MeeshyControlSize.tapTarget)
+            MeeshyBadge(.label(status.text), leading: .systemImage(status.systemImage), surface: .glass, kind: .ok,
+                        size: .s28)
+                .frame(minWidth: UnifiedMapDensity.target, minHeight: UnifiedMapDensity.target)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(status.spoken)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("unifiedMap.viewers")
     }

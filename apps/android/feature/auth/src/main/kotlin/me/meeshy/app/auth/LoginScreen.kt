@@ -139,7 +139,7 @@ fun LoginScreen(
                 LoginSignupLink(
                     enabled = !state.isSubmitting,
                     onSignUp = onSignUp,
-                    modifier = Modifier.padding(top = MeeshySpacing.md),
+                    modifier = Modifier.padding(top = MeeshySpacing.xl),
                 )
 
                 // Parity iOS LoginView.environmentSelector — developer/QA-only backend picker.

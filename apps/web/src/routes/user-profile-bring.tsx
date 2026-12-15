@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { memo, useState } from 'react';
 import { useStore } from 'zustand/react';
 
+import { BringBadge } from '@/components/bring-badge';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
@@ -22,6 +23,7 @@ import {
   type BringDeps,
 } from '@/lib/bring/bring-api';
 import { bringStore, type BringStoreApi } from '@/lib/bring/bring-live';
+import { bringSpokenCount } from '@/lib/bring/bring-remaining-badge';
 import { translate } from '@/lib/i18n-catalog';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -33,7 +35,8 @@ import { FOCUS, INK, INK_2 } from './user-profile-style';
 /**
  * **LE BRING SUR LA FICHE D'UNE PERSONNE** (#13936, sous-lot `proche-bring@web`,
  * spec cercles § 5 « Bring ») — « Bring » expliqué (« pour une urgence extrême »,
- * et ce qui l'en empêche chez le destinataire — #17442), compteur « Restants aujourd'hui », absent si
+ * et ce qui l'en empêche chez le destinataire — #17442), une pastille « 1 » quand il n'en reste qu'un (#24076, le compte
+ * complet reste dit), absent si
  * le serveur ne l'ouvre pas.
  *
  * - **Le serveur décide de tout** : niveau (dès Ami), quota du jour du
@@ -76,10 +79,8 @@ export const ProfileBringRowView = memo(function ProfileBringRowView({
     glyph: SETTINGS_GLYPHS.info,
   };
   const exhausted = availability.remainingToday === 0;
-  const counter =
-    availability.remainingToday === null
-      ? translateCircles(language, 'bring.unlimited')
-      : translateCircles(language, 'bring.remaining', { count: String(availability.remainingToday) });
+  const counter = bringSpokenCount(language, availability);
+  const action = translateCircles(language, 'bring.action');
   return (
     <div data-bring-row="" className="grid gap-2 rounded-card px-3.5 py-3" style={{ backgroundColor: `color-mix(in srgb, ${DANGER} 8%, transparent)` }}>
       <div className="flex items-center gap-1">
@@ -110,22 +111,27 @@ export const ProfileBringRowView = memo(function ProfileBringRowView({
           {translateCircles(language, 'bring.quota', { name })}
         </p>
       ) : (
-        <div className="flex items-center gap-3">
-          <span data-bring-remaining="" className="min-w-0 flex-1 text-caption" style={{ color: INK_2 }}>
-            {counter}
-          </span>
+        <div className="flex items-center justify-end gap-3">
           <button
             type="button"
             data-bring-send=""
             disabled={busy}
             aria-busy={busy}
+            aria-label={counter === null ? action : `${action}, ${counter}`}
             onClick={onBring}
             className={`btn-press grid shrink-0 place-items-center rounded-chip px-4 text-body font-bold ${FOCUS}`}
             style={{ minHeight: 44, color: 'var(--color-on-state)', backgroundColor: DANGER, outlineColor: DANGER, opacity: busy ? 0.6 : 1 }}
           >
             <span className="flex items-center gap-1.5">
-              {busy ? <MeeshyProgressRing progress={null} label={null} diameter={16} tint={{ solid: 'currentColor' }} /> : <span aria-hidden="true">🔔</span>}
-              {translateCircles(language, 'bring.action')}
+              {busy ? (
+                <MeeshyProgressRing progress={null} label={null} diameter={16} tint={{ solid: 'currentColor' }} />
+              ) : (
+                <span aria-hidden="true" data-bring-room="" className="bring-badge-host">
+                  🔔
+                  <BringBadge language={language} availability={availability} surface="on-danger" />
+                </span>
+              )}
+              {action}
             </span>
           </button>
         </div>

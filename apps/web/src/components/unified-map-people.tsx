@@ -96,11 +96,13 @@ export function usePersonCardModel({
     expiresAt: location.expiresAt,
     motion: location.motion,
     distance: resolveDistance({ from: me, to: location, precision: location.precision }),
+    directions: directionsHref(location),
     actions: offeredPersonActions({ circle, offline, bringAvailable: asksBring && bringOffered({ availability: availability.data ?? null, ringing }) }),
     overflow: cardOverflow({ circle, offline, sharesMineByDefault: !shareOffered, canAskExtend: true }),
     battery: opens.battery ? battery : undefined,
     listening: opens.listening ? listening : undefined,
     ringRef,
+    bringAvailability: availability.data ?? null,
   };
 }
 
@@ -164,10 +166,6 @@ export function cardHandlers({
 }): PersonCardHandlers {
   const userId = location.userId;
   const overflow = (item: CardOverflow): void => {
-    if (item === 'directions') {
-      window.open(directionsHref(location), '_blank', 'noopener');
-      return;
-    }
     if (item === 'shareMine') return onShareMine();
     if (item === 'askExtend') {
       void requestSharedLocation({ deps, userId, kind: 'extend' }).then((outcome) => announce(requestNotice(language, outcome, name)));
@@ -209,7 +207,7 @@ export function cardHandlers({
 }
 
 /** Une fiche montée dans la rangée : son modèle lit les signaux servis de SA personne. */
-export function UnifiedMapHostedCard({ now, handlers, ...input }: Parameters<typeof usePersonCardModel>[0] & { readonly now: number; readonly handlers: PersonCardHandlers }) {
+export function UnifiedMapHostedCard({ now, handlers, talking = false, ...input }: Parameters<typeof usePersonCardModel>[0] & { readonly now: number; readonly handlers: PersonCardHandlers; readonly talking?: boolean }) {
   const model = usePersonCardModel(input);
-  return <UnifiedMapPersonCard language={input.language} model={model} now={now} handlers={handlers} />;
+  return <UnifiedMapPersonCard language={input.language} model={model} now={now} handlers={handlers} talking={talking} />;
 }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,8 +25,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -39,6 +43,8 @@ import me.meeshy.sdk.model.relation.PublicationKind
 import me.meeshy.sdk.model.relation.SharedLocationAskFeedback
 import me.meeshy.sdk.model.relation.SharedLocationEndedPin
 import me.meeshy.sdk.model.relation.UnifiedMapBanner
+import me.meeshy.sdk.model.relation.UnifiedMapChromePart
+import me.meeshy.sdk.model.relation.UnifiedMapDensity
 import me.meeshy.sdk.model.relation.UnifiedMapLayer
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.res.pluralStringResource
@@ -62,17 +68,24 @@ import me.meeshy.ui.theme.MeeshyTheme
 
 private const val CHIP_OFF_ALPHA = 0.45f
 private const val RAIL_VISIBLE_ENTRIES = 7
-private val TAP_TARGET = 44.dp
+private val TAP_TARGET = UnifiedMapDensity.TARGET_DP.dp
+private val CHROME_BUTTON = MeeshyGlassButtonSize.S36
+
+/** La place que le titre de lieu laisse à la sortie, de chaque côté : il reste centré sur la carte. */
+private val TITLE_INSET = 56.dp
 private const val RAIL_AVATAR_DP = 36
+private val RAIL_CELL = 44.dp
 private const val ENDED_ALPHA = 0.45f
 
 /**
- * LE CHROME DE LA CARTE UNIFIÉE (#21929), posé aux places d'iOS (`UnifiedMapStageView`) : en haut la fermeture puis les
- * puces de type ; au bord de tête le rail des personnes ; au bord de fin les trois boutons ronds (affichage des
- * publications, fond de carte, ma position). Des valeurs et des rappels : la vue ne connaît aucun modèle.
+ * LE CHROME DE LA CARTE UNIFIÉE (#21929, épuré #24074), posé aux places d'iOS (`UnifiedMapStageView`) : en tête la sortie et
+ * le TITRE DE LIEU imprimé au centre ; dessous les puces de type, les bannières et « qui me voit » ; au bord de tête le rail
+ * des personnes ; au bord de fin les trois boutons ronds (affichage des publications, fond de carte, ma position). Chaque
+ * pièce demande à la loi ([UnifiedMapChromeScene]) si elle se montre, s'estompe pendant le geste ou s'absente. Des valeurs
+ * et des rappels : la vue ne connaît aucun modèle.
  */
 @Composable
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "LongMethod")
 internal fun UnifiedMapChrome(
     publications: MapPublicationsState,
     plan: LocationMapStagePlan,
@@ -98,44 +111,59 @@ internal fun UnifiedMapChrome(
     spoken: PeopleSpokenInputs = PeopleSpokenInputs(),
     offersReask: (String) -> Boolean = { true },
     askNotice: SharedLocationAskFeedback? = null,
+    scene: UnifiedMapChromeScene = UnifiedMapChromeScene.Rest,
+    placeTitle: @Composable () -> Unit = {},
 ) {
     Box(Modifier.fillMaxSize().statusBarsPadding().padding(end = endInset).padding(horizontal = 16.dp, vertical = 8.dp)) {
         Column(Modifier.align(Alignment.TopStart), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            MeeshyGlassButton(label = stringResource(R.string.location_map_close), onClick = onClose) { size ->
-                Icon(MeeshyIcons.ChevronDown, null, Modifier.size(size))
+            Box(Modifier.fillMaxWidth().heightIn(min = TAP_TARGET), contentAlignment = Alignment.CenterStart) {
+                MeeshyGlassButton(label = stringResource(R.string.location_map_close), onClick = onClose, size = CHROME_BUTTON) { size ->
+                    Icon(MeeshyIcons.ChevronDown, null, Modifier.size(size))
+                }
+                Box(Modifier.fillMaxWidth().padding(horizontal = TITLE_INSET), contentAlignment = Alignment.Center) { placeTitle() }
             }
-            MapKindChips(enabled = publications.enabled, onToggle = onToggleKind)
+            MapChromePiece(UnifiedMapChromePart.KIND_CHIPS, scene) { MapKindChips(enabled = publications.enabled, onToggle = onToggleKind) }
             MapNotices(banners, onRetry)
             askNotice?.let { MapAskNotice(it) }
-            viewers?.let { MapViewersCapsule(it, onViewers) }
+            viewers?.let { count -> MapChromePiece(UnifiedMapChromePart.VIEWERS_CAPSULE, scene) { MapViewersCapsule(count, onViewers) } }
         }
-        when {
-            plan.rail.isEmpty() -> Unit
-            plan.railExpanded -> MapPeopleRail(
-                entries = plan.rail,
-                pins = pins,
-                ended = ended,
-                asked = asked,
-                spoken = spoken,
-                actions = RailActions(onMe = onMe, onPerson = onPerson, onReask = onReask, offersReask = offersReask),
-                modifier = Modifier.align(Alignment.CenterStart),
-            )
-            else -> MapRailHandle(plan.handle, pins, onExpandRail, Modifier.align(Alignment.CenterStart))
+        MapChromePiece(UnifiedMapChromePart.RAIL, scene, Modifier.align(Alignment.CenterStart)) {
+            when {
+                plan.rail.isEmpty() -> Unit
+                plan.railExpanded -> MapPeopleRail(
+                    entries = plan.rail,
+                    pins = pins,
+                    ended = ended,
+                    asked = asked,
+                    spoken = spoken,
+                    actions = RailActions(onMe = onMe, onPerson = onPerson, onReask = onReask, offersReask = offersReask),
+                )
+                else -> MapRailHandle(plan.handle, pins, onExpandRail)
+            }
         }
         Column(Modifier.align(Alignment.CenterEnd), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            MeeshyGlassButton(
-                label = stringResource(R.string.map_publications_mode_a11y, stringResource(modeRes(publications.mode))),
-                onClick = onCycleMode,
-            ) { size -> Icon(modeIcon(publications.mode), null, Modifier.size(size)) }
-            MeeshyGlassButton(
-                label = stringResource(R.string.location_map_layers),
-                onClick = onLayers,
-                kind = if (isLayered) MeeshyGlassButtonKind.Active else null,
-            ) { size -> Icon(MeeshyIcons.Layers, null, Modifier.size(size)) }
-            MeeshyGlassButton(
-                label = stringResource(if (isLocationRefused) R.string.map_locate_refused else R.string.map_locate),
-                onClick = onLocate,
-            ) { size -> Icon(if (isLocationRefused) MeeshyIcons.LocationOff else MeeshyIcons.MyLocation, null, Modifier.size(size)) }
+            MapChromePiece(UnifiedMapChromePart.MODE_BUTTON, scene) {
+                MeeshyGlassButton(
+                    label = stringResource(R.string.map_publications_mode_a11y, stringResource(modeRes(publications.mode))),
+                    onClick = onCycleMode,
+                    size = CHROME_BUTTON,
+                ) { size -> Icon(modeIcon(publications.mode), null, Modifier.size(size)) }
+            }
+            MapChromePiece(UnifiedMapChromePart.STYLE_BUTTON, scene) {
+                MeeshyGlassButton(
+                    label = stringResource(R.string.location_map_layers),
+                    onClick = onLayers,
+                    kind = if (isLayered) MeeshyGlassButtonKind.Active else null,
+                    size = CHROME_BUTTON,
+                ) { size -> Icon(MeeshyIcons.Layers, null, Modifier.size(size)) }
+            }
+            MapChromePiece(UnifiedMapChromePart.LOCATE_BUTTON, scene) {
+                MeeshyGlassButton(
+                    label = stringResource(if (isLocationRefused) R.string.map_locate_refused else R.string.map_locate),
+                    onClick = onLocate,
+                    size = CHROME_BUTTON,
+                ) { size -> Icon(if (isLocationRefused) MeeshyIcons.LocationOff else MeeshyIcons.MyLocation, null, Modifier.size(size)) }
+            }
         }
     }
 }
@@ -198,26 +226,32 @@ private fun MapAskNotice(feedback: SharedLocationAskFeedback) {
 }
 
 /**
- * « Visible par N personnes » (planche A1, loi de transparence), iso `UnifiedMapViewersCapsule` : toujours là dès que
- * quelqu'un me voit ; la toucher ouvre le partage, où il s'arrête d'un geste.
+ * « (œil) N » (planche A1, loi de transparence, épuré #24074), iso `UnifiedMapViewersCapsule` : là dès que quelqu'un me
+ * voit, sauf quand ma fiche, qui le dit déjà, est ouverte. La toucher ouvre le partage, où il s'arrête d'un geste. La voix
+ * garde la phrase : « Visible par 3 personnes ».
  */
 @Composable
 private fun MapViewersCapsule(count: Int, onOpen: () -> Unit) {
+    val spoken = pluralStringResource(R.plurals.map_self_status_seen_by, count, count)
     Box(
         Modifier
             .heightIn(min = TAP_TARGET)
             .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onOpen),
+            .clickable(role = Role.Button, onClick = onOpen)
+            .clearAndSetSemantics { contentDescription = spoken }
+            .testTag(MAP_VIEWERS_CAPSULE_TAG),
         contentAlignment = Alignment.CenterStart,
     ) {
         MeeshyNote(
-            text = pluralStringResource(R.plurals.map_self_status_seen_by, count, count),
+            text = String.format(LocalConfiguration.current.locales[0], "%d", count),
             form = MeeshyNoteForm.Live,
             kind = MeeshyNoteKind.Ok,
-            lead = MeeshyNoteLead.Pulse,
+            lead = MeeshyNoteLead.Icon(MeeshyIcons.Eye),
         )
     }
 }
+
+internal const val MAP_VIEWERS_CAPSULE_TAG = "map.viewers"
 
 /** LES TROIS PUCES DE TYPE, iso `UnifiedMapKindChips` : la légende de la densité ET son filtre ; éteinte, la puce s'estompe et se barre. */
 @Composable
@@ -296,7 +330,7 @@ private fun MapPeopleRail(
     val byId = pins.associateBy { it.userId }
     val finished = ended.associateBy { it.userId }
     val railLabel = stringResource(R.string.map_rail_label)
-    val maxHeight = (TAP_TARGET + 6.dp) * RAIL_VISIBLE_ENTRIES + 16.dp
+    val maxHeight = (RAIL_CELL + 6.dp) * RAIL_VISIBLE_ENTRIES + 16.dp
     MeeshyGlass(modifier.semantics { contentDescription = railLabel }, shape = CircleShape) {
         LazyColumn(
             Modifier.heightIn(max = maxHeight).padding(vertical = 8.dp, horizontal = 4.dp),
@@ -379,7 +413,7 @@ private fun EndedRailCell(userId: String, person: SharedLocationEndedPin?, isAsk
     val reask = { onReask(userId) }
     Box(
         Modifier
-            .size(TAP_TARGET)
+            .size(RAIL_CELL)
             .clip(CircleShape)
             .clickable(role = Role.Button, enabled = canReask, onClick = reask)
             .semantics {
@@ -404,7 +438,7 @@ private fun EndedRailCell(userId: String, person: SharedLocationEndedPin?, isAsk
 private fun RailCell(label: String, isSelected: Boolean, onTap: () -> Unit, content: @Composable () -> Unit) {
     Box(
         Modifier
-            .size(TAP_TARGET)
+            .size(RAIL_CELL)
             .clip(CircleShape)
             .then(if (isSelected) Modifier.border(2.dp, MeeshyPalette.Indigo500, CircleShape) else Modifier)
             .clickable(role = Role.Button, onClick = onTap)

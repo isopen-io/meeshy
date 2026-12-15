@@ -98,7 +98,7 @@
     <string name="profile_username">Pseudo</string>
     <string name="profile_verified">Vérifié</string>
     <string name="profile_view_posts">Publications</string>
-    <string name="profile_where_hero_last_known">Dernière position</string>
+    <string name="profile_where_hero_last_known">dernière position connue</string>
     <string name="profile_where_own_title">Ma position</string>
     <string name="profile_where_stamp_at">à %1$s</string>
     <string name="profile_where_stamp_just_now">à l\'instant</string>

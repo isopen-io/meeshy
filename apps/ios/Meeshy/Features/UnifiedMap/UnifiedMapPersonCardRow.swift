@@ -102,13 +102,14 @@ struct UnifiedMapPersonCardRow: View {
             UnifiedMapPersonCard(model: card, face: faces[card.id] ?? UnifiedMapPersonFace(name: card.name),
                                  talkie: talkie, handlers: handlers(card.id))
                 .equatable()
-                .padding(MeeshySpacing.lg)
+                .padding(UnifiedMapDensity.cardPadding)
                 .frame(width: width, alignment: .topLeading)
                 .fixedSize(horizontal: false, vertical: true)
                 .background(GeometryReader { measured in
                     Color.clear.preference(key: UnifiedMapCardHeightKey.self, value: measured.size.height)
                 })
                 .frame(minHeight: cardHeight, alignment: .top)
+                .background { spectrum(card) }
                 .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
         } else {
             RoundedRectangle(cornerRadius: MeeshyRadius.xl)
@@ -116,6 +117,16 @@ struct UnifiedMapPersonCardRow: View {
                 .frame(width: width, height: cardHeight)
                 .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
                 .accessibilityHidden(true)
+        }
+    }
+
+    /// Pendant que je parle à la personne, le spectre de ma voix occupe toute sa fiche, derrière son contenu
+    /// (#24075). Seule une fiche qui offre le talkie le monte.
+    @ViewBuilder
+    private func spectrum(_ card: UnifiedMapPersonCardModel) -> some View {
+        if card.actions.contains(.talkie) {
+            TalkieSpectrumField(userId: card.id, tint: LocationMapTint.color(for: card.circle), anchor: .bottom)
+                .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xl))
         }
     }
 

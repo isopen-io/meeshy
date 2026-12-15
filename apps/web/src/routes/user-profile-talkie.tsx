@@ -25,7 +25,9 @@ import { createTalkieVoiceCopier } from '@/lib/talkie/talkie-voice-copy';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 
-import { BRAND, BRAND_INK, BRAND_SOFT, FOCUS, INK_2 } from './user-profile-style';
+import { TalkieSpectrumField } from '@/components/talkie-spectrum-field';
+
+import { BRAND, BRAND_INK, FOCUS, INK_2 } from './user-profile-style';
 
 /**
  * **PARLER EN TALKIE DEPUIS LA FICHE D'UN PROCHE** (#16641, sous-lot
@@ -130,7 +132,7 @@ export const ProfileTalkieRowView = memo(function ProfileTalkieRowView({
   const infoShown = useLayerPresence(info ? true : null);
   if (!supported) {
     return (
-      <p data-talkie-unsupported="" className="rounded-card px-3.5 py-3 text-caption" style={{ color: INK_2, backgroundColor: BRAND_SOFT }}>
+      <p data-talkie-unsupported="" className="text-caption" style={{ color: INK_2 }}>
         {translateCircles(language, 'talkie.send.unsupported')}
       </p>
     );
@@ -145,7 +147,8 @@ export const ProfileTalkieRowView = memo(function ProfileTalkieRowView({
       ? translateCircles(language, 'talkie.send.connecting')
       : translateCircles(language, voiceMessage ? 'talkie.send.leaveVoice' : 'talkie.send.hold');
   return (
-    <div data-talkie-row="" className="grid gap-2 rounded-card px-3.5 py-3" style={{ backgroundColor: BRAND_SOFT }}>
+    <div data-talkie-row="" className="relative isolate grid gap-2 rounded-card">
+      {live ? <TalkieSpectrumField tint={BRAND} origin="50% 100%" /> : null}
       <div className="flex items-start gap-2">
         <p className="flex-1 text-caption" style={{ color: INK_2 }}>
           {translateCircles(language, voiceMessage ? 'talkie.send.leaveVoice.explain' : 'talkie.send.explain', { name })}
@@ -174,12 +177,11 @@ export const ProfileTalkieRowView = memo(function ProfileTalkieRowView({
         aria-pressed={live}
         aria-label={translateCircles(language, voiceMessage ? 'talkie.send.leaveVoice.a11y' : 'talkie.send.hold.a11y', { name })}
         {...talkieHoldHandlers({ onPress, onRelease })}
-        className={`btn-press grid select-none place-items-center rounded-chip px-4 text-body font-bold ${FOCUS} ${live ? '' : BRAND_INK}`}
+        className={`btn-press grid select-none place-items-center rounded-chip px-4 text-body font-bold ${FOCUS} ${BRAND_INK}`}
         style={{
           minHeight: 52,
           touchAction: 'none',
-          color: live ? 'var(--color-on-state)' : undefined,
-          backgroundColor: live ? BRAND : 'transparent',
+          backgroundColor: live ? `color-mix(in srgb, ${BRAND} 16%, transparent)` : 'transparent',
           border: `1.5px solid ${BRAND}`,
           outlineColor: BRAND,
         }}

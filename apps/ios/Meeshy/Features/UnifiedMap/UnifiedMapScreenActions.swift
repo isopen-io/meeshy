@@ -168,9 +168,6 @@ final class UnifiedMapScreenActions: ObservableObject {
 
     private func overflow(_ item: UnifiedMapCardOverflow, for personId: String) {
         switch item {
-        case .directions:
-            guard let pin = model?.people.pin(for: personId) else { return }
-            PersonLocationMapScreen.openDirections(to: pin)
         case .shareMine:
             shareMine(with: [personId])
         case .askExtend:

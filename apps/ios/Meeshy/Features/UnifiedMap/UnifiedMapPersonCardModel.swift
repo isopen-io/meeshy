@@ -12,7 +12,7 @@ nonisolated enum UnifiedMapCardLaw {
 
 /// Ce qui vit derrière ⋯, dans l'ordre du menu.
 nonisolated enum UnifiedMapCardOverflow: String, CaseIterable, Sendable {
-    case directions, shareMine, askExtend, askWhere, history, pullBattery, withdrawMine
+    case shareMine, askExtend, askWhere, history, pullBattery, withdrawMine
 }
 
 /// Ce que l'hôte tient de SERVI sur une personne, en valeurs : la fiche ne lit aucun centre.
@@ -38,6 +38,8 @@ struct UnifiedMapPersonCardModel: Identifiable, Equatable {
     let updatedAt: Date
     let deadline: Date
     let distance: UnifiedMapDistance
+    /// Où mène « Itinéraire » : la position telle qu'elle est servie.
+    let destination: DirectionsDestination
     let listening: AvatarListening?
     let actions: [UnifiedMapPersonAction]
     /// Offertes, mais hors de `UnifiedMapCardLaw.visibleActions` : derrière ⋯.
@@ -56,6 +58,7 @@ struct UnifiedMapPersonCardModel: Identifiable, Equatable {
             updatedAt: pin.updatedAt, deadline: pin.deadline,
             distance: UnifiedMapDistance.resolve(
                 from: me, to: UnifiedMapPoint(latitude: pin.latitude, longitude: pin.longitude), precision: pin.precision),
+            destination: DirectionsDestination(latitude: pin.latitude, longitude: pin.longitude, name: pin.name),
             listening: opens(.listeningCategory, for: pin.circle) ? served.listening : nil,
             actions: parts.visible, moreActions: parts.more,
             overflow: overflow(circle: pin.circle, isOffline: isOffline, served: served),
@@ -90,6 +93,12 @@ struct UnifiedMapPersonCardModel: Identifiable, Equatable {
     /// Sans ma position, la distance devient une invitation à l'autoriser (vue E3).
     var invitesMyPosition: Bool { distance == .unknown }
 
+    /// La distance affichée EST le bouton d'itinéraire ; sans elle, « Itinéraire » passe derrière ⋯.
+    var directionsBehindMore: Bool { distance == .unknown }
+
+    /// ⋯ ne se montre que s'il a quelque chose à ouvrir.
+    var hasMore: Bool { !moreActions.isEmpty || !overflow.isEmpty || directionsBehindMore }
+
     /// Le déplacement à montrer maintenant : servi, frais (cinq minutes) et dessiné (immobile ne se dit pas).
     func shownMotion(now: Date) -> SharedLocationMotion? {
         LocationMotionGlyph.drawn(SharedLocationMotion.shown(motion, updatedAt: updatedAt, now: now))
@@ -104,7 +113,6 @@ struct UnifiedMapPersonCardModel: Identifiable, Equatable {
                                  served: UnifiedMapCardServed) -> [UnifiedMapCardOverflow] {
         UnifiedMapCardOverflow.allCases.filter { item in
             switch item {
-            case .directions: return true
             case .shareMine: return !served.sharesMineByDefault
             case .askExtend: return served.canAskExtend && !isOffline
             case .askWhere: return opens(.locationTemporary, for: circle) && !isOffline

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Itinéraire depuis la fiche d'une personne (#24046) : la distance propose toute application de navigation
+         installée, et retombe sur la page web quand il n'y en a aucune. Savoir s'il y en a une demande de pouvoir
+         les lister (visibilité des paquets, Android 11+). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
+    </queries>
+</manifest>

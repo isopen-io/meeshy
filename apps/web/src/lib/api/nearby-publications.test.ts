@@ -34,7 +34,7 @@ describe('une publication proche', () => {
 
   test('sans point lisible, ou d’un type que la carte ne peint pas, elle ne se pose pas', () => {
     expect(decodeNearbyPublication({ id: 'a', type: 'POST', createdAt: 'x' })).toBeNull();
-    expect(decodeNearbyPublication({ id: 'a', type: 'STATUS', createdAt: 'x', geoPoint: { coordinates: [0, 0] } })).toBeNull();
+    expect(decodeNearbyPublication({ id: 'a', type: 'AUTRE', createdAt: 'x', geoPoint: { coordinates: [0, 0] } })).toBeNull();
     expect(decodeNearbyPublication({ id: 'a', type: 'POST', createdAt: 'x', geoPoint: { coordinates: [200, 0] } })).toBeNull();
   });
 });
@@ -50,6 +50,49 @@ describe('une cellule de densité', () => {
 
   test('illisible : sautée', () => {
     expect(decodeNearbyDensityCell({ cellLat: 'x', cellLng: 2, count: 1 })).toBeNull();
+  });
+
+  test('les humeurs comptées quand la passerelle les sert ; absentes d’une passerelle d’avant, elles restent inconnues (#24047)', () => {
+    expect(decodeNearbyDensityCell({ cellLat: 1, cellLng: 2, count: 5, byType: { POST: 3, REEL: 0, STORY: 0, STATUS: 2 } })?.byType).toEqual({ POST: 3, REEL: 0, STORY: 0, STATUS: 2 });
+    expect('STATUS' in (decodeNearbyDensityCell({ cellLat: 1, cellLng: 2, count: 5, byType: { POST: 3 } })?.byType ?? {})).toBe(false);
+  });
+});
+
+describe('une humeur sur la carte (#24047)', () => {
+  test('un STATUS se pose comme les autres types', () => {
+    expect(decodeNearbyPublication({ id: 's1', type: 'STATUS', createdAt: 'x', moodEmoji: '🌤️', geoPoint: { coordinates: [2.35, 48.85] } })).toMatchObject({ id: 's1', kind: 'STATUS', point: { latitude: 48.85, longitude: 2.35 } });
+  });
+});
+
+describe('trouver une publication (#24047)', () => {
+  const row = (id: string, content: string) => ({ id, type: 'POST', createdAt: 'x', content, geoPoint: { coordinates: [2, 48] } });
+  const frame = { latitude: 48, longitude: 2, radiusKm: 4 };
+
+  test('la recherche part en `q` ; sans recherche, aucun `q`', async () => {
+    const seen: HttpRequest[] = [];
+    await loadNearbyPublications({ source: 'gateway', transport: transportOf([], seen), frame, q: 'marché de noël' });
+    await loadNearbyPublications({ source: 'gateway', transport: transportOf([], seen), frame });
+    expect(new URLSearchParams(seen[0]?.path.split('?')[1]).get('q')).toBe('marché de noël');
+    expect(seen[1]?.path).not.toContain('q=');
+  });
+
+  test('une passerelle d’avant ignore `q` et rend tout : ce que le port remet correspond quand même à la recherche', async () => {
+    const result = await loadNearbyPublications({ source: 'gateway', transport: transportOf([row('a', 'Le marché ouvre'), row('b', 'Rien à voir')]), frame, q: 'marché' });
+    expect(result.ok && result.data.map((item) => item.id)).toEqual(['a']);
+  });
+
+  test('un `id` = un repère : la même publication servie deux fois ne se pose qu’une fois', async () => {
+    const result = await loadNearbyPublications({ source: 'gateway', transport: transportOf([row('a', 'un'), row('b', 'deux'), row('a', 'un')]), frame });
+    expect(result.ok && result.data.map((item) => item.id)).toEqual(['a', 'b']);
+  });
+
+  test('en démonstration, la recherche filtre le corpus', async () => {
+    const deps = { source: 'fixtures', transport: transportOf([]), frame: { latitude: 48.8566, longitude: 2.3522, radiusKm: 16 } } as const;
+    const all = await loadNearbyPublications(deps);
+    const found = await loadNearbyPublications({ ...deps, q: 'reunión' });
+    if (!all.ok || !found.ok) throw new Error('attendu servi');
+    expect(found.data.map((item) => item.id)).toEqual(['post-text-rank2']);
+    expect(all.data.length).toBeGreaterThan(found.data.length);
   });
 });
 

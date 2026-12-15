@@ -209,7 +209,7 @@ final class EntryScreensEpureTests: XCTestCase {
     /// langues, sinon la génération des chaînes Android échoue.
     func test_catalog_keysAndroidStillReads_keepTheirSevenLanguages() throws {
         let app = try Self.catalog(Self.appCatalogPath)
-        for key in ["onboarding.friends.badge", "auth.password.change.current.section", "auth.password.change.new.section"] {
+        for key in ["onboarding.friends.badge", "auth.password.change.current.section", "auth.password.change.new.section", "auth.signup.signIn"] {
             let values = try XCTUnwrap(app[key], key)
             XCTAssertEqual(Set(values.keys), Set(["fr"] + Self.otherLanguages), key)
         }
@@ -221,6 +221,64 @@ final class EntryScreensEpureTests: XCTestCase {
         let view = try appCode("Meeshy/Features/Auth/Views/LoginView.swift")
         XCTAssertFalse(view.contains("auth.login.create_account.hint"))
         XCTAssertTrue(view.contains("auth.login.create_account"), "le bouton reste")
+    }
+
+    // MARK: - Les boutons d'entrée disent ce qu'ils font, comme le site (#24060)
+
+    private static let explicitEntryLabels: [String: [String: String]] = [
+        "auth.login.continue": [
+            "fr": "Me connecter", "en": "Sign me in", "es": "Entrar en mi cuenta", "pt-BR": "Entrar na minha conta",
+            "de": "Mich anmelden", "it": "Accedere al mio account", "ar": "تسجيل دخولي",
+        ],
+        "auth.login.create_account": [
+            "fr": "Je veux créer un compte !", "en": "I want to create an account!", "es": "¡Quiero crear una cuenta!",
+            "pt-BR": "Quero criar uma conta!", "de": "Ich möchte ein Konto erstellen!", "it": "Voglio creare un account!",
+            "ar": "أريد إنشاء حساب!",
+        ],
+        "auth.signup.submit": [
+            "fr": "Créer mon compte", "en": "Create my account", "es": "Crear mi cuenta", "pt-BR": "Criar a minha conta",
+            "de": "Mein Konto erstellen", "it": "Creare il mio account", "ar": "إنشاء حسابي",
+        ],
+        "auth.signup.haveAccount": [
+            "fr": "J’ai déjà un compte", "en": "I already have an account", "es": "Ya tengo una cuenta",
+            "pt-BR": "Já tenho uma conta", "de": "Ich habe schon ein Konto", "it": "Ho già un account",
+            "ar": "لديّ حساب بالفعل",
+        ],
+    ]
+
+    func test_catalog_entryButtons_sayWhatTheyDo_inTheSevenLanguages() throws {
+        let app = try Self.catalog(Self.appCatalogPath)
+        for (key, expected) in Self.explicitEntryLabels {
+            let values = try XCTUnwrap(app[key], key)
+            XCTAssertEqual(values, expected, key)
+        }
+    }
+
+    func test_login_signupLink_isOneLabel_withoutAQuestionBeforeIt() throws {
+        let view = try appCode("Meeshy/Features/Auth/Views/LoginView.swift")
+        XCTAssertFalse(view.contains("auth.login.no_account"), "« Pas de compte ? » quitte l'écran")
+        XCTAssertTrue(view.contains("\"auth.login.continue\""), "le bouton principal garde sa clé")
+        let app = try Self.catalog(Self.appCatalogPath)
+        XCTAssertNil(app["auth.login.no_account"], "la clé sans lecteur quitte les sept langues")
+    }
+
+    func test_signup_signInLink_isOneLabel_withoutAQuestionBeforeIt() throws {
+        let view = try appCode("Meeshy/Features/Auth/Signup/SignupView.swift")
+        XCTAssertTrue(view.contains("\"auth.signup.haveAccount\""), "le lien unique dit « J’ai déjà un compte »")
+        XCTAssertFalse(view.contains("auth.signup.signIn"), "« Se connecter » ne double plus le lien")
+        let app = try Self.catalog(Self.appCatalogPath)
+        XCTAssertNil(app["auth.signup.legal"], "la phrase légale entière n'a plus de lecteur : seule la phrase à liens reste")
+    }
+
+    func test_login_brand_isOneLine_theLogoBeforeTheName() throws {
+        let view = try appCode("Meeshy/Features/Auth/Views/LoginView.swift")
+        let header = try XCTUnwrap(view.range(of: "var brandHeader: some View {"), "l'en-tête de marque a son bloc")
+        let row = try XCTUnwrap(view.range(of: "HStack(", range: header.upperBound..<view.endIndex))
+        let logo = try XCTUnwrap(view.range(of: "AnimatedLogoView(", range: row.upperBound..<view.endIndex))
+        let name = try XCTUnwrap(view.range(of: "Text(verbatim: \"Meeshy\")", range: logo.upperBound..<view.endIndex))
+        let oneLine = try XCTUnwrap(view.range(of: ".lineLimit(1)", range: name.upperBound..<view.endIndex))
+        XCTAssertLessThan(view.distance(from: header.upperBound, to: oneLine.lowerBound), 1_400, "logo et nom vivent dans la même rangée")
+        XCTAssertEqual(view.components(separatedBy: "AnimatedLogoView(").count - 1, 1, "un seul logo, dans la rangée")
     }
 
     // MARK: - Lien par e-mail : la phrase propre à Meeshy se lit au repos (règle 7)

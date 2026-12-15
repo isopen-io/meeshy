@@ -33,7 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-private const val CONTINUE = "Continue"
+private const val CONTINUE = "Sign me in"
 
 /** Le repère du spinner de AuthActionButton (sdk-ui, interne à son module). */
 private const val AUTH_ACTION_SPINNER_TAG = "auth.action.spinner"
@@ -185,5 +185,34 @@ class LoginScreenTest {
         compose.onAllNodes(hasSetTextAction())[0].performTextInput("ada")
 
         assertThat(viewModel.state.value.username).isEqualTo("ada")
+    }
+
+    @Test
+    fun `the sign-up link is one explicit label, with no question before it`() {
+        var signUps = 0
+        val viewModel = viewModel()
+        compose.setContent {
+            MeeshyTheme { LoginScreen(viewModel = viewModel, onAuthenticated = {}, onSignUp = { signUps++ }) }
+        }
+        compose.waitForIdle()
+
+        compose.onAllNodesWithText("No account?").assertCountEquals(0)
+        compose.onAllNodesWithText("Sign up").assertCountEquals(0)
+        compose.onNodeWithText("I want to create an account!").assertExists()
+        compose.onNodeWithTag(LOGIN_SIGNUP_TAG).performClick()
+        compose.waitForIdle()
+
+        assertThat(signUps).isEqualTo(1)
+    }
+
+    @Test
+    fun `the logo sits left of the brand name, on one row`() {
+        show(viewModel())
+
+        val logo = compose.onNodeWithTag(LOGIN_BRAND_LOGO_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val name = compose.onNodeWithTag(LOGIN_BRAND_NAME_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+        assertThat(logo.right).isAtMost(name.left)
+        assertThat(name.center.y).isWithin(logo.height / 2f).of(logo.center.y)
     }
 }
