@@ -52,7 +52,7 @@ final class MapChromePhotoTests: XCTestCase {
     private func titles(isImagery: Bool) -> some View {
         VStack(spacing: 0) {
             ForEach(Self.radii, id: \.self) { radius in
-                fakeMap(isImagery: isImagery)
+                self.fakeMap(isImagery: isImagery)
                     .overlay(alignment: .top) {
                         UnifiedMapPlaceTitleView(title: UnifiedMapPlaceTitle.resolve(radiusKm: radius, parts: Self.paris),
                                                  isOverImagery: isImagery)
