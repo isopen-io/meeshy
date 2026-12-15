@@ -83,6 +83,37 @@ describe('un appel, trois rubriques', () => {
   });
 });
 
+describe('une personne = un repère (#24047)', () => {
+  const leoSang: SharedLocationBloodItem = { userId: LEO, latitude: 38.7102, longitude: -9.1401, accuracy: 5, recordedAt: '2026-11-17T10:06:00.000Z', circle: 'BLOOD' };
+  const avecLeoSang = () => {
+    const { sources: s } = sources();
+    return { ...s, blood: async () => [mina, leoSang, loin] };
+  };
+
+  it('qui partage en direct ne sort pas AUSSI en point Sang : le partage l\'emporte', async () => {
+    const map = await composeRelativesMap(avecLeoSang(), { include: { blood: true, ended: false, known: false } });
+
+    expect(map.items).toEqual([partage]);
+    expect(map.blood).toEqual([mina, loin]);
+  });
+
+  it('chaque `userId` n\'apparaît qu\'une fois sur l\'ensemble des rubriques qui portent une position ou un état', async () => {
+    const s = { ...avecLeoSang(), ended: async () => [yuki, { userId: LEO, endedAt: '2026-11-17T09:30:00.000Z' }], known: async () => [{ userId: LEO, latitude: 38.7, longitude: -9.1, capturedAt: '2026-11-17T08:00:00.000Z' }] };
+    const map = await composeRelativesMap(s as never, { include: { blood: true, ended: true, known: true } });
+
+    const tous = [...map.items, ...(map.blood ?? []), ...(map.ended ?? []), ...(map.known ?? [])].map((entry) => entry.userId);
+    expect(tous.filter((id) => id === LEO)).toEqual([LEO]);
+    expect(new Set(tous).size).toBe(tous.length);
+  });
+
+  it('sans partage en direct, le point Sang reste servi', async () => {
+    const s = { ...avecLeoSang(), snapshot: async (): Promise<SharedLocationSnapshot> => ({ items: [] }) };
+    const map = await composeRelativesMap(s, { include: { blood: true, ended: false, known: false } });
+
+    expect(map.blood).toEqual([mina, leoSang, loin]);
+  });
+});
+
 describe('la forme servie — déclarée champ par champ', () => {
   const serialize = fastJson(relationLocationsResponseSchema as unknown as Parameters<typeof fastJson>[0]);
 

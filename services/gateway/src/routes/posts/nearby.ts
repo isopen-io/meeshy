@@ -13,7 +13,8 @@ import { hoistLocationDeep } from '../../services/location/sharedPlace';
 import { resolveDensityGridStepDegrees } from '../../services/location/geoDiscoverability';
 import { serveDensityCells, type RawDensityCell } from '../../services/location/nearbyDensityCell';
 import { loadOwnPlacedPosts, ownPlacedGeoPoint, ownPlacedPostsWithin, withOwnPlacedPosts, type OwnPlacedPostWithin } from '../../services/location/ownPlacedPosts';
-import { NEARBY_DENSITY_TYPES, nearbyDensityResponseSchema } from '@meeshy/shared/types/nearby-density';
+import { nearbySearchQuerySchema, nearbySearchRawClause, publicationContains, searchableAuthorIds } from '../../services/location/nearbyPublicationSearch';
+import { NEARBY_DENSITY_COUNTED_TYPES, nearbyDensityResponseSchema } from '@meeshy/shared/types/nearby-density';
 import { createSocialDiscoveryRateLimitConfig, checkSharedRateLimit, type SharedRateLimitVerdict } from './socialRateLimit';
 import { getCacheStore } from '../../services/CacheStore';
 import { depreciee } from '../../utils/deprecation';
@@ -61,6 +62,9 @@ export const NearbyQuerySchema = z.object({
   // tri par distance n'a pas de frontière naturelle autre que "combien déjà vus".
   cursor: z.coerce.number().int().min(0).default(0),
   limit: z.coerce.number().int().min(1).max(50).default(20),
+  // #24047 — restreint la page aux publications qui contiennent `q`. Facultatif :
+  // sans lui, la requête est celle d'avant (`nearbyPublicationSearch.ts`).
+  q: nearbySearchQuerySchema,
 });
 
 const NearbyDensityQuerySchema = z.object({
@@ -123,19 +127,34 @@ function separatedAuthorsRawQuery(separatedIds: readonly string[]): Record<strin
   return oids.length > 0 ? { authorId: { $nin: oids }, snapshotAuthorId: { $nin: oids } } : {};
 }
 
-function geoNearStage(lat: number, lng: number, radiusKm: number, now: Date, separatedIds: readonly string[] = []) {
+/**
+ * `restriction` (#24047) se pose sous `$and`, À CÔTÉ des gardes : elle ne peut
+ * que retirer des publications de ce que `$geoNear` élit déjà.
+ */
+function geoNearStage(
+  lat: number,
+  lng: number,
+  radiusKm: number,
+  now: Date,
+  separatedIds: readonly string[] = [],
+  restriction: Record<string, unknown> | null = null,
+) {
   return {
     $geoNear: {
       near: { type: 'Point', coordinates: [lng, lat] },
       distanceField: 'distanceMeters',
       maxDistance: radiusKm * METERS_PER_KM,
       spherical: true,
-      query: { ...buildPublicDiscoverableRawQuery(now), ...separatedAuthorsRawQuery(separatedIds) },
+      query: {
+        ...buildPublicDiscoverableRawQuery(now),
+        ...separatedAuthorsRawQuery(separatedIds),
+        ...(restriction ? { $and: [restriction] } : {}),
+      },
     },
   };
 }
 
-const typeCountExpr = (type: (typeof NEARBY_DENSITY_TYPES)[number]) => ({ $sum: { $cond: [{ $eq: ['$type', type] }, 1, 0] } });
+const typeCountExpr = (type: (typeof NEARBY_DENSITY_COUNTED_TYPES)[number]) => ({ $sum: { $cond: [{ $eq: ['$type', type] }, 1, 0] } });
 
 /** `round(coord / step) * step` — même grille déterministe que
  * `quantizeCoordinate` (services/location/geoDiscoverability.ts). */
@@ -167,19 +186,24 @@ export type NearbyFeedResult = {
  */
 export async function chargerPostsProches(
   prisma: PrismaClient,
-  params: { lat: number; lng: number; radiusKm: number; cursor: number; limit: number; viewerUserId: string | undefined },
+  params: { lat: number; lng: number; radiusKm: number; cursor: number; limit: number; q?: string; viewerUserId: string | undefined },
   reader: WireReader,
 ): Promise<NearbyFeedResult> {
-  const { lat, lng, radiusKm, cursor, limit } = params;
+  const { lat, lng, radiusKm, cursor, limit, q } = params;
   const now = new Date();
   // #16894 — un blocage écarte l'auteur ET ce qui voyage avec ses posts.
   const served = await readerSeparatedFrom(prisma, params.viewerUserId, reader);
   const separatedIds = separatedIdsOf(served);
+  // #24047 — sous une recherche, les auteurs séparés sont écartés DANS `$geoNear` :
+  // filtrés à la seule relecture, `hasMore` dirait qu'un auteur bloqué a publié `q`.
+  const restriction = q === undefined
+    ? null
+    : nearbySearchRawClause(q, await searchableAuthorIds(prisma, params.viewerUserId, q));
 
   const command = {
     aggregate: 'Post',
     pipeline: [
-      geoNearStage(lat, lng, radiusKm, now),
+      geoNearStage(lat, lng, radiusKm, now, restriction ? separatedIds : [], restriction),
       { $skip: cursor },
       { $limit: limit + 1 },
       { $project: { _id: 1, distanceMeters: 1 } },
@@ -228,7 +252,7 @@ export async function chargerPostsProches(
       distanceMeters: distanceById.get(post.id) ?? null,
     }));
 
-  const ownData = await servedOwnPlacedPosts(prisma, params.viewerUserId, own, served);
+  const ownData = await servedOwnPlacedPosts(prisma, params.viewerUserId, own, served, q);
   return { data: mergedByDistance(data, ownData), pagination: { limit, hasMore, nextCursor } };
 }
 
@@ -242,6 +266,7 @@ async function servedOwnPlacedPosts(
   viewerUserId: string | undefined,
   own: readonly OwnPlacedPostWithin[],
   served: Awaited<ReturnType<typeof readerSeparatedFrom>>,
+  q?: string,
 ): Promise<Array<Record<string, unknown> & { distanceMeters: number | null }>> {
   if (!viewerUserId || own.length === 0) return [];
   const posts = await prisma.post.findMany({
@@ -253,6 +278,7 @@ async function servedOwnPlacedPosts(
   return own.flatMap((placed) => {
     const post = postsById.get(placed.id);
     if (!post) return [];
+    if (q !== undefined && !publicationContains(post, q)) return [];
     return [{
       ...withMentions(hoistLocationDeep(post), served),
       geoPoint: ownPlacedGeoPoint(placed),
@@ -339,7 +365,7 @@ export function registerNearbyRoutes(
 
   // GET /posts/nearby/density — carte de densité (comptage par cellule de
   // grille), volontairement plus léger : jamais de contenu complet, aucune
-  // relecture Prisma. #21321 : compte par type au seuil d'effectif
+  // relecture Prisma. #21321 : compte par type (STATUS compris, #24047) au seuil d'effectif
   // (`serveDensityCell`), auteurs séparés du lecteur écartés dans `$geoNear`.
   // La réponse dépend du lecteur : `private, no-cache`, revalidée par ETag.
   fastify.get('/posts/nearby/density', {
@@ -382,9 +408,10 @@ export function registerNearbyRoutes(
               post: typeCountExpr('POST'),
               reel: typeCountExpr('REEL'),
               story: typeCountExpr('STORY'),
+              status: typeCountExpr('STATUS'),
             },
           },
-          { $project: { _id: 0, cellLat: '$_id.cellLat', cellLng: '$_id.cellLng', count: 1, post: 1, reel: 1, story: 1 } },
+          { $project: { _id: 0, cellLat: '$_id.cellLat', cellLng: '$_id.cellLng', count: 1, post: 1, reel: 1, story: 1, status: 1 } },
           { $sort: { count: -1, cellLat: 1, cellLng: 1 } },
           { $limit: MAX_DENSITY_CELLS },
         ],
