@@ -58,7 +58,7 @@ import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 
 private const val CARD_MAX_WIDTH_DP = 560
-private const val CARD_AVATAR_DP = UnifiedMapDensity.CARD_AVATAR_DP.toFloat()
+private val CARD_AVATAR_DP = UnifiedMapDensity.CARD_AVATAR_DP.toFloat()
 private const val HANDLE_AVATAR_DP = 28f
 private const val BADGE_FILL_ALPHA = 0.62f
 private val BADGE_GAP = 22.dp

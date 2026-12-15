@@ -27,6 +27,7 @@ import me.meeshy.app.navigation.CallRoute
 import me.meeshy.app.navigation.LocalAppNavigator
 import me.meeshy.app.navigation.Routes
 import me.meeshy.app.profile.rememberBringTile
+import me.meeshy.app.profile.rememberTalkieField
 import me.meeshy.app.profile.rememberTalkieTile
 import me.meeshy.app.startup.AppLocalsProvider
 import me.meeshy.feature.contacts.R as ContactsR
@@ -101,6 +102,7 @@ private fun personActions(pin: SharedLocationPin, close: () -> Unit, isOffline: 
         onWrite = if (PersonCardAction.WRITE in offered) ({ close(); go.toConversation(pin.userId) { Routes.chat(it) } }) else null,
         onCall = if (PersonCardAction.CALL in offered) ({ close(); go.toConversation(pin.userId) { CallRoute.path(it, name, isVideo = false) } }) else null,
         talkie = if (PersonCardAction.TALKIE in offered) rememberTalkieTile(pin.userId, name) else null,
+        talkieField = if (PersonCardAction.TALKIE in offered) rememberTalkieField(pin.userId) else null,
         bring = if (PersonCardAction.BRING in offered) rememberBringTile(pin.userId, name) else null,
     )
 }

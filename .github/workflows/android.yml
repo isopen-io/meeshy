@@ -705,14 +705,13 @@ jobs:
       # Un conteneur de session ne peut pas télécharger un artefact (stockage refusé par son proxy) : il ne lit que le
       # JOURNAL du job. Chaque photo y est donc imprimée en base64 (lignes de 1 000 caractères), entre
       # `PHOTO-BEGIN <fichier>` et `PHOTO-END <fichier>`, réduite en JPEG quand ImageMagick est là, brute sinon.
-      - name: Imprimer les photos des écrans d'auth dans le journal
-        if: ${{ always() && inputs.auth_photos }}
+      - name: Imprimer les photos dans le journal
+        if: ${{ always() && (inputs.auth_photos || inputs.map_photos || inputs.profile_photos) }}
         run: |
-          dir=feature/auth/build/outputs/auth-photos
           shopt -s nullglob
-          files=("$dir"/*.png)
+          files=(feature/auth/build/outputs/auth-photos/*.png feature/contacts/build/outputs/map-photos/*.png feature/profile/build/outputs/profile-photos/*.png feature/contacts/build/outputs/profile-photos/*.png)
           if [ "${#files[@]}" -eq 0 ]; then
-            echo "::warning::aucune photo dans $dir"
+            echo "::warning::aucune photo produite"
             exit 0
           fi
           for f in "${files[@]}"; do

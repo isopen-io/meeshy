@@ -1302,3 +1302,58 @@ conditions d'utilisation. Miroirs : iOS (`apps/ios`, écrans `Login` et `Signup`
   Actions entière ne se compose pas sans Hilt (Talkie, Bring, position) : la photo en prend le haut. `OurCircleContent`
   reçoit sa mini-carte par un emplacement (`where`) pour se composer sans magasin.
 - **Hors de ce lot** : la batterie sur la fiche de carte (#22569).
+
+## ADR-044 — La carte dit où l'on est et ne montre que ce qui sert à l'instant ; le talkie se voit sur tout le bloc ; le Bring ne compte plus (2026-12-15, #24074, #24075, #24076, jumelle iOS)
+
+La référence est `apps/ios/decisions/2026-12-15-la-carte-dit-ou-l-on-est-et-ne-montre-que-ce-qui-sert-a-l-instant-24074.md`.
+Ce qui en est repris À L'IDENTIQUE vit dans `:core:model` et se prouve sur une JVM nue (`./meeshy.sh jvm-check`) ; ce qui
+est transposé à Compose est dit ligne par ligne.
+
+- **Repris à l'identique (lois pures, `core/model/.../relation/`)**
+  - `UnifiedMapPlaceTitle` : le grain au RAYON du cadre (≥ 400 km pays, 60 à 400 région, 6 à 60 ville, 0,8 à 6 quartier,
+    en deçà lieu d'intérêt), l'ordre des replis (le plus large le plus proche, puis le plus fin, puis l'étendue d'eau), la
+    maille de la mémoire (1°, 0,25°, 0,05°, 0,01°, 0,002°), 120 mailles (`UnifiedMapPlaceMemory`), 400 ms de calme.
+  - `UnifiedMapChromeLaw` : le tableau situation × pièce, la priorité recherche > fiche > zone > ma fiche > repos, les
+    fondus 120 ms (aller), 220 ms (retour), 200 ms (titre). `UnifiedMapDensity` : les cibles de dessin d'iOS.
+  - `BringRemainingBadge` : rien à 2 et plus ou sans limite, « 1 » à un, l'état d'avant à zéro.
+  - `TalkieSpectrumFieldLaw` : niveau fixe 0,5 animations coupées, voile de 6 % à 22 %, ruban à 40 %, naissance à 30 %.
+- **Titre de lieu** (`UnifiedMapPlaceTitleView`, `UnifiedMapPlaceTitler`, `UnifiedMapPlaceTitleViewModel`) : deux `Text`
+  superposés à même la carte (un contour `Stroke` de 1 dp et une ombre de 4 dp, puis l'encre), 20 sp `ExtraBold`, une
+  ligne réduite jusqu'à 70 % (mesurée, Compose n'a pas de `minimumScaleFactor`), `heading()` pour TalkBack, aucun
+  `pointerInput` ; `Crossfade` de 200 ms. Le géocodage passe par `PlaceGeocoder.place()` (`:sdk-core`, API 33+
+  asynchrone, repli bloquant sur le fil d'E/S avant).
+  - *Écart* : `Address` n'a ni `areasOfInterest` ni `ocean` / `inlandWater`. Le lieu d'intérêt se lit dans `premises`
+    puis `featureName`, d'où sont écartés un numéro, une rue, un code postal, un plus-code et un nom déjà dit par un grain
+    plus large ; hors de tout pays, `featureName` est l'étendue d'eau (`UnifiedMapGeocodedAddress.parts`). La région
+    replie sur `subAdminArea`, la ville aussi.
+  - *Écart* : les tuiles du plan restent claires dans les deux thèmes ; le titre s'y écrit donc foncé quel que soit le
+    thème, et clair sur le satellite seulement (iOS : clair aussi en sombre, où MapKit assombrit le plan).
+- **Chrome** (`MapChromePiece`, `UnifiedMapChromeScene`) : absente, la pièce ne se compose pas ; estompée, elle garde sa
+  place et son opacité s'anime dans `graphicsLayer` (ni recomposition ni mesure pendant le fondu), ses enfants ne
+  reçoivent plus le doigt et sa sémantique est retirée. Le geste se lit sur `TileMapView.onInteractionChange` (le doigt
+  seul, pas un vol posé par l'app) ; l'écran ne lit pas cet état, seules les pièces le lisent, deux fois par geste.
+  - *Écart* : une pièce estompée CONSOMME le toucher qui lui tombe dessus au lieu de le rendre à la carte (Compose n'a
+    pas d'`allowsHitTesting(false)` pour un sous-arbre). Android n'a ni outil d'équipe ni recherche de lieu sur la carte :
+    `STAFF_BUTTON` et `SEARCH` existent dans la loi, aucun écran ne les monte.
+  - La pastille de précision de la personne choisie (propre à Android) passe SOUS la rangée de tête, en 28 dp : le titre
+    tient la tête.
+- **Rien de répété** : la capsule s'écrit « (œil) N » et s'absente quand ma fiche est ouverte ; ma poignée repliée ne redit
+  pas le compte ; « Qui me voit » n'écrit plus le cercle (l'avatar le porte, la voix le garde) ; le trait de moi à la
+  personne ne porte plus la distance ; la rangée de signaux sans rien à dire ne se monte plus.
+- **Densité** : boutons ronds du chrome et « replier » 44 → 36 dp ; action de fiche (`MapCompactAction`) disque 56 à 64 →
+  36 dp, colonne 76 × 88 → 48 × 56 au moins, mot 12 → 11 sp, sur UNE ligne de colonnes égales ; avatar de fiche 48 → 40 ;
+  pastilles 28 → 22 ; rangées de personne 64 → 52 (avatar 44 → 36) ; écart et marge de fiche 12 et 16 → 8 et 12 ;
+  ⋯ 24 → 18 dp. La cible reste à 48 dp (44 pt sur iOS). `MeeshyLabeledAction` (K32) ne descend pas sous 56 : la carte
+  compose son action dense avec le disque du kit, comme iOS.
+- **Talkie** (`TalkieSpectrumField`, `:sdk-ui`) : un `Canvas` qui seul lit `TalkieLevelMeter.outgoing` à chaque image,
+  dans le dessin ; `AnimatedVisibility` (fondu + échelle depuis le bouton). Le bloc du profil n'a plus ni fond ni
+  enveloppe ; la fiche de carte reçoit le champ par `LocationMapActions.talkieField`, posé par `PersonCardSurface`.
+  - *Écart* : Android n'a pas le registre à 120 bandes d'iOS. Le spectre est celui du direct de l'en-tête
+    (`TalkieWaveLaw.mirroredBarHeights`), nourri du NIVEAU réel du micro, étendu d'un bord à l'autre. Le bouton du profil
+    reste la capsule existante : le médaillon et l'orbe d'iOS ne sont pas portés ici.
+- **Bring** : `ProfileBringRow` (bouton à cloche, pastille), `ProfileBringTile` (fiche de carte), `ChatHeaderBringButton`
+  (en-tête d'un direct). Le compte ne s'écrit plus nulle part ; `bring_remaining` et `bring_unlimited` ne servent plus
+  qu'à la voix (`stateDescription`).
+- **Chaînes** : aucune clé ajoutée ni retirée, comme iOS.
+- **Photos** : `MapScreensPhotoTest` (entrée `map_photos`) reçoit le titre aux grains ville et quartier (plan, image), la
+  fiche dense sous le spectre (niveau injecté) et l'action Bring à un, deux et sans limite, en clair et en sombre.
