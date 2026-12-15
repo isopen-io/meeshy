@@ -129,7 +129,7 @@ export function gaugeSvg(gauge: StickerGauge, text: string, id: string): string 
  */
 export function renderInstantSvg(
   item: Pick<StickerPackItem, 'zones' | 'title'> & { readonly gauges?: readonly StickerGauge[] },
-  o: { readonly imageHref: string; readonly slots: PackSlots; readonly uid: string; readonly size?: number },
+  o: { readonly imageHref?: string; readonly slots: PackSlots; readonly uid: string; readonly size?: number },
 ): string {
   const uid = o.uid.replace(/[^a-zA-Z0-9-]/g, '');
   const size = o.size !== undefined ? String(o.size) : '100%';
@@ -138,8 +138,10 @@ export function renderInstantSvg(
     const text = written(gauge.slot);
     return text === undefined ? '' : gaugeSvg(gauge, text, `pk-${uid}-g${i}`);
   });
+  /* Sans image : le calque des zones posé au-dessus d'un film (#23218). */
+  const image = o.imageHref === undefined ? '' : `<image href="${escapeSvg(o.imageHref)}" x="0" y="0" width="${C}" height="${C}" preserveAspectRatio="xMidYMid meet"/>`;
   const texts = item.zones
     .flatMap((zone, i) => stickerZoneWritten(zone, o.slots[zone.slot] ?? zone.defaultText).map((writing, j) => zoneText(writing.zone, writing.text, j === 0 ? `pk-${uid}-${i}` : `pk-${uid}-${i}-${j}`)))
     .join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${C} ${C}" width="${size}" height="${size}" role="img" aria-label="${escapeSvg(item.title)}"><image href="${escapeSvg(o.imageHref)}" x="0" y="0" width="${C}" height="${C}" preserveAspectRatio="xMidYMid meet"/>${gauges.join('')}${fontFaces(item.zones)}${texts}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${C} ${C}" width="${size}" height="${size}" role="img" aria-label="${escapeSvg(item.title)}">${image}${gauges.join('')}${fontFaces(item.zones)}${texts}</svg>`;
 }

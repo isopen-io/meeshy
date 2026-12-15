@@ -94,4 +94,20 @@ describe('le sticker d’un commentaire', () => {
     const host = await mount(comment({ content: 'bravo', media: [STICKER_PNG] }));
     expect(host.querySelector('[data-comment-sticker]')).toBeNull();
   });
+
+  test('un sticker EMOJI par référence se peint par le glyphe de sa clé (#23218)', async () => {
+    const host = await mount(comment({ sticker: { ref: { kind: 'emoji', key: '1f600' } } as never }));
+    expect(host.querySelector('[data-comment-sticker] [data-sticker-emoji]')?.textContent).toBe('😀');
+  });
+
+  test('un sticker de PACK par référence montre son alt tant que son manifeste n’est pas lu, jamais un indicateur d’attente (#23218)', async () => {
+    const host = await mount(comment({ sticker: { ref: { kind: 'pack', pack: 'chats-mignons', rev: 3, key: 'bonne-nuit', alt: '🌙' } } as never }));
+    expect(host.querySelector('[data-comment-sticker] [data-sticker-emoji]')?.textContent).toBe('🌙');
+  });
+
+  test('un ancien commentaire (descripteur hérité, image jointe) se peint comme avant (#23218)', async () => {
+    const host = await mount(comment({ sticker: { stickerId: '507f1f77bcf86cd799439011' }, media: [STICKER_PNG] }));
+    expect(host.querySelector('[data-sticker-ref]')).toBeNull();
+    expect(host.querySelector('[data-comment-sticker] img')?.getAttribute('src')).toContain('abc.png');
+  });
 });
