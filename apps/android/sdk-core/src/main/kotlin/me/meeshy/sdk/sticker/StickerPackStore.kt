@@ -64,7 +64,7 @@ public class StickerPackStore @Inject constructor(private val api: StickerPackAp
      */
     public suspend fun loadAliases() {
         val result = apiCall { api.aliases() }
-        (result as? NetworkResult.Success)?.data?.let(StickerPackAliases::parse)?.let { _aliases.value = it }
+        (result as? NetworkResult.Success)?.data?.let { StickerPackAliases.parse(it) }?.let { _aliases.value = it }
     }
 
     /** Ce qu'un sticker nommé sous une forme d'hier ou d'aujourd'hui désigne ; `null` tant que la table n'est pas lue. */

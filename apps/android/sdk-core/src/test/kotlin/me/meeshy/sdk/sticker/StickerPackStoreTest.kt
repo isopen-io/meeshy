@@ -116,7 +116,7 @@ class StickerPackStoreTest {
     }
 
     @Test
-    fun `sans réseau, la table gardée reste ; sans table, un pack n'a que lui-même pour successeur`() = runTest {
+    fun `sans réseau la table gardée reste, et sans table un pack n'a que lui-même pour successeur`() = runTest {
         val api = FakeApi(aliases = table)
         val store = StickerPackStore(api)
         assertThat(store.successorsOf("meeshy-fait-main")).containsExactly("meeshy-fait-main")
