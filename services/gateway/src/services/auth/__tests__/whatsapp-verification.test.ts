@@ -34,8 +34,10 @@ const memoryStore = () => {
     setStrict: async (key, value, ttl) => {
       entries.set(key, { value, ttl });
     },
-    del: async (key) => {
-      entries.delete(key);
+    advanceStrict: async (key, from, to, ttl) => {
+      if (entries.get(key)?.value !== from) return false;
+      entries.set(key, { value: to, ttl });
+      return true;
     },
   };
   return { store, entries };
@@ -48,7 +50,7 @@ const failingStore = (): ChallengeStore => ({
   setStrict: async () => {
     throw new Error('redis down');
   },
-  del: async () => {
+  advanceStrict: async () => {
     throw new Error('redis down');
   },
 });
@@ -347,6 +349,32 @@ describe('confirmWhatsAppChallenge', () => {
 
     expect(replay).toEqual({ kind: 'ignored', reason: 'unknown-code' });
     expect(ctx.world.updates).toHaveLength(1);
+  });
+
+  it('deux livraisons SIMULTANÉES du même message (relivraison de Meta) ne valident qu’une fois', async () => {
+    const ctx = await created();
+    const credit = engagement();
+    const message = { from: '33612345678', text: `MEESHY-${ctx.code}` };
+
+    const outcomes = await Promise.all([confirm(ctx, message, credit.recorder), confirm(ctx, message, credit.recorder)]);
+
+    expect(outcomes.map((outcome) => outcome.kind).sort()).toEqual(['ignored', 'verified']);
+    expect(ctx.world.updates).toHaveLength(1);
+    expect(credit.calls).toHaveLength(1);
+  });
+
+  it('une écriture refusée par la base rend le code, pour que la relivraison de Meta aboutisse', async () => {
+    const ctx = await created();
+    const update = ctx.world.prisma.user.update;
+    (ctx.world.prisma.user as { update: unknown }).update = async () => {
+      throw new Error('mongo down');
+    };
+    const message = { from: '33612345678', text: `MEESHY-${ctx.code}` };
+
+    await expect(confirm(ctx, message)).rejects.toThrow('mongo down');
+
+    (ctx.world.prisma.user as { update: unknown }).update = update;
+    expect(await confirm(ctx, message)).toEqual({ kind: 'verified', userId: alice().id });
   });
 
   it('ignore un message sans code, ou au code inconnu', async () => {
