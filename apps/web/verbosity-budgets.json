@@ -89,8 +89,8 @@
       "firstScreen": 14
     },
     "auth-magic-link": {
-      "total": 26,
-      "firstScreen": 26
+      "total": 28,
+      "firstScreen": 28
     },
     "auth-magic-link-validate": {
       "total": 26,
@@ -201,8 +201,8 @@
       "firstScreen": 37
     },
     "login": {
-      "total": 31,
-      "firstScreen": 31
+      "total": 32,
+      "firstScreen": 32
     },
     "me": {
       "total": 548,
@@ -365,8 +365,8 @@
       "firstScreen": 97
     },
     "welcome": {
-      "total": 16,
-      "firstScreen": 16
+      "total": 19,
+      "firstScreen": 19
     },
     "world": {
       "total": 25,
@@ -656,15 +656,27 @@
     },
     "auth-magic-link": {
       "de": {
-        "total": 14,
-        "firstScreen": 14
-      },
-      "a": {
         "total": 26,
         "firstScreen": 26
       },
-      "motif": "Le panneau du lien e-mail dit au repos ce que « Recevoir le lien » déclenche ; le (i) ne garde que la durée du lien",
-      "issue": 17584
+      "a": {
+        "total": 28,
+        "firstScreen": 28
+      },
+      "motif": "La case « Rester connecté » (décision porteur du 2026-12-15) paraît à chaque porte d'entrée, celle-ci comprise : deux mots, un choix que l'écran ne donnait pas, pas un retour du bavardage. Relèvement précédent (#17584, 14 → 26) : Le panneau du lien e-mail dit au repos ce que « Recevoir le lien » déclenche ; le (i) ne garde que la durée du lien",
+      "issue": 24012
+    },
+    "welcome": {
+      "de": {
+        "total": 16,
+        "firstScreen": 16
+      },
+      "a": {
+        "total": 19,
+        "firstScreen": 19
+      },
+      "motif": "Le bouton d'inscription parle à la première personne, « Je veux créer un compte ! » (directive porteur du 2026-12-15, libellé partagé avec /login) : trois mots de plus sur un libellé d'action, aucun texte ajouté",
+      "issue": 24012
     },
     "settings-securite": {
       "de": {
