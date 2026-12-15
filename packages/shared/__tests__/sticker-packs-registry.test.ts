@@ -118,8 +118,41 @@ describe('les packs Meeshy sont FRAIS (generate:sticker-packs)', () => {
  * passerelle des manifestes que personne ne cite, relus à chaque chargement de l'index.
  */
 const BUMPED: Readonly<Record<string, number>> = {
-  /** Mee & Meo garde son slug ; ses items déclarent leur sorte (#23999). */
-  'mee-et-meo': 2,
+  /** Mee & Meo garde son slug ; ses items déclarent leur sorte (#23999), puis ses films tiennent dans leur scène (#24022). */
+  'mee-et-meo': 3,
+  /** Les films qui dessinaient hors de leur toile sont recadrés, et ceux de Mee et de Meo avec eux (#24022). */
+  'mee-emotions': 2,
+  'mee-moments': 2,
+  'meo-emotions': 2,
+  'meo-moments': 2,
+  'langage-jeune': 2,
+  'amour': 2,
+  'couple': 2,
+  'travail': 2,
+  'metiers': 2,
+  'metiers-route': 2,
+  'ecole': 2,
+  'ras-le-bol': 2,
+  'bouderie': 2,
+  'defis': 2,
+  'mots-doux': 2,
+  'actu': 2,
+  'main-heure': 2,
+  'main-lieux': 2,
+  'main-fetes': 2,
+  'main-calendrier': 2,
+  'instants-heure': 2,
+  'instants-routines': 2,
+  'instants-mobile': 2,
+  'instants-lien': 2,
+  'instants-pratique': 2,
+  'instants-fetes': 2,
+  'monde-craie': 2,
+  'monde-neon': 2,
+  'situations': 2,
+  'trait-mee': 2,
+  'trait-meo': 2,
+  'archive-v1': 2,
 };
 
 /** Les trente-deux packs d'avant le découpage thématique (#23999) et la dernière version de chacun : tous retenus. */
@@ -620,9 +653,10 @@ describe('une version ne change jamais : un manifeste qui change monte d’un cr
     const regenerated = buildStickerPacks(retitled(sources));
     const versionOf = (slug: string) => regenerated.registry.find((entry) => entry['slug'] === slug)?.['version'];
     const before = entries.find((entry) => entry.slug === 'mee-emotions') as PackIndexEntry;
-    expect(versionOf('mee-emotions')).toBe(2);
-    expect(versionOf('meo-emotions')).toBe(1);
-    expect(regenerated.retained).toEqual({ ...sources.retained, 'mee-emotions@1': before.contract });
+    const current = (slug: string) => BUMPED[slug] ?? 1;
+    expect(versionOf('mee-emotions')).toBe(current('mee-emotions') + 1);
+    expect(versionOf('meo-emotions')).toBe(current('meo-emotions'));
+    expect(regenerated.retained).toEqual({ ...sources.retained, [`mee-emotions@${current('mee-emotions')}`]: before.contract });
   });
 
   it('régénérée depuis la BASE, une version déjà montée y repart de celle de la base', () => {

@@ -6,10 +6,17 @@
 //   node tools/stickers-generateurs/cadre/mesure.mjs <liste.json> <sortie.json>
 //   liste = [{ "id": "...", "file": "/chemin/absolu/x.lottie" }]
 //   sortie = [{ id, file, frames, box: [x0, y0, x1, y1] | null, out: nombre d'images qui débordent }]
-import { readFileSync, writeFileSync } from 'node:fs';
+//
+//   node tools/stickers-generateurs/cadre/mesure.mjs --index
+//   tient `cadre.json` à jour : mesure chaque film animé du dépôt (catalogue, films sans donnée, Mee) qui n'y est pas
+//   ou dont l'empreinte a changé, retire ceux qui ont quitté le dépôt, et sort 1 si un film déborde. Le témoin
+//   `apps/web/scripts/stickers-cadre.test.ts` refuse un film absent de l'index, mesuré sur d'autres octets, ou hors cadre.
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { INDEX, TOLERANCE, filmDigest, outside, repoFilms } from './index.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const req = createRequire(join(REPO, 'apps/web/package.json'));
@@ -35,9 +42,7 @@ export function enlarged(film) {
   return { ...film, w: 3 * w, h: 3 * h, layers: [...film.layers.map((layer) => (layer.parent === undefined ? { ...layer, parent: ind } : layer)), holder] };
 }
 
-async function main() {
-  const [, , listPath, outPath] = process.argv;
-  const list = JSON.parse(readFileSync(listPath, 'utf8'));
+async function measureAll(list) {
   const browser = await launchChromium();
   const page = await browser.newPage({ viewport: { width: 3 * SIDE, height: 3 * SIDE } });
   await page.setContent(`<html><body style="margin:0;background:transparent"><div id="c" style="width:${3 * SIDE}px;height:${3 * SIDE}px"></div></body></html>`);
@@ -89,6 +94,29 @@ async function main() {
     }
   }
   await browser.close();
+  return results;
+}
+
+async function index() {
+  const known = existsSync(INDEX) ? JSON.parse(readFileSync(INDEX, 'utf8')).films : {};
+  const films = repoFilms();
+  const digests = new Map(films.map((film) => [film, filmDigest(readFileSync(join(REPO, film)))]));
+  const stale = films.filter((film) => known[film]?.sha !== digests.get(film));
+  const measured = await measureAll(stale.map((film) => ({ id: film, file: join(REPO, film) })));
+  const broken = measured.filter((result) => result.error !== undefined);
+  if (broken.length > 0) throw new Error(`films illisibles : ${broken.map((result) => result.id).join(', ')}`);
+  const fresh = Object.fromEntries(measured.map((result) => [result.id, { sha: digests.get(result.id), box: result.box }]));
+  const films2 = Object.fromEntries(films.map((film) => [film, fresh[film] ?? known[film]]));
+  writeFileSync(INDEX, `{\n  "tolerance": ${JSON.stringify(TOLERANCE)},\n  "films": {\n${Object.entries(films2).map(([film, entry]) => `    ${JSON.stringify(film)}: ${JSON.stringify(entry)}`).join(',\n')}\n  }\n}\n`);
+  const over = Object.entries(films2).filter(([, entry]) => outside(entry.box));
+  process.stdout.write(`cadre : ${films.length} films, ${stale.length} mesurés, ${over.length} hors cadre\n${over.map(([film, entry]) => `  ${film} ${JSON.stringify(entry.box)}`).join('\n')}\n`);
+  if (over.length > 0) process.exit(1);
+}
+
+async function main() {
+  if (process.argv[2] === '--index') return index();
+  const [, , listPath, outPath] = process.argv;
+  const results = await measureAll(JSON.parse(readFileSync(listPath, 'utf8')));
   writeFileSync(outPath, `${JSON.stringify(results, null, 1)}\n`);
   const outside = results.filter((result) => result.out > 0);
   process.stdout.write(`${results.length} films, ${outside.length} dessinent hors de leur toile, ${results.filter((result) => result.error).length} illisibles\n`);
