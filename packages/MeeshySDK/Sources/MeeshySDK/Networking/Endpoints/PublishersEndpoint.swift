@@ -15,6 +15,7 @@ public enum PublishersEndpoint: MeeshyEndpoint, Sendable {
     case admin
     case bySlug(slug: String)
     case bySlugPage(slug: String)
+    case bySlugShops(slug: String)
     case me
 
     public var path: String {
@@ -22,6 +23,7 @@ public enum PublishersEndpoint: MeeshyEndpoint, Sendable {
         case .admin: return "/api/v1/publishers/admin"
         case .bySlug(let slug): return "/api/v1/publishers/\(slug)"
         case .bySlugPage(let slug): return "/api/v1/publishers/\(slug)/page"
+        case .bySlugShops(let slug): return "/api/v1/publishers/\(slug)/shops"
         case .me: return "/api/v1/publishers/me"
         }
     }
