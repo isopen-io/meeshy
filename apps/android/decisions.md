@@ -1255,3 +1255,29 @@ conditions d'utilisation. Miroirs : iOS (`apps/ios`, écrans `Login` et `Signup`
 - **Hors de ce lot** : `ProvenSessionOpener.hold` / `installHeld` / `discardHeld` (`sdk-core`) n'ont plus d'appelant dans
   l'application ; `SignupCodeStep.signedIn` est toujours faux, donc `SignupViewModel.onLinkOpenedElsewhere` n'a plus
   d'effet et `SignupProof.LINK` n'est plus produit. Leur retrait est un lot à part, avec un compilateur.
+
+## ADR-042 — La carte dit moins : l'âge seul, la distance nue qui lance l'itinéraire, le cercle sur l'avatar (2026-12-15, #24046, jumelle iOS #24045)
+
+- **La fiche d'une personne** (`PersonLocationCard`) : sous le nom, l'ÂGE seul de la position (`positionAge`, les mots de
+  l'épingle hors ligne `map_pin_stamp_*`) ; plus de pastille de cercle (l'avatar le porte). La voix garde tout : l'en-tête
+  dit `personSaid` (nom, cercle, mouvement · précision servie · âge).
+- **La distance est le bouton d'itinéraire** : « (icône) 2,4 km », cible de 48 dp, rôle bouton, dite « Itinéraire, … de
+  moi ». Une distance arrondie à la maille d'un partage flou s'écrit sans décimale (`formatShortDistance`) : sans le mot
+  « environ », le chiffre ne doit pas promettre plus fin que la position servie.
+- **« Itinéraire » ne se perd pas** : il quitte ⋯ quand la ligne de distance le porte, et y reste quand elle est absente
+  (ma position inconnue) — `PersonCardLayout.of(actions, distance)`, iso `directionsBehindMore` (iOS). ⋯ s'absente s'il n'a
+  rien à ouvrir. L'action d'accessibilité « Itinéraire » reste sur l'en-tête dans les deux cas.
+- **Lancement** (`PersonDirections`, `openDirections`) : `geo:` dans le sélecteur du système s'il existe une application
+  de navigation (`resolveActivity`, d'où le `<queries>` `geo` du manifeste de `:feature:contacts`), sinon la page web
+  `https://www.google.com/maps/dir/?api=1&destination=…`, en silence.
+- **Rangées d'une zone** : sous le nom, la distance à moi, nue ; sans ma position, celle à la zone (iso
+  `UnifiedMapPublicationCopy.distances`). Le trait de moi à la personne porte la même distance nue.
+- **Ma carte** : « (œil barré) Personne », « (œil) N » (`ownStatusShown`, `ownStatusGlyph`) ; la phrase reste à la voix
+  (`ownStatusText`, `map_self_status_nobody_spoken`). La capsule « Visible par N personnes » de la carte ne change pas.
+- **Minicartes** : la légende de `ProfileWhereHero` est l'heure seule (`profileWhereLegend`) ; l'aperçu d'un ami n'écrit
+  plus le cercle (`PreviewDetail`), la voix le garde.
+- **Chaînes** : `location_map_fresh_live`, `location_map_fresh_stale`, `map_zone_from_me`, `map_zone_from_me_about`
+  quittent les sept langues et le manifeste ; `profile_where_hero_last_known` suit la clé iOS `locationMap.lastKnown`
+  (`profile.where.hero.lastKnown` a quitté le catalogue) et ne sert plus qu'à la voix.
+- **Hors de ce lot** : la batterie servie sur la fiche (iOS la pose après le nom ; Android ne la montre pas, #22569) ;
+  `FriendPreview.openDirections` garde son lancement direct, sans sélecteur.
