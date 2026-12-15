@@ -98,6 +98,7 @@ export async function whatsappVerificationRoutes(
         },
         400: errorResponseSchema,
         401: errorResponseSchema,
+        429: errorResponseSchema,
         500: errorResponseSchema,
       },
     },
@@ -109,6 +110,11 @@ export async function whatsappVerificationRoutes(
     try {
       const result = await createWhatsAppChallenge({ prisma: prisma(), store: store(), config }, userId);
       if (result.kind === 'unavailable') return sendSuccess(reply, { whatsapp: null });
+      if (result.kind === 'refused' && result.reason === 'too-many') {
+        return sendError(reply, 429, 'Trop de vérifications demandées. Réessayez dans quelques minutes.', {
+          code: 'RATE_LIMITED',
+        });
+      }
       if (result.kind === 'refused') {
         const refusal = REFUSALS[result.reason];
         return sendBadRequest(reply, refusal.error, { code: refusal.code });
@@ -125,7 +131,8 @@ export async function whatsappVerificationRoutes(
 
   fastify.get<{ Params: { challengeId: string } }>('/auth/phone/whatsapp-challenge/:challengeId', {
     schema: {
-      description: 'Status of a WhatsApp phone verification: pending, verified or expired.',
+      description:
+        'Status of a WhatsApp phone verification: pending, verified, failed (the message came from the right number but the account could no longer be verified) or expired. Treat an unknown value as expired.',
       tags: ['auth'],
       summary: 'WhatsApp phone verification status',
       params: { type: 'object', required: ['challengeId'], properties: { challengeId: { type: 'string' } } },
@@ -136,7 +143,7 @@ export async function whatsappVerificationRoutes(
             success: { type: 'boolean' },
             data: {
               type: 'object',
-              properties: { status: { type: 'string', enum: ['pending', 'verified', 'expired'] } },
+              properties: { status: { type: 'string', enum: ['pending', 'verified', 'failed', 'expired'] } },
             },
           },
         },

@@ -33,11 +33,16 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 import type { CacheStore } from '../CacheStore';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { unsetOrNull } from '../../utils/prisma-unset';
 import { creditContactProof, type ContactProofRecorder } from './contact-proof-engagement';
 
 const logger = enhancedLogger.child({ module: 'WhatsAppVerification' });
 
 export const WHATSAPP_CHALLENGE_TTL_SECONDS = 600;
+/** Défis qu'un compte peut ouvrir par fenêtre de dix minutes : chacun pose deux clés partagées. */
+export const WHATSAPP_CHALLENGES_PER_WINDOW = 5;
+/** Le verrou d'un numéro le temps d'UNE confirmation : bien plus que ses trois lectures, bien moins qu'une relivraison. */
+const NUMBER_LOCK_SECONDS = 30;
 
 /** Sans I ni O, sans 0 ni 1 : rien à confondre si l'utilisateur retouche le texte. */
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -57,14 +62,14 @@ export type WhatsAppVerificationConfig = {
   readonly verifyToken: string;
 };
 
-export type ChallengeStore = Pick<CacheStore, 'getStrict' | 'setStrict' | 'setnxStrict' | 'advanceStrict'>;
+export type ChallengeStore = Pick<CacheStore, 'getStrict' | 'setStrict' | 'setnxStrict' | 'advanceStrict' | 'del'>;
 export type WhatsAppVerificationStore = Pick<PrismaClient, 'user'>;
 
 export type ChallengeCreation =
   | { readonly kind: 'created'; readonly challengeId: string; readonly link: string; readonly expiresAt: Date }
   | {
       readonly kind: 'refused';
-      readonly reason: 'no-phone' | 'not-e164' | 'already-verified' | 'verified-elsewhere';
+      readonly reason: 'no-phone' | 'not-e164' | 'already-verified' | 'verified-elsewhere' | 'too-many';
     }
   | { readonly kind: 'unavailable' };
 
@@ -76,7 +81,8 @@ export type ChallengeConfirmation =
       readonly reason: 'no-code' | 'unknown-code' | 'sender-mismatch' | 'account-changed' | 'verified-elsewhere';
     };
 
-export type ChallengeStatus = 'pending' | 'verified' | 'expired';
+/** `failed` : le message est arrivé du bon numéro, mais le compte ne pouvait plus être vérifié (numéro changé, vérifié ailleurs). */
+export type ChallengeStatus = 'pending' | 'verified' | 'failed' | 'expired';
 
 export type InboundVerificationMessage = { readonly from: string; readonly text: string };
 
@@ -95,6 +101,8 @@ const errorSummary = (error: unknown) =>
 const digitsOf = (value: string | null | undefined): string => (value ?? '').replace(/\D/g, '');
 
 const codeKey = (code: string) => `whatsapp-verification:code:${code}`;
+const issuedKey = (userId: string) => `whatsapp-verification:issued:${userId}`;
+const numberLockKey = (phoneNumber: string) => `whatsapp-verification:lock:${phoneNumber}`;
 const challengeKey = (challengeId: string) => `whatsapp-verification:challenge:${challengeId}`;
 
 const pendingChallengeSchema = z.object({
@@ -153,6 +161,9 @@ export async function createWhatsAppChallenge(
   const challengeId = crypto.randomBytes(16).toString('hex');
   const pending = JSON.stringify({ challengeId, userId: user.id, phoneNumber: user.phoneNumber });
   try {
+    const issued = Number.parseInt((await deps.store.getStrict(issuedKey(user.id))) ?? '0', 10) || 0;
+    if (issued >= WHATSAPP_CHALLENGES_PER_WINDOW) return { kind: 'refused', reason: 'too-many' };
+    await deps.store.setStrict(issuedKey(user.id), String(issued + 1), WHATSAPP_CHALLENGE_TTL_SECONDS);
     if (!(await deps.store.setnxStrict(codeKey(code), pending, WHATSAPP_CHALLENGE_TTL_SECONDS))) {
       return { kind: 'unavailable' };
     }
@@ -175,8 +186,8 @@ export async function whatsappChallengeStatus(store: ChallengeStore, challengeId
   if (!CHALLENGE_ID.test(challengeId)) return 'expired';
   try {
     const state = await store.getStrict(challengeKey(challengeId));
-    if (state === 'verified') return 'verified';
-    return state === 'pending' ? 'pending' : 'expired';
+    if (state === 'verified' || state === 'failed' || state === 'pending') return state;
+    return 'expired';
   } catch {
     return 'pending';
   }
@@ -293,25 +304,39 @@ export async function confirmWhatsAppChallenge(
     return { kind: 'ignored', reason: 'sender-mismatch' };
   }
 
-  // Meta relivre un webhook resté sans 200 : deux livraisons du même message
-  // arrivent parfois ensemble. Seule celle qui fait passer le code à « consommé »
-  // continue — un `del` laisserait les deux lire puis valider.
-  const won = await unavailable(() =>
-    deps.store.advanceStrict(codeKey(code), read.raw, CONSUMED, WHATSAPP_CHALLENGE_TTL_SECONDS),
+  // Deux comptes peuvent porter le même numéro non vérifié : « vérifié ailleurs ? »
+  // puis l'écriture ne sont pas atomiques. Le verrou du NUMÉRO les sérialise ; une
+  // confirmation qui ne l'obtient pas lève, et Meta la relivre.
+  const locked = await unavailable(() =>
+    deps.store.setnxStrict(numberLockKey(pending.phoneNumber), '1', NUMBER_LOCK_SECONDS),
   );
-  if (!won) return { kind: 'ignored', reason: 'unknown-code' };
+  if (!locked) throw new WhatsAppChallengeStoreUnavailable();
 
   try {
-    return await applyVerification(deps, pending);
-  } catch (error) {
-    // La base n'a pas pris l'écriture : le code redevient utilisable, et l'appelant
-    // répond 500 pour que Meta relivre le message.
+    // Meta relivre un webhook resté sans 200 : deux livraisons du même message
+    // arrivent parfois ensemble. Seule celle qui fait passer le code à « consommé »
+    // continue — un `del` laisserait les deux lire puis valider.
+    const won = await unavailable(() =>
+      deps.store.advanceStrict(codeKey(code), read.raw, CONSUMED, WHATSAPP_CHALLENGE_TTL_SECONDS),
+    );
+    if (!won) return { kind: 'ignored', reason: 'unknown-code' };
+
+    try {
+      return await applyVerification(deps, pending);
+    } catch (error) {
+      // La base n'a pas pris l'écriture : le code redevient utilisable, et l'appelant
+      // répond 500 pour que Meta relivre le message.
+      await deps.store
+        .advanceStrict(codeKey(code), CONSUMED, read.raw, WHATSAPP_CHALLENGE_TTL_SECONDS)
+        .catch((restoreError: unknown) =>
+          logger.warn('code WhatsApp non rendu après échec', { error: errorSummary(restoreError) }),
+        );
+      throw error;
+    }
+  } finally {
     await deps.store
-      .advanceStrict(codeKey(code), CONSUMED, read.raw, WHATSAPP_CHALLENGE_TTL_SECONDS)
-      .catch((restoreError: unknown) =>
-        logger.warn('code WhatsApp non rendu après échec', { error: errorSummary(restoreError) }),
-      );
-    throw error;
+      .del(numberLockKey(pending.phoneNumber))
+      .catch((error: unknown) => logger.warn('verrou de numéro non levé', { error: errorSummary(error) }));
   }
 }
 
@@ -319,21 +344,24 @@ async function applyVerification(
   deps: Parameters<typeof confirmWhatsAppChallenge>[0],
   pending: z.infer<typeof pendingChallengeSchema>,
 ): Promise<ChallengeConfirmation> {
-  const markVerified = () =>
+  const settle = (state: 'verified' | 'failed') =>
     deps.store
-      .setStrict(challengeKey(pending.challengeId), 'verified', WHATSAPP_CHALLENGE_TTL_SECONDS)
+      .setStrict(challengeKey(pending.challengeId), state, WHATSAPP_CHALLENGE_TTL_SECONDS)
       .catch((error: unknown) => logger.warn('état du défi WhatsApp non écrit', { error: errorSummary(error) }));
+  const markVerified = () => settle('verified');
 
   if (await verifiedElsewhere(deps.prisma, pending.userId, pending.phoneNumber)) {
+    await settle('failed');
     return { kind: 'ignored', reason: 'verified-elsewhere' };
   }
 
   // L'écriture ne vaut que pour le compte TEL QU'IL ÉTAIT au défi : même numéro,
   // actif, pas encore vérifié. Un numéro changé entre-temps ne se vérifie pas, et
   // de deux défis du même compte confirmés ensemble, un seul écrit — donc un seul
-  // crédite et annonce.
+  // crédite et annonce. `phoneVerifiedAt` peut être ABSENT (compte créé par un
+  // admin) : sur MongoDB, `{ phoneVerifiedAt: null }` ne trouverait pas ce compte.
   const written = await deps.prisma.user.updateMany({
-    where: { id: pending.userId, phoneNumber: pending.phoneNumber, isActive: true, phoneVerifiedAt: null },
+    where: { id: pending.userId, phoneNumber: pending.phoneNumber, isActive: true, ...unsetOrNull('phoneVerifiedAt') },
     data: {
       phoneVerifiedAt: (deps.now ?? (() => new Date()))(),
       phoneVerificationCode: null,
@@ -356,5 +384,6 @@ async function applyVerification(
     await markVerified();
     return { kind: 'already-verified', userId: pending.userId };
   }
+  await settle('failed');
   return { kind: 'ignored', reason: 'account-changed' };
 }

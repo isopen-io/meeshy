@@ -1,6 +1,9 @@
 import crypto from 'crypto';
 
+import { findFirstIn, findUniqueIn, matchesMongoWhere, type MongoDocument } from '../../../__tests__/helpers/mongo-where';
+
 import {
+  WHATSAPP_CHALLENGES_PER_WINDOW,
   WHATSAPP_CHALLENGE_TTL_SECONDS,
   confirmWhatsAppChallenge,
   createWhatsAppChallenge,
@@ -15,10 +18,11 @@ import {
   type WhatsAppVerificationStore,
 } from '../whatsapp-verification';
 
+/** `phoneVerifiedAt` ABSENT = compte créé par un admin, qui ne l'écrit jamais. */
 type UserRow = {
   readonly id: string;
   readonly phoneNumber: string | null;
-  readonly phoneVerifiedAt: Date | null;
+  readonly phoneVerifiedAt?: Date | null;
   readonly isActive: boolean;
 };
 
@@ -45,6 +49,9 @@ const memoryStore = () => {
       entries.set(key, { value: to, ttl });
       return true;
     },
+    del: async (key) => {
+      entries.delete(key);
+    },
   };
   return { store, entries };
 };
@@ -58,31 +65,27 @@ const failingStore = (): ChallengeStore => ({
   setStrict: down,
   setnxStrict: down,
   advanceStrict: down,
+  del: down,
 });
 
 type Where = Record<string, unknown>;
 
-/** Évalue les clauses que le module écrit : égalité, `{ not: null }`, `{ not: id }`. */
-const matches = (row: UserRow, where: Where): boolean =>
-  Object.entries(where).every(([field, expected]) => {
-    const actual = (row as Record<string, unknown>)[field];
-    if (expected !== null && typeof expected === 'object' && 'not' in (expected as object)) {
-      const not = (expected as { not: unknown }).not;
-      return not === null ? actual !== null && actual !== undefined : actual !== not;
-    }
-    if (expected === null) return actual === null || actual === undefined;
-    return actual === expected;
-  });
-
+/**
+ * La base, avec la sémantique de PRISMA sur MongoDB (`helpers/mongo-where`) :
+ * `{ champ: null }` ne trouve PAS une ligne où la clé est absente. Un double
+ * maison qui confondait les deux a laissé passer un défaut qui rendait la
+ * fonctionnalité morte pour les comptes créés par un admin.
+ */
 const userWorld = (rows: readonly UserRow[]) => {
   const users = new Map(rows.map((row) => [row.id, { ...row }]));
   const updates: Array<{ id: string; data: Record<string, unknown> }> = [];
+  const all = () => [...users.values()] as MongoDocument[];
   const prisma = {
     user: {
-      findUnique: async ({ where }: { where: { id: string } }) => users.get(where.id) ?? null,
-      findFirst: async ({ where }: { where: Where }) => [...users.values()].find((row) => matches(row, where)) ?? null,
+      findUnique: (args: { where: Where; select?: Where }) => findUniqueIn(all())(args),
+      findFirst: (args: { where: Where }) => findFirstIn(all())(args),
       updateMany: async ({ where, data }: { where: Where; data: Record<string, unknown> }) => {
-        const hit = [...users.values()].filter((row) => matches(row, where));
+        const hit = all().filter((row) => matchesMongoWhere(row, where)) as UserRow[];
         hit.forEach((row) => {
           updates.push({ id: row.id, data });
           users.set(row.id, { ...row, ...data } as UserRow);
@@ -97,7 +100,6 @@ const userWorld = (rows: readonly UserRow[]) => {
 const alice = (overrides: Partial<UserRow> = {}): UserRow => ({
   id: '64b000000000000000000001',
   phoneNumber: '+33612345678',
-  phoneVerifiedAt: null,
   isActive: true,
   ...overrides,
 });
@@ -183,7 +185,7 @@ describe('createWhatsAppChallenge', () => {
     if (result.kind !== 'created') throw new Error(result.kind);
 
     const ttls = [...store.entries.values()].map((entry) => entry.ttl);
-    expect(ttls).toEqual([WHATSAPP_CHALLENGE_TTL_SECONDS, WHATSAPP_CHALLENGE_TTL_SECONDS]);
+    expect(ttls).toEqual([WHATSAPP_CHALLENGE_TTL_SECONDS, WHATSAPP_CHALLENGE_TTL_SECONDS, WHATSAPP_CHALLENGE_TTL_SECONDS]);
   });
 
   it('deux défis du même compte portent deux codes différents', async () => {
@@ -227,6 +229,18 @@ describe('createWhatsAppChallenge', () => {
     const { result } = await createFor(alice().id, world);
 
     expect(result).toEqual({ kind: 'refused', reason: 'verified-elsewhere' });
+  });
+
+  it('plafonne les défis d’un compte sur la fenêtre de dix minutes', async () => {
+    const world = userWorld([alice()]);
+    const store = memoryStore();
+    const results = [];
+    for (let i = 0; i <= WHATSAPP_CHALLENGES_PER_WINDOW; i += 1) {
+      results.push((await createFor(alice().id, world, store)).result.kind);
+    }
+
+    expect(results.filter((kind) => kind === 'created')).toHaveLength(WHATSAPP_CHALLENGES_PER_WINDOW);
+    expect((await createFor(alice().id, world, store)).result).toEqual({ kind: 'refused', reason: 'too-many' });
   });
 
   it('se dit indisponible quand le magasin partagé ne prend pas le défi, pour que le client garde le SMS', async () => {
@@ -354,6 +368,22 @@ describe('confirmWhatsAppChallenge', () => {
   ) =>
     confirmWhatsAppChallenge({ prisma: ctx.world.prisma, store: ctx.store.store, engagement: recorder, now }, message);
 
+  it('vérifie un compte créé par un admin, dont `phoneVerifiedAt` est ABSENT (et pas null)', async () => {
+    const ctx = await created();
+    expect('phoneVerifiedAt' in (ctx.world.users.get(alice().id) ?? {})).toBe(false);
+
+    const outcome = await confirm(ctx, { from: '33612345678', text: `MEESHY-${ctx.code}` });
+
+    expect(outcome).toEqual({ kind: 'verified', userId: alice().id });
+    expect(ctx.world.users.get(alice().id)?.phoneVerifiedAt).toEqual(now());
+  });
+
+  it('vérifie aussi un compte dont `phoneVerifiedAt` vaut null', async () => {
+    const ctx = await created([alice({ phoneVerifiedAt: null })]);
+
+    expect((await confirm(ctx, { from: '33612345678', text: `MEESHY-${ctx.code}` })).kind).toBe('verified');
+  });
+
   it('vérifie le numéro quand l’expéditeur WhatsApp EST le numéro du compte', async () => {
     const ctx = await created();
     const credit = engagement();
@@ -410,9 +440,11 @@ describe('confirmWhatsAppChallenge', () => {
     const credit = engagement();
     const message = { from: '33612345678', text: `MEESHY-${ctx.code}` };
 
-    const outcomes = await Promise.all([confirm(ctx, message, credit.recorder), confirm(ctx, message, credit.recorder)]);
+    const settled = await Promise.allSettled([confirm(ctx, message, credit.recorder), confirm(ctx, message, credit.recorder)]);
+    const redelivered = await confirm(ctx, message, credit.recorder);
 
-    expect(outcomes.map((outcome) => outcome.kind).sort()).toEqual(['ignored', 'verified']);
+    expect(settled.map((outcome) => (outcome.status === 'fulfilled' ? outcome.value.kind : 'relivré'))).toContain('verified');
+    expect(redelivered).toEqual({ kind: 'ignored', reason: 'unknown-code' });
     expect(ctx.world.updates).toHaveLength(1);
     expect(credit.calls).toHaveLength(1);
   });
@@ -426,12 +458,21 @@ describe('confirmWhatsAppChallenge', () => {
     const ctx = { world, store };
     const credit = engagement();
 
-    const outcomes = await Promise.all([
-      confirm(ctx, { from: '33612345678', text: `MEESHY-${codeOf(first.result.link)}` }, credit.recorder),
-      confirm(ctx, { from: '33612345678', text: `MEESHY-${codeOf(second.result.link)}` }, credit.recorder),
-    ]);
+    const messages = [first, second].map((challenge) => ({
+      from: '33612345678',
+      text: `MEESHY-${codeOf(challenge.result.kind === 'created' ? challenge.result.link : '')}`,
+    }));
 
-    expect(outcomes.map((outcome) => outcome.kind).sort()).toEqual(['already-verified', 'verified']);
+    const settled = await Promise.allSettled(messages.map((message) => confirm(ctx, message, credit.recorder)));
+    const redelivered = await Promise.all(
+      settled.flatMap((outcome, index) => (outcome.status === 'rejected' ? [confirm(ctx, messages[index], credit.recorder)] : [])),
+    );
+    const kinds = [
+      ...settled.flatMap((outcome) => (outcome.status === 'fulfilled' ? [outcome.value.kind] : [])),
+      ...redelivered.map((outcome) => outcome.kind),
+    ].sort();
+
+    expect(kinds).toEqual(['already-verified', 'verified']);
     expect(world.updates).toHaveLength(1);
     expect(credit.calls).toHaveLength(1);
   });
@@ -468,6 +509,7 @@ describe('confirmWhatsAppChallenge', () => {
 
     expect(outcome).toEqual({ kind: 'ignored', reason: 'account-changed' });
     expect(ctx.world.updates).toEqual([]);
+    expect(await whatsappChallengeStatus(ctx.store.store, ctx.challengeId)).toBe('failed');
   });
 
   it('ne vérifie pas un compte désactivé entre-temps', async () => {
@@ -487,6 +529,26 @@ describe('confirmWhatsAppChallenge', () => {
 
     expect(outcome).toEqual({ kind: 'ignored', reason: 'verified-elsewhere' });
     expect(ctx.world.updates).toEqual([]);
+    expect(await whatsappChallengeStatus(ctx.store.store, ctx.challengeId)).toBe('failed');
+  });
+
+  it('deux comptes au MÊME numéro non vérifié confirmés ensemble : un seul devient titulaire vérifié', async () => {
+    const bob = alice({ id: '64b000000000000000000002' });
+    const world = userWorld([alice(), bob]);
+    const store = memoryStore();
+    const forAlice = await createFor(alice().id, world, store);
+    const forBob = await createFor(bob.id, world, store);
+    if (forAlice.result.kind !== 'created' || forBob.result.kind !== 'created') throw new Error('not created');
+    const ctx = { world, store };
+
+    const settled = await Promise.allSettled([
+      confirm(ctx, { from: '33612345678', text: `MEESHY-${codeOf(forAlice.result.link)}` }),
+      confirm(ctx, { from: '33612345678', text: `MEESHY-${codeOf(forBob.result.link)}` }),
+    ]);
+
+    const verifiedRows = [...world.users.values()].filter((row) => row.phoneVerifiedAt);
+    expect(verifiedRows).toHaveLength(1);
+    expect(settled.filter((outcome) => outcome.status === 'rejected')).toHaveLength(1);
   });
 
   it('un compte vérifié entre-temps (par SMS) clôt le défi sans réécrire la ligne ni recréditer', async () => {

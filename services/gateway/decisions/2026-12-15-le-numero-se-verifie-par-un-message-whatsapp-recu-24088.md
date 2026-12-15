@@ -60,6 +60,21 @@ au titulaire. **Une preuve d'identité ne se compare jamais sur une projection
 de l'identifiant** : on ne retire rien d'un `from` authentifié, et l'identifiant
 stocké doit avoir la même forme.
 
+La contre-relecture a trouvé pire, dans le correctif lui-même : l'écriture
+conditionnelle portait `phoneVerifiedAt: null`, qui sur MongoDB ne trouve pas
+un compte où la clé est ABSENTE — précisément les comptes créés par un admin.
+Le code était consommé, rien n'était écrit, et le client attendait dix minutes
+un « expiré ». Les témoins ne pouvaient pas tomber : leur double de base
+confondait absent et `null`. Ils tournent désormais sur `helpers/mongo-where`,
+avec un compte SANS la clé, et l'écriture emploie `unsetOrNull`. **Un double de
+base qui n'a pas la sémantique de Prisma atteste un `where` que la production
+n'exécute pas.**
+
+Elle a aussi fermé trois trous plus étroits : un défi dont la confirmation
+échoue se dit `failed` au lieu de rester `pending` ; un verrou par numéro
+sérialise « vérifié ailleurs ? » et l'écriture ; un compte ouvre au plus cinq
+défis par fenêtre de dix minutes (`429 RATE_LIMITED`).
+
 ### Limites assumées
 
 - Un `wa_id` peut différer du numéro saisi (préfixes mobiles historiques de
