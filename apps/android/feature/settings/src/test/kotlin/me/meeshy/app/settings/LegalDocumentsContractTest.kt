@@ -41,6 +41,29 @@ class LegalDocumentsContractTest {
     }
 
     @Test
+    fun `the terms say how sign-up and sign-in work, in every written language`() {
+        (listOf<String?>(null) + writtenLocales).forEach { locale ->
+            val body = Tree.entriesOf(locale, legal).getValue("legal_tos_account_access_body").text
+            listOf("7 ", "28 ", "365 ", "30 ", "10 ").forEach { figure ->
+                assertWithMessage("values-$locale $figure").that(body).contains(figure)
+            }
+        }
+    }
+
+    @Test
+    fun `the terms say the minimum age and the rules for minors, in every written language`() {
+        (listOf<String?>(null) + writtenLocales).forEach { locale ->
+            val body = Tree.entriesOf(locale, legal).getValue("legal_tos_minors_body").text
+            listOf("13", "17", "safety@meeshy.me", "privacy@meeshy.me", "meeshy.me/minors").forEach { expected ->
+                assertWithMessage("values-$locale $expected").that(body).contains(expected)
+            }
+            listOf("15", "16").forEach { otherAge ->
+                assertWithMessage("values-$locale $otherAge").that(body).doesNotContain(otherAge)
+            }
+        }
+    }
+
+    @Test
     fun `german italian and arabic have no legal file and fall back to english`() {
         Tree.exemptedLegalLocales.forEach { locale ->
             assertWithMessage("values-$locale/$legal").that(Tree.files(locale).map { it.name }).doesNotContain(legal)

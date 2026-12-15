@@ -6250,3 +6250,99 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 **Ce qui reste.** iOS (#23844) et Android (#23845).
 
 **Preuve.** `src/routes/story-object-zoom.test.tsx` (6 témoins sur la route entière, dont 4 rouges sans la loupe), `src/lib/stories/object-zoom.test.ts` (12), et le gate navigateur `scripts/check-story-loupe.mjs` (18 invariants : dialogue modal, objet plus grand que posé, molette, Échap, pincement par événements tactiles réels, texte et toucher de bord inchangés).
+
+## D-250 — Une session se renouvelle avant de se fermer : le JWT se rafraîchit en avance, et un 401 tente UN renouvellement puis UN rejeu (2026-12-15, #23996 ; directive porteur du 2026-12-15, parent #23995)
+
+**Le contexte.** Directive porteur : « maintenir la connexion ». Le web n'appelait jamais `POST /auth/refresh` : un JWT périmé rendait un 401, et le 401 fermait la session. À la restauration, une entrée dont l'échéance annoncée était passée était purgée sans rien tenter. La passerelle fait glisser l'échéance d'une session nommée à chaque renouvellement (#23996, côté serveur).
+
+**La décision.**
+- **L'échéance d'un jeton se lit dans le jeton** (`lib/api/jwt-expiry.ts`, champ `exp`), jamais dans `expiresIn`, qui annonce l'horizon de la SESSION. Un jeton illisible n'est pas « à renouveler » : il part tel quel, et c'est le serveur qui juge.
+- **Le renouvellement est proactif** (`lib/api/session-renewal.ts`, `ensureFresh`) : au démarrage après `restoreSession()` (`main.tsx`) et avant chaque requête du transport JSON, dès que le jeton expire dans moins de 60 s. Un essai resté sans verdict n'est pas retenté avant 30 s par cette voie.
+- **Un 401 sur le jeton du compte courant tente UN renouvellement, puis UN rejeu** (`lib/api/http.ts`, option `renewal`). Seul un REFUS du renouvellement ferme la session, avec son motif : 401 (`SESSION_REVOKED`, `ACCOUNT_DELETED`, `ACCOUNT_ACTIVATION_REQUIRED`) ou 403 `AGE_BELOW_MINIMUM`. Hors ligne, 5xx, délai dépassé : la session est GARDÉE et l'échec de la requête d'origine est rendu tel quel.
+- **Un seul vol par identité** : les appels concurrents partagent la même promesse, clé `(userId, jeton présenté)`. Une réponse qui arrive après un changement de compte est abandonnée (`renewToken` n'écrit que si le compte tenu porte encore le jeton présenté).
+- **`restoreSession()` ne purge plus un compte dont l'échéance annoncée est passée** : il le restaure et laisse le renouvellement trancher. Un invité périmé reste purgé, et l'invité (`X-Session-Token`) n'est pas concerné par le renouvellement.
+- **Le socket repart avec le nouveau jeton sans code de plus** : sa clé d'identité contient le jeton, donc l'écriture du magasin le recrée. `TOKEN_EXPIRED` reçu sur le socket passe par le même renouvellement (`realtime.ts`, `onTokenExpired`) au lieu de fermer la session.
+- **Les comptes gardés reçoivent le jeton renouvelé par construction** : le coffre (`accounts.ts`) range la session du magasin au moment où on la quitte.
+
+**Quatre règles ajoutées après l'audit adversarial du lot (2026-12-15).**
+- **Une requête ne part jamais sous le jeton d'un autre compte.** Le transport lit l'identité AVANT d'attendre le renouvellement et abandonne la requête (promesse jamais résolue, règle de #8674) si elle a changé pendant l'attente ; il la relit encore avant de rejouer après un 401. Le renouveleur reçoit le COMPTE qui a présenté le jeton (`renewAfterRefusal(jeton, compte)`) : un autre compte tenu depuis rend `abandoned`, jamais `renewed`. Conséquence assumée : la requête d'une session que le renouvellement vient de fermer ne part pas non plus.
+- **Une session refusée sans le dire ne reste pas « connectée ».** Le 404 de `/auth/refresh` (compte désactivé) est un refus. Un 401 reçu pendant les 30 s d'attente ne relance pas `/auth/refresh` : chaque requête n'est pas doublée. Et quand la passerelle RÉPOND au renouvellement par un autre 4xx (ni 408 ni 429) alors qu'elle refuse les requêtes par 401, la session se ferme au troisième renouvellement ainsi répondu et confirmé (`RENEWAL_UNDECIDED_LIMIT`), une tentative ne comptant qu'une fois. Hors ligne, 5xx, délai, 408, 429 : gardée sans limite, et le compte repart de zéro.
+- **« Rester connecté » décoché ferme de nouveau la session à son horizon.** Le choix s'écrit dans la session (`kept: false` ; absent = gardée, donc toute entrée d'avant ce champ). Non gardée : purgée à la restauration passé `expiresAt`, non membre pour le script de la landing, jamais renouvelée (son 401 la ferme, comme avant ce lot), et `renewToken` ne repousse pas son horizon. Gardée : restaurée et renouvelée. Le coffre suit la même règle : il ne range que des sessions gardées, donc il ne les juge plus à `expiresAt` et les reprend sans mot de passe ; le renouvellement tranche. Le choix est posé par `accounts.switcher.admit(user, keepsSession)`, site unique des trois chemins de connexion de `/login`.
+- **« Se déconnecter » ferme la session serveur même avec un jeton échu.** La purge locale reste la première opération, immédiate. Ensuite, si le JWT capturé est échu, `logout()` le renouvelle directement (`POST /auth/refresh`, jeton dans le corps), au plus 3 s, puis envoie `/auth/logout` sous le jeton neuf, qui n'est jamais réécrit dans le magasin. Sans réponse, la déconnexion part sous le jeton tenu, comme avant.
+
+**Ce qui reste.** Les porteurs du jeton hors du transport JSON (envoi TUS, médias protégés, export, enregistrement d'une pièce) ne font pas le rejeu sur 401 (#24004). Deux onglets ne s'échangent pas un jeton plus frais (#24006). La fermeture côté passerelle d'un compte quitté sans être gardé (`sessionClosures.end`, `device-accounts.ts`) présente encore le jeton tenu, échu ou non. Une session ouverte par lien magique sur une autre page que `/login` ne porte pas le choix « Rester connecté » : elle est gardée. (#24005, le coffre qui jugeait à `expiresAt`, est soldé par la troisième règle ci-dessus.)
+
+**Preuve.** `src/lib/api/jwt-expiry.test.ts`, `session-renewal.test.ts` (dont les deux scénarios de bascule de compte par composition réelle du transport, du magasin et du renouveleur), `http-renewal.test.ts`, `session.test.ts`, `socket.test.ts`, `accounts.test.ts`, `auth.test.ts`, `src/landing/landing.test.tsx`.
+
+## D-251 — La connexion tient en un écran : un identifiant, un mot de passe facultatif, « Continuer » (2026-12-15, #23997 ; directive porteur du 2026-12-15 ; relit D-69 et D-72)
+
+**Le contexte.** Directive porteur : inscription et connexion « le plus cohérent, fluide, systématique, épuré possible », « rester ouvert pour la connexion rapide ». `/login` portait deux portes — le lien par e-mail, et le mot de passe derrière `?methode=password` — et un lien pour passer de l'une à l'autre.
+
+**La décision.**
+- **UN formulaire** (`routes/login.tsx`, `LoginForm`) : « E-mail, téléphone ou pseudo » (`autocomplete="username"`), « Mot de passe » facultatif (`current-password`), « Continuer ».
+- **Le mot de passe rempli ⇒ connexion par mot de passe**, inchangée (2FA, adresse inconnue ⇒ `/auth/verify-email`).
+- **Le mot de passe vide et une adresse valide ⇒ le code et le lien partent**, et le code se saisit SUR PLACE (`MagicLinkPanel`, props `sent` et `rememberDevice`) : la machine est celle de `/auth/magic-link`, jamais une seconde.
+- **Le mot de passe vide et un pseudo ou un numéro ⇒ un refus court sous le champ** : « Saisissez votre mot de passe, ou votre e-mail pour recevoir un code. »
+- **« Mot de passe oublié ? » ne paraît qu'APRÈS un refus du mot de passe.** Au repos, l'écran ne porte que son titre et ses libellés.
+- **`rememberDevice: true` part quand la case « Rester connecté » n'est pas offerte**, sa valeur sinon : la session est gardée par défaut (D-250).
+- **`?methode=password` et `?methode=motdepasse` restent ACCEPTÉS** et ouvrent le même écran (rétrocompatibilité des liens déjà envoyés) ; `?email=` préremplit. L'application ne les émet plus (`push-tap-account-runtime.ts`).
+
+**Ce que D-69 et D-72 disaient et qui n'est plus vrai.** « `/login` s'ouvre sur le lien magique » et « `?methode=password` » choisit la porte : il n'y a plus de porte à choisir. Le reste de ces deux décisions tient : comptes de l'appareil, « Rester connecté » conditionnel, avis de fin de session, écran des moins de 13 ans, `/auth/magic-link`, « Pas de compte ? Créer un compte ».
+
+**Preuve.** `src/routes/login-form.test.tsx` (20 témoins) et les suites `login-*.test.tsx` ; `scripts/check-access-column.mjs` (états « ancien lien » et « code par e-mail, saisi sur place »).
+
+## D-252 — L'inscription s'épure : aucune note sous un champ, deux puces à la place de la carte « Votre compte », et un seul bouton « S'inscrire » (2026-12-15, #23998 ; directive porteur du 2026-12-15 ; relit D-143)
+
+**Le contexte.** Directive porteur : « éviter trop d'information » — les détails vont dans le contrat d'utilisation — et « le chemin le plus court avec le plus d'information à l'inscription ». L'écran portait une phrase d'accroche, une note sous le numéro, une sous l'adresse, une sous le mot de passe, une carte dépliée de trois saisies déjà justes, et deux boutons qui créaient le même compte.
+
+**La décision.**
+- **Aucune note permanente sous un champ.** La phrase d'accroche, la note du numéro, celle de l'adresse et les deux du mot de passe sont retirées, avec leurs clés dans les sept catalogues. Seul un REFUS se dit sous un champ. Le bord vert d'un mot de passe valable part avec sa phrase : une couleur seule ne dit rien (règle 17).
+- **Deux puces à la place de la carte** (`components/signup-chips.tsx`) : `@pseudo`, dérivé de l'adresse, et la langue de lecture. La première ouvre le nom affiché, le pseudo et le mot de passe facultatif (`aria-expanded`, `aria-controls`) ; la seconde ouvre la feuille des langues. Chacune tient 44 px et se nomme en contenant ce qu'elle montre.
+- **La zone s'ouvre d'elle-même quand un de ses champs porte un refus** (`identityEditorOpen`, `lib/view/signup-phases.ts`) — pseudo pris et ses suggestions, borne du pseudo ou du nom, mot de passe refusé — et ne se referme pas tant qu'il tient : un refus replié serait un bouton éteint sans raison lisible.
+- **UN bouton, « S'inscrire »** : il crée le compte, ouvre la session et mène à l'onboarding, ou à l'invitation (`next`). « Valider mon compte maintenant », le code dans la carte, le feu d'artifice et « Parler aux autres » quittent l'écran (`signup-identity-card.tsx` supprimé). La preuve de l'adresse appartient à l'onboarding (`EmailCard`) et au délai de grâce (#8238).
+- **Un compte créé SANS session** (« Ce n'est pas moi », #8214, ou une passerelle antérieure) **va saisir son code sur `/auth/verify-email`**, le jeton d'attente retenu en mémoire vive (#8083).
+- **« Adresse déjà prise » (#8216) se dit et se résout sous l'adresse**, puisque la carte qui la portait n'existe plus.
+- **La charge de `POST /auth/register` ne perd aucun champ** : ce que les puces replient part comme avant, dérivé ou tapé.
+
+**Ce que D-143 disait et qui n'est plus vrai.** La phase `card` et ses suites `code` et `verified` : la loi garde `phone` → `email` → `identity`. Le téléphone en verre, sa règle (#9343, D-169), la monotonie (#6405), le parrainage replié, le cadre de qui invite, la phrase légale et « Déjà un compte ? Se connecter » tiennent.
+
+**Preuve.** `src/routes/signup-phases.test.tsx`, `src/lib/view/signup-phases.test.ts`, `src/routes/signup-email-taken.test.tsx`, `signup-referral.test.tsx`, `signup-languages.test.tsx` ; `scripts/check-signup.mjs` et `scripts/check-access-column.mjs` (« inscription — dépliée »).
+
+## D-253 — « Rester connecté » est une case cochée que chaque porte d'entrée montre ; la marque tient sur une ligne, les boutiques la suivent, et les boutons parlent à la première personne (2026-12-15, #24012 ; décisions porteur du 2026-12-15, parent #23995 ; relit D-250, D-251 et D-252)
+
+**Le contexte.** Le premier compte d'un navigateur envoyait `rememberDevice: true` sans choix, et la case n'existait que pour un compte supplémentaire (D-251). Le porteur tranche : la case est cochée par défaut, et on peut la décocher, partout. Dans le même lot, il demande « (logo) Meeshy » sans retour à la ligne, les badges de téléchargement juste après, des libellés plus explicites et un écran plus aéré.
+
+**La décision.**
+- **UNE case, UN composant** (`components/keep-signed-in.tsx`) : case native enveloppée par son libellé, « Rester connecté » (trois mots au plus dans les sept langues), 44 px de cible, aucune phrase d'explication. Le détail est dans les conditions d'utilisation.
+- **Elle paraît à chaque porte où l'on demande une session** : `/login` (mot de passe et code par e-mail), `/auth/magic-link` (le panneau porte la sienne quand son hôte ne lui passe pas `rememberDevice`), `/signup` (avec les puces). Cochée par défaut, pour le premier compte comme pour les suivants. `offersKeepSignedIn` ne décide plus de rien à l'écran.
+- **Décochée ⇒ `rememberDevice: false` part** avec le mot de passe et avec la demande de code, et **la session ouverte est marquée `kept: false`** (D-250) : elle n'est pas renouvelée au-delà de son horizon. L'inscription n'a pas de champ `rememberDevice` côté passerelle : sa charge ne change pas, et le choix n'est posé que sur le client.
+- **Le choix se pose au moment où la session s'ouvre, avant de naviguer** (`lib/api/keep-choice.ts`, qui appelle `AccountSwitcher.admit`, site d'écriture inchangé). La saisie du code (`EmailCodeForm`, prop `keepsSession`) le pose elle-même : elle navigue dès la réponse, et un effet de l'écran hôte pouvait être démonté avant d'avoir couru. Le choix suit aussi le code saisi sur `/auth/verify-email` (`pending-verification.ts`, mémoire vive).
+- **« (logo) Meeshy » tient sur une ligne** (`AuthTitle inline`, `white-space: nowrap`). Sur `/login`, l'en-tête tait alors sa propre marque (`AuthHeader brand={false}`) : elle ne se dit pas deux fois.
+- **Les badges des deux boutiques suivent la marque** (`components/auth-store-badges.tsx`) sur `/login` et `/signup`, et quittent le pied (`AuthSiteFooter` ne garde que les pages du site). Ce sont les mêmes fichiers officiels et les mêmes adresses (`lib/store-links.ts`) ; chaque lien se nomme (`aria-label`) et tient 44 px. La coque ne les montre pas.
+- **Les libellés parlent à la première personne**, dans les sept langues : « Me connecter » (`login.continue`), « Je veux créer un compte ! » (`login.createAccount`, un seul lien ; `login.noAccount` supprimée), « Créer mon compte » (`signup.submit`), « J'ai déjà un compte » (`signup.haveAccount`, un seul lien ; `signup.signIn` supprimée). `/welcome` (coque) partage `login.createAccount` et change avec elle.
+- **L'écran s'aère sans un mot de plus** : l'écart entre les champs de `/login` plie avec la hauteur (12 à 24 px), ceux de `/signup` passent de 20 à 24 px.
+
+**Ce que D-251 et D-252 disaient et qui n'est plus vrai.** « `rememberDevice: true` part quand la case n'est pas offerte » : elle est toujours offerte. Le bouton de `/login` ne dit plus « Continuer », celui de `/signup` ne dit plus « S'inscrire ».
+
+**Ce qui reste (#24043).** Un lien de l'e-mail ouvert sur une autre page (`/auth/magic-link?token=`, `/auth/verify-email?token=`) ouvre une session gardée côté client, même demandée case décochée : la passerelle, elle, a bien reçu `rememberDevice: false`. Un second facteur atteint depuis un lien ou un code ne porte pas le choix non plus. `POST /auth/register` n'accepte pas `rememberDevice` : la session d'un compte créé case décochée a l'horizon serveur d'une inscription (24 h).
+
+**Preuve.** `src/routes/keep-signed-in.test.tsx`, `src/lib/api/keep-choice.test.ts`, `src/components/auth-header.test.tsx`, `src/routes/login-form.test.tsx`, `login-accounts.test.tsx`, `signup-phases.test.tsx`, `magic-link.test.tsx`.
+
+## D-254 — Deux onglets tiennent UNE session : le jeton persisté est adopté avant tout renouvellement, l'événement `storage` le propage, et un écrit plus ancien n'écrase jamais un plus récent (2026-12-15, #24006 ; préalable de #24001 ; complète D-250)
+
+**Le contexte.** La passerelle fait tourner une génération dans le jeton à chaque `/auth/refresh` (#24001) : présenter au renouvellement un jeton d'une génération dépassée RÉVOQUE la session et prévient le titulaire. Deux onglets partageaient `meeshy.session` sans s'écouter : l'onglet resté sur l'ancien jeton en mémoire le présentait au renouvellement, ou recevait un 401 et fermait la session des deux.
+
+**La décision.**
+- **Avant de renouveler et avant de conclure sur un 401, l'onglet relit le disque** (`session.ts`, `adoptPersisted()`, appelé par `session-renewal.ts` dans `ensureFresh`, `renewAfterRefusal` et de nouveau sous le verrou). L'entrée du MÊME compte et de la même origine, si son jeton diffère, est adoptée en mémoire et la requête se rejoue, sans appel à `/auth/refresh`. L'entrée d'un autre compte, d'un invité ou d'une autre passerelle n'est jamais adoptée. L'adoption passe avant la fermeture d'une session non gardée.
+- **L'événement `storage` propage** (`session-follow.ts`, posé par `client.ts`) : un jeton écrit par un onglet est adopté par les autres aussitôt ; l'entrée DISPARUE ferme la session tenue en mémoire (`releaseHeld()`), sans rien effacer du disque. L'écouteur relit le disque au lieu de croire l'événement : une déconnexion suivie d'une autre connexion, vue en retard, n'efface rien.
+- **L'ordre de deux jetons se lit dans le jeton** (`jwt-expiry.ts`, `isJwtSuperseded`) : même session (`sid`), génération (`gen`, absente = 0) puis émission (`iat`). Deux sessions différentes ou un jeton illisible ne se comparent pas, et le disque gagne alors. `renewToken` n'écrit pas une réponse plus ancienne que l'entrée du disque et tient le jeton du disque à la place ; `adoptPersisted` n'adopte pas un jeton plus ancien que le sien et répare le disque.
+- **Un seul renouvellement en vol entre onglets** (`renewal-lock.ts`) : Web Locks, un verrou par compte, attendu dix secondes au plus. Sans `navigator.locks`, ou si le verrou ne vient pas, le renouvellement part quand même : la passerelle sert la même génération aux deux, et la règle d'ordre garde le plus récent.
+- **`clearSession()` n'efface plus l'entrée d'une AUTRE identité.** L'onglet resté sur un compte quitté ailleurs, quand sa session se ferme, laissait le disque vide ; avec l'écoute, il aurait fermé l'onglet du compte ouvert depuis.
+- **Le coffre suit** (`accounts.ts`, `preserved` et `restash`) : l'onglet resté sur un compte que l'autre a rangé écrit son jeton renouvelé dans le coffre, et adopte celui du coffre s'il n'est pas plus ancien. Le coffre ne garde donc pas un jeton que le retour au compte ferait juger rejoué.
+- **Le socket repart sous le jeton adopté sans code de plus** : sa clé contient le jeton (D-250).
+
+**Ce que cela change pour l'utilisateur.** « Ajouter un compte » ou « Se déconnecter » dans un onglet ramène les autres onglets de ce compte à l'écran de connexion (le compte gardé y est listé, un geste y revient). Un changement DIRECT de compte dans un onglet ne déplace pas les autres : deux onglets peuvent toujours tenir deux comptes (#18914).
+
+**Ce qui reste.** Un onglet à l'écran de connexion ne suit pas la connexion faite dans un autre. Le rejeu refusé une seconde fois (401 après adoption) ferme la session sans relire le disque. Les porteurs du jeton hors du transport JSON (#24004) lisent le magasin, donc le jeton adopté, mais ne rejouent pas. Navigation privée sans `localStorage` : aucun partage, donc aucun suivi. Le chemin `logout()` qui renouvelle un jeton échu hors du magasin (D-250) ne prend ni verrou ni relecture.
+
+**Preuve.** `src/lib/api/session-cross-tab.test.ts` (deux onglets simulés sur un même disque : adoption avant renouvellement et sur 401, événement `storage`, déconnexion, ordre des écrits, verrou et repli, coffre, socket), `jwt-expiry.test.ts`.

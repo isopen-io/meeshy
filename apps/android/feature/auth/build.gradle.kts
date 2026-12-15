@@ -42,6 +42,18 @@ android {
     }
 }
 
+val authPhotosMode: String = providers.gradleProperty("meeshy.auth.photos").getOrElse("off")
+require(authPhotosMode in setOf("off", "record")) { "meeshy.auth.photos : « off » ou « record », pas « $authPhotosMode »" }
+
+tasks.withType<Test>().configureEach {
+    systemProperty("meeshy.auth.photos", authPhotosMode)
+    systemProperty("meeshy.auth.photosDir", layout.buildDirectory.dir("outputs/auth-photos").get().asFile.absolutePath)
+    if (authPhotosMode == "record") {
+        systemProperty("roborazzi.test.record", "true")
+        outputs.upToDateWhen { false }
+    }
+}
+
 dependencies {
     implementation(project(":sdk-core"))
     implementation(project(":sdk-ui"))
@@ -69,6 +81,8 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.retrofit)
     testImplementation(libs.okhttp)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
 }

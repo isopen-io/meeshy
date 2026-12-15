@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="publisher_shop_stickers">Figurinhas</string>
+    <string name="publisher_shop_decorations">Decorações</string>
+    <string name="publisher_shop_achievements">Conquistas</string>
+    <string name="publisher_shop_open_a11y">Abre esta loja</string>
+    <string name="publisher_sample_title">Uma amostra das criações</string>
+    <string name="publisher_sample_banner">Decorações de banner</string>
+    <string name="publisher_sample_avatar">Decorações de avatar</string>
+    <string name="publisher_sample_achievement">Decorações de conquistas</string>
+    <string name="publisher_pack_download">Baixar</string>
+    <string name="publisher_pack_delete">Excluir</string>
+    <string name="publisher_creators_title">Criadores</string>
+</resources>

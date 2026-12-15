@@ -149,7 +149,6 @@
     <string name="login_server_origin">Connecté à : %1$s</string>
     <string name="login_signup_link">S’inscrire</string>
     <string name="login_signup_prompt">Pas de compte ?</string>
-    <string name="login_username_label">Pseudo</string>
     <string name="logout_in_progress">Déconnexion en cours...</string>
     <string name="newpw_code">Code de vérification</string>
     <string name="newpw_code_lead">Saisissez le code à 6 chiffres de votre application d’authentification.</string>
@@ -306,9 +305,7 @@
     <string name="signup_have_account">Déjà un compte ?</string>
     <string name="signup_identity_display_name">Nom affiché</string>
     <string name="signup_identity_username">Pseudo</string>
-    <string name="signup_language_change">Changer</string>
     <string name="signup_language_picker_title">Langue de lecture</string>
-    <string name="signup_language_pill">Vous lirez Meeshy en %1$s</string>
     <string name="signup_language_search_hint">Rechercher une langue…</string>
     <string name="signup_legal">En continuant, vous acceptez les conditions d\'utilisation et la politique de confidentialité.</string>
     <string name="signup_legal_privacy">Politique de confidentialité</string>
@@ -316,7 +313,6 @@
     <string name="signup_min_characters">%1$d caractères au moins.</string>
     <string name="signup_password_placeholder">6 caractères minimum</string>
     <string name="signup_phased_submit">S’inscrire</string>
-    <string name="signup_phone_benefit">Il vous permettra de vous connecter, et à vos proches de vous retrouver.</string>
     <string name="signup_phone_country_hint">Changer de pays</string>
     <string name="signup_phone_implausible">Ce numéro ne semble pas réel : vérifiez-le.</string>
     <string name="signup_phone_label">Téléphone</string>
@@ -329,7 +325,6 @@
     <string name="signup_title">Créer votre compte</string>
     <string name="signup_username_invalid_characters">Lettres sans accent, chiffres, - et _ uniquement — pas d’espace.</string>
     <string name="signup_username_too_long">%1$d caractères au plus.</string>
-    <string name="signup_validate_now">Valider mon compte maintenant</string>
     <string name="visitor_close">Fermer</string>
     <string name="visitor_failed_body">Ce contenu n’a pas pu être chargé. Vérifiez votre connexion et réessayez.</string>
     <string name="visitor_later">Continuer à regarder</string>

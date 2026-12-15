@@ -159,6 +159,11 @@
     <string name="privacy_section_encryption">التشفير</string>
     <string name="privacy_section_visibility">الظهور</string>
     <string name="privacy_typing_indicator">مؤشر الكتابة</string>
+    <string name="publisher_edited_by">ينشره</string>
+    <string name="publisher_official">الناشر الرسمي لـ Meeshy</string>
+    <string name="publisher_open_a11y">يفتح صفحة الناشر</string>
+    <string name="publisher_profile_a11y">يفتح الملف الشخصي</string>
+    <string name="publisher_verified">ناشر موثّق</string>
     <string name="purge_action_empty">حدد ما تريد إفراغه</string>
     <string name="purge_action_hint">يحذف نهائيًا العناصر المحددة ؛ سيُعاد تنزيلها عند الحاجة</string>
     <string name="purge_action_with_size">إفراغ — حتى %1$s</string>

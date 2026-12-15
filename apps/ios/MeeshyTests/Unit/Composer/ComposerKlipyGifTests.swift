@@ -145,4 +145,33 @@ final class ComposerKlipyGifTests: XCTestCase {
             XCTAssertEqual(sections.last?.title, "Contact", language)
         }
     }
+
+    // MARK: L'inscription et la connexion sont dites dans les conditions, plus sur les écrans (#24003)
+
+    @MainActor
+    func test_termsOfService_sayHowSignUpAndSignInWork_inEveryLanguage() {
+        for (language, sections) in TermsOfServiceView.sections {
+            XCTAssertEqual(sections.count, 12, language)
+            let access = sections[1].content
+            for figure in ["7 ", "28 ", "365 ", "30 ", "10 "] {
+                XCTAssertTrue(access.contains(figure), "\(language) \(figure)")
+            }
+            XCTAssertTrue(access.contains("e-mail") || access.contains("email"), language)
+        }
+    }
+
+    // MARK: L'âge minimal et les règles des mineurs sont dits dans les conditions (#24033)
+
+    @MainActor
+    func test_termsOfService_sayTheMinimumAgeAndTheRulesForMinors_inEveryLanguage() {
+        for (language, sections) in TermsOfServiceView.sections {
+            let minors = sections[2].content
+            for expected in ["13", "17", "safety@meeshy.me", "privacy@meeshy.me", "meeshy.me/minors"] {
+                XCTAssertTrue(minors.contains(expected), "\(language) \(expected)")
+            }
+            for otherAge in ["15", "16"] {
+                XCTAssertFalse(minors.contains(otherAge), "\(language) \(otherAge)")
+            }
+        }
+    }
 }

@@ -29,6 +29,7 @@ const INSTITUTIONAL_CADENCE: Readonly<Record<string, Cadence>> = {
   partners: { changefreq: 'monthly', priority: '0.6' },
   contact: { changefreq: 'yearly', priority: '0.5' },
   'child-safety': { changefreq: 'yearly', priority: '0.4' },
+  minors: { changefreq: 'yearly', priority: '0.4' },
   privacy: { changefreq: 'yearly', priority: '0.3' },
   terms: { changefreq: 'yearly', priority: '0.3' },
 };

@@ -9,7 +9,7 @@ const deAccounts = {
   'accounts.row.signed_in': 'Angemeldet',
   'accounts.row.forget': '{name} von diesem Gerät entfernen',
   'accounts.add': 'Hinzufügen',
-  'accounts.keep_signed_in': 'Auf diesem Gerät angemeldet bleiben',
+  'accounts.keep_signed_in': 'Angemeldet bleiben',
   'settings.switch_account.title': 'Konto wechseln',
   'login.server_origin': 'Verbunden mit: {origin}',
 };

@@ -48,8 +48,7 @@
     <string name="session_closed_signed_out_message">Esta sesión se cerró.</string>
     <string name="session_closed_user_revoke_message">Cerrada desde otro de tus dispositivos. ¿No fuiste tú? Cambia tu contraseña.</string>
     <string name="signup_display_name_invalid_characters">Solo letras, espacios, apóstrofos, puntos y guiones.</string>
-    <string name="signup_password_why_detail">Sin contraseña, inicias sesión con un enlace recibido por correo.</string>
-    <string name="signup_phone_conflict">Número ya vinculado a una cuenta: déjalo vacío para continuar.</string>
+    <string name="signup_phone_conflict">Número ya vinculado a una cuenta: introduce otro o inicia sesión.</string>
     <string name="visitor_body">Para reaccionar, comentar y leerlo todo en tu idioma.</string>
     <string name="welcome_tagline">Cada mensaje, en tu idioma.</string>
 </resources>

@@ -9,7 +9,7 @@ const enAccounts = {
   'accounts.row.signed_in': 'Signed in',
   'accounts.row.forget': 'Remove {name} from this device',
   'accounts.add': 'Add',
-  'accounts.keep_signed_in': 'Stay signed in on this device',
+  'accounts.keep_signed_in': 'Stay signed in',
   'settings.switch_account.title': 'Switch account',
   'login.server_origin': 'Connected to: {origin}',
 };

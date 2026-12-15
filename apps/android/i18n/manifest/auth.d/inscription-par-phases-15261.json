@@ -30,12 +30,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "auth.signup.phone.benefit",
-          "androidName": "signup_phone_benefit",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "auth.signup.phone.country.hint",
           "androidName": "signup_phone_country_hint",
           "status": "adopted"

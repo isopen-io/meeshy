@@ -1,6 +1,7 @@
 /**
- * LES HUIT ADRESSES INSTITUTIONNELLES, déclarées UNE fois (la huitième,
- * `child-safety`, est la page de normes que Google Play exige — #9923).
+ * LES NEUF ADRESSES INSTITUTIONNELLES, déclarées UNE fois (la huitième,
+ * `child-safety`, est la page de normes que Google Play exige — #9923 ; la
+ * neuvième, `minors`, la page des 13 à 17 ans et de leurs parents — #24033).
  *
  * Trois consommateurs les lisent, et c'est la raison d'être de ce fichier :
  *
@@ -23,7 +24,7 @@
  * visible. `src/institutional/help-faq.test.tsx` confronte désormais les deux
  * (#7287).
  */
-export const INSTITUTIONAL_ROUTES = ['about', 'child-safety', 'contact', 'faq', 'help', 'partners', 'privacy', 'terms'];
+export const INSTITUTIONAL_ROUTES = ['about', 'child-safety', 'contact', 'faq', 'help', 'minors', 'partners', 'privacy', 'terms'];
 
 /**
  * Les DEUX formes de chaque adresse, parce que les deux sont servies : sans
