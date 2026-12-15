@@ -15,5 +15,6 @@ public object ApiRoutesPublishers {
     public const val ADMIN: String = "publishers/admin"
     public const val BY_SLUG: String = "publishers/{slug}"
     public const val BY_SLUG_PAGE: String = "publishers/{slug}/page"
+    public const val BY_SLUG_SHOPS: String = "publishers/{slug}/shops"
     public const val ME: String = "publishers/me"
 }
