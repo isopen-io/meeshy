@@ -21,19 +21,27 @@ nonisolated struct UnifiedMapSelfViewer: Equatable, Identifiable, Sendable {
 }
 
 /// MA FICHE (#21420), hors de la vue : qui me voit (du cercle le plus proche au plus lointain), à quelle précision au
-/// plus fin, jusqu'à quand au plus tôt, et ce qui part AVEC ma position (batterie, point choisi). Sans personne qui me
-/// voit, rien ne part : la fiche le dit et ne montre aucune donnée.
+/// plus fin, jusqu'à quand au plus tôt, et ce qui part AVEC ma position (batterie, point choisi). Mes Sangs me voient
+/// d'office, en direct, sans aucun partage (#24113) : ils comptent parmi ceux qui me voient, chacun une fois. Le
+/// fantôme me masque à tous, Sang compris : personne ne me voit et rien ne part, mais mes partages restent à gérer.
 nonisolated struct UnifiedMapSelfCardModel: Equatable, Sendable {
     let viewers: [UnifiedMapSelfViewer]
     let finestPrecision: SharedLocationPrecision?
     let soonestEnd: Date?
     let sharesBattery: Bool
     let isFixedPoint: Bool
+    /// Mes Sangs, qui me voient en direct ; aucun en fantôme.
+    let bloods: Int
+    /// Tous ceux qui me voient, partages et Sangs, chacun une fois ; personne en fantôme.
+    let seenBy: Int
+    let isGhost: Bool
 
+    /// Un partage existe, donc se gère (même en fantôme, où il reprendra).
     var isShared: Bool { !viewers.isEmpty }
 
     static func make(shares: [UnifiedMapSelfShare], known: [ShareMyLocationRecipient], someone: String,
-                     sharesBattery: Bool, isFixedPoint: Bool, now: Date) -> UnifiedMapSelfCardModel {
+                     sharesBattery: Bool, isFixedPoint: Bool, bloods: [String] = [], isGhost: Bool = false,
+                     now: Date) -> UnifiedMapSelfCardModel {
         let knownById = Dictionary(known.map { ($0.userId.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
         let live = shares.filter { share in share.until.map { $0 > now } ?? true }
         let viewers = live.map { share -> UnifiedMapSelfViewer in
@@ -45,19 +53,44 @@ nonisolated struct UnifiedMapSelfCardModel: Equatable, Sendable {
             let left = rank(lhs.circle), right = rank(rhs.circle)
             return left == right ? (lhs.name, lhs.id) < (rhs.name, rhs.id) : left > right
         }
+        let bloodIds = Set(bloods.map { $0.lowercased() })
+        let seen = bloodIds.union(viewers.map { $0.id.lowercased() })
+        let isVisible = !isGhost
         let order = SharedLocationPrecision.allCases
         return UnifiedMapSelfCardModel(
             viewers: viewers,
             finestPrecision: order.first { precision in viewers.contains { $0.precision == precision } },
             soonestEnd: viewers.compactMap(\.until).min(),
-            sharesBattery: sharesBattery && !viewers.isEmpty,
-            isFixedPoint: isFixedPoint && !viewers.isEmpty
+            sharesBattery: isVisible && sharesBattery && !viewers.isEmpty,
+            isFixedPoint: isVisible && isFixedPoint && !viewers.isEmpty,
+            bloods: isVisible ? bloodIds.count : 0,
+            seenBy: isVisible ? seen.count : 0,
+            isGhost: isGhost
         )
+    }
+
+    /// Ce qui suit, en petits signes, la ligne de ma fiche : ce que je montre et ce qui part avec, puis mes Sangs quand
+    /// le compte en tête les mêle à mes partages. Rien en fantôme.
+    var signals: [UnifiedMapSelfSignal] {
+        guard !isGhost, isShared else { return [] }
+        let precision = finestPrecision.map { [UnifiedMapSelfSignal.precision($0)] } ?? []
+        let point: [UnifiedMapSelfSignal] = isFixedPoint ? [.fixedPoint] : []
+        let battery: [UnifiedMapSelfSignal] = sharesBattery ? [.battery] : []
+        let blood: [UnifiedMapSelfSignal] = bloods > 0 ? [.bloods(bloods)] : []
+        return precision + point + battery + blood
     }
 
     private static func rank(_ circle: RelationLevel?) -> Int {
         circle.flatMap { RelationLevel.allCases.firstIndex(of: $0) } ?? -1
     }
+}
+
+/// Un signe de ma ligne : la précision montrée, le point choisi, la batterie qui part, mes Sangs.
+nonisolated enum UnifiedMapSelfSignal: Equatable, Hashable, Sendable {
+    case precision(SharedLocationPrecision)
+    case fixedPoint
+    case battery
+    case bloods(Int)
 }
 
 /// Ce que ma fiche ou ma poignée dit de ma position : un glyphe et un mot à l'écran, la phrase pour VoiceOver.
@@ -156,24 +189,32 @@ enum UnifiedMapSelfCopy {
             .joined(separator: " · ")
     }
 
-    /// La ligne sous le titre de ma fiche : « (œil) 3 · jusqu'à 18:00 », « (œil barré) Personne », ou pourquoi ma
-    /// position manque. La précision ne s'y redit pas : « Ce que je montre » la porte. VoiceOver garde la phrase.
+    /// La ligne sous le titre de ma fiche : « (œil) 3 · jusqu'à 18:00 », « (goutte) 2 · en direct » quand seuls mes
+    /// Sangs me voient, « (masques) En pause » en fantôme, « (œil barré) Personne », ou pourquoi ma position manque. Le
+    /// compte est celui de TOUS ceux qui me voient. La précision ne s'y redit pas : un signe la suit. VoiceOver garde
+    /// la phrase.
     static func headline(_ model: UnifiedMapSelfCardModel, given: UnifiedMapSelfAccess, locale: Locale) -> UnifiedMapSelfStatus {
         if let problem = access(given) {
             return UnifiedMapSelfStatus(systemImage: nil, text: problem, spoken: problem)
         }
-        let seen = ProfileActionsCopy.positionStatus(recipients: model.viewers.count, isGhost: false, locale: locale)
-        guard model.isShared else {
+        let seen = ProfileActionsCopy.positionStatus(recipients: model.seenBy, isGhost: model.isGhost, locale: locale)
+        guard !model.isGhost, model.seenBy > 0 else {
             return UnifiedMapSelfStatus(systemImage: seen.systemImage, text: seen.text, spoken: seen.spoken)
         }
+        guard model.isShared else {
+            return UnifiedMapSelfStatus(systemImage: bloodSymbol, text: "\(seen.text) · \(live)",
+                                        spoken: bloodsSeeMe(model.bloods))
+        }
         let end = model.soonestEnd.map { until($0, locale: locale) } ?? untilStopped
+        let bloods = model.bloods > 0 ? [bloodsSeeMe(model.bloods)] : []
         return UnifiedMapSelfStatus(systemImage: seen.systemImage, text: "\(seen.text) · \(end)",
-                                    spoken: status(model, locale: locale))
+                                    spoken: ([status(model, locale: locale)] + bloods).joined(separator: ", "))
     }
 
-    /// Ce que ma poignée repliée dit : rien quand ma position est vue — « qui me voit », en tête de carte, le dit.
+    /// Ce que ma poignée repliée dit : rien quand mes partages sont vus — « qui me voit », en tête de carte, le dit ;
+    /// en fantôme ou quand seuls mes Sangs me voient, la capsule se tait, la poignée le dit.
     static func handleStatus(_ model: UnifiedMapSelfCardModel, given: UnifiedMapSelfAccess, locale: Locale) -> UnifiedMapSelfStatus? {
-        guard access(given) != nil || !model.isShared else { return nil }
+        guard access(given) != nil || model.isGhost || !model.isShared else { return nil }
         return headline(model, given: given, locale: locale)
     }
 
@@ -181,9 +222,64 @@ enum UnifiedMapSelfCopy {
         let end = viewer.until.map { until($0, locale: locale) } ?? untilStopped
         return "\(LocationMapCopy.precisionWord(viewer.precision)) · \(end)"
     }
+
+    /// La goutte du Sang, celle de mes Sangs qui me voient en direct.
+    static let bloodSymbol = "drop.fill"
+
+    static var live: String {
+        String(localized: "unifiedMap.self.live", defaultValue: "en direct", bundle: .main)
+    }
+
+    static func bloodsSeeMe(_ count: Int) -> String {
+        String(format: String(localized: "unifiedMap.self.bloodsSeeMe",
+                              defaultValue: "Mes Sangs me voient en direct : %lld", bundle: .main), count)
+    }
+
+    /// Ce que VoiceOver dit des signes de ma ligne : ce que je montre, puis ce qui part avec.
+    static func spoken(_ signals: [UnifiedMapSelfSignal]) -> String? {
+        let shown = signals.compactMap { signal -> String? in
+            switch signal {
+            case .precision(let precision): return LocationMapCopy.precisionPill(precision)
+            case .fixedPoint: return fixedPoint
+            case .battery: return battery
+            case .bloods: return nil
+            }
+        }
+        return shown.isEmpty ? nil : ([Self.shown] + shown).joined(separator: ", ")
+    }
+
+    // MARK: - Les boutons de ma fiche : un mot court sous le disque, la phrase entière pour VoiceOver
+
+    static var manageShort: String {
+        String(localized: "unifiedMap.self.manageShort", defaultValue: "Gérer", bundle: .main)
+    }
+
+    static var enableShort: String {
+        String(localized: "unifiedMap.self.enableShort", defaultValue: "Activer", bundle: .main)
+    }
+
+    static var ghost: String {
+        String(localized: "unifiedMap.self.ghost", defaultValue: "Fantôme", bundle: .main)
+    }
+
+    static var conversation: String {
+        String(localized: "unifiedMap.self.conversation", defaultValue: "Discussion", bundle: .main)
+    }
+
+    static var newConversation: String {
+        String(localized: "unifiedMap.self.newConversation", defaultValue: "Créer une conversation", bundle: .main)
+    }
+
+    static var story: String {
+        String(localized: "unifiedMap.self.story", defaultValue: "Story", bundle: .main)
+    }
+
+    static var newStory: String {
+        String(localized: "unifiedMap.self.newStory", defaultValue: "Créer une story", bundle: .main)
+    }
 }
 
-/// Ce que ma fiche sait faire : l'hôte fournit chaque geste.
+/// Ce que ma fiche sait faire : l'hôte fournit chaque geste. Un geste absent retire son bouton.
 struct UnifiedMapSelfHandlers {
     /// Partager, ou régler le partage en cours (précision, durée, arrêt) : la feuille de partage.
     let onManage: () -> Void
@@ -191,76 +287,47 @@ struct UnifiedMapSelfHandlers {
     let onViewer: (String) -> Void
     let onStopAll: () -> Void
     let onSettings: () -> Void
-    /// Replier la carte en sa poignée.
+    /// Replier la carte en sa poignée (VoiceOver ; au doigt, la rangée se tire vers le bas).
     let onFold: () -> Void
     /// Demander l'accès à ma position, ou ouvrir les réglages du système s'il a été refusé.
     let onEnableLocation: () -> Void
+    /// Le fantôme : masquer ma position à tous, Sang compris, ou la rendre (#24113).
+    let onGhost: () -> Void
+    /// Quitter la carte pour écrire à quelqu'un de neuf, ou publier une story (#24113).
+    let onNewConversation: (() -> Void)?
+    let onNewStory: (() -> Void)?
 }
 
-/// MA CARTE DE CONFIGURATION, posée d'office en bas de la carte (#21420, #22199) : ce que je partage et avec qui, ce
-/// qui part avec, les réglages sous le pouce, et sans ma position de quoi l'activer. Elle se replie par son chevron ou
-/// en la glissant vers le bas. Elle n'a rien d'une fiche d'ami : ni distance, ni joindre.
+/// MA FICHE, PREMIÈRE PAGE DE LA RANGÉE (#21420, #22199 ; demi-hauteur par #24113) : DEUX rangées, comme celle d'un
+/// proche. En haut, moi, ma batterie en pour cent, et ce que ma position est — qui me voit (mes Sangs compris), jusqu'à
+/// quand, ou « En pause » en fantôme — suivi de ce que je montre ; ⋯ porte qui me voit une à une, les réglages et
+/// « Tout arrêter ». En bas, les boutons : activer ma position s'il le faut, partager ou gérer, le fantôme, une
+/// conversation, une story. Ni distance, ni joindre : elle n'a rien d'une fiche d'ami.
 struct UnifiedMapSelfCard: View {
     let model: UnifiedMapSelfCardModel
     let access: UnifiedMapSelfAccess
     let userId: String
     let face: UnifiedMapPersonFace
-    let faces: [String: UnifiedMapPersonFace]
+    let battery: UnifiedMapSelfBattery?
+    /// Le fantôme change : son bouton attend la réponse.
+    let isGhostBusy: Bool
     let handlers: UnifiedMapSelfHandlers
 
     @Environment(\.locale) private var locale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Ma fiche tirée vers le bas : elle suit le doigt, et revient si on relâche avant les trois quarts.
-    @State private var pull: Double = 0
 
     static let avatarSize: CGFloat = UnifiedMapSizing.cardAvatar
-    static let viewerAvatarSize: CGFloat = UnifiedMapSizing.viewerAvatar
     private var theme: ThemeManager { ThemeManager.shared }
     private var tint: Color { MeeshyColors.brandPrimary }
 
     var body: some View {
         VStack(alignment: .leading, spacing: UnifiedMapSizing.cardSpacing) {
             header
-                .contentShape(Rectangle())
-                .gesture(foldGesture)
-            if model.isShared {
-                viewersRow
-                shownRow
-            }
             actions
         }
-        .padding(UnifiedMapSizing.cardPadding)
-        .frame(maxWidth: CGFloat(UnifiedMapCardRow.maximumCardWidth))
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
-        .offset(y: CGFloat(pull))
         .accessibilityIdentifier("unifiedMap.self.card")
     }
 
-    /// Tirer l'en-tête vers le bas : ma fiche suit le doigt ; relâchée au-delà des trois quarts, elle se replie.
-    private var foldGesture: some Gesture {
-        DragGesture(minimumDistance: MeeshySpacing.lg, coordinateSpace: .global)
-            .onChanged { drag in
-                pull = UnifiedMapPull.offset(translationX: Double(drag.translation.width),
-                                             translationY: Double(drag.translation.height))
-            }
-            .onEnded { _ in
-                let commits = UnifiedMapPull.commits(offset: pull)
-                meeshyWithMotion(.rise, reduceMotion: reduceMotion) { pull = 0 }
-                guard commits else { return }
-                handlers.onFold()
-            }
-    }
-
-    private func statusLine(_ status: UnifiedMapSelfStatus) -> some View {
-        HStack(spacing: MeeshySpacing.xs) {
-            if let systemImage = status.systemImage {
-                Image(systemName: systemImage)
-            }
-            Text(verbatim: status.text).lineLimit(2)
-        }
-        .font(.footnote)
-        .foregroundStyle(theme.textSecondary)
-    }
+    // MARK: - Moi, ma batterie, ce que ma position est
 
     private var header: some View {
         let status = UnifiedMapSelfCopy.headline(model, given: access, locale: locale)
@@ -269,116 +336,152 @@ struct UnifiedMapSelfCard: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                Text(verbatim: UnifiedMapSelfCopy.title)
-                    .font(.headline)
-                    .foregroundStyle(theme.textPrimary)
-                    .lineLimit(1)
+                HStack(spacing: MeeshySpacing.sm) {
+                    Text(verbatim: UnifiedMapSelfCopy.title)
+                        .font(.headline)
+                        .foregroundStyle(theme.textPrimary)
+                        .lineLimit(1)
+                    if let battery {
+                        batteryMark(battery)
+                    }
+                }
                 statusLine(status)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(UnifiedMapSelfCopy.title), \(status.spoken)")
-            MeeshyGlassButton(systemImage: "chevron.down", label: UnifiedMapSelfCopy.fold,
-                              size: UnifiedMapSizing.chromeButton,
-                              action: handlers.onFold)
-                .accessibilityIdentifier("unifiedMap.self.fold")
+            .accessibilityLabel(spoken(status))
+            .accessibilityAction(named: Text(verbatim: UnifiedMapSelfCopy.fold)) { handlers.onFold() }
+            overflowMenu
         }
     }
 
-    /// Qui me voit, une personne par ligne (#21560) : son avatar complet (décor, présence, humeur, pastille de
-    /// cercle), son nom, ce qu'elle voit et jusqu'à quand. Son cercle ne s'écrit pas à côté de l'avatar qui le porte :
-    /// VoiceOver le dit. La toucher règle le partage avec elle.
-    private var viewersRow: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            sectionTitle(UnifiedMapSelfCopy.viewers)
-            ScrollView(.vertical, showsIndicators: model.viewers.count > Self.visibleViewers) {
-                VStack(spacing: 0) {
-                    ForEach(Array(model.viewers.enumerated()), id: \.element.id) { index, viewer in
-                        viewerCell(viewer, showsDivider: index < model.viewers.count - 1)
-                    }
-                }
-            }
-            .frame(maxHeight: Self.viewerListMaximumHeight)
-            .fixedSize(horizontal: false, vertical: model.viewers.count <= Self.visibleViewers)
-        }
-    }
-
-    static let visibleViewers = 4
-    static var viewerListMaximumHeight: CGFloat { CGFloat(visibleViewers) * UnifiedMapSizing.personRowHeight }
-
-    private func viewerCell(_ viewer: UnifiedMapSelfViewer, showsDivider: Bool) -> some View {
-        MeeshyPersonRow(
-            title: viewer.name,
-            subtitle: UnifiedMapSelfCopy.viewerDetail(viewer, locale: locale),
-            size: UnifiedMapSizing.personRow,
-            showsDivider: showsDivider,
-            label: Self.spoken(viewer, locale: locale),
-            onPress: { handlers.onViewer(viewer.id) },
-            avatar: {
-                UnifiedMapPersonAvatar(
-                    userId: viewer.id,
-                    face: faces[viewer.id] ?? UnifiedMapPersonFace(name: viewer.name, avatarURL: viewer.avatarURL),
-                    size: Self.viewerAvatarSize)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            },
-            trailing: { EmptyView() })
-            .accessibilityIdentifier("unifiedMap.self.viewer.\(viewer.id)")
-    }
-
-    /// Ce que VoiceOver dit d'une personne qui me voit : son nom, ce qu'elle voit, et son cercle.
-    static func spoken(_ viewer: UnifiedMapSelfViewer, locale: Locale) -> String {
-        let said: [String?] = [viewer.name, UnifiedMapSelfCopy.viewerDetail(viewer, locale: locale),
-                               viewer.circle.map { CircleLevelNames.title(of: $0) }]
+    /// Ce que VoiceOver dit de ma fiche : le titre, ma position, ce que je montre, ma batterie.
+    private func spoken(_ status: UnifiedMapSelfStatus) -> String {
+        let said: [String?] = [UnifiedMapSelfCopy.title, status.spoken, UnifiedMapSelfCopy.spoken(model.signals),
+                               battery.map { UnifiedMapSelfCopy.batteryLevel($0.percent(locale: locale)) }]
         return said.compactMap { $0 }.joined(separator: ", ")
     }
 
-    private var shownRow: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            sectionTitle(UnifiedMapSelfCopy.shown)
-            HStack(spacing: MeeshySpacing.sm) {
-                if let precision = model.finestPrecision {
-                    MeeshyBadge(.label(LocationMapCopy.precisionPill(precision)), leading: .systemImage("scope"),
-                                surface: .outline, tint: tint, size: UnifiedMapSizing.cardBadge)
+    /// Ma batterie, juste après le titre : son glyphe et « 80 % » — ce que l'avatar ne peut pas écrire.
+    private func batteryMark(_ battery: UnifiedMapSelfBattery) -> some View {
+        HStack(spacing: MeeshySpacing.xxs) {
+            Image(systemName: battery.systemImage)
+            Text(verbatim: battery.percent(locale: locale))
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(theme.textSecondary)
+        .fixedSize()
+    }
+
+    private func statusLine(_ status: UnifiedMapSelfStatus) -> some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            HStack(spacing: MeeshySpacing.xs) {
+                if let systemImage = status.systemImage {
+                    Image(systemName: systemImage)
                 }
-                if model.isFixedPoint {
-                    MeeshyBadge(.label(UnifiedMapSelfCopy.fixedPoint), leading: .systemImage(MeeshySymbol.pin),
-                                surface: .outline, tint: tint, size: UnifiedMapSizing.cardBadge)
-                }
-                if model.sharesBattery {
-                    MeeshyBadge(.label(UnifiedMapSelfCopy.battery), leading: .systemImage("battery.50"),
-                                surface: .outline, tint: tint, size: UnifiedMapSizing.cardBadge)
-                }
+                Text(verbatim: status.text).lineLimit(1)
+            }
+            .layoutPriority(1)
+            ForEach(model.signals, id: \.self) { signal in
+                signalView(signal)
             }
         }
+        .font(.footnote)
+        .foregroundStyle(theme.textSecondary)
     }
+
+    @ViewBuilder
+    private func signalView(_ signal: UnifiedMapSelfSignal) -> some View {
+        switch signal {
+        case .precision(let precision):
+            HStack(spacing: MeeshySpacing.xxs) {
+                Image(systemName: "scope")
+                Text(verbatim: LocationMapCopy.precisionPill(precision))
+            }
+            .foregroundStyle(tint)
+            .lineLimit(1)
+        case .fixedPoint:
+            Image(systemName: MeeshySymbol.pin).foregroundStyle(tint)
+        case .battery:
+            Image(systemName: "battery.50").foregroundStyle(tint)
+        case .bloods(let count):
+            HStack(spacing: MeeshySpacing.xxs) {
+                Image(systemName: UnifiedMapSelfCopy.bloodSymbol)
+                Text(verbatim: count.formatted(.number.locale(locale)))
+            }
+            .foregroundStyle(LocationMapTint.color(for: .blood))
+            .fixedSize()
+        }
+    }
+
+    /// ⋯ : qui me voit, une personne à la fois (la toucher règle le partage avec elle), les réglages de ce qui part
+    /// avec ma position, et « Tout arrêter ».
+    private var overflowMenu: some View {
+        Menu {
+            if model.isShared {
+                Menu {
+                    ForEach(model.viewers) { viewer in
+                        Button(action: { handlers.onViewer(viewer.id) }) {
+                            Text(verbatim: viewer.name)
+                            Text(verbatim: UnifiedMapSelfCopy.viewerDetail(viewer, locale: locale))
+                        }
+                    }
+                } label: {
+                    Label(UnifiedMapSelfCopy.viewers, systemImage: "eye")
+                }
+            }
+            Button(action: handlers.onSettings) {
+                Label(UnifiedMapSelfCopy.settings, systemImage: "gearshape")
+            }
+            if model.isShared {
+                Button(role: .destructive, action: handlers.onStopAll) {
+                    Label(UnifiedMapSelfCopy.stopAll, systemImage: "stop.circle")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(theme.textSecondary)
+                .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(UnifiedMapPeopleCopy.more)
+        .accessibilityIdentifier("unifiedMap.self.more")
+    }
+
+    // MARK: - Les boutons sous le pouce
 
     private var actions: some View {
         HStack(alignment: .top, spacing: MeeshySpacing.sm) {
             if access.offersToEnable {
-                UnifiedMapCompactAction(title: UnifiedMapSelfCopy.enableLocation, systemImage: "location.fill",
-                                        tint: tint, action: handlers.onEnableLocation)
+                UnifiedMapCompactAction(title: UnifiedMapSelfCopy.enableShort, systemImage: "location.fill", tint: tint,
+                                        label: UnifiedMapSelfCopy.enableLocation, action: handlers.onEnableLocation)
                     .accessibilityIdentifier("unifiedMap.self.enableLocation")
             }
-            UnifiedMapCompactAction(title: model.isShared ? UnifiedMapSelfCopy.manage : LocationMapCopy.shareMyPosition,
-                                    systemImage: MeeshySymbol.pin, tint: tint, action: handlers.onManage)
+            UnifiedMapCompactAction(
+                title: model.isShared ? UnifiedMapSelfCopy.manageShort : ProfileActionsCopy.positionShare,
+                systemImage: MeeshySymbol.pin, tint: tint,
+                label: model.isShared ? UnifiedMapSelfCopy.manage : LocationMapCopy.shareMyPosition,
+                action: handlers.onManage)
                 .accessibilityIdentifier("unifiedMap.self.manage")
-            if model.isShared {
-                UnifiedMapCompactAction(title: UnifiedMapSelfCopy.stopAll, systemImage: "stop.circle",
-                                        tint: MeeshyColors.error, action: handlers.onStopAll)
-                    .accessibilityIdentifier("unifiedMap.self.stopAll")
+            UnifiedMapCompactAction(
+                title: UnifiedMapSelfCopy.ghost, systemImage: model.isGhost ? "theatermasks.fill" : "theatermasks",
+                tint: model.isGhost ? MeeshyColors.warning : tint, label: BloodLocationCopy.ghostTitle,
+                value: ToggleStateLabel.text(isActive: model.isGhost), hint: ProfileActionsCopy.ghostSubtitle,
+                action: handlers.onGhost)
+                .disabled(isGhostBusy)
+                .accessibilityIdentifier("unifiedMap.self.ghost")
+            if let onNewConversation = handlers.onNewConversation {
+                UnifiedMapCompactAction(title: UnifiedMapSelfCopy.conversation, systemImage: "square.and.pencil",
+                                        tint: tint, label: UnifiedMapSelfCopy.newConversation, action: onNewConversation)
+                    .accessibilityIdentifier("unifiedMap.self.newConversation")
             }
-            UnifiedMapCompactAction(title: UnifiedMapSelfCopy.settings, systemImage: "gearshape", tint: tint,
-                                    action: handlers.onSettings)
-                .accessibilityIdentifier("unifiedMap.self.settings")
+            if let onNewStory = handlers.onNewStory {
+                UnifiedMapCompactAction(title: UnifiedMapSelfCopy.story, systemImage: "plus.circle", tint: tint,
+                                        label: UnifiedMapSelfCopy.newStory, action: onNewStory)
+                    .accessibilityIdentifier("unifiedMap.self.newStory")
+            }
         }
-    }
-
-    private func sectionTitle(_ text: String) -> some View {
-        Text(verbatim: text)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(theme.textSecondary)
-            .accessibilityAddTraits(.isHeader)
     }
 }
 

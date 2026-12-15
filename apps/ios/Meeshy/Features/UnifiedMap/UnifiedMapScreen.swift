@@ -91,6 +91,8 @@ struct UnifiedMapStageView: View {
     @StateObject private var battery = UnifiedMapSelfBatteryMonitor()
     /// Un seul talkie pour la carte : l'épingle maintenue et la fiche (#21408).
     @StateObject private var talkie = TalkieSender()
+    /// Le fantôme de ma position (#24113) : le même que celui de mon profil, réglé depuis ma fiche.
+    @StateObject private var ghost = LocationGhostModel()
     @State private var selfPanel = UnifiedMapSelfPanel.atOpening
     @State private var viewerPeople: [String: CirclePerson] = [:]
     @State private var circleLinks: [RelationLink] = []
@@ -220,7 +222,7 @@ struct UnifiedMapStageView: View {
                                   size: UnifiedMapSizing.chromeButton, action: { dismiss() })
                     .accessibilityIdentifier("unifiedMap.close")
                 Spacer(minLength: 0)
-                if let count = UnifiedMapViewers.count(recipients: recipientIds.count) {
+                if let count = UnifiedMapViewers.count(recipients: recipientIds.count, isGhost: ghost.isGhost) {
                     UnifiedMapViewersCapsule(count: count, onOpen: { openSharing() })
                         .modifier(UnifiedMapChromePresenceModifier(presence: presence(.viewersCapsule, isMoving: isMoving)))
                 }
@@ -285,23 +287,14 @@ struct UnifiedMapStageView: View {
         .padding(.trailing, MeeshySpacing.lg)
     }
 
-    // MARK: - Le bas : ma carte de configuration (ouverte d'office), les fiches, la liste des zones, ou ma poignée
+    // MARK: - Le bas : la rangée (ma fiche, puis les personnes), la liste des zones, ou ma poignée
 
     @ViewBuilder
     private var bottom: some View {
-        if mounted.showsSelfCard {
-            selfCard.padding(MeeshySpacing.lg)
-                .background {
-                    GeometryReader { card in
-                        Color.clear.adaptiveOnChange(of: Double(card.size.height), initial: true) { _, height in
-                            selfCardHeight = height
-                        }
-                    }
-                }
-        } else if mounted.showsZoneList {
+        if mounted.showsZoneList {
             zoneList
-        } else if mounted.showsCards {
-            cards
+        } else if mounted.showsCardRow {
+            cardRow
         } else if mounted.showsSelfHandle {
             UnifiedMapMotionReader(motion: motion) { isMoving in
                 UnifiedMapSelfHandle(userId: myId ?? "", face: selfFace, status: selfHandleStatus,
@@ -312,34 +305,70 @@ struct UnifiedMapStageView: View {
         }
     }
 
-    /// Ma carte de configuration : ce que je partage et avec qui, ce qui part avec, les réglages sous le pouce, et
-    /// sans ma position de quoi l'activer (#22199).
+    /// UNE rangée pour ma fiche et celles des personnes (#24116) : ma fiche en tête, balayer au-delà du premier ami
+    /// l'ouvre ; s'arrêter sur une personne la choisit, et la carte vient sur elle en ressort. Sa hauteur, mesurée,
+    /// est la réserve du cadrage (#22231).
+    private var cardRow: some View {
+        UnifiedMapPersonCardRow(
+            cards: railCards, faces: faces, selectedId: centeredPage,
+            onSettle: { settle in settled(settle) },
+            onDismiss: { foldCardRow() },
+            onMounted: { follow($0) }, handlers: { actions.handlers(for: $0) }, talkie: talkie) {
+                selfCard
+            }
+            .padding(.bottom, UnifiedMapSizing.cardPadding)
+            .background {
+                GeometryReader { row in
+                    Color.clear.adaptiveOnChange(of: Double(row.size.height), initial: true) { _, height in
+                        selfCardHeight = height
+                    }
+                }
+            }
+    }
+
+    /// La page au centre : la personne choisie, sinon ma fiche.
+    private var centeredPage: String {
+        UnifiedMapCardPages.centered(selected: mounted.showsCards ? model.selectedPersonId : nil,
+                                     in: UnifiedMapCardPages.ids(people: railCards.map(\.id)))
+    }
+
+    private func settled(_ settle: UnifiedMapCardSettle) {
+        switch settle {
+        case .me: openSelf(springs: true)
+        case .person(let personId): model.swiped(to: personId)
+        }
+    }
+
+    /// Tirer la rangée vers le bas rend la carte : plus personne de choisi, ma fiche repliée en sa poignée.
+    private func foldCardRow() {
+        model.deselect()
+        selfPanel = .folded
+    }
+
+    /// Ma fiche, première page de la rangée : qui me voit (mes Sangs compris) et ce que je montre, ma batterie, et
+    /// sous le pouce partager, le fantôme, une conversation, une story ; sans ma position, de quoi l'activer (#22199,
+    /// #24113).
     private var selfCard: some View {
         LivePresence {
             UnifiedMapSelfCard(
                 model: selfModel, access: model.selfAccess, userId: myId ?? "", face: selfFace,
-                faces: UnifiedMapPersonFace.viewerFaces(
-                    ids: recipientIds, directory: viewerPeople, onMap: faces, storyState: storyRing,
-                    presence: { PresenceManager.shared.knownPresenceState(for: $0) }),
-                handlers: UnifiedMapSelfHandlers(
-                    onManage: { openSharing() },
-                    onViewer: { viewerId in
-                        actions.sheet = .shareMine(viewerRecipients.filter { $0.userId.lowercased() == viewerId.lowercased() })
-                    },
-                    onStopAll: { stopSharingWithEveryone() },
-                    onSettings: { actions.sheet = .settings },
-                    onFold: { selfPanel = .folded },
-                    onEnableLocation: { enableLocation() }))
+                battery: battery.battery, isGhostBusy: ghost.isBusy, handlers: selfHandlers)
         }
     }
 
-    private var cards: some View {
-        UnifiedMapPersonCardRow(
-            cards: railCards,
-            faces: faces, selectedId: model.selectedPersonId,
-            onSettle: { choose($0, by: .rail) }, onDismiss: { model.deselect() },
-            onMounted: { follow($0) }, handlers: { actions.handlers(for: $0) }, talkie: talkie)
-            .padding(.bottom, UnifiedMapSizing.cardPadding)
+    private var selfHandlers: UnifiedMapSelfHandlers {
+        UnifiedMapSelfHandlers(
+            onManage: { openSharing() },
+            onViewer: { viewerId in
+                actions.sheet = .shareMine(viewerRecipients.filter { $0.userId.lowercased() == viewerId.lowercased() })
+            },
+            onStopAll: { stopSharingWithEveryone() },
+            onSettings: { actions.sheet = .settings },
+            onFold: { foldCardRow() },
+            onEnableLocation: { enableLocation() },
+            onGhost: { toggleGhost() },
+            onNewConversation: actions.leaving({ NotificationCenter.default.post(name: .meeshyOpenNewConversation, object: nil) }),
+            onNewStory: actions.leaving({ NotificationCenter.default.post(name: .openStoryComposer, object: nil) }))
     }
 
     private var zoneList: some View {
@@ -438,16 +467,25 @@ struct UnifiedMapStageView: View {
                                         circle: { circleLevels.level(for: $0) })
     }
 
-    /// Toucher ma position (épingle, tête du rail, poignée) : ma carte de configuration, et la carte vient sur moi.
-    /// Sans position connue, le toucher la demande d'abord.
-    private func openSelf() {
+    /// Toucher ma position (épingle, tête du rail, poignée) : ma carte de configuration, et la carte vient sur moi —
+    /// en ressort quand on y arrive en balayant les fiches. Sans position connue, le toucher la demande d'abord.
+    private func openSelf(springs: Bool = false) {
         model.deselect()
         selfPanel = .open
         guard let me = model.myPosition else {
             locate()
             return
         }
-        camera.located(me, bottomClearance: selfCardClearance, reduceMotion: reducesMotion)
+        camera.located(me, bottomClearance: selfCardClearance, reduceMotion: reducesMotion, springs: springs)
+    }
+
+    /// Le fantôme, comme dans mon profil : le geste se voit tout de suite, et se défait si la passerelle refuse.
+    private func toggleGhost() {
+        Task {
+            let accepted = await ghost.toggle()
+            guard !accepted else { return }
+            FeedbackToastManager.shared.showError(ProfileActionsCopy.ghostFailed)
+        }
     }
 
     /// « Activer ma position » : l'accès refusé ne se rend que dans les réglages du système ; sinon, la demande.
@@ -623,7 +661,12 @@ struct UnifiedMapStageView: View {
         }
         return UnifiedMapSelfCardModel.make(shares: shares, known: viewerRecipients, someone: LocationMapCopy.someone,
                                             sharesBattery: roster.sharesBattery, isFixedPoint: roster.isFixedPoint,
-                                            now: Date())
+                                            bloods: bloodIds, isGhost: ghost.isGhost, now: Date())
+    }
+
+    /// Mes Sangs : ils me voient en direct par défaut, sauf en fantôme (#24113).
+    private var bloodIds: [String] {
+        circleLinks.filter { $0.effectiveLevel == .blood }.map(\.userId)
     }
 
     private var faces: [String: UnifiedMapPersonFace] {

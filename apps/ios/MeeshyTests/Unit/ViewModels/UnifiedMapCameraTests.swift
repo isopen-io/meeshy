@@ -220,4 +220,43 @@ final class UnifiedMapCameraTests: XCTestCase {
 
         assertCentered(camera, on: paris)
     }
+
+    // MARK: - Le balayage des fiches amène la carte sur la personne, élastique (#24116)
+
+    func test_personChosen_springyFlight_springs_unlessMotionIsReduced() {
+        let springy = LocationMapFocus(region: flight(to: lyon, token: 1).region, token: 1, springs: true)
+        var camera = UnifiedMapCamera()
+        var calm = UnifiedMapCamera()
+
+        camera.personChosen(springy)
+        calm.personChosen(springy, reduceMotion: true)
+
+        XCTAssertEqual(camera.focus?.springs, true)
+        XCTAssertEqual(calm.focus?.springs, false, "« Réduire les animations » pose la carte sans ressort")
+        XCTAssertEqual(calm.focus?.animated, false)
+    }
+
+    func test_personChosen_ordinaryFlight_doesNotSpring() {
+        var camera = UnifiedMapCamera()
+
+        camera.personChosen(flight(to: lyon, token: 1))
+
+        XCTAssertEqual(camera.focus?.springs, false)
+    }
+
+    func test_located_bySwipingBackToMyCard_springs() {
+        var camera = UnifiedMapCamera()
+
+        camera.located(paris, springs: true)
+
+        assertCentered(camera, on: paris)
+        XCTAssertEqual(camera.focus?.springs, true)
+    }
+
+    func test_focusMotion_firstFramingNeverAnimates_aSpringOnlyWhenAsked() {
+        XCTAssertEqual(LocationMapFocusMotion.of(animated: true, springs: true, isFirst: true), .none)
+        XCTAssertEqual(LocationMapFocusMotion.of(animated: false, springs: true, isFirst: false), .none)
+        XCTAssertEqual(LocationMapFocusMotion.of(animated: true, springs: false, isFirst: false), .standard)
+        XCTAssertEqual(LocationMapFocusMotion.of(animated: true, springs: true, isFirst: false), .spring)
+    }
 }

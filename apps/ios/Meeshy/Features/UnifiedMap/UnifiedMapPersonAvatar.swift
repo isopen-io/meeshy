@@ -46,19 +46,6 @@ struct UnifiedMapPersonFace: Equatable {
                                uniquingKeysWith: { first, _ in first })
         return { rings[$0] }
     }
-
-    /// Les visages des personnes qui me voient : celui de la carte quand elle y est, sinon celui de l'annuaire de mes
-    /// cercles — son décor servi, sa présence connue, son contour de story (#21560).
-    static func viewerFaces(ids: [String], directory: [String: CirclePerson], onMap: [String: UnifiedMapPersonFace],
-                            storyState: (String) -> StoryRingState,
-                            presence: (String) -> PresenceState?) -> [String: UnifiedMapPersonFace] {
-        Dictionary(ids.compactMap { id -> (String, UnifiedMapPersonFace)? in
-            if let face = onMap[id] { return (id, face) }
-            guard let person = directory[id] else { return nil }
-            return (id, UnifiedMapPersonFace(name: person.name, avatarURL: person.avatarURL, storyState: storyState(id),
-                                             ring: person.ring, presence: presence(id), spoken: person.name))
-        }, uniquingKeysWith: { first, _ in first })
-    }
 }
 
 /// L'AVATAR COMPLET D'UNE PERSONNE (#21325, loi 4 de la planche) : `MeeshyAvatar` et rien d'autre — contour de story,

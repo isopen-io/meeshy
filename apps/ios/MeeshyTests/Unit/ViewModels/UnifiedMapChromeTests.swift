@@ -168,6 +168,59 @@ final class UnifiedMapChromeTests: XCTestCase {
         XCTAssertTrue(headline.spoken.contains(LocationMapCopy.seenBy(3)), "VoiceOver la garde")
     }
 
+    /// Mes Sangs me voient d'office (#24113) : sans aucun partage, ma fiche ne dit pas « personne ».
+    func test_selfHeadline_onlyMyBloods_saysTheySeeMeLive_notNobody() {
+        let french = Locale(identifier: "fr")
+        let headline = UnifiedMapSelfCopy.headline(selfModel(viewers: 0, bloods: 2), given: .located, locale: french)
+
+        XCTAssertEqual(headline.systemImage, UnifiedMapSelfCopy.bloodSymbol)
+        XCTAssertTrue(headline.text.hasPrefix("2 · "))
+        XCTAssertEqual(headline.spoken, UnifiedMapSelfCopy.bloodsSeeMe(2))
+    }
+
+    func test_selfHeadline_ghost_isPaused_likeTheProfile_whateverIsShared() {
+        let french = Locale(identifier: "fr")
+        let headline = UnifiedMapSelfCopy.headline(selfModel(viewers: 3, bloods: 2, ghost: true), given: .located,
+                                                   locale: french)
+        let paused = ProfileActionsCopy.positionStatus(recipients: 3, isGhost: true, locale: french)
+
+        XCTAssertEqual(headline, UnifiedMapSelfStatus(systemImage: paused.systemImage, text: paused.text,
+                                                      spoken: paused.spoken))
+    }
+
+    func test_selfHeadline_sharedAndBloods_theCountIsEveryoneWhoSeesMe_andSaysTheBloods() {
+        let french = Locale(identifier: "fr")
+        let headline = UnifiedMapSelfCopy.headline(selfModel(viewers: 1, bloods: 2), given: .located, locale: french)
+
+        XCTAssertTrue(headline.text.hasPrefix("3 · "))
+        XCTAssertTrue(headline.spoken.contains(UnifiedMapSelfCopy.bloodsSeeMe(2)))
+    }
+
+    func test_selfHandle_ghostOrOnlyBloods_isSaid_theCapsuleDoesNotSayIt() {
+        let french = Locale(identifier: "fr")
+
+        XCTAssertEqual(UnifiedMapSelfCopy.handleStatus(selfModel(viewers: 2, ghost: true), given: .located,
+                                                       locale: french)?.systemImage, "theatermasks")
+        XCTAssertEqual(UnifiedMapSelfCopy.handleStatus(selfModel(viewers: 0, bloods: 1), given: .located,
+                                                       locale: french)?.systemImage, UnifiedMapSelfCopy.bloodSymbol)
+    }
+
+    /// Les signes de ma ligne se disent après « Ce que je montre » ; mes Sangs, eux, sont déjà dits en tête.
+    func test_selfSignals_spoken_sayWhatIShow_notTheBloodsTwice() {
+        let spoken = UnifiedMapSelfCopy.spoken([.precision(.exact), .battery, .bloods(2)])
+
+        XCTAssertEqual(spoken, [UnifiedMapSelfCopy.shown, LocationMapCopy.precisionPill(.exact),
+                                UnifiedMapSelfCopy.battery].joined(separator: ", "))
+        XCTAssertNil(UnifiedMapSelfCopy.spoken([.bloods(2)]))
+    }
+
+    /// Ma ligne ne porte ses signes que si je partage, et aucun en fantôme.
+    func test_selfSignals_onlyWhenShared_noneInGhost() {
+        XCTAssertEqual(selfModel(viewers: 0, bloods: 2).signals, [])
+        XCTAssertEqual(selfModel(viewers: 1, bloods: 2).signals, [.precision(.exact), .bloods(2)])
+        XCTAssertEqual(selfModel(viewers: 1, bloods: 2, ghost: true).signals, [])
+    }
+
     func test_selfHeadline_seenByNobody_matchesTheProfile() {
         let french = Locale(identifier: "fr")
         let headline = UnifiedMapSelfCopy.headline(selfModel(viewers: 0), given: .located, locale: french)
@@ -188,10 +241,11 @@ final class UnifiedMapChromeTests: XCTestCase {
         XCTAssertTrue(zone.contains("label: Self.spoken(row"), "VoiceOver garde le cercle")
     }
 
-    private func selfModel(viewers: Int) -> UnifiedMapSelfCardModel {
+    private func selfModel(viewers: Int, bloods: Int = 0, ghost: Bool = false) -> UnifiedMapSelfCardModel {
         let shares = (0..<viewers).map { UnifiedMapSelfShare(userId: "u\($0)", precision: .exact, until: nil) }
         return UnifiedMapSelfCardModel.make(shares: shares, known: [], someone: "Quelqu'un", sharesBattery: false,
-                                            isFixedPoint: false, now: Date())
+                                            isFixedPoint: false, bloods: (0..<bloods).map { "s\($0)" },
+                                            isGhost: ghost, now: Date())
     }
 
     // MARK: - Le bouton « ma position » se vide quand la carte est sur moi (#24118)

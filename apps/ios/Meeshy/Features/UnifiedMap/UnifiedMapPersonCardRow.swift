@@ -29,22 +29,27 @@ final class UnifiedMapCardRowCalm: ObservableObject {
     }
 }
 
-/// LA RANGÉE DE FICHES QUI DÉFILE PAR-DESSUS LA CARTE (#21325, vues A2 et A3). Des fiches de même largeur et de même
-/// hauteur, les voisines dépassant des bords ; la fiche qui s'arrête au centre choisit la personne (`onSettle`), et
-/// une personne choisie ailleurs (rail, épingle) y amène sa fiche. Seules la fiche centrée et ses voisines sont
-/// montées ; les autres gardent leur place. Tirer vers le bas rend la main (`onDismiss`).
-struct UnifiedMapPersonCardRow: View {
+/// LA RANGÉE DE FICHES QUI DÉFILE PAR-DESSUS LA CARTE (#21325, vues A2 et A3 ; ma fiche en tête par #24116). Des
+/// fiches de même largeur et de même hauteur, les voisines dépassant des bords : MA fiche d'abord, puis celle de chaque
+/// personne localisée dans l'ordre du rail. La page qui s'arrête au centre choisit (`onSettle`) : une personne — la
+/// carte vole vers elle —, ou ma fiche quand on balaie au-delà du premier ami. Un choix fait ailleurs (rail, épingle)
+/// y amène sa page. Seules la page centrée et ses voisines sont montées ; les autres gardent leur place. Tirer vers le
+/// bas rend la main (`onDismiss`).
+struct UnifiedMapPersonCardRow<MyCard: View>: View {
     let cards: [UnifiedMapPersonCardModel]
     let faces: [String: UnifiedMapPersonFace]
-    let selectedId: String?
-    /// La fiche arrêtée au centre : l'hôte choisit la personne (la carte vole vers elle, le rail la marque).
-    let onSettle: (String) -> Void
+    /// La page au centre : une personne, ou ma fiche (`UnifiedMapCardPages.me`).
+    let selectedId: String
+    /// La page arrêtée au centre : l'hôte ouvre ma fiche, ou choisit la personne.
+    let onSettle: (UnifiedMapCardSettle) -> Void
     let onDismiss: () -> Void
-    /// Les fiches montées ont changé : l'hôte suit leurs signaux servis, et ne géocode qu'elles.
+    /// Les fiches de personnes montées ont changé : l'hôte suit leurs signaux servis, et ne géocode qu'elles.
     let onMounted: (Set<String>) -> Void
     let handlers: (String) -> UnifiedMapCardHandlers
     /// Le talkie de l'écran, partagé avec les épingles : un seul pour toute la carte.
     @ObservedObject var talkie: TalkieSender
+    /// Ma fiche, la première page.
+    @ViewBuilder let myCard: () -> MyCard
 
     @StateObject private var calm = UnifiedMapCardRowCalm()
     /// La hauteur commune : celle de la plus haute fiche montée (elle suit Dynamic Type).
@@ -55,10 +60,13 @@ struct UnifiedMapPersonCardRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// La moitié de l'ancienne fiche (196 pt, #24114) : deux rangées, l'en-tête et les boutons. Dynamic Type la grandit.
-    static let minimumHeight: CGFloat = 98
-    private static let space = "unifiedMap.cards"
+    static var minimumHeight: CGFloat { CGFloat(UnifiedMapCardRow.minimumCardHeight) }
+    private static var space: String { "unifiedMap.cards" }
 
-    private var rail: [String] { cards.map(\.id) }
+    private var rail: [String] { UnifiedMapCardPages.ids(people: cards.map(\.id)) }
+    private var byId: [String: UnifiedMapPersonCardModel] {
+        Dictionary(cards.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
     private var cardHeight: CGFloat { max(Self.minimumHeight, measuredHeight) }
     private var mounted: Set<String> { UnifiedMapCardRow.mounted(around: selectedId, in: rail) }
 
@@ -66,11 +74,13 @@ struct UnifiedMapPersonCardRow: View {
         GeometryReader { container in
             let width = Double(container.size.width)
             let metrics = UnifiedMapCardRow.metrics(containerWidth: width)
+            let pages = rail
+            let people = byId
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: CGFloat(metrics.spacing)) {
-                        ForEach(cards) { card in
-                            slot(card, width: CGFloat(metrics.cardWidth)).id(card.id)
+                        ForEach(pages, id: \.self) { id in
+                            slot(id, card: people[id], width: CGFloat(metrics.cardWidth)).id(id)
                         }
                     }
                     .padding(.horizontal, CGFloat(metrics.inset))
@@ -78,7 +88,7 @@ struct UnifiedMapPersonCardRow: View {
                 }
                 .coordinateSpace(name: Self.space)
                 .trackScrollContentOffsetX { offset in
-                    moved(UnifiedMapCardRow.scrolled(contentOffsetX: Double(offset), metrics: metrics, count: cards.count,
+                    moved(UnifiedMapCardRow.scrolled(contentOffsetX: Double(offset), metrics: metrics, count: pages.count,
                                                      containerWidth: width, isRightToLeft: isRightToLeft),
                           metrics: metrics, proxy: proxy)
                 }
@@ -91,34 +101,31 @@ struct UnifiedMapPersonCardRow: View {
         .opacity(1 - 0.4 * UnifiedMapPull.progress(offset: pull))
         .onPreferenceChange(UnifiedMapCardHeightKey.self) { measuredHeight = $0 }
         .simultaneousGesture(dismissGesture)
-        .adaptiveOnChange(of: mounted, initial: true) { _, now in onMounted(now) }
+        .adaptiveOnChange(of: mounted, initial: true) { _, now in onMounted(UnifiedMapCardPages.people(in: now)) }
         .accessibilityIdentifier("unifiedMap.cards")
     }
 
     // MARK: - Une place de la rangée
 
     @ViewBuilder
-    private func slot(_ card: UnifiedMapPersonCardModel, width: CGFloat) -> some View {
-        if mounted.contains(card.id) {
-            UnifiedMapPersonCard(model: card, face: faces[card.id] ?? UnifiedMapPersonFace(name: card.name),
-                                 talkie: talkie, handlers: handlers(card.id))
-                .equatable()
-                .padding(.horizontal, UnifiedMapSizing.cardPadding)
-                .padding(.vertical, UnifiedMapSizing.cardVerticalPadding)
-                .frame(width: width, alignment: .topLeading)
-                .fixedSize(horizontal: false, vertical: true)
-                .background(GeometryReader { measured in
-                    Color.clear.preference(key: UnifiedMapCardHeightKey.self, value: measured.size.height)
-                })
-                .frame(minHeight: cardHeight, alignment: .top)
-                .background { spectrum(card) }
-                .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
-        } else {
+    private func slot(_ id: String, card: UnifiedMapPersonCardModel?, width: CGFloat) -> some View {
+        if !mounted.contains(id) {
             RoundedRectangle(cornerRadius: MeeshyRadius.xl)
                 .fill(Color.clear)
                 .frame(width: width, height: cardHeight)
                 .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
                 .accessibilityHidden(true)
+        } else if let card {
+            UnifiedMapPersonCard(model: card, face: faces[card.id] ?? UnifiedMapPersonFace(name: card.name),
+                                 talkie: talkie, handlers: handlers(card.id))
+                .equatable()
+                .modifier(UnifiedMapCardSlot(width: width, minimumHeight: cardHeight))
+                .background { spectrum(card) }
+                .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
+        } else {
+            myCard()
+                .modifier(UnifiedMapCardSlot(width: width, minimumHeight: cardHeight))
+                .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
         }
     }
 
@@ -159,12 +166,12 @@ struct UnifiedMapPersonCardRow: View {
         center(id, with: proxy, animated: true)
         guard id != selectedId else { return }
         HapticFeedback.light()
-        onSettle(id)
+        onSettle(UnifiedMapCardPages.settled(on: id))
     }
 
     /// Amène la fiche au centre ; « Réduire les animations » la pose sans glissement.
-    private func center(_ id: String?, with proxy: ScrollViewProxy, animated: Bool) {
-        guard let id, rail.contains(id) else { return }
+    private func center(_ id: String, with proxy: ScrollViewProxy, animated: Bool) {
+        guard rail.contains(id) else { return }
         guard animated, !reduceMotion else {
             proxy.scrollTo(id, anchor: .center)
             return
@@ -186,6 +193,25 @@ struct UnifiedMapPersonCardRow: View {
                 guard commits else { return }
                 onDismiss()
             }
+    }
+}
+
+/// Une page montée : ses marges, sa largeur, sa hauteur mesurée (la plus haute fait celle de toutes), et au moins la
+/// hauteur commune.
+private struct UnifiedMapCardSlot: ViewModifier {
+    let width: CGFloat
+    let minimumHeight: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, UnifiedMapSizing.cardPadding)
+            .padding(.vertical, UnifiedMapSizing.cardVerticalPadding)
+            .frame(width: width, alignment: .topLeading)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(GeometryReader { measured in
+                Color.clear.preference(key: UnifiedMapCardHeightKey.self, value: measured.size.height)
+            })
+            .frame(minHeight: minimumHeight, alignment: .top)
     }
 }
 

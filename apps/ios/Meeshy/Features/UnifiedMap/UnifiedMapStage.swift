@@ -48,6 +48,9 @@ nonisolated struct UnifiedMapStage: Equatable, Sendable {
     /// Les épingles d'amis s'atténuent côté publications (#22640) ; la mienne jamais.
     let peopleOpacity: Double
 
+    /// Ma fiche et celles des personnes sont les pages d'une même rangée (#24116) : l'une ou l'autre la monte.
+    var showsCardRow: Bool { showsCards || showsSelfCard }
+
     static func make(mode: UnifiedMapPublicationMode, focus: UnifiedMapFocus, selectedPersonId: String?, rail: [String],
                      zoneCount: Int, publicationCount: Int = 0, selfPanel: UnifiedMapSelfPanel) -> UnifiedMapStage {
         let isLocated = selectedPersonId.map { rail.contains($0) } ?? false
@@ -109,9 +112,10 @@ nonisolated enum UnifiedMapZonePlacement: Equatable, Sendable {
     case sheet, panel
 }
 
-/// « N personnes voient ta position » : la capsule ne paraît que si quelqu'un la voit.
+/// « N personnes voient ta position » : la capsule ne paraît que si quelqu'un la voit, et jamais en fantôme, qui me
+/// masque à tous, Sang compris (#24113).
 nonisolated enum UnifiedMapViewers {
-    static func count(recipients: Int) -> Int? {
-        recipients > 0 ? recipients : nil
+    static func count(recipients: Int, isGhost: Bool) -> Int? {
+        recipients > 0 && !isGhost ? recipients : nil
     }
 }

@@ -95,19 +95,15 @@ nonisolated enum UnifiedMapSizing {
     static let actionMinHeight: CGFloat = 56
     /// L'avatar d'une fiche : 40 pt (48 avant).
     static let cardAvatar: CGFloat = 40
-    /// Une rangée de personne (qui me voit, les personnes d'une zone) : la rangée compacte du kit, 52 pt de haut
-    /// (64 avant) autour d'un avatar de 36 (44 avant dans la feuille de zone).
+    /// Une rangée de personne (les personnes d'une zone) : la rangée compacte du kit, 52 pt de haut (64 avant) autour
+    /// d'un avatar de 36 (44 avant). Qui me voit est passé derrière le ⋯ de ma fiche (#24113).
     static let personRow: MeeshyPersonRowSize = .compact
-    static let personRowHeight: CGFloat = 52
-    static let viewerAvatar: CGFloat = 36
     static let zoneAvatar: CGFloat = 36
     /// L'espace entre les blocs d'une fiche : 8 pt (12 avant) ; sa marge : 12 pt (16 avant).
     static let cardSpacing: CGFloat = MeeshySpacing.sm
     static let cardPadding: CGFloat = MeeshySpacing.md
     /// Le haut et le bas d'une fiche de la rangée : moins que les côtés, la fiche tient en deux rangées (#24114).
     static let cardVerticalPadding: CGFloat = MeeshySpacing.sm
-    /// La pastille d'une fiche (déplacement, temps restant, précision) : 22 pt (28 avant).
-    static let cardBadge: MeeshyBadgeSize = .s22
     /// La cible, inchangée.
     static let target: CGFloat = MeeshyControlSize.tapTarget
 }
