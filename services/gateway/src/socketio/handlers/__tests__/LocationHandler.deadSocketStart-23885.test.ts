@@ -75,7 +75,7 @@ const EIGHT_HOURS_MINUTES = 480;
  * `user.findMany` est la dernière lecture du verbe (la résolution du blocage) :
  * la retenir place le reste du démarrage après la mort de la socket, ce qui EST
  * la fenêtre de l'issue. La retenir plus TÔT ne prouverait rien de plus — ce
- * qui compte est que `_openSession` soit atteint sur une socket déjà ramassée.
+ * qui compte est que `registry.open` soit atteint sur une socket déjà ramassée.
  */
 function makeWorld() {
   const cluster = makeLiveLocationCluster();

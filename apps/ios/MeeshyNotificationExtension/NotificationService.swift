@@ -60,10 +60,15 @@ class NotificationService: UNNotificationServiceExtension {
     /// un push `bring_stopped` la retire. Derrière le drapeau et iOS 26 : ailleurs, la ligne est sans effet. L'extension
     /// ne montre jamais la demande d'autorisation — l'app la fait au premier Bring reçu ouverte.
     private func ringBringAlarm(_ userInfo: [AnyHashable: Any]) {
-        let action = BringAlarmPlan.action(push: userInfo, now: Date())
+        let now = Date()
+        let action = BringAlarmPlan.action(push: userInfo, now: now)
         guard action != .none else { return }
-        BringAlarmLog.note("NSE : push du Bring reçu — \(Self.bringTrace(action))")
-        bringAlarm = Task { await BringAlarmCoordinator.system.apply(action, mayAsk: false) }
+        let store = BringAlarmTombstoneStore.appGroup
+        let tombstones = store.load()
+        let decision = BringAlarmPlan.settle(action, tombstones: tombstones, now: now)
+        if decision.tombstones != tombstones { store.save(decision.tombstones) }
+        BringAlarmLog.note("NSE : push du Bring reçu — \(Self.bringTrace(action)) → \(Self.bringTrace(decision.action))")
+        bringAlarm = Task { await BringAlarmCoordinator.system.apply(decision.action, mayAsk: false) }
     }
 
     /// Ce que le journal dit d'une action : son genre et l'identifiant du Bring, jamais le titre (le nom de l'expéditeur).

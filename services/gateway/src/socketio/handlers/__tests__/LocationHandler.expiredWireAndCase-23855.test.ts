@@ -14,7 +14,7 @@
  *
  * Les DEUX extinctions comptent, et elles n'écrivaient pas la même chose :
  * le terme ATTEINT (la minuterie) n'écrivait rien du tout — il ne passe par
- * aucun `_setSession` —, tandis que le terme AVANCÉ (`_expireSessionNow`,
+ * aucun `registry.set` —, tandis que le terme AVANCÉ (`registry.expireNow`,
  * clôture et bascule e2ee) republiait le sac **avec** l'entrée éteinte dedans.
  *
  * ─── 2. UNE CASSE D'IDENTIFIANT ÉCHAPPAIT AUX EXTINCTIONS ───────────────────
