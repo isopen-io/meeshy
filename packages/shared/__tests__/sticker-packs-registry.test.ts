@@ -659,6 +659,16 @@ describe('une version ne change jamais : un manifeste qui change monte d’un cr
     expect(regenerated.retained).toEqual({ ...sources.retained, [`mee-emotions@${current('mee-emotions')}`]: before.contract });
   });
 
+  it('une couverture qui change garde l’ancienne servie, sous la version que le registre publiait (#24022)', () => {
+    const slug = 'trait-meo';
+    const published = entries.find((entry) => entry.slug === slug) as PackIndexEntry;
+    const before = { ...published, cover: { ...published.cover, src: 'abcdefabcdefabcd.webp' } };
+    const registry = sources.registry.map((entry) => (entry['slug'] === slug ? before : entry));
+    const regenerated = buildStickerPacks({ ...sources, registry });
+    expect(regenerated.retainedCovers[`sticker/${slug}@${before.version}`]).toEqual(['abcdefabcdefabcd.webp']);
+    expect(buildStickerPacks(sources).retainedCovers[`sticker/${slug}@${published.version}`]).toBeUndefined();
+  });
+
   it('régénérée depuis la BASE, une version déjà montée y repart de celle de la base', () => {
     const base = versioned.map((entry) => (entry['slug'] === 'mee-emotions' ? { ...entry, version: 3 } : entry));
     const regenerated = buildStickerPacks({ ...retitled(sources), baseline: base });
