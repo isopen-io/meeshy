@@ -35,8 +35,7 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Caméra et sticker du composeur de commentaire ; `onOpen` prépare l'hôte. Tout sticker, référence comprise, se
-    /// pose dans la zone et part avec le commentaire (#23744).
+    /// Caméra et sticker du composeur de commentaire ; `onOpen` prépare l'hôte. Tout sticker va dans la zone (#23744).
     func commentMediaDoors(attachments: Binding<[ComposerAttachment]>, limit: Int = MAX_POST_MEDIA, accentColor: String = MeeshyColors.brandPrimaryHex,
                            onOpen: @escaping () -> Void = {}) -> some View {
         modifier(CommentCameraModifier(attachments: attachments, limit: limit, onOpen: onOpen))
