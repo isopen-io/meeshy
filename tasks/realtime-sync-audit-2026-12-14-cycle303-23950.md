@@ -1,7 +1,7 @@
 # Cycle 303 — un arrêt de partage en direct émis hors ligne part à la reconnexion (#23950)
 
 **Date** : 2026-12-14 · **Branche** : `claude/exciting-planck-mnt7hx` ·
-**`dev` contenue** : `2fde519f3` · **Issue** : #23950
+**`dev` contenue** : `2fde519f3`, puis `d7a6a4024e` après la fusion du 2026-12-15 · **Issue** : #23950
 
 ## D'où vient ce lot
 
@@ -195,7 +195,32 @@ type neuf.
 
 ## Ce qui reste, nommé
 
-- **#23880** — l'ORDRE entre un arrêt et un démarrage émis à la suite. Ce lot ne
-  le traite pas, et dit pourquoi il n'avait pas à inventer une seconde réponse.
+- **#23880 est LIVRÉ, et côté SERVEUR** (cycle 304, `LocationHandler.verbOrdering-23880.test.ts`,
+  arrivé par la fusion de `dev` du 2026-12-15) : les verbes `location:live-*`
+  d'une socket s'appliquent dans l'ordre d'émission, par une file **par
+  socket**. Le report écrit plus haut est donc soldé — et il l'est de la
+  manière qui confirme la décision : l'ordre était bien une propriété du
+  SERVEUR, pas une règle à réinventer dans le client. Un arrêt rejoué à la
+  reconnexion arrive sur la socket NEUVE et entre dans sa file comme n'importe
+  quel verbe.
 - Aucune issue neuve ouverte : le périmètre web est une absence instruite, pas
   une dette.
+
+## Rejeu sur l'arbre FUSIONNÉ (directive #18654)
+
+`dev` a été fusionnée dans la branche le 2026-12-15 (`bceb6d4545`, qui contient
+`d7a6a4024e`), et `dev` portait entre-temps **#23983 — « `LocationHandler` se
+découpe : la porte d'écriture du registre quitte le handler »**, c'est-à-dire un
+découpage du fichier même que le témoin serveur de ce lot exerce. Les gardes ont
+donc été rejouées sur l'arbre fusionné, préconditions comprises
+(`prisma generate` puis `bun run build` dans `packages/shared`, dans cet ordre) :
+
+| gate, sur l'arbre fusionné | résultat |
+|---|---|
+| `npx jest --testPathPatterns LocationHandler` | **20/20 suites, 245/245 témoins verts** (contre 19/240 avant la fusion — la différence est `verbOrdering-23880`, `deviceState-23812` et le découpage de #23983) |
+| `bash apps/ios/scripts/check_cohesion_budget.sh` | vert |
+| `bash apps/ios/scripts/check_house_rules.sh` | vert — 42 règles |
+| `bun test __tests__/ci/socket-event-platform-parity-gate.test.ts` | 5/5 verts |
+
+Le témoin de ce lot survit au découpage : il interroge le VERBE
+(`handleLiveLocationStop`), pas la mécanique du registre que #23983 a déplacée.
