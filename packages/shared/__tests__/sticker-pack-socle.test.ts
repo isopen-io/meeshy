@@ -15,6 +15,10 @@ import { describe, expect, it } from 'vitest';
 import { PACK_LANGUAGES } from '../types/content-pack';
 import { STICKER_CATALOGUE_PACKS, type StickerCatalogueCore, type StickerCatalogueLanguageDoc } from '../types/sticker-catalogue';
 import type { CatalogueInstantIndex } from '../types/sticker-catalogue-instants';
+// @ts-expect-error -- module JavaScript du générateur, sans déclaration de types
+import { plan } from '../../../tools/stickers-generateurs/socle/build.mjs';
+// @ts-expect-error -- module JavaScript du générateur, sans déclaration de types
+import { SOCLE_PACKS } from '../../../tools/stickers-generateurs/socle/packs.mjs';
 
 const REPO = join(__dirname, '../../..');
 const CATALOGUE = join(REPO, 'apps/web/public/stickers/catalogue');
@@ -67,6 +71,18 @@ describe('le socle de chaque pack officiel (#24016)', () => {
         expect(doc.titles[entry.id], `${entry.id} sans titre en ${doc.lang}`).toBeTruthy();
         entry.k.forEach((word) => expect(doc.keywords[word], `« ${word} » sans traduction en ${doc.lang}`).toBeTruthy());
       });
+    });
+  });
+
+  it('chaque dessin et chaque entrée du socle sont ceux que le générateur produit : rien n’est retouché à la main', () => {
+    const byLang = Object.fromEntries(docs.map((doc) => [doc.lang, doc]));
+    type Planned = { readonly id: string; readonly file: string; readonly svg: string; readonly entry: Record<string, unknown>; readonly titles: Record<string, string> };
+    (plan(SOCLE_PACKS, byLang) as readonly Planned[]).forEach(({ id, file, svg, entry, titles }) => {
+      expect(readFileSync(file, 'utf8') === svg, `${id} : le dessin a dérivé du générateur`).toBe(true);
+      const { f: _f, n: _n, o: _o, ...served } = core.find((sticker) => sticker.id === id) as unknown as Record<string, unknown>;
+      const { f: _pf, ...planned } = entry;
+      expect(served).toEqual(planned);
+      Object.entries(titles).forEach(([lang, title]) => expect(byLang[lang]?.titles[id]).toBe(title));
     });
   });
 
