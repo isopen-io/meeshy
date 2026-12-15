@@ -84,7 +84,7 @@ nonisolated enum UnifiedMapChrome {
 }
 
 /// LA DENSITÉ DE LA CARTE (#24074) : le DESSIN rapetisse, la cible reste à 44 pt.
-nonisolated enum UnifiedMapDensity {
+nonisolated enum UnifiedMapSizing {
     /// Les boutons ronds du chrome : 36 pt dessinés (44 avant), glyphe de 18.
     static let chromeButton: MeeshyGlassButtonSize = .s36
     /// Le disque d'une action de fiche : 36 pt (56 à 60 avant), son mot en 11 pt dessous.

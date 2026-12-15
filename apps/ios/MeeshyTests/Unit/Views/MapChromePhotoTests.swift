@@ -114,7 +114,7 @@ final class MapChromePhotoTests: XCTestCase {
             Spacer()
             UnifiedMapPersonCard(model: model, face: UnifiedMapPersonFace(name: model.name), talkie: TalkieSender(),
                                  handlers: handlers, directions: MockDirectionsLauncher())
-                .padding(UnifiedMapDensity.cardPadding)
+                .padding(UnifiedMapSizing.cardPadding)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .background {
                     TalkieSpectrumField(userId: model.id, tint: LocationMapTint.color(for: model.circle), anchor: .bottom,

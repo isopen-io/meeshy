@@ -47,7 +47,7 @@ struct UnifiedMapZoneSheet: View {
     let onPickPerson: (String) -> Void
     let onClose: () -> Void
 
-    static let avatarSize: CGFloat = UnifiedMapDensity.zoneAvatar
+    static let avatarSize: CGFloat = UnifiedMapSizing.zoneAvatar
 
     @State private var tab: UnifiedMapZoneTab = .publications
     @Environment(\.colorScheme) private var colorScheme
@@ -56,7 +56,7 @@ struct UnifiedMapZoneSheet: View {
     private var isDark: Bool { colorScheme == .dark }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: UnifiedMapDensity.cardSpacing) {
+        VStack(alignment: .leading, spacing: UnifiedMapSizing.cardSpacing) {
             header
             if tabs.count > 1 {
                 MeeshySegmented(UnifiedMapPublicationCopy.zoneTitle, selection: $tab,
@@ -72,7 +72,7 @@ struct UnifiedMapZoneSheet: View {
             }
         }
         .padding(.horizontal, MeeshySpacing.lg)
-        .padding(.top, UnifiedMapDensity.cardPadding)
+        .padding(.top, UnifiedMapSizing.cardPadding)
         .accessibilityIdentifier("unifiedMap.zone.sheet")
     }
 
@@ -94,7 +94,7 @@ struct UnifiedMapZoneSheet: View {
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             MeeshyGlassButton(systemImage: "xmark", label: UnifiedMapPublicationCopy.zoneClose,
-                              size: UnifiedMapDensity.chromeButton, action: onClose)
+                              size: UnifiedMapSizing.chromeButton, action: onClose)
         }
     }
 
@@ -128,7 +128,7 @@ struct UnifiedMapZoneSheet: View {
             MeeshyPersonRow(
                 title: row.name,
                 subtitle: UnifiedMapPublicationCopy.distances(row, locale: locale),
-                size: UnifiedMapDensity.personRow,
+                size: UnifiedMapSizing.personRow,
                 showsDivider: row.id != rows.last?.id,
                 label: Self.spoken(row, locale: locale),
                 onPress: { onPickPerson(row.id) },

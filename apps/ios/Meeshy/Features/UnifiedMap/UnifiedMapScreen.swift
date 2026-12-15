@@ -193,7 +193,7 @@ struct UnifiedMapStageView: View {
             HStack(spacing: MeeshySpacing.sm) {
                 MeeshyGlassButton(systemImage: isPresented ? "chevron.down" : "chevron.backward",
                                   label: isPresented ? LocationMapCopy.close : LocationMapCopy.back,
-                                  size: UnifiedMapDensity.chromeButton, action: { dismiss() })
+                                  size: UnifiedMapSizing.chromeButton, action: { dismiss() })
                     .accessibilityIdentifier("unifiedMap.close")
                 Spacer(minLength: 0)
                 if let count = UnifiedMapViewers.count(recipients: recipientIds.count) {
@@ -201,7 +201,7 @@ struct UnifiedMapStageView: View {
                         .modifier(UnifiedMapChromePresenceModifier(presence: presence(.viewersCapsule, isMoving: isMoving)))
                 }
             }
-            .frame(minHeight: UnifiedMapDensity.target)
+            .frame(minHeight: UnifiedMapSizing.target)
             .overlay {
                 UnifiedMapPlaceTitleHost(titler: placeTitler, isOverImagery: model.style == .satellite)
                     .padding(.horizontal, Self.placeTitleInset)
@@ -247,7 +247,7 @@ struct UnifiedMapStageView: View {
                                       locatePresence: presence(.locateButton, isMoving: isMoving))
             if let onStaffTool {
                 MeeshyGlassButton(systemImage: "binoculars.fill", label: UnifiedMapScreenCopy.staffDiscover,
-                                  size: UnifiedMapDensity.chromeButton, action: onStaffTool)
+                                  size: UnifiedMapSizing.chromeButton, action: onStaffTool)
                     .accessibilityIdentifier("unifiedMap.button.staff")
                     .modifier(UnifiedMapChromePresenceModifier(presence: presence(.staffButton, isMoving: isMoving)))
             }
@@ -309,7 +309,7 @@ struct UnifiedMapStageView: View {
             faces: faces, selectedId: model.selectedPersonId,
             onSettle: { choose($0, by: .rail) }, onDismiss: { model.deselect() },
             onMounted: { follow($0) }, handlers: { actions.handlers(for: $0) }, talkie: talkie)
-            .padding(.bottom, UnifiedMapDensity.cardPadding)
+            .padding(.bottom, UnifiedMapSizing.cardPadding)
     }
 
     private var zoneList: some View {

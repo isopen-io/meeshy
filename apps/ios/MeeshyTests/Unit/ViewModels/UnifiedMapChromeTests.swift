@@ -125,13 +125,13 @@ final class UnifiedMapChromeTests: XCTestCase {
     // MARK: - La densité : le dessin rapetisse, la cible reste
 
     func test_density_drawsSmaller_andKeepsThe44PointTarget() {
-        XCTAssertEqual(UnifiedMapDensity.chromeButton.diameter, 36)
-        XCTAssertEqual(UnifiedMapDensity.chromeButton.targetSide, 44)
-        XCTAssertEqual(UnifiedMapDensity.actionDisc.diameter, 36)
-        XCTAssertGreaterThanOrEqual(UnifiedMapDensity.actionMinHeight, UnifiedMapDensity.target)
-        XCTAssertEqual(UnifiedMapDensity.target, 44)
-        XCTAssertEqual(UnifiedMapDensity.cardAvatar, 40)
-        XCTAssertEqual(UnifiedMapDensity.personRow, .compact)
+        XCTAssertEqual(UnifiedMapSizing.chromeButton.diameter, 36)
+        XCTAssertEqual(UnifiedMapSizing.chromeButton.targetSide, 44)
+        XCTAssertEqual(UnifiedMapSizing.actionDisc.diameter, 36)
+        XCTAssertGreaterThanOrEqual(UnifiedMapSizing.actionMinHeight, UnifiedMapSizing.target)
+        XCTAssertEqual(UnifiedMapSizing.target, 44)
+        XCTAssertEqual(UnifiedMapSizing.cardAvatar, 40)
+        XCTAssertEqual(UnifiedMapSizing.personRow, .compact)
     }
 
     func test_mapSurfaces_noLongerDrawA44PointDisc() throws {
