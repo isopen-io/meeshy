@@ -15,12 +15,12 @@ struct UnifiedMapCardHandlers {
     var onStep: (UnifiedMapRail.Direction) -> Void
 }
 
-/// LA FICHE D'UNE PERSONNE, DANS LA RANGÉE (#21325, vues A2 à A4 ; épurée par #24045) : qui (l'avatar complet, qui
-/// porte le cercle), son nom et sa batterie servie, l'âge de sa position, la distance qui ouvre l'itinéraire, ce que
-/// le lien montre (déplacement, temps restant, écoute — seulement servis), et les actions sous le pouce ; le reste
-/// derrière ⋯. Ce qui est fermé est absent. L'heure qui passe se relit toutes les quinze secondes, sans réseau.
-/// Dense (#24074) : avatar de 40 pt, actions à disque de 36 pt, cibles de 44 pt ; une rangée sans rien à dire ne se
-/// monte pas.
+/// LA FICHE D'UNE PERSONNE, DANS LA RANGÉE (#21325, vues A2 à A4 ; épurée par #24045, demi-hauteur par #24114) :
+/// DEUX rangées. En haut, qui (l'avatar complet, qui porte le cercle), son nom et sa batterie servie, puis l'âge de sa
+/// position suivi de ce que le lien montre (temps restant, déplacement, écoute — seulement servis). En bas, les
+/// boutons : l'itinéraire libellé par la distance, puis Appeler, Écrire, Talkie, Bring ; le reste derrière ⋯. Ce qui
+/// est fermé est absent. L'heure qui passe se relit toutes les quinze secondes, sans réseau. Dense (#24074) : avatar
+/// de 40 pt, disques de 36 pt, cibles de 44 pt.
 struct UnifiedMapPersonCard: View, Equatable {
     let model: UnifiedMapPersonCardModel
     let face: UnifiedMapPersonFace
@@ -57,11 +57,7 @@ struct UnifiedMapPersonCard: View, Equatable {
         TimelineView(.periodic(from: .now, by: 15)) { context in
             VStack(alignment: .leading, spacing: UnifiedMapSizing.cardSpacing) {
                 header(now: context.date)
-                distanceLine
-                if showsSignals(now: context.date) {
-                    signals(now: context.date)
-                }
-                actionsGrid
+                buttonsRow
             }
         }
         .task(id: model.actions.contains(.bring)) {
@@ -90,12 +86,7 @@ struct UnifiedMapPersonCard: View, Equatable {
                         batteryMark(battery)
                     }
                 }
-                if let line = UnifiedMapPeopleCopy.whereAndWhen(model, now: now) {
-                    Text(verbatim: line)
-                        .font(.footnote)
-                        .foregroundStyle(theme.textSecondary)
-                        .lineLimit(2)
-                }
+                whereAndWhenLine(now: now)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .ignore)
@@ -149,66 +140,71 @@ struct UnifiedMapPersonCard: View, Equatable {
         }
     }
 
-    /// La distance EST le bouton d'itinéraire : son glyphe et « 2 km », rien d'autre.
+    // MARK: - Ce que le lien montre, après la date du relevé
+
+    /// « Bastille · il y a 11 min », puis le sablier du temps restant, le déplacement et l'écoute, en petits signes
+    /// sur la même ligne (#24114). Le lecteur d'écran les lit dans la phrase de la fiche.
     @ViewBuilder
-    private var distanceLine: some View {
-        if let distance = UnifiedMapPeopleCopy.distance(model, locale: locale) {
-            Button(action: startDirections) {
-                Label(distance, systemImage: "location.north.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(tint)
-                    .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget,
-                           alignment: .leading)
-                    .contentShape(Rectangle())
+    private func whereAndWhenLine(now: Date) -> some View {
+        let line = UnifiedMapPeopleCopy.whereAndWhen(model, now: now)
+        let signals = model.lineSignals(now: now)
+        if line != nil || !signals.isEmpty {
+            HStack(spacing: MeeshySpacing.sm) {
+                if let line {
+                    Text(verbatim: line)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                }
+                ForEach(Array(signals.enumerated()), id: \.offset) { _, signal in
+                    lineSignal(signal)
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(UnifiedMapPeopleCopy.directionsLabel(distance))
-            .accessibilityIdentifier("unifiedMap.card.directions")
-        } else if model.invitesMyPosition {
-            Button(action: handlers.onAuthorizeLocation) {
-                Label(UnifiedMapPeopleCopy.authorizeDistance, systemImage: "location.slash")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(tint)
-                    .frame(minHeight: MeeshyControlSize.tapTarget, alignment: .leading)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("unifiedMap.card.authorize")
+            .font(.footnote)
+            .foregroundStyle(theme.textSecondary)
         }
     }
 
-    // MARK: - Ce que le lien montre
-
-    private func showsSignals(now: Date) -> Bool {
-        let moves = model.shownMotion(now: now).map { LocationMotionGlyph.symbol(for: $0) != nil } ?? false
-        return moves || model.remaining(now: now) != nil || model.listening != nil
-    }
-
-    private func signals(now: Date) -> some View {
-        HStack(spacing: MeeshySpacing.sm) {
-            if let motion = model.shownMotion(now: now), let symbol = LocationMotionGlyph.symbol(for: motion) {
-                MeeshyBadge(.label(LocationMotionGlyph.label(for: motion)), leading: .systemImage(symbol),
-                            surface: .outline, tint: tint, size: UnifiedMapSizing.cardBadge)
+    @ViewBuilder
+    private func lineSignal(_ signal: UnifiedMapCardLineSignal) -> some View {
+        switch signal {
+        case .remaining(let window):
+            Label(LocationMapCopy.remaining(window), systemImage: "hourglass")
+                .labelStyle(UnifiedMapInlineSignalStyle())
+                .foregroundStyle(tint)
+        case .motion(let motion):
+            if let symbol = LocationMotionGlyph.symbol(for: motion) {
+                Image(systemName: symbol).foregroundStyle(tint)
             }
-            if let window = model.remaining(now: now) {
-                MeeshyBadge(.label(LocationMapCopy.remaining(window)), leading: .systemImage("hourglass"),
-                            surface: .outline, tint: tint, size: UnifiedMapSizing.cardBadge)
-            }
-            if let listening = model.listening {
-                MeeshyBadge(.label("\(listening.glyph) \(listening.text)"), surface: .outline, tint: tint,
-                            size: UnifiedMapSizing.cardBadge)
-                    .accessibilityLabel(listening.spoken)
-            }
+        case .listening(let listening):
+            Image(systemName: listening.glyph).foregroundStyle(tint)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Les actions sous le pouce
 
-    private var actionsGrid: some View {
+    private var buttonsRow: some View {
         HStack(alignment: .top, spacing: MeeshySpacing.sm) {
-            ForEach(model.actions, id: \.self) { action in
-                actionView(action)
+            ForEach(model.buttons, id: \.self) { button in
+                buttonView(button)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func buttonView(_ button: UnifiedMapCardButton) -> some View {
+        switch button {
+        case .directions:
+            if let distance = UnifiedMapPeopleCopy.distance(model, locale: locale) {
+                UnifiedMapCompactAction(title: distance, systemImage: "location.north.fill", tint: tint,
+                                        label: UnifiedMapPeopleCopy.directionsLabel(distance), action: startDirections)
+                    .accessibilityIdentifier("unifiedMap.card.directions")
+            }
+        case .authorizeDistance:
+            UnifiedMapCompactAction(title: LocationMapCopy.directions, systemImage: "location.slash", tint: tint,
+                                    label: UnifiedMapPeopleCopy.authorizeDistance, action: handlers.onAuthorizeLocation)
+                .accessibilityIdentifier("unifiedMap.card.authorize")
+        case .action(let action):
+            actionView(action)
         }
     }
 
@@ -309,5 +305,16 @@ struct UnifiedMapPersonCard: View, Equatable {
         case .askWhere: return "location.magnifyingglass"
         case .withdrawMine: return "location.slash"
         }
+    }
+}
+
+/// Un signe de ligne : le glyphe collé à son mot, plus serré qu'un `Label` ordinaire.
+private struct UnifiedMapInlineSignalStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: MeeshySpacing.xxs) {
+            configuration.icon
+            configuration.title
+        }
+        .fixedSize()
     }
 }

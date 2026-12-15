@@ -104,6 +104,8 @@ nonisolated enum UnifiedMapSizing {
     /// L'espace entre les blocs d'une fiche : 8 pt (12 avant) ; sa marge : 12 pt (16 avant).
     static let cardSpacing: CGFloat = MeeshySpacing.sm
     static let cardPadding: CGFloat = MeeshySpacing.md
+    /// Le haut et le bas d'une fiche de la rangée : moins que les côtés, la fiche tient en deux rangées (#24114).
+    static let cardVerticalPadding: CGFloat = MeeshySpacing.sm
     /// La pastille d'une fiche (déplacement, temps restant, précision) : 22 pt (28 avant).
     static let cardBadge: MeeshyBadgeSize = .s22
     /// La cible, inchangée.

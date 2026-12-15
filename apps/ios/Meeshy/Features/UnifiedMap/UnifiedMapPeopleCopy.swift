@@ -101,6 +101,7 @@ enum UnifiedMapPeopleCopy {
             card.name,
             card.circle.map(CircleLevelNames.title(of:)),
             spokenWhereAndWhen(card, now: now),
+            card.remaining(now: now).map(LocationMapCopy.remaining),
             distance(card, locale: locale),
             card.shownMotion(now: now).map(LocationMotionGlyph.label(for:)),
             card.shownBattery(now: now).map { BloodLocationCopy.battery(level: $0.level) },

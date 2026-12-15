@@ -14,3 +14,9 @@
 - Les familles `unifiedMap` et `locationMap` entrent au cliquet de verbosité natif.
 - `PersonLocationMapScreen.openDirections` (ancien écran de repli) garde la marche forcée : il part avec les écrans de repli.
 - Témoins : `DirectionsLauncherTests`, `UnifiedMapPersonCardModelTests`, `ProfileWhereHeroTests`, `EpureCarteTests`, photos `MapScreensPhotoTests`.
+
+**Mise à jour du 2026-12-15 (#24114, retour porteur : « la flèche de direction doit être un bouton en bas, à côté de call, message, wk, bring ; la fiche réduite de moitié »).**
+- La distance n'a plus sa ligne : elle LIBELLE le premier bouton de la rangée du bas (`location.north.fill`, « 1,2 km »), avant Appeler, Écrire, Talkie et Bring (`UnifiedMapPersonCardModel.buttons`). VoiceOver garde « Itinéraire, 1,2 km ».
+- Sans ma position, la même place porte l'invite (« Itinéraire », `location.slash`, VoiceOver : « Voir la distance : autoriser ma position ») ; « Itinéraire » reste derrière ⋯.
+- Le temps restant du partage (sablier) suit l'âge du relevé sur la même ligne, puis le déplacement et l'écoute en glyphes (`UnifiedMapCardLineSignal`) ; le lecteur d'écran dit le temps restant dans la phrase de la fiche.
+- La fiche tient en deux rangées : hauteur minimale de la rangée 98 pt (196 avant), marges verticales de 8 pt.

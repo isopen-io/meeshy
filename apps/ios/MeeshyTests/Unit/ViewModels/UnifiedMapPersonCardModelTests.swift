@@ -162,6 +162,20 @@ final class UnifiedMapPersonCardModelTests: XCTestCase {
         XCTAssertFalse(card(pin(circle: .friend)).directionsBehindMore)
     }
 
+    /// La flèche d'itinéraire est un bouton du bas, à côté d'Appeler, Écrire, Talkie et Bring (#24114).
+    func test_buttons_withADistance_leadWithDirections_thenTheActions() {
+        let model = card(pin(circle: .close))
+
+        XCTAssertEqual(model.buttons, [.directions, .action(.call), .action(.write), .action(.talkie), .action(.bring)])
+    }
+
+    func test_buttons_withoutMyPosition_inviteToAuthorizeItInTheSamePlace() {
+        let model = card(pin(circle: .friend), me: nil)
+
+        XCTAssertFalse(model.buttons.contains(.directions), "sans distance, l'itinéraire reste derrière ⋯")
+        XCTAssertEqual(model.buttons.first, .authorizeDistance)
+    }
+
     func test_directions_withoutMyPosition_stayReachableBehindMore() {
         let model = card(pin(circle: .friend), me: nil)
 
@@ -329,6 +343,20 @@ final class UnifiedMapPersonCardModelTests: XCTestCase {
         let window = try XCTUnwrap(card(pin(circle: .close)).remaining(now: t0.addingTimeInterval(18 * 60)))
 
         XCTAssertEqual(window.remainingMinutes, 42)
+    }
+
+    /// Le temps restant suit la date du relevé, sur la même ligne (#24114) ; le déplacement et l'écoute après lui.
+    func test_lineSignals_putTheRemainingTimeFirst_thenMotion_thenListening() throws {
+        let model = card(pin(circle: .blood, motion: .walking), served: UnifiedMapCardServed(listening: music))
+        let window = try XCTUnwrap(model.remaining(now: t0))
+
+        XCTAssertEqual(model.lineSignals(now: t0), [.remaining(window), .motion(.walking), .listening(music)])
+    }
+
+    func test_lineSignals_withNothingServed_isEmpty() {
+        let model = card(pin(circle: .friend))
+
+        XCTAssertEqual(model.lineSignals(now: t0.addingTimeInterval(7200)), [])
     }
 
     func test_remaining_shareUntilStopped_saysNothing() {

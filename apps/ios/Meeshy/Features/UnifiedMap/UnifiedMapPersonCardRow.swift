@@ -54,7 +54,8 @@ struct UnifiedMapPersonCardRow: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static let minimumHeight: CGFloat = 196
+    /// La moitié de l'ancienne fiche (196 pt, #24114) : deux rangées, l'en-tête et les boutons. Dynamic Type la grandit.
+    static let minimumHeight: CGFloat = 98
     private static let space = "unifiedMap.cards"
 
     private var rail: [String] { cards.map(\.id) }
@@ -102,7 +103,8 @@ struct UnifiedMapPersonCardRow: View {
             UnifiedMapPersonCard(model: card, face: faces[card.id] ?? UnifiedMapPersonFace(name: card.name),
                                  talkie: talkie, handlers: handlers(card.id))
                 .equatable()
-                .padding(UnifiedMapSizing.cardPadding)
+                .padding(.horizontal, UnifiedMapSizing.cardPadding)
+                .padding(.vertical, UnifiedMapSizing.cardVerticalPadding)
                 .frame(width: width, alignment: .topLeading)
                 .fixedSize(horizontal: false, vertical: true)
                 .background(GeometryReader { measured in
