@@ -8,7 +8,7 @@ import type { ApiResult } from '@/lib/api/http';
 import { PRODUCTION_ORIGIN } from '@/lib/api/production-origin';
 import { sessionStore, type SessionStorage, type SessionUser } from '@/lib/api/session';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
-import { LoginDoors } from '@/routes/login';
+import { LoginForm } from '@/routes/login';
 import { typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -77,7 +77,7 @@ function mount(accounts: ReturnType<typeof makeAccounts>, login = loginStub().lo
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => {
-    root.render(<LoginDoors method="password" passwordLogin={login} accounts={accounts} />);
+    root.render(<LoginForm passwordLogin={login} accounts={accounts} />);
   });
   return container;
 }

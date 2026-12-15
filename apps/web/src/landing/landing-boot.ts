@@ -87,7 +87,9 @@ export function landingBoot(win: Window & typeof globalThis, config: LandingBoot
       const held: unknown = JSON.parse(raw);
       if (typeof held !== 'object' || held === null) return null;
       const expiresAt = Reflect.get(held, 'expiresAt');
-      return typeof expiresAt === 'number' && expiresAt > Date.now() ? held : null;
+      if (typeof expiresAt !== 'number') return null;
+      /* Un COMPTE échu reste tenu : l'application le restaure et renouvelle son jeton (#23996). */
+      return Reflect.get(held, 'kind') !== 'guest' || expiresAt > Date.now() ? held : null;
     } catch {
       return null;
     }

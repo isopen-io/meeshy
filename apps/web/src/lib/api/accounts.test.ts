@@ -306,3 +306,18 @@ describe('la liste des comptes montre MA photo du moment (#8886)', () => {
     expect(device.vault.hasPreservedSession('a1')).toBe(true);
   });
 });
+
+describe('un compte gardé reçoit le jeton renouvelé (#23996)', () => {
+  test('le jeton renouvelé pendant la session est celui que le coffre range, et celui que la bascule rend', () => {
+    const device = makeDevice();
+    device.signIn(alice, 'ta');
+    device.store.getState().renewToken({ userId: alice.id, presentedToken: 'ta', token: 'ta-renouvele', expiresIn: DAY_S });
+
+    device.switcher.suspend();
+    device.signIn(bob, 'tb');
+
+    expect(device.vault.list().find((account) => account.user.id === alice.id)?.session).toMatchObject({ token: 'ta-renouvele', sessionToken: 's-ta' });
+    expect(device.switcher.switchTo(alice.id)).toBe('switched');
+    expect(device.activeToken()).toBe('ta-renouvele');
+  });
+});

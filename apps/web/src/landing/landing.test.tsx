@@ -341,11 +341,18 @@ describe('le script de la landing — qui est là', () => {
     expect(document.documentElement.getAttribute('data-session')).toBe('member');
   });
 
-  test('une session expirée ou corrompue ⇒ personne', () => {
-    harness({ language: 'en', stored: session({ token: 't', expiresAt: Date.now() - 1 }) });
+  test('un invité expiré, une entrée corrompue ou sans échéance ⇒ personne', () => {
+    harness({ language: 'en', stored: session({ kind: 'guest', sessionToken: 's', expiresAt: Date.now() - 1 }) });
+    expect(document.documentElement.getAttribute('data-session')).toBe('none');
+    harness({ language: 'en', stored: session({ token: 't' }) });
     expect(document.documentElement.getAttribute('data-session')).toBe('none');
     harness({ language: 'en', stored: { [SESSION_KEY]: '{oops' } });
     expect(document.documentElement.getAttribute('data-session')).toBe('none');
+  });
+
+  test('un compte dont l’échéance annoncée est passée reste un membre : l’application le restaure et renouvelle son jeton (#23996)', () => {
+    harness({ language: 'en', stored: session({ token: 't', sessionToken: 's', user: { id: 'u' }, expiresAt: Date.now() - 1 }) });
+    expect(document.documentElement.getAttribute('data-session')).toBe('member');
   });
 
   test('un invité ⇒ data-session="guest"', () => {

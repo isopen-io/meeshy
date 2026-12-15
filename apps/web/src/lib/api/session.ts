@@ -36,10 +36,12 @@ import { claimLegacySession } from './legacy-session';
  *    sur tout ce que la charge TRANSPORTE ») appliquée au stockage.
  *
  * 2. L'ÉCHÉANCE. Le jeton servi porte sa durée (`expiresIn`, `login.ts:211` —
- *    24 h, ou 365 j sous `rememberDevice`). Restaurer une session périmée
- *    présenterait un écran authentifié que le premier 401 défait aussitôt :
- *    « la session est tenue » deviendrait un état de plus, pas une session.
- *    Une entrée SANS échéance est CORROMPUE — jamais « valide pour toujours ».
+ *    24 h, ou 365 j sous `rememberDevice`). Une entrée SANS échéance est
+ *    CORROMPUE — jamais « valide pour toujours ». Un INVITÉ échu est purgé à
+ *    la restauration. Un COMPTE échu, lui, est restauré (#23996, D-250) :
+ *    `expiresAt` n'est que l'horizon ANNONCÉ, le JWT ne vit que 24 h et la
+ *    session se renouvelle (`session-renewal.ts`) — seule la passerelle sait
+ *    si elle vaut encore, et c'est son refus qui la ferme, avec son motif.
  */
 
 /**
@@ -121,9 +123,8 @@ export type AuthenticatedSession = {
   readonly token: string;
   readonly sessionToken: string;
   /** Horodatage epoch ms — `Date.now() + expiresIn × 1000` au moment où
-   * la passerelle a servi le jeton. Lu par la restauration, et par le
-   * rafraîchissement proactif quand il viendra (miroir
-   * `AuthManager.swift:741`). */
+   * la passerelle a servi le jeton : l'horizon ANNONCÉ de la session. Ce
+   * n'est pas l'échéance du JWT, qui se lit dans le jeton (`jwt-expiry.ts`). */
   readonly expiresAt: number;
 };
 
@@ -205,6 +206,19 @@ export type SessionStoreState = {
   /** L'adresse vient d'être prouvée (#8365) : le drapeau `emailUnproven`
    * quitte la session tenue ET persistée. Sans effet hors d'un compte. */
   noteEmailProven(): void;
+  /**
+   * LE JETON RENOUVELÉ du compte tenu (#23996) — écrit seulement si ce compte
+   * tient encore le jeton PRÉSENTÉ au renouvellement : un changement de compte
+   * pendant le vol n'écrit pas le jeton d'un autre. L'horizon annoncé ne
+   * recule jamais. Rend `false` quand rien n'a été écrit.
+   */
+  renewToken(payload: {
+    readonly userId: string;
+    readonly presentedToken: string;
+    readonly token: string;
+    readonly sessionToken?: string;
+    readonly expiresIn: number;
+  }): boolean;
   restoreSession(): void;
   clearSession(): void;
   /**
@@ -438,6 +452,16 @@ function persistHeld(storage: SessionStorage, held: AuthenticatedSession, user: 
   persist(storage, { ...persisted, user, token: held.token, sessionToken: held.sessionToken, expiresAt: held.expiresAt });
 }
 
+/** Le jeton renouvelé ne réécrit que l'entrée de SA session : même compte,
+ * même identifiant de session. Un autre onglet qui s'est reconnecté garde la
+ * sienne (même règle que `persistHeld`). */
+function persistRenewed(storage: SessionStorage, previous: AuthenticatedSession, renewed: AuthenticatedSession): void {
+  const persisted = readPersisted(storage);
+  if (typeof persisted !== 'object' || persisted.kind === 'guest') return;
+  if (persisted.user.id !== previous.user.id || persisted.sessionToken !== previous.sessionToken) return;
+  persist(storage, { ...persisted, token: renewed.token, sessionToken: renewed.sessionToken, expiresAt: renewed.expiresAt });
+}
+
 function purge(storage: SessionStorage): void {
   try {
     storage.removeItem(STORAGE_KEY);
@@ -577,11 +601,25 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
       persistHeld(storage, current, user);
       set({ session: { ...current, user } });
     },
+    renewToken: ({ userId, presentedToken, token, sessionToken, expiresIn }) => {
+      const current = get().session;
+      const account = heldAccountOf(current);
+      if (account === null || account.user.id !== userId || account.token !== presentedToken) return false;
+      const renewed: AuthenticatedSession = {
+        ...account,
+        token,
+        sessionToken: sessionToken === undefined || sessionToken === '' ? account.sessionToken : sessionToken,
+        expiresAt: Math.max(account.expiresAt, now() + expiresIn * 1000),
+      };
+      persistRenewed(storage, account, renewed);
+      set({ session: current.status === 'guest' ? { ...current, account: renewed } : renewed });
+      return true;
+    },
     restoreSession: () => {
       if (readPersisted(storage) === 'absent') adoptLegacySession(storage, now());
       const persisted = readPersisted(storage);
       if (persisted === 'absent') return;
-      if (persisted === 'corrupted' || persisted.expiresAt <= now()) {
+      if (persisted === 'corrupted' || (persisted.kind === 'guest' && persisted.expiresAt <= now())) {
         purge(storage);
         return;
       }

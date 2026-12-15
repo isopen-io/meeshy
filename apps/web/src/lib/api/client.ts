@@ -11,6 +11,7 @@ import { endGuestAccess } from './guest-access-end';
 import { VIEWER_ID } from './fixtures-viewer-id';
 import { ownerCredentialOf, ownerScopeOf, type OwnerCredential } from './owner-session';
 import { sessionIdentityKey, sessionStore, type SessionState } from './session';
+import { createSessionRenewer, refreshCallOver, sessionEndReasonOfRefusal, type RenewalRefusal } from './session-renewal';
 
 /**
  * LE TRANSPORT DE PRODUCTION — l'UNIQUE instance que toute l'application
@@ -26,9 +27,11 @@ import { sessionIdentityKey, sessionStore, type SessionState } from './session';
  * Trois branchements, trois raisons :
  *  - `base` vient de `apiConfig` (UNE source, `config.ts`) ;
  *  - `credential` est DÉRIVÉ du magasin de session, jamais un second état ;
- *  - `onUnauthorized` remet le magasin à `anonymous` — un 401 sur un appel
- *    qui portait un jeton signifie « expiré ou révoqué », et le magasin le
- *    sait avant qu'un écran s'en aperçoive.
+ *  - `renewal` renouvelle le jeton du compte (#23996, D-250) : un 401 vaut un
+ *    renouvellement puis un rejeu, et seul le REFUS du renouvellement ferme
+ *    la session ;
+ *  - `onUnauthorized` remet le magasin à `anonymous` pour ce qui ne se
+ *    renouvelle pas — l'invité d'un lien, ou un rejeu refusé à son tour.
  */
 
 /**
@@ -83,21 +86,51 @@ export function sessionEmailUnproven(session: SessionState): boolean {
   return session.status === 'authenticated' && session.user.emailUnproven === true;
 }
 
+/**
+ * LE RENOUVELLEMENT REFUSÉ FERME LA SESSION, AVEC SON MOTIF (#23996). La
+ * session se ferme dans le tour — aucune requête ne repart sous un jeton que
+ * la passerelle vient de refuser ; le motif est noté pour l'écran de connexion
+ * (`lib/session-end.ts`, chargé au signal), et un compte supprimé quitte
+ * l'appareil comme sur tout autre 401 qui le nomme.
+ */
+function endRefusedSession(refusal: RenewalRefusal, userId: string): void {
+  endRevokedSession(sessionStore);
+  if (refusal.code === 'ACCOUNT_DELETED') void retireDeletedAccountLater(userId);
+  const reason = sessionEndReasonOfRefusal(refusal);
+  if (reason === null) return;
+  void import('../session-end').then(({ sessionEnd }) => sessionEnd.note(reason)).catch(() => undefined);
+}
+
+const bareTransport: HttpTransport = createHttpTransport({
+  base: apiConfig.base,
+  credential: currentCredential,
+  identity: () => sessionIdentityKey(sessionStore.getState().session),
+  deviceLocale: currentDeviceLocale,
+  onUnauthorized: () => endRevokedSession(sessionStore),
+  onAccountDeleted: retireDeletedAccountLater,
+  onGuestAccessEnded: (reason) => endGuestAccess({ reason, store: sessionStore, end: endRevokedSession, navigate }),
+  renewal: {
+    isDue: () => sessionRenewal.isDue(),
+    ensureFresh: () => sessionRenewal.ensureFresh(),
+    renewAfterRefusal: (presentedToken) => sessionRenewal.renewAfterRefusal(presentedToken),
+  },
+});
+
+/** L'UNIQUE renouveleur de l'application : le transport, le socket
+ * (`realtime.ts`) et le démarrage partagent son vol. */
+export const sessionRenewal = createSessionRenewer({
+  store: sessionStore,
+  call: refreshCallOver((request) => bareTransport.request(request)),
+  onRefused: endRefusedSession,
+});
+
 /** Enveloppé par la garde de l'e-mail (#8365) : un refus `EMAIL_NOT_VERIFIED`
  * ouvre la validation et la requête repart au code validé
  * (`lib/activation/email-gated-transport.ts`). */
-export const httpTransport: HttpTransport = withEmailGate(
-  createHttpTransport({
-    base: apiConfig.base,
-    credential: currentCredential,
-    identity: () => sessionIdentityKey(sessionStore.getState().session),
-    deviceLocale: currentDeviceLocale,
-    onUnauthorized: () => endRevokedSession(sessionStore),
-    onAccountDeleted: retireDeletedAccountLater,
-    onGuestAccessEnded: (reason) => endGuestAccess({ reason, store: sessionStore, end: endRevokedSession, navigate }),
-  }),
-  { ask: emailGate.ask, emailUnproven: () => sessionEmailUnproven(sessionStore.getState().session) },
-);
+export const httpTransport: HttpTransport = withEmailGate(bareTransport, {
+  ask: emailGate.ask,
+  emailUnproven: () => sessionEmailUnproven(sessionStore.getState().session),
+});
 
 /**
  * L'ADAPTATEUR UNIQUE ENTRE `ApiResult` ET TANSTACK QUERY (#5605,

@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import type { ApiResult } from '@/lib/api/http';
 import type { LoginRequest, LoginResponseData } from '@/lib/api/auth';
 import { forgetPendingVerification, pendingVerificationFor } from '@/lib/pending-verification';
-import { LoginDoors } from '@/routes/login';
+import { LoginForm } from '@/routes/login';
 import { typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -53,7 +53,7 @@ function mount(login: (request: LoginRequest) => Promise<ApiResult<LoginResponse
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => {
-    root.render(<LoginDoors method="password" next={next} passwordLogin={login} />);
+    root.render(<LoginForm next={next} passwordLogin={login} />);
   });
   return container;
 }

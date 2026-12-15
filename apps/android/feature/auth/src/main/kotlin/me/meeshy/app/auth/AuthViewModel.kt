@@ -5,9 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -22,6 +24,7 @@ import me.meeshy.sdk.model.auth.CredentialRefusal
 import me.meeshy.sdk.model.auth.EmailVerificationRequest
 import me.meeshy.sdk.model.auth.KeepSignedInPolicy
 import me.meeshy.sdk.model.auth.LoginAccountIntent
+import me.meeshy.sdk.model.auth.LoginDoor
 import me.meeshy.sdk.model.auth.LoginEmailCandidate
 import me.meeshy.sdk.model.auth.LoginFlow
 import me.meeshy.sdk.model.auth.LoginFlowEvent
@@ -31,6 +34,7 @@ import me.meeshy.sdk.model.auth.LoginOutcome
 import me.meeshy.sdk.model.auth.PendingEmailVerification
 import me.meeshy.sdk.model.auth.SavedAccount
 import me.meeshy.sdk.model.auth.SavedAccounts
+import me.meeshy.sdk.model.auth.SentEmailCode
 import me.meeshy.sdk.model.auth.ServerEnvironment
 import me.meeshy.sdk.model.auth.ServerEnvironmentResolver
 import me.meeshy.sdk.net.MeeshyConfig
@@ -80,6 +84,8 @@ data class AuthUiState(
      * de l'app et la renouvelle. Le rideau de démarrage tient pendant ce temps — l'écran de connexion ne clignote pas.
      */
     val isRestoringSession: Boolean = false,
+    /** La passerelle a refusé le mot de passe de CET identifiant : « Mot de passe oublié ? » paraît alors, pas avant (#23997). */
+    val offersForgotPassword: Boolean = false,
 ) {
     /** Ce que la session qui s'ouvre garde : le premier compte de l'appareil l'est sans question (iOS `keepsNewSession`). */
     val keepsNewSession: Boolean get() = KeepSignedInPolicy.keepsNewSession(offersKeepSignedIn, keepSignedIn)
@@ -87,7 +93,11 @@ data class AuthUiState(
     /** iOS `LoginView.prefillableEmail` : l'identifiant tapé quand c'est une adresse valide — le lien par e-mail et le mot de passe oublié la reçoivent. */
     val prefillableEmail: String get() = LoginEmailCandidate.from(username)
 
+    /** « Se connecter » d'un compte enregistré : son mot de passe est la seule saisie, il est donc requis. */
     val canSubmit: Boolean get() = username.isNotBlank() && password.isNotBlank() && !isSubmitting
+
+    /** « Continuer » du formulaire : actif dès que l'identifiant existe, le mot de passe est facultatif ([LoginDoor]). */
+    val canContinue: Boolean get() = LoginDoor.canContinue(username, isSubmitting)
 
     /** « Se connecter » de l'étape 2FA : un code TOTP ou un code de secours complet (iOS `LoginView`, contrat `POST /auth/login/2fa`). */
     val canSubmitTwoFactor: Boolean get() = TwoFactorCodeField.isComplete(twoFactorCode) && !isSubmitting
@@ -120,6 +130,12 @@ data class AuthUiState(
         get() = ServerEnvironmentResolver.serverOrigin(
             ServerEnvironmentResolver.apiBaseUrl(selectedEnvironment, customHostInput),
         )
+}
+
+/** Ce que l'écran de connexion demande à son hôte une seule fois. */
+sealed interface LoginEffect {
+    /** Le code et le lien sont partis à l'adresse tapée : la connexion par e-mail s'ouvre sur son attente. */
+    data object OpenEmailCode : LoginEffect
 }
 
 /** Le renvoi du code de vérification : iOS `EmailVerificationView` (« Renvoyer le code », « Code renvoyé ! »). */
@@ -155,6 +171,9 @@ class AuthViewModel @Inject constructor(
         ),
     )
     val state: StateFlow<AuthUiState> = _state.asStateFlow()
+
+    private val effects = Channel<LoginEffect>(Channel.BUFFERED)
+    val effect = effects.receiveAsFlow()
 
     /** La restauration en vol : une connexion faite à la main la remplace, jamais l'inverse. */
     private var restoration: Job? = null
@@ -225,7 +244,7 @@ class AuthViewModel @Inject constructor(
     }
 
     fun onUsernameChange(value: String) {
-        _state.update { it.copy(username = value, errorMessage = null, errorRes = null) }
+        _state.update { it.copy(username = value, errorMessage = null, errorRes = null, offersForgotPassword = false) }
     }
 
     fun onPasswordChange(value: String) {
@@ -342,6 +361,37 @@ class AuthViewModel @Inject constructor(
         }
     }
 
+    /**
+     * « Continuer » (#23997) : UN bouton, la porte se lit de la saisie ([LoginDoor]). Un mot de passe ⇒ la connexion
+     * par mot de passe, inchangée ; sinon une adresse ⇒ le code et le lien partent, liés à cet appareil, et la saisie
+     * du code s'ouvre ; sinon rien ne part et le champ dit ce qui manque.
+     */
+    fun continueLogin() {
+        val current = _state.value
+        if (current.isSubmitting || current.username.isBlank()) return
+        when (val door = LoginDoor.resolve(current.username, current.password)) {
+            LoginDoor.Password -> login()
+            is LoginDoor.EmailCode -> requestEmailCode(door.email)
+            LoginDoor.NeedsPasswordOrEmail ->
+                _state.update { it.copy(errorMessage = null, errorRes = R.string.login_door_needs_password_or_email) }
+        }
+    }
+
+    private fun requestEmailCode(email: String) {
+        abandonRestoration()
+        _state.update { it.copy(isSubmitting = true, errorMessage = null, errorRes = null) }
+        viewModelScope.launch {
+            when (val result = authRepository.requestEmailCode(email)) {
+                is NetworkResult.Failure -> showRefusal(result.error.code, result.error.httpStatus, result.error.message)
+                is NetworkResult.Success -> {
+                    loginHandoffs.sentEmailCode.hold(SentEmailCode(email, result.data))
+                    _state.update { it.copy(isSubmitting = false) }
+                    effects.trySend(LoginEffect.OpenEmailCode)
+                }
+            }
+        }
+    }
+
     fun login() {
         val current = _state.value
         if (current.isSubmitting) return
@@ -353,10 +403,17 @@ class AuthViewModel @Inject constructor(
         _state.update { it.copy(isSubmitting = true, errorMessage = null, errorRes = null) }
         viewModelScope.launch {
             when (val result = authRepository.loginOutcome(current.username.trim(), current.password, rememberDevice = current.keepsNewSession)) {
-                is NetworkResult.Failure -> showRefusal(result.error.code, result.error.httpStatus, result.error.message)
+                is NetworkResult.Failure -> {
+                    showRefusal(result.error.code, result.error.httpStatus, result.error.message)
+                    notePasswordRefusal(CredentialRefusal.classify(result.error.code, result.error.httpStatus))
+                }
                 is NetworkResult.Success -> followOutcome(result.data)
             }
         }
+    }
+
+    private fun notePasswordRefusal(refusal: CredentialRefusal) {
+        if (LoginDoor.offersForgotPassword(refusal)) _state.update { it.copy(offersForgotPassword = true) }
     }
 
     fun onTwoFactorCodeChange(value: String) {

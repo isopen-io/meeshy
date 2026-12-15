@@ -2,18 +2,39 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-// MARK: - Phases 3 et 4 — la carte d'identité, en verre liquide (#8288)
+// MARK: - L'identité dépliée, et la carte du code (#8288, #23998)
 //
-// Elle paraît quand l'adresse est cohérente et porte, dans l'ordre : le nom
-// affiché et le @pseudo pré-dérivés et modifiables, les refus qui la visent
-// (pseudo pris, « Est-ce vous ? »), le mot de passe facultatif, et « Valider
-// mon compte maintenant » — qui crée le compte et fait paraître le code DANS
-// la carte (`EmailCodeEntry`, la saisie de l'écran du code, jamais une
-// seconde). Le code juste, ou le lien ouvert ailleurs, lance le feu
-// d'artifice de l'arrivée (`ArrivalFireworksCanvas`).
+// Au repos, l'identité n'est qu'une puce (`SignupView.identityChip`). Touchée —
+// ou visée par un refus —, elle déplie ICI le nom affiché et le @pseudo
+// pré-dérivés et modifiables, puis le mot de passe facultatif. Aucune phrase
+// ne les accompagne : seuls les refus se posent sous les champs.
+//
+// La carte en verre ne sert plus que le compte SANS session (l'adresse
+// revendiquée, #8214) : son code à 6 chiffres (`EmailCodeEntry`, la saisie de
+// l'écran du code, jamais une seconde), puis le feu d'artifice du compte
+// validé (`ArrivalFireworksCanvas`).
 
 extension SignupView {
 
+    /// Nom affiché, pseudo et mot de passe facultatif — dépliés par la puce.
+    var identityEditor: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
+            derivedIdentityBlock
+            passwordField
+        }
+        .padding(MeeshySpacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .adaptiveLiquidGlass(in: Self.cardShape)
+        .overlay(
+            Self.cardShape
+                .stroke(theme.inputBorder.opacity(MeeshyOpacity.medium), lineWidth: 1)
+                .allowsHitTesting(false)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("auth.signup.identity.editor")
+    }
+
+    /// La carte du compte créé SANS session : son code, puis sa validation.
     var identityCard: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
             Text(String(localized: "auth.signup.card.title", defaultValue: "Votre compte", bundle: .main))
@@ -23,15 +44,7 @@ extension SignupView {
 
             switch viewModel.card {
             case .editing:
-                derivedIdentityBlock
-                if viewModel.showsEmailTakenActions {
-                    emailTakenActions
-                }
-                if isPasswordRevealed {
-                    passwordField
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                }
-                validateNowButton
+                EmptyView()
             case .awaitingCode(let step):
                 codeStep(step)
             case .verified:
@@ -162,7 +175,7 @@ extension SignupView {
     // MARK: Refus — l'adresse déjà utilisée (#8216)
 
     /// L'ADRESSE EST DÉJÀ UTILISÉE — ce qu'on peut faire, en UN geste (#8216),
-    /// désormais DANS la carte (#8288). Quand la passerelle sert le détenteur
+    /// sous l'adresse, au-dessus des puces (#23998). Quand la passerelle sert le détenteur
     /// MASQUÉ (#8214), la carte demande d'abord « Est-ce vous ? ». Miroir web :
     /// `EmailTakenActions` (`apps/web/src/components/email-taken-actions.tsx`).
     @ViewBuilder
@@ -281,88 +294,33 @@ extension SignupView {
 
     // MARK: Mot de passe
     //
-    // UNE saisie, FACULTATIVE depuis #6424 sans le dire (#6582 web, #7897) : le
-    // bouton actif sans lui le prouve. Il paraît quand l'identité est DÉFINIE,
-    // et sa conséquence se lit AU REPOS sous le champ (#17671, règle 7) : « sans
-    // mot de passe, la porte est le lien reçu par e-mail » est propre à Meeshy.
-
-    var passwordWhyDetail: String {
-        String(
-            localized: "auth.signup.password.why.detail",
-            defaultValue: "Sans mot de passe, vous vous connectez toujours par un lien reçu par e-mail.",
-            bundle: .main
-        )
-    }
+    // UNE saisie, FACULTATIVE depuis #6424 : le bouton actif sans lui le prouve.
+    // Rien ne se lit sous lui au repos (#23998) — ce que son absence implique
+    // est dit dans les conditions d'utilisation, et la connexion l'applique
+    // (`LoginDoor` : sans mot de passe, l'adresse reçoit un code).
 
     var passwordField: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            fieldBlock(
-                field: .password,
-                label: String(localized: "auth.signup.password.label", defaultValue: "Mot de passe", bundle: .main),
-                labelsContent: false
-            ) {
-                MeeshyPasswordField(
-                    String(localized: "auth.signup.password.placeholder", defaultValue: "6 caractères minimum", bundle: .main),
-                    text: $viewModel.form.password,
-                    role: .new,
-                    focus: $focusedField,
-                    equals: .password,
-                    accessibilityLabel: String(localized: "auth.signup.password.label", defaultValue: "Mot de passe", bundle: .main),
-                    eyeColor: theme.textMuted
-                )
-                .submitLabel(.go)
-                .onSubmit { attemptPrimary() }
-                .foregroundColor(theme.textPrimary)
-            }
-
-            Text(passwordWhyDetail)
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                .foregroundStyle(theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    // MARK: Phase 4 — valider maintenant, le code, le compte validé
-
-    /// « Valider mon compte maintenant » — crée le compte en TENANT sa session,
-    /// et fait paraître le code dans la carte.
-    private var validateNowButton: some View {
-        Button {
-            focusedField = nil
-            Task {
-                if await viewModel.validateNow() {
-                    HapticFeedback.light()
-                } else {
-                    HapticFeedback.error()
-                }
-            }
-        } label: {
-            ZStack {
-                if viewModel.isValidating {
-                    ProgressView().tint(MeeshyColors.indigo500)
-                } else {
-                    Text(String(localized: "auth.signup.card.validateNow", defaultValue: "Valider mon compte maintenant", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                        .foregroundStyle(theme.textPrimary)
-                        .multilineTextAlignment(.center)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                    .fill(MeeshyColors.indigo500.opacity(MeeshyOpacity.light))
-                    .overlay(RoundedRectangle(cornerRadius: MeeshyRadius.md).stroke(MeeshyColors.indigo500.opacity(MeeshyOpacity.strong), lineWidth: 1))
+        fieldBlock(
+            field: .password,
+            label: String(localized: "auth.signup.password.label", defaultValue: "Mot de passe", bundle: .main),
+            labelsContent: false
+        ) {
+            MeeshyPasswordField(
+                String(localized: "auth.signup.password.placeholder", defaultValue: "6 caractères minimum", bundle: .main),
+                text: $viewModel.form.password,
+                role: .new,
+                focus: $focusedField,
+                equals: .password,
+                accessibilityLabel: String(localized: "auth.signup.password.label", defaultValue: "Mot de passe", bundle: .main),
+                eyeColor: theme.textMuted
             )
+            .submitLabel(.go)
+            .onSubmit { attemptPrimary() }
+            .foregroundColor(theme.textPrimary)
         }
-        .buttonStyle(.plain)
-        .disabled(!viewModel.form.canSubmit || viewModel.isValidating || viewModel.isSubmitting)
-        .opacity(viewModel.form.canSubmit ? 1 : 0.6)
-        .accessibilityLabel(String(localized: "auth.signup.card.validateNow", defaultValue: "Valider mon compte maintenant", bundle: .main))
-        .accessibilityValue(viewModel.isValidating
-                            ? String(localized: "auth.signup.submit.inProgress", defaultValue: "Création en cours", bundle: .main)
-                            : "")
-        .accessibilityIdentifier("auth.signup.card.validateNow")
     }
+
+    // MARK: Le code du compte sans session, puis le compte validé
 
     @ViewBuilder
     private func codeStep(_ step: SignupCodeStep) -> some View {

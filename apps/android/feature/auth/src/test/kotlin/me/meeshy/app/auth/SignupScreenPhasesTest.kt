@@ -1,13 +1,11 @@
 package me.meeshy.app.auth
 
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performClick
@@ -114,14 +112,29 @@ class SignupScreenPhasesTest {
     }
 
     @Test
-    fun `a plausible number reveals the address, then a coherent address reveals the card`() {
+    fun `a plausible number reveals the address, then a coherent address reveals two chips and no card`() {
         show(rig())
 
         typePhone("0612345678")
         compose.onNodeWithTag(SIGNUP_EMAIL_TAG).assertExists()
-        compose.onNodeWithTag(SIGNUP_CARD_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(SIGNUP_CHIPS_TAG).assertDoesNotExist()
 
         typeEmail("ada@meeshy.me")
+        compose.onNodeWithTag(SIGNUP_CHIPS_TAG).assertExists()
+        compose.onNodeWithTag(SIGNUP_IDENTITY_CHIP_TAG).assertExists()
+        compose.onNodeWithTag(SIGNUP_LANGUAGE_CHIP_TAG).assertExists()
+        compose.onNodeWithTag(SIGNUP_CARD_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `touching the identity chip opens the editing of the name, the username and the password`() {
+        show(rig())
+        typePhone("0612345678")
+        typeEmail("ada@meeshy.me")
+
+        compose.onNodeWithTag(SIGNUP_IDENTITY_CHIP_TAG).performScrollTo().performClick()
+        compose.waitForIdle()
+
         compose.onNodeWithTag(SIGNUP_CARD_TAG).assertExists()
         compose.onNodeWithTag(SIGNUP_USERNAME_TAG).assertTextContains("ada")
     }
@@ -196,13 +209,22 @@ class SignupScreenPhasesTest {
     }
 
     @Test
-    fun `the card carries no second title and says what no password means, at rest`() {
+    fun `no permanent note sits under a field, at rest or with the identity open`() {
         show(rig())
         typePhone("0612345678")
         typeEmail("ada@meeshy.me")
 
-        compose.onAllNodesWithText("Your account").assertCountEquals(0)
-        compose.onAllNodesWithText("Why set a password now?").assertCountEquals(0)
-        compose.onNodeWithText("Without a password, you sign in with a link sent by email.").performScrollTo().assertIsDisplayed()
+        val notes = listOf(
+            "Your account",
+            "Why set a password now?",
+            "Without a password, you sign in with a link sent by email.",
+            "Validate my account now",
+        )
+        notes.forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
+
+        compose.onNodeWithTag(SIGNUP_IDENTITY_CHIP_TAG).performScrollTo().performClick()
+        compose.waitForIdle()
+
+        notes.forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
     }
 }

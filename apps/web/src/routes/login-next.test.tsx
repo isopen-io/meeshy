@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { sessionStore } from '@/lib/api/session';
 import { defaultMagicLinkDeps, type MagicLinkPanelDeps } from '@/components/magic-link-panel';
-import { LoginDoors } from '@/routes/login';
+import { LoginForm } from '@/routes/login';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 /**
@@ -53,7 +53,7 @@ function mount(
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => {
-    root.render(<LoginDoors method={method} next={next} {...(magicLinkDeps === undefined ? {} : { magicLinkDeps })} />);
+    root.render(<LoginForm next={next} {...(magicLinkDeps === undefined ? {} : { magicLinkDeps })} />);
   });
   return container;
 }

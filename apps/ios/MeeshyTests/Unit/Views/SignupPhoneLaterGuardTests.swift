@@ -33,21 +33,19 @@ final class SignupPhoneLaterGuardTests: XCTestCase {
         return try XCTUnwrap(json?["strings"] as? [String: Any])
     }
 
-    // MARK: - La phrase d'utilité est AFFICHÉE
+    // MARK: - Aucune note permanente sous le numéro (#23998)
 
-    func test_phoneField_showsTheBenefitPermanently_withoutInfoButton() throws {
+    /// La phrase d'utilité quitte l'écran : ce que le numéro débloque se lit
+    /// dans le contrat d'utilisation. Elle ne revient pas derrière un (i), et
+    /// le refus du numéro, lui, reste dit sous le champ.
+    func test_phoneField_hasNoPermanentBenefit_norInfoButton_theRefusalStays() throws {
         let source = try phoneSource()
-        XCTAssertTrue(source.contains("auth.signup.phone.benefit"),
-                      "la phrase d'utilité du numéro doit rester")
-        XCTAssertFalse(source.contains("AuthInfoHintButton"),
-                       "le (i) du téléphone disparaît : la phrase est déjà lisible sous le champ")
-        XCTAssertFalse(source.contains("AuthInfoHintText"),
-                       "un texte repliable n'a plus lieu d'être : la phrase est affichée en permanence")
+        XCTAssertFalse(source.contains("phoneBenefit"), "plus de phrase permanente sous le numéro")
+        XCTAssertFalse(source.contains("auth.signup.phone.benefit"), "la clé n'est plus lue par l'écran iOS")
+        XCTAssertFalse(source.contains("AuthInfoHintButton"), "elle ne revient pas derrière un (i)")
+        XCTAssertFalse(source.contains("AuthInfoHintText"), "ni derrière un texte repliable")
         let field = try window(from: "var phoneField: some View {", to: "\n    static var ", in: source)
-        XCTAssertTrue(field.contains("Text(phoneBenefit)"),
-                      "la phrase d'utilité est rendue comme un texte permanent dans le champ téléphone")
-        XCTAssertTrue(field.contains(".accessibilityHint(phoneBenefit)"),
-                      "VoiceOver l'énonce toujours sur le champ")
+        XCTAssertTrue(field.contains("errorRow(for: .phoneNumber)"), "le refus du numéro reste dit sous le champ")
     }
 
     // MARK: - Rien ne passe le numéro (#9343)

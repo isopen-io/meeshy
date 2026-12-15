@@ -5,7 +5,7 @@ import type { LoginRequest, LoginResponseData } from '@/lib/api/auth';
 import type { ApiResult } from '@/lib/api/http';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { MagicLinkValidation } from '@/components/magic-link-validation';
-import { LoginDoors, ageBlockedFromSearch } from '@/routes/login';
+import { LoginForm, ageBlockedFromSearch } from '@/routes/login';
 import { createActMounter, typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -46,7 +46,7 @@ describe('connexion par mot de passe — 403 AGE_BELOW_MINIMUM', () => {
       calls.push(request);
       return BLOCKED;
     };
-    const host = await mount(<LoginDoors method="password" passwordLogin={login} />);
+    const host = await mount(<LoginForm passwordLogin={login} />);
     typeInto(host.querySelector<HTMLInputElement>('#login-username'), 'lea');
     typeInto(host.querySelector<HTMLInputElement>('#login-password'), 'secret-1');
     await act(async () => {
@@ -67,7 +67,7 @@ describe('connexion par mot de passe — 403 AGE_BELOW_MINIMUM', () => {
       calls += 1;
       return BLOCKED;
     };
-    const host = await mount(<LoginDoors method="password" passwordLogin={login} />);
+    const host = await mount(<LoginForm passwordLogin={login} />);
     typeInto(host.querySelector<HTMLInputElement>('#login-username'), 'lea');
     typeInto(host.querySelector<HTMLInputElement>('#login-password'), 'secret-1');
     await act(async () => {
@@ -85,7 +85,7 @@ describe('connexion par mot de passe — 403 AGE_BELOW_MINIMUM', () => {
 describe('l’accueil vient de refuser la date — la connexion s’ouvre sur ?motif=age', () => {
   test('le même écran, et « Compris » rend la porte', async () => {
     const login = async (): Promise<ApiResult<LoginResponseData>> => BLOCKED;
-    const host = await mount(<LoginDoors method="password" ageBlocked={ageBlockedFromSearch(new URLSearchParams('motif=age'))} passwordLogin={login} />);
+    const host = await mount(<LoginForm ageBlocked={ageBlockedFromSearch(new URLSearchParams('motif=age'))} passwordLogin={login} />);
     expect(title(host)).toBe('Meeshy est réservé aux 13 ans et plus');
     await click(host.querySelector<HTMLElement>('[data-age-blocked-confirm]'));
     expect(host.querySelector('form')).not.toBeNull();
