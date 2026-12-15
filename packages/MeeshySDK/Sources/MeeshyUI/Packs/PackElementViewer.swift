@@ -357,6 +357,7 @@ struct PackViewerFooter: View {
 struct PackInstallButton: View {
     let row: PackRow
     let busy: Bool
+    var wording: PackButtonWording = .install
     let onToggle: (String) -> Void
 
     var body: some View {
@@ -364,7 +365,7 @@ struct PackInstallButton: View {
             HapticFeedback.light()
             onToggle(row.slug)
         } label: {
-            Text(PackShopView.buttonTitle(for: row))
+            Text(PackShopView.buttonTitle(for: row, wording: wording))
                 .font(MeeshyFont.relative(13, weight: .semibold, design: .rounded))
                 .foregroundStyle(row.installed ? Color.primary : Color.white)
                 .padding(.horizontal, 14)
@@ -382,6 +383,7 @@ struct PackInstallButton: View {
         .buttonStyle(.plain)
         .disabled(busy)
         .opacity(busy ? 0.6 : 1)
-        .accessibilityLabel(PackShopView.voiceOverLabel(for: row))
+        .accessibilityLabel(PackShopView.voiceOverLabel(for: row, wording: wording))
+        .accessibilityIdentifier("shop.pack.button.\(row.slug)")
     }
 }
