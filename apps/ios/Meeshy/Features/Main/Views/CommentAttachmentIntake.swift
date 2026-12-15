@@ -445,7 +445,18 @@ enum CommentStickerPiece {
         if case .packItem(_, let item) = choice {
             return await StickerPackItemImages.load(item)?.data
         }
+        if case .reference(let pick) = choice {
+            return await referenceImage(pick.reference)?.pngData()
+        }
         return still(choice)?.pngData()
+    }
+
+    /// L'image fixe d'une référence posée dans la zone (#23744), lue comme la scène la lit ; à défaut, son glyphe.
+    private static func referenceImage(_ reference: StickerReference) async -> UIImage? {
+        let prism = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+        if let still = await StickerRefStill.image(for: reference, prism: prism) { return UIImage(cgImage: still) }
+        let glyph = StorySticker.fallbackEmoji(for: reference)
+        return ConversationStickerRendering.emojiImage(glyph.isEmpty ? StorySticker.imageFallbackEmoji : glyph)
     }
 
     private static func still(_ choice: StickerSheetChoice) -> UIImage? {

@@ -72,14 +72,36 @@ final class StickerReferenceDoorsTests: XCTestCase {
 
     // MARK: - Commentaire
 
-    func test_commentDestination_handsTheReferenceToItsHost() throws {
-        var sent: [StickerReference] = []
-        let destination = CommentStickerDestination.make(onReference: { sent.append($0) }) { _ in }
+    /// UN chemin sur les trois surfaces (#23744) : une référence se POSE dans la zone, comme tout sticker, et part
+    /// avec le texte du commentaire — jamais un envoi immédiat à part.
+    func test_commentDestination_posesTheReferenceInTheZone_likeAnyChoice() throws {
+        var chosen: [StickerReferencePick] = []
+        let destination = CommentStickerDestination.make { choice in
+            if case .reference(let pick) = choice { chosen.append(pick) }
+        }
 
-        try XCTUnwrap(destination.onReference)(try pick())
+        try XCTUnwrap(destination.onReference, "les trois surfaces offrent les packs installés par référence")(try pick())
 
-        XCTAssertEqual(sent, [try pick().reference])
-        XCTAssertNil(CommentStickerDestination.make { _ in }.onReference, "sans hôte qui l'envoie, le chemin d'hier")
+        XCTAssertEqual(chosen, [try pick()])
+    }
+
+    func test_aReferencePosedInTheZone_carriesItsDescriptor_andLeavesAloneWithTheText() throws {
+        let reference = try pick().reference
+        var staged = ComposerAttachment.image()
+        staged.sticker = CommentStickerPiece.descriptor(for: .reference(try pick()))
+
+        let plan = CommentStickerWire.plan(zone: [staged], carriesPlaceOrCitation: false)
+
+        XCTAssertEqual(plan.sticker?.ref, reference)
+        XCTAssertTrue(plan.pieces.isEmpty, "une référence voyage seule, sans son image")
+    }
+
+    func test_aReferencePosedInTheZone_hasAnImageToShow() async throws {
+        let emoji = StickerReference.emoji(try XCTUnwrap(EmojiStickerRef(glyph: "🎉")))
+
+        let data = await CommentStickerPiece.imageData(for: .reference(StickerReferencePick(reference: emoji)))
+
+        XCTAssertNotNil(data.flatMap(UIImage.init(data:)), "la zone montre la référence posée, jamais une case vide")
     }
 
     // MARK: - Genmoji séparé de la phrase

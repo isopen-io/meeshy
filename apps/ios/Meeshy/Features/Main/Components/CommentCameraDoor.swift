@@ -35,11 +35,12 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Caméra et sticker du composeur de commentaire ; `onOpen` prépare l'hôte, `onReference` envoie une référence (#23147).
+    /// Caméra et sticker du composeur de commentaire ; `onOpen` prépare l'hôte. Tout sticker, référence comprise, se
+    /// pose dans la zone et part avec le commentaire (#23744).
     func commentMediaDoors(attachments: Binding<[ComposerAttachment]>, limit: Int = MAX_POST_MEDIA, accentColor: String = MeeshyColors.brandPrimaryHex,
-                           onOpen: @escaping () -> Void = {}, onReference: ((StickerReference) -> Void)? = nil) -> some View {
+                           onOpen: @escaping () -> Void = {}) -> some View {
         modifier(CommentCameraModifier(attachments: attachments, limit: limit, onOpen: onOpen))
-            .modifier(CommentStickerModifier(attachments: attachments, limit: limit, accentColor: accentColor, onOpen: onOpen, onReference: onReference))
+            .modifier(CommentStickerModifier(attachments: attachments, limit: limit, accentColor: accentColor, onOpen: onOpen))
     }
 }
 
@@ -87,14 +88,14 @@ struct ComposerStickerDoor {
 /// sticker rejoint la zone d'aperçu comme une image du commentaire, et ni
 /// l'une ni l'autre ne mène à la vitrine (partir vers Réglages laisserait le
 /// commentaire derrière).
+///
+/// **UN chemin, le même sur les trois surfaces (fil, détail, story — #23744)** :
+/// un sticker choisi PAR SA RÉFÉRENCE (#23147) se pose aussi dans la zone, et
+/// `CommentStickerWire` décide à l'envoi qu'il voyage seul, sans son image.
 enum CommentStickerDestination {
-    /// `onReference` posé, la destination reçoit aussi un sticker PAR SA RÉFÉRENCE (#23147) ; sans lui, la feuille
-    /// garde ses sources d'hier et le sticker rejoint la zone comme une image.
-    static func make(onReference: ((StickerReference) -> Void)? = nil,
-                     _ onChoice: @escaping (StickerSheetChoice) -> Void) -> StickerSheetDestination {
-        let destination = StickerSheetDestination(diesCut: true, onChoice: onChoice)
-        guard let onReference else { return destination }
-        return destination.receivingReferences { onReference($0.reference) }
+    static func make(_ onChoice: @escaping (StickerSheetChoice) -> Void) -> StickerSheetDestination {
+        StickerSheetDestination(diesCut: true, onChoice: onChoice)
+            .receivingReferences { onChoice(.reference($0)) }
     }
 }
 
@@ -114,7 +115,6 @@ private struct CommentStickerModifier: ViewModifier {
     let limit: Int
     let accentColor: String
     let onOpen: () -> Void
-    var onReference: ((StickerReference) -> Void)? = nil
 
     @State private var isPresented = false
 
@@ -123,22 +123,13 @@ private struct CommentStickerModifier: ViewModifier {
             .environment(\.composerStickerDoor, ComposerStickerDoor(open: {
                 onOpen()
                 isPresented = true
-            }, drawer: CommentStickerDestination.make(onReference: onReference) { stage($0) }))
+            }, drawer: CommentStickerDestination.make { stage($0) }))
             .sheet(isPresented: $isPresented) {
-                MeeshyStickerSheet(destination: CommentStickerDestination.make(onReference: sendingFromSheet) { choice in
+                MeeshyStickerSheet(destination: CommentStickerDestination.make { choice in
                     isPresented = false
                     stage(choice)
                 }, accentColor: accentColor)
             }
-    }
-
-    /// La feuille se ferme au choix d'une référence, comme à celui d'un sticker d'hier.
-    private var sendingFromSheet: ((StickerReference) -> Void)? {
-        guard let onReference else { return nil }
-        return { reference in
-            isPresented = false
-            onReference(reference)
-        }
     }
 
     private func stage(_ choice: StickerSheetChoice) {
