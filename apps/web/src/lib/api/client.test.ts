@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, describe, expect, test } from 'bun:test';
 
 import { ApiError, credentialFromSession, sessionRenewal, unwrap } from './client';
 import type { ApiResult } from './http';
@@ -49,6 +49,9 @@ describe('credentialFromSession', () => {
  * branchement au transport par `http-renewal.test.ts`.
  */
 describe('sessionRenewal — ce que le socle sait sans rien charger', () => {
+  const avant = sessionStore.getState().session;
+  afterAll(() => sessionStore.setState({ session: avant }));
+
   const segment = (value: unknown): string => btoa(JSON.stringify(value)).replace(/\+/gu, '-').replace(/\//gu, '_').replace(/=+$/u, '');
   const jwt = (expiresAtMs: number): string => `${segment({ alg: 'HS256' })}.${segment({ exp: Math.floor(expiresAtMs / 1000) })}.s`;
   const hold = (token: string) =>
