@@ -249,8 +249,6 @@ const pt = {
   'map.battery.failed': 'Leitura não pedida, tente de novo',
   'map.card.more': 'Mais ações',
   'map.card.authorize': 'Ver a distância: permitir minha localização',
-  'map.card.distanceWalk': 'a {distance} · {minutes} min a pé',
-  'map.card.distanceFar': 'a {distance}',
   'map.card.distanceApprox': 'a cerca de {distance}',
   'map.card.call': 'Ligar',
   'map.card.write': 'Escrever',

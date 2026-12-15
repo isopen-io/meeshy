@@ -25,7 +25,7 @@ import { callActions } from '@/lib/calls/call-actions';
 import { startCallWithPerson } from '@/lib/calls/call-starter';
 import { primeTones } from '@/lib/calls/call-tones';
 import { friendMenuOf, isDestructiveFriendMenuItem, type FriendMenuItem } from '@/lib/discover/friend-menu';
-import { friendPreviewPillsOf, previewFreshnessOf, previewLineOf } from '@/lib/discover/friend-preview';
+import { friendPreviewPillsOf, previewFreshnessOf } from '@/lib/discover/friend-preview';
 import { personNameOf } from '@/lib/discover/view';
 import { translateBattery, useBatteryCatalog } from '@/lib/i18n-battery-catalog';
 import { translate } from '@/lib/i18n-catalog';
@@ -47,7 +47,8 @@ import { href, navigate } from '@/routes/route-table';
 
 /**
  * **L'APERÇU D'UN AMI** (#22495, B1–B2) — ouvert par l'appui long ou le clic droit sur sa ligne. Le grand avatar (56,
- * l'écoute en orbite), le nom et sa flamme, « @pseudo », la ligne cercle · fraîcheur de sa position partagée ; puis
+ * l'écoute en orbite), le nom et sa flamme, « @pseudo », l'âge seul de sa position partagée (#24044 : le cercle vit sur
+ * l'avatar, la précision reste au lecteur d'écran) ; puis
  * des pastilles : distance (un Sang qui la partage), batterie (pendant un épisode servi), écoute. Chacune seulement si
  * sa donnée est servie.
  *
@@ -188,7 +189,7 @@ export function FriendPreview(props: FriendPreviewProps) {
   };
 
   /* Les pastilles d'iOS (`FriendPreview.chips`) : le badge contour du kit, 28, une par donnée servie. */
-  const pills = friendPreviewPillsOf({ language, distance: model.detail.distance, batteryLevel: battery?.level, listening });
+  const pills = friendPreviewPillsOf({ language, distance: model.detail.distance, distanceFigure: distance?.figure, batteryLevel: battery?.level, listening });
   const glyphOf = (key: (typeof pills)[number]['key']): ReactNode => {
     if (key === 'distance') return <DistanceGlyph size={14} />;
     if (key === 'battery' && battery !== undefined) return <BatteryGlyph level={battery.level} tone={battery.tone} charging={battery.charging} width={18} />;
@@ -196,7 +197,6 @@ export function FriendPreview(props: FriendPreviewProps) {
   };
   const freshness = shared === undefined ? null : previewFreshnessOf(language, Date.parse(shared.updatedAt), props.now.getTime());
   const place = shared === undefined || !circlesReady ? null : translateCircles(language, `positions.card.${shared.precision}`);
-  const line = previewLineOf({ circle: model.circle?.spoken ?? null, place, freshness });
   const said = [model.speech, place, freshness].filter((part): part is string => part !== null && part !== '').join(', ');
 
   return (
@@ -234,9 +234,9 @@ export function FriendPreview(props: FriendPreviewProps) {
                 @{person.username}
               </span>
             )}
-            {line === null ? null : (
+            {freshness === null ? null : (
               <span data-friend-preview-line="" className="text-caption font-medium" style={{ color: 'var(--color-ios-ink-2)' }}>
-                {line}
+                {freshness}
               </span>
             )}
           </span>

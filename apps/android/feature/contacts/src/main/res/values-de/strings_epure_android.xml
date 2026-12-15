@@ -2,4 +2,5 @@
 <!-- Épure #18083 : libellés raccourcis ou nés de l'épure, écrits à la main (hors du générateur iOS), traduits, jamais recopiés du français. -->
 <resources>
     <string name="circles_intro">Der Kreis jeder Person bestimmt, was du mit ihr teilst.</string>
+    <string name="map_self_status_nobody_spoken">Niemand kann dich sehen</string>
 </resources>

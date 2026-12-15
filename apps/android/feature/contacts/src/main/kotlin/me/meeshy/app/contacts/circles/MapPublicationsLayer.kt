@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +33,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
@@ -44,7 +42,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.contacts.R
@@ -69,7 +66,6 @@ import me.meeshy.ui.component.kit.MeeshySegmented
 import me.meeshy.ui.component.kit.MeeshySegmentedOption
 import me.meeshy.ui.component.kit.MeeshySegmentedRole
 import me.meeshy.ui.component.kit.MeeshySegmentedTone
-import me.meeshy.ui.accessibility.decorative
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.component.kit.MeeshyAnchoredSheet
 import me.meeshy.ui.component.kit.MeeshyAnchoredSheetOutside
@@ -248,9 +244,9 @@ private fun MapZoneBody(
 }
 
 /**
- * Les personnes d'un cercle autour de la zone : avatar complet, nom, distance à la zone dessous, et en bout de rangée la
- * distance à moi, nue derrière son icône (« (itinéraire) 2,4 km », #24046) ; les toucher les choisit. La voix dit la phrase
- * entière : « Awa, à 2 km de la zone, environ 10 km de moi ».
+ * Les personnes d'un cercle autour de la zone : avatar complet, nom, et dessous la distance à moi, nue (« 2,4 km », #24046,
+ * iso `UnifiedMapPublicationCopy.distances`) — une distance seule est toujours la mienne ; sans ma position, celle à la
+ * zone. Les toucher les choisit. La voix garde la phrase : « Awa, 2,4 km de moi ».
  */
 @Composable
 internal fun ZonePeople(rows: List<UnifiedMapZonePersonRow>, onPickPerson: (String) -> Unit) {
@@ -263,38 +259,17 @@ internal fun ZonePeople(rows: List<UnifiedMapZonePersonRow>, onPickPerson: (Stri
             val fromZone = distancePhrase(row.fromZone, R.string.map_zone_from_zone, R.string.map_zone_from_zone_about)
             val fromMe = formatShortDistance(row.fromMe, locale)
             val fromMeSaid = distancePhrase(row.fromMe, R.string.location_map_distance_from_me, R.string.location_map_distance_about)
-            val trailing: (@Composable () -> Unit)? = if (fromMe == null) null else { { ZoneDistanceFromMe(fromMe, onPick = pick) } }
             MeeshyPersonRow(
                 title = name,
-                subtitle = fromZone,
+                subtitle = fromMe ?: fromZone,
                 showsDivider = row.userId != rows.lastOrNull()?.userId,
-                label = listOfNotNull(name, fromZone, fromMeSaid).joinToString(", "),
+                label = listOfNotNull(name, fromMeSaid ?: fromZone).joinToString(", "),
                 onPress = pick,
                 avatar = { MapPersonAvatar(row.userId, name, row.avatarUrl, row.ring, ZONE_AVATAR_DP, onTap = pick) },
-                trailing = trailing,
             )
         }
     }
 }
-
-/** « (itinéraire) 2,4 km » en bout de rangée : muette (la rangée dit déjà la phrase), et la toucher choisit la personne. */
-@Composable
-private fun ZoneDistanceFromMe(shown: String, onPick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .heightIn(min = ZONE_AVATAR_DP.dp)
-            .testTag(ZONE_FROM_ME_TAG)
-            .decorative()
-            .clickable(onClick = onPick),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Icon(MeeshyIcons.Directions, contentDescription = null, modifier = Modifier.size(14.dp), tint = MeeshyTheme.tokens.textSecondary)
-        Text(shown, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MeeshyTheme.tokens.textSecondary, maxLines = 1)
-    }
-}
-
-internal const val ZONE_FROM_ME_TAG = "map.zone.row.fromMe"
 
 @Composable
 private fun distancePhrase(distance: UnifiedMapDistance, exact: Int, about: Int): String? = when (distance) {

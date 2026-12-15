@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:contacts": {
+      "resDir": "feature/contacts/src/main/res",
+      "entries": [
+        {
+          "androidName": "map_self_status_nobody_spoken",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

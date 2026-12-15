@@ -97,13 +97,13 @@ describe('le trait de moi à l’ami choisi (#22711)', () => {
     const node = await open({ location: served() });
     await settle();
     expect(trace(node)).not.toBeNull();
-    expect(trace(node)?.textContent).toMatch(/^1,3\skm de moi$/);
+    expect(trace(node)?.textContent).toMatch(/^1,3\skm$/);
   });
 
-  test('la distance suit la langue de l’APPLICATION : la même carte en anglais dit « 1.3 km from me »', async () => {
+  test('la distance suit la langue de l’APPLICATION : la même carte en anglais dit « 1.3 km »', async () => {
     const node = await open({ location: served(), language: 'en' });
     await settle();
-    expect(trace(node)?.textContent).toMatch(/^1\.3\skm from me$/);
+    expect(trace(node)?.textContent).toMatch(/^1\.3\skm$/);
   });
 
   test('le trait est muet au lecteur d’écran : la fiche dit déjà la distance', async () => {

@@ -9,8 +9,6 @@
     <string name="location_map_view_city">Vista città</string>
     <string name="location_map_remaining_minutes">ancora %1$d min</string>
     <string name="location_map_remaining_hours">ancora %1$d h %2$02d</string>
-    <string name="location_map_fresh_live">Posizione in diretta · aggiornata %1$d s fa</string>
-    <string name="location_map_fresh_stale">Aggiornata %1$d min fa</string>
     <string name="location_map_directions">Percorso</string>
     <string name="location_map_write">Scrivi</string>
     <string name="location_map_call">Chiama</string>

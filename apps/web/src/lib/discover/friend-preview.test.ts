@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { friendPreviewPillsOf, previewFreshnessOf, previewLineOf } from './friend-preview';
+import { friendPreviewPillsOf, previewFreshnessOf } from './friend-preview';
 
 /** L'aperçu d'un ami (#22495, B1) : ses pastilles et la fraîcheur de sa position, seulement ce qui est servi. */
 
@@ -28,6 +28,12 @@ describe('les pastilles de l’aperçu (B1)', () => {
     expect(battery('fr', -3)).toBe('0 %');
   });
 
+  test('la distance s’écrit au chiffre seul derrière son glyphe, sans « à » (#24044) ; « tout près » n’a pas de chiffre et reste', () => {
+    const text = (distance: string, distanceFigure: string | null) => friendPreviewPillsOf({ language: 'fr', distance, distanceFigure, batteryLevel: undefined, listening: undefined })[0]?.text;
+    expect(text('à 3,2 km', '3,2 km')).toBe('3,2 km');
+    expect(text('tout près', null)).toBe('tout près');
+  });
+
   test('une distance vide ne fait pas de pastille', () => {
     expect(friendPreviewPillsOf({ language: 'fr', distance: '', batteryLevel: undefined, listening: undefined })).toEqual([]);
   });
@@ -47,16 +53,5 @@ describe('la fraîcheur de sa position (B1)', () => {
 
   test('une date illisible ne s’écrit pas', () => {
     expect(previewFreshnessOf('fr', Number.NaN, now)).toBeNull();
-  });
-});
-
-describe('la ligne « cercle · lieu · fraîcheur » (B1)', () => {
-  test('les trois quand sa position est partagée', () => {
-    expect(previewLineOf({ circle: 'Proche', place: 'À un quartier près', freshness: 'il y a 4 min' })).toBe('Proche · À un quartier près · il y a 4 min');
-  });
-
-  test('sans position partagée, le cercle seul ; sans rien, aucune ligne', () => {
-    expect(previewLineOf({ circle: 'Sang', place: null, freshness: null })).toBe('Sang');
-    expect(previewLineOf({ circle: null, place: null, freshness: null })).toBeNull();
   });
 });

@@ -8,7 +8,7 @@ import type { WhereMotion } from '@/lib/shared-locations/where-motion';
 
 /**
  * **LE BLOC HÉROS DE CARTE D'UNE FICHE** (#20242, iso `ProfileWhereHero.swift`) — la carte pleine largeur centrée sur
- * la DERNIÈRE position connue, le titre et la légende (« Dernière position · il y a 7 min ») posés sur un voile en bas ;
+ * la DERNIÈRE position connue, le titre et la légende (l'âge seul : « il y a 7 min », #24044) posés sur un voile en bas ;
  * un toucher ouvre la carte. L'hôte ne le pose que s'il a une position SERVIE : jamais de carte vide.
  *
  * Le fond est fait des tuiles de la carte (`shared-locations-map-view.tsx`), dessinées pour une largeur fixe et
@@ -44,7 +44,7 @@ export const ProfileWhereHero = memo(function ProfileWhereHero({
   readonly precision: SharedLocationPrecision;
   readonly radiusMeters: number;
   readonly title: string;
-  /** « Dernière position · il y a 7 min ». */
+  /** L'âge seul de la position : « il y a 7 min » ; vide, la ligne n'existe pas. */
   readonly caption: string;
   /** La précision accordée et le temps qui reste ; absente sur ma propre fiche. */
   readonly detail?: string;
@@ -113,7 +113,7 @@ export const ProfileWhereHero = memo(function ProfileWhereHero({
             <span className="truncate">{motion.text}</span>
           </span>
         )}
-        <span className="truncate text-caption">{caption}</span>
+        {caption === '' ? null : <span className="truncate text-caption">{caption}</span>}
         {detail === undefined ? null : <span className="truncate text-caption opacity-90">{detail}</span>}
       </span>
     </button>

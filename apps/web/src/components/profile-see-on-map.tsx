@@ -18,7 +18,7 @@ import { mapHrefOf } from '@/lib/shared-locations/map-person';
 import { positionCardOf, remainingWords } from '@/lib/shared-locations/position-card';
 import { sharedLocationsStore, type SharedLocationsStoreApi } from '@/lib/shared-locations/shared-locations-live';
 import { SHARED_LOCATIONS_WORLD, useSharedLocationsUpkeep } from '@/lib/shared-locations/use-shared-locations-upkeep';
-import { whereCaption, whereStampOf } from '@/lib/shared-locations/where-stamp';
+import { whereCaption, whereSpoken, whereStampOf } from '@/lib/shared-locations/where-stamp';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import { useMotionHeadline } from '@/lib/motion/use-motion';
 import { whereMotionOf } from '@/lib/shared-locations/where-motion';
@@ -42,7 +42,8 @@ import { useMinute } from '@/lib/view/use-minute';
  *
  * UN BLOC HÉROS DE CARTE (#20242, iso `ProfileWhereHero` / `ProfileLiveSource`) : la rangée de texte ne montrait
  * aucune carte et ne disait pas DE QUAND datait la position. Elle devient la carte pleine largeur centrée sur la
- * dernière position SERVIE, l'avatar en épingle, « Dernière position · il y a 7 min » sur le voile. La lecture était
+ * dernière position SERVIE, l'avatar en épingle, son âge seul sur le voile (« il y a 7 min », #24044 — la phrase entière
+ * « Dernière position · il y a 7 min » reste au lecteur d'écran). La lecture était
  * déjà vivante sur le web (abonnement au magasin + rattrapage du monde à l'ouverture) : la cause iOS — une lecture
  * figée au premier rendu — n'y existait pas.
  *
@@ -102,7 +103,8 @@ export const ProfileSeeOnMapRow = memo(function ProfileSeeOnMapRow({
   const at = now();
   const precision = translateCircles(language, `positions.card.${card.precision}`);
   const remaining = translateCircles(language, 'positions.card.remaining', { time: remainingWords(language, card.remainingMinutes) });
-  const caption = whereCaption(language, whereStampOf(location.updatedAt, at), at);
+  const stamp = whereStampOf(location.updatedAt, at);
+  const caption = whereCaption(language, stamp, at);
   const motion = whereMotionOf({ language, headline, location, now: at });
   return (
     <div data-see-on-map={personId}>
@@ -114,7 +116,7 @@ export const ProfileSeeOnMapRow = memo(function ProfileSeeOnMapRow({
         caption={caption}
         detail={`${precision} · ${remaining}`}
         motion={motion}
-        label={[translateCircles(language, 'positions.seeOnMap.a11y', { name }), motion?.text, caption].filter((part) => part !== undefined).join(', ')}
+        label={[translateCircles(language, 'positions.seeOnMap.a11y', { name }), motion?.text, whereSpoken(language, stamp, at)].filter((part) => part !== undefined).join(', ')}
         attribution={translateCircles(language, 'positions.attribution')}
         pin={
           <MeeshyAvatarMorph id={personId} size={40}>

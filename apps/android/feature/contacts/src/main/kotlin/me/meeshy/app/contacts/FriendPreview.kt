@@ -50,6 +50,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -123,6 +125,7 @@ import me.meeshy.ui.R as UiR
 
 /** Étiquettes de test de l'aperçu d'un ami : la carte, et chaque action de son menu (`friend-preview-action-PROFILE`…). */
 internal const val FriendPreviewTestTag: String = "friend-preview"
+internal const val FriendPreviewDetailTestTag: String = "friend-preview-detail"
 internal const val FriendPreviewMapTestTag: String = "friend-preview-map"
 internal const val FriendPreviewActionTestTag: String = "friend-preview-action"
 internal const val FriendPreviewBatteryTestTag: String = "friend-preview-battery"
@@ -256,6 +259,8 @@ private fun FriendPreviewCard(friend: FriendRequestUser, facts: FriendPreviewFac
     val blood = rememberBloodDistance(friend.id)?.takeIf { facts.showsBloodDistance }?.let { bloodDistanceWords(it, name) }
     val decorRing = remember(friend.profileDecor) { ServedProfileDecor.of(friend.profileDecor).avatarRing }
     val containerColor = hexColor(DynamicColorGenerator.colorForName(friend.id.ifBlank { name }))
+    val detail = previewDetail(facts, place, nowMillis)
+    val circleOnly = detail.spoken.takeIf { detail.shown == null }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -304,7 +309,9 @@ private fun FriendPreviewCard(friend: FriendRequestUser, facts: FriendPreviewFac
                         color = MeeshyTheme.tokens.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .then(circleOnly?.let { circle -> Modifier.semantics { contentDescription = "$name, $circle" } } ?: Modifier),
                     )
                     flameDays?.let { FriendFlamePill(days = it) }
                 }
@@ -317,7 +324,7 @@ private fun FriendPreviewCard(friend: FriendRequestUser, facts: FriendPreviewFac
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                PreviewDetailLine(facts = facts, place = place, nowMillis = nowMillis)
+                PreviewDetailLine(detail)
             }
         }
         PreviewChips(
@@ -390,24 +397,42 @@ private fun PreviewChips(
     }
 }
 
-/** « Sang · Belleville · il y a 4 min » : le cercle nommé au-dessus de Public, le lieu, la fraîcheur ; rien sinon (iso iOS). */
+/**
+ * CE QUE LA LIGNE DE DÉTAIL MONTRE ET CE QU'ELLE DIT (#24046) : « Belleville · il y a 4 min » — le lieu, la fraîcheur. Le
+ * cercle, que l'avatar porte déjà, ne s'écrit plus ; la voix le garde (« Sang · Belleville · il y a 4 min »). Sans lieu ni
+ * fraîcheur, rien ne s'affiche, et le cercle se dit avec le nom.
+ */
+internal data class PreviewDetail(val shown: String?, val spoken: String?) {
+    companion object {
+        fun of(circle: String?, place: String?, fresh: String?): PreviewDetail {
+            val shown = listOfNotNull(place, fresh)
+            return PreviewDetail(
+                shown = shown.joinToString(" · ").ifEmpty { null },
+                spoken = (listOfNotNull(circle) + shown).joinToString(" · ").ifEmpty { null },
+            )
+        }
+    }
+}
+
 @Composable
-private fun PreviewDetailLine(facts: FriendPreviewFacts, place: String?, nowMillis: Long) {
+private fun previewDetail(facts: FriendPreviewFacts, place: String?, nowMillis: Long): PreviewDetail {
     val locale = LocalConfiguration.current.locales[0]
     val strings = rememberRelativeTimeLongStrings()
     val fresh = facts.position?.let { RelativeTimeLongText.long(it.updatedAtMillis, nowMillis, ZoneId.systemDefault(), locale, strings) }
-    val parts = listOfNotNull(
-        facts.circle?.let { levelTitle(it, null) },
-        place,
-        fresh,
-    )
-    if (parts.isEmpty()) return
+    return PreviewDetail.of(circle = facts.circle?.let { levelTitle(it, null) }, place = place, fresh = fresh)
+}
+
+@Composable
+private fun PreviewDetailLine(detail: PreviewDetail) {
+    val shown = detail.shown ?: return
+    val spoken = detail.spoken ?: shown
     Text(
-        text = parts.joinToString(" · "),
+        text = shown,
         fontSize = MeeshyFontSize.small,
         color = MeeshyTheme.tokens.textMuted,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.testTag(FriendPreviewDetailTestTag).semantics { contentDescription = spoken },
     )
 }
 

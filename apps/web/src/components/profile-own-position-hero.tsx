@@ -9,7 +9,7 @@ import { mapSharingHref } from '@/lib/shared-locations/map-person';
 import { browserOwnLastPosition, type OwnLastPosition } from '@/lib/shared-locations/own-last-position';
 import { EMPTY_ROSTER, rosterOps } from '@/lib/shared-locations/shared-location-roster';
 import type { SharedLocationSharingState } from '@/lib/shared-locations/shared-location-sharing';
-import { whereCaption, whereStampOf } from '@/lib/shared-locations/where-stamp';
+import { whereCaption, whereSpoken, whereStampOf } from '@/lib/shared-locations/where-stamp';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import { useMinute } from '@/lib/view/use-minute';
 
@@ -69,7 +69,8 @@ export function ProfileOwnPositionHero({
   const entry = <OwnPositionEntry language={language} recipients={recipients} onOpen={openMap} />;
   if (!sends || known === null) return entry;
   const now = Date.now();
-  const caption = whereCaption(language, whereStampOf(new Date(known.at).toISOString(), now), now);
+  const stamp = whereStampOf(new Date(known.at).toISOString(), now);
+  const caption = whereCaption(language, stamp, now);
   return (
     <div data-own-position-hero="" className="grid gap-2">
       <ProfileWhereHero
@@ -78,7 +79,7 @@ export function ProfileOwnPositionHero({
         radiusMeters={known.fix.accuracy ?? 0}
         title={name}
         caption={caption}
-        label={`${translateCircles(language, 'positions.seeOnMap')}, ${caption}`}
+        label={`${translateCircles(language, 'positions.seeOnMap')}, ${whereSpoken(language, stamp, now)}`}
         attribution={translateCircles(language, 'positions.attribution')}
         pin={
           <span

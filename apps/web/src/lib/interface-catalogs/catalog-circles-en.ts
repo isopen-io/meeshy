@@ -249,8 +249,6 @@ const en = {
   'map.battery.failed': 'Reading not requested, try again',
   'map.card.more': 'More actions',
   'map.card.authorize': 'See the distance: allow my location',
-  'map.card.distanceWalk': '{distance} away · {minutes} min walk',
-  'map.card.distanceFar': '{distance} away',
   'map.card.distanceApprox': 'about {distance} away',
   'map.card.call': 'Call',
   'map.card.write': 'Write',

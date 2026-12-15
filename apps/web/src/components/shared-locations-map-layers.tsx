@@ -88,7 +88,8 @@ export function useOwnPosition(locate: () => Promise<OwnLastPosition | null> = b
  * fiche la dit déjà. Ne reçoit le toucher d'aucune épingle.
  */
 export function MapPersonTrace({ language, trace, view, circle }: { readonly language: InterfaceLanguage; readonly trace: PersonTrace; readonly view: MapView; readonly circle: RelationLevel | undefined }) {
-  const label = translateCircles(language, 'map.zone.fromMe', { distance: formatDistance(language, trace.meters) });
+  const distance = formatDistance(language, trace.meters);
+  const label = translateCircles(language, 'map.zone.fromMe', { distance });
   return (
     <span aria-hidden="true" data-unified-map-trace="" className="pointer-events-none absolute inset-0">
       <MeeshyMapTrace
@@ -96,7 +97,7 @@ export function MapPersonTrace({ language, trace, view, circle }: { readonly lan
         kind="link"
         tint={circle === undefined ? 'var(--color-brand)' : relationLevelTint(circle)}
         points={[screenPoint(trace.from, view), screenPoint(trace.to, view)]}
-        midCaption={label}
+        midCaption={distance}
         midGlyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.navigationArrow} size={14} />}
       />
     </span>

@@ -9,8 +9,6 @@
     <string name="location_map_view_city">Stadtansicht</string>
     <string name="location_map_remaining_minutes">noch %1$d Min.</string>
     <string name="location_map_remaining_hours">noch %1$d Std. %2$02d</string>
-    <string name="location_map_fresh_live">Live-Position · vor %1$d s aktualisiert</string>
-    <string name="location_map_fresh_stale">Vor %1$d Min. aktualisiert</string>
     <string name="location_map_directions">Route</string>
     <string name="location_map_write">Schreiben</string>
     <string name="location_map_call">Anrufen</string>

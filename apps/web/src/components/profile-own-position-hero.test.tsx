@@ -48,13 +48,16 @@ describe('le bloc héros de ma dernière position', () => {
     await act(async () => undefined);
     const hero = node.querySelector('[data-profile-where-hero]');
     expect(hero).not.toBeNull();
-    expect(hero?.textContent).toContain('Dernière position · à ');
+    expect(hero?.textContent).toMatch(/à .*\d{2}:\d{2}/);
+    expect(hero?.textContent).not.toContain('Dernière position');
+    expect(hero?.getAttribute('aria-label')).toContain('Dernière position · à ');
   });
 
   test('une position toute récente : « à l’instant »', async () => {
     const node = await mount(<ProfileOwnPositionHero language="fr" name="Moi" sharing={storeOf(SHARING)} locate={async () => known(10_000)} />);
     await settle();
-    expect(node.querySelector('[data-profile-where-hero]')?.textContent).toContain('Dernière position · à l’instant');
+    expect(node.querySelector('[data-profile-where-hero]')?.textContent).toContain('à l’instant');
+    expect(node.querySelector('[data-profile-where-hero]')?.textContent).not.toContain('Dernière position');
   });
 
   test('ma position ne part pas : rien, et on ne demande même pas où je suis', async () => {

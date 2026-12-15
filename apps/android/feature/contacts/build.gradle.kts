@@ -34,6 +34,18 @@ android {
     }
 }
 
+val mapPhotosMode: String = providers.gradleProperty("meeshy.map.photos").getOrElse("off")
+require(mapPhotosMode in setOf("off", "record")) { "meeshy.map.photos : « off » ou « record », pas « $mapPhotosMode »" }
+
+tasks.withType<Test>().configureEach {
+    systemProperty("meeshy.map.photos", mapPhotosMode)
+    systemProperty("meeshy.map.photosDir", layout.buildDirectory.dir("outputs/map-photos").get().asFile.absolutePath)
+    if (mapPhotosMode == "record") {
+        systemProperty("roborazzi.test.record", "true")
+        outputs.upToDateWhen { false }
+    }
+}
+
 dependencies {
     implementation(project(":sdk-core"))
     implementation(project(":sdk-ui"))
@@ -58,6 +70,8 @@ dependencies {
     testImplementation(libs.turbine)
     testImplementation(libs.truth)
     testImplementation(libs.mockk)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
 }

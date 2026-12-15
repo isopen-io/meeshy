@@ -32,7 +32,8 @@ import { relationLevelLabel } from '@/lib/relations/level-labels';
 import { initialsOf } from '@/lib/view/conversation';
 
 import { Avatar } from './avatar';
-import { Glyph } from './glyph';
+import { Glyph, GlyphSvg } from './glyph';
+import { UNIFIED_MAP_GLYPHS } from './glyphs-unified-map';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 import { MeeshyPersonRow } from './kit/meeshy-person-row';
 import { MeeshySegmented } from './kit/meeshy-segmented';
@@ -204,20 +205,30 @@ export function MapZoneSheet({
           {byTab[shown].map((id, index, ids) => {
             const person = personOf(id);
             if (person === undefined) return null;
-            const subtitle = [
-              distanceFrom(language, resolveDistance({ from: center, to: person.point, precision: person.precision }), 'map.zone.fromZone', 'map.zone.fromZoneApprox'),
-              distanceFrom(language, resolveDistance({ from: me, to: person.point, precision: person.precision }), 'map.zone.fromMe', 'map.zone.fromMeApprox'),
-            ]
-              .filter((part): part is string => part !== null)
-              .join(' · ');
+            const fromZone = distanceFrom(language, resolveDistance({ from: center, to: person.point, precision: person.precision }), 'map.zone.fromZone', 'map.zone.fromZoneApprox');
+            const mine = resolveDistance({ from: me, to: person.point, precision: person.precision });
+            const fromMe = distanceFrom(language, mine, 'map.zone.fromMe', 'map.zone.fromMeApprox');
+            const level = person.circle === undefined ? undefined : relationLevelLabel(language, person.circle);
+            const spoken = [person.name, level, fromZone, fromMe].filter((part): part is string => part !== null && part !== undefined).join(', ');
             return (
               <div role="listitem" key={id} data-map-zone-person={id}>
                 <MeeshyPersonRow
                   title={person.name}
-                  subtitle={subtitle}
+                  {...(fromZone === null ? {} : { subtitle: fromZone })}
+                  label={spoken}
                   size="regular"
                   divider={index < ids.length - 1}
-                  {...(person.circle === undefined ? {} : { levelLabel: relationLevelLabel(language, person.circle) })}
+                  {...(mine.kind === 'unknown'
+                    ? {}
+                    : {
+                        trailing: (
+                          <span data-map-zone-person-distance="" aria-hidden="true" className="pointer-events-none inline-flex items-center gap-1 text-caption font-semibold" style={{ color: 'var(--color-ios-ink-2)' }}>
+                            <GlyphSvg glyph={UNIFIED_MAP_GLYPHS.navigationArrow} size={14} />
+                            {mine.kind === 'approximate' ? '≈ ' : ''}
+                            {formatDistance(language, mine.meters)}
+                          </span>
+                        ),
+                      })}
                   onPress={() => onPickPerson(id)}
                   avatar={<ZonePersonAvatar person={person} />}
                 />

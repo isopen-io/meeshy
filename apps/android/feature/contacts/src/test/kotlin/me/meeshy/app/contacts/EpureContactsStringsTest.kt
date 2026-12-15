@@ -53,6 +53,10 @@ class EpureContactsStringsTest {
         "contacts_requests_received",
         "contacts_requests_sent",
         "keypad_delete_a11y_hint",
+        "location_map_fresh_live",
+        "location_map_fresh_stale",
+        "map_zone_from_me",
+        "map_zone_from_me_about",
     )
 
     @Test
@@ -85,6 +89,29 @@ class EpureContactsStringsTest {
     @Test
     fun `the empty circles keep their action, Find contacts`() {
         assertThat(all("values-fr")["circles_empty_action"]).isEqualTo("Trouver des contacts")
+    }
+
+    @Test
+    fun `the offline banner says Offline, the last known positions are no longer spelled out (#24046)`() {
+        assertThat(all("values-fr")["map_notice_offline"]).isEqualTo("Hors ligne")
+        assertThat(all("values")["map_notice_offline"]).isEqualTo("Offline")
+        assertThat(all("values-es")["map_notice_offline"]).isEqualTo("Sin conexión")
+        folders.forEach { assertWithMessage(it).that(all(it).getValue("map_notice_offline")).doesNotContain("·") }
+    }
+
+    @Test
+    fun `my card says Nobody in one word behind its icon, and keeps the sentence for the voice (#24046)`() {
+        assertThat(all("values-fr")["map_self_status_nobody"]).isEqualTo("Personne")
+        assertThat(all("values")["map_self_status_nobody"]).isEqualTo("Nobody")
+        folders.forEach { assertWithMessage(it).that(all(it).getValue("map_self_status_nobody").trim().split(Regex("\\s+")).size).isAtMost(2) }
+        assertThat(epure("values-fr")["map_self_status_nobody_spoken"]).isEqualTo("Tu n'es visible par personne")
+        assertThat(epure("values")["map_self_status_nobody_spoken"]).isEqualTo("Nobody can see you")
+    }
+
+    @Test
+    fun `the age of a position is said in the short words of the offline pin (#24046)`() {
+        assertThat(all("values-fr")["map_pin_stamp_just_now"]).isEqualTo("à l'instant")
+        assertThat(all("values-fr")["map_pin_stamp_minutes"]).isEqualTo("il y a %1\$d min")
     }
 
     @Test

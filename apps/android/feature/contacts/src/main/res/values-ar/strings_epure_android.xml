@@ -2,4 +2,5 @@
 <!-- Épure #18083 : libellés raccourcis ou nés de l'épure, écrits à la main (hors du générateur iOS), traduits, jamais recopiés du français. -->
 <resources>
     <string name="circles_intro">دائرة كل شخص تحدّد ما تشاركه معه.</string>
+    <string name="map_self_status_nobody_spoken">لا أحد يمكنه رؤيتك</string>
 </resources>
