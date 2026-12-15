@@ -54,8 +54,13 @@ import { deviceTooRecentResponseSchema } from '@meeshy/shared/types/device-senio
 import { countLegacyLinkLogin, getLegacyLinkLoginCounter, linkLoginConsent } from '../../services/auth/legacy-link-client';
 import { adoptProvenSession, provenSessionAdoption } from '../../services/auth/session-adoption';
 import { slideSessionExpiry, tokenOutlivedSessionClass, type SlidableSession } from '../../services/auth/session-sliding';
-import { SESSION_GENERATION_SELECT, generationStanding, sessionGenerationOf, tokenGenerationOf, type GenerationRow } from '../../services/auth/session-generation';
-import { closeReplayedSession, noteRefreshFromAnotherCountry, rotateOrCloseReplayedSession } from '../../services/auth/session-replay-response';
+import { SESSION_GENERATION_SELECT, type GenerationRow } from '../../services/auth/session-generation';
+import {
+  noteRefreshFromAnotherCountry,
+  refusalOfUnrotatableToken,
+  settleRefreshGeneration,
+  type GenerationRefusal,
+} from '../../services/auth/session-replay-response';
 
 // Logger dédié pour magic-link
 const logger = enhancedLogger.child({ module: 'magic-link' });
@@ -197,6 +202,11 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
           ? refuseDeletedAccount()
           : sendUnauthorized(reply, 'Session révoquée — veuillez vous reconnecter', { code: AUTH_ERROR_CODES.SESSION_REVOKED });
 
+      const refuseGeneration = async (userId: string, refusal: GenerationRefusal) =>
+        refusal === 'superseded'
+          ? sendUnauthorized(reply, 'Jeton remplacé — relisez le jeton de la session', { code: AUTH_ERROR_CODES.SESSION_TOKEN_SUPERSEDED })
+          : refuseSession(userId);
+
       // À partir d'ici, la signature est AUTHENTIQUE — éventuellement
       // expirée, ce qui est la raison d'être de cette route
       // (`ignoreExpiration` ci-dessus). C'est la SEULE forme acceptée :
@@ -275,14 +285,12 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
           logger.warn('Refus de refresh : jeton plus vieux que la durée de sa session', { userId: decoded.userId, sid });
           return refuseSession(decoded.userId);
         }
-        if (generationStanding(decoded, sessionNommee, new Date()) === 'stale') {
-          await closeReplayedSession(
-            replayDeps(),
-            { userId: decoded.userId, sessionId: sid, presented: tokenGenerationOf(decoded), current: sessionGenerationOf(sessionNommee) },
-            request
-          );
-          return refuseSession(decoded.userId);
-        }
+        const refusGeneration = await refusalOfUnrotatableToken(
+          replayDeps(),
+          { sessionId: sid, userId: decoded.userId, claims: decoded, session: sessionNommee, now: new Date() },
+          request
+        );
+        if (refusGeneration) return refuseGeneration(decoded.userId, refusGeneration);
         generationLue = sessionNommee;
         attenteAdoption = sessionNommee.adoptedExpiresAt ?? null;
         // #23996 — en attente d'adoption, l'échéance qui compte est celle mise
@@ -363,17 +371,17 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       }
 
       const generation = sid && generationLue
-        ? await rotateOrCloseReplayedSession(
+        ? await settleRefreshGeneration(
             replayDeps(),
             { sessionId: sid, userId: decoded.userId, claims: decoded, session: generationLue, now: new Date() },
             request
           )
-        : undefined;
-      if (generation === null) return refuseSession(decoded.userId);
+        : null;
+      if (generation?.kind === 'refuse') return refuseGeneration(decoded.userId, generation.refusal);
 
-      const newToken = generation === undefined
-        ? authService.generateToken(user, sid ?? activeSession?.id)
-        : authService.generateToken(user, sid, generation);
+      const newToken = generation
+        ? authService.generateToken(user, sid, generation.generation)
+        : authService.generateToken(user, sid ?? activeSession?.id);
       if (sid && generationLue) {
         void noteRefreshFromAnotherCountry(
           context.prisma,

@@ -368,7 +368,8 @@ export async function invalidateSession(
     });
     if (count > 0) await retireEncryptedDevices(db, { sessionId });
     return count > 0;
-  } catch {
+  } catch (error: unknown) {
+    logger.error('session not invalidated', { sessionId, reason, error });
     return false;
   }
 }

@@ -118,6 +118,8 @@ export type AccountVault = {
    * retire du coffre dans tous les cas : ils deviennent la session active. */
   take(userId: string): PreservedSession | null;
   hasPreservedSession(userId: string): boolean;
+  preserved(userId: string): PreservedSession | null;
+  restash(userId: string, session: PreservedSession): void;
   forget(userId: string): void;
 };
 
@@ -175,6 +177,8 @@ export function createAccountVault({
       return live(session) ? session : null;
     },
     hasPreservedSession: (userId) => live(here().find((account) => account.user.id === userId)?.session ?? null),
+    preserved: (userId) => here().find((account) => account.user.id === userId)?.session ?? null,
+    restash: (userId, session) => update(userId, (account) => (account.session === null ? account : { ...account, session })),
     forget: (userId) => update(userId, () => null),
   };
 }

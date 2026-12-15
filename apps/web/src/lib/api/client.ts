@@ -2,7 +2,7 @@ import { emailGate } from '../activation/email-gate';
 import { withEmailGate } from '../activation/email-gated-transport';
 
 import { apiConfig } from './config';
-import { createHttpTransport, type ApiFailure, type ApiResult, type Credential, type HttpTransport } from './http';
+import { createHttpTransport, type ApiFailure, type ApiResult, type Credential, type HttpRenewal, type HttpTransport } from './http';
 import { navigate } from '../router';
 
 import { endRevokedSession } from './account-caches';
@@ -12,6 +12,7 @@ import { VIEWER_ID } from './fixtures-viewer-id';
 import { ownerCredentialOf, ownerScopeOf, type OwnerCredential } from './owner-session';
 import { isJwtDue } from './jwt-expiry';
 import { heldAccountOf, sessionIdentityKey, sessionStore, type SessionState } from './session';
+import { followSharedSession } from './session-follow';
 import type { RenewalOutcome, SessionRenewer } from './session-renewal';
 
 /**
@@ -122,9 +123,10 @@ let renewerLoad: Promise<SessionRenewer> | null = null;
 
 function loadRenewer(): Promise<SessionRenewer> {
   if (renewerLoad !== null) return renewerLoad;
-  const load = import('./session-renewal').then(({ createSessionRenewer, refreshCallOver, sessionEndReasonOfRefusal }) =>
+  const load = import('./session-renewal').then(async ({ createSessionRenewer, deviceSessionShare, refreshCallOver, sessionEndReasonOfRefusal }) =>
     createSessionRenewer({
       store: sessionStore,
+      ...(await deviceSessionShare()),
       call: refreshCallOver((request) => bareTransport.request(request)),
       onRefused: (refusal, userId) => {
         endRevokedSession(sessionStore);
@@ -142,7 +144,18 @@ function loadRenewer(): Promise<SessionRenewer> {
   return load;
 }
 
-export const sessionRenewal: SessionRenewer = {
+if (typeof window !== 'undefined') {
+  followSharedSession({
+    target: window,
+    react: () =>
+      void loadRenewer().then(
+        (renewer) => renewer.storageChanged(),
+        () => undefined,
+      ),
+  });
+}
+
+export const sessionRenewal: HttpRenewal = {
   isDue: () => {
     const account = heldAccountOf(sessionStore.getState().session);
     return account !== null && account.kept !== false && isJwtDue(account.token, Date.now());

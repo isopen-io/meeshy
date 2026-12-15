@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
-import { JWT_RENEWAL_MARGIN_MS, isJwtDue, isJwtSuperseded, jwtExpiresAtMs } from './jwt-expiry';
+import { JWT_RENEWAL_MARGIN_MS, isJwtDue, jwtExpiresAtMs } from './jwt-expiry';
+import { isJwtSuperseded } from './jwt-order';
 
 const segment = (value: unknown): string =>
   btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

@@ -30,6 +30,7 @@ import {
   SESSION_GENERATION_SELECT,
   confirmSessionGeneration,
   generationAwaitsConfirmation,
+  generationRefusesToken,
   generationStanding,
 } from './session-generation';
 
@@ -69,9 +70,12 @@ type SessionClaims = {
  * doit être valide et non échue.
  *
  * #24001 — un jeton d'une génération PÉRIMÉE (deux de retard, ou une seule
- * une fois la courante vue chez un client et la grâce passée) est refusé, sans
- * révoquer : seul `POST /auth/refresh` révoque sur rejeu. Le jeton COURANT
- * confirme sa génération à son premier usage (une écriture par génération).
+ * une fois la courante vue chez un client ou sa rotation vieille de plus que
+ * sa borne, et la grâce passée) est refusé, sans révoquer : seul
+ * `POST /auth/refresh` révoque sur rejeu. Un jeton SANS claim `gen` (émis par
+ * un serveur d'avant la rotation) passe s'il a été émis après la dernière
+ * rotation, et se refuse de même sinon. Le jeton COURANT confirme sa
+ * génération à son premier usage (une écriture par génération).
  *
  * Admise, une session prouvée par un lien et encore en attente est ADOPTÉE
  * (#10477, `session-adoption.ts`) — sauf `adopt: false`, que pose la seule
@@ -113,7 +117,7 @@ export async function sessionAdmissionRefusal(
   if (!session) return 'session-unknown';
   if (!session.isValid) return 'session-revoked';
   if (session.expiresAt.getTime() <= params.now.getTime()) return 'session-expired';
-  if (generationStanding(params.claims, session, params.now) === 'stale') return 'session-generation-stale';
+  if (generationRefusesToken(generationStanding(params.claims, session, params.now))) return 'session-generation-stale';
   if (generationAwaitsConfirmation(params.claims, session)) {
     await confirmSessionGeneration(prisma, {
       sessionId: sid,

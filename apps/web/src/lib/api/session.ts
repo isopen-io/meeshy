@@ -300,7 +300,7 @@ export const GUEST_SESSION_HOURS = 24;
  * d'une entrée d'avant ce lot, qui appartient alors à l'origine qui la lit. */
 type PersistedOrigin = { readonly origin?: string };
 
-type PersistedAccount = PersistedOrigin & {
+export type PersistedAccount = PersistedOrigin & {
   readonly kind?: 'account';
   readonly token: string;
   readonly sessionToken: string;
@@ -316,7 +316,7 @@ type PersistedGuest = PersistedOrigin & {
   readonly expiresAt: number;
 };
 
-type PersistedSession = PersistedAccount | PersistedGuest;
+export type PersistedSession = PersistedAccount | PersistedGuest;
 
 /** Ce que la connexion SERT de la preuve d'adresse (#8365) — lu sur la charge
  * brute, que le type ne déclare pas : `emailVerifiedAt` explicitement `null`,
@@ -420,7 +420,7 @@ function isPersistedSession(value: unknown): value is PersistedSession {
   return typeof user.id === 'string' && typeof user.username === 'string';
 }
 
-function readPersisted(storage: SessionStorage): PersistedSession | 'absent' | 'corrupted' {
+export function readPersisted(storage: SessionStorage): PersistedSession | 'absent' | 'corrupted' {
   let raw: string | null;
   try {
     raw = storage.getItem(STORAGE_KEY);
@@ -437,7 +437,7 @@ function readPersisted(storage: SessionStorage): PersistedSession | 'absent' | '
   return isPersistedSession(parsed) ? parsed : 'corrupted';
 }
 
-function persist(storage: SessionStorage, session: PersistedSession): void {
+export function persist(storage: SessionStorage, session: PersistedSession): void {
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify(session));
   } catch {
@@ -470,11 +470,8 @@ function persistHeld(storage: SessionStorage, held: AuthenticatedSession, user: 
 
 /** Seul le refus s'écrit : une session gardée ne porte pas le champ, comme
  * toute entrée d'avant lui. */
-const keptField = (kept: boolean | undefined): { readonly kept?: false } => (kept === false ? { kept: false } : {});
+export const keptField = (kept: boolean | undefined): { readonly kept?: false } => (kept === false ? { kept: false } : {});
 
-/** Le jeton renouvelé ne réécrit que l'entrée de SA session : même compte,
- * même identifiant de session. Un autre onglet qui s'est reconnecté garde la
- * sienne (même règle que `persistHeld`). */
 function persistRenewed(storage: SessionStorage, previous: AuthenticatedSession, renewed: AuthenticatedSession): void {
   const persisted = readPersisted(storage);
   if (typeof persisted !== 'object' || persisted.kind === 'guest') return;
@@ -485,6 +482,14 @@ function persistRenewed(storage: SessionStorage, previous: AuthenticatedSession,
 /** L'invité, et le compte qui n'a pas voulu rester connecté, finissent à
  * l'horizon écrit ; un compte gardé le dépasse et se renouvelle. */
 const endsAtHorizon = (persisted: PersistedSession): boolean => persisted.kind === 'guest' || persisted.kept === false;
+
+function heldByAnother(storage: SessionStorage, session: SessionState): boolean {
+  const persisted = readPersisted(storage);
+  if (typeof persisted !== 'object') return false;
+  const account = heldAccountOf(session);
+  if (account !== null) return persisted.kind === 'guest' || persisted.user.id !== account.user.id;
+  return session.status === 'guest' && (persisted.kind !== 'guest' || persisted.sessionToken !== session.sessionToken);
+}
 
 function purge(storage: SessionStorage): void {
   try {
@@ -683,7 +688,7 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
       });
     },
     clearSession: () => {
-      purge(storage);
+      if (!heldByAnother(storage, get().session)) purge(storage);
       set({ session: { status: 'anonymous' } });
     },
     adoptAnonymous: ({ sessionToken, guest }) => {

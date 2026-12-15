@@ -51,6 +51,13 @@ tasks.withType<Test>().configureEach {
     if (authPhotosMode == "record") {
         systemProperty("roborazzi.test.record", "true")
         outputs.upToDateWhen { false }
+        testLogging {
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            showStackTraces = true
+            showCauses = true
+            showStandardStreams = true
+            events("passed", "skipped", "failed")
+        }
     }
 }
 

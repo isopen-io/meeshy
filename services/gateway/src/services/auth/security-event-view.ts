@@ -52,6 +52,7 @@ export const SECURITY_EVENT_ACTORS: Readonly<Record<string, SecurityEventActor>>
   // Rafraîchissement (#24001) — qui présente le jeton n'a pas prouvé être le titulaire.
   SESSION_TOKEN_REPLAY: 'unproven',
   SESSION_REFRESH_COUNTRY_CHANGED: 'unproven',
+  SESSION_TOKEN_REISSUE_SUSPECT: 'unproven',
   // Lien magique (MagicLinkService)
   MAGIC_LINK_LOGIN_SUCCESS: 'holder',
   MAGIC_LINK_REQUESTED: 'unproven',
