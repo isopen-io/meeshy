@@ -158,6 +158,10 @@ export async function whatsappVerificationRoutes(
           'hub.challenge': { type: 'string', maxLength: 256 },
         },
       },
+      response: {
+        200: { type: 'string', description: 'The `hub.challenge` value, echoed as text/plain.' },
+        403: errorResponseSchema,
+      },
       security: [],
     },
   }, async (request, reply) => {

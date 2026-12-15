@@ -1,8 +1,8 @@
-# Le numéro se vérifie par un message WhatsApp REÇU, le SMS en repli (#24088)
+## Le numéro se vérifie par un message WhatsApp REÇU, le SMS en repli (#24088)
 
 Date : 2026-12-15 · Décision du porteur, même jour.
 
-## Contexte
+### Contexte
 
 Le code de vérification par SMS coûte de 0,045 à 0,08 € l'envoi
 (`services/SmsService.ts`, Brevo → Twilio → Vonage). La WhatsApp Business
@@ -10,7 +10,7 @@ Platform facture les messages qu'une entreprise ENVOIE (modèles
 « authentication »), pas ceux qu'elle REÇOIT. Meeshy étant gratuit (#9227),
 un coût par inscription n'a pas de contrepartie.
 
-## Décision
+### Décision
 
 La vérification se fait **à l'envers** : la passerelle n'envoie rien.
 
@@ -28,7 +28,7 @@ La vérification se fait **à l'envers** : la passerelle n'envoie rien.
 Le SMS reste le repli, inchangé : `whatsapp: null` (non configuré, magasin
 partagé indisponible) dit au client de l'employer.
 
-## Conséquences
+### Conséquences
 
 - **Coût nul** par vérification réussie ; aucun jeton d'accès Meta n'est
   détenu (on n'envoie rien), seulement le secret qui SIGNE le webhook.
