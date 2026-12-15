@@ -63,6 +63,7 @@ export const AUTH_ERROR_CODES = {
   MAGIC_LINK_INVALID: 'MAGIC_LINK_INVALID',
   /** Session nommée par un jeton par ailleurs valide, explicitement révoquée. */
   SESSION_REVOKED: 'SESSION_REVOKED',
+  SESSION_TOKEN_SUPERSEDED: 'SESSION_TOKEN_SUPERSEDED',
   /** Identifiant/mot de passe soumis, ne correspondant à aucun compte actif. */
   INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',
   /** Second facteur (TOTP/code de secours) soumis et refusé, ou jeton 2FA invalide/expiré/verrouillé. */

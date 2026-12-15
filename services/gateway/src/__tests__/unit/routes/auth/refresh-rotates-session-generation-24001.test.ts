@@ -9,7 +9,7 @@
  * @jest-environment node
  */
 
-import { describe, it, expect, jest } from '@jest/globals';
+import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 import { matchesMongoWhere, type MongoDocument } from '../../../helpers/mongo-where';
 
@@ -58,6 +58,7 @@ jest.mock('../../../../services/GeoIPService', () => ({
 
 import { registerMagicLinkRoutes } from '../../../../routes/auth/magic-link';
 import { initSessionService } from '../../../../services/SessionService';
+import { resetCacheStore } from '../../../../services/CacheStore';
 import { DEFAULT_REVOCATION_MESSAGES } from '../../../../socketio/disconnectRevokedSessions';
 import {
   SESSION_GENERATION_GRACE_MS,
@@ -175,6 +176,8 @@ const refresh = async (app: FastifyInstance, headers: Record<string, string> = {
 
 const rotationWrites = (updateMany: jest.Mock<any>) =>
   updateMany.mock.calls.filter(([args]) => 'tokenGeneration' in ((args as { data: Record<string, unknown> }).data ?? {}));
+
+beforeEach(() => resetCacheStore());
 
 const eventsOf = (create: jest.Mock<any>, eventType: string) =>
   create.mock.calls.map(([args]) => (args as { data: { eventType: string; metadata?: Record<string, unknown> } }).data).filter((data) => data.eventType === eventType);

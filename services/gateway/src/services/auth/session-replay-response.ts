@@ -1,3 +1,4 @@
+import { createHmac } from 'crypto';
 import type { FastifyRequest } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { getCacheStore } from '../CacheStore';
@@ -5,11 +6,13 @@ import { extractIpFromRequest, extractUserAgent, lookupGeoIp } from '../GeoIPSer
 import { invalidateSession } from '../SessionService';
 import { disconnectSession, type DisconnectSessionIO } from '../../socketio/disconnectSession';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
+import { readerKeySecret } from '../posts/readerKey';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import {
+  readSessionGeneration,
   rotateSessionGeneration,
   sessionGenerationOf,
-  tokenGenerationOf,
+  settledOutcome,
   type GenerationClaims,
   type GenerationRow,
   type RotationOutcome,
@@ -21,6 +24,8 @@ export const SESSION_TOKEN_REPLAY_REASON = 'token_replay';
 export const SESSION_TOKEN_REPLAY_ALERT_TYPE = 'session_closed_token_replay';
 export const SESSION_TOKEN_REPLAY_EMAIL_WINDOW_SECONDS = 60 * 60;
 export const SESSION_REFRESH_COUNTRY_WINDOW_SECONDS = 24 * 60 * 60;
+export const SESSION_REISSUE_LATE_MS = 2 * 60 * 1000;
+export const SESSION_REISSUE_SUSPECT_WINDOW_SECONDS = 60 * 60;
 
 type ReplayStore = Pick<PrismaClient, 'securityEvent' | 'user'>;
 
@@ -47,6 +52,9 @@ const traceOf = (request: FastifyRequest): RequestTrace => ({
   ipAddress: extractIpFromRequest(request),
   userAgent: extractUserAgent(request),
 });
+
+export const rotationOriginOf = (trace: RequestTrace): string =>
+  createHmac('sha256', readerKeySecret()).update(`session-rotation:${trace.ipAddress}\n${trace.userAgent ?? ''}`).digest('hex');
 
 async function informHolderOfReplay(deps: ReplayResponseDeps, replay: ReplayedSession, trace: RequestTrace): Promise<void> {
   const { prisma, emailService } = deps;
@@ -103,8 +111,7 @@ export async function closeReplayedSession(
     io: deps.io,
     userId: replay.userId,
     sessionId: replay.sessionId,
-    reason: 'admin_revoke',
-    message: 'This session was closed for your security. Please sign in again.',
+    reason: 'session_expired',
     onError: (error) => logger.warn('socket cut failed on token replay', { error }),
   });
   if (!closed) return;
@@ -114,36 +121,125 @@ export async function closeReplayedSession(
   );
 }
 
-export async function rotateOrCloseReplayedSession(
+export type GenerationRefusal = 'revoked' | 'superseded' | 'gone';
+
+export type RefreshGeneration =
+  | { readonly kind: 'issue'; readonly generation: number }
+  | { readonly kind: 'refuse'; readonly refusal: GenerationRefusal };
+
+type RefreshGenerationParams = {
+  readonly sessionId: string;
+  readonly userId: string;
+  readonly claims: GenerationClaims;
+  readonly session: GenerationRow;
+  readonly now: Date;
+};
+
+async function noteSuspectReissue(
   deps: ReplayResponseDeps,
-  params: {
-    readonly sessionId: string;
-    readonly userId: string;
-    readonly claims: GenerationClaims;
-    readonly session: GenerationRow;
-    readonly now: Date;
-  },
+  params: RefreshGenerationParams,
+  reissue: { readonly generation: number; readonly row: GenerationRow },
+  trace: RequestTrace
+): Promise<void> {
+  const rotatedAt = reissue.row.tokenGenerationRotatedAt;
+  const sinceRotationMs = rotatedAt instanceof Date ? params.now.getTime() - rotatedAt.getTime() : null;
+  const sameOrigin = reissue.row.tokenGenerationRotatedBy === rotationOriginOf(trace);
+  const late = sinceRotationMs !== null && sinceRotationMs > SESSION_REISSUE_LATE_MS;
+  if (sameOrigin && !late) return;
+
+  const claimed = await getCacheStore().setnx(
+    `session-reissue-suspect:${params.sessionId}:${reissue.generation}`,
+    '1',
+    SESSION_REISSUE_SUSPECT_WINDOW_SECONDS
+  );
+  if (!claimed) return;
+
+  logger.warn('Génération courante réémise hors du motif d’une réponse perdue', {
+    userId: params.userId,
+    sessionId: params.sessionId,
+    generation: reissue.generation,
+    sameOrigin,
+    sinceRotationMs,
+  });
+  await deps.prisma.securityEvent.create({
+    data: {
+      userId: params.userId,
+      eventType: 'SESSION_TOKEN_REISSUE_SUSPECT',
+      severity: 'MEDIUM',
+      status: 'SUCCESS',
+      description: 'Jeton de la génération courante réémis à un porteur de la précédente, depuis une autre origine ou tardivement',
+      metadata: { sessionId: params.sessionId, generation: reissue.generation, sameOrigin, sinceRotationMs },
+      ipAddress: trace.ipAddress,
+      userAgent: trace.userAgent,
+    },
+  });
+}
+
+async function settle(
+  deps: ReplayResponseDeps,
+  params: RefreshGenerationParams,
+  outcome: RotationOutcome,
   request: FastifyRequest
-): Promise<number | null> {
-  const outcome = await rotateSessionGeneration(deps.prisma, params).catch((error: unknown): RotationOutcome => {
-    logger.warn('Génération de session non tournée — le jeton rendu garde la génération lue', {
+): Promise<RefreshGeneration> {
+  if (outcome.kind === 'rotated') return { kind: 'issue', generation: outcome.generation };
+  if (outcome.kind === 'gone' || outcome.kind === 'superseded') return { kind: 'refuse', refusal: outcome.kind };
+  const trace = traceOf(request);
+
+  if (outcome.kind === 'reissued') {
+    if (outcome.cause === 'previous') {
+      void noteSuspectReissue(deps, params, outcome, trace).catch((error: unknown) =>
+        logger.warn('suspect reissue not recorded', { error })
+      );
+    }
+    return { kind: 'issue', generation: outcome.generation };
+  }
+
+  const replay = { userId: params.userId, sessionId: params.sessionId, presented: outcome.presented, current: outcome.current };
+  if (outcome.row.tokenGenerationRotatedBy && outcome.row.tokenGenerationRotatedBy === rotationOriginOf(trace)) {
+    logger.warn('Génération périmée présentée par l’origine de la rotation gagnante : refusée sans révoquer', { ...replay });
+    return { kind: 'refuse', refusal: 'superseded' };
+  }
+  await closeReplayedSession(deps, replay, request);
+  return { kind: 'refuse', refusal: 'revoked' };
+}
+
+export async function refusalOfUnrotatableToken(
+  deps: ReplayResponseDeps,
+  params: RefreshGenerationParams,
+  request: FastifyRequest
+): Promise<GenerationRefusal | null> {
+  const outcome = settledOutcome(params.claims, params.session, params.now);
+  if (!outcome || outcome.kind === 'reissued') return null;
+  const settled = await settle(deps, params, outcome, request);
+  return settled.kind === 'refuse' ? settled.refusal : null;
+}
+
+async function outcomeAfterFailedRotation(deps: ReplayResponseDeps, params: RefreshGenerationParams): Promise<RotationOutcome> {
+  const fresh = await readSessionGeneration(deps.prisma, params.sessionId, params.userId).catch((error: unknown) => {
+    logger.warn('Génération de session non relue — le jeton rendu garde la génération lue', {
       sessionId: params.sessionId,
       message: error instanceof Error ? error.message : String(error),
     });
-    return {
-      kind: 'reissued',
-      generation: Math.max(tokenGenerationOf(params.claims), sessionGenerationOf(params.session)),
-    };
+    return params.session;
   });
-  if (outcome.kind === 'rotated' || outcome.kind === 'reissued') return outcome.generation;
-  if (outcome.kind === 'replayed') {
-    await closeReplayedSession(
-      deps,
-      { userId: params.userId, sessionId: params.sessionId, presented: outcome.presented, current: outcome.current },
-      request
-    );
-  }
-  return null;
+  if (!fresh) return { kind: 'gone' };
+  return settledOutcome(params.claims, fresh, params.now) ?? { kind: 'rotated', generation: sessionGenerationOf(fresh) };
+}
+
+export async function settleRefreshGeneration(
+  deps: ReplayResponseDeps,
+  params: RefreshGenerationParams,
+  request: FastifyRequest
+): Promise<RefreshGeneration> {
+  const rotatedBy = rotationOriginOf(traceOf(request));
+  const outcome = await rotateSessionGeneration(deps.prisma, { ...params, rotatedBy }).catch((error: unknown) => {
+    logger.warn('Génération de session non tournée — relue avant d’émettre', {
+      sessionId: params.sessionId,
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return outcomeAfterFailedRotation(deps, params);
+  });
+  return settle(deps, params, outcome, request);
 }
 
 export async function noteRefreshFromAnotherCountry(

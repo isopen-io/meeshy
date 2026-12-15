@@ -233,7 +233,7 @@ describe('POST /auth/refresh — une session utilisée ne se ferme plus (#23996)
       deviceType: true,
       country: true,
       tokenGeneration: true,
-      tokenGenerationConfirmedAt: true,
+      tokenGenerationConfirmedAt: true, tokenGenerationRotatedAt: true, tokenGenerationRotatedBy: true,
     });
   });
 

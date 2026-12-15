@@ -193,8 +193,8 @@ export function signSessionToken(params: {
     username: user.username,
     role: user.role,
     ...(sessionId ? { [SESSION_CLAIM]: sessionId } : {}),
-    ...(sessionId && typeof generation === 'number' && Number.isInteger(generation) && generation > 0
-      ? { [GENERATION_CLAIM]: generation }
+    ...(sessionId
+      ? { [GENERATION_CLAIM]: typeof generation === 'number' && Number.isInteger(generation) && generation > 0 ? generation : 0 }
       : {}),
   };
 

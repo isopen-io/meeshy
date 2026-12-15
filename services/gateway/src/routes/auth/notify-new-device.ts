@@ -40,7 +40,6 @@ export const SESSION_REVOCATION_REASONS: ReadonlySet<string> = new Set([
   'password_changed',
   'admin_revoke',
   'PASSWORD_RESET',
-  'token_replay',
 ]);
 
 const stillTrusted = (session: SessionRow): boolean =>
