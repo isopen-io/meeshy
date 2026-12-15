@@ -672,6 +672,10 @@ const PENDING_CLIENT_ENTRIES = {
   'users.meContentsSummary': { issue: 19398, reason: 'GET /users/me/contents/summary — comptes étoilés/enregistrés/packs, lot client web puis Android' },
   // Vue Amis v3 (#22743) : la passerelle sert la relance d'une demande d'ami avant le geste « Relancer » du web (#22742).
   'directory.friendRequestsByIdRemind': { issue: 22742, reason: 'POST /directory/friend-requests/:id/remind — relancer une demande d’ami envoyée (vue Amis v3, lot client web)' },
+  // Socle des trois boutiques d'un créateur (#24020, 2026-12-15) : la passerelle sert les packs par genre
+  // (stickers, décorations, achievements) avec leurs exemples ; iOS, Android et le web ne l'appellent pas
+  // encore — #24020 reste ouverte pour leur lot.
+  'publishers.bySlugShops': { issue: 24020, reason: 'GET /publishers/:slug/shops — vitrine d’un créateur par genre, lot client iOS/Android/web' },
 };
 
 // 274 -> 271 (#6375, 2026-11-07) : `communities.byIdMembers`, `.byIdMembersByMemberId` et
@@ -685,7 +689,7 @@ const PENDING_CLIENT_ENTRIES = {
 // commun). Les SEIZE entrées `me.kernel*` du même intervalle, plus `me.deviceActivity`,
 // `me.deviceMotion` et `me.mediaLibrary`, n'entrent pas dans ce compte : toutes couvertes par
 // `PENDING_CLIENT_ENTRIES` ou `KNOWN_LIVE_VIA_NON_STANDARD_REFERENCE` — vérifié entrée par entrée.
-const BASELINE_DEAD_ENTRIES = 266;
+const BASELINE_DEAD_ENTRIES = 265;
 
 export const readWorld = (root) => {
   const groupFiles = readdirSync(join(root, GROUPS_DIR)).filter((name) => name.endsWith('.ts')).sort();

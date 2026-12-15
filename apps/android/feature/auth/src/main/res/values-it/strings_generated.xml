@@ -149,7 +149,6 @@
     <string name="login_server_origin">Connesso a: %1$s</string>
     <string name="login_signup_link">Iscriviti</string>
     <string name="login_signup_prompt">Non hai un account?</string>
-    <string name="login_username_label">Nome utente</string>
     <string name="logout_in_progress">Disconnessione in corso...</string>
     <string name="newpw_code">Codice di verifica</string>
     <string name="newpw_code_lead">Inserisci il codice a 6 cifre della tua app di autenticazione.</string>
@@ -306,9 +305,7 @@
     <string name="signup_have_account">Hai già un account?</string>
     <string name="signup_identity_display_name">Nome visualizzato</string>
     <string name="signup_identity_username">Nome utente</string>
-    <string name="signup_language_change">Cambia</string>
     <string name="signup_language_picker_title">Lingua di lettura</string>
-    <string name="signup_language_pill">Leggerai Meeshy in %1$s</string>
     <string name="signup_language_search_hint">Cerca una lingua…</string>
     <string name="signup_legal">Continuando, accetti le condizioni d\'uso e l\'informativa sulla privacy.</string>
     <string name="signup_legal_privacy">Informativa sulla privacy</string>
@@ -316,7 +313,6 @@
     <string name="signup_min_characters">Almeno %1$d caratteri.</string>
     <string name="signup_password_placeholder">Minimo 6 caratteri</string>
     <string name="signup_phased_submit">Iscriviti</string>
-    <string name="signup_phone_benefit">Ti permetterà di accedere e ai tuoi contatti di trovarti.</string>
     <string name="signup_phone_country_hint">Cambia paese</string>
     <string name="signup_phone_implausible">Questo numero non sembra reale: controllalo.</string>
     <string name="signup_phone_label">Telefono</string>
@@ -329,7 +325,6 @@
     <string name="signup_title">Crea il tuo account</string>
     <string name="signup_username_invalid_characters">Solo lettere senza accento, cifre, - e _ — niente spazi.</string>
     <string name="signup_username_too_long">Al massimo %1$d caratteri.</string>
-    <string name="signup_validate_now">Convalida il mio account ora</string>
     <string name="visitor_close">Chiudi</string>
     <string name="visitor_failed_body">Impossibile caricare questo contenuto. Controlla la connessione e riprova.</string>
     <string name="visitor_later">Continua a guardare</string>

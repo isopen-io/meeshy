@@ -12,8 +12,8 @@
  * personne avait sous les yeux.
  *
  * La date est celle qu'affiche la page des conditions
- * (`apps/web/src/institutional/terms.ts`, « Dernière mise à jour : 10 décembre 2026 » — les services
- * tiers intégrés, dont KLIPY, #23190).
+ * (`apps/web/src/institutional/terms.ts`, « Dernière mise à jour : 15 décembre 2026 » — l'inscription
+ * et la connexion : numéro, preuve de l'adresse, mot de passe facultatif, session gardée, #24003).
  * Elle vit ici pour que la page, le serveur et un futur écran de ré-acceptation
  * citent la MÊME valeur — c'est la leçon de `CONSENT_POLICY_VERSION_DEFAULT`
  * (`types/consents.ts`), où deux côtés tenant la valeur séparément ont fini par
@@ -38,4 +38,4 @@
  */
 
 /** La version des CGU que l'inscription grave dans `User.termsVersion`. */
-export const CURRENT_TERMS_VERSION = '2026-12-10';
+export const CURRENT_TERMS_VERSION = '2026-12-15';

@@ -67,6 +67,12 @@ public enum class AuthContentType(
 ) {
     None(emptyList(), KeyboardType.Text),
     Username(listOf(AutofillType.Username), KeyboardType.Text),
+
+    /**
+     * L'identifiant de la connexion — e-mail, téléphone ou pseudo (#23997) : le gestionnaire de mots de passe y
+     * propose l'identifiant enregistré, et le clavier e-mail offre `@` et le point sans rien interdire.
+     */
+    LoginIdentifier(listOf(AutofillType.Username), KeyboardType.Email),
     Email(listOf(AutofillType.EmailAddress), KeyboardType.Email),
     OneTimeCode(listOf(AutofillType.SmsOtpCode), KeyboardType.Number),
 

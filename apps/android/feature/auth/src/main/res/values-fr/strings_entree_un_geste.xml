@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="login_identifier_label">E-mail, téléphone ou pseudo</string>
+    <string name="login_continue">Continuer</string>
+    <string name="login_door_needs_password_or_email">Saisissez votre mot de passe, ou votre e-mail pour recevoir un code.</string>
+    <string name="signup_identity_chip">Modifier %1$s</string>
+    <string name="signup_language_chip">Langue : %1$s</string>
+</resources>

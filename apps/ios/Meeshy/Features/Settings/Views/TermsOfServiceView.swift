@@ -25,10 +25,16 @@ struct TermsOfServiceView: View {
 
     /// Les sections par langue. La section « Services tiers intégrés » porte, une fois pour toutes, ce que
     /// l'app ne répète pas au moment de l'usage : ce qu'un service tiers comme KLIPY reçoit (#23190).
+    /// La section « Inscription et connexion » porte de même ce que les écrans d'inscription et de connexion
+    /// ne disent plus : le numéro, la preuve de l'adresse, le mot de passe facultatif, la session gardée (#24003).
     static let sections: [String: [(title: String, content: String)]] = [
         "fr": [
             ("Acceptation des conditions",
              "En utilisant Meeshy, vous acceptez ces conditions d'utilisation. Si vous n'acceptez pas ces conditions, veuillez ne pas utiliser notre service."),
+            ("Inscription et connexion",
+             "À l'inscription, nous vous demandons votre numéro de téléphone : il sert à vous connecter, à permettre aux personnes qui ont déjà votre numéro de vous retrouver sur Meeshy, et à récupérer votre compte. Votre adresse e-mail doit être prouvée par le code ou le lien que nous vous envoyons. Tant qu'elle ne l'est pas, votre compte fonctionne normalement pendant 7 jours ; Meeshy vous invite ensuite à la confirmer, et au bout de 28 jours la connexion exige le code. Un compte qui porte un numéro de téléphone n'est jamais bloqué. Le mot de passe est facultatif : sans lui, vous vous connectez par un code ou un lien reçu par e-mail. Si vous saisissez, à la connexion, une adresse e-mail qui n'a pas encore de compte, un compte est créé pour cette adresse, qui reçoit le code et le lien. Créer un compte, par l'inscription ou de cette façon, vaut acceptation des présentes conditions. Votre session reste ouverte sur l'appareil tant que vous vous en servez. Elle se ferme d'elle-même après une longue période sans utilisation : 365 jours dans l'application, 30 à 365 jours dans un navigateur selon que vous y restez connecté ou non. Vous pouvez voir vos sessions et les fermer dans vos réglages de sécurité. Un compte garde au plus 10 sessions à la fois, et un appareil jusqu'à 7 comptes connectés."),
+            ("Mineurs",
+             "Meeshy est réservé aux personnes de 13 ans et plus. De 13 à 17 ans, vous utilisez Meeshy avec l'accord de l'un de vos parents ou de votre représentant légal. Meeshy ne contrôle pas l'âge à l'inscription : en créant un compte, vous déclarez avoir au moins 13 ans et, si vous êtes mineur, avoir cet accord. Déclarer votre date de naissance est facultatif ; si vous la déclarez, Meeshy Global reste en lecture seule jusqu'à vos 18 ans. N'envoyez pas de contenu intime, ne donnez pas d'informations personnelles à une personne rencontrée en ligne et n'acceptez en contact que des personnes que vous connaissez. Si quelqu'un vous met mal à l'aise, bloquez-le et signalez-le depuis l'application, ou écrivez à safety@meeshy.me. Vos données sont traitées comme celles de tous les utilisateurs : Meeshy ne les vend pas et ne s'en sert pas pour de la publicité. Un parent ou un représentant légal peut demander la fermeture du compte d'un mineur en écrivant à privacy@meeshy.me. Les règles complètes sont sur meeshy.me/minors."),
             ("Licence d'utilisation",
              "Nous vous accordons une licence limitee, non exclusive et revocable pour utiliser Meeshy conformement a ces conditions. Vous ne pouvez pas copier, modifier ou distribuer l'application."),
             ("Conduite de l'utilisateur",
@@ -51,6 +57,10 @@ struct TermsOfServiceView: View {
         "en": [
             ("Acceptance of Terms",
              "By using Meeshy, you agree to these terms of service. If you do not accept these terms, please do not use our service."),
+            ("Sign-up and Sign-in",
+             "When you sign up, we ask for your phone number: it is used to sign you in, to let people who already have your number find you on Meeshy, and to recover your account. Your email address must be proven with the code or the link we send you. Until it is, your account works normally for 7 days; Meeshy then invites you to confirm it, and after 28 days signing in requires the code. An account that has a phone number is never blocked. A password is optional: without one, you sign in with a code or a link received by email. If you enter, on the sign-in screen, an email address that has no account yet, an account is created for that address, which receives the code and the link. Creating an account, through sign-up or in this way, means you accept these terms. Your session stays open on the device as long as you use it. It closes by itself after a long period without use: 365 days in the app, 30 to 365 days in a browser depending on whether you stay signed in there. You can see your sessions and close them in your security settings. An account keeps at most 10 sessions at a time, and a device keeps up to 7 accounts signed in."),
+            ("Minors",
+             "Meeshy is for people aged 13 and over. From 13 to 17, you use Meeshy with the agreement of a parent or legal guardian. Meeshy does not check age at sign-up: by creating an account, you declare that you are at least 13 and, if you are a minor, that you have this agreement. Declaring your date of birth is optional; if you declare it, Meeshy Global stays read-only until you turn 18. Do not send intimate content, do not give personal information to someone you met online, and only accept contacts from people you know. If someone makes you uncomfortable, block and report them from the app, or write to safety@meeshy.me. Your data is handled like every user's: Meeshy does not sell it and does not use it for advertising. A parent or legal guardian can ask for a minor's account to be closed by writing to privacy@meeshy.me. The full rules are at meeshy.me/minors."),
             ("License to Use",
              "We grant you a limited, non-exclusive, revocable license to use Meeshy in accordance with these terms. You may not copy, modify, or distribute the application."),
             ("User Conduct",
@@ -121,7 +131,7 @@ struct TermsOfServiceView: View {
     // MARK: - Last Updated
 
     private var lastUpdated: some View {
-        Text(selectedLanguage == "fr" ? String(localized: "legal.terms.lastUpdated.fr", defaultValue: "Dernière mise à jour : 10 décembre 2026", bundle: .main) : String(localized: "legal.terms.lastUpdated.en", defaultValue: "Dernière mise à jour : 10 décembre 2026", bundle: .main))
+        Text(selectedLanguage == "fr" ? String(localized: "legal.terms.lastUpdated.fr", defaultValue: "Dernière mise à jour : 15 décembre 2026", bundle: .main) : String(localized: "legal.terms.lastUpdated.en", defaultValue: "Dernière mise à jour : 15 décembre 2026", bundle: .main))
             .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
             .foregroundStyle(theme.textMuted)
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -91,10 +91,11 @@ for (const route of ECRANS) {
     await page.waitForTimeout(120);
     const repos = await page.evaluate((n) => {
       const el = document.querySelectorAll('.field-box :is(input, select, textarea)')[n];
-      return {
-        couleur: getComputedStyle(el.parentElement).borderTopColor,
-        epaisseur: getComputedStyle(el.parentElement).borderTopWidth,
-      };
+      /* LA BOÎTE est l'ancêtre `.field-box`, pas forcément le parent : la
+         saisie d'un mot de passe vit dans l'enveloppe de son œil
+         (`password-input.tsx`), un cran plus bas (#23997). */
+      const boite = getComputedStyle(el.closest('.field-box'));
+      return { couleur: boite.borderTopColor, epaisseur: boite.borderTopWidth };
     }, i);
     const focus = await page.evaluate((n) => {
       document.querySelectorAll('.field-box :is(input, select, textarea)')[n].focus();
@@ -107,7 +108,7 @@ for (const route of ECRANS) {
         ({ n, repos: r }) => {
           const el = document.querySelectorAll('.field-box :is(input, select, textarea)')[n];
           const c = getComputedStyle(el);
-          const boite = getComputedStyle(el.parentElement);
+          const boite = getComputedStyle(el.closest('.field-box'));
           return {
             type: el.getAttribute('type') ?? el.tagName.toLowerCase(),
             boxShadow: c.boxShadow,

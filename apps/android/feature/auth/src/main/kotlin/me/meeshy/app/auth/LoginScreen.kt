@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +62,16 @@ fun LoginScreen(
 
     LaunchedEffect(state.isAuthenticated) {
         if (state.isAuthenticated) onAuthenticated()
+    }
+
+    // « Continuer » sur une adresse sans mot de passe : le code et le lien sont partis, leur attente s'ouvre.
+    val latestOnMagicLink by rememberUpdatedState(onMagicLink)
+    LaunchedEffect(viewModel) {
+        viewModel.effect.collect { effect ->
+            when (effect) {
+                LoginEffect.OpenEmailCode -> latestOnMagicLink()
+            }
+        }
     }
 
     // Ce que l'inscription ou « Changer de compte » a remis à cet écran avant qu'il n'existe (iOS onAppear).
@@ -123,10 +134,6 @@ fun LoginScreen(
                         viewModel.holdRecoveryEmail()
                         onForgotPassword()
                     },
-                    onMagicLink = {
-                        viewModel.holdRecoveryEmail()
-                        onMagicLink()
-                    },
                 )
 
                 LoginSignupLink(
@@ -154,14 +161,13 @@ fun LoginScreen(
 
 /**
  * Parity iOS LoginView: showPicker gates the remembered-account picker (list, or the selected
- * account's password prompt) vs. the plain username/password form — see AuthUiState.showPicker.
+ * account's password prompt) vs. the one-button identifier form — see AuthUiState.showPicker.
  */
 @Composable
 private fun LoginBody(
     state: AuthUiState,
     viewModel: AuthViewModel,
     onForgotPassword: () -> Unit,
-    onMagicLink: () -> Unit,
 ) {
     val verificationPending = state.pendingVerification
     val selected: SavedAccount? = state.selectedAccount
@@ -210,7 +216,6 @@ private fun LoginBody(
             viewModel = viewModel,
             showBackToPicker = state.showNormalLogin && state.savedAccounts.isNotEmpty(),
             onForgotPassword = onForgotPassword,
-            onMagicLink = onMagicLink,
         )
     }
 }

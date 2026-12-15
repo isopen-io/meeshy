@@ -48,8 +48,7 @@
     <string name="session_closed_signed_out_message">Cette session a été fermée.</string>
     <string name="session_closed_user_revoke_message">Fermée depuis un autre de vos appareils. Pas vous ? Changez votre mot de passe.</string>
     <string name="signup_display_name_invalid_characters">Lettres, espaces, apostrophes, points et tirets uniquement.</string>
-    <string name="signup_password_why_detail">Sans mot de passe, vous vous connectez par un lien reçu par e-mail.</string>
-    <string name="signup_phone_conflict">Numéro déjà rattaché à un compte : laissez-le vide pour continuer.</string>
+    <string name="signup_phone_conflict">Numéro déjà rattaché à un compte : saisissez-en un autre ou connectez-vous.</string>
     <string name="visitor_body">Pour réagir, commenter et tout lire dans votre langue.</string>
     <string name="welcome_tagline">Chaque message, dans votre langue.</string>
 </resources>

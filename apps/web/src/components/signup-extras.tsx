@@ -32,11 +32,9 @@ export const INDIGO_LINK = 'text-[color:var(--ios-indigo-400)] light:text-[color
 export const INDIGO_TINT = 'var(--ios-indigo-500)';
 
 /**
- * LE MOT DE PASSE — il s'active quand l'identité est définie (#7897) et ne
- * s'annonce pas « facultatif » (#6582) : le bouton actif sans lui le prouve.
- * Le bord vert d'un mot de passe qui tient la borne garde sa phrase (règle 17 :
- * jamais la couleur seule) : elle REMPLACE celle qui dit ce que fait l'absence
- * de mot de passe, si bien que l'écran ne porte jamais les deux.
+ * LE MOT DE PASSE — facultatif, et il ne l'annonce pas (#6582) : le bouton
+ * actif sans lui le prouve. AUCUNE note sous lui (#23998, D-252) : ni ce que
+ * fait son absence, ni ce que fait sa présence — seul un REFUS s'y dit.
  */
 export function SignupPasswordBlock({
   language,
@@ -45,7 +43,6 @@ export function SignupPasswordBlock({
   focused,
   onFocus,
   onBlur,
-  isStrong,
   error,
 }: {
   readonly language: InterfaceLanguage;
@@ -54,12 +51,11 @@ export function SignupPasswordBlock({
   readonly focused: boolean;
   readonly onFocus: () => void;
   readonly onBlur: () => void;
-  readonly isStrong: boolean;
   readonly error: string | undefined;
 }) {
   return (
     <div className="grid gap-1" data-signup-password-block>
-      <Field id="signup-password" label={translate(language, 'signup.password.label')} tint={INDIGO_TINT} focused={focused} valid={isStrong} error={error}>
+      <Field id="signup-password" label={translate(language, 'signup.password.label')} tint={INDIGO_TINT} focused={focused} error={error}>
         {({ id, describedBy }) => (
           <PasswordInput
             id={id}
@@ -74,15 +70,6 @@ export function SignupPasswordBlock({
           />
         )}
       </Field>
-      {isStrong ? (
-        <p role="status" className="text-caption" style={{ color: 'var(--color-success)' }}>
-          {translate(language, 'signup.password.active')}
-        </p>
-      ) : (
-        <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-          {translate(language, 'signup.password.without')}
-        </p>
-      )}
     </div>
   );
 }

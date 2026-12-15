@@ -63,10 +63,9 @@ describe('AuthSiteFooter — un lien légal déjà dans la phrase de consentemen
     expect(pages).toEqual(['terms', 'privacy', 'contact', 'help', 'about']);
   });
 
-  test('`omit` retire les pages nommées et garde le reste, badges compris', () => {
+  test('`omit` retire les pages nommées et garde le reste', () => {
     const el = mount(<AuthSiteFooter shell={false} omit={['terms', 'privacy']} />);
     const pages = [...el.querySelectorAll('[data-auth-site-link]')].map((a) => a.getAttribute('data-auth-site-link'));
     expect(pages).toEqual(['contact', 'help', 'about']);
-    expect(el.querySelector('[data-store="app-store"]')).not.toBeNull();
   });
 });

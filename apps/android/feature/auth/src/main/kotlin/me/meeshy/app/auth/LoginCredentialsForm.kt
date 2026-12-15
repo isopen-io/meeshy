@@ -1,12 +1,10 @@
 package me.meeshy.app.auth
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Icon
@@ -18,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -89,10 +88,14 @@ internal fun SelectedAccountForm(
     }
 }
 
+internal const val LOGIN_IDENTIFIER_TAG: String = "login.identifier"
+internal const val LOGIN_CONTINUE_TAG: String = "login.continue"
+internal const val LOGIN_FORGOT_PASSWORD_TAG: String = "login.forgotPassword"
+
 /**
- * The plain credential form — iOS `LoginView.normalLoginSection`, with the recovery links
- * stacked under the button: the passwordless sign-in first (the highlighted action), the
- * forgotten password below it, muted.
+ * La connexion en UN écran et UN bouton (#23997, miroir iOS et web) : l'identifiant — e-mail, téléphone ou
+ * pseudo —, le mot de passe FACULTATIF, « Continuer ». La porte se lit de la saisie ([AuthViewModel.continueLogin]) ;
+ * « Mot de passe oublié ? » ne paraît qu'après un refus du mot de passe.
  */
 @Composable
 internal fun NormalLoginForm(
@@ -100,7 +103,6 @@ internal fun NormalLoginForm(
     viewModel: AuthViewModel,
     showBackToPicker: Boolean,
     onForgotPassword: () -> Unit,
-    onMagicLink: () -> Unit,
 ) {
     if (showBackToPicker) {
         Row(
@@ -123,21 +125,22 @@ internal fun NormalLoginForm(
     AuthTextField(
         value = state.username,
         onValueChange = viewModel::onUsernameChange,
-        title = stringResource(R.string.login_username_label),
+        title = stringResource(R.string.login_identifier_label),
         icon = MeeshyIcons.Person,
-        contentType = AuthContentType.Username,
+        contentType = AuthContentType.LoginIdentifier,
         imeAction = ImeAction.Next,
         enabled = !state.isSubmitting,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = if (showBackToPicker) MeeshySpacing.md else MeeshySpacing.none),
+            .padding(top = if (showBackToPicker) MeeshySpacing.md else MeeshySpacing.none)
+            .testTag(LOGIN_IDENTIFIER_TAG),
     )
 
     LoginPasswordField(
         value = state.password,
         onValueChange = viewModel::onPasswordChange,
         enabled = !state.isSubmitting,
-        onGo = viewModel::login,
+        onGo = viewModel::continueLogin,
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = MeeshySpacing.md),
@@ -151,50 +154,22 @@ internal fun NormalLoginForm(
     )
 
     AuthActionButton(
-        title = stringResource(R.string.login_button),
-        onClick = viewModel::login,
-        enabled = state.canSubmit,
+        title = stringResource(R.string.login_continue),
+        onClick = viewModel::continueLogin,
+        enabled = state.canContinue,
         isLoading = state.isSubmitting,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = MeeshySpacing.xl),
+            .padding(top = MeeshySpacing.xl)
+            .testTag(LOGIN_CONTINUE_TAG),
     )
 
-    LoginRecoveryLinks(
-        enabled = !state.isSubmitting,
-        onForgotPassword = onForgotPassword,
-        onMagicLink = onMagicLink,
-        modifier = Modifier.padding(top = MeeshySpacing.xs),
-    )
-}
-
-@Composable
-private fun LoginRecoveryLinks(
-    enabled: Boolean,
-    onForgotPassword: () -> Unit,
-    onMagicLink: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
-        TextButton(onClick = onMagicLink, enabled = enabled) {
-            Icon(
-                imageVector = MeeshyIcons.MagicWand,
-                contentDescription = null,
-                tint = MeeshyPalette.Purple500,
-                modifier = Modifier.size(16.dp),
-            )
-            BasicText(
-                text = stringResource(R.string.login_magic_link),
-                style = MaterialTheme.typography.bodyMedium.merge(
-                    TextStyle(
-                        brush = Brush.horizontalGradient(listOf(MeeshyPalette.Purple500, MeeshyPalette.Indigo400)),
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                ),
-                modifier = Modifier.padding(start = MeeshySpacing.xs),
-            )
-        }
-        TextButton(onClick = onForgotPassword, enabled = enabled) {
+    if (state.offersForgotPassword) {
+        TextButton(
+            onClick = onForgotPassword,
+            enabled = !state.isSubmitting,
+            modifier = Modifier.padding(top = MeeshySpacing.xs).testTag(LOGIN_FORGOT_PASSWORD_TAG),
+        ) {
             Text(
                 text = stringResource(R.string.login_forgot_password),
                 style = MaterialTheme.typography.bodyMedium,

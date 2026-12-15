@@ -10,6 +10,7 @@ import './styles/sealed-exit.css';
 import { MeeshyAvatarMorphScope } from '@/components/kit/meeshy-avatar-morph-scope';
 import { ScreenWait } from '@/components/screen-wait';
 import Shell from '@/components/shell';
+import { sessionRenewal } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
@@ -48,6 +49,9 @@ if (__SHELL__) redirectBelowWebViewFloor({ userAgent: navigator.userAgent, repla
  * n'importe jamais `http.ts`), mesuré avec le reste du socle.
  */
 sessionStore.getState().restoreSession();
+/* UN JETON ÉCHU SE RENOUVELLE AVANT LA PREMIÈRE REQUÊTE (#23996, D-250) — sans
+   rien retenir : hors ligne, la session reste et l'écran lit son cache. */
+void sessionRenewal.ensureFresh();
 
 /**
  * LE HARNAIS DE RECETTE — DEV UNIQUEMENT. `import.meta.env.DEV` est un

@@ -34,6 +34,7 @@ export function AuthHeader({
   backSearch,
   title,
   languageChoice = !__SHELL__,
+  brand = true,
 }: {
   readonly back: RouteTarget;
   /** Ce que le retour TRANSMET à l'écran qu'il rouvre — l'invitation,
@@ -41,6 +42,9 @@ export function AuthHeader({
   readonly backSearch?: Readonly<Record<string, string | undefined>>;
   readonly title?: string;
   readonly languageChoice?: boolean;
+  /** `false` quand l'écran porte lui-même « (logo) Meeshy » juste dessous
+   * (la connexion, #24012) : la marque ne se dit pas deux fois. */
+  readonly brand?: boolean;
 }) {
   const language = useInterfaceLanguage();
   return (
@@ -57,18 +61,20 @@ export function AuthHeader({
         >
           <Glyph name="caretLeft" size={22} className="rtl:-scale-x-100" />
         </Link>
-        <Link
-          to="home"
-          data-auth-home
-          aria-label={translate(language, 'publicHeader.home')}
-          className="flex min-w-0 items-center gap-2 rounded-chip px-1"
-          style={{ minHeight: 44, color: 'var(--color-ios-ink)' }}
-        >
-          <BrandMark size={28} lineWidth={3} />
-          <span className="text-title font-bold" translate="no">
-            Meeshy
-          </span>
-        </Link>
+        {brand ? (
+          <Link
+            to="home"
+            data-auth-home
+            aria-label={translate(language, 'publicHeader.home')}
+            className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-chip px-1"
+            style={{ minHeight: 44, color: 'var(--color-ios-ink)' }}
+          >
+            <BrandMark size={28} lineWidth={3} />
+            <span className="text-title font-bold" translate="no">
+              Meeshy
+            </span>
+          </Link>
+        ) : null}
         <span className="flex-1" />
         {languageChoice ? <InterfaceLanguageSelect language={language} /> : null}
       </header>

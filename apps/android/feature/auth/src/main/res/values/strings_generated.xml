@@ -149,7 +149,6 @@
     <string name="login_server_origin">Connected to: %1$s</string>
     <string name="login_signup_link">Sign up</string>
     <string name="login_signup_prompt">No account?</string>
-    <string name="login_username_label">Username</string>
     <string name="logout_in_progress">Logging out...</string>
     <string name="newpw_code">Verification code</string>
     <string name="newpw_code_lead">Enter the 6-digit code from your authenticator app.</string>
@@ -301,9 +300,7 @@
     <string name="signup_have_account">Already have an account?</string>
     <string name="signup_identity_display_name">Display name</string>
     <string name="signup_identity_username">Username</string>
-    <string name="signup_language_change">Change</string>
     <string name="signup_language_picker_title">Reading language</string>
-    <string name="signup_language_pill">You’ll read Meeshy in %1$s</string>
     <string name="signup_language_search_hint">Search a language…</string>
     <string name="signup_legal">By continuing, you agree to the terms of use and the privacy policy.</string>
     <string name="signup_legal_privacy">Privacy Policy</string>
@@ -311,7 +308,6 @@
     <string name="signup_min_characters">At least %1$d characters.</string>
     <string name="signup_password_placeholder">6 characters minimum</string>
     <string name="signup_phased_submit">Sign up</string>
-    <string name="signup_phone_benefit">It lets you sign in, and lets people you know find you.</string>
     <string name="signup_phone_country_hint">Change country</string>
     <string name="signup_phone_implausible">This number doesn’t look real — please check it.</string>
     <string name="signup_phone_label">Phone</string>
@@ -324,7 +320,6 @@
     <string name="signup_title">Create your account</string>
     <string name="signup_username_invalid_characters">Unaccented letters, digits, - and _ only — no spaces.</string>
     <string name="signup_username_too_long">%1$d characters at most.</string>
-    <string name="signup_validate_now">Verify my account now</string>
     <string name="visitor_close">Close</string>
     <string name="visitor_failed_body">This content couldn’t be loaded. Check your connection and try again.</string>
     <string name="visitor_later">Keep watching</string>
