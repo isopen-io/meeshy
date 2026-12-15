@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 import MeeshySDK
 import MeeshyUI
@@ -11,26 +12,49 @@ struct UnifiedMapScreen: View {
     /// dépendent.
     let isPresented: Bool
     let entryReach: UnifiedMapEntryReach?
-    let onStaffTool: (() -> Void)?
     /// Le contour de story de chaque personne, là où l'hôte le sert.
     let storyState: (String) -> StoryRingState
 
     @StateObject private var model: UnifiedMapViewModel
+    /// L'outil staff « Découvrir » ouvert à la place de la carte (#24112) : l'écran le porte lui-même, donc le Feed,
+    /// Chats et la fiche d'une personne ouvrent la même carte.
+    @State private var showsStaffTool = false
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.routerCommands) private var router
 
     init(opening: UnifiedMapOpening, isPresented: Bool, entryReach: UnifiedMapEntryReach? = nil,
-         onStaffTool: (() -> Void)? = nil, storyState: @escaping (String) -> StoryRingState = { _ in .none }) {
+         storyState: @escaping (String) -> StoryRingState = { _ in .none }) {
         self.opening = opening
         self.isPresented = isPresented
         self.entryReach = entryReach
-        self.onStaffTool = onStaffTool
         self.storyState = storyState
         _model = StateObject(wrappedValue: UnifiedMapViewModel(entry: opening.entry))
     }
 
     var body: some View {
-        UnifiedMapStageView(opening: opening, isPresented: isPresented, entryReach: entryReach,
-                            onStaffTool: onStaffTool, storyState: storyState, model: model, people: model.people,
-                            sharing: SharedLocationSharingHolder.center(), asks: SharedLocationAskHolder.center())
+        if showsStaffTool {
+            NearbyDiscoveryView(initialCoordinate: discoveryCenter, onBack: { showsStaffTool = false },
+                                onOpenPost: openPost)
+        } else {
+            UnifiedMapStageView(opening: opening, isPresented: isPresented, entryReach: entryReach,
+                                onStaffTool: staffTool, storyState: storyState, model: model, people: model.people,
+                                sharing: SharedLocationSharingHolder.center(), asks: SharedLocationAskHolder.center())
+        }
+    }
+
+    private var staffTool: (() -> Void)? {
+        guard UnifiedMapStaffTool.isOffered(role: AuthManager.shared.currentUser?.role) else { return nil }
+        return { showsStaffTool = true }
+    }
+
+    private var discoveryCenter: CLLocationCoordinate2D? {
+        opening.center.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+    }
+
+    /// Sur une carte présentée, la publication s'ouvre sous la carte : la carte part d'abord.
+    private func openPost(_ post: FeedPost) {
+        let open = { router.openPostDetail(post, from: .nearby) }
+        (UnifiedMapLeaving.wrap(open, isPresented: isPresented, leave: { dismiss() }) ?? open)()
     }
 }
 

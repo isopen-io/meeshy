@@ -160,13 +160,23 @@ final class UnifiedMapRoutingTests: XCTestCase {
         XCTAssertTrue(screen.contains("touchedCluster(ids:"))
     }
 
-    func test_feedDoor_keepsTheStaffToolReachable() throws {
-        let door = try source("Meeshy/Features/UnifiedMap/UnifiedMapDoorViews.swift")
+    /// Une même carte depuis le Feed et depuis Chats (#24112) : l'outil « Découvrir » est celui de l'ÉCRAN, aucune
+    /// porte ne le décide — sinon une porte l'oublie, et la carte de Chats perd ses jumelles.
+    func test_everyDoor_opensTheSameMap_theStaffToolBelongsToTheScreen() throws {
+        let doors = try source("Meeshy/Features/UnifiedMap/UnifiedMapDoorViews.swift")
         let screen = try source("Meeshy/Features/UnifiedMap/UnifiedMapScreen.swift")
 
-        XCTAssertTrue(door.contains("UnifiedMapStaffTool.isOffered"))
-        XCTAssertTrue(door.contains("NearbyDiscoveryView("), "l'outil Découvrir vit dans l'écran « À proximité »")
+        XCTAssertFalse(doors.contains("onStaffTool"), "aucune porte ne transmet l'outil staff")
+        XCTAssertFalse(doors.contains("UnifiedMapStaffTool"), "aucune porte ne lit le rôle")
+        XCTAssertTrue(screen.contains("UnifiedMapStaffTool.isOffered"), "l'écran lit le rôle lui-même")
+        XCTAssertTrue(screen.contains("NearbyDiscoveryView("), "l'outil Découvrir s'ouvre depuis l'écran")
         XCTAssertTrue(screen.contains("if let onStaffTool"), "le bouton n'existe que pour qui a l'outil")
+    }
+
+    func test_staffTool_isOfferedToTheTeamOnly() {
+        XCTAssertTrue(UnifiedMapStaffTool.isOffered(role: "ADMIN"))
+        XCTAssertFalse(UnifiedMapStaffTool.isOffered(role: "USER"))
+        XCTAssertFalse(UnifiedMapStaffTool.isOffered(role: nil))
     }
 
     // MARK: - Le bouton carte de Chats (#21316 × #21326)
