@@ -193,7 +193,7 @@
     },
     "actu": {
       "key": "politique-votez",
-      "source": "d610d78d090fc50f597960c8e2e89464c40e38ef3b7499998c3035c710b60a5c",
+      "source": "2dae3a6a812423cfbf24d4e5488f926da4c805a574925b172f8b4fea363b1107",
       "cover": {
         "src": "c9bc839b24b207e6.webp",
         "bytes": 18914,
@@ -211,7 +211,7 @@
     },
     "main-lieux": {
       "key": "lieu-tampon-9",
-      "source": "58abd3c3ab01c6825e9eb6cefa58337571fd915b5bf6f55563e720aed3af0b61",
+      "source": "8faa12cb39a91fc6ad4e0c2bca8c63f4eda90a538610b4671e052812cc1d0633",
       "cover": {
         "src": "24d36efe4f7ed3ae.webp",
         "bytes": 15950,
@@ -445,11 +445,11 @@
     },
     "trait-meo": {
       "key": "oeil-beurre-noir-meo",
-      "source": "4dee7b1724e29deb025e5528497f0ca3c5c5db2c25e6b0ffb784c393fe70c3e8",
+      "source": "e0662dc9162ae77020ea87035dc2fd920bc881b268d5c887a6b993c6746ab6ef",
       "cover": {
-        "src": "e525991de803b2cd.webp",
-        "bytes": 17762,
-        "sha256": "e525991de803b2cd877609842ac78a00128cdeccfd5549b2097aa4d5aa97d265"
+        "src": "341f3894ced107c5.webp",
+        "bytes": 17934,
+        "sha256": "341f3894ced107c58e910ebb34401063c00be67f191da756733f54abdc143794"
       }
     },
     "mdr": {

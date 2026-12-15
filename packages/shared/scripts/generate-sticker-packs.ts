@@ -411,6 +411,17 @@ function retainDeparted(sources: StickerPackSources, retained: Record<string, Pa
     });
 }
 
+/**
+ * Une couverture qui CHANGE (son dessin recadré, #24022) laisse l'ancienne servie sous la version que le
+ * registre publiait : un client qui garde ce registre en cache la demande encore. Elle entre dans
+ * `design/packs/retained.json`, comme celle d'un pack parti.
+ */
+function retainReplacedCover(slug: string, cover: PackAssetRef, sources: StickerPackSources, covers: Record<string, readonly string[]>): void {
+  const published = (sources.baseline ?? sources.registry).find((entry) => entry.slug === slug);
+  const src = isAssetRef(published?.cover) ? published.cover.src : null;
+  if (published?.version !== undefined && src !== null && src !== cover.src) covers[`sticker/${slug}@${published.version}`] = [src];
+}
+
 const isAssetRef = (value: unknown): value is PackAssetRef =>
   typeof value === 'object' && value !== null && typeof (value as { src?: unknown }).src === 'string';
 
@@ -425,6 +436,7 @@ export function buildStickerPacks(sources: StickerPackSources): GeneratedSticker
     const version = versionOf(pack, body, sources, retained);
     const manifest = manifestAt(pack, body, version);
     const cover = coverOf(pack, sources);
+    retainReplacedCover(pack.slug, cover, sources, retainedCovers);
     files.set(manifest.ref.src, manifest.text);
     return {
       slug: pack.slug,
