@@ -735,6 +735,4 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
 
 /** L'UNIQUE instance que l'application partage — `auth.ts`, `dev-harness.ts`
  * et, demain, le socket temps réel (#5494) et tout écran. */
-export const sessionDisk: { readonly storage: SessionStorage; readonly origin: string } = { storage: safeLocalStorage(), origin: apiConfig.base };
-
-export const sessionStore = createSessionStore(sessionDisk);
+export const sessionStore = createSessionStore();

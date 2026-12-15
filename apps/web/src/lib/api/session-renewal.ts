@@ -1,5 +1,8 @@
 import * as authEndpoints from '@meeshy/shared/api/endpoints/auth';
 
+import { safeLocalStorage } from '../storage';
+
+import { apiConfig } from './config';
 import type { ApiResult, HttpRequest } from './http';
 import { isJwtDue } from './jwt-expiry';
 import { isJwtSuperseded } from './jwt-order';
@@ -81,16 +84,13 @@ export const SUPERSEDED_POLL_MS = 100;
 
 const SUPERSEDED_POLLS = SUPERSEDED_WAIT_MS / SUPERSEDED_POLL_MS;
 
-export function deviceShelf(disk: SharedDisk & { readonly origin: string }): Promise<ShelvedSessions> {
+export function deviceSessionShare(): Promise<{ readonly disk: SharedDisk; readonly shelved: ShelvedSessions }> {
+  const disk = { storage: safeLocalStorage(), origin: apiConfig.base };
   return import('./accounts').then(({ createAccountVault }) => {
     const vault = createAccountVault({ storage: disk.storage, now: () => Date.now(), origin: disk.origin });
-    return { read: (userId) => vault.preserved(userId), write: (userId, session) => vault.restash(userId, session) };
+    return { disk, shelved: { read: (userId) => vault.preserved(userId), write: (userId, session) => vault.restash(userId, session) } };
   });
 }
-
-/** Trois renouvellements de suite répondus sans trancher, chacun confirmé par
- * un 401 de la passerelle : la session se ferme. */
-export const RENEWAL_UNDECIDED_LIMIT = 3;
 
 /** La règle d'Android (`SessionRefresher.refuses`) : un 403 sans code d'âge
  * vient d'un intermédiaire, pas de la passerelle qui juge la session. Le 404

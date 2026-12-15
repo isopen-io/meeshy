@@ -11,7 +11,7 @@ import { endGuestAccess } from './guest-access-end';
 import { VIEWER_ID } from './fixtures-viewer-id';
 import { ownerCredentialOf, ownerScopeOf, type OwnerCredential } from './owner-session';
 import { isJwtDue } from './jwt-expiry';
-import { heldAccountOf, sessionDisk, sessionIdentityKey, sessionStore, type SessionState } from './session';
+import { heldAccountOf, sessionIdentityKey, sessionStore, type SessionState } from './session';
 import { followSharedSession } from './session-follow';
 import type { RenewalOutcome, SessionRenewer } from './session-renewal';
 
@@ -123,11 +123,10 @@ let renewerLoad: Promise<SessionRenewer> | null = null;
 
 function loadRenewer(): Promise<SessionRenewer> {
   if (renewerLoad !== null) return renewerLoad;
-  const load = import('./session-renewal').then(async ({ createSessionRenewer, deviceShelf, refreshCallOver, sessionEndReasonOfRefusal }) =>
+  const load = import('./session-renewal').then(async ({ createSessionRenewer, deviceSessionShare, refreshCallOver, sessionEndReasonOfRefusal }) =>
     createSessionRenewer({
       store: sessionStore,
-      disk: sessionDisk,
-      shelved: await deviceShelf(sessionDisk),
+      ...(await deviceSessionShare()),
       call: refreshCallOver((request) => bareTransport.request(request)),
       onRefused: (refusal, userId) => {
         endRevokedSession(sessionStore);
