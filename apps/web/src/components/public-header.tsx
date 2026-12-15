@@ -51,7 +51,7 @@ export function InterfaceLanguageSelect({ language }: { readonly language: Inter
 
   return (
     <label
-      className="flex shrink-0 items-center gap-1.5 rounded-full px-3 text-caption"
+      className="flex min-w-0 shrink items-center gap-1.5 rounded-full px-3 text-caption"
       style={{
         minHeight: 44,
         backgroundColor: 'var(--color-ios-card)',
@@ -65,7 +65,7 @@ export function InterfaceLanguageSelect({ language }: { readonly language: Inter
         data-interface-language
         value={shown}
         onChange={choose}
-        className="bg-transparent text-input font-semibold outline-none"
+        className="min-w-0 truncate bg-transparent text-input font-semibold outline-none"
         style={{ color: 'var(--color-ios-ink)', minHeight: 44 }}
       >
         {SUPPORTED_INTERFACE_LANGUAGES.map((code) => (
