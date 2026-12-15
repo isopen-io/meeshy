@@ -10,8 +10,9 @@ import { retireDeletedAccountLater } from './account-deleted';
 import { endGuestAccess } from './guest-access-end';
 import { VIEWER_ID } from './fixtures-viewer-id';
 import { ownerCredentialOf, ownerScopeOf, type OwnerCredential } from './owner-session';
-import { sessionIdentityKey, sessionStore, type SessionState } from './session';
-import { createSessionRenewer, refreshCallOver, sessionEndReasonOfRefusal, type RenewalRefusal } from './session-renewal';
+import { isJwtDue } from './jwt-expiry';
+import { heldAccountOf, sessionIdentityKey, sessionStore, type SessionState } from './session';
+import type { RenewalOutcome, SessionRenewer } from './session-renewal';
 
 /**
  * LE TRANSPORT DE PRODUCTION — l'UNIQUE instance que toute l'application
@@ -86,21 +87,6 @@ export function sessionEmailUnproven(session: SessionState): boolean {
   return session.status === 'authenticated' && session.user.emailUnproven === true;
 }
 
-/**
- * LE RENOUVELLEMENT REFUSÉ FERME LA SESSION, AVEC SON MOTIF (#23996). La
- * session se ferme dans le tour — aucune requête ne repart sous un jeton que
- * la passerelle vient de refuser ; le motif est noté pour l'écran de connexion
- * (`lib/session-end.ts`, chargé au signal), et un compte supprimé quitte
- * l'appareil comme sur tout autre 401 qui le nomme.
- */
-function endRefusedSession(refusal: RenewalRefusal, userId: string): void {
-  endRevokedSession(sessionStore);
-  if (refusal.code === 'ACCOUNT_DELETED') void retireDeletedAccountLater(userId);
-  const reason = sessionEndReasonOfRefusal(refusal);
-  if (reason === null) return;
-  void import('../session-end').then(({ sessionEnd }) => sessionEnd.note(reason)).catch(() => undefined);
-}
-
 const bareTransport: HttpTransport = createHttpTransport({
   base: apiConfig.base,
   credential: currentCredential,
@@ -116,13 +102,64 @@ const bareTransport: HttpTransport = createHttpTransport({
   },
 });
 
-/** L'UNIQUE renouveleur de l'application : le transport, le socket
- * (`realtime.ts`) et le démarrage partagent son vol. */
-export const sessionRenewal = createSessionRenewer({
-  store: sessionStore,
-  call: refreshCallOver((request) => bareTransport.request(request)),
-  onRefused: endRefusedSession,
-});
+/**
+ * L'UNIQUE RENOUVELEUR DE L'APPLICATION (#23996, D-250) — le transport, le
+ * socket (`realtime.ts`) et le démarrage partagent son vol.
+ *
+ * Sa machine (`session-renewal.ts`) se charge AU PREMIER BESOIN : le socle ne
+ * porte que la lecture de l'échéance (`jwt-expiry.ts`), si bien qu'un jeton
+ * frais ne coûte rien à la première peinture (`budgets.json › first_paint`).
+ * UNE promesse, donc UN renouveleur et UN vol, quel que soit le nombre
+ * d'appelants. Un chargement manqué (hors ligne, chunk absent) vaut une
+ * session GARDÉE, jamais un refus ; il se retente au besoin suivant.
+ *
+ * Un renouvellement REFUSÉ ferme la session dans le tour — aucune requête ne
+ * repart sous un jeton que la passerelle vient de refuser ; le motif est noté
+ * pour l'écran de connexion (`lib/session-end.ts`, chargé au signal), et un
+ * compte supprimé quitte l'appareil comme sur tout autre 401 qui le nomme.
+ */
+let renewerLoad: Promise<SessionRenewer> | null = null;
+
+function loadRenewer(): Promise<SessionRenewer> {
+  if (renewerLoad !== null) return renewerLoad;
+  const load = import('./session-renewal').then(({ createSessionRenewer, refreshCallOver, sessionEndReasonOfRefusal }) =>
+    createSessionRenewer({
+      store: sessionStore,
+      call: refreshCallOver((request) => bareTransport.request(request)),
+      onRefused: (refusal, userId) => {
+        endRevokedSession(sessionStore);
+        if (refusal.code === 'ACCOUNT_DELETED') void retireDeletedAccountLater(userId);
+        const reason = sessionEndReasonOfRefusal(refusal);
+        if (reason === null) return;
+        void import('../session-end').then(({ sessionEnd }) => sessionEnd.note(reason)).catch(() => undefined);
+      },
+    }),
+  );
+  renewerLoad = load;
+  load.catch(() => {
+    if (renewerLoad === load) renewerLoad = null;
+  });
+  return load;
+}
+
+export const sessionRenewal: SessionRenewer = {
+  isDue: () => {
+    const account = heldAccountOf(sessionStore.getState().session);
+    return account !== null && isJwtDue(account.token, Date.now());
+  },
+  ensureFresh: () =>
+    sessionRenewal.isDue()
+      ? loadRenewer().then(
+          (renewer) => renewer.ensureFresh(),
+          () => undefined,
+        )
+      : Promise.resolve(),
+  renewAfterRefusal: (presentedToken) =>
+    loadRenewer().then(
+      (renewer) => renewer.renewAfterRefusal(presentedToken),
+      (): RenewalOutcome => 'kept',
+    ),
+};
 
 /** Enveloppé par la garde de l'e-mail (#8365) : un refus `EMAIL_NOT_VERIFIED`
  * ouvre la validation et la requête repart au code validé

@@ -201,8 +201,8 @@
       "firstScreen": 37
     },
     "login": {
-      "total": 50,
-      "firstScreen": 48
+      "total": 31,
+      "firstScreen": 31
     },
     "me": {
       "total": 548,
@@ -341,8 +341,8 @@
       "firstScreen": 105
     },
     "signup": {
-      "total": 52,
-      "firstScreen": 52
+      "total": 31,
+      "firstScreen": 31
     },
     "stories": {
       "total": 20,

@@ -89,8 +89,9 @@ const sourcesOfTree = () =>
  * La carte unifiée plein écran (#22651) : le sélecteur de mode sous la carte cède au bouton flottant du kit, et la
  * porte du Feed comme le « Réessayer » d'une bannière s'enfoncent à l'appui : 716 et 11.
  * Puis le rail et les fiches de la carte (#22652) remplacent la liste et la fiche d'avant, dont le rappel muet : 715 et 11.
+ * Puis l'inscription épurée (#23998) retire la carte « Votre compte » et son bouton « Valider mon compte maintenant » : 714 et 11.
  */
-const PLAFOND = { mute: 715, durations: 11 } as const;
+const PLAFOND = { mute: 714, durations: 11 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

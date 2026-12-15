@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
-import { ApiError, credentialFromSession, unwrap } from './client';
+import { ApiError, credentialFromSession, sessionRenewal, unwrap } from './client';
 import type { ApiResult } from './http';
+import { sessionStore } from './session';
 
 /**
  * LE CRÉDENTIAL COURANT (#5605) — la règle que le transport de production
@@ -38,6 +39,47 @@ describe('credentialFromSession', () => {
         user: { id: 'u-1', username: 'ada', email: 'a@x.io', firstName: 'A', lastName: 'D' },
       }),
     ).toBeNull();
+  });
+});
+
+/**
+ * LE RENOUVELEUR PARTAGÉ (#23996, D-250) — sa face de SOCLE : dire si le
+ * jeton du compte tenu est dû, sans charger la machine du renouvellement.
+ * La machine elle-même est éprouvée par `session-renewal.test.ts` et son
+ * branchement au transport par `http-renewal.test.ts`.
+ */
+describe('sessionRenewal — ce que le socle sait sans rien charger', () => {
+  const segment = (value: unknown): string => btoa(JSON.stringify(value)).replace(/\+/gu, '-').replace(/\//gu, '_').replace(/=+$/u, '');
+  const jwt = (expiresAtMs: number): string => `${segment({ alg: 'HS256' })}.${segment({ exp: Math.floor(expiresAtMs / 1000) })}.s`;
+  const hold = (token: string) =>
+    sessionStore.getState().establish({ user: { id: 'u-1', username: 'ada' }, token, sessionToken: 'sess-1', expiresIn: 86_400 });
+
+  test('sans compte tenu, rien n’est dû', () => {
+    sessionStore.getState().clearSession();
+    expect(sessionRenewal.isDue()).toBe(false);
+  });
+
+  test('un jeton qui expire dans la marge est dû ; un jeton frais ne l’est pas', () => {
+    hold(jwt(Date.now() + 5_000));
+    expect(sessionRenewal.isDue()).toBe(true);
+    hold(jwt(Date.now() + 86_400_000));
+    expect(sessionRenewal.isDue()).toBe(false);
+    sessionStore.getState().clearSession();
+  });
+
+  test('un jeton illisible n’est pas dû : il part tel quel, la passerelle juge', () => {
+    hold('pas-un-jwt');
+    expect(sessionRenewal.isDue()).toBe(false);
+    sessionStore.getState().clearSession();
+  });
+
+  test('un jeton frais ne déclenche aucun renouvellement', async () => {
+    const token = jwt(Date.now() + 86_400_000);
+    hold(token);
+    await sessionRenewal.ensureFresh();
+    const session = sessionStore.getState().session;
+    expect(session.status === 'authenticated' ? session.token : null).toBe(token);
+    sessionStore.getState().clearSession();
   });
 });
 
