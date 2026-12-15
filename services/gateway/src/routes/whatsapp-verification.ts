@@ -17,7 +17,6 @@ import {
 import type { ContactProofRecorder } from '../services/auth/contact-proof-engagement';
 import { scheduleContactJoinedAnnouncement } from '../services/notifications/contact-joined';
 import { enhancedLogger } from '../utils/logger-enhanced';
-import { redactPhoneForLog } from '../utils/log-redaction';
 import { sendBadRequest, sendError, sendSuccess } from '../utils/response';
 
 const logger = enhancedLogger.child({ module: 'WhatsAppVerificationRoutes' });
@@ -29,8 +28,9 @@ const logger = enhancedLogger.child({ module: 'WhatsAppVerificationRoutes' });
  * (la signature de Meta porte sur les octets reçus) : le parseur JSON est
  * remplacé ICI, dans le contexte encapsulé de ce plugin, et nulle part ailleurs.
  *
- * - `POST /auth/phone/whatsapp-challenge` crée le défi et rend le lien `wa.me`,
- *   ou `whatsapp: null` — le client garde alors le SMS (`send-phone-code`).
+ * - `POST /auth/phone/whatsapp-challenge` crée le défi du compte CONNECTÉ (le
+ *   numéro est celui du compte, jamais un champ du corps) et rend le lien
+ *   `wa.me`, ou `whatsapp: null` — le client garde alors le SMS.
  * - `GET /auth/phone/whatsapp-challenge/:challengeId` dit où en est le défi.
  * - `GET /webhooks/whatsapp` est la poignée de main d'abonnement de Meta.
  * - `POST /webhooks/whatsapp` reçoit les messages, signés par le secret de
@@ -55,10 +55,14 @@ const challengeSchema = {
 } as const;
 
 const REFUSALS = {
-  'unknown-number': { code: 'PHONE_NOT_FOUND', error: 'Numéro de téléphone non associé à un compte.' },
+  'no-phone': { code: 'PHONE_MISSING', error: 'Aucun numéro de téléphone sur ce compte.' },
+  'not-e164': { code: 'PHONE_NOT_E164', error: 'Ce numéro ne peut pas être vérifié par WhatsApp.' },
   'already-verified': { code: 'PHONE_ALREADY_VERIFIED', error: 'Ce numéro est déjà vérifié.' },
-  'ambiguous-number': { code: 'PHONE_AMBIGUOUS', error: 'Ce numéro ne peut pas être vérifié par WhatsApp.' },
+  'verified-elsewhere': { code: 'PHONE_VERIFIED_ELSEWHERE', error: 'Ce numéro est déjà vérifié sur un autre compte.' },
 } as const;
+
+const errorSummary = (error: unknown) =>
+  error instanceof Error ? { name: error.name, message: error.message.slice(0, 120) } : { name: typeof error };
 
 type HandshakeQuery = { 'hub.mode'?: string; 'hub.verify_token'?: string; 'hub.challenge'?: string };
 
@@ -77,10 +81,11 @@ export async function whatsappVerificationRoutes(
     done(null, body),
   );
 
-  fastify.post<{ Body: Buffer }>('/auth/phone/whatsapp-challenge', {
+  fastify.post('/auth/phone/whatsapp-challenge', {
+    preValidation: [fastify.authenticate],
     schema: {
       description:
-        'Start a phone verification by WhatsApp: the user sends a prefilled message to Meeshy. `whatsapp: null` means WhatsApp is not available — use POST /auth/send-phone-code (SMS).',
+        'Start a phone verification by WhatsApp for the signed-in account: the user sends a prefilled message to Meeshy from the account phone number. `whatsapp: null` means WhatsApp is not available — use POST /auth/send-phone-code (SMS).',
       tags: ['auth'],
       summary: 'Start WhatsApp phone verification',
       response: {
@@ -92,30 +97,28 @@ export async function whatsappVerificationRoutes(
           },
         },
         400: errorResponseSchema,
+        401: errorResponseSchema,
         500: errorResponseSchema,
       },
-      security: [],
     },
-  }, async (request: FastifyRequest<{ Body: Buffer }>, reply: FastifyReply) => {
-    const phoneNumber = phoneNumberOf(request.body);
-    if (phoneNumber === null) {
-      return sendBadRequest(reply, 'Numéro de téléphone requis.', { code: 'VALIDATION_ERROR' });
-    }
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
+    const userId = request.user?.userId;
+    if (!userId) return sendError(reply, 401, 'Authentication required', { code: 'UNAUTHORIZED' });
     if (config === null) return sendSuccess(reply, { whatsapp: null });
 
     try {
-      const result = await createWhatsAppChallenge({ prisma: prisma(), store: store(), config }, phoneNumber);
+      const result = await createWhatsAppChallenge({ prisma: prisma(), store: store(), config }, userId);
       if (result.kind === 'unavailable') return sendSuccess(reply, { whatsapp: null });
       if (result.kind === 'refused') {
         const refusal = REFUSALS[result.reason];
         return sendBadRequest(reply, refusal.error, { code: refusal.code });
       }
-      logger.info(`défi WhatsApp créé pour ${redactPhoneForLog(phoneNumber)}`);
+      logger.info(`défi WhatsApp créé userId=${userId}`);
       return sendSuccess(reply, {
         whatsapp: { challengeId: result.challengeId, link: result.link, expiresAt: result.expiresAt.toISOString() },
       });
     } catch (error) {
-      logger.error('création du défi WhatsApp impossible', { error });
+      logger.error('création du défi WhatsApp impossible', { error: errorSummary(error) });
       return sendError(reply, 500, 'Erreur lors de la création de la vérification.', { code: 'INTERNAL_ERROR' });
     }
   });
@@ -217,7 +220,7 @@ export async function whatsappVerificationRoutes(
         if (outcome.kind === 'ignored') logger.info(`message WhatsApp ignoré reason=${outcome.reason}`);
       }
     } catch (error) {
-      logger.error('message WhatsApp non traité — Meta le relivrera', { error });
+      logger.error('message WhatsApp non traité — Meta le relivrera', { error: errorSummary(error) });
       return sendError(reply, 500, 'Erreur de traitement', { code: 'INTERNAL_ERROR' });
     }
     return sendSuccess(reply, { processed: messages.length });
@@ -230,13 +233,4 @@ function parseJson(raw: Buffer): unknown {
   } catch {
     return undefined;
   }
-}
-
-function phoneNumberOf(body: unknown): string | null {
-  const payload = Buffer.isBuffer(body) ? parseJson(body) : body;
-  if (typeof payload !== 'object' || payload === null) return null;
-  const phoneNumber = (payload as { phoneNumber?: unknown }).phoneNumber;
-  return typeof phoneNumber === 'string' && phoneNumber.trim().length >= 8 && phoneNumber.length <= 32
-    ? phoneNumber.trim()
-    : null;
 }

@@ -31,6 +31,11 @@ const memoryStore = (): ChallengeStore => {
     setStrict: async (key, value) => {
       entries.set(key, value);
     },
+    setnxStrict: async (key, value) => {
+      if (entries.has(key)) return false;
+      entries.set(key, value);
+      return true;
+    },
     advanceStrict: async (key, from, to) => {
       if (entries.get(key) !== from) return false;
       entries.set(key, to);
@@ -43,24 +48,32 @@ const world = () => {
   const user = { id: USER_ID, phoneNumber: '+33612345678', phoneVerifiedAt: null as Date | null, isActive: true };
   const prisma = {
     user: {
-      findMany: async () => [user],
-      findUnique: async () => user,
-      update: async ({ data }: { data: { phoneVerifiedAt: Date } }) => {
+      findUnique: async ({ where }: { where: { id: string } }) => (where.id === user.id ? user : null),
+      findFirst: async () => null,
+      updateMany: async ({ where, data }: { where: { id: string; phoneVerifiedAt: null }; data: { phoneVerifiedAt: Date } }) => {
+        if (where.id !== user.id || user.phoneVerifiedAt !== null) return { count: 0 };
         user.phoneVerifiedAt = data.phoneVerifiedAt;
-        return user;
+        return { count: 1 };
       },
     },
   } as unknown as WhatsAppVerificationStore;
   return { user, prisma };
 };
 
-const buildApp = async (overrides: { config?: WhatsAppVerificationConfig | null } = {}) => {
+const buildApp = async (
+  overrides: { config?: WhatsAppVerificationConfig | null; store?: ChallengeStore; signedInAs?: string | null } = {},
+) => {
   const state = world();
   const verified: string[] = [];
   const app = Fastify();
+  const signedInAs = overrides.signedInAs === undefined ? USER_ID : overrides.signedInAs;
+  app.decorate('authenticate', async (request: { user?: unknown }, reply: { status: (n: number) => { send: (b: unknown) => void } }) => {
+    if (signedInAs === null) return reply.status(401).send({ success: false, error: 'Unauthorized', code: 'UNAUTHORIZED' });
+    request.user = { userId: signedInAs };
+  });
   await app.register(whatsappVerificationRoutes, {
     config: overrides.config === undefined ? config : overrides.config,
-    store: memoryStore(),
+    store: overrides.store ?? memoryStore(),
     prisma: state.prisma,
     engagement: { recordActivity: async () => undefined as never },
     onVerified: (userId) => verified.push(userId),
@@ -99,7 +112,7 @@ const startChallenge = async (app: Awaited<ReturnType<typeof buildApp>>['app']) 
   const res = await app.inject({
     method: 'POST',
     url: '/auth/phone/whatsapp-challenge',
-    payload: { phoneNumber: '+33 6 12 34 56 78' },
+    payload: {},
   });
   const whatsapp = res.json().data.whatsapp as { challengeId: string; link: string; expiresAt: string };
   const code = /MEESHY-([A-Z2-9]{8})/.exec(new URL(whatsapp.link).searchParams.get('text') ?? '')?.[1] ?? '';
@@ -125,7 +138,7 @@ describe('POST /auth/phone/whatsapp-challenge', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/auth/phone/whatsapp-challenge',
-      payload: { phoneNumber: '+33612345678' },
+      payload: {},
     });
 
     expect(res.statusCode).toBe(200);
@@ -133,13 +146,28 @@ describe('POST /auth/phone/whatsapp-challenge', () => {
     await app.close();
   });
 
-  it('refuse un corps sans numéro', async () => {
-    const { app } = await buildApp();
+  it('exige une session : aucun défi pour un appelant anonyme', async () => {
+    const { app } = await buildApp({ signedInAs: null });
 
     const res = await app.inject({ method: 'POST', url: '/auth/phone/whatsapp-challenge', payload: {} });
 
-    expect(res.statusCode).toBe(400);
-    expect(res.json().code).toBe('VALIDATION_ERROR');
+    expect(res.statusCode).toBe(401);
+    await app.close();
+  });
+
+  it('ignore un numéro passé dans le corps : le défi porte le numéro du compte connecté', async () => {
+    const { app, state } = await buildApp();
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/auth/phone/whatsapp-challenge',
+      payload: { phoneNumber: '+33699999999' },
+    });
+    const { code } = { code: /MEESHY-([A-Z2-9]{8})/.exec(new URL(res.json().data.whatsapp.link).searchParams.get('text') ?? '')?.[1] };
+    const intruder = inbound('33699999999', `MEESHY-${code}`);
+    await app.inject({ method: 'POST', url: '/webhooks/whatsapp', headers: signed(intruder), payload: intruder });
+
+    expect(state.user.phoneVerifiedAt).toBeNull();
     await app.close();
   });
 
@@ -150,7 +178,7 @@ describe('POST /auth/phone/whatsapp-challenge', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/auth/phone/whatsapp-challenge',
-      payload: { phoneNumber: '+33612345678' },
+      payload: {},
     });
 
     expect(res.statusCode).toBe(400);
@@ -263,7 +291,7 @@ describe('POST /webhooks/whatsapp', () => {
   it('répond 500 quand la base refuse l’écriture, pour que Meta relivre', async () => {
     const { app, state } = await buildApp();
     const { code } = await startChallenge(app);
-    (state.prisma.user as { update: unknown }).update = async () => {
+    (state.prisma.user as { updateMany: unknown }).updateMany = async () => {
       throw new Error('mongo down');
     };
     const body = inbound('33612345678', `MEESHY-${code}`);
@@ -271,6 +299,24 @@ describe('POST /webhooks/whatsapp', () => {
     const res = await app.inject({ method: 'POST', url: '/webhooks/whatsapp', headers: signed(body), payload: body });
 
     expect(res.statusCode).toBe(500);
+    await app.close();
+  });
+});
+
+describe('POST /webhooks/whatsapp — magasin partagé muet', () => {
+  it('répond 500 pour que Meta relivre, au lieu d’accuser réception d’un message perdu', async () => {
+    const down = async (): Promise<never> => {
+      throw new Error('redis down');
+    };
+    const { app, state } = await buildApp({
+      store: { getStrict: down, setStrict: down, setnxStrict: down, advanceStrict: down },
+    });
+    const body = inbound('33612345678', 'MEESHY-ABCD2345');
+
+    const res = await app.inject({ method: 'POST', url: '/webhooks/whatsapp', headers: signed(body), payload: body });
+
+    expect(res.statusCode).toBe(500);
+    expect(state.user.phoneVerifiedAt).toBeNull();
     await app.close();
   });
 });

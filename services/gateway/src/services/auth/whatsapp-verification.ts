@@ -9,10 +9,16 @@
  *
  * **La preuve est l'EXPÉDITEUR, pas le code.** Meta authentifie l'émetteur d'un
  * message (`from`, le `wa_id` en chiffres E.164) ; le code ne fait que relier le
- * message au défi. Le défi ne se valide donc que si cet expéditeur EST,
- * chiffre pour chiffre, le numéro du compte — jamais un `contains`. Un code
- * aperçu par un tiers ne lui sert à rien : envoyé depuis son propre numéro, il
- * est ignoré, et le défi reste ouvert au vrai titulaire.
+ * message au défi. Le défi ne se valide donc que si `+<from>` EST le numéro du
+ * compte, et seulement si ce numéro est lui-même en E.164 : comparer des CHIFFRES
+ * laisserait un numéro national stocké sans indicatif (création par un admin,
+ * compte migré) se faire vérifier par le titulaire d'un numéro étranger qui a les
+ * mêmes chiffres. Rien n'est retiré d'un identifiant authentifié.
+ *
+ * **Le défi appartient à une SESSION** : le compte et son numéro viennent du
+ * jeton, jamais d'un corps. Sans quoi la création serait un oracle d'appartenance
+ * silencieux (rien ne part, contrairement au SMS), et n'importe qui pourrait
+ * rattacher un défi au compte d'autrui puis faire envoyer le message au titulaire.
  *
  * Le SMS reste le repli : sans configuration, ou quand le magasin partagé ne
  * prend pas le défi, `createWhatsAppChallenge` rend `unavailable` et le client
@@ -38,6 +44,8 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 8;
 const CODE_IN_TEXT = /MEESHY-([A-HJ-NP-Z2-9]{8})(?![A-Z0-9])/;
 const CHALLENGE_ID = /^[0-9a-f]{32}$/;
+const E164 = /^\+\d{8,15}$/;
+const WA_ID = /^\d{8,15}$/;
 const MIN_SECRET_LENGTH = 16;
 
 export type WhatsAppVerificationConfig = {
@@ -49,12 +57,15 @@ export type WhatsAppVerificationConfig = {
   readonly verifyToken: string;
 };
 
-export type ChallengeStore = Pick<CacheStore, 'getStrict' | 'setStrict' | 'advanceStrict'>;
+export type ChallengeStore = Pick<CacheStore, 'getStrict' | 'setStrict' | 'setnxStrict' | 'advanceStrict'>;
 export type WhatsAppVerificationStore = Pick<PrismaClient, 'user'>;
 
 export type ChallengeCreation =
   | { readonly kind: 'created'; readonly challengeId: string; readonly link: string; readonly expiresAt: Date }
-  | { readonly kind: 'refused'; readonly reason: 'unknown-number' | 'already-verified' | 'ambiguous-number' }
+  | {
+      readonly kind: 'refused';
+      readonly reason: 'no-phone' | 'not-e164' | 'already-verified' | 'verified-elsewhere';
+    }
   | { readonly kind: 'unavailable' };
 
 export type ChallengeConfirmation =
@@ -62,16 +73,26 @@ export type ChallengeConfirmation =
   | { readonly kind: 'already-verified'; readonly userId: string }
   | {
       readonly kind: 'ignored';
-      readonly reason: 'no-code' | 'unknown-code' | 'sender-mismatch' | 'account-changed' | 'store-unavailable';
+      readonly reason: 'no-code' | 'unknown-code' | 'sender-mismatch' | 'account-changed' | 'verified-elsewhere';
     };
 
 export type ChallengeStatus = 'pending' | 'verified' | 'expired';
 
 export type InboundVerificationMessage = { readonly from: string; readonly text: string };
 
-const digitsOf = (value: string | null | undefined): string => (value ?? '').replace(/\D/g, '');
+/** Le magasin partagé n'a pas répondu : le webhook doit répondre 500 pour que Meta relivre. */
+export class WhatsAppChallengeStoreUnavailable extends Error {
+  constructor() {
+    super('whatsapp challenge store unavailable');
+    this.name = 'WhatsAppChallengeStoreUnavailable';
+  }
+}
 
-const isPlausibleE164 = (digits: string): boolean => digits.length >= 8 && digits.length <= 15;
+/** Ni clé, ni arguments de commande : une erreur Redis porterait le code et le numéro. */
+const errorSummary = (error: unknown) =>
+  error instanceof Error ? { name: error.name, message: error.message.slice(0, 120) } : { name: typeof error };
+
+const digitsOf = (value: string | null | undefined): string => (value ?? '').replace(/\D/g, '');
 
 const codeKey = (code: string) => `whatsapp-verification:code:${code}`;
 const challengeKey = (challengeId: string) => `whatsapp-verification:challenge:${challengeId}`;
@@ -79,7 +100,7 @@ const challengeKey = (challengeId: string) => `whatsapp-verification:challenge:$
 const pendingChallengeSchema = z.object({
   challengeId: z.string().regex(CHALLENGE_ID),
   userId: z.string().min(1),
-  phoneDigits: z.string().regex(/^\d{8,15}$/),
+  phoneNumber: z.string().regex(E164),
 });
 
 export function whatsappVerificationConfig(
@@ -88,7 +109,7 @@ export function whatsappVerificationConfig(
   const businessNumber = digitsOf(env.WHATSAPP_VERIFICATION_NUMBER);
   const appSecret = env.WHATSAPP_APP_SECRET?.trim() ?? '';
   const verifyToken = env.WHATSAPP_WEBHOOK_VERIFY_TOKEN?.trim() ?? '';
-  if (!isPlausibleE164(businessNumber)) return null;
+  if (!WA_ID.test(businessNumber)) return null;
   if (appSecret.length < MIN_SECRET_LENGTH || verifyToken.length < MIN_SECRET_LENGTH) return null;
   return { businessNumber, appSecret, verifyToken };
 }
@@ -101,20 +122,12 @@ const randomCode = (): string => {
 const verificationLink = (businessNumber: string, code: string): string =>
   `https://wa.me/${businessNumber}?text=${encodeURIComponent(`MEESHY-${code} ✅`)}`;
 
-async function eligibleAccount(
-  prisma: WhatsAppVerificationStore,
-  phoneDigits: string,
-): Promise<{ readonly id: string } | Extract<ChallengeCreation, { kind: 'refused' }>> {
-  const candidates = await prisma.user.findMany({
-    where: { phoneNumber: { contains: phoneDigits }, isActive: true },
-    select: { id: true, phoneNumber: true, phoneVerifiedAt: true },
-  });
-  const exact = candidates.filter((user) => digitsOf(user.phoneNumber) === phoneDigits);
-  if (exact.length === 0) return { kind: 'refused', reason: 'unknown-number' };
-  if (exact.length > 1) return { kind: 'refused', reason: 'ambiguous-number' };
-  if (exact[0].phoneVerifiedAt) return { kind: 'refused', reason: 'already-verified' };
-  return { id: exact[0].id };
-}
+/** Un AUTRE compte actif porte-t-il déjà ce numéro vérifié ? Deux titulaires vérifiés rendraient le transfert et la réinitialisation arbitraires. */
+const verifiedElsewhere = async (prisma: WhatsAppVerificationStore, userId: string, phoneNumber: string) =>
+  (await prisma.user.findFirst({
+    where: { phoneNumber, phoneVerifiedAt: { not: null }, isActive: true, id: { not: userId } },
+    select: { id: true },
+  })) !== null;
 
 export async function createWhatsAppChallenge(
   deps: {
@@ -123,22 +136,29 @@ export async function createWhatsAppChallenge(
     readonly config: WhatsAppVerificationConfig;
     readonly now?: () => Date;
   },
-  phoneNumber: string,
+  userId: string,
 ): Promise<ChallengeCreation> {
-  const phoneDigits = digitsOf(phoneNumber);
-  if (!isPlausibleE164(phoneDigits)) return { kind: 'refused', reason: 'unknown-number' };
-
-  const account = await eligibleAccount(deps.prisma, phoneDigits);
-  if ('kind' in account) return account;
+  const user = await deps.prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, phoneNumber: true, phoneVerifiedAt: true, isActive: true },
+  });
+  if (!user || !user.isActive || !user.phoneNumber) return { kind: 'refused', reason: 'no-phone' };
+  if (!E164.test(user.phoneNumber)) return { kind: 'refused', reason: 'not-e164' };
+  if (user.phoneVerifiedAt) return { kind: 'refused', reason: 'already-verified' };
+  if (await verifiedElsewhere(deps.prisma, user.id, user.phoneNumber)) {
+    return { kind: 'refused', reason: 'verified-elsewhere' };
+  }
 
   const code = randomCode();
   const challengeId = crypto.randomBytes(16).toString('hex');
-  const pending = JSON.stringify({ challengeId, userId: account.id, phoneDigits });
+  const pending = JSON.stringify({ challengeId, userId: user.id, phoneNumber: user.phoneNumber });
   try {
+    if (!(await deps.store.setnxStrict(codeKey(code), pending, WHATSAPP_CHALLENGE_TTL_SECONDS))) {
+      return { kind: 'unavailable' };
+    }
     await deps.store.setStrict(challengeKey(challengeId), 'pending', WHATSAPP_CHALLENGE_TTL_SECONDS);
-    await deps.store.setStrict(codeKey(code), pending, WHATSAPP_CHALLENGE_TTL_SECONDS);
   } catch (error) {
-    logger.warn('défi WhatsApp non enregistré — le client garde le SMS', { error });
+    logger.warn('défi WhatsApp non enregistré — le client garde le SMS', { error: errorSummary(error) });
     return { kind: 'unavailable' };
   }
 
@@ -180,53 +200,51 @@ export function isWhatsAppSignatureValid(rawBody: Buffer, header: string | undef
   return presented.length === expected.length && crypto.timingSafeEqual(presented, expected);
 }
 
-const webhookSchema = z.object({
-  object: z.literal('whatsapp_business_account'),
-  entry: z.array(
-    z.object({
-      changes: z
-        .array(
-          z.object({
-            field: z.string(),
-            value: z
-              .object({
-                metadata: z.object({ display_phone_number: z.string() }).optional(),
-                messages: z
-                  .array(
-                    z.object({
-                      from: z.string(),
-                      type: z.string(),
-                      text: z.object({ body: z.string() }).optional(),
-                    }),
-                  )
-                  .optional(),
-              })
-              .optional(),
-          }),
-        )
-        .optional(),
-    }),
-  ),
+const changeSchema = z.object({
+  field: z.literal('messages'),
+  value: z.object({
+    metadata: z.object({ display_phone_number: z.string() }),
+    messages: z.array(z.unknown()),
+  }),
 });
 
+const textMessageSchema = z.object({
+  from: z.string().regex(WA_ID),
+  type: z.literal('text'),
+  text: z.object({ body: z.string() }),
+});
+
+const arrayAt = (value: unknown, key: string): readonly unknown[] => {
+  const field = typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined;
+  return Array.isArray(field) ? field : [];
+};
+
 /**
- * Les messages TEXTE reçus sur le numéro de vérification de Meeshy. Une même
- * application Meta peut porter plusieurs numéros : un message arrivé sur un
- * autre ne vérifie rien.
+ * Les messages TEXTE reçus sur le numéro de vérification de Meeshy. Chaque
+ * élément se juge SEUL : un message sans `from` (expéditeur à nom d'utilisateur)
+ * ou une `entry` d'une autre forme est écarté sans emporter le reste du lot. Une
+ * même application Meta peut porter plusieurs numéros : un message arrivé sur
+ * un autre ne vérifie rien.
  */
 export function inboundVerificationMessages(
   payload: unknown,
   config: WhatsAppVerificationConfig,
 ): readonly InboundVerificationMessage[] {
-  const parsed = webhookSchema.safeParse(payload);
-  if (!parsed.success) return [];
-  return parsed.data.entry
-    .flatMap((entry) => entry.changes ?? [])
-    .filter((change) => change.field === 'messages')
-    .filter((change) => digitsOf(change.value?.metadata?.display_phone_number) === config.businessNumber)
-    .flatMap((change) => change.value?.messages ?? [])
-    .filter((message) => message.type === 'text' && message.text !== undefined)
-    .map((message) => ({ from: digitsOf(message.from), text: message.text?.body ?? '' }));
+  const isWhatsApp =
+    typeof payload === 'object' && payload !== null && (payload as { object?: unknown }).object === 'whatsapp_business_account';
+  if (!isWhatsApp) return [];
+  return arrayAt(payload, 'entry')
+    .flatMap((entry) => arrayAt(entry, 'changes'))
+    .flatMap((change) => {
+      const parsed = changeSchema.safeParse(change);
+      if (!parsed.success) return [];
+      if (digitsOf(parsed.data.value.metadata.display_phone_number) !== config.businessNumber) return [];
+      return parsed.data.value.messages;
+    })
+    .flatMap((message) => {
+      const parsed = textMessageSchema.safeParse(message);
+      return parsed.success ? [{ from: parsed.data.from, text: parsed.data.text.body }] : [];
+    });
 }
 
 const CONSUMED = 'consumed';
@@ -242,6 +260,20 @@ const readPendingChallenge = async (store: ChallengeStore, code: string) => {
   }
 };
 
+const unavailable = async <T>(run: () => Promise<T>): Promise<T> => {
+  try {
+    return await run();
+  } catch (error) {
+    logger.warn('magasin des défis WhatsApp muet', { error: errorSummary(error) });
+    throw new WhatsAppChallengeStoreUnavailable();
+  }
+};
+
+/**
+ * LÈVE `WhatsAppChallengeStoreUnavailable` quand le magasin partagé ne répond
+ * pas, et toute erreur de la base : dans les deux cas le code n'est pas
+ * consommé (ou il est rendu), et le webhook répond 500 pour que Meta relivre.
+ */
 export async function confirmWhatsAppChallenge(
   deps: {
     readonly prisma: WhatsAppVerificationStore;
@@ -254,25 +286,19 @@ export async function confirmWhatsAppChallenge(
   const code = CODE_IN_TEXT.exec(message.text.toUpperCase())?.[1];
   if (!code) return { kind: 'ignored', reason: 'no-code' };
 
-  let read: Awaited<ReturnType<typeof readPendingChallenge>>;
-  try {
-    read = await readPendingChallenge(deps.store, code);
-  } catch {
-    return { kind: 'ignored', reason: 'store-unavailable' };
-  }
+  const read = await unavailable(() => readPendingChallenge(deps.store, code));
   if (!read) return { kind: 'ignored', reason: 'unknown-code' };
   const pending = read.challenge;
-  if (digitsOf(message.from) !== pending.phoneDigits) return { kind: 'ignored', reason: 'sender-mismatch' };
+  if (!WA_ID.test(message.from) || `+${message.from}` !== pending.phoneNumber) {
+    return { kind: 'ignored', reason: 'sender-mismatch' };
+  }
 
   // Meta relivre un webhook resté sans 200 : deux livraisons du même message
   // arrivent parfois ensemble. Seule celle qui fait passer le code à « consommé »
   // continue — un `del` laisserait les deux lire puis valider.
-  let won: boolean;
-  try {
-    won = await deps.store.advanceStrict(codeKey(code), read.raw, CONSUMED, WHATSAPP_CHALLENGE_TTL_SECONDS);
-  } catch {
-    return { kind: 'ignored', reason: 'store-unavailable' };
-  }
+  const won = await unavailable(() =>
+    deps.store.advanceStrict(codeKey(code), read.raw, CONSUMED, WHATSAPP_CHALLENGE_TTL_SECONDS),
+  );
   if (!won) return { kind: 'ignored', reason: 'unknown-code' };
 
   try {
@@ -282,7 +308,9 @@ export async function confirmWhatsAppChallenge(
     // répond 500 pour que Meta relivre le message.
     await deps.store
       .advanceStrict(codeKey(code), CONSUMED, read.raw, WHATSAPP_CHALLENGE_TTL_SECONDS)
-      .catch((restoreError: unknown) => logger.warn('code WhatsApp non rendu après échec', { restoreError }));
+      .catch((restoreError: unknown) =>
+        logger.warn('code WhatsApp non rendu après échec', { error: errorSummary(restoreError) }),
+      );
     throw error;
   }
 }
@@ -291,34 +319,42 @@ async function applyVerification(
   deps: Parameters<typeof confirmWhatsAppChallenge>[0],
   pending: z.infer<typeof pendingChallengeSchema>,
 ): Promise<ChallengeConfirmation> {
-  const user = await deps.prisma.user.findUnique({
-    where: { id: pending.userId },
-    select: { id: true, phoneNumber: true, phoneVerifiedAt: true, isActive: true },
-  });
-  if (!user || !user.isActive || digitsOf(user.phoneNumber) !== pending.phoneDigits) {
-    return { kind: 'ignored', reason: 'account-changed' };
-  }
-
   const markVerified = () =>
     deps.store
       .setStrict(challengeKey(pending.challengeId), 'verified', WHATSAPP_CHALLENGE_TTL_SECONDS)
-      .catch((error: unknown) => logger.warn('état du défi WhatsApp non écrit', { error }));
+      .catch((error: unknown) => logger.warn('état du défi WhatsApp non écrit', { error: errorSummary(error) }));
 
-  if (user.phoneVerifiedAt) {
-    await markVerified();
-    return { kind: 'already-verified', userId: user.id };
+  if (await verifiedElsewhere(deps.prisma, pending.userId, pending.phoneNumber)) {
+    return { kind: 'ignored', reason: 'verified-elsewhere' };
   }
 
-  await deps.prisma.user.update({
-    where: { id: user.id },
+  // L'écriture ne vaut que pour le compte TEL QU'IL ÉTAIT au défi : même numéro,
+  // actif, pas encore vérifié. Un numéro changé entre-temps ne se vérifie pas, et
+  // de deux défis du même compte confirmés ensemble, un seul écrit — donc un seul
+  // crédite et annonce.
+  const written = await deps.prisma.user.updateMany({
+    where: { id: pending.userId, phoneNumber: pending.phoneNumber, isActive: true, phoneVerifiedAt: null },
     data: {
       phoneVerifiedAt: (deps.now ?? (() => new Date()))(),
       phoneVerificationCode: null,
       phoneVerificationExpiry: null,
     },
   });
-  await markVerified();
-  creditContactProof({ prisma: deps.prisma as PrismaClient, engagement: deps.engagement }, user.id, 'profile.phone_verified');
-  logger.info(`téléphone vérifié par WhatsApp userId=${user.id}`);
-  return { kind: 'verified', userId: user.id };
+
+  if (written.count === 1) {
+    await markVerified();
+    creditContactProof({ prisma: deps.prisma as PrismaClient, engagement: deps.engagement }, pending.userId, 'profile.phone_verified');
+    logger.info(`téléphone vérifié par WhatsApp userId=${pending.userId}`);
+    return { kind: 'verified', userId: pending.userId };
+  }
+
+  const current = await deps.prisma.user.findUnique({
+    where: { id: pending.userId },
+    select: { phoneNumber: true, phoneVerifiedAt: true, isActive: true },
+  });
+  if (current?.isActive && current.phoneNumber === pending.phoneNumber && current.phoneVerifiedAt) {
+    await markVerified();
+    return { kind: 'already-verified', userId: pending.userId };
+  }
+  return { kind: 'ignored', reason: 'account-changed' };
 }
