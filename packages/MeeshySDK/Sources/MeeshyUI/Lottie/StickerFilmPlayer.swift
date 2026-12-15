@@ -22,6 +22,9 @@ import MeeshySDK
 /// - Transparent aux touchers : un sticker animé ne change pas la bulle qui le
 ///   porte — appui long, double tap, glisser-répondre partent comme sur une
 ///   image.
+/// - Coupé à son cadre (#23999) : un film qui dessine hors de sa toile (un train
+///   qui traverse, une pluie qui tombe d'en haut, un bras levé) ne déborde jamais
+///   sur la bulle ni sur la scène — comme lottie-android et le web le font déjà.
 public struct StickerFilmPlayer: View {
 
     let film: LottieFilmSource
@@ -76,6 +79,7 @@ public struct StickerFilmPlayer: View {
                 entered = true
             }
             .resizable()
+            .clipped()
             .allowsHitTesting(false)
     }
 }

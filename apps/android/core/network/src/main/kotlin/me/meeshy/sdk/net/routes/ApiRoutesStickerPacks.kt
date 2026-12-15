@@ -12,6 +12,7 @@
 package me.meeshy.sdk.net.routes
 
 public object ApiRoutesStickerPacks {
+    public const val ALIASES: String = "sticker-packs/aliases"
     public const val BY_SLUG: String = "sticker-packs/{slug}"
     public const val BY_SLUG_INSTALL: String = "sticker-packs/{slug}/install"
     public const val BY_SLUG_REVIEW: String = "sticker-packs/{slug}/review"
