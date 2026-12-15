@@ -1,7 +1,8 @@
 import * as authEndpoints from '@meeshy/shared/api/endpoints/auth';
 
 import type { ApiResult, HttpRequest } from './http';
-import { isJwtDue } from './jwt-expiry';
+import { isJwtDue, isJwtSuperseded } from './jwt-expiry';
+import { browserLocks, exclusiveOver, renewalLockName, type Exclusive } from './renewal-lock';
 import { heldAccountOf, type AuthenticatedSession, type SessionStoreApi } from './session';
 
 /**
@@ -114,6 +115,13 @@ export function sessionEndReasonOfRefusal(refusal: RenewalRefusal): 'session_exp
   return refusal.code === 'ACCOUNT_DELETED' || refusal.code === 'ACCOUNT_ACTIVATION_REQUIRED' ? null : 'session_expired';
 }
 
+export type ShelvedSession = { readonly token: string; readonly sessionToken: string; readonly expiresAt: number };
+
+export type ShelvedSessions = {
+  read(userId: string): ShelvedSession | null;
+  write(userId: string, session: ShelvedSession): void;
+};
+
 type Flight = { readonly userId: string; readonly token: string; readonly promise: Promise<RenewalOutcome> };
 
 export function createSessionRenewer({
@@ -121,6 +129,8 @@ export function createSessionRenewer({
   call,
   onRefused,
   now = () => Date.now(),
+  exclusive = exclusiveOver(browserLocks()),
+  shelved,
 }: {
   readonly store: SessionStoreApi;
   readonly call: RenewalCall;
@@ -128,6 +138,8 @@ export function createSessionRenewer({
    * identité quittée. */
   readonly onRefused: (refusal: RenewalRefusal, userId: string) => void;
   readonly now?: () => number;
+  readonly exclusive?: Exclusive;
+  readonly shelved?: ShelvedSessions;
 }): SessionRenewer {
   let flight: Flight | null = null;
   /** La dernière tentative sans verdict : `answered` porte ce que la
@@ -146,7 +158,42 @@ export function createSessionRenewer({
   /** Le compte est resté, son jeton a changé : un autre renouvellement a abouti. */
   const settledElsewhere = (account: AuthenticatedSession): RenewalOutcome => (held()?.user.id === account.user.id ? 'renewed' : 'abandoned');
 
-  async function run(account: AuthenticatedSession): Promise<RenewalOutcome> {
+  function adoptShelved(account: AuthenticatedSession): boolean {
+    const kept = shelved?.read(account.user.id) ?? null;
+    if (kept === null || kept.token === '' || kept.token === account.token || isJwtSuperseded(kept.token, account.token)) return false;
+    return store.getState().renewToken({
+      userId: account.user.id,
+      presentedToken: account.token,
+      token: kept.token,
+      sessionToken: kept.sessionToken,
+      expiresIn: Math.max(0, (kept.expiresAt - now()) / 1000),
+    });
+  }
+
+  function adoptShared(account: AuthenticatedSession): boolean {
+    const adoption = store.getState().adoptPersisted();
+    const adopted = adoption === 'adopted' || ((adoption === 'foreign' || adoption === 'absent') && adoptShelved(account));
+    if (adopted) {
+      unreached = null;
+      undecided = null;
+    }
+    return adopted;
+  }
+
+  function shelve(userId: string): void {
+    const account = held();
+    if (shelved === undefined || account === null || account.user.id !== userId) return;
+    shelved.write(userId, { token: account.token, sessionToken: account.sessionToken, expiresAt: account.expiresAt });
+  }
+
+  const run = (account: AuthenticatedSession): Promise<RenewalOutcome> =>
+    exclusive(renewalLockName(account.user.id), async () => {
+      if (!stillHolds(account)) return settledElsewhere(account);
+      if (adoptShared(account)) return 'renewed';
+      return present(account);
+    });
+
+  async function present(account: AuthenticatedSession): Promise<RenewalOutcome> {
     const result = await call({
       token: account.token,
       ...(account.sessionToken === '' ? {} : { sessionToken: account.sessionToken }),
@@ -169,6 +216,7 @@ export function createSessionRenewer({
     });
     unreached = null;
     undecided = null;
+    if (applied) shelve(account.user.id);
     return applied ? 'renewed' : settledElsewhere(account);
   }
 
@@ -214,6 +262,9 @@ export function createSessionRenewer({
   return {
     isDue,
     ensureFresh: async () => {
+      const before = held();
+      if (before === null || !isDue()) return;
+      if (adoptShared(before) && !isDue()) return;
       const account = held();
       if (account === null || !isDue()) return;
       await renew(account);
@@ -223,6 +274,7 @@ export function createSessionRenewer({
       if (account === null) return 'abandoned';
       if (owner !== undefined && owner !== null && account.user.id !== owner) return 'abandoned';
       if (account.token !== presentedToken) return 'renewed';
+      if (adoptShared(account)) return 'renewed';
       if (account.kept === false) {
         onRefused({ status: 401 }, account.user.id);
         return 'refused';

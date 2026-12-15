@@ -25,17 +25,48 @@ function decodeSegment(segment: string): unknown {
   return JSON.parse(new TextDecoder().decode(bytes));
 }
 
-export function jwtExpiresAtMs(token: string): number | null {
+function payloadOf(token: string): object | null {
   const parts = token.split('.');
   if (parts.length !== 3) return null;
   try {
     const payload = decodeSegment(parts[1] ?? '');
-    if (typeof payload !== 'object' || payload === null) return null;
-    const exp: unknown = Reflect.get(payload, 'exp');
-    return typeof exp === 'number' && Number.isFinite(exp) ? exp * 1000 : null;
+    return typeof payload === 'object' && payload !== null ? payload : null;
   } catch {
     return null;
   }
+}
+
+const finiteClaim = (payload: object, name: string): number | null => {
+  const value: unknown = Reflect.get(payload, name);
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+};
+
+export function jwtExpiresAtMs(token: string): number | null {
+  const payload = payloadOf(token);
+  const exp = payload === null ? null : finiteClaim(payload, 'exp');
+  return exp === null ? null : exp * 1000;
+}
+
+type JwtStamp = { readonly session: string | null; readonly generation: number; readonly issuedAt: number };
+
+function stampOf(token: string): JwtStamp | null {
+  const payload = payloadOf(token);
+  if (payload === null) return null;
+  const sid: unknown = Reflect.get(payload, 'sid');
+  const gen = finiteClaim(payload, 'gen');
+  return {
+    session: typeof sid === 'string' && sid !== '' ? sid : null,
+    generation: gen !== null && Number.isInteger(gen) && gen > 0 ? gen : 0,
+    issuedAt: finiteClaim(payload, 'iat') ?? 0,
+  };
+}
+
+export function isJwtSuperseded(token: string, by: string): boolean {
+  const older = stampOf(token);
+  const newer = stampOf(by);
+  if (older === null || newer === null || older.session !== newer.session) return false;
+  if (older.generation !== newer.generation) return older.generation < newer.generation;
+  return older.issuedAt < newer.issuedAt;
 }
 
 export function isJwtDue(token: string, now: number, marginMs: number = JWT_RENEWAL_MARGIN_MS): boolean {

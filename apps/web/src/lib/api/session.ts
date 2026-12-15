@@ -5,6 +5,7 @@ import type { User } from '@meeshy/shared/types/user';
 import { safeLocalStorage } from '../storage';
 
 import { apiConfig } from './config';
+import { isJwtSuperseded } from './jwt-expiry';
 import { claimLegacySession } from './legacy-session';
 
 /**
@@ -232,6 +233,8 @@ export type SessionStoreState = {
     readonly sessionToken?: string;
     readonly expiresIn: number;
   }): boolean;
+  adoptPersisted(): PersistedAdoption;
+  releaseHeld(): void;
   restoreSession(): void;
   clearSession(): void;
   /**
@@ -251,6 +254,8 @@ export type SessionStoreState = {
    * ou remplacée par une jonction du compte) — le compte reste. */
   dropAnonymous(conversationId: string): void;
 };
+
+export type PersistedAdoption = 'adopted' | 'unchanged' | 'absent' | 'foreign';
 
 export type SessionStoreApi = StoreApi<SessionStoreState>;
 
@@ -472,19 +477,23 @@ function persistHeld(storage: SessionStorage, held: AuthenticatedSession, user: 
  * toute entrée d'avant lui. */
 const keptField = (kept: boolean | undefined): { readonly kept?: false } => (kept === false ? { kept: false } : {});
 
-/** Le jeton renouvelé ne réécrit que l'entrée de SA session : même compte,
- * même identifiant de session. Un autre onglet qui s'est reconnecté garde la
- * sienne (même règle que `persistHeld`). */
-function persistRenewed(storage: SessionStorage, previous: AuthenticatedSession, renewed: AuthenticatedSession): void {
+function ownEntryOf(storage: SessionStorage, account: AuthenticatedSession): PersistedAccount | null {
   const persisted = readPersisted(storage);
-  if (typeof persisted !== 'object' || persisted.kind === 'guest') return;
-  if (persisted.user.id !== previous.user.id || persisted.sessionToken !== previous.sessionToken) return;
-  persist(storage, { ...persisted, token: renewed.token, sessionToken: renewed.sessionToken, expiresAt: renewed.expiresAt });
+  if (typeof persisted !== 'object' || persisted.kind === 'guest') return null;
+  return persisted.user.id === account.user.id && persisted.sessionToken === account.sessionToken ? persisted : null;
 }
 
 /** L'invité, et le compte qui n'a pas voulu rester connecté, finissent à
  * l'horizon écrit ; un compte gardé le dépasse et se renouvelle. */
 const endsAtHorizon = (persisted: PersistedSession): boolean => persisted.kind === 'guest' || persisted.kept === false;
+
+function heldByAnother(storage: SessionStorage, session: SessionState): boolean {
+  const persisted = readPersisted(storage);
+  if (typeof persisted !== 'object') return false;
+  const account = heldAccountOf(session);
+  if (account !== null) return persisted.kind === 'guest' || persisted.user.id !== account.user.id;
+  return session.status === 'guest' && (persisted.kind !== 'guest' || persisted.sessionToken !== session.sessionToken);
+}
 
 function purge(storage: SessionStorage): void {
   try {
@@ -637,15 +646,45 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
       const current = get().session;
       const account = heldAccountOf(current);
       if (account === null || account.user.id !== userId || account.token !== presentedToken) return false;
-      const renewed: AuthenticatedSession = {
+      const served: AuthenticatedSession = {
         ...account,
         token,
         sessionToken: sessionToken === undefined || sessionToken === '' ? account.sessionToken : sessionToken,
         expiresAt: account.kept === false ? account.expiresAt : Math.max(account.expiresAt, now() + expiresIn * 1000),
       };
-      persistRenewed(storage, account, renewed);
+      const own = ownEntryOf(storage, account);
+      const overtaken = own !== null && isJwtSuperseded(served.token, own.token);
+      const renewed: AuthenticatedSession = overtaken ? { ...served, token: own.token } : served;
+      if (own !== null && !overtaken) persist(storage, { ...own, token: renewed.token, sessionToken: renewed.sessionToken, expiresAt: renewed.expiresAt });
       set({ session: current.status === 'guest' ? { ...current, account: renewed } : renewed });
       return true;
+    },
+    adoptPersisted: () => {
+      const current = get().session;
+      const account = heldAccountOf(current);
+      if (account === null) return 'unchanged';
+      const persisted = readPersisted(storage);
+      if (persisted === 'absent') return 'absent';
+      if (persisted === 'corrupted' || persisted.kind === 'guest') return 'foreign';
+      if (persisted.user.id !== account.user.id || (persisted.origin ?? origin) !== origin) return 'foreign';
+      if (persisted.token === account.token) return 'unchanged';
+      if (isJwtSuperseded(persisted.token, account.token)) {
+        persist(storage, { ...persisted, token: account.token, sessionToken: account.sessionToken, expiresAt: account.expiresAt });
+        return 'unchanged';
+      }
+      const { kept: _choice, ...held } = account;
+      const adopted: AuthenticatedSession = {
+        ...held,
+        token: persisted.token,
+        sessionToken: persisted.sessionToken,
+        expiresAt: persisted.expiresAt,
+        ...keptField(persisted.kept),
+      };
+      set({ session: current.status === 'guest' ? { ...current, account: adopted } : adopted });
+      return 'adopted';
+    },
+    releaseHeld: () => {
+      if (heldAccountOf(get().session) !== null) set({ session: { status: 'anonymous' } });
     },
     restoreSession: () => {
       if (readPersisted(storage) === 'absent') adoptLegacySession(storage, now());
@@ -683,7 +722,7 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
       });
     },
     clearSession: () => {
-      purge(storage);
+      if (!heldByAnother(storage, get().session)) purge(storage);
       set({ session: { status: 'anonymous' } });
     },
     adoptAnonymous: ({ sessionToken, guest }) => {

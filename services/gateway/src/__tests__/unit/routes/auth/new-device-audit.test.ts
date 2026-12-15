@@ -95,7 +95,7 @@ describe('P1 — une session RÉVOQUÉE ne fait pas reconnaître l’appareil qu
 
   it('les motifs couvrent chaque révocation écrite par la passerelle', () => {
     expect([...SESSION_REVOCATION_REASONS].sort()).toEqual(
-      ['PASSWORD_RESET', 'admin_revoke', 'email_revoke_all', 'password_changed', 'token_replay', 'user_revoked', 'user_revoked_all'].sort()
+      ['PASSWORD_RESET', 'admin_revoke', 'email_revoke_all', 'password_changed', 'user_revoked', 'user_revoked_all'].sort()
     );
   });
 
