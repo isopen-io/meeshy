@@ -5,6 +5,7 @@ import type { CallConversationChangedEvent } from '@meeshy/shared/types/call-con
 import type { ConversationNewEventData } from '@meeshy/shared/types/socketio-events';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { logger } from '../../utils/logger';
+import { servedCallTitle } from './served-call-title';
 import { createCallGroup, exactMembers, findExactCallGroups, type CallGroupCandidate } from './callGroupConversation';
 
 /**
@@ -179,7 +180,7 @@ async function settleInGroup(
     conversationId: target.id,
     previousConversationId: input.fromConversationId,
     conversationType: 'group',
-    conversationTitle: target.title,
+    conversationTitle: servedCallTitle(target.title),
     memberUserIds,
     created: target.created,
     reason: 'invitation',
