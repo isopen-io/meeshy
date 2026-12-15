@@ -54,6 +54,8 @@ import { deviceTooRecentResponseSchema } from '@meeshy/shared/types/device-senio
 import { countLegacyLinkLogin, getLegacyLinkLoginCounter, linkLoginConsent } from '../../services/auth/legacy-link-client';
 import { adoptProvenSession, provenSessionAdoption } from '../../services/auth/session-adoption';
 import { slideSessionExpiry, tokenOutlivedSessionClass, type SlidableSession } from '../../services/auth/session-sliding';
+import { SESSION_GENERATION_SELECT, generationStanding, sessionGenerationOf, tokenGenerationOf, type GenerationRow } from '../../services/auth/session-generation';
+import { closeReplayedSession, noteRefreshFromAnotherCountry, rotateOrCloseReplayedSession } from '../../services/auth/session-replay-response';
 
 // Logger dédié pour magic-link
 const logger = enhancedLogger.child({ module: 'magic-link' });
@@ -239,6 +241,12 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       // NOMMER au lieu de compter. Deux régimes, et un seul est permanent :
       const sid = decoded.sid;
       let attenteAdoption: Date | null = null;
+      let generationLue: (GenerationRow & { readonly country?: string | null }) | null = null;
+      const replayDeps = () => ({
+        prisma: context.prisma,
+        emailService: fastify.emailService,
+        io: fastify.socketIOHandler?.getManager?.()?.getIO(),
+      });
 
       if (sid) {
         // Régime NOMINAL — le jeton dit sa session ; c'est celle-là, et aucune
@@ -251,7 +259,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
         // passage ; seul l'intervalle entre l'échéance et le balayage change.
         const sessionNommee = await context.prisma.userSession.findFirst({
           where: { id: sid, userId: decoded.userId, isValid: true, expiresAt: { gt: new Date() } },
-          select: { id: true, adoptedExpiresAt: true, expiresAt: true, isTrusted: true, userAgent: true, deviceType: true },
+          select: { id: true, adoptedExpiresAt: true, expiresAt: true, isTrusted: true, userAgent: true, deviceType: true, country: true, ...SESSION_GENERATION_SELECT },
         });
 
         if (!sessionNommee) {
@@ -267,6 +275,17 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
           logger.warn('Refus de refresh : jeton plus vieux que la durée de sa session', { userId: decoded.userId, sid });
           return refuseSession(decoded.userId);
         }
+        // #24001 — une génération périmée est un REJEU : la session nommée est
+        // révoquée et son titulaire prévenu, avant toute autre lecture.
+        if (generationStanding(decoded, sessionNommee, new Date()) === 'stale') {
+          await closeReplayedSession(
+            replayDeps(),
+            { userId: decoded.userId, sessionId: sid, presented: tokenGenerationOf(decoded), current: sessionGenerationOf(sessionNommee) },
+            request
+          );
+          return refuseSession(decoded.userId);
+        }
+        generationLue = sessionNommee;
         attenteAdoption = sessionNommee.adoptedExpiresAt ?? null;
         // #23996 — en attente d'adoption, l'échéance qui compte est celle mise
         // de côté : la fenêtre courte ne se lit jamais comme un gain à prendre.
@@ -345,7 +364,28 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
         await adoptProvenSession(context.prisma, { sessionId: sid, adoptedExpiresAt: attenteAdoption, now: new Date() });
       }
 
-      const newToken = authService.generateToken(user, sid ?? activeSession?.id);
+      // #24001 — après toutes les preuves, la génération de la session nommée
+      // tourne (écriture conditionnelle : deux rafraîchissements concurrents du
+      // même jeton rendent la même génération) et le jeton rendu la porte.
+      const generation = sid && generationLue
+        ? await rotateOrCloseReplayedSession(
+            replayDeps(),
+            { sessionId: sid, userId: decoded.userId, claims: decoded, session: generationLue, now: new Date() },
+            request
+          )
+        : undefined;
+      if (generation === null) return refuseSession(decoded.userId);
+
+      const newToken = generation === undefined
+        ? authService.generateToken(user, sid ?? activeSession?.id)
+        : authService.generateToken(user, sid, generation);
+      if (sid && generationLue) {
+        void noteRefreshFromAnotherCountry(
+          context.prisma,
+          { userId: decoded.userId, sessionId: sid, sessionCountry: generationLue.country },
+          request
+        ).catch((error: unknown) => logger.warn('Pays du rafraîchissement non journalisé', { error }));
+      }
 
       // #9610 — la version, le build et la plateforme se relèvent à chaque
       // rafraîchissement, sur la session que le jeton NOMME. Détaché : la
