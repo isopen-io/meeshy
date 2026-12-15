@@ -475,6 +475,43 @@ describe('LocationHandler', () => {
       expect(io.to).not.toHaveBeenCalled();
     });
 
+    /**
+     * **UN ARRÊT REJOUÉ EST IDEMPOTENT** (#23950, critère 2).
+     *
+     * Le client RETIENT désormais l'arrêt qu'une socket hors ligne n'a pas pu
+     * porter et le rejoue à la reconnexion (`LiveLocationStopEmitter`). Le rejeu
+     * peut donc tomber sur une session que le serveur a DÉJÀ fermée — par la
+     * minuterie, par `handleSocketDisconnecting`, ou par un premier arrêt parti.
+     *
+     * Ce que ce verbe exige est écrit dans son corps : Zod, le contexte, le débit
+     * et l'appartenance — **jamais qu'un partage ait existé**. Le témoin le fige :
+     * deux arrêts d'affilée, sans aucun démarrage, ne jettent pas, et chacun
+     * annonce la rétractation UNE fois à la room, jamais deux.
+     *
+     * L'issue annonçait que `LocationHandler.unknownSession.test.ts` couvrait le
+     * cas : **mesuré FAUX** — ce fichier compte les lectures d'un `live-update`
+     * sur une session inconnue et ne touche pas l'arrêt. Le cas vivait bien ici,
+     * mais sous un nom qui n'en parlait pas (« broadcasts LOCATION_LIVE_STOPPED »
+     * n'ouvre aucun partage), donc la propriété était vraie par accident.
+     */
+    it('un arrêt REJOUÉ sur une session absente ne jette pas et annonce une fois par appel (#23950)', async () => {
+      const { handler, io } = makeHandler();
+      const socket = makeSocket();
+
+      await handler.handleLiveLocationStop(socket, { conversationId: CONV_ID });
+      await handler.handleLiveLocationStop(socket, { conversationId: CONV_ID });
+
+      const emitted = ((socket as any)._toRoom.emit as jest.Mock).mock.calls
+        .filter((call) => call[0] === SERVER_EVENTS.LOCATION_LIVE_STOPPED);
+      expect(emitted).toHaveLength(2);
+      for (const call of emitted) {
+        expect(call[1]).toEqual(
+          expect.objectContaining({ conversationId: NORMALIZED_CONV_ID, userId: USER_ID })
+        );
+      }
+      expect(io.to).not.toHaveBeenCalled();
+    });
+
     it('includes stoppedAt Date in emitted event', async () => {
       const { handler } = makeHandler();
       const socket = makeSocket();
