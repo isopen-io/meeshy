@@ -1,7 +1,7 @@
 /**
  * #23721 — UN DÉMARRAGE PRÉEMPTE LE PARTAGE DU MÊME COMPTE HÉBERGÉ AILLEURS.
  *
- * `_openSession` appelle déjà `_closeSession(key)` avant d'écrire, et son
+ * `registry.open` appelle déjà `registry.closeSilently(key)` avant d'écrire, et son
  * commentaire décrit EXACTEMENT ce défaut : « un redémarrage remplace la session
  * précédente : sa minuterie doit mourir avec elle, sinon l'ancien terme
  * retirerait le NOUVEAU partage ». Les deux ne touchaient que la carte
