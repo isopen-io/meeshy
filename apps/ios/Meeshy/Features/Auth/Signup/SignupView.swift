@@ -120,7 +120,6 @@ struct SignupView: View {
                     }
                     .animation(phaseAnimation, value: viewModel.progress)
                     .animation(phaseAnimation, value: viewModel.phase)
-                    .animation(phaseAnimation, value: showsIdentityEditor)
                     .padding(.horizontal, MeeshySpacing.xl)
                     .padding(.top, MeeshySpacing.xxl)
                     .padding(.bottom, MeeshySpacing.xxxl)

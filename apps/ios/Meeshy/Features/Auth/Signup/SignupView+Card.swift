@@ -16,20 +16,19 @@ import MeeshyUI
 
 extension SignupView {
 
+    /// La surface de verre partagée par l'éditeur d'identité et la carte du
+    /// compte : un seul site, les deux blocs ne peuvent pas diverger.
+    var accountSurface: SignupAccountSurface {
+        SignupAccountSurface(border: theme.inputBorder.opacity(MeeshyOpacity.medium))
+    }
+
     /// Nom affiché, pseudo et mot de passe facultatif — dépliés par la puce.
     var identityEditor: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
             derivedIdentityBlock
             passwordField
         }
-        .padding(MeeshySpacing.lg)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .adaptiveLiquidGlass(in: Self.cardShape)
-        .overlay(
-            Self.cardShape
-                .stroke(theme.inputBorder.opacity(MeeshyOpacity.medium), lineWidth: 1)
-                .allowsHitTesting(false)
-        )
+        .modifier(accountSurface)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("auth.signup.identity.editor")
     }
@@ -51,14 +50,7 @@ extension SignupView {
                 verifiedStep
             }
         }
-        .padding(MeeshySpacing.lg)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .adaptiveLiquidGlass(in: Self.cardShape)
-        .overlay(
-            Self.cardShape
-                .stroke(theme.inputBorder.opacity(MeeshyOpacity.medium), lineWidth: 1)
-                .allowsHitTesting(false)
-        )
+        .modifier(accountSurface)
         .overlay {
             if isCelebrating {
                 ArrivalFireworksCanvas(startDate: celebrationStart)
@@ -367,5 +359,21 @@ extension SignupView {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("auth.signup.card.verified")
+    }
+}
+
+struct SignupAccountSurface: ViewModifier {
+    let border: Color
+
+    func body(content: Content) -> some View {
+        content
+            .padding(MeeshySpacing.lg)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .adaptiveLiquidGlass(in: SignupView.cardShape)
+            .overlay(
+                SignupView.cardShape
+                    .stroke(border, lineWidth: 1)
+                    .allowsHitTesting(false)
+            )
     }
 }
