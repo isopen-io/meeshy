@@ -217,9 +217,8 @@ describe('trouver sur la carte (#24047)', () => {
     await click(node.querySelector('[data-unified-map-search-row="publication:loin"]'));
     await settle();
     const pin = node.querySelector<HTMLElement>('[data-map-publication-pin="loin"]');
-    const stage = node.querySelector<HTMLElement>('[data-shared-locations]');
-    expect(pin).not.toBeNull();
-    expect(stage).not.toBeNull();
+    expect(Math.abs(Number.parseFloat(pin?.style.left ?? '') - 180)).toBeLessThan(2);
+    expect(Math.abs(Number.parseFloat(pin?.style.top ?? '') - 240)).toBeLessThan(2);
     await click(node.querySelector(`[data-unified-map-search-row="person:${ADA}"]`));
     await settle();
     expect(node.querySelector(`[data-unified-map-card="${ADA}"]`)).not.toBeNull();

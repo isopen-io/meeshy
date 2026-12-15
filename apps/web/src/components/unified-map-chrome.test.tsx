@@ -111,7 +111,7 @@ describe('les puces de type', () => {
 
 describe('trouver sur la carte (#24047)', () => {
   const rows: readonly MapSearchRow[] = [
-    { kind: 'person', id: 'u1', name: 'Amina Diallo', avatar: undefined },
+    { kind: 'person', id: 'u1', name: 'Amina Diallo', avatar: undefined, presence: 'online', ring: null },
     { kind: 'publication', id: 'p1', type: 'STATUS', caption: 'Café au bord du canal' },
   ];
 

@@ -340,7 +340,7 @@ export function SharedLocationsMap({
           publications: nearby.publications.filter((publication) => choices.kinds.has(publication.kind)),
         });
   const searchRows = found.map((result): MapSearchRow => {
-    if (result.kind === 'person') return { kind: 'person', id: result.id, name: result.person.name ?? someone, avatar: result.person.avatar };
+    if (result.kind === 'person') return { kind: 'person', id: result.id, name: result.person.name ?? someone, avatar: result.person.avatar, presence: personOf(result.id).presence, ring: profileOf(result.id)?.profile.decor?.avatarRing ?? null };
     const post = result.publication.post;
     const text = resolveFeedText({ preferredLanguages: readerLanguages, originalLanguage: post.originalLanguage, translations: post.translations, content: post.content ?? '' }).text;
     return { kind: 'publication', id: result.id, type: result.publication.kind, caption: publicationSearchCaption({ text, publication: result.publication }) };

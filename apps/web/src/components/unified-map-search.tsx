@@ -1,9 +1,12 @@
 import { memo, useEffect, useRef } from 'react';
+import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
+import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
 
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { MAP_SEARCH_MAX_LENGTH } from '@/lib/map/map-search';
 import { publicationKindTint, type PublicationKind } from '@/lib/map/publications';
+import { useRingDesign } from '@/lib/profile-decor/author-ring';
 import { initialsOf } from '@/lib/view/conversation';
 
 import { Avatar } from './avatar';
@@ -12,7 +15,7 @@ import { MeeshyGlassButtonFace } from './kit/meeshy-glass-button';
 import { PUBLICATION_KIND_GLYPH, kindLabel } from './map-publications-layer';
 
 export type MapSearchRow =
-  | { readonly kind: 'person'; readonly id: string; readonly name: string; readonly avatar: string | undefined }
+  | { readonly kind: 'person'; readonly id: string; readonly name: string; readonly avatar: string | undefined; readonly presence: UserPresenceStatus | undefined; readonly ring: ServedProfileDecorItem | null }
   | { readonly kind: 'publication'; readonly id: string; readonly type: PublicationKind; readonly caption: string | null };
 
 export type UnifiedMapSearchModel = {
@@ -111,6 +114,24 @@ export const UnifiedMapSearchField = memo(function UnifiedMapSearchField({ langu
   );
 });
 
+function PersonFace({ row }: { readonly row: Extract<MapSearchRow, { readonly kind: 'person' }> }) {
+  const ring = useRingDesign(row.ring);
+  return (
+    <span aria-hidden="true" className="shrink-0">
+      <Avatar
+        initials={initialsOf(row.name)}
+        color="var(--color-brand)"
+        size={ROW_AVATAR}
+        name={row.name}
+        ring={ring}
+        redundant
+        {...(row.avatar === undefined ? {} : { src: row.avatar })}
+        {...(row.presence === undefined ? {} : { presence: row.presence })}
+      />
+    </span>
+  );
+}
+
 function Row({ language, row, onPick }: { readonly language: InterfaceLanguage; readonly row: MapSearchRow; readonly onPick: (row: MapSearchRow) => void }) {
   const kind = row.kind === 'publication' ? kindLabel(language, row.type) : null;
   const shown = row.kind === 'person' ? row.name : (row.caption ?? kind ?? '');
@@ -125,9 +146,7 @@ function Row({ language, row, onPick }: { readonly language: InterfaceLanguage; 
         style={{ outlineColor: 'var(--color-ios-brand)' }}
       >
         {row.kind === 'person' ? (
-          <span aria-hidden="true" className="shrink-0">
-            <Avatar initials={initialsOf(row.name)} color="var(--color-brand)" size={ROW_AVATAR} name={row.name} redundant {...(row.avatar === undefined ? {} : { src: row.avatar })} />
-          </span>
+          <PersonFace row={row} />
         ) : (
           <span aria-hidden="true" data-unified-map-search-kind={row.type} className="grid shrink-0 place-items-center rounded-full" style={{ width: ROW_AVATAR, height: ROW_AVATAR, backgroundColor: publicationKindTint(row.type), color: 'var(--ios-on-media)' }}>
             <Glyph name={PUBLICATION_KIND_GLYPH[row.type]} size={14} />
