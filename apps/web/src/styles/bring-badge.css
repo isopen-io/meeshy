@@ -1,0 +1,29 @@
+.bring-badge-host {
+  position: relative;
+  display: inline-grid;
+}
+
+.bring-badge {
+  position: absolute;
+  inset-block-start: -5px;
+  inset-inline-end: -7px;
+  display: grid;
+  place-items: center;
+  min-inline-size: 16px;
+  block-size: 16px;
+  padding-inline: 4px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-error);
+  color: var(--color-on-state);
+  box-shadow: 0 0 0 1.5px var(--color-ios-surface);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.bring-badge[data-bring-badge='on-danger'] {
+  background-color: var(--color-on-state);
+  color: var(--color-error);
+  box-shadow: none;
+}

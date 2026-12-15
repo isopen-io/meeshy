@@ -60,7 +60,7 @@ export const UnifiedMapSearchButton = memo(function UnifiedMapSearchButton({ lan
       className={`btn-press pointer-events-auto grid size-11 shrink-0 place-items-center rounded-full ${FOCUS_RING}`}
       style={{ outlineColor: 'var(--color-ios-brand)' }}
     >
-      <MeeshyGlassButtonFace size={44} glyph={<Glyph name="magnifyingGlass" size={20} />} glyphTint="var(--color-ios-brand)" tone="theme" />
+      <MeeshyGlassButtonFace size={36} glyph={<Glyph name="magnifyingGlass" size={18} />} glyphTint="var(--color-ios-brand)" tone="theme" />
     </button>
   );
 });

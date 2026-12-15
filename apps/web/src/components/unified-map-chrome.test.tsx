@@ -224,14 +224,14 @@ describe('les trois boutons flottants', () => {
     );
   };
 
-  test('chacun est un disque de verre de 44 px nommé, et dit son état courant', async () => {
+  test('chacun est un disque de verre dessiné à 36 px (cible de 44) nommé, et dit son état courant', async () => {
     const node = await mount(buttons());
     const mode = labelled(node, 'Affichage des publications');
     const style = labelled(node, 'Fond de carte');
     const locate = labelled(node, 'Aller à ma position');
     [mode, style, locate].forEach((button) => {
       expect(button?.classList.contains('kit-btn')).toBe(true);
-      expect(button?.getAttribute('style') ?? '').toMatch(/--kit-btn-d:\s*44px/);
+      expect(button?.getAttribute('style') ?? '').toMatch(/--kit-btn-d:\s*36px; --kit-btn-glyph: 18px; --kit-btn-slack: 4px/);
     });
     expect(mode?.getAttribute('aria-description')).toBe('Densité');
     expect(style?.getAttribute('aria-description')).toBe('Plan');

@@ -22,7 +22,10 @@ import { navigate } from '@/lib/router';
 import { relationLinksQueryOptions } from '@/lib/api/relations';
 import type { NearbyDeps } from '@/lib/api/nearby-publications';
 import { statusMoodsQueryOptions } from '@/lib/api/stories';
-import { publicationHref, showsDensity, zoneAt, type MapPublication, type MapZone } from '@/lib/map/publications';
+import { loadPlaceParts } from '@/lib/api/place-names';
+import { partsFromPublications, type PlaceNamer } from '@/lib/map/place-titler';
+import { publicationHref, showsDensity, viewRadiusKm, zoneAt, type MapPublication, type MapZone } from '@/lib/map/publications';
+import { chromeMounted, mapSituation } from '@/lib/map/unified-map-chrome-law';
 import { mapSearchResults, matchesPersonSearch, publicationSearchCaption } from '@/lib/map/map-search';
 import { resolveFeedText } from '@/lib/feed/text';
 import { groupTap } from '@/lib/map/unified-map-grouping';
@@ -55,6 +58,7 @@ import { MapSelfSettingsSheet, MapShareSheet } from './map-share-sheet';
 import { MapZoneSheet } from './map-zone-sheet';
 import { MapPersonTrace, MapSelfPin, useMapPublications, useOwnPosition } from './shared-locations-map-layers';
 import { UnifiedMapFloatingButtons, UnifiedMapTopChrome } from './unified-map-chrome';
+import { useMapPlaceTitle } from './unified-map-place-title';
 import { useUnifiedMapChoices } from './use-unified-map-choices';
 import { useUnifiedMapSearch } from './use-unified-map-search';
 import type { MapSearchRow } from './unified-map-search';
@@ -130,6 +134,7 @@ export function SharedLocationsMap({
   aroundDeps = apiDeps,
   open = navigate,
   initialSearch,
+  placeNamer,
 }: {
   readonly language: InterfaceLanguage;
   readonly store?: SharedLocationsStoreApi;
@@ -163,6 +168,8 @@ export function SharedLocationsMap({
   /** Ouvre une publication ; le routeur par défaut. */
   readonly open?: (url: string) => void;
   readonly initialSearch?: string;
+  /** Qui nomme le centre de la carte (#24074) ; par défaut le port des noms de lieu, puis la ville d'origine des publications du cadre. */
+  readonly placeNamer?: PlaceNamer;
 }) {
   const ready = useCirclesCatalog(language);
   const online = useOnline();
@@ -215,6 +222,11 @@ export function SharedLocationsMap({
   }, [calmCenter, size.width, size.height]);
   const search = useUnifiedMapSearch(initialSearch);
   const nearby = useMapPublications({ deps: aroundDeps, calmView, mode: choices.mode, enabled: online, kinds: choices.kinds, query: search.query, servedQuery: search.servedQuery });
+  const liveRadiusKm = viewRadiusKm({ ...view, ...size });
+  const framed = useRef({ publications: nearby.publications, radiusKm: liveRadiusKm });
+  framed.current = { publications: nearby.publications, radiusKm: liveRadiusKm };
+  const [namer] = useState<PlaceNamer>(() => placeNamer ?? (async (at) => (await loadPlaceParts(aroundDeps, at)) ?? partsFromPublications({ ...framed.current, center: at })));
+  const placeTitle = useMapPlaceTitle({ namer, center: view.center, radiusKm: liveRadiusKm });
   const { languages: readerLanguages } = useReaderLanguages();
   const own = useOwnPosition(locate);
   const myPosition = located ?? own.position;
@@ -328,6 +340,7 @@ export function SharedLocationsMap({
   };
   const searchQuery = search.query;
   const shownLocations = searchQuery === null ? locations : locations.filter((location) => matchesPersonSearch({ name: personOf(location.userId).name, handle: personOf(location.userId).handle }, searchQuery));
+  const hiddenBySearch = selected !== null && byUser[selected] !== undefined && !shownLocations.some((location) => location.userId === selected);
   const found =
     searchQuery === null
       ? []
@@ -378,7 +391,7 @@ export function SharedLocationsMap({
     void requestSharedLocation({ deps, userId, kind: 'reask' }).then((outcome) => announce(requestNotice(language, outcome, personOf(userId).name ?? someone)));
   };
   const entries = railEntries({ rail, ended: endedIds, selected });
-  const personLocated = selected !== null && byUser[selected] !== undefined;
+  const personLocated = selected !== null && byUser[selected] !== undefined && !hiddenBySearch;
   const locateMe = (): void => {
     void engine.locate().then((outcome) => {
       if (!outcome.ok) {
@@ -413,6 +426,7 @@ export function SharedLocationsMap({
   /* Les fiches se montrent dans les mêmes cas que `bottom` ci-dessous les pose : le trait les accompagne (#22711). */
   const showsCards = !selfOpen && personLocated && (choices.focus === 'friends' || !(choices.mode === 'list' && nearby.rows.length > 0));
   const trace = showsCards && selected !== null ? personTrace({ person: byUser[selected] ?? null, me: myPosition }) : null;
+  const situation = mapSituation({ showsCards, showsSelfCard: selfOpen, zoneOpen: zone !== null, searching: search.open });
   const cards = personLocated ? (
     <UnifiedMapCardRow
       rail={rail}
@@ -438,6 +452,7 @@ export function SharedLocationsMap({
             ringRef={profileOf(userId)?.profile.decor?.avatarRing ?? null}
             presence={person.presence}
             now={Date.now()}
+            talking={mapTalkie.talkingTo === userId}
             bringDeps={deps}
             handlers={cardHandlers({
               language,
@@ -500,7 +515,7 @@ export function SharedLocationsMap({
           onGroup={openGroup}
           keyShortcuts={MODE_KEYS}
           rail={
-            entries.length > 1 ? (
+            entries.length > 1 && chromeMounted('rail', situation) ? (
               <UnifiedMapRail
                 language={language}
                 expanded={railExpanded(choices.focus)}
@@ -576,6 +591,8 @@ export function SharedLocationsMap({
               onToggleKind={choices.toggleKind}
               notices={notices}
               onRetry={(layer) => (layer === 'people' ? void caught.refetch() : nearby.retry())}
+              situation={situation}
+              title={placeTitle}
               search={{ open: search.open, text: search.text, searching: searchQuery !== null, pending: nearby.searchPending, rows: searchRows, onOpen: search.openSearch, onClose: search.close, onText: search.setText, onPick: pickFound }}
             />
           }
@@ -588,6 +605,7 @@ export function SharedLocationsMap({
               onCycleMode={choices.cycleMode}
               onCycleStyle={choices.cycleStyle}
               onLocate={locateMe}
+              situation={situation}
             />
           }
           detail={bottom}

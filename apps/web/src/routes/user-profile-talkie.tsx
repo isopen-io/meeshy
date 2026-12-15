@@ -25,6 +25,8 @@ import { createTalkieVoiceCopier } from '@/lib/talkie/talkie-voice-copy';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 
+import { TalkieSpectrumField } from '@/components/talkie-spectrum-field';
+
 import { BRAND, BRAND_INK, BRAND_SOFT, FOCUS, INK_2 } from './user-profile-style';
 
 /**
@@ -145,7 +147,8 @@ export const ProfileTalkieRowView = memo(function ProfileTalkieRowView({
       ? translateCircles(language, 'talkie.send.connecting')
       : translateCircles(language, voiceMessage ? 'talkie.send.leaveVoice' : 'talkie.send.hold');
   return (
-    <div data-talkie-row="" className="grid gap-2 rounded-card px-3.5 py-3" style={{ backgroundColor: BRAND_SOFT }}>
+    <div data-talkie-row="" className="relative isolate grid gap-2 rounded-card">
+      {live ? <TalkieSpectrumField tint={BRAND} origin="50% 100%" /> : null}
       <div className="flex items-start gap-2">
         <p className="flex-1 text-caption" style={{ color: INK_2 }}>
           {translateCircles(language, voiceMessage ? 'talkie.send.leaveVoice.explain' : 'talkie.send.explain', { name })}

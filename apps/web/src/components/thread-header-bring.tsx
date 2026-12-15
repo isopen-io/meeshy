@@ -5,11 +5,13 @@ import { impact } from '@/lib/view/haptics';
 import type { BringDeps } from '@/lib/bring/bring-api';
 import { bringHeaderState } from '@/lib/bring/bring-header-law';
 import { bringStore, type BringStoreApi } from '@/lib/bring/bring-live';
+import { bringSpokenCount } from '@/lib/bring/bring-remaining-badge';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import { BringSendConfirm, usePersonBring } from '@/routes/user-profile-bring';
 
+import { BringBadge } from './bring-badge';
 import { CHROME_ACTION_HIT_CLASS } from './chrome-action';
 import { Glyph } from './glyph';
 import { MEESHY_MOTION_REBOUND } from './kit/meeshy-motion';
@@ -74,7 +76,7 @@ export function ThreadHeaderBring({
       ? `${translateCircles(language, 'bring.cancel')} · ${translateCircles(language, 'bring.ringing', { name: peerName })}`
       : state === 'exhausted'
         ? quota
-        : translateCircles(language, 'bring.header.send', { name: peerName });
+        : [translateCircles(language, 'bring.header.send', { name: peerName }), bringSpokenCount(language, bring.availability)].filter((part) => part !== null).join(', ');
   const onPress = (): void => {
     impact('medium');
     if (state === 'ringing') return bring.cancel();
@@ -107,7 +109,10 @@ export function ThreadHeaderBring({
               background: state === 'ringing' ? DANGER : undefined,
             }}
           >
-            <Glyph name={state === 'ringing' ? 'bellSlash' : 'bell'} size={13} />
+            <span aria-hidden="true" className="bring-badge-host">
+              <Glyph name={state === 'ringing' ? 'bellSlash' : 'bell'} size={13} />
+              {state === 'send' ? <BringBadge language={language} availability={bring.availability} /> : null}
+            </span>
           </span>
         </button>
       )}

@@ -5,9 +5,12 @@ import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor'
 import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
 
 import type { BatteryBadge } from '@/lib/battery/battery-view';
+import type { BringAvailabilityView } from '@/lib/bring/bring-api';
+import { bringSpokenCount } from '@/lib/bring/bring-remaining-badge';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { formatDistance } from '@/lib/map/publications';
+import { MAP_DENSITY } from '@/lib/map/unified-map-chrome-law';
 import { remainingMinutes, shownMotion, SHOWN_MOTION_KEY, type CardOverflow } from '@/lib/map/unified-map-people';
 import type { PersonAction, RailDirection, UnifiedMapDistance } from '@/lib/map/unified-map-rules';
 import type { ListeningBand } from '@/lib/now-playing/listening-band';
@@ -18,12 +21,15 @@ import { whereStampOf, whereStampText } from '@/lib/shared-locations/where-stamp
 import { initialsOf } from '@/lib/view/conversation';
 import { talkieHoldHandlers } from '@/routes/user-profile-talkie';
 
+import '@/styles/unified-map.css';
 import { Avatar } from './avatar';
+import { BringBadge } from './bring-badge';
 import { Glyph, GlyphSvg, type GlyphShape } from './glyph';
 import { UNIFIED_MAP_GLYPHS } from './glyphs-unified-map';
 import { MeeshyBadge } from './kit/meeshy-badge';
-import { MeeshyGlassButton } from './kit/meeshy-glass-button';
-import { MeeshyActionGrid, MeeshyLabeledAction } from './kit/meeshy-labeled-action';
+import { MeeshyGlassButton, MeeshyGlassButtonFace } from './kit/meeshy-glass-button';
+import { MeeshyActionGrid } from './kit/meeshy-labeled-action';
+import { TalkieSpectrumField } from './talkie-spectrum-field';
 
 /**
  * **LA FICHE D'UNE PERSONNE SUR LA CARTE** (#22652, iso `UnifiedMapPersonCard` d'iOS, vues A2 à A4) : qui (l'avatar
@@ -62,6 +68,8 @@ export type PersonCardModel = {
   readonly listening: ListeningBand | undefined;
   /** Le contour servi de son avatar (#10946) ; absent, aucun. */
   readonly ringRef?: ServedProfileDecorItem | null;
+  /** Ce que la passerelle sert du Bring vers elle : la pastille « 1 » et le compte dit (#24076). */
+  readonly bringAvailability?: BringAvailabilityView | null;
 };
 
 export type PersonCardHandlers = {
@@ -76,7 +84,8 @@ export type PersonCardHandlers = {
   readonly onDismiss?: () => void;
 };
 
-const AVATAR = 48;
+const AVATAR = MAP_DENSITY.cardAvatar;
+const ACTION_GLYPH = MAP_DENSITY.chromeGlyph;
 const MOTION_GLYPH: Readonly<Record<keyof typeof SHOWN_MOTION_KEY, GlyphShape>> = {
   walking: UNIFIED_MAP_GLYPHS.personSimpleWalk,
   running: UNIFIED_MAP_GLYPHS.personSimpleRun,
@@ -102,12 +111,37 @@ const tint = (circle: RelationLevel | undefined): string => (circle === undefine
 function Signal({ data, glyph, text, label }: { readonly data: `data-${string}`; readonly glyph: ReactNode | null; readonly text: string; readonly label?: string }) {
   return (
     <span {...{ [data]: '' }} {...(label === undefined ? {} : { 'aria-label': label })}>
-      <MeeshyBadge content={{ label: text }} {...(glyph === null ? {} : { leading: { glyph } })} surface="outline" tint="var(--color-ios-ink-2)" />
+      <MeeshyBadge content={{ label: text }} {...(glyph === null ? {} : { leading: { glyph } })} surface="outline" tint="var(--color-ios-ink-2)" size={MAP_DENSITY.cardBadge} />
     </span>
   );
 }
 
-export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({ language, model, now, handlers }: { readonly language: InterfaceLanguage; readonly model: PersonCardModel; readonly now: number; readonly handlers: PersonCardHandlers }) {
+function DenseAction({ title, label, glyph, tint, badge = null, onPress }: { readonly title: string; readonly label?: string; readonly glyph: ReactNode; readonly tint: string; readonly badge?: ReactNode; readonly onPress: () => void }) {
+  return (
+    <button type="button" {...(label === undefined ? {} : { 'aria-label': label })} onClick={onPress} className="map-dense-action btn-press focus-visible:outline-2 focus-visible:outline-offset-2">
+      <span aria-hidden="true" className="map-dense-action__disc bring-badge-host">
+        <MeeshyGlassButtonFace size={MAP_DENSITY.actionDisc} tone="theme" glyphTint={tint} glyph={glyph} />
+        {badge}
+      </span>
+      <span aria-hidden={label === undefined ? undefined : 'true'}>{title}</span>
+    </button>
+  );
+}
+
+export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({
+  language,
+  model,
+  now,
+  handlers,
+  talking = false,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly model: PersonCardModel;
+  readonly now: number;
+  readonly handlers: PersonCardHandlers;
+  /** Je lui parle en talkie : le spectre de ma voix occupe toute la fiche (#24075). */
+  readonly talking?: boolean;
+}) {
   const [more, setMore] = useState(false);
   const section = useRef<HTMLElement>(null);
   const moreId = useId();
@@ -119,6 +153,9 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({ languag
   const stamp = whereStampOf(model.updatedAt, now);
   const directions = translateCircles(language, 'positions.card.directions');
   const ring = useRingDesign(model.ringRef ?? null);
+  const accent = tint(model.circle);
+  const bringTitle = translateCircles(language, 'bring.action');
+  const bringCount = bringSpokenCount(language, model.bringAvailability ?? null);
   const detail = [model.circle === undefined ? undefined : relationLevelLabel(language, model.circle), translateCircles(language, PRECISION_KEY[model.precision]), model.battery?.spoken]
     .filter((part): part is string => part !== undefined && part !== '')
     .join(', ');
@@ -134,6 +171,7 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({ languag
       aria-labelledby={`${titleId} ${detailId}`}
       aria-keyshortcuts="ArrowUp ArrowDown Escape"
       {...{ 'aria-description': translateCircles(language, 'map.card.keys') }}
+      {...(talking ? { 'data-unified-map-card-talking': '' } : {})}
       tabIndex={-1}
       onKeyDown={(event) => {
         /* La grille d'actions garde ses flèches (elle les a déjà consommées) : ↑ ↓ n'y changent pas de personne. */
@@ -149,9 +187,10 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({ languag
           section.current?.focus();
         }
       }}
-      className="grid gap-3 rounded-card p-4"
+      className="relative isolate grid gap-2 overflow-hidden rounded-card p-3"
       style={{ backgroundColor: 'var(--color-ios-surface)', color: 'var(--color-ios-ink)', border: '1px solid var(--color-border)' }}
     >
+      {talking ? <TalkieSpectrumField tint={accent} origin="62% 100%" /> : null}
       <div className="flex items-center gap-3">
         <span aria-hidden="true" className="shrink-0">
           <Avatar
@@ -183,10 +222,10 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({ languag
         </div>
         {model.overflow.length === 0 ? null : (
           <MeeshyGlassButton
-            size={44}
+            size={MAP_DENSITY.chromeButton}
             tone="theme"
             label={translateCircles(language, 'map.card.more')}
-            glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.dotsThree} size={20} />}
+            glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.dotsThree} size={MAP_DENSITY.chromeGlyph} />}
             activation={{ expanded: more, controls: moreId }}
             onPress={() => setMore((open) => !open)}
           />
@@ -229,18 +268,32 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({ languag
           </button>
         </div>
       )}
-      <div className="flex flex-wrap gap-2">
-        {motion === null ? null : <Signal data="data-unified-map-card-motion" glyph={<GlyphSvg glyph={MOTION_GLYPH[motion]} size={14} />} text={translateCircles(language, SHOWN_MOTION_KEY[motion])} />}
-        {left === null ? null : (
-          <Signal data="data-unified-map-card-remaining" glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.hourglass} size={14} />} text={translateCircles(language, 'positions.card.remaining', { time: remainingWords(language, left) })} />
-        )}
-        {model.listening === undefined ? null : <Signal data="data-unified-map-card-listening" glyph={<span aria-hidden="true">{model.listening.glyph}</span>} text={model.listening.text} label={model.listening.spoken} />}
-      </div>
+      {motion === null && left === null && model.listening === undefined ? null : (
+        <div data-unified-map-card-signals="" className="flex flex-wrap gap-2">
+          {motion === null ? null : <Signal data="data-unified-map-card-motion" glyph={<GlyphSvg glyph={MOTION_GLYPH[motion]} size={12} />} text={translateCircles(language, SHOWN_MOTION_KEY[motion])} />}
+          {left === null ? null : (
+            <Signal data="data-unified-map-card-remaining" glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.hourglass} size={12} />} text={translateCircles(language, 'positions.card.remaining', { time: remainingWords(language, left) })} />
+          )}
+          {model.listening === undefined ? null : <Signal data="data-unified-map-card-listening" glyph={<span aria-hidden="true">{model.listening.glyph}</span>} text={model.listening.text} label={model.listening.spoken} />}
+        </div>
+      )}
       <MeeshyActionGrid columns={{ fixed: 4 }}>
         {model.actions.map((kind) => {
-          if (kind === 'call') return action(kind, <MeeshyLabeledAction title={translateCircles(language, 'map.card.call')} glyph={<Glyph name="phone" size={22} />} onPress={handlers.onCall} />);
-          if (kind === 'write') return action(kind, <MeeshyLabeledAction title={translateCircles(language, 'map.card.write')} glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.chatCircle} size={22} />} onPress={handlers.onWrite} />);
-          if (kind === 'bring') return action(kind, <MeeshyLabeledAction title={translateCircles(language, 'bring.action')} glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.bellRinging} size={22} />} onPress={handlers.onBring} />);
+          if (kind === 'call') return action(kind, <DenseAction title={translateCircles(language, 'map.card.call')} tint={accent} glyph={<Glyph name="phone" size={ACTION_GLYPH} />} onPress={handlers.onCall} />);
+          if (kind === 'write') return action(kind, <DenseAction title={translateCircles(language, 'map.card.write')} tint={accent} glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.chatCircle} size={ACTION_GLYPH} />} onPress={handlers.onWrite} />);
+          if (kind === 'bring') {
+            return action(
+              kind,
+              <DenseAction
+                title={bringTitle}
+                {...(bringCount === null ? {} : { label: `${bringTitle}, ${bringCount}` })}
+                tint="var(--color-error)"
+                glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.bellRinging} size={ACTION_GLYPH} />}
+                badge={<BringBadge language={language} availability={model.bringAvailability ?? null} />}
+                onPress={handlers.onBring}
+              />,
+            );
+          }
           const talkie = handlers.talkie;
           if (talkie === undefined) return null;
           return action(
@@ -248,12 +301,15 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({ languag
             <button
               type="button"
               aria-label={translateCircles(language, 'map.card.talkie')}
+              aria-pressed={talking}
               {...{ 'aria-description': translateCircles(language, 'map.card.talkieHint') }}
               {...talkieHoldHandlers({ onPress: talkie.press, onRelease: talkie.release })}
-              className="btn-press grid min-h-[44px] justify-items-center gap-1 rounded-card p-1 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
-              style={{ color: tint(model.circle), touchAction: 'none' }}
+              className="map-dense-action btn-press focus-visible:outline-2 focus-visible:outline-offset-2"
+              style={{ touchAction: 'none' }}
             >
-              <GlyphSvg glyph={UNIFIED_MAP_GLYPHS.broadcast} size={22} />
+              <span aria-hidden="true" className="map-dense-action__disc">
+                <MeeshyGlassButtonFace size={MAP_DENSITY.actionDisc} tone="theme" kind={talking ? 'active' : 'normal'} glyphTint={accent} glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.broadcast} size={ACTION_GLYPH} />} />
+              </span>
               <span aria-hidden="true">{translateCircles(language, 'map.card.talkie')}</span>
             </button>,
           );

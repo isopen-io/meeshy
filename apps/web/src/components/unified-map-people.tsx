@@ -102,6 +102,7 @@ export function usePersonCardModel({
     battery: opens.battery ? battery : undefined,
     listening: opens.listening ? listening : undefined,
     ringRef,
+    bringAvailability: availability.data ?? null,
   };
 }
 
@@ -206,7 +207,7 @@ export function cardHandlers({
 }
 
 /** Une fiche montée dans la rangée : son modèle lit les signaux servis de SA personne. */
-export function UnifiedMapHostedCard({ now, handlers, ...input }: Parameters<typeof usePersonCardModel>[0] & { readonly now: number; readonly handlers: PersonCardHandlers }) {
+export function UnifiedMapHostedCard({ now, handlers, talking = false, ...input }: Parameters<typeof usePersonCardModel>[0] & { readonly now: number; readonly handlers: PersonCardHandlers; readonly talking?: boolean }) {
   const model = usePersonCardModel(input);
-  return <UnifiedMapPersonCard language={input.language} model={model} now={now} handlers={handlers} />;
+  return <UnifiedMapPersonCard language={input.language} model={model} now={now} handlers={handlers} talking={talking} />;
 }
