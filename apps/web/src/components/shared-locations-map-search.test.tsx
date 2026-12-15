@@ -126,6 +126,36 @@ const withQuery = (requests: readonly HttpRequest[]) => requests.filter((request
 const POSTS = [post('p1', 'POST', 'Le marché de Noël ouvre'), post('s1', 'STATUS', 'Café au marché', 2.3505), post('p2', 'POST', 'Rien à voir', 2.3495)];
 
 describe('trouver sur la carte (#24047)', () => {
+  test('une fiche ouverte dont la recherche masque le repère se referme, et ne revient pas quand la recherche se ferme (#24074)', async () => {
+    nameInConversations([{ id: ADA, displayName: 'Ada' }, { id: BOB, displayName: 'Bob' }]);
+    const { deps } = gateway({ posts: POSTS, honorsQuery: true });
+    const node = await mount(map({ around: deps }));
+    await settle();
+    await click(node.querySelector(`[data-shared-location-pin="${BOB}"] button`));
+    expect(node.querySelector(`[data-unified-map-card="${BOB}"]`)).not.toBeNull();
+    await search(node, 'ada');
+    expect(personPins(node)).toEqual([ADA]);
+    expect(node.querySelector(`[data-unified-map-card="${BOB}"]`)).toBeNull();
+    await click(node.querySelector('[data-unified-map-search-close]'));
+    await settle();
+    expect(personPins(node)).toEqual([ADA, BOB]);
+    expect(node.querySelector('[data-unified-map-card]')).toBeNull();
+  });
+
+  test('en recherche, la carte ne garde que le titre, la sortie et le zoom : ni puces, ni rail, ni boutons de fond ou de position (#24074)', async () => {
+    nameInConversations([{ id: ADA, displayName: 'Ada' }, { id: BOB, displayName: 'Bob' }]);
+    const { deps } = gateway({ posts: POSTS, honorsQuery: true });
+    const node = await mount(map({ around: deps }));
+    await settle();
+    expect(node.querySelector('[data-unified-map-kinds]')).not.toBeNull();
+    expect(node.querySelector('[data-unified-map-button="locate"]')).not.toBeNull();
+    await search(node, 'ada');
+    expect(node.querySelector('[data-unified-map-kinds]')).toBeNull();
+    expect(node.querySelector('[data-unified-map-button]')).toBeNull();
+    expect(node.querySelector('[data-unified-map-rail], [data-unified-map-rail-handle]')).toBeNull();
+    expect(node.querySelector('button[aria-label="Agrandir la carte"]')).not.toBeNull();
+  });
+
   test('une personne se trouve par son nom, sur place et sans requête : la carte ne garde que son repère', async () => {
     nameInConversations([{ id: ADA, displayName: 'Ada' }, { id: BOB, displayName: 'Bob' }]);
     const { deps, requests } = gateway({ posts: POSTS, honorsQuery: true });

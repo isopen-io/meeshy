@@ -26,7 +26,7 @@ import { loadPlaceParts } from '@/lib/api/place-names';
 import { partsFromPublications, type PlaceNamer } from '@/lib/map/place-titler';
 import { publicationHref, showsDensity, viewRadiusKm, zoneAt, type MapPublication, type MapZone } from '@/lib/map/publications';
 import { chromeMounted, mapSituation } from '@/lib/map/unified-map-chrome-law';
-import { mapSearchResults, matchesPersonSearch, publicationSearchCaption } from '@/lib/map/map-search';
+import { mapSearchQuery, mapSearchResults, matchesPersonSearch, publicationSearchCaption } from '@/lib/map/map-search';
 import { resolveFeedText } from '@/lib/feed/text';
 import { groupTap } from '@/lib/map/unified-map-grouping';
 import { modeOfKey } from '@/lib/map/unified-map-keys';
@@ -358,6 +358,13 @@ export function SharedLocationsMap({
     const text = resolveFeedText({ preferredLanguages: readerLanguages, originalLanguage: post.originalLanguage, translations: post.translations, content: post.content ?? '' }).text;
     return { kind: 'publication', id: result.id, type: result.publication.kind, caption: publicationSearchCaption({ text, publication: result.publication }) };
   });
+  const typeSearch = (text: string): void => {
+    search.setText(text);
+    const typed = mapSearchQuery(text);
+    if (selected === null || typed === null) return;
+    const person = personOf(selected);
+    if (!matchesPersonSearch({ name: person.name, handle: person.handle }, typed)) setSelected(null);
+  };
   const pickFound = (row: MapSearchRow): void => {
     if (row.kind === 'person') return choose(row.id, 'person');
     const target = nearby.publications.find((publication) => publication.id === row.id);
@@ -593,7 +600,7 @@ export function SharedLocationsMap({
               onRetry={(layer) => (layer === 'people' ? void caught.refetch() : nearby.retry())}
               situation={situation}
               title={placeTitle}
-              search={{ open: search.open, text: search.text, searching: searchQuery !== null, pending: nearby.searchPending, rows: searchRows, onOpen: search.openSearch, onClose: search.close, onText: search.setText, onPick: pickFound }}
+              search={{ open: search.open, text: search.text, searching: searchQuery !== null, pending: nearby.searchPending, rows: searchRows, onOpen: search.openSearch, onClose: search.close, onText: typeSearch, onPick: pickFound }}
             />
           }
           side={

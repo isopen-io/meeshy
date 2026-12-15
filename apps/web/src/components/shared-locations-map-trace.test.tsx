@@ -93,17 +93,20 @@ const open = (props: { readonly location: SharedLocation; readonly locate?: Loca
 const trace = (node: Element) => node.querySelector('[data-unified-map-trace]');
 
 describe('le trait de moi à l’ami choisi (#22711)', () => {
-  test('choisi, l’ami est relié à mon épingle : le trait dit sa distance, en français dans une app en français', async () => {
+  test('choisi, l’ami est relié à mon épingle ; le trait ne redit pas la distance, que la fiche porte en lien d’itinéraire (#24074)', async () => {
     const node = await open({ location: served() });
     await settle();
     expect(trace(node)).not.toBeNull();
-    expect(trace(node)?.textContent).toMatch(/^1,3\skm$/);
+    expect(trace(node)?.textContent).toBe('');
+    expect(node.querySelector('[data-unified-map-trace-label]')).toBeNull();
+    expect(node.querySelector('[data-unified-map-card-distance]')?.textContent).toMatch(/^1,3\skm$/);
   });
 
-  test('la distance suit la langue de l’APPLICATION : la même carte en anglais dit « 1.3 km »', async () => {
+  test('la distance suit la langue de l’APPLICATION : la même fiche en anglais dit « 1.3 km »', async () => {
     const node = await open({ location: served(), language: 'en' });
     await settle();
-    expect(trace(node)?.textContent).toMatch(/^1\.3\skm$/);
+    expect(trace(node)?.textContent).toBe('');
+    expect(node.querySelector('[data-unified-map-card-distance]')?.textContent).toMatch(/^1\.3\skm$/);
   });
 
   test('le trait est muet au lecteur d’écran : la fiche dit déjà la distance', async () => {

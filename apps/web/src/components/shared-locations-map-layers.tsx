@@ -9,7 +9,6 @@ import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { matchesPublicationSearch } from '@/lib/map/map-search';
 import { densityCellSize, formatDistance, loadsPublications, publicationsNearestFirst, viewRadiusKm, type MapPublication, type PublicationKind, type PublicationMode, type PublicationRow } from '@/lib/map/publications';
-import { traceLabelPoint, type TraceSafeArea } from '@/lib/map/trace-label';
 import { screenPoint, type GeoPoint, type MapView } from '@/lib/map/slippy';
 import type { PersonTrace } from '@/lib/map/unified-map-people';
 import { relationLevelTint } from '@/lib/relations/level-labels';
@@ -17,9 +16,6 @@ import { browserOwnLastPosition, type OwnLastPosition } from '@/lib/shared-locat
 import { initialsOf } from '@/lib/view/conversation';
 
 import { Avatar } from './avatar';
-import { GlyphSvg } from './glyph';
-import { UNIFIED_MAP_GLYPHS } from './glyphs-unified-map';
-import { MeeshyBadge } from './kit/meeshy-badge';
 import { MeeshyMapPin } from './kit/meeshy-map-pin';
 import { MeeshyMapTrace } from './kit/meeshy-map-trace';
 
@@ -96,33 +92,14 @@ export function useOwnPosition(locate: () => Promise<OwnLastPosition | null> = b
 
 /**
  * Le trait de moi à la personne choisie (#22711, iso `UnifiedMapPeoplePins.traceLayer` d'iOS) : sous les épingles, de
- * mon point au sien tel que servi, sa distance dite dans la langue de l'APPLICATION. Muet au lecteur d'écran : la
- * fiche la dit déjà. Ne reçoit le toucher d'aucune épingle.
+ * mon point au sien tel que servi. Il ne redit pas la distance (#24074) : la fiche la porte en lien d'itinéraire. Muet
+ * au lecteur d'écran, et ne reçoit le toucher d'aucune épingle.
  */
-const TRACE_LABEL_GAP = 12;
-const TRACE_SIDE_INSET = 104;
-const TRACE_TOP_INSET = 136;
-const TRACE_VISIBLE_SHARE = 0.62;
-
-const traceSafeArea = (view: MapView): TraceSafeArea => {
-  const roomy = view.width > TRACE_SIDE_INSET * 2 && view.height * TRACE_VISIBLE_SHARE > TRACE_TOP_INSET;
-  return roomy ? { left: TRACE_SIDE_INSET, top: TRACE_TOP_INSET, right: view.width - TRACE_SIDE_INSET, bottom: view.height * TRACE_VISIBLE_SHARE } : { left: 0, top: 0, right: view.width, bottom: view.height };
-};
-
 export function MapPersonTrace({ language, trace, view, circle }: { readonly language: InterfaceLanguage; readonly trace: PersonTrace; readonly view: MapView; readonly circle: RelationLevel | undefined }) {
-  const distance = formatDistance(language, trace.meters);
-  const label = translateCircles(language, 'map.zone.fromMe', { distance });
-  const from = screenPoint(trace.from, view);
-  const to = screenPoint(trace.to, view);
-  const anchor = traceLabelPoint({ from, to, safe: traceSafeArea(view) });
+  const label = translateCircles(language, 'map.zone.fromMe', { distance: formatDistance(language, trace.meters) });
   return (
     <span aria-hidden="true" data-unified-map-trace="" className="pointer-events-none absolute inset-0">
-      <MeeshyMapTrace label={label} kind="link" tint={circle === undefined ? 'var(--color-brand)' : relationLevelTint(circle)} points={[from, to]} />
-      {anchor === null ? null : (
-        <span data-unified-map-trace-label="" className="absolute" style={{ left: anchor.x, top: anchor.y - TRACE_LABEL_GAP, transform: 'translate(-50%, -100%)' }}>
-          <MeeshyBadge content={{ label: distance }} leading={{ glyph: <GlyphSvg glyph={UNIFIED_MAP_GLYPHS.navigationArrow} size={14} /> }} surface="glass" size={36} scheme="dark" />
-        </span>
-      )}
+      <MeeshyMapTrace label={label} kind="link" tint={circle === undefined ? 'var(--color-brand)' : relationLevelTint(circle)} points={[screenPoint(trace.from, view), screenPoint(trace.to, view)]} />
     </span>
   );
 }

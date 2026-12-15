@@ -8,6 +8,7 @@ import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
 import { nearbyPublicationsQueryOptions, type NearbyDeps } from '@/lib/api/nearby-publications';
 import { appQueryClient } from '@/lib/api/query-client';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
+import { MAP_DENSITY } from '@/lib/map/unified-map-chrome-law';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { formatDistance, zoneFrame, zonePublications, type MapZone, type PublicationKind } from '@/lib/map/publications';
 import type { GeoPoint } from '@/lib/map/slippy';
@@ -68,7 +69,7 @@ export type ZoneSheetPerson = {
 const TAB_KEY = { publications: 'map.zone.tab.publications', friends: 'map.zone.tab.friends', close: 'map.zone.tab.close', blood: 'map.zone.tab.blood' } as const satisfies Readonly<Record<ZoneTab, string>>;
 const HEADLINE_KEY = { POST: 'map.zone.headline.POST', REEL: 'map.zone.headline.REEL', STORY: 'map.zone.headline.STORY', STATUS: 'map.zone.headline.STATUS' } as const satisfies Readonly<Record<PublicationKind, string>>;
 const CIRCLE_TABS: readonly ZoneCircleTab[] = ['friends', 'close', 'blood'];
-const AVATAR = 44;
+const AVATAR = MAP_DENSITY.rowAvatar;
 
 function headlineText(language: InterfaceLanguage, headline: ZoneHeadline): string {
   return translateCircles(language, headline.kind === 'mixed' ? 'map.zone.headline.mixed' : HEADLINE_KEY[headline.of]);
@@ -107,7 +108,7 @@ function ZonePanel({ language, title, onClose, children }: { readonly language: 
         <h2 id={titleId} data-sheet-title="" className="min-w-0 flex-1 truncate text-title font-bold">
           {title}
         </h2>
-        <MeeshyGlassButton size={44} tone="plain" label={translateCircles(language, 'map.zone.close')} glyph={<Glyph name="x" size={20} />} onPress={onClose} />
+        <MeeshyGlassButton size={MAP_DENSITY.chromeButton} tone="theme" label={translateCircles(language, 'map.zone.close')} glyph={<Glyph name="x" size={MAP_DENSITY.chromeGlyph} />} onPress={onClose} />
       </div>
       {children}
     </aside>
@@ -216,7 +217,7 @@ export function MapZoneSheet({
                   title={person.name}
                   {...(fromZone === null ? {} : { subtitle: fromZone })}
                   label={spoken}
-                  size="regular"
+                  size="compact"
                   divider={index < ids.length - 1}
                   {...(mine.kind === 'unknown'
                     ? {}

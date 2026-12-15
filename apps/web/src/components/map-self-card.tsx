@@ -6,8 +6,9 @@ import { translate } from '@/lib/i18n-catalog';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
-import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
+import { relationLevelLabel } from '@/lib/relations/level-labels';
 import type { SelfViewer } from '@/lib/shared-locations/share-candidates';
+import { MAP_DENSITY } from '@/lib/map/unified-map-chrome-law';
 import { selfSummary, type SelfSummary } from '@/lib/map/unified-map-zone';
 import { initialsOf } from '@/lib/view/conversation';
 
@@ -42,7 +43,7 @@ export type ViewerFace = {
   readonly ring: ServedProfileDecorItem | null;
 };
 
-const VIEWER_AVATAR = 40;
+const VIEWER_AVATAR = MAP_DENSITY.rowAvatar;
 
 const timeOf = (language: InterfaceLanguage, at: number): string => new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit' }).format(at);
 
@@ -78,7 +79,7 @@ function ViewerRow({
       <MeeshyPersonRow
         title={name}
         subtitle={detail}
-        size="regular"
+        size="compact"
         divider={divider}
         label={[translateCircles(language, 'map.self.viewer.a11y', { name }), circle, detail].filter((part) => part !== undefined).join(', ')}
         onPress={onPress}
@@ -95,11 +96,6 @@ function ViewerRow({
             redundant
           />
         }
-        trailing={
-          viewer.circle === undefined ? undefined : (
-            <MeeshyBadge content={{ label: relationLevelLabel(language, viewer.circle) }} leading={{ glyph: <span aria-hidden="true">{relationLevelIcon(viewer.circle)}</span> }} surface="outline" tint={relationLevelTint(viewer.circle)} />
-          )
-        }
       />
     </div>
   );
@@ -115,8 +111,8 @@ function statusOf(language: InterfaceLanguage, summary: SelfSummary, viewers: nu
   const seen = translateCircles(language, form === 'one' ? 'map.profile.sharedWith.one' : 'map.profile.sharedWith.other', { count: String(viewers) });
   const precision = summary.finestPrecision === null ? null : translateCircles(language, PRECISION_KEY[summary.finestPrecision]);
   const until = summary.soonestEnd === null ? null : translateCircles(language, 'map.self.until', { time: timeOf(language, summary.soonestEnd) });
-  const said = (head: string): string => [head, precision, until].filter((part): part is string => part !== null).join(' · ');
-  return { shown: said(new Intl.NumberFormat(language).format(viewers)), spoken: said(seen) };
+  const said = (parts: readonly (string | null)[]): string => parts.filter((part): part is string => part !== null).join(' · ');
+  return { shown: said([new Intl.NumberFormat(language).format(viewers), until]), spoken: said([seen, precision, until]) };
 }
 
 function SelfAction({ title, onPress, data, tone = 'brand' }: { readonly title: string; readonly onPress: () => void; readonly data: `data-${string}`; readonly tone?: 'brand' | 'danger' }) {
@@ -125,7 +121,7 @@ function SelfAction({ title, onPress, data, tone = 'brand' }: { readonly title: 
       type="button"
       {...{ [data]: '' }}
       onClick={onPress}
-      className="btn-press grid min-h-[48px] place-items-center rounded-card px-4 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
+      className="btn-press grid min-h-[44px] place-items-center rounded-card px-3 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
       style={tone === 'brand' ? { backgroundColor: 'var(--color-brand)', color: 'var(--color-ios-on-brand)' } : { backgroundColor: 'var(--color-panel)', color: 'var(--color-error)' }}
     >
       {title}
@@ -180,7 +176,7 @@ export const MapSelfCard = memo(function MapSelfCard({
       className="grid gap-2 rounded-card pb-2"
       style={{ backgroundColor: 'var(--color-ios-surface)', color: 'var(--color-ios-ink)', border: '1px solid var(--color-border)', ...pull.style }}
     >
-      <div data-map-self-header="" {...pull.handlers} className="flex items-center gap-1 px-4 pt-2" style={{ touchAction: 'pan-x' }}>
+      <div data-map-self-header="" {...pull.handlers} className="flex items-center gap-1 px-3 pt-1" style={{ touchAction: 'pan-x' }}>
         <div className="grid min-w-0 flex-1 gap-0.5">
           <h2 id={titleId} className="text-title font-bold" style={{ color: 'var(--color-ios-ink)' }}>
             {translateCircles(language, 'map.self.title')}
@@ -208,7 +204,7 @@ export const MapSelfCard = memo(function MapSelfCard({
           className="btn-press grid place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ minHeight: 44, minWidth: 44, color: 'var(--color-ios-ink-2)' }}
         >
-          <GlyphSvg glyph={FLOATING_GLYPHS.gear} size={20} />
+          <GlyphSvg glyph={FLOATING_GLYPHS.gear} size={MAP_DENSITY.chromeGlyph} />
         </button>
         <button
           type="button"
@@ -217,16 +213,16 @@ export const MapSelfCard = memo(function MapSelfCard({
           className="btn-press grid place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ minHeight: 44, minWidth: 44, color: 'var(--color-ios-ink-2)' }}
         >
-          <Glyph name="x" size={20} />
+          <Glyph name="x" size={MAP_DENSITY.chromeGlyph} />
         </button>
       </div>
-      <div className="grid gap-2 px-4 pb-2">
+      <div className="grid gap-2 px-3 pb-1">
         {summary.shared ? (
           <>
             <h3 id={viewersId} className="text-caption font-semibold" style={{ color: 'var(--color-ios-ink-2)' }}>
               {translateCircles(language, 'map.self.viewers')}
             </h3>
-            <div role="list" aria-labelledby={viewersId} className="grid overflow-y-auto" style={{ maxHeight: 224 }}>
+            <div role="list" aria-labelledby={viewersId} className="grid overflow-y-auto" style={{ maxHeight: MAP_DENSITY.personRowHeight * 4 }}>
               {viewers.map((viewer, index) => (
                 <div role="listitem" key={viewer.userId}>
                   <ViewerRow language={language} viewer={viewer} face={faceOf(viewer.userId)} divider={index < viewers.length - 1} onPress={() => onViewer(viewer.userId)} />
@@ -237,16 +233,18 @@ export const MapSelfCard = memo(function MapSelfCard({
               {translateCircles(language, 'map.self.shown')}
             </h3>
             <div data-map-self-shown="" className="flex flex-wrap gap-2">
-              {summary.finestPrecision === null ? null : <MeeshyBadge content={{ label: translateCircles(language, PRECISION_KEY[summary.finestPrecision]) }} surface="outline" tint="var(--color-brand)" />}
-              {fixedPoint ? <MeeshyBadge content={{ label: translateCircles(language, 'map.self.fixedPoint') }} surface="outline" tint="var(--color-brand)" /> : null}
-              {sharesBattery ? <MeeshyBadge content={{ label: translateCircles(language, 'map.self.battery') }} surface="outline" tint="var(--color-brand)" /> : null}
+              {summary.finestPrecision === null ? null : <MeeshyBadge content={{ label: translateCircles(language, PRECISION_KEY[summary.finestPrecision]) }} surface="outline" tint="var(--color-brand)" size={MAP_DENSITY.cardBadge} />}
+              {fixedPoint ? <MeeshyBadge content={{ label: translateCircles(language, 'map.self.fixedPoint') }} surface="outline" tint="var(--color-brand)" size={MAP_DENSITY.cardBadge} /> : null}
+              {sharesBattery ? <MeeshyBadge content={{ label: translateCircles(language, 'map.self.battery') }} surface="outline" tint="var(--color-brand)" size={MAP_DENSITY.cardBadge} /> : null}
             </div>
           </>
         ) : null}
-        <div className="mt-1 grid gap-2">
+        <div className="grid gap-2">
           {located ? null : <SelfAction title={translateCircles(language, 'map.self.enable')} onPress={onEnableLocation} data="data-map-self-enable" />}
-          <SelfAction title={translateCircles(language, summary.shared ? 'map.self.manage' : 'shareLocation.action')} onPress={onManage} data="data-map-self-manage" />
-          {summary.shared ? <SelfAction title={translateCircles(language, 'map.self.stopAll')} onPress={onStopAll} data="data-map-self-stop-all" tone="danger" /> : null}
+          <div className="grid grid-flow-col auto-cols-fr gap-2">
+            <SelfAction title={translateCircles(language, summary.shared ? 'map.self.manage' : 'shareLocation.action')} onPress={onManage} data="data-map-self-manage" />
+            {summary.shared ? <SelfAction title={translateCircles(language, 'map.self.stopAll')} onPress={onStopAll} data="data-map-self-stop-all" tone="danger" /> : null}
+          </div>
         </div>
       </div>
     </section>

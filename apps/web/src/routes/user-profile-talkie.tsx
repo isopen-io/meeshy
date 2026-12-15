@@ -27,7 +27,7 @@ import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 
 import { TalkieSpectrumField } from '@/components/talkie-spectrum-field';
 
-import { BRAND, BRAND_INK, BRAND_SOFT, FOCUS, INK_2 } from './user-profile-style';
+import { BRAND, BRAND_INK, FOCUS, INK_2 } from './user-profile-style';
 
 /**
  * **PARLER EN TALKIE DEPUIS LA FICHE D'UN PROCHE** (#16641, sous-lot
@@ -132,7 +132,7 @@ export const ProfileTalkieRowView = memo(function ProfileTalkieRowView({
   const infoShown = useLayerPresence(info ? true : null);
   if (!supported) {
     return (
-      <p data-talkie-unsupported="" className="rounded-card px-3.5 py-3 text-caption" style={{ color: INK_2, backgroundColor: BRAND_SOFT }}>
+      <p data-talkie-unsupported="" className="text-caption" style={{ color: INK_2 }}>
         {translateCircles(language, 'talkie.send.unsupported')}
       </p>
     );
