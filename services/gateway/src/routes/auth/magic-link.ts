@@ -53,6 +53,7 @@ import {
 import { deviceTooRecentResponseSchema } from '@meeshy/shared/types/device-seniority';
 import { countLegacyLinkLogin, getLegacyLinkLoginCounter, linkLoginConsent } from '../../services/auth/legacy-link-client';
 import { adoptProvenSession, provenSessionAdoption } from '../../services/auth/session-adoption';
+import { slideSessionExpiry, type SlidableSession } from '../../services/auth/session-sliding';
 
 // Logger dédié pour magic-link
 const logger = enhancedLogger.child({ module: 'magic-link' });
@@ -203,7 +204,10 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       // l'authentification elle-même, et ne discrimine plus par application
       // (task-1-fix-round-6 retire la règle du round 5 : être connecté
       // depuis plusieurs applications à la fois est légitime).
-      let activeSession: { id: string } | null = null;
+      // #23996 — elle ne glisse plus qu'À DÉFAUT de session nommée par le
+      // jeton : c'est la session du `sid` qui a servi, c'est elle qui glisse.
+      let activeSession: SlidableSession | null = null;
+      let sessionAGlisser: SlidableSession | null = null;
 
       if (sessionToken) {
         const session = await findTrustedSession(context.prisma, {
@@ -247,7 +251,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
         // passage ; seul l'intervalle entre l'échéance et le balayage change.
         const sessionNommee = await context.prisma.userSession.findFirst({
           where: { id: sid, userId: decoded.userId, isValid: true, expiresAt: { gt: new Date() } },
-          select: { id: true, adoptedExpiresAt: true },
+          select: { id: true, adoptedExpiresAt: true, expiresAt: true, isTrusted: true, userAgent: true, deviceType: true },
         });
 
         if (!sessionNommee) {
@@ -258,6 +262,9 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
           return refuseSession(decoded.userId);
         }
         attenteAdoption = sessionNommee.adoptedExpiresAt ?? null;
+        // #23996 — en attente d'adoption, l'échéance qui compte est celle mise
+        // de côté : la fenêtre courte ne se lit jamais comme un gain à prendre.
+        sessionAGlisser = { ...sessionNommee, expiresAt: attenteAdoption ?? sessionNommee.expiresAt };
       } else {
         // Régime de TRANSITION — un jeton émis avant #4264 ne nomme rien.
         //
@@ -292,6 +299,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
           });
           return refuseSession(decoded.userId);
         }
+        sessionAGlisser = activeSession;
       }
 
       const user = await authService.getUserById(decoded.userId);
@@ -348,30 +356,12 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       // #19389 — la ville du propriétaire se relit pendant que la session glisse.
       const ownCityRead = loadOwnCity(context.prisma, user.id);
 
-      // Sliding window: extend the trusted session another full cycle on every
-      // successful refresh and bump lastActiveAt. As long as the user opens the
-      // app at least once per session lifetime (365d for mobile), the session
-      // never expires — the same sessionToken stays valid indefinitely.
-      if (activeSession) {
-        const now = new Date();
-        const SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
-        const nextExpiresAt = new Date(now.getTime() + SESSION_TTL_MS);
-        await context.prisma.userSession.update({
-          where: { id: activeSession.id },
-          data: {
-            expiresAt: nextExpiresAt,
-            // #10477 — l'échéance glissée vaut adoption : aucune attente ne
-            // doit survivre pour la raccourcir ensuite.
-            adoptedExpiresAt: null,
-            // P7-3 : le champ du modèle UserSession est `lastActivityAt` —
-            // `lastActiveAt` (champ du modèle User) levait
-            // PrismaClientValidationError sur CHAQUE refresh, avalée par le
-            // .catch ci-dessous → le sliding window n'a jamais fonctionné.
-            lastActivityAt: now
-          }
-        }).catch((err: unknown) => {
-          logger.warn('Failed to slide session expiresAt on refresh', { err });
-        });
+      // #23996 — une session utilisée ne se ferme plus : après toutes les
+      // preuves, l'échéance de la session nommée (à défaut, de la session de
+      // confiance présentée) est repoussée de la durée de sa classe, par une
+      // écriture conditionnelle et bornée (`services/auth/session-sliding.ts`).
+      if (sessionAGlisser) {
+        await slideSessionExpiry(context.prisma, { session: sessionAGlisser, userId: decoded.userId, now: new Date() });
       }
 
       const permissions = authService.getUserPermissions(user as any);

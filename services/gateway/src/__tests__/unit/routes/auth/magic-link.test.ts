@@ -562,9 +562,17 @@ describe('POST /refresh — with trusted session', () => {
   /// window des sessions trusted n'a JAMAIS fonctionné : elles expirent à
   /// leur TTL initial malgré l'activité de l'utilisateur.
   it('slides the session using the SCHEMA field lastActivityAt (not User.lastActiveAt)', async () => {
+    // #23996 — le glissement porte sur la session NOMMÉE par le jeton, par une
+    // écriture conditionnelle (`updateMany`) : le témoin suit la méthode que
+    // la route appelle, sur une ligne dont l'échéance a de quoi gagner.
     mockFindTrustedSession.mockResolvedValueOnce({ id: 'sess-1' });
     const prisma = makePrisma();
-    const update = prisma.userSession.update as jest.Mock<any>;
+    prisma.userSession.findFirst = jest.fn<any>().mockResolvedValue({
+      id: SID_COURANTE, adoptedExpiresAt: null, isTrusted: true, userAgent: null, deviceType: 'desktop',
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    });
+    const update = jest.fn<any>().mockResolvedValue({ count: 1 });
+    (prisma.userSession as Record<string, unknown>).updateMany = update;
     const app = await buildApp({ prisma });
     await app.inject({
       method: 'POST',
