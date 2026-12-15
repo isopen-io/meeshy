@@ -96,6 +96,7 @@ const mount = async () => {
     isTrusted: false,
     userAgent: 'Navigateur/1',
     deviceType: 'desktop',
+    platform: 'web',
   };
   const matching = (where: MongoDocument | undefined) => (matchesMongoWhere(row as MongoDocument, where) ? [row] : []);
   const prisma = {

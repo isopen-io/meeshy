@@ -194,6 +194,65 @@ describe('deux onglets, une session — le jeton persisté est adopté, jamais r
   });
 });
 
+const forged = (claims: Record<string, unknown>): string => `${segment({ alg: 'HS256' })}.${segment({ sid: 'sid-x', gen: 9, iat: NOW / 1000, exp: NOW / 1000 + 86_400, ...claims })}.s`;
+
+describe('une entrée écrite sur le disque n’est crue que si le JETON nomme le compte tenu', () => {
+  for (const [cause, token] of [
+    ['le jeton d’un autre compte sous l’identifiant du compte tenu', forged({ userId: 'u-bob' })],
+    ['un jeton sans `userId`', forged({})],
+    ['un jeton illisible', 'jeton-opaque'],
+  ] as const) {
+    test(`${cause} ⇒ étranger : ni adopté, ni cause de fermeture`, async () => {
+      const { b, disk, calls, responders } = twoTabs({ following: true });
+      responders.b = async () => served(GEN1);
+      const intruder = disk.tab().storage;
+
+      intruder.setItem(KEY, JSON.stringify({ user: ADA, token, sessionToken: 'sess-ada', expiresAt: NOW + 86_400_000, origin: ORIGIN }));
+
+      expect(b.store.getState().session).toMatchObject({ status: 'authenticated', user: { id: 'u-ada' }, token: GEN0 });
+      expect(adoptPersisted(b.store, b.disk)).toBe('foreign');
+      expect(await b.renewer.renewAfterRefusal(GEN0, 'u-ada')).toBe('renewed');
+      expect(calls).toEqual([{ tab: 'b', token: GEN0 }]);
+      expect(tokenOf(b.store)).toBe(GEN1);
+    });
+  }
+
+  test('le coffre ne fait pas adopter le jeton d’un autre compte rangé sous ce compte', async () => {
+    const { a, b, calls } = twoTabs();
+    a.vault.noteActive(ADA);
+    a.vault.stash('u-ada', { token: forged({ userId: 'u-bob' }), sessionToken: 'sess-ada', expiresAt: NOW + 86_400_000 });
+    a.store.getState().establish({ user: BOB, token: 'jeton-bob', sessionToken: 'sess-bob', expiresIn: 86_400 });
+
+    await b.renewer.ensureFresh();
+
+    expect(calls).toEqual([{ tab: 'b', token: GEN0 }]);
+    expect(tokenOf(b.store)).toBe(GEN1);
+  });
+});
+
+describe('un rejeu refusé relit le disque une fois avant de fermer', () => {
+  test('le disque tient un jeton plus récent : adopté, sans renouveler', async () => {
+    const { a, b, calls, refused } = twoTabs();
+    a.store.getState().renewToken({ userId: 'u-ada', presentedToken: GEN0, token: GEN1, sessionToken: 'sess-ada', expiresIn: 86_400 });
+
+    expect(await b.renewer.renewAfterRefusal(GEN0, 'u-ada', true)).toBe('renewed');
+
+    expect(tokenOf(b.store)).toBe(GEN1);
+    expect(calls).toEqual([]);
+    expect(refused).toEqual([]);
+  });
+
+  test('rien de plus récent : le renouveleur ne rappelle pas /auth/refresh et laisse le transport fermer', async () => {
+    const { b, calls, refused } = twoTabs();
+
+    expect(await b.renewer.renewAfterRefusal(GEN0, 'u-ada', true)).toBeNull();
+
+    expect(calls).toEqual([]);
+    expect(refused).toEqual([]);
+    expect(tokenOf(b.store)).toBe(GEN0);
+  });
+});
+
 describe('deux onglets — un écrit plus ancien n’écrase jamais un plus récent', () => {
   test('la réponse d’un renouvellement plus ancienne que le disque n’est ni écrite ni tenue', () => {
     const { a, b, disk } = twoTabs();

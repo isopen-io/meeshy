@@ -448,7 +448,8 @@ export function persist(storage: SessionStorage, session: PersistedSession): voi
 
 /**
  * UNE SESSION TENUE NE RÉÉCRIT QUE SA PROPRE ENTRÉE (#18914, audit C3 ;
- * #19132). Deux onglets partagent `meeshy.session`, et aucun ne suit l'autre :
+ * #19132). Deux onglets partagent `meeshy.session`, et chacun peut y tenir un autre
+ * compte (seul le JETON d'un même compte se suit, D-254, `session-shared.ts`) :
  * l'onglet d'Ada qui persistait une édition — ou la projection de `GET /me`,
  * qui tourne en fond (`served-profile-session.ts`) — écrivait sa session
  * par-dessus celle de Bob, ouverte dans l'autre onglet, et Bob rechargé se
