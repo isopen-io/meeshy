@@ -1,6 +1,7 @@
 import { Suspense, lazy, useRef, useState, type ReactNode } from 'react';
 
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
+import { emojiGlyphFromStickerKey } from '@meeshy/shared/types/sticker-ref';
 import { stickerDisplaySide } from '@meeshy/shared/utils/sticker-size';
 
 import type { Attachment } from '@/lib/api/types';
@@ -15,6 +16,7 @@ import type { StickerFusionView } from '@/lib/stickers/sticker-duos';
 import { coqueCourante } from '@/lib/native-shell';
 import {
   STICKER_EMOJI_GLYPH_SIZE,
+  emojiOnlyOf,
   mapsUrlOf,
   type MoodCitation,
   type SharedPlace,
@@ -55,6 +57,9 @@ import { QuoteRail } from './message-blocks';
 const MeeBubbleSticker = lazy(() => import('./mee-sticker-bubble'));
 
 const StickerFusion = lazy(() => import('./sticker-fusion'));
+
+/** Le dessin par référence (#23218) n'est chargé qu'au premier sticker qui en porte une. */
+const StickerRefView = lazy(() => import('./sticker-ref-view').then((m) => ({ default: m.StickerRefView })));
 
 const StickerSheet = lazy(() => import('./sticker-sheet').then((m) => ({ default: m.StickerSheet })));
 
@@ -105,7 +110,27 @@ export function StickerArtwork({
   );
 }
 
-const stickerAltOf = (sticker: MessageSticker): string => (sticker.emoji !== undefined ? `Sticker ${sticker.emoji}` : 'Sticker');
+/** L'`alt` d'une référence qui en porte un : celui que l'expéditeur a vu (#23218). */
+const refAltOf = (sticker: MessageSticker): string | undefined => {
+  const ref = sticker.ref;
+  return ref === undefined || ref.kind === 'emoji' || ref.kind === 'provider' || ref.alt === '' ? undefined : ref.alt;
+};
+
+/** Le glyphe d'une référence emoji, lu depuis sa clé (#23218). */
+const refGlyphOf = (sticker: MessageSticker): string | undefined =>
+  sticker.ref?.kind === 'emoji' ? (emojiGlyphFromStickerKey(sticker.ref.key) ?? undefined) : undefined;
+
+const stickerAltOf = (sticker: MessageSticker): string => {
+  const named = sticker.emoji ?? refGlyphOf(sticker) ?? refAltOf(sticker);
+  return named !== undefined ? `Sticker ${named}` : 'Sticker';
+};
+
+/** Le glyphe de repli : l'emoji projeté, sinon l'`alt` de la référence s'il n'est fait que d'emoji. */
+const fallbackGlyphOf = (sticker: MessageSticker): string | undefined => {
+  if (sticker.emoji !== undefined && sticker.emoji !== '') return sticker.emoji;
+  const alt = refAltOf(sticker);
+  return alt !== undefined && emojiOnlyOf({ content: alt, attachmentCount: 0, hasPlace: false }) !== null ? alt.trim() : undefined;
+};
 
 function StickerTouch({
   sticker,
@@ -167,6 +192,36 @@ function StickerArt({
 }) {
   const alt = stickerAltOf(sticker);
   const { languages: readerLanguages } = useReaderLanguages();
+  const ref = sticker.ref;
+
+  /* LA RÉFÉRENCE D'ABORD (#23218) — l'adresse de la chose ; le descripteur
+     hérité et l'image jointe ne servent plus que de repli. */
+  const refGlyph = refGlyphOf(sticker);
+  if (refGlyph !== undefined) return <StickerEmojiGlyph text={refGlyph} alt={alt} />;
+  if (ref !== undefined && ref.kind !== 'emoji') {
+    const fallback = <LegacyStickerArt sticker={sticker} picture={picture} side={side} alt={alt} readerLanguages={readerLanguages} />;
+    return (
+      <Suspense fallback={fallback}>
+        <StickerRefView reference={ref} side={side} alt={alt} fallback={fallback} />
+      </Suspense>
+    );
+  }
+  return <LegacyStickerArt sticker={sticker} picture={picture} side={side} alt={alt} readerLanguages={readerLanguages} />;
+}
+
+function LegacyStickerArt({
+  sticker,
+  picture,
+  side,
+  alt,
+  readerLanguages,
+}: {
+  readonly sticker: MessageSticker;
+  readonly picture: Pick<Attachment, 'fileUrl'> | undefined;
+  readonly side: number;
+  readonly alt: string;
+  readonly readerLanguages: readonly string[];
+}) {
   const hasTemplate = sticker.templateId !== undefined && sticker.templateId !== '';
 
   if (!hasTemplate && sticker.emoji !== undefined && sticker.emoji !== '') {
@@ -250,7 +305,7 @@ function StickerPicture({
      sticker s'il en porte un (cas d'un gabarit inconnu de ce binaire), sinon
      un repli générique (`StorySticker.imageFallbackEmoji` côté iOS ; le
      catalogue de replis PAR GABARIT est hors tranche web). */
-  return <StickerEmojiGlyph text={sticker.emoji ?? '🔥'} alt={alt} />;
+  return <StickerEmojiGlyph text={fallbackGlyphOf(sticker) ?? '🔥'} alt={alt} />;
 }
 
 /** L'interligne d'un glyphe emoji isolé — partagé par le sticker et l'emoji seul. */

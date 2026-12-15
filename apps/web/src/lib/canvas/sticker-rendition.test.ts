@@ -52,3 +52,29 @@ describe('stickerRenditions — le gabarit vectoriel avant tout repli (#22969)',
     expect(stickerRenditions({}, undefined)).toEqual([]);
   });
 });
+
+describe('une scène pose un sticker par sa RÉFÉRENCE (#23218, #22969)', () => {
+  const pack = { kind: 'pack', pack: 'chats-mignons', rev: 3, key: 'bonne-nuit', alt: '🌙' } as const;
+
+  test('la référence d’abord, puis l’image attachée, puis le glyphe', () => {
+    expect(stickerRenditions({ ref: pack, postMediaId: 'm1' }, 'https://cdn/x.png')).toEqual([
+      { kind: 'ref', ref: pack },
+      { kind: 'image', src: 'https://cdn/x.png' },
+      { kind: 'glyph', glyph: STICKER_IMAGE_FALLBACK_EMOJI },
+    ]);
+    expect(stickerRenditions({ ref: pack, emoji: '🌙' }, undefined)).toEqual([{ kind: 'ref', ref: pack }, { kind: 'glyph', glyph: '🌙' }]);
+  });
+
+  test('une référence seule, sans emoji ni image : son alt tient lieu de glyphe', () => {
+    expect(stickerRenditions({ ref: pack }, undefined)).toEqual([{ kind: 'ref', ref: pack }, { kind: 'glyph', glyph: '🌙' }]);
+  });
+
+  test('une référence emoji se dessine par le glyphe de sa clé', () => {
+    expect(stickerRenditions({ ref: { kind: 'emoji', key: '1f600' } }, undefined)).toEqual([{ kind: 'glyph', glyph: '😀' }]);
+  });
+
+  test('sans référence, la scène d’avant à l’identique ; une référence illisible est ignorée', () => {
+    expect(stickerRenditions({ emoji: '🔥' }, undefined)).toEqual([{ kind: 'glyph', glyph: '🔥' }]);
+    expect(stickerRenditions({ emoji: '🔥', ref: { kind: 'pack' } }, undefined)).toEqual([{ kind: 'glyph', glyph: '🔥' }]);
+  });
+});

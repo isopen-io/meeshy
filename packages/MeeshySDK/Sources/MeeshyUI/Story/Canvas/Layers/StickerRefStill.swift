@@ -76,6 +76,17 @@ public enum StickerRefStill {
         stills.removeAllObjects()
     }
 
+    /// L'image fixe d'une référence, hors de toute scène (la zone d'envoi d'un commentaire, #23744) : la même que
+    /// celle d'une couche, gardée sous la même clé. `nil` pour un repli.
+    public static func image(for ref: StickerReference, prism: [String],
+                             loader: any StickerRefLoading = StickerRefLoader.shared) async -> CGImage? {
+        let memoKey = memoKey(ref, prism: prism)
+        if let kept = remembered(memoKey) { return kept }
+        guard let still = await still(of: await loader.artwork(for: ref, prism: prism)) else { return nil }
+        remember(still, for: memoKey)
+        return still
+    }
+
     /// L'image fixe de ce que la référence dessine ; `nil` pour un repli ou un média de fournisseur.
     static func still(of artwork: StickerRefArtwork) async -> CGImage? {
         switch artwork {

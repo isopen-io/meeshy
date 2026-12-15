@@ -59,9 +59,10 @@ final class InstalledStickerShelfStoreTests: XCTestCase {
         nonisolated deinit {}
     }
 
-    private func makeSUT(sync: MockStickerInstalledRevisionsSync, manifests: MockStickerPackRevisionStore,
+    private func makeSUT(sync: MockStickerInstalledRevisionsSync, manifests: any StickerPackRevisionStoreProviding,
+                         embedded: [StickerPackRevisionKey] = [],
                          user: @escaping @MainActor () -> String?, changes: AnyPublisher<String?, Never>) -> InstalledStickerShelfStore {
-        InstalledStickerShelfStore(installed: sync, manifests: manifests, lexicons: { [] }, language: { "fr" },
+        InstalledStickerShelfStore(installed: sync, manifests: manifests, embedded: { embedded }, lexicons: { [] }, language: { "fr" },
                                    usage: StickerUsageStore(defaults: UserDefaults(suiteName: "test.\(UUID().uuidString)")!,
                                                             accountChanges: Just<String?>(nil).eraseToAnyPublisher()),
                                    account: { nil }, currentUserID: user, accountChanges: changes)
@@ -131,5 +132,71 @@ final class InstalledStickerShelfStoreTests: XCTestCase {
         await sut.refresh()
 
         XCTAssertEqual(sut.shelf?.packs.map(\.slug), ["mee"])
+    }
+
+    // MARK: - Premier lancement hors ligne : les packs embarqués (#23734)
+
+    func test_refresh_premierLancementHorsLigne_sertLesPacksEmbarques() async throws {
+        let mee = try manifest("mee")
+        let chats = try manifest("chats-mignons")
+        let sync = MockStickerInstalledRevisionsSync()
+        let manifests = MockStickerPackRevisionStore()
+        manifests.kept = [key(mee): mee, key(chats): chats]
+        let sut = makeSUT(sync: sync, manifests: manifests, embedded: [key(mee), key(chats)],
+                          user: { "a" }, changes: Just<String?>("a").eraseToAnyPublisher())
+
+        await sut.refresh()
+
+        XCTAssertEqual(sut.shelf?.packs.map(\.slug), ["mee", "chats-mignons"],
+                       "avant toute synchronisation, l'index embarqué fait l'étagère")
+    }
+
+    func test_refresh_premiereReponseDuServeur_remplaceLesPacksEmbarques() async throws {
+        let mee = try manifest("mee")
+        let chats = try manifest("chats-mignons")
+        let sync = MockStickerInstalledRevisionsSync()
+        let manifests = MockStickerPackRevisionStore()
+        manifests.kept = [key(mee): mee, key(chats): chats]
+        let sut = makeSUT(sync: sync, manifests: manifests, embedded: [key(mee), key(chats)],
+                          user: { "a" }, changes: Just<String?>("a").eraseToAnyPublisher())
+        await sut.refresh()
+
+        sync.report = StickerInstalledRevisionsReport(revisions: [key(chats)], changed: true, unavailable: [])
+        await sut.refresh()
+
+        XCTAssertEqual(sut.shelf?.packs.map(\.slug), ["chats-mignons"])
+    }
+
+    func test_refresh_listeGardeeVide_nEstPasRemplaceeParLesPacksEmbarques() async throws {
+        let mee = try manifest("mee")
+        let sync = MockStickerInstalledRevisionsSync()
+        sync.stored = []
+        let manifests = MockStickerPackRevisionStore()
+        manifests.kept = [key(mee): mee]
+        let sut = makeSUT(sync: sync, manifests: manifests, embedded: [key(mee)],
+                          user: { "a" }, changes: Just<String?>("a").eraseToAnyPublisher())
+
+        await sut.refresh()
+
+        XCTAssertEqual(sut.shelf?.packs.map(\.slug), [], "un lecteur qui a tout retiré ne voit rien revenir")
+    }
+
+    func test_refresh_magasinVideEtReseauAbsent_rendLesPacksDuCachePreRempliDeLApplication() async throws {
+        let prefilled = try XCTUnwrap(StickerPrefilledCache.bundled(), "l'application embarque son cache pré-rempli")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("shelf-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = StickerPackRevisionStore(directory: directory, prefilled: prefilled)
+        let sut = makeSUT(sync: MockStickerInstalledRevisionsSync(), manifests: store, embedded: prefilled.revisions,
+                          user: { "a" }, changes: Just<String?>("a").eraseToAnyPublisher())
+
+        await sut.refresh()
+
+        XCTAssertFalse(prefilled.revisions.isEmpty)
+        XCTAssertEqual(sut.shelf?.packs.map(\.slug), prefilled.revisions.map(\.slug))
+    }
+
+    func test_parDefaut_lesPacksEmbarquesSontCeuxDuCachePreRempli() {
+        XCTAssertEqual(InstalledStickerShelfStore.bundledRevisions, StickerPrefilledCache.bundled()?.revisions ?? [])
+        XCTAssertFalse(InstalledStickerShelfStore.bundledRevisions.isEmpty)
     }
 }
