@@ -50,8 +50,8 @@ export function AuthHeader({
   readonly backSearch?: Readonly<Record<string, string | undefined>>;
   readonly title?: string;
   readonly languageChoice?: boolean;
-  /** `stores` : la marque puis les boutiques. `brand` : la marque seule (un
-   * écran d'arrêt, le second facteur). `none` : rien sous la rangée. */
+  /** `stores` : la marque puis les boutiques. `brand` : la marque seule, qui
+   * ne cède pas au téléphone court (un écran d'arrêt, le second facteur). `none` : rien sous la rangée. */
   readonly blazon?: 'stores' | 'brand' | 'none';
   /** La marque EST le titre de premier niveau (la connexion, qui se nomme
    * au second) ; ailleurs la page porte le sien. */
@@ -59,7 +59,7 @@ export function AuthHeader({
 }) {
   const language = useInterfaceLanguage();
   const shortViewport = useShortViewport();
-  const showsBlazon = blazon !== 'none' && !shortViewport;
+  const showsBlazon = blazon === 'brand' || (blazon === 'stores' && !shortViewport);
   return (
     <>
       <header data-auth-header className="flex w-full shrink-0 items-center gap-1 px-2 pt-1">
@@ -93,7 +93,7 @@ export function AuthHeader({
       </header>
       {showsBlazon ? (
         <div data-auth-blazon className="grid w-full shrink-0 justify-items-center gap-2 px-6 pt-1">
-          <Link to="home" data-auth-home aria-label={translate(language, 'publicHeader.home')} className="rounded-chip">
+          <Link to="home" data-auth-home aria-label={translate(language, 'publicHeader.home')} className="grid place-items-center rounded-chip" style={{ minHeight: 44 }}>
             <AuthTitle gradient="login" inline heading={brandHeading ? 'h1' : 'p'} />
           </Link>
           {blazon === 'stores' ? <AuthStoreBadges /> : null}
