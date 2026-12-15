@@ -101,7 +101,7 @@ export function ThreadHeaderBring({
           <span
             ref={disc}
             data-chrome-disc=""
-            className="grid place-items-center rounded-chip"
+            className="bring-badge-host grid place-items-center rounded-chip"
             style={{
               width: 'var(--size-header-circle)',
               height: 'var(--size-header-circle)',
@@ -109,10 +109,8 @@ export function ThreadHeaderBring({
               background: state === 'ringing' ? DANGER : undefined,
             }}
           >
-            <span aria-hidden="true" className="bring-badge-host">
-              <Glyph name={state === 'ringing' ? 'bellSlash' : 'bell'} size={13} />
-              {state === 'send' ? <BringBadge language={language} availability={bring.availability} /> : null}
-            </span>
+            <Glyph name={state === 'ringing' ? 'bellSlash' : 'bell'} size={13} />
+            {state === 'send' ? <BringBadge language={language} availability={bring.availability} /> : null}
           </span>
         </button>
       )}

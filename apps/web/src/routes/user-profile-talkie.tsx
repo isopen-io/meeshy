@@ -177,12 +177,11 @@ export const ProfileTalkieRowView = memo(function ProfileTalkieRowView({
         aria-pressed={live}
         aria-label={translateCircles(language, voiceMessage ? 'talkie.send.leaveVoice.a11y' : 'talkie.send.hold.a11y', { name })}
         {...talkieHoldHandlers({ onPress, onRelease })}
-        className={`btn-press grid select-none place-items-center rounded-chip px-4 text-body font-bold ${FOCUS} ${live ? '' : BRAND_INK}`}
+        className={`btn-press grid select-none place-items-center rounded-chip px-4 text-body font-bold ${FOCUS} ${BRAND_INK}`}
         style={{
           minHeight: 52,
           touchAction: 'none',
-          color: live ? 'var(--color-on-state)' : undefined,
-          backgroundColor: live ? BRAND : 'transparent',
+          backgroundColor: live ? `color-mix(in srgb, ${BRAND} 16%, transparent)` : 'transparent',
           border: `1.5px solid ${BRAND}`,
           outlineColor: BRAND,
         }}

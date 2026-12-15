@@ -35,9 +35,12 @@ describe('les cartes Talkie, Ensemble et Envoyer un contenu', () => {
     expect(BRAND_SOFT).not.toBe(BRAND_FILL);
   });
 
-  test('Talkie, offert ou non, se pose sur la teinte douce, jamais sur l’indigo plein', () => {
+  test('Talkie, offert ou non, n’a plus de fond (#24075, demande porteur du 2026-12-15) : ni teinte douce, ni indigo plein', () => {
     for (const html of [talkie(true), talkie(false)]) {
-      expect(html).toContain(BRAND_SOFT);
+      const block = /^<(?:div|p) data-talkie-(?:row|unsupported)=""[^>]*>/.exec(html)?.[0] ?? '';
+      expect(block).not.toBe('');
+      expect(block).not.toContain('background');
+      expect(html).not.toContain(BRAND_SOFT);
       expect(html).not.toContain(`background-color:${BRAND_FILL}`);
     }
   });

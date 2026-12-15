@@ -79,6 +79,8 @@
 .map-dense-action__disc {
   position: relative;
   display: grid;
+  border-radius: var(--radius-pill);
+  background-color: color-mix(in srgb, var(--map-action-tint, var(--color-brand)) 12%, transparent);
 }
 
 .talkie-field {
@@ -115,7 +117,7 @@
   inline-size: 100%;
   block-size: 100%;
   color: var(--talkie-field-tint, var(--color-brand));
-  opacity: 0.5;
+  opacity: 0.34;
 }
 
 @keyframes talkie-field-grow {

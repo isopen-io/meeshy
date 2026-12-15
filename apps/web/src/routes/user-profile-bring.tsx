@@ -126,7 +126,7 @@ export const ProfileBringRowView = memo(function ProfileBringRowView({
               {busy ? (
                 <MeeshyProgressRing progress={null} label={null} diameter={16} tint={{ solid: 'currentColor' }} />
               ) : (
-                <span aria-hidden="true" className="bring-badge-host">
+                <span aria-hidden="true" data-bring-room="" className="bring-badge-host">
                   🔔
                   <BringBadge language={language} availability={availability} surface="on-danger" />
                 </span>

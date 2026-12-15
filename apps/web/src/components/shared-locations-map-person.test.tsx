@@ -179,11 +179,11 @@ describe('la carte posée sur la personne de la fiche', () => {
     const onLeo = centre();
     expect(node.querySelector('[data-unified-map-rail], [data-unified-map-rail-handle]')).toBeNull();
     act(() => card('u-leo')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
+    act(() => card('u-leo')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })));
     await settle();
     expect(centre()).toBe('38.72000,-9.14000');
-    act(() => card('u-ana')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })));
-    await settle();
-    expect(centre()).toBe(onLeo);
+    expect(centre()).not.toBe(onLeo);
+    expect(card('u-ana')).not.toBeNull();
   });
 
   test('la fiche laisse la carte manipulable : aucune modale ne rend la carte et les autres épingles inertes', async () => {

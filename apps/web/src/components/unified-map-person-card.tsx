@@ -1,4 +1,4 @@
-import { memo, useId, useRef, useState, type ReactNode } from 'react';
+import { memo, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
 import type { SharedLocationMotion, SharedLocationPrecision } from '@meeshy/shared/types/shared-location-constants';
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
@@ -119,7 +119,7 @@ function Signal({ data, glyph, text, label }: { readonly data: `data-${string}`;
 function DenseAction({ title, label, glyph, tint, badge = null, onPress }: { readonly title: string; readonly label?: string; readonly glyph: ReactNode; readonly tint: string; readonly badge?: ReactNode; readonly onPress: () => void }) {
   return (
     <button type="button" data-kit-action-hit="" {...(label === undefined ? {} : { 'aria-label': label })} onClick={onPress} className="map-dense-action btn-press focus-visible:outline-2 focus-visible:outline-offset-2">
-      <span aria-hidden="true" className="map-dense-action__disc bring-badge-host">
+      <span aria-hidden="true" className="map-dense-action__disc bring-badge-host" style={{ '--map-action-tint': tint } as CSSProperties}>
         <MeeshyGlassButtonFace size={MAP_DENSITY.actionDisc} tone="theme" glyphTint={tint} glyph={glyph} />
         {badge}
       </span>
@@ -211,10 +211,27 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({
           <h3 id={titleId} className="truncate text-body font-semibold">
             {model.name}
           </h3>
-          {stamp === null ? null : (
-            <p data-unified-map-card-age="" className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-              {whereStampText(language, stamp, now)}
-            </p>
+          {stamp === null && distance === null ? null : (
+            <div className="flex items-center gap-3">
+              {stamp === null ? null : (
+                <p data-unified-map-card-age="" className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+                  {whereStampText(language, stamp, now)}
+                </p>
+              )}
+              {distance === null ? null : (
+                <a
+                  data-unified-map-card-distance=""
+                  href={model.directions}
+                  {...LINK_OUT}
+                  aria-label={`${directions}, ${distance.spoken}`}
+                  className="btn-press -my-3 inline-flex min-h-[44px] shrink-0 items-center gap-1 text-body font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
+                  style={{ color: accent }}
+                >
+                  <GlyphSvg glyph={UNIFIED_MAP_GLYPHS.navigationArrow} size={14} />
+                  {distance.shown}
+                </a>
+              )}
+            </div>
           )}
           <span id={detailId} className="sr-only">
             {detail}
@@ -231,19 +248,7 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({
           />
         )}
       </div>
-      {distance !== null ? (
-        <a
-          data-unified-map-card-distance=""
-          href={model.directions}
-          {...LINK_OUT}
-          aria-label={`${directions}, ${distance.spoken}`}
-          className="btn-press inline-flex min-h-[44px] items-center gap-1.5 justify-self-start text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ color: tint(model.circle) }}
-        >
-          <GlyphSvg glyph={UNIFIED_MAP_GLYPHS.navigationArrow} size={16} />
-          {distance.shown}
-        </a>
-      ) : (
+      {distance !== null ? null : (
         <div className="flex items-center gap-2">
           <a
             data-unified-map-card-directions=""
@@ -307,7 +312,7 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({
               className="map-dense-action btn-press focus-visible:outline-2 focus-visible:outline-offset-2"
               style={{ touchAction: 'none' }}
             >
-              <span aria-hidden="true" className="map-dense-action__disc">
+              <span aria-hidden="true" className="map-dense-action__disc" style={{ '--map-action-tint': accent } as CSSProperties}>
                 <MeeshyGlassButtonFace size={MAP_DENSITY.actionDisc} tone="theme" kind={talking ? 'active' : 'normal'} glyphTint={accent} glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.broadcast} size={ACTION_GLYPH} />} />
               </span>
               <span aria-hidden="true">{translateCircles(language, 'map.card.talkie')}</span>
