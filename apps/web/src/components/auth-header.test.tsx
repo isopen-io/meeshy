@@ -12,7 +12,6 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { AuthHeader } from './auth-header';
 import { AuthSiteFooter, googlePlayBadgeSrc } from './auth-site-footer';
 import { EmailSentNotice, SpamFolderHint } from './email-sent-notice';
-import { SignupIdentityCard } from './signup-identity-card';
 
 /**
  * UN EN-TÊTE POUR TOUTES LES PAGES D'ACCÈS, LES INDÉSIRABLES DITS EN CLAIR, ET
@@ -117,29 +116,6 @@ describe('les indésirables, dits EN CLAIR dès qu’un e-mail part', () => {
     expect(hint?.textContent).toBe('Rien reçu ? Regardez aussi dans vos spams ou courriers indésirables.');
     expect(hint?.closest('.sr-only')).toBeNull();
     expect(el.querySelector('button[aria-expanded]')).toBeNull();
-  });
-
-  test('le code envoyé pendant l’inscription le dit aussi', async () => {
-    const el = await mount(
-      <SignupIdentityCard
-        language="fr"
-        verification={{ kind: 'awaiting-code', email: 'ada@meeshy.example', pendingSessionToken: null, signedIn: false }}
-        identity={null}
-        refusals={null}
-        extra={null}
-        canValidate={false}
-        isValidating={false}
-        onValidateNow={() => undefined}
-        onVerified={() => undefined}
-        codeDeps={{
-          verifyEmail: async () => ({ ok: false, status: 0, error: 'hors sujet' }),
-          verificationStatus: async () => ({ ok: false, status: 0, error: 'hors sujet' }),
-        }}
-      />,
-    );
-    expect(el.querySelector('[data-signup-code] [data-spam-hint]')?.textContent).toBe(
-      'Rien reçu ? Regardez aussi dans vos spams ou courriers indésirables.',
-    );
   });
 
   test('la phrase existe, traduite et distincte, dans chaque langue d’interface', async () => {

@@ -232,7 +232,7 @@ describe('EMAIL_TAKEN avec son détenteur masqué', () => {
     expect(anchor(el, 'Mot de passe oublié ?')?.getAttribute('href')).toBe('/forgot-password?email=ada%40meeshy.example');
   });
 
-  test('« Ce n’est pas moi » renvoie la MÊME inscription avec claimEmail, puis le code DANS la carte (#8288)', async () => {
+  test('« Ce n’est pas moi » renvoie la MÊME inscription avec claimEmail, puis va saisir le code sur son écran (#23998)', async () => {
     const { el, sent } = await refusedWithOwner();
     expect(text(el)).toContain('Le code envoyé à cette adresse sera demandé pour l’obtenir.');
     await act(async () => {
@@ -240,8 +240,9 @@ describe('EMAIL_TAKEN avec son détenteur masqué', () => {
     });
     expect(sent.length).toBe(2);
     expect(sent[1]).toEqual({ ...sent[0], claimEmail: true } as RegisterBody);
-    expect(window.location.pathname).toBe('/signup');
-    expect(el.querySelector('[data-signup-card] #verify-email-code')).not.toBeNull();
+    expect(window.location.pathname).toBe('/auth/verify-email');
+    expect(new URLSearchParams(window.location.search).get('email')).toBe(EMAIL);
+    expect(el.querySelector('#verify-email-code')).toBeNull();
   });
 
   test('« Ce n’est pas moi » hérite de la règle : numéro effacé ⇒ rien ne part, le refus se dit sous le champ (#9343)', async () => {

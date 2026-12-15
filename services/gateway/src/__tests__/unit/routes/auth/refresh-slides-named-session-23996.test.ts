@@ -1,15 +1,17 @@
 /**
  * #23996 — une session utilisée ne se ferme plus. Un rafraîchissement RÉUSSI
  * repousse l'échéance de la session que le jeton NOMME, de la durée de sa
- * classe (confiance, application mobile, navigateur). Ce que ces témoins ne
- * prouvent pas : que la base applique le `where` — ils asservissent la
- * REQUÊTE émise, un double ne jugeant aucune clause.
+ * classe (confiance, application mobile, navigateur). Les lectures et les
+ * écritures de session passent par un monde qui ÉVALUE leur `where`
+ * (`helpers/mongo-where`) : c'est l'état de la ligne après la requête qui
+ * parle. Ce que ces témoins ne prouvent pas : le connecteur réel.
  *
  * @jest-environment node
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
+import { matchesMongoWhere, type MongoDocument } from '../../../helpers/mongo-where';
 
 jest.mock('../../../../utils/logger-enhanced', () => ({
   enhancedLogger: {
@@ -61,16 +63,21 @@ const CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.
 const IOS_APP = 'Meeshy-iOS/3.2.1';
 
 type SessionRow = {
-  readonly id: string;
-  readonly expiresAt: Date;
-  readonly adoptedExpiresAt: Date | null;
-  readonly isTrusted: boolean;
-  readonly userAgent: string | null;
-  readonly deviceType: string | null;
+  id: string;
+  userId: string;
+  isValid: boolean;
+  expiresAt: Date;
+  adoptedExpiresAt: Date | null;
+  isTrusted: boolean;
+  userAgent: string | null;
+  deviceType: string | null;
+  lastActivityAt?: Date;
 };
 
 const browserSession = (overrides: Partial<SessionRow> = {}): SessionRow => ({
   id: SID,
+  userId: USER_ID,
+  isValid: true,
   expiresAt: new Date(Date.now() + 10 * DAY_MS),
   adoptedExpiresAt: null,
   isTrusted: false,
@@ -84,15 +91,34 @@ type UpdateManyCall = {
   data: { expiresAt?: Date; adoptedExpiresAt?: null; lastActivityAt?: Date };
 };
 
+type MountOptions = {
+  readonly updateMany?: jest.Mock<any>;
+  readonly betweenReadAndWrite?: (row: SessionRow) => void;
+  readonly user?: Record<string, unknown>;
+  readonly birthDate?: Date | null;
+};
+
 const mount = async (
   named: SessionRow | null,
-  options: { updateMany?: jest.Mock<any> } = {}
+  options: MountOptions = {}
 ): Promise<{ app: FastifyInstance; updateMany: jest.Mock<any>; update: jest.Mock<any>; findFirst: jest.Mock<any> }> => {
-  const updateMany = options.updateMany ?? jest.fn<any>(async () => ({ count: 1 }));
+  const rows: SessionRow[] = named ? [named] : [];
+  const matching = (where: MongoDocument | undefined) => rows.filter((row) => matchesMongoWhere(row as MongoDocument, where));
+  const updateMany = options.updateMany ?? jest.fn<any>(async (args: { where: MongoDocument; data: Partial<SessionRow> }) => {
+    const touched = matching(args.where);
+    touched.forEach((row) => Object.assign(row, args.data));
+    return { count: touched.length };
+  });
   const update = jest.fn<any>(async () => ({}));
-  const findFirst = jest.fn<any>(async () => named);
+  const findFirst = jest.fn<any>(async (args: { where: MongoDocument }) => {
+    const [row] = matching(args.where);
+    if (!row) return null;
+    const read = { ...row };
+    options.betweenReadAndWrite?.(row);
+    return read;
+  });
   const prisma = {
-    user: { findUnique: jest.fn<any>(async () => ({ isActive: true, deletedAt: null, birthDate: null, city: null, cityCircle: null })) },
+    user: { findUnique: jest.fn<any>(async () => ({ isActive: true, deletedAt: null, birthDate: options.birthDate ?? null, city: null, cityCircle: null })) },
     accountDeletionRequest: { findFirst: jest.fn<any>(async () => null) },
     userSession: { findFirst, update, updateMany, count: jest.fn<any>(async () => 1) },
   };
@@ -106,6 +132,7 @@ const mount = async (
       getUserById: jest.fn<any>(async () => ({
         id: USER_ID, username: 'alice', email: 'alice@example.com', role: 'USER', isActive: true,
         systemLanguage: 'fr', createdAt: new Date('2025-01-01T00:00:00Z'), updatedAt: new Date('2026-01-01T00:00:00Z'),
+        ...options.user,
       })),
       generateToken: jest.fn<any>(() => 'nouveau'),
       getUserPermissions: jest.fn<any>(() => []),
@@ -120,9 +147,13 @@ const mount = async (
   return { app, updateMany, update, findFirst };
 };
 
-const refresh = async (app: FastifyInstance, payload: Record<string, string> = { token: 'jeton' }) => {
+const refresh = async (
+  app: FastifyInstance,
+  payload: Record<string, string> = { token: 'jeton' },
+  headers: Record<string, string> = {}
+) => {
   const before = Date.now();
-  const res = await app.inject({ method: 'POST', url: '/refresh', payload });
+  const res = await app.inject({ method: 'POST', url: '/refresh', payload, headers });
   const after = Date.now();
   await app.close();
   return { res, before, after };
@@ -261,6 +292,59 @@ describe('POST /auth/refresh — une session utilisée ne se ferme plus (#23996)
     expect(res.json().data.token).toBe('nouveau');
   });
 
+  it("la classe se lit sur la LIGNE : une session ouverte sous Chrome, rafraîchie sous un User-Agent d'application, glisse de trente jours", async () => {
+    const row = browserSession();
+    const { app } = await mount(row);
+
+    const { before, after } = await refresh(app, { token: 'jeton' }, { 'user-agent': IOS_APP, 'x-meeshy-platform': 'ios' });
+
+    expect(row.expiresAt.getTime()).toBeGreaterThanOrEqual(before + 30 * DAY_MS);
+    expect(row.expiresAt.getTime()).toBeLessThanOrEqual(after + 30 * DAY_MS);
+  });
+
+  it.each([
+    ['révoquée', (row: SessionRow) => { row.isValid = false; }],
+    ['échue', (row: SessionRow) => { row.expiresAt = new Date(Date.now() - MINUTE_MS); }],
+    ["passée à un autre compte", (row: SessionRow) => { row.userId = '507f1f77bcf86cd799439099'; }],
+    ['déjà glissée par une autre instance', (row: SessionRow) => { row.expiresAt = new Date(Date.now() + 30 * DAY_MS - MINUTE_MS); }],
+  ])("une ligne %s entre la lecture et l'écriture n'est pas réécrite", async (_cas, mutation) => {
+    const row = browserSession();
+    const { app, updateMany } = await mount(row, { betweenReadAndWrite: mutation });
+
+    await refresh(app);
+    const expected = { ...row };
+
+    expect(await updateMany.mock.results[0]?.value).toEqual({ count: 0 });
+    expect(row).toEqual(expected);
+    expect(row.lastActivityAt).toBeUndefined();
+  });
+
+  it("un compte dont le délai de grâce de l'adresse est passé est refusé SANS glissement ni adoption", async () => {
+    const row = browserSession();
+    const born = row.expiresAt.getTime();
+    const { app, updateMany } = await mount(row, { user: { activation: { phase: 'blocked' } } });
+
+    const { res } = await refresh(app);
+
+    expect(res.statusCode).toBe(401);
+    expect(res.json().code).toBe('ACCOUNT_ACTIVATION_REQUIRED');
+    expect(updateMany).not.toHaveBeenCalled();
+    expect(row.expiresAt.getTime()).toBe(born);
+  });
+
+  it("un compte sous l'âge minimal est refusé SANS glissement ni adoption", async () => {
+    const row = browserSession();
+    const born = row.expiresAt.getTime();
+    const { app, updateMany } = await mount(row, { birthDate: new Date(Date.now() - 5 * 365 * DAY_MS) });
+
+    const { res } = await refresh(app);
+
+    expect(res.statusCode).toBeGreaterThanOrEqual(400);
+    expect(res.json().code).toBe('AGE_BELOW_MINIMUM');
+    expect(updateMany).not.toHaveBeenCalled();
+    expect(row.expiresAt.getTime()).toBe(born);
+  });
+
   it('la réponse garde sa forme : aucun champ ajouté ni retiré', async () => {
     const { app } = await mount(browserSession());
 
@@ -269,5 +353,68 @@ describe('POST /auth/refresh — une session utilisée ne se ferme plus (#23996)
     expect(Object.keys(res.json().data).sort()).toEqual(['expiresIn', 'sessionToken', 'token', 'user']);
     expect(res.json().data.sessionToken).toBe('jeton-de-session');
     expect(res.json().data.expiresIn).toBe(24 * 60 * 60);
+  });
+});
+
+describe('POST /auth/refresh — un jeton plus vieux que la durée de sa session ne se rafraîchit plus (#23996)', () => {
+  const tokenAged = (days: number) =>
+    mockVerify.mockReturnValueOnce({ userId: USER_ID, sid: SID, iat: Math.floor((Date.now() - days * DAY_MS) / 1000) });
+
+  it('un jeton de vingt-neuf jours sur une session de navigateur est accepté', async () => {
+    tokenAged(29);
+    const { app } = await mount(browserSession());
+
+    const { res } = await refresh(app);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.token).toBe('nouveau');
+  });
+
+  it('un jeton de trente et un jours sur une session de navigateur est refusé comme une session échue, sans rien écrire', async () => {
+    tokenAged(31);
+    const row = browserSession();
+    const born = row.expiresAt.getTime();
+    const { app, updateMany } = await mount(row);
+
+    const { res } = await refresh(app);
+
+    expect(res.statusCode).toBe(401);
+    expect(res.json().code).toBe('SESSION_REVOKED');
+    expect(res.json().data?.token).toBeUndefined();
+    expect(updateMany).not.toHaveBeenCalled();
+    expect(row.expiresAt.getTime()).toBe(born);
+  });
+
+  it("un jeton de deux cents jours sur une session d'application est accepté", async () => {
+    tokenAged(200);
+    const { app } = await mount(browserSession({ userAgent: IOS_APP, deviceType: 'mobile', expiresAt: new Date(Date.now() + 165 * DAY_MS) }));
+
+    const { res } = await refresh(app);
+
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('un jeton de deux cents jours sur une session de navigateur de CONFIANCE est accepté', async () => {
+    tokenAged(200);
+    const { app } = await mount(browserSession({ isTrusted: true, expiresAt: new Date(Date.now() + 165 * DAY_MS) }));
+
+    const { res } = await refresh(app);
+
+    expect(res.statusCode).toBe(200);
+  });
+
+  it.each([
+    ['absent', undefined],
+    ['non numérique', 'hier'],
+    ['non fini', Number.NaN],
+  ])("un jeton dont l'`iat` est %s est refusé", async (_cas, iat) => {
+    mockVerify.mockReturnValueOnce({ userId: USER_ID, sid: SID, iat });
+    const { app, updateMany } = await mount(browserSession());
+
+    const { res } = await refresh(app);
+
+    expect(res.statusCode).toBe(401);
+    expect(res.json().code).toBe('SESSION_REVOKED');
+    expect(updateMany).not.toHaveBeenCalled();
   });
 });

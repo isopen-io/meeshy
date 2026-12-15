@@ -2,20 +2,22 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
-import SignupScreen, { type SignupVerificationDeps } from '@/routes/signup';
+import SignupScreen from '@/routes/signup';
 import type { RegisterBody, RegisterResponseData } from '@/lib/api/auth';
 import type { ApiResult } from '@/lib/api/http';
-import type { VerificationStatusData, VerifyEmailData } from '@/lib/api/verify-email';
 import { sessionStore } from '@/lib/api/session';
-import { forgetPendingVerification } from '@/lib/pending-verification';
+import { forgetPendingVerification, pendingVerificationFor } from '@/lib/pending-verification';
+import { emptySignupForm } from '@/lib/signup-form';
+import { getLanguageInfo } from '@meeshy/shared/utils/languages';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 /**
- * L'INSCRIPTION EN PHASES VIVANTES, JUSQU'AU PIXEL (#8288).
+ * L'INSCRIPTION EN PHASES VIVANTES, JUSQU'AU PIXEL (#8288), ÉPURÉE (#23998).
  *
  * `signup-phases.test.ts` prouve la LOI ; celui-ci prouve qu'elle gouverne
- * l'écran : téléphone en verre qui ondule, adresse, carte d'identité, code
- * dans la carte, feu d'artifice, « Parler aux autres ».
+ * l'écran : téléphone en verre qui ondule, adresse, puis une rangée de deux
+ * puces (`@pseudo`, langue de lecture) et UN bouton, « S'inscrire ». Aucune
+ * note permanente sous un champ ; la preuve de l'adresse a quitté l'écran.
  */
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -50,42 +52,20 @@ const WITH_SESSION: ApiResult<RegisterResponseData> = {
   data: { user: { id: 'u-1', username: 'ada' }, token: 'jwt', sessionToken: 'sess', expiresIn: 86_400, pendingSessionToken: 'attente-1' },
 };
 
-const SIGNED_IN: ApiResult<VerifyEmailData> = {
-  ok: true,
-  status: 200,
-  data: { token: 'jwt-2', sessionToken: 'sess-2', user: { id: 'u-1', username: 'ada' }, expiresIn: 86_400 },
-};
-
-const PENDING: ApiResult<VerificationStatusData> = { ok: true, status: 200, data: { status: 'pending' } };
-const PROVEN: ApiResult<VerificationStatusData> = { ok: true, status: 200, data: { status: 'proven' } };
-
 type Harness = {
   readonly el: HTMLDivElement;
   readonly sent: RegisterBody[];
-  readonly codes: string[];
 };
 
 function mount({
   reply = WITH_SESSION,
-  verify = SIGNED_IN,
-  status = PENDING,
   url = '/signup',
 }: {
   readonly reply?: ApiResult<RegisterResponseData>;
-  readonly verify?: ApiResult<VerifyEmailData>;
-  readonly status?: ApiResult<VerificationStatusData>;
   readonly url?: string;
 } = {}): Harness {
   window.history.replaceState({}, '', url);
   const sent: RegisterBody[] = [];
-  const codes: string[] = [];
-  const verification: SignupVerificationDeps = {
-    verifyEmail: async (request) => {
-      codes.push('code' in request ? request.code : '');
-      return verify;
-    },
-    verificationStatus: async () => status,
-  };
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -96,11 +76,10 @@ function mount({
           sent.push(body);
           return reply;
         }}
-        verification={verification}
       />,
     );
   });
-  return { el: container, sent, codes };
+  return { el: container, sent };
 }
 
 function type(el: HTMLElement, selector: string, value: string) {
@@ -120,10 +99,17 @@ async function click(el: HTMLElement, selector: string) {
 const has = (el: HTMLElement, selector: string) => el.querySelector(selector) !== null;
 const phase = (el: HTMLElement) => el.querySelector('[data-signup-phase]')?.getAttribute('data-signup-phase');
 const primary = (el: HTMLElement) => el.querySelector('[data-signup-primary]') as HTMLButtonElement;
-const card = (el: HTMLElement) => el.querySelector('[data-signup-card]') as HTMLElement;
+const chip = (el: HTMLElement, name: 'identity' | 'language') => el.querySelector(`[data-signup-chip="${name}"]`) as HTMLButtonElement;
+const value = (el: HTMLElement, selector: string) => (el.querySelector(selector) as HTMLInputElement | null)?.value;
 const location = () => `${window.location.pathname}${window.location.search}`;
 
-function toCard(el: HTMLElement) {
+/** La langue de lecture que l'écran DÉDUIT de la locale du poste — lue, jamais supposée. */
+function readingLanguageName(): string {
+  const info = getLanguageInfo(emptySignupForm(navigator.language).systemLanguage);
+  return info.nativeName ?? info.name;
+}
+
+function toChips(el: HTMLElement) {
   type(el, '#signup-phone', '0612345678');
   type(el, '#signup-email', EMAIL);
 }
@@ -139,7 +125,7 @@ describe('phase 1 — le téléphone d’abord, en verre liquide', () => {
     expect(has(el, '[data-signup-skip-phone]')).toBe(false);
     expect(el.textContent).not.toContain('Plus tard');
     expect(has(el, '#signup-email')).toBe(false);
-    expect(has(el, '[data-signup-card]')).toBe(false);
+    expect(has(el, '[data-signup-chip]')).toBe(false);
   });
 
   test('le système propose mon numéro national, le pays étant choisi à côté (#21160)', () => {
@@ -149,12 +135,17 @@ describe('phase 1 — le téléphone d’abord, en verre liquide', () => {
     expect(input?.getAttribute('autocomplete')).toBe('tel-national');
   });
 
-  test('ce que le numéro ouvre se lit d’emblée, sans (i) à ouvrir (#8842)', () => {
+  test('aucune note ne reste sous le numéro : le champ ne cite rien au repos (#23998)', () => {
     const { el } = mount();
-    const benefit = el.querySelector('#signup-phone-hint');
-    expect(benefit?.textContent).toBe('Il vous permettra de vous connecter, et à vos proches de vous retrouver.');
-    expect(benefit?.classList.contains('sr-only')).toBe(false);
-    expect(has(el, '[data-signup-phone-glass] [aria-controls="signup-phone-hint"]')).toBe(false);
+    expect(has(el, '#signup-phone-hint')).toBe(false);
+    expect(el.querySelector('#signup-phone')?.getAttribute('aria-describedby')).toBeNull();
+    expect(el.textContent).not.toContain('Il vous permettra');
+  });
+
+  test('le titre est seul : aucune phrase d’accroche sous lui (#23998)', () => {
+    const { el } = mount();
+    expect(el.querySelector('h1')?.textContent).toBe('Créer votre compte');
+    expect(el.querySelector('h1')?.parentElement?.textContent).toBe('Créer votre compte');
   });
 
   test('« S’inscrire » est déjà là, inactif', () => {
@@ -243,7 +234,7 @@ describe('le refus du numéro, sous le champ', () => {
     blurPhone(el);
     expect(errorOf(el)?.textContent).toBe('Ce numéro est trop court : 9 chiffres au moins.');
     expect(errorOf(el)?.getAttribute('role')).toBe('alert');
-    expect(phoneInput(el).getAttribute('aria-describedby')).toBe('signup-phone-error signup-phone-hint');
+    expect(phoneInput(el).getAttribute('aria-describedby')).toBe('signup-phone-error');
     expect(phoneInput(el).getAttribute('aria-invalid')).toBe('true');
   });
 
@@ -265,7 +256,7 @@ describe('le refus du numéro, sous le champ', () => {
 
   test('donné puis EFFACÉ ⇒ l’absence se dit, et « S’inscrire » s’éteint', () => {
     const { el } = mount();
-    toCard(el);
+    toChips(el);
     expect(primary(el).disabled).toBe(false);
     type(el, '#signup-phone', '');
     expect(errorOf(el)?.textContent).toBe('Saisissez votre numéro de téléphone pour continuer.');
@@ -273,62 +264,117 @@ describe('le refus du numéro, sous le champ', () => {
   });
 });
 
-/**
- * L'AVERTISSEMENT DE VALIDATION D'ADRESSE, derrière un (i) « Pourquoi un
- * lien » (#6626). Replié ne veut pas dire absent : la note reste citée par
- * `aria-describedby` de l'adresse — un lecteur d'écran l'entend en y entrant.
- */
-describe('l’adresse parue porte son (i)', () => {
-  async function emailShown() {
+describe('l’adresse parue ne porte aucune note (#23998)', () => {
+  function emailShown() {
     const harness = mount();
     type(harness.el, '#signup-phone', '0612345678');
     return harness.el;
   }
 
-  test('UNE seule phrase, lisible sous le champ : lien ET code, et ce qu’ils valident — plus de (i) qui la contredit (épure #17666)', async () => {
-    const el = await emailShown();
-    const lead = el.querySelector('[data-field-note]') as HTMLElement;
-    expect(lead.textContent).toBe('Un lien et un code à 6 chiffres vous seront envoyés : l’un ou l’autre suffit à valider votre compte.');
-    expect(lead.classList.contains('sr-only')).toBe(false);
-    expect(el.querySelector('button[aria-label="Un lien ou un code ?"]')).toBeNull();
-    expect(el.querySelector('#signup-email')?.getAttribute('aria-describedby')).toBe(lead.id);
+  test('ni phrase sous le champ, ni (i) : ce qui est envoyé se dit dans l’e-mail lui-même', () => {
+    const el = emailShown();
+    expect(has(el, '[data-field-note]')).toBe(false);
+    expect(el.textContent).not.toContain('Un lien et un code');
+    expect(el.querySelector('#signup-email')?.getAttribute('aria-describedby')).toBeNull();
   });
 
-  test('le champ vide ne s’annonce pas invalide pour autant', async () => {
-    const el = await emailShown();
+  test('le champ vide ne s’annonce pas invalide pour autant', () => {
+    const el = emailShown();
     expect(el.querySelector('#signup-email')?.getAttribute('aria-invalid')).toBe('false');
   });
 });
 
-describe('phase 3 — la carte d’identité, en verre liquide', () => {
-  test('une adresse cohérente fait paraître la carte, nom et pseudo pré-dérivés et modifiables', () => {
+describe('phase 3 — deux puces, pas une carte (#23998)', () => {
+  test('une adresse cohérente fait paraître `@pseudo` et la langue de lecture, et rien de déplié', () => {
     const { el } = mount();
-    toCard(el);
-    expect(phase(el)).toBe('card');
-    const username = card(el).querySelector('#signup-username') as HTMLInputElement;
-    const displayName = card(el).querySelector('#signup-display-name') as HTMLInputElement;
-    expect(username.value).toBe('ada-lovelace');
-    expect(displayName.value).not.toBe('');
+    toChips(el);
+    expect(phase(el)).toBe('identity');
+    expect(chip(el, 'identity').textContent).toBe('@ada-lovelace');
+    expect(chip(el, 'identity').getAttribute('aria-expanded')).toBe('false');
+    expect(chip(el, 'language').textContent).toContain(readingLanguageName());
+    expect(has(el, '#signup-username')).toBe(false);
+    expect(has(el, '#signup-display-name')).toBe(false);
+    expect(has(el, '#signup-password')).toBe(false);
+    expect(has(el, '[data-signup-card]')).toBe(false);
+    expect(el.textContent).not.toContain('Votre compte');
+  });
+
+  test('chaque puce est une cible de 44 px et se nomme en contenant ce qu’elle montre', () => {
+    const { el } = mount();
+    toChips(el);
+    for (const name of ['identity', 'language'] as const) {
+      expect(chip(el, name).style.minHeight).toBe('44px');
+      expect(chip(el, name).getAttribute('type')).toBe('button');
+    }
+    expect(chip(el, 'identity').getAttribute('aria-label')).toBe('@ada-lovelace — modifier mon profil');
+    expect(chip(el, 'language').getAttribute('aria-label')).toBe(`${readingLanguageName()} — changer ma langue de lecture`);
+  });
+
+  test('toucher `@pseudo` ouvre le nom affiché, le pseudo et le mot de passe, pré-dérivés et modifiables', async () => {
+    const { el } = mount();
+    toChips(el);
+    await click(el, '[data-signup-chip="identity"]');
+    expect(chip(el, 'identity').getAttribute('aria-expanded')).toBe('true');
+    expect(chip(el, 'identity').getAttribute('aria-controls')).toBe('signup-identity-editor');
+    expect(has(el, '#signup-identity-editor #signup-display-name')).toBe(true);
+    expect(value(el, '#signup-username')).toBe('ada-lovelace');
+    expect(value(el, '#signup-display-name')).not.toBe('');
+    expect(el.querySelector('#signup-password')?.getAttribute('autocomplete')).toBe('new-password');
     type(el, '#signup-username', 'ada_l');
-    expect((card(el).querySelector('#signup-username') as HTMLInputElement).value).toBe('ada_l');
+    expect(chip(el, 'identity').textContent).toBe('@ada_l');
+  });
+
+  test('retoucher `@pseudo` referme la zone, la saisie gardée', async () => {
+    const { el } = mount();
+    toChips(el);
+    await click(el, '[data-signup-chip="identity"]');
+    type(el, '#signup-username', 'ada_l');
+    await click(el, '[data-signup-chip="identity"]');
+    expect(has(el, '#signup-username')).toBe(false);
+    expect(chip(el, 'identity').textContent).toBe('@ada_l');
+  });
+
+  test('toucher la langue ouvre la feuille des langues', async () => {
+    const { el } = mount();
+    toChips(el);
+    expect(document.querySelector('dialog')).toBeNull();
+    await click(el, '[data-signup-chip="language"]');
+    expect(document.querySelector('dialog')).not.toBeNull();
   });
 
   test('« S’inscrire » s’active : l’inscription sans code est permise', () => {
     const { el } = mount();
-    toCard(el);
+    toChips(el);
     expect(primary(el).disabled).toBe(false);
   });
 
-  test('le pseudo pris et ses suggestions s’affichent DANS la carte', async () => {
+  test('le pseudo pris OUVRE la zone de lui-même, avec son refus et ses suggestions — une suggestion touchée le remplace', async () => {
     const { el } = mount({
       reply: { ok: false, status: 409, code: 'USERNAME_TAKEN', field: 'username', error: 'pris', suggestions: ['ada_l2', 'ada_l3'] },
     });
-    toCard(el);
-    await click(el, '[data-signup-validate-now]');
-    expect(card(el).textContent).toContain('@ada_l2');
+    toChips(el);
+    await click(el, '[data-signup-primary]');
+    expect(chip(el, 'identity').getAttribute('aria-expanded')).toBe('true');
+    expect(has(el, '#signup-username-error')).toBe(true);
+    const suggestion = [...el.querySelectorAll<HTMLButtonElement>('[data-username-suggestions] button')].find((b) => b.textContent === '@ada_l2');
+    await act(async () => {
+      suggestion?.click();
+    });
+    expect(value(el, '#signup-username')).toBe('ada_l2');
+    expect(chip(el, 'identity').textContent).toBe('@ada_l2');
   });
 
-  test('« Est-ce vous ? » (#8216) s’affiche DANS la carte', async () => {
+  test('un pseudo refusé par ses bornes ne se referme pas sous les doigts', async () => {
+    const { el } = mount();
+    toChips(el);
+    await click(el, '[data-signup-chip="identity"]');
+    type(el, '#signup-username', 'a');
+    await click(el, '[data-signup-chip="identity"]');
+    expect(has(el, '#signup-username-error')).toBe(true);
+    expect(primary(el).disabled).toBe(true);
+  });
+
+  test('« Est-ce vous ? » (#8216) se dit sous l’adresse', async () => {
     const { el } = mount({
       reply: {
         ok: false,
@@ -339,27 +385,35 @@ describe('phase 3 — la carte d’identité, en verre liquide', () => {
         emailOwner: { maskedDisplayName: 'A** L***', maskedUsername: 'a*******e', avatar: null },
       },
     });
-    toCard(el);
-    await click(el, '[data-signup-validate-now]');
-    expect(card(el).textContent).toContain('Est-ce vous ?');
+    toChips(el);
+    await click(el, '[data-signup-primary]');
+    expect(el.textContent).toContain('Est-ce vous ?');
+    expect(chip(el, 'identity').getAttribute('aria-expanded')).toBe('false');
   });
 });
 
-describe('phase 4 — « Valider mon compte maintenant », le code dans la carte', () => {
-  test('crée le compte et fait paraître le code — sans quitter l’inscription', async () => {
-    const { el, sent } = mount();
-    toCard(el);
-    await click(el, '[data-signup-validate-now]');
-    expect(sent.length).toBe(1);
-    expect(phase(el)).toBe('code');
-    expect(has(el, '[data-signup-card] #verify-email-code')).toBe(true);
-    expect(location()).toBe('/signup');
+describe('UN bouton : « S’inscrire » (#23998)', () => {
+  test('ni « Valider mon compte maintenant », ni code, ni « Parler aux autres » sur cet écran', () => {
+    const { el } = mount();
+    toChips(el);
+    expect(has(el, '[data-signup-validate-now]')).toBe(false);
+    expect(el.textContent).not.toContain('Valider mon compte');
+    expect(el.textContent).not.toContain('Parler aux autres');
+    expect([...el.querySelectorAll('button[type="submit"]')].map((b) => b.textContent)).toEqual(['S’inscrire']);
   });
 
-  /** `auth.register` ÉTABLIT la session avant de répondre (#4264) : la carte
-   * ne doit pas être emmenée vers la liste par la redirection des comptes
-   * déjà connectés, sous les doigts de celui qui attend son code. */
-  test('la session que l’inscription établit ne fait pas quitter la carte', async () => {
+  test('crée le compte et entre dans l’onboarding, sans jamais montrer de code', async () => {
+    const { el, sent } = mount();
+    toChips(el);
+    await click(el, '[data-signup-primary]');
+    expect(sent.length).toBe(1);
+    expect(location()).toBe('/onboarding');
+    expect(has(el, '#verify-email-code')).toBe(false);
+  });
+
+  /** `auth.register` ÉTABLIT la session avant de répondre (#4264) : la
+   * redirection des comptes déjà connectés ne doit pas mener à la liste. */
+  test('la session que l’inscription établit mène à l’onboarding, pas à la liste', async () => {
     window.history.replaceState({}, '', '/signup');
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -372,75 +426,17 @@ describe('phase 4 — « Valider mon compte maintenant », le code dans la carte
             await Promise.resolve();
             return WITH_SESSION;
           }}
-          verification={{ verifyEmail: async () => SIGNED_IN, verificationStatus: async () => PENDING }}
         />,
       );
     });
-    toCard(container);
-    await click(container, '[data-signup-validate-now]');
-    expect(location()).toBe('/signup');
-    expect(phase(container)).toBe('code');
-  });
-
-  test('le code juste : feu d’artifice, et « S’inscrire » devient « Parler aux autres »', async () => {
-    const { el, codes } = mount();
-    toCard(el);
-    await click(el, '[data-signup-validate-now]');
-    type(el, '#verify-email-code', '123456');
-    await act(async () => {
-      el.querySelector('[data-signup-card] form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    });
-    expect(codes).toEqual(['123456']);
-    expect(phase(el)).toBe('verified');
-    expect(has(el, '[data-signup-celebration]')).toBe(true);
-    expect(primary(el).textContent).toBe('Parler aux autres');
-  });
-
-  test('« Parler aux autres » entre dans l’onboarding', async () => {
-    const { el } = mount();
-    toCard(el);
-    await click(el, '[data-signup-validate-now]');
-    type(el, '#verify-email-code', '123456');
-    await act(async () => {
-      el.querySelector('[data-signup-card] form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    });
-    await click(el, '[data-signup-primary]');
-    expect(location()).toBe('/onboarding');
-  });
-
-  test('le lien ouvert ailleurs se reflète dans la carte (#8083)', async () => {
-    const { el } = mount({ status: PROVEN });
-    toCard(el);
-    await click(el, '[data-signup-validate-now]');
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(phase(el)).toBe('verified');
-    expect(primary(el).textContent).toBe('Parler aux autres');
-  });
-
-  test('« S’inscrire » sans code entre avec le compte déjà créé — sans en créer un second', async () => {
-    const { el, sent } = mount();
-    toCard(el);
-    await click(el, '[data-signup-validate-now]');
-    await click(el, '[data-signup-primary]');
-    expect(sent.length).toBe(1);
-    expect(location()).toBe('/onboarding');
-  });
-});
-
-describe('« S’inscrire » depuis la carte', () => {
-  test('crée le compte et entre dans l’onboarding', async () => {
-    const { el, sent } = mount();
-    toCard(el);
-    await click(el, '[data-signup-primary]');
-    expect(sent.length).toBe(1);
+    toChips(container);
+    await click(container, '[data-signup-primary]');
     expect(location()).toBe('/onboarding');
   });
 
   test('la charge porte le couple numéro + pays, et aucune alerte ne s’interpose (#9343)', async () => {
     const { el, sent } = mount();
-    toCard(el);
+    toChips(el);
     await click(el, '[data-signup-primary]');
     expect(el.querySelector('dialog[data-confirm-dialog="signup-phone-nudge"]')).toBeNull();
     expect(sent.length).toBe(1);
@@ -448,27 +444,64 @@ describe('« S’inscrire » depuis la carte', () => {
     expect(typeof sent[0]?.phoneCountryCode).toBe('string');
   });
 
+  test('la charge ne perd AUCUN champ : ce que les puces replient part comme avant', async () => {
+    const { el, sent } = mount();
+    toChips(el);
+    await click(el, '[data-signup-referral-toggle]');
+    type(el, '#signup-referral', 'aff_ami');
+    await click(el, '[data-signup-chip="identity"]');
+    type(el, '#signup-display-name', 'Ada L.');
+    type(el, '#signup-username', 'ada_l');
+    type(el, '#signup-password', 'Un-mot-de-passe-solide-2026!');
+    await click(el, '[data-signup-chip="identity"]');
+    await click(el, '[data-signup-primary]');
+    expect(Object.keys(sent[0] ?? {}).sort()).toEqual(
+      ['affiliateToken', 'displayName', 'email', 'password', 'phoneCountryCode', 'phoneNumber', 'regionalLanguage', 'systemLanguage', 'username'].sort(),
+    );
+    expect(sent[0]).toMatchObject({
+      email: EMAIL,
+      phoneNumber: '0612345678',
+      username: 'ada_l',
+      displayName: 'Ada L.',
+      password: 'Un-mot-de-passe-solide-2026!',
+      affiliateToken: 'aff_ami',
+    });
+  });
+
+  test('sans rien déplier, le pseudo et le nom DÉRIVÉS partent quand même, et aucun mot de passe', async () => {
+    const { el, sent } = mount();
+    toChips(el);
+    await click(el, '[data-signup-primary]');
+    expect(sent[0]?.username).toBe('ada-lovelace');
+    expect(typeof sent[0]?.displayName).toBe('string');
+    expect(sent[0] !== undefined && 'password' in sent[0]).toBe(false);
+  });
+
   test('une invitation (`next`) garde la priorité', async () => {
     const { el } = mount({ url: '/signup?next=%2Fchat%2Fmshy_equipe' });
-    toCard(el);
+    toChips(el);
     await click(el, '[data-signup-primary]');
     expect(location()).toBe('/chat/mshy_equipe');
   });
 
-  test('un compte SANS session (revendication) attend son code dans la carte', async () => {
+  test('un compte créé SANS session va saisir son code sur l’écran du code, jeton d’attente retenu en mémoire vive', async () => {
     const { el } = mount({
+      url: '/signup?next=%2Fchat%2Fmshy_equipe',
       reply: { ok: true, status: 200, data: { status: 'verification-required', accountCreated: true, email: EMAIL, pendingSessionToken: 'attente-2' } },
     });
-    toCard(el);
+    toChips(el);
     await click(el, '[data-signup-primary]');
-    expect(phase(el)).toBe('code');
-    expect(primary(el).disabled).toBe(true);
-    expect(location()).toBe('/signup');
+    expect(window.location.pathname).toBe('/auth/verify-email');
+    const search = new URLSearchParams(window.location.search);
+    expect(search.get('email')).toBe(EMAIL);
+    expect(search.get('next')).toBe('/chat/mshy_equipe');
+    expect(pendingVerificationFor(EMAIL)).toEqual({ email: EMAIL, accountCreated: true, pendingSessionToken: 'attente-2' });
   });
 });
 
 /**
- * ÉPURE DES ÉCRANS D'ENTRÉE (#17584, #17666) — l'inscription ne dit rien deux fois.
+ * ÉPURE DES ÉCRANS D'ENTRÉE (#17584, #17666, #23998) — l'inscription ne dit
+ * rien deux fois, et rien qu'on ne lui demande pas.
  */
 describe('l’inscription ne dit rien deux fois', () => {
   test('les conditions et la confidentialité ne sont liées QU’UNE fois : par la phrase de consentement, pas aussi par le pied de page', () => {
@@ -479,43 +512,51 @@ describe('l’inscription ne dit rien deux fois', () => {
     expect(has(el, '[data-auth-site-link="contact"]')).toBe(true);
   });
 
-  test('ce que fait l’absence de mot de passe se dit en UNE phrase lisible au repos, sans déroulant ni « facultatif » (#6582, épure #17666)', () => {
+  test('le mot de passe déplié ne porte AUCUNE note : ni ce que fait son absence, ni « facultatif », ni déroulant', async () => {
     const { el } = mount();
-    toCard(el);
+    toChips(el);
+    await click(el, '[data-signup-chip="identity"]');
     const block = el.querySelector('[data-signup-password-block]') as HTMLElement;
-    const phrase = [...block.querySelectorAll('p')].find((p) => (p.textContent ?? '').startsWith('Sans mot de passe'));
-    expect(phrase?.textContent).toBe('Sans mot de passe, vous vous connectez par un lien reçu par e-mail.');
-    expect(phrase?.classList.contains('sr-only')).toBe(false);
-    expect(phrase?.hasAttribute('hidden')).toBe(false);
-    expect(block.textContent).not.toMatch(/Facultatif/u);
-    expect(has(el, '#signup-password-why')).toBe(false);
+    expect(block.querySelectorAll('p').length).toBe(0);
+    expect(block.textContent).toBe('Mot de passe');
+    expect(el.textContent).not.toMatch(/Sans mot de passe|Facultatif|Pourquoi mettre un mot de passe/u);
     expect(has(block, 'button[aria-expanded]')).toBe(false);
-    expect(el.textContent).not.toMatch(/Pourquoi mettre un mot de passe/u);
   });
 
-  test('le champ mot de passe paraît dans la carte par le ressort des barreaux, comme sur iOS (#18322)', () => {
+  test('un mot de passe valable ne fait paraître aucune phrase non plus', async () => {
     const { el } = mount();
-    toCard(el);
-    const block = el.querySelector('[data-signup-password-block]') as HTMLElement;
-    expect(block.closest('[data-rung-reveal="open"]')?.classList.contains('signup-spring')).toBe(true);
-  });
-
-  test('un mot de passe valable se DIT, pas seulement par la couleur du bord (règle 17) — et la phrase « sans mot de passe » se retire', () => {
-    const { el } = mount();
-    toCard(el);
+    toChips(el);
+    await click(el, '[data-signup-chip="identity"]');
     type(el, '#signup-password', 'Un-mot-de-passe-solide-2026!');
-    const status = el.querySelector('[data-signup-password-block] [role="status"]');
-    expect(status?.textContent).toBe('Votre compte sera actif immédiatement.');
-    expect(el.querySelector('[data-signup-password-block]')?.textContent).not.toMatch(/Sans mot de passe/u);
+    const block = el.querySelector('[data-signup-password-block]') as HTMLElement;
+    expect(block.querySelectorAll('p').length).toBe(0);
+    expect(el.textContent).not.toContain('Votre compte sera actif');
   });
 
-  test('le consentement légal garde ses deux liens DANS la phrase, sans rangée de liens à côté', () => {
+  test('un mot de passe refusé par la passerelle OUVRE la zone et se dit sous son champ', async () => {
+    const { el } = mount({ reply: { ok: false, status: 400, code: 'VALIDATION_ERROR', field: 'password', error: 'Mot de passe trop faible' } });
+    toChips(el);
+    await click(el, '[data-signup-primary]');
+    expect(has(el, '#signup-password')).toBe(true);
+    expect(el.querySelector('#signup-password')?.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  test('sous le bouton, UNE ligne de texte : la phrase légale, ses deux liens DANS la phrase', () => {
     const { el } = mount();
-    const sentence = [...el.querySelectorAll('p')].find((p) => (p.textContent ?? '').startsWith('En continuant'));
-    expect(sentence?.textContent).toBe('En continuant, vous acceptez les conditions d’utilisation et la politique de confidentialité.');
-    expect(sentence?.querySelector('a[href$="/terms"]')?.textContent).toBe('conditions d’utilisation');
-    expect(sentence?.querySelector('a[href$="/privacy"]')?.textContent).toBe('politique de confidentialité');
-    expect(el.querySelectorAll('a[href$="/terms"]').length).toBe(1);
-    expect(el.querySelectorAll('a[href$="/privacy"]').length).toBe(1);
+    toChips(el);
+    const after = [...el.querySelectorAll('p')].filter(
+      (p) => (primary(el).compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 && p.closest('[data-auth-site-footer]') === null,
+    );
+    expect(after.map((p) => p.textContent)).toEqual(['En continuant, vous acceptez les conditions d’utilisation et la politique de confidentialité.']);
+    expect(after[0]?.querySelector('a[href$="/terms"]')?.textContent).toBe('conditions d’utilisation');
+    expect(after[0]?.querySelector('a[href$="/privacy"]')?.textContent).toBe('politique de confidentialité');
+  });
+
+  test('« Déjà un compte ? Se connecter » reste, et le parrainage reste replié', () => {
+    const { el } = mount();
+    toChips(el);
+    expect(el.textContent).toContain('Déjà un compte ?');
+    expect(has(el, '[data-signup-referral-toggle]')).toBe(true);
+    expect(has(el, '#signup-referral')).toBe(false);
   });
 });

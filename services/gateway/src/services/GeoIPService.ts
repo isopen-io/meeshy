@@ -353,6 +353,18 @@ export async function getRequestContext(
  * personne, et le serveur ne le connaît qu'à travers l'IP — approximatif, faux
  * derrière un VPN.
  */
+/**
+ * #23996 — l'application Android NATIVE déclare `X-Meeshy-Platform: android`,
+ * valeur que le relevé nettoyé écarte (`CLIENT_PLATFORMS` ne nomme que la
+ * coque). Lue BRUTE et comparée à ce seul mot, comme `app-version-floor` : sans
+ * elle, OkHttp se range en `desktop` et la session naît en classe navigateur.
+ */
+function declaresNativeAndroid(headers: Record<string, string | string[] | undefined>): boolean {
+  const raw = headers['x-meeshy-platform'];
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return typeof value === 'string' && value.trim().toLowerCase() === 'android';
+}
+
 export function mergeClientHeaders(
   deviceInfo: DeviceInfo | null,
   geoData: GeoIpData | null,
@@ -367,7 +379,7 @@ export function mergeClientHeaders(
   const osVersion = declared.osVersion;
   const timezone  = declared.timezone;
 
-  const enrichedDevice: DeviceInfo | null = platform || device || osVersion
+  const enrichedDevice: DeviceInfo | null = platform || device || osVersion || declaresNativeAndroid(headers)
     ? {
         ...(deviceInfo ?? {
           type: 'mobile', vendor: null, model: null,
@@ -377,6 +389,7 @@ export function mergeClientHeaders(
         ...(device    ? { model: device } : {}),
         ...(osVersion ? { osVersion }     : {}),
         ...(platform === 'ios' ? { os: 'iOS', vendor: 'Apple', type: 'mobile', isMobile: true } : {}),
+        ...(declaresNativeAndroid(headers) ? { os: 'Android', type: 'mobile', isMobile: true } : {}),
       }
     : deviceInfo;
 

@@ -43,6 +43,25 @@ export function slidExpiry(session: SlidableSession, now: Date): Date | null {
   return next.getTime() - session.expiresAt.getTime() > SESSION_SLIDE_MIN_GAIN_MS ? next : null;
 }
 
+/**
+ * Un jeton plus vieux que la durée de la classe de sa session ne se rafraîchit
+ * plus. Le rafraîchissement lit un jeton EXPIRÉ par construction ; sans borne,
+ * un jeton exfiltré il y a un an restait rafraîchissable tant que son
+ * propriétaire tenait la session en vie. Un client légitime tient toujours un
+ * jeton plus jeune : chaque rafraîchissement lui en rend un neuf, et sans
+ * rafraîchissement pendant cette durée la session serait échue. Un `iat`
+ * illisible ne prouve aucun âge : refusé.
+ */
+export function tokenOutlivedSessionClass(
+  token: { readonly iat?: unknown },
+  session: SessionClassRow,
+  now: Date
+): boolean {
+  const iat = token.iat;
+  if (typeof iat !== 'number' || !Number.isFinite(iat)) return true;
+  return now.getTime() - iat * 1000 > sessionLifetimeDays(session) * DAY_MS;
+}
+
 export async function slideSessionExpiry(
   prisma: Pick<PrismaClient, 'userSession'>,
   params: { readonly session: SlidableSession; readonly userId: string; readonly now: Date }

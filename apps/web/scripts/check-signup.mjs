@@ -20,7 +20,7 @@
  *      le refus est peint SOUS le champ, cité par `aria-describedby`,
  *      `aria-invalid` posé — et l'adresse ne paraît toujours pas ;
  *   4. un numéro PLAUSIBLE ⇒ le refus s'efface et l'adresse paraît ;
- *   5. l'adresse donnée ⇒ la carte paraît, « S'inscrire » s'active ;
+ *   5. l'adresse donnée ⇒ les puces paraissent, « S'inscrire » s'active ;
  *      le numéro EFFACÉ ⇒ « S'inscrire » s'éteint et l'absence se dit ;
  *   6. le numéro rendu, « S'inscrire » envoie `POST /auth/register` avec le
  *      couple `phoneNumber` + `phoneCountryCode`.
@@ -145,7 +145,7 @@ if (pret) {
   constate(!(await present(ERREUR)), '4 — le refus survit à un numéro plausible');
 
   if (adresse) {
-    // 5. La carte, puis le numéro effacé.
+    // 5. Les puces, puis le numéro effacé.
     await page.fill(EMAIL_FIELD, EMAIL);
     const actif = await page
       .waitForFunction((sel) => document.querySelector(sel)?.disabled === false, PRIMAIRE, ATTENTE)

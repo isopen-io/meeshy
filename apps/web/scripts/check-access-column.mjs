@@ -134,12 +134,13 @@ const ETATS = [
     nom: 'inscription — dépliée',
     chemin: '/signup',
     pret: '#signup-phone',
-    /* Le numéro fait paraître l'adresse, l'adresse la carte d'identité, le
-       mot de passe, la langue et le parrainage (D-143, phases vivantes) :
-       c'est l'état le plus long de la page. */
+    /* Le numéro fait paraître l'adresse, l'adresse les deux puces ; la puce
+       `@pseudo` déplie le nom affiché, le pseudo et le mot de passe (D-252,
+       #23998) : c'est l'état le plus long de la page. */
     geste: async (page) => {
       await remplit(page, [['#signup-phone', '0612345678']]);
       await remplit(page, [['#signup-email', EMAIL]]);
+      await page.click('[data-signup-chip="identity"]');
     },
     fin: '#signup-password',
   },

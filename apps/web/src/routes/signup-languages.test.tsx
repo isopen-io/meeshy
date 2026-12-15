@@ -39,8 +39,8 @@ const FRENCH = [
   'parrainage',
   'Le code reçu',
   'Vous pouvez laisser',
-  'Vous lirez Meeshy',
-  'Changer',
+  'modifier mon profil',
+  'changer ma langue',
   'En continuant',
   'Conditions d’utilisation',
   'Politique de confidentialité',
@@ -93,6 +93,9 @@ function unfolded(language: InterfaceLanguage): HTMLElement {
   });
   type(container, '#signup-phone', '0612345678');
   type(container, '#signup-email', 'ada.lovelace@meeshy.example');
+  act(() => {
+    (container.querySelector('[data-signup-chip="identity"]') as HTMLElement).click();
+  });
   type(container, '#signup-username', 'a');
   act(() => {
     (container.querySelector('[data-signup-referral-toggle]') as HTMLElement).click();
@@ -131,6 +134,6 @@ describe('l’inscription dépliée ne rend aucun libellé français hors du fra
     const el = unfolded('fr');
     expect(el.querySelector('h1')?.textContent).toBe('Créer votre compte');
     expect(el.querySelector('#signup-phone')?.getAttribute('placeholder')).toBe('Numéro de téléphone');
-    expect(el.textContent).toContain('Vous lirez Meeshy en');
+    expect(el.querySelector('[data-signup-chip="identity"]')?.getAttribute('aria-label')).toBe('@a — modifier mon profil');
   });
 });

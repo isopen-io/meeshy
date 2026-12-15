@@ -53,7 +53,7 @@ import {
 import { deviceTooRecentResponseSchema } from '@meeshy/shared/types/device-seniority';
 import { countLegacyLinkLogin, getLegacyLinkLoginCounter, linkLoginConsent } from '../../services/auth/legacy-link-client';
 import { adoptProvenSession, provenSessionAdoption } from '../../services/auth/session-adoption';
-import { slideSessionExpiry, type SlidableSession } from '../../services/auth/session-sliding';
+import { slideSessionExpiry, tokenOutlivedSessionClass, type SlidableSession } from '../../services/auth/session-sliding';
 
 // Logger dédié pour magic-link
 const logger = enhancedLogger.child({ module: 'magic-link' });
@@ -259,6 +259,12 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
             userId: decoded.userId,
             sid,
           });
+          return refuseSession(decoded.userId);
+        }
+        // #23996 — un jeton plus vieux que la durée de sa session se refuse
+        // comme une session échue : aucun client vivant n'en tient un.
+        if (tokenOutlivedSessionClass(decoded, sessionNommee, new Date())) {
+          logger.warn('Refus de refresh : jeton plus vieux que la durée de sa session', { userId: decoded.userId, sid });
           return refuseSession(decoded.userId);
         }
         attenteAdoption = sessionNommee.adoptedExpiresAt ?? null;
