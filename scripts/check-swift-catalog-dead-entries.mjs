@@ -636,6 +636,10 @@ const PENDING_CLIENT_ENTRIES = {
   'UsersEndpoint.meContentsSummary': { issue: 19398, reason: 'GET /users/me/contents/summary — les comptes des tuiles « Mes contenus » de la face Actions (iOS)' },
   // Vue Amis v3 (#22743) : la passerelle sert la relance d'une demande d'ami avant le geste « Relancer » d'iOS (#22740).
   'DirectoryEndpoint.friendRequestsByIdRemind': { issue: 22740, reason: 'POST /directory/friend-requests/:id/remind — relancer une demande d’ami envoyée (vue Amis v3, lot client iOS)' },
+  // La norme créateur.pack.sticker (#23999, #24025) : la table d'alias (ancien id de pack -> nouveau) est servie
+  // publiquement (`a58897324`, régénération du miroir Swift après #24026) ; l'étagère iOS la lira au même lot que
+  // les nouveaux packs (milestones 336 et 340, § critère de fin de #23999).
+  'StickerPacksEndpoint.aliases': { issue: 23999, reason: 'GET /sticker-packs/aliases — résout un ancien id de pack vers le nouveau, lu par l’étagère iOS' },
 };
 
 // 326 -> 325 (#20649) : `MeEndpoint.gamePhotoMomentsPresented` gagne son appelant iOS (l'accusé d'une invitation
