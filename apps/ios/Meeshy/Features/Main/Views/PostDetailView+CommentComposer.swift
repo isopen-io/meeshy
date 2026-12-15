@@ -103,7 +103,7 @@ extension PostDetailView {
         .commentRecentMediaScene(editing: $commentRecentEdit) { CommentAttachmentIntake.ingest($0, into: &commentAttachments) }
         .commentSceneRetouch(attachments: $commentAttachments)
         // La caméra (#9736) et le sticker (#14335), comme dans un message ; une référence part seule (#23147).
-        .commentMediaDoors(attachments: $commentAttachments, accentColor: accentColor, onReference: { reference in Task { await viewModel.sendStickerComment(reference, originalLanguage: composerLanguage, author: AuthManager.shared.currentUser) } })
+        .commentMediaDoors(attachments: $commentAttachments, accentColor: accentColor)
     }
 
     // MARK: - Reply targeting

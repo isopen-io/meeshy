@@ -42,6 +42,7 @@ final class InstalledStickerShelfStore: ObservableObject, InstalledStickerShelfP
 
     private let installed: any StickerInstalledRevisionsSyncing
     private let manifests: any StickerPackRevisionStoreProviding
+    private let embedded: @MainActor () -> [StickerPackRevisionKey]
     private let lexicons: @MainActor () async -> [StickerMoodLexicon]
     private let language: @MainActor () -> String
     private let usage: StickerUsageStore
@@ -51,6 +52,7 @@ final class InstalledStickerShelfStore: ObservableObject, InstalledStickerShelfP
 
     init(installed: any StickerInstalledRevisionsSyncing = StickerInstalledRevisionsSync.shared,
          manifests: any StickerPackRevisionStoreProviding = StickerPackRevisionStore.shared,
+         embedded: @escaping @MainActor () -> [StickerPackRevisionKey] = { InstalledStickerShelfStore.bundledRevisions },
          lexicons: @escaping @MainActor () async -> [StickerMoodLexicon] = { await InstalledStickerShelfStore.catalogueLexicons() },
          language: @escaping @MainActor () -> String = { StickerCatalogueInterface.language },
          usage: StickerUsageStore = .shared,
@@ -60,6 +62,7 @@ final class InstalledStickerShelfStore: ObservableObject, InstalledStickerShelfP
          accountChanges: AnyPublisher<String?, Never>? = nil) {
         self.installed = installed
         self.manifests = manifests
+        self.embedded = embedded
         self.lexicons = lexicons
         self.language = language
         self.usage = usage
@@ -101,11 +104,14 @@ final class InstalledStickerShelfStore: ObservableObject, InstalledStickerShelfP
         if wasEmpty, shelf?.packs.isEmpty == false { await migrateUsage() }
     }
 
-    /// Une lecture : l'appareil, les libellés des humeurs, puis UNE synchronisation conditionnelle.
+    /// Une lecture : l'appareil, les libellés des humeurs, puis UNE synchronisation conditionnelle. Avant la
+    /// toute première synchronisation (premier lancement, hors ligne compris), les packs EMBARQUÉS font l'étagère
+    /// (#23734) ; la première réponse du serveur la remplace.
     private func read(as reader: String) async {
         forget(unless: reader)
-        if shelf == nil, let stored = await installed.storedRevisions() {
-            await publish(await storedManifests(stored), for: reader)
+        if shelf == nil {
+            let start = await installed.storedRevisions() ?? embedded()
+            await publish(await storedManifests(start), for: reader)
         }
         let lexicons = await lexicons()
         if lexicons != lexiconsRead {
@@ -141,6 +147,10 @@ final class InstalledStickerShelfStore: ObservableObject, InstalledStickerShelfP
     /// La table d'alias que l'application embarque (#23999) : un favori rangé avant le découpage thématique des packs
     /// se relit par elle. Lue une fois, hors du fil principal.
     nonisolated static let bundledAliases: StickerPackAliases? = StickerPrefilledCache.bundled()?.aliases
+
+    /// Les packs que l'application embarque (#23734), dans l'ordre de leur index : l'étagère d'avant la première
+    /// synchronisation.
+    nonisolated static let bundledRevisions: [StickerPackRevisionKey] = StickerPrefilledCache.bundled()?.revisions ?? []
 
     /// L'index de recherche des 200 gabarits et des packs se bâtit hors du fil principal.
     @concurrent
