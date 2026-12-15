@@ -6,12 +6,6 @@
       "entries": [
         {
           "catalog": "app",
-          "iosKey": "auth.signup.card.validateNow",
-          "androidName": "signup_validate_now",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "auth.signup.card.code.lead",
           "androidName": "signup_card_code_lead",
           "status": "adopted"

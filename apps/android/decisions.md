@@ -1247,9 +1247,11 @@ conditions d'utilisation. Miroirs : iOS (`apps/ios`, écrans `Login` et `Signup`
 - **`signup_phone_conflict`** dit désormais « saisissez-en un autre ou connectez-vous », comme iOS : le numéro est requis,
   « laissez-le vide » envoyait dans une impasse.
 - **Chaînes** : les nouvelles vivent dans `strings_entree_un_geste.xml` (sept langues, réservées dans
-  `i18n/manifest/auth.d/entree-un-geste-23997.json`). Les clés générées dont l'écran ne lit plus le texte
-  (`signup_phone_benefit`, `signup_validate_now`, `signup_language_pill`, `signup_language_change`, `login_magic_link`,
-  `login_username_label`) restent dans `strings_generated.xml` jusqu'à la prochaine génération depuis les catalogues iOS.
+  `i18n/manifest/auth.d/entree-un-geste-23997.json`). Cinq clés générées que l'écran ne lit plus
+  (`signup_phone_benefit`, `signup_validate_now`, `signup_language_pill`, `signup_language_change`,
+  `login_username_label`) quittent le manifeste et `strings_generated.xml` ; `login_magic_link` y reste tant qu'un témoin
+  iOS (`EmailSignInWordingTests`) épingle `auth.login.passwordless` au catalogue ; les trois clés iOS orphelines des deux côtés
+  (`auth.signup.phone.benefit`, `auth.signup.language.change`, `auth.signup.card.validateNow`) quittent le catalogue.
 - **Hors de ce lot** : `ProvenSessionOpener.hold` / `installHeld` / `discardHeld` (`sdk-core`) n'ont plus d'appelant dans
   l'application ; `SignupCodeStep.signedIn` est toujours faux, donc `SignupViewModel.onLinkOpenedElsewhere` n'a plus
   d'effet et `SignupProof.LINK` n'est plus produit. Leur retrait est un lot à part, avec un compilateur.

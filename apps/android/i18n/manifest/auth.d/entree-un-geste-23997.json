@@ -17,11 +17,11 @@
           "status": "android-only"
         },
         {
-          "androidName": "signup_identity_chip_description",
+          "androidName": "signup_identity_chip",
           "status": "android-only"
         },
         {
-          "androidName": "signup_language_chip_description",
+          "androidName": "signup_language_chip",
           "status": "android-only"
         }
       ]

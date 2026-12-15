@@ -133,7 +133,7 @@ class EpureEntreeStringsTest {
         assertThat(fr["onboarding_friends_badge"]).isEqualTo("+%1\$d chacun")
         assertThat(fr["onboarding_story_badge"]).isEqualTo("24 h")
         assertThat(fr["onboarding_age_picker_hint"]).isNotEmpty()
-        assertThat(fr["signup_language_chip_description"]).isEqualTo("Langue de lecture : %1\$s. Changer")
+        assertThat(fr["signup_language_chip"]).isEqualTo("Langue : %1\$s")
     }
 
     @Test
@@ -191,7 +191,7 @@ class EpureEntreeStringsTest {
     fun `the one-gesture entry is said in the seven languages with the same arguments`() {
         val keys = listOf(
             "login_identifier_label", "login_continue", "login_door_needs_password_or_email",
-            "signup_identity_chip_description", "signup_language_chip_description",
+            "signup_identity_chip", "signup_language_chip",
         )
         val fr = all("values-fr")
         assertThat(fr["login_identifier_label"]).isEqualTo("E-mail, téléphone ou pseudo")

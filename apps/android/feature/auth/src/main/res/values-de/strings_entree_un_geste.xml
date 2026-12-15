@@ -3,6 +3,6 @@
     <string name="login_identifier_label">E-Mail, Telefon oder Benutzername</string>
     <string name="login_continue">Weiter</string>
     <string name="login_door_needs_password_or_email">Gib dein Passwort ein oder deine E-Mail, um einen Code zu erhalten.</string>
-    <string name="signup_identity_chip_description">Benutzername %1$s. Name, Benutzername und Passwort bearbeiten</string>
-    <string name="signup_language_chip_description">Lesesprache: %1$s. Ändern</string>
+    <string name="signup_identity_chip">%1$s bearbeiten</string>
+    <string name="signup_language_chip">Sprache: %1$s</string>
 </resources>

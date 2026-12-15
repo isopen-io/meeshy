@@ -3,6 +3,6 @@
     <string name="login_identifier_label">البريد الإلكتروني أو الهاتف أو اسم المستخدم</string>
     <string name="login_continue">متابعة</string>
     <string name="login_door_needs_password_or_email">أدخل كلمة المرور، أو بريدك الإلكتروني لتلقي رمز.</string>
-    <string name="signup_identity_chip_description">اسم المستخدم %1$s. تعديل الاسم واسم المستخدم وكلمة المرور</string>
-    <string name="signup_language_chip_description">لغة القراءة: %1$s. تغيير</string>
+    <string name="signup_identity_chip">تعديل %1$s</string>
+    <string name="signup_language_chip">اللغة: %1$s</string>
 </resources>

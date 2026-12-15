@@ -70,14 +70,14 @@ internal fun SignupIdentityChips(
     ) {
         SignupChip(
             label = handle,
-            description = stringResource(R.string.signup_identity_chip_description, handle),
+            description = stringResource(R.string.signup_identity_chip, handle),
             enabled = !state.isSubmitting,
             onClick = onIdentity,
             modifier = Modifier.weight(1f, fill = false).testTag(SIGNUP_IDENTITY_CHIP_TAG),
         )
         SignupChip(
             label = listOf(flag, languageName).filter { it.isNotEmpty() }.joinToString(" "),
-            description = stringResource(R.string.signup_language_chip_description, languageName),
+            description = stringResource(R.string.signup_language_chip, languageName),
             enabled = !state.isSubmitting,
             onClick = { showLanguagePicker = true },
             modifier = Modifier.testTag(SIGNUP_LANGUAGE_CHIP_TAG),
