@@ -367,6 +367,9 @@ const PUBLIC_ROUTES: Array<{ method: string; url: string; why: string }> = [
   // chiffrée de bout en bout n'en dit rien au serveur), et un cache partagé le
   // sert à tous. Seau de débit propre, aucune lecture de base.
   { method: 'GET', url: '/api/v1/sticker-packs/:slug/revisions/:rev', why: "manifeste immuable d'une version de pack de stickers officiel, liste du registre, aucune identité lue ni servie" },
+  // #23999 — la table d'alias des stickers (ancien id de pack ou de sticker → `créateur.pack.clé`) : un fichier du
+  // dépôt, le même pour tous, servi à l'octet. Aucune identité lue ni servie.
+  { method: 'GET', url: '/api/v1/sticker-packs/aliases', why: "table d'alias des stickers du dépôt, la même pour tous, aucune identité lue ni servie" },
   // #4167 — porte CANONIQUE de jointure par lien (S1 invité, S2 inscrit) et ses
   // deux jumelles de session invitée : mêmes raisons que les quatre `anonymous/*`
   // ci-dessus, sous les nouveaux noms cibles (`docs/product/api-simplification/conversations.md`).

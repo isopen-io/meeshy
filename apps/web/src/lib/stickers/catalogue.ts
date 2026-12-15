@@ -12,6 +12,7 @@ import {
 } from '@meeshy/shared/types/sticker-catalogue';
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { parseStickerSemantics, type StickerSemantics } from '@meeshy/shared/types/sticker-copy';
+import { resolveStickerIdentity, type StickerPackAliases } from '@meeshy/shared/types/sticker-pack-aliases';
 import { buildStickerSearchIndex, stickerSemanticsIn, type StickerSearchIndex } from '@meeshy/shared/utils/sticker-search';
 
 import { browserIdle, type IdleScheduler } from '@/lib/view/screen-preload';
@@ -182,7 +183,7 @@ export function catalogueSemanticsOf(index: StickerSearchIndex, entry: StickerCa
   return parseStickerSemantics(raw) ?? raw;
 }
 
-/** L'entrée qu'un `templateId` désigne — un `cat.` ou un Mee rangé au catalogue. */
+/** L'entrée qu'un `templateId` désigne — un `cat.`, un Mee rangé au catalogue, ou son identifiant d'aujourd'hui (#23999). */
 export function catalogueEntryOfTemplate(index: StickerSearchIndex, templateId: string | undefined): StickerCatalogueEntry | undefined {
   if (templateId === undefined) return undefined;
   const id = stickerCatalogueIdOf(templateId);
@@ -190,9 +191,38 @@ export function catalogueEntryOfTemplate(index: StickerSearchIndex, templateId: 
     const position = index.byId.get(id);
     return position === undefined ? undefined : index.entries[position];
   }
-  if (!templateId.startsWith('mee.')) return undefined;
+  if (!templateId.startsWith('mee.')) return catalogueEntryOfIdentity(index, templateId);
   const meeId = templateId.slice('mee.'.length);
   return index.entries.find((entry) => entry.r === 'mee' && entry.id.slice(entry.id.indexOf('.') + 1) === meeId);
+}
+
+const keyOf = (entry: StickerCatalogueEntry): string => entry.n ?? entry.id.slice(entry.id.indexOf('.') + 1);
+
+/**
+ * La table d'alias que le catalogue chargé porte à lui seul : chaque id d'hier vers sa place d'aujourd'hui. Les
+ * anciens PACKS n'y sont pas : le catalogue ne les nomme plus, seule la table servie par la passerelle les connaît.
+ */
+const catalogueAliases = new WeakMap<StickerSearchIndex, StickerPackAliases>();
+const aliasesOfIndex = (index: StickerSearchIndex): StickerPackAliases => {
+  const known = catalogueAliases.get(index);
+  if (known !== undefined) return known;
+  const built: StickerPackAliases = { version: 1, publisher: 'meeshy', packs: {}, items: Object.fromEntries(index.entries.map((entry) => [entry.id, `${entry.f}/${keyOf(entry)}`])) };
+  catalogueAliases.set(index, built);
+  return built;
+};
+
+/**
+ * L'entrée qu'un sticker désigne sous N'IMPORTE LAQUELLE de ses formes (#23999) : `meeshy.<pack>.<clé>`,
+ * `<pack>/<clé>`, son id d'hier (`fait-main.combo-fiche-0`), ses gabarits (`cat.…`, `mee.…`). Une référence à un
+ * ANCIEN pack (`meeshy-fait-main/combo-fiche-0`) se lit par la table d'alias de la passerelle (`aliases`) ; sans
+ * elle, elle ne se devine pas.
+ */
+export function catalogueEntryOfIdentity(index: StickerSearchIndex, identity: string, aliases?: StickerPackAliases): StickerCatalogueEntry | undefined {
+  const own = aliasesOfIndex(index);
+  const table: StickerPackAliases = aliases === undefined ? own : { ...own, packs: aliases.packs, items: { ...own.items, ...aliases.items } };
+  const address = resolveStickerIdentity(table, identity);
+  if (address === null) return undefined;
+  return index.entries.find((entry) => entry.f === address.pack && keyOf(entry) === address.key);
 }
 
 export type CataloguePackView = { readonly slug: string; readonly stage: 'stable' | 'apercu' | 'archive' };
@@ -201,3 +231,6 @@ export type CataloguePackView = { readonly slug: string; readonly stage: 'stable
 export const CATALOGUE_PACKS: readonly CataloguePackView[] = [...STICKER_CATALOGUE_PACKS]
   .map((pack) => ({ slug: pack.slug, stage: pack.stage }))
   .sort((a, b) => Number(a.stage !== 'stable') - Number(b.stage !== 'stable'));
+
+/** Le pack que la feuille ouvre : le premier pack DESSINÉ validé du catalogue (les packs de Mee ont leur onglet). */
+export const DEFAULT_CATALOGUE_PACK: string = STICKER_CATALOGUE_PACKS.find((pack) => pack.render === 'svg' && pack.stage === 'stable')?.slug ?? STICKER_CATALOGUE_PACKS[0].slug;

@@ -379,6 +379,20 @@ function registerInstalledRevisionsRoute(
   );
 }
 
+const aliasesJsonSchema = {
+  type: 'object',
+  properties: {
+    version: { type: 'integer' },
+    publisher: { type: 'string' },
+    packs: {
+      type: 'object',
+      description: 'Un ancien slug → son dossier et les packs qui l’ont remplacé, dans l’ordre de l’étagère',
+      additionalProperties: { type: 'object', properties: { dir: { type: 'string' }, successors: { type: 'array', items: { type: 'string' } } } },
+    },
+    items: { type: 'object', description: 'Un ancien id de catalogue (`<dossier>.<nom>`) → `<pack>/<clé>`', additionalProperties: { type: 'string' } },
+  },
+} as const;
+
 function registerAliasesRoute(fastify: FastifyInstance, aliases: () => ServedStickerPackAliases) {
   fastify.get(
     '/aliases',
@@ -390,26 +404,20 @@ function registerAliasesRoute(fastify: FastifyInstance, aliases: () => ServedSti
           'clés du catalogue (`créateur.pack.clé`). `packs` : un ancien slug → son dossier et les packs qui l’ont ' +
           'remplacé ; `items` : un ancien id de catalogue (`<dossier>.<nom>`) → `<pack>/<clé>`. Les clients y résolvent un ' +
           'favori, un récent ou un gabarit d’hier ; une version de manifeste reste immuable et servie, l’alias ne sert qu’à ' +
-          'ce qui désigne un sticker sans version. Publique, servie à l’octet, ETag fort égal au SHA-256 de ses octets, 304 ' +
-          'sans corps à qui le présente dans `If-None-Match`.',
+          'ce qui désigne un sticker sans version. Publique, la même pour tous ; ETag fort égal au SHA-256 du fichier du ' +
+          'dépôt, 304 sans corps à qui le présente dans `If-None-Match`.',
         tags: ['stickers'],
         summary: 'Get the sticker alias table',
-        response: {
-          200: { description: 'Les octets de la table (JSON)', type: 'string', format: 'binary' },
-          304: notModifiedJsonSchema,
-          429: errorResponseSchema,
-          500: errorResponseSchema,
-        },
+        response: { 200: envelope(aliasesJsonSchema), 304: notModifiedJsonSchema, 429: errorResponseSchema, 500: errorResponseSchema },
       },
     },
     async (request: FastifyRequest, reply: FastifyReply) => {
-      const table = aliases();
-      const etag = `"${table.sha256}"`;
+      const served = aliases();
+      const etag = `"${served.sha256}"`;
       reply.header('ETag', etag);
       reply.header('Cache-Control', STICKER_PACK_ALIASES_CACHE_CONTROL);
-      reply.header('X-Content-Type-Options', 'nosniff');
       if (ifNoneMatchMatches(request.headers['if-none-match'], etag)) return reply.code(304).send();
-      return reply.type('application/json; charset=utf-8').send(table.bytes);
+      return sendSuccess(reply, served.table);
     },
   );
 }

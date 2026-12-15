@@ -6,6 +6,7 @@
 //
 //   index.json                    { "revisions": [ { "slug": "mee", "rev": 1 }, … ] }
 //   manifests/<slug>@<rev>.json   les octets du manifeste, tels que la passerelle les sert
+//   aliases.json                  la table d'alias des stickers (#23999), telle que le dépôt la garde
 //   assets/<sha16>.<ext>          les actifs, sous le nom de leur adresse (/api/v1/pack-assets/<sha16>.<ext>)
 //
 // La source est le registre (`packages/shared/design/sticker-packs/packs.json`, version COURANTE de chaque
@@ -22,6 +23,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const REGISTRY = join(ROOT, 'packages/shared/design/sticker-packs/packs.json');
 const STORE = join(ROOT, 'services/gateway/assets/packs');
+/** La table d'alias des stickers (#23999) : un favori d'avant le découpage thématique se relit sans réseau. */
+const ALIASES = join(ROOT, 'packages/shared/design/sticker-packs/aliases.json');
 const OUTPUT = join(ROOT, 'packages/MeeshySDK/Sources/MeeshyUI/StickerPrefilledCache');
 const ASSET_FILE = /^[0-9a-f]{16}\.(lottie|webp)$/;
 
@@ -58,6 +61,7 @@ function expectedFiles() {
     return { slug, rev: manifest.rev };
   });
   files.set('index.json', Buffer.from(`${JSON.stringify({ revisions }, null, 2)}\n`));
+  files.set('aliases.json', readFileSync(ALIASES));
   return files;
 }
 

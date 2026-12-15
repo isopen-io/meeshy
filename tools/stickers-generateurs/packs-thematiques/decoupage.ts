@@ -5,6 +5,7 @@
  *   apps/web/public/stickers/catalogue/core.json         `f` = le pack, `n` = la clé dans le pack, `o` = la sorte
  *   apps/web/public/stickers/catalogue/<langue>.json     le nom et la description de chaque pack, sept langues
  *   packages/shared/types/sticker-catalogue-packs.ts     la liste des packs (`STICKER_CATALOGUE_PACKS`)
+ *   packages/MeeshySDK/…/StickerCataloguePack+Drawn.swift la même liste, pour le SDK iOS (`StickerCataloguePack.drawn`)
  *   packages/shared/design/sticker-packs/aliases.json    l'ancien id → le nouveau, servi par la passerelle
  *
  * L'identifiant d'un sticker est `créateur.pack.clé` (`meeshy.humour.fou-rire`) : `f` en donne le pack, `n`
@@ -35,6 +36,7 @@ import {
   type Language,
   type Named,
   type PackRule,
+  type Stage,
 } from './regles';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -44,6 +46,7 @@ export const OUTPUTS = {
   core: join(CATALOGUE, 'core.json'),
   doc: (language: Language) => join(CATALOGUE, `${language}.json`),
   packs: join(ROOT, 'packages/shared/types/sticker-catalogue-packs.ts'),
+  swiftPacks: join(ROOT, 'packages/MeeshySDK/Sources/MeeshySDK/Stickers/StickerCataloguePack+Drawn.swift'),
   aliases: join(ROOT, 'packages/shared/design/sticker-packs/aliases.json'),
 } as const;
 
@@ -185,6 +188,7 @@ export type Split = {
   readonly core: Core;
   readonly docs: Readonly<Record<Language, LanguageDoc>>;
   readonly packsModule: string;
+  readonly swiftPacks: string;
   readonly aliases: StickerAliases;
 };
 
@@ -217,6 +221,36 @@ function packsModuleOf(rules: readonly PackRule[]): string {
     'export const STICKER_CATALOGUE_PACKS = [',
     ...rules.map(line),
     '] as const;',
+    '',
+  ].join('\n');
+}
+
+/**
+ * Les packs d'hier et leur étape : un client qui relit un catalogue gardé d'avant le découpage les présente encore à
+ * leur place, l'archive comprise.
+ */
+const LEGACY_STAGES: readonly (readonly [string, Stage])[] = [
+  ...Object.values(LEGACY_PACK_OF_DIR).filter((slug) => !['mee', 'meo', 'mee-et-meo'].includes(slug)).map(
+    (slug): readonly [string, Stage] => [slug, slug === 'meeshy-v1' ? 'archive' : ['meeshy-calendrier', 'meeshy-meteo-fetes', 'meeshy-lieux', 'meeshy-monuments', 'meeshy-duos', 'meeshy-kawaii', 'meeshy-droles', 'meeshy-culture', 'meeshy-geek'].includes(slug) ? 'apercu' : 'stable'],
+  ),
+  ...['heure', 'jours', 'meteo', 'route', 'voyage', 'sport', 'routines', 'mobile', 'ecrans', 'lien', 'pratique', 'fetes', 'jeux'].map((theme): readonly [string, Stage] => [`meeshy-instants-${theme}`, 'stable']),
+];
+
+function swiftPacksOf(rules: readonly PackRule[]): string {
+  const stage = (value: Stage): string => (value === 'apercu' ? '.preview' : `.${value}`);
+  const line = ([slug, value]: readonly [string, Stage]) => `        StickerCataloguePack(slug: "${slug}", stage: ${stage(value)}),`;
+  const drawn = rules.filter((rule) => rule.render === 'svg').map((rule) => [rule.slug, rule.stage] as const);
+  return [
+    '// GÉNÉRÉ par `bun tools/stickers-generateurs/packs-thematiques/decoupage.ts` (#23999) — ne pas éditer.',
+    '',
+    'extension StickerCataloguePack {',
+    '    /// Les packs dessinés que ce binaire connaît, dans l’ordre de l’étagère : les packs thématiques (#23999), puis',
+    '    /// ceux d’avant le découpage, qu’un catalogue gardé peut encore nommer. Les packs de Mee et de Meo n’y sont pas :',
+    '    /// la feuille a déjà leurs pages.',
+    '    public static let drawn: [StickerCataloguePack] = [',
+    ...[...drawn, ...LEGACY_STAGES].map(line),
+    '    ]',
+    '}',
     '',
   ].join('\n');
 }
@@ -268,6 +302,7 @@ export function decoupe(sources: SplitSources): Split {
     core: { ...sources.core, stickers },
     docs,
     packsModule: packsModuleOf(PACKS),
+    swiftPacks: swiftPacksOf(PACKS),
     aliases: { generated: ALIASES_NOTICE, version: 1, publisher: PUBLISHER, packs: byKey(packs), items: byKey(items) },
   };
 }
@@ -305,6 +340,7 @@ export function splitFiles(split: Split): ReadonlyMap<string, string> {
     [OUTPUTS.core, JSON.stringify(split.core)],
     ...LANGUAGES.map((language) => [OUTPUTS.doc(language), JSON.stringify(split.docs[language])] as const),
     [OUTPUTS.packs, split.packsModule],
+    [OUTPUTS.swiftPacks, split.swiftPacks],
     [OUTPUTS.aliases, aliases],
   ]);
 }

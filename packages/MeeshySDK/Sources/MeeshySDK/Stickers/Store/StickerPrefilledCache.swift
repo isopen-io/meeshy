@@ -1,10 +1,12 @@
 import Foundation
 
-/// **Le cache pré-rempli (#23141 § 6, #23147)** : les packs que l'application embarque — Mee, Meo, Mee & Meo —,
-/// lus sans réseau dès le premier lancement, à la FORME COMMUNE aux trois plateformes :
+/// **Le cache pré-rempli (#23141 § 6, #23147)** : les packs que l'application embarque — les émotions et les
+/// moments de Mee et de Meo, Mee & Meo (#23999) —, lus sans réseau dès le premier lancement, à la FORME COMMUNE
+/// aux trois plateformes :
 ///
 /// ```
-/// index.json                    { "revisions": [ { "slug": "mee", "rev": 1 }, … ] }
+/// index.json                    { "revisions": [ { "slug": "mee-emotions", "rev": 1 }, … ] }
+/// aliases.json                  la table d'alias des stickers (#23999), celle de `GET /sticker-packs/aliases`
 /// manifests/<slug>@<rev>.json   les octets du manifeste, tels que la passerelle les sert
 /// assets/<sha16>.<ext>          les actifs, sous le nom de leur adresse (/api/v1/pack-assets/<sha16>.<ext>)
 /// ```
@@ -41,6 +43,17 @@ public struct StickerPrefilledCache: Sendable, Equatable {
             .compactMap(Bundle.init(url:))
         return ([Bundle.main] + embedded).lazy.compactMap { bundled(in: $0) }.first { !$0.revisions.isEmpty }
     }
+
+    /// La table d'alias des stickers que l'application embarque (#23999) : un favori d'avant le découpage thématique
+    /// se relit sans réseau. `nil` si le cache n'en porte pas, ou si elle ne se lit pas.
+    public var aliases: StickerPackAliases? {
+        let file = directory.appendingPathComponent("aliases.json")
+        guard let data = try? Data(contentsOf: file), data.count <= Self.maxAliasesBytes,
+              let value = try? JSONDecoder().decode(StickerJSONValue.self, from: data) else { return nil }
+        return StickerPackAliases(json: value)
+    }
+
+    static let maxAliasesBytes = 2 * 1024 * 1024
 
     /// Les octets du manifeste de `key`, s'il est cité et présent : à juger.
     func manifestData(_ key: StickerPackRevisionKey) -> Data? {

@@ -10,6 +10,7 @@ import { meeStickerOfTemplate } from '@/lib/mee/catalog';
 import { renderMeeSticker } from '@/lib/mee/render';
 import {
   CATALOGUE_PACKS,
+  DEFAULT_CATALOGUE_PACK,
   catalogueEntryOfTemplate,
   catalogueLanguageOf,
   catalogueMessageSticker,
@@ -92,7 +93,7 @@ export function CatalogueStickerPanel({
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Filter>({ pack: 'meeshy-fait-main', mood: ALL });
+  const [filter, setFilter] = useState<Filter>({ pack: DEFAULT_CATALOGUE_PACK, mood: ALL });
   const [shown, setShown] = useState(PAGE);
   const [busy, setBusy] = useState(false);
   const [unavailable, setUnavailable] = useState(false);

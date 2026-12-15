@@ -5,6 +5,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import me.meeshy.sdk.model.sticker.StickerPackAliases
 import me.meeshy.sdk.model.sticker.StickerPackState
 import me.meeshy.sdk.model.sticker.StickerPackSummary
 import me.meeshy.sdk.net.NetworkResult
@@ -22,6 +23,7 @@ public class StickerPackStore @Inject constructor(private val api: StickerPackAp
     private val _packs = MutableStateFlow<List<StickerPackSummary>?>(null)
     private val _state = MutableStateFlow(StickerPackState())
     private val _catalogue = MutableStateFlow<List<StickerPackSummary>?>(null)
+    private val _aliases = MutableStateFlow<StickerPackAliases?>(null)
 
     /** `null` = on ne sait pas encore (les packs intégrés sont alors présumés installés). */
     public val packs: StateFlow<List<StickerPackSummary>?> = _packs.asStateFlow()
@@ -55,6 +57,21 @@ public class StickerPackStore @Inject constructor(private val api: StickerPackAp
         if (ok) refresh()
         return ok
     }
+
+    /**
+     * La table d'alias des stickers (#23999, `GET /sticker-packs/aliases`) : les packs et les clés d'avant le
+     * découpage thématique. Une panne garde la dernière table servie.
+     */
+    public suspend fun loadAliases() {
+        val result = apiCall { api.aliases() }
+        (result as? NetworkResult.Success)?.data?.let(StickerPackAliases::parse)?.let { _aliases.value = it }
+    }
+
+    /** Ce qu'un sticker nommé sous une forme d'hier ou d'aujourd'hui désigne ; `null` tant que la table n'est pas lue. */
+    public fun resolve(identity: String): Pair<String, String>? = _aliases.value?.resolve(identity)
+
+    /** Les packs qui portent aujourd'hui ce qu'un ancien pack portait ; lui-même sans table. */
+    public fun successorsOf(slug: String): List<String> = _aliases.value?.successorsOf(slug) ?: listOf(slug)
 
     public fun clearFailure() {
         _state.value = _state.value.clearFailure()

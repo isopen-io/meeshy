@@ -1,7 +1,7 @@
 /**
- * `GET /sticker-packs/aliases` (#23999) — la table d'alias des stickers, servie telle quelle : les trois clients y
- * résolvent un favori, un récent ou un gabarit nommé avant le découpage thématique. Publique (rien de qui la
- * demande n'est lu), servie à l'octet sous l'empreinte de ses octets, 304 sur `If-None-Match`.
+ * `GET /sticker-packs/aliases` (#23999) — la table d'alias des stickers, servie dans l'enveloppe commune : les trois
+ * clients y résolvent un favori, un récent ou un gabarit nommé avant le découpage thématique. Publique (rien de qui
+ * la demande n'est lu), sous l'empreinte du fichier du dépôt, 304 sur `If-None-Match`.
  *
  * @jest-environment node
  */
@@ -47,12 +47,20 @@ async function buildApp() {
 }
 
 describe('GET /sticker-packs/aliases (#23999)', () => {
-  it('sert la table à l’octet, sans authentification, sous l’empreinte de ses octets', async () => {
+  it('sert la table dans l’enveloppe commune, sans authentification, sous l’empreinte du fichier', async () => {
     const app = await buildApp();
     const response = await app.inject({ method: 'GET', url: '/sticker-packs/aliases' });
 
     expect(response.statusCode).toBe(200);
-    expect(response.rawPayload.equals(TABLE)).toBe(true);
+    expect(response.json()).toEqual({
+      success: true,
+      data: {
+        version: 1,
+        publisher: 'meeshy',
+        packs: { 'meeshy-fait-main': { dir: 'fait-main', successors: ['amour', 'humour'] } },
+        items: { 'fait-main.coeur': 'amour/coeur' },
+      },
+    });
     expect(response.headers['content-type']).toContain('application/json');
     expect(response.headers.etag).toBe(`"${createHash('sha256').update(TABLE).digest('hex')}"`);
     expect(response.headers['cache-control']).toBe(STICKER_PACK_ALIASES_CACHE_CONTROL);

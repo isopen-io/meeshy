@@ -4,8 +4,8 @@
  * Le découpage thématique (`tools/stickers-generateurs/packs-thematiques/decoupage.ts`) a renommé les packs et
  * les clés du catalogue ; `packages/shared/design/sticker-packs/aliases.json` dit où chaque ancien id est
  * passé. La passerelle la lit UNE fois, au premier besoin, à côté du registre (`packDesignDirCandidates`), et :
- * - la SERT telle quelle, à l'octet, sous l'empreinte de ses octets (`GET /api/v1/sticker-packs/aliases`) : les
- *   trois clients résolvent par elle un favori, un récent ou un gabarit d'hier ;
+ * - la SERT dans l'enveloppe commune, sous l'empreinte des octets du fichier (`GET /api/v1/sticker-packs/aliases`) :
+ *   les trois clients résolvent par elle un favori, un récent ou un gabarit d'hier ;
  * - la LIT pour les choix d'installation gardés sous un ancien slug (`stickerPackSpec`, sans migration des lignes
  *   `UserStickerPack`) et pour les gabarits `pack.<ancien slug>.<clé>` (`legacyStickerIdentity`).
  *
@@ -27,7 +27,7 @@ export const STICKER_PACK_ALIASES_FILE = 'sticker-packs/aliases.json';
 
 export type ServedStickerPackAliases = {
   readonly table: StickerPackAliases;
-  /** Les octets du fichier, servis tels quels ; ceux de la table vide s'il ne se lit pas. */
+  /** Les octets du fichier, dont l'empreinte est l'ETag de la route ; ceux de la table vide s'il ne se lit pas. */
   readonly bytes: Buffer;
   /** L'empreinte SHA-256 de ces octets : l'ETag fort de la route. */
   readonly sha256: string;

@@ -34,8 +34,9 @@ public struct StickerInstalledShelfPack: Identifiable, Hashable, Sendable {
 /// manifestes remis : il quitte l'étagère. Le sticker ENTIER d'un duo n'est pas offert : il n'existe que par la
 /// réunion de ses deux moitiés, comme dans le catalogue d'hier.
 public struct StickerInstalledShelf: Sendable {
-    /// Les packs de Mee et de Meo, que `MeeStickerCatalog` lisait du catalogue intégré.
-    public static let meePacks: Set<String> = ["mee", "meo", "mee-et-meo"]
+    /// Les packs de Mee et de Meo, que `MeeStickerCatalog` lisait du catalogue intégré : leurs émotions et leurs
+    /// moments depuis le découpage thématique (#23999, #24015), et ceux d'hier tant qu'un cache les sert encore.
+    public static let meePacks: Set<String> = ["mee-emotions", "mee-moments", "meo-emotions", "meo-moments", "mee-et-meo", "mee", "meo"]
     /// Les 200 gabarits, publiés en pack par C3.
     public static let templatesPack = "meeshy-gabarits"
     /// La loi rend aussi le sticker entier d'un duo, qui n'est pas offert : on lui en demande assez pour remplir.
@@ -44,13 +45,16 @@ public struct StickerInstalledShelf: Sendable {
     public let packs: [StickerInstalledShelfPack]
     public let index: StickerSearchIndex
     private let byIdentity: [String: StickerInstalledShelfItem]
+    /// La table des noms d'hier (#23999) : un favori rangé avant le découpage thématique se relit par elle.
+    private let aliases: StickerPackAliases?
 
-    public init(revisions: [StickerPackRevision], language: String, lexicons: [StickerMoodLexicon]) {
+    public init(revisions: [StickerPackRevision], language: String, lexicons: [StickerMoodLexicon], aliases: StickerPackAliases? = nil) {
         let current = StickerRevisionCombinations.current(revisions)
         let packs = current.map { Self.pack(of: $0, language: language) }
         self.packs = packs
         self.index = StickerRevisionCatalogue.searchIndex(of: current, lexicons: Self.withKeyLanguage(lexicons))
         self.byIdentity = Dictionary(packs.flatMap(\.items).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        self.aliases = aliases
     }
 
     public var items: [StickerInstalledShelfItem] { packs.flatMap(\.items) }
@@ -69,7 +73,9 @@ public struct StickerInstalledShelf: Sendable {
     /// L'item offert qu'une identité désigne — `nil` s'il a quitté l'étagère (pack retiré, item retiré d'une
     /// version) : un favori est un renvoi, ignoré à l'affichage, jamais purgé d'office.
     public func item(identity: String) -> StickerInstalledShelfItem? {
-        byIdentity[identity]
+        if let item = byIdentity[identity] { return item }
+        guard let today = aliases?.resolve(identity: identity) else { return nil }
+        return byIdentity["\(today.pack)/\(today.key)"]
     }
 
     /// Les identités que la requête appelle, par mot, titre et sens. Tout se lit sur l'appareil.
