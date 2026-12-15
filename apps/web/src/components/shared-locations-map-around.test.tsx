@@ -596,7 +596,7 @@ describe('ma fiche suit #21420 (#22653)', () => {
     expect(card?.querySelector('[data-map-self-settings]')).not.toBeNull();
   });
 
-  test('quelqu’un me voit : à quelle précision et jusqu’à quand, ce que je montre, gérer et tout arrêter', async () => {
+  test('quelqu’un me voit : jusqu’à quand (la précision se dit, « Ce que je montre » l’écrit une fois), gérer et tout arrêter', async () => {
     nameInConversations([{ id: ADA, displayName: 'Ada Lovelace' }]);
     const stopped: string[] = [];
     const sharing = { ...sharingOf(roster), stopSharing: async (userId: string) => {
@@ -608,7 +608,7 @@ describe('ma fiche suit #21420 (#22653)', () => {
     await click(node.querySelector('[data-map-self-pin] button'));
     const card = node.querySelector('[data-map-self-card]');
     const status = card?.querySelector('[data-map-self-status]');
-    expect(status?.querySelector('[data-map-self-status-shown]')?.textContent).toMatch(/^1 · À un quartier près · jusqu’à/);
+    expect(status?.querySelector('[data-map-self-status-shown]')?.textContent).toMatch(/^1 · jusqu’à/);
     expect(status?.querySelector('[data-map-self-status-shown] svg')).not.toBeNull();
     expect(status?.querySelector('[data-map-self-status-shown]')?.getAttribute('aria-hidden')).toBe('true');
     expect(status?.querySelector('.sr-only')?.textContent).toMatch(/^Visible par 1 personne · À un quartier près · jusqu’à/);

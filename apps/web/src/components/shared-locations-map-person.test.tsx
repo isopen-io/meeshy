@@ -140,7 +140,8 @@ describe('la carte posée sur la personne de la fiche', () => {
     act(() => node.querySelector<HTMLButtonElement>('[data-shared-location-pin="u-ana"] button')?.click());
     await settle();
     expect(node.querySelector('[data-unified-map-card="u-ana"]')?.textContent).toContain('Position exacte');
-    expect(node.querySelector('[data-unified-map-rail-entry="u-ana"]')?.getAttribute('aria-current')).toBe('true');
+    expect(node.querySelector('[data-shared-locations]')?.getAttribute('data-map-center')).toBe('38.72000,-9.14000');
+    expect(node.querySelector('[data-unified-map-rail], [data-unified-map-rail-handle]')).toBeNull();
   });
 
   test('sans personne choisie, aucune fiche : la carte de tous mes proches reste libre', async () => {
@@ -170,15 +171,19 @@ describe('la carte posée sur la personne de la fiche', () => {
     expect(node.querySelector('[data-shared-location-pin="u-leo"]')).not.toBeNull();
   });
 
-  test('↑ et ↓ passent à la personne voisine du rail', async () => {
+  test('↑ et ↓ passent à la personne voisine ; devant une fiche, le rail se retire : la rangée de fiches fait défiler les mêmes personnes (#24074)', async () => {
     const node = await open({ focusUserId: 'u-leo', locations: [served(), served({ userId: 'u-ana', latitude: 38.72, longitude: -9.14 })] });
     await settle();
-    const before = node.querySelector('[data-unified-map-rail-entry][aria-current="true"]')?.getAttribute('data-unified-map-rail-entry');
-    act(() => node.querySelector(`[data-unified-map-card="${before}"]`)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
-    act(() => node.querySelector(`[data-unified-map-card="${before}"]`)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })));
+    const centre = () => node.querySelector('[data-shared-locations]')?.getAttribute('data-map-center');
+    const card = (id: string) => node.querySelector(`[data-unified-map-card="${id}"]`);
+    const onLeo = centre();
+    expect(node.querySelector('[data-unified-map-rail], [data-unified-map-rail-handle]')).toBeNull();
+    act(() => card('u-leo')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
     await settle();
-    const after = node.querySelector('[data-unified-map-rail-entry][aria-current="true"]')?.getAttribute('data-unified-map-rail-entry');
-    expect([before, after].sort()).toEqual(['u-ana', 'u-leo']);
+    expect(centre()).toBe('38.72000,-9.14000');
+    act(() => card('u-ana')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })));
+    await settle();
+    expect(centre()).toBe(onLeo);
   });
 
   test('la fiche laisse la carte manipulable : aucune modale ne rend la carte et les autres épingles inertes', async () => {

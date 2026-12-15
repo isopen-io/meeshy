@@ -118,7 +118,7 @@ function Signal({ data, glyph, text, label }: { readonly data: `data-${string}`;
 
 function DenseAction({ title, label, glyph, tint, badge = null, onPress }: { readonly title: string; readonly label?: string; readonly glyph: ReactNode; readonly tint: string; readonly badge?: ReactNode; readonly onPress: () => void }) {
   return (
-    <button type="button" {...(label === undefined ? {} : { 'aria-label': label })} onClick={onPress} className="map-dense-action btn-press focus-visible:outline-2 focus-visible:outline-offset-2">
+    <button type="button" data-kit-action-hit="" {...(label === undefined ? {} : { 'aria-label': label })} onClick={onPress} className="map-dense-action btn-press focus-visible:outline-2 focus-visible:outline-offset-2">
       <span aria-hidden="true" className="map-dense-action__disc bring-badge-host">
         <MeeshyGlassButtonFace size={MAP_DENSITY.actionDisc} tone="theme" glyphTint={tint} glyph={glyph} />
         {badge}
