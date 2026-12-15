@@ -15,6 +15,14 @@ nonisolated struct DirectionsDestination: Equatable, Sendable {
     }
 }
 
+@MainActor
+extension DirectionsDestination {
+    /// La position d'une personne telle qu'elle est SERVIE, sous le nom où je la vois.
+    init(pin: SharedLocationPin) {
+        self.init(latitude: pin.latitude, longitude: pin.longitude, name: pin.name)
+    }
+}
+
 /// Les apps de navigation vers lesquelles un itinéraire peut partir (#24045), dans l'ordre où elles s'offrent.
 nonisolated enum DirectionsApp: String, CaseIterable, Identifiable, Sendable {
     case appleMaps, googleMaps, waze
@@ -63,6 +71,12 @@ nonisolated enum DirectionsOffer: Equatable, Sendable {
     }
 }
 
+/// Un itinéraire qui attend son choix : où il mène, et les apps que l'appareil confirme.
+nonisolated struct DirectionsRequest: Equatable, Sendable {
+    let destination: DirectionsDestination
+    let apps: [DirectionsApp]
+}
+
 /// Ce qui interroge et ouvre les apps de navigation de l'appareil.
 @MainActor
 protocol DirectionsLauncherProviding: AnyObject {
@@ -85,6 +99,18 @@ extension DirectionsLauncherProviding {
     func launch(_ app: DirectionsApp, to destination: DirectionsDestination) {
         guard let route = app.route(to: destination) else { return openAppleMaps(to: destination) }
         open(route)
+    }
+
+    /// Le geste « Itinéraire » entier (#24049) : une seule app ouvre aussitôt et rien n'attend (`nil`) ; plusieurs
+    /// rendent le choix à présenter (`DirectionsRequestChooser`).
+    func start(to destination: DirectionsDestination) -> DirectionsRequest? {
+        switch offer() {
+        case .open(let app):
+            launch(app, to: destination)
+            return nil
+        case .choose(let apps):
+            return DirectionsRequest(destination: destination, apps: apps)
+        }
     }
 }
 
@@ -125,6 +151,33 @@ struct DirectionsChooser: ViewModifier {
         Binding(get: { !apps.isEmpty }, set: { shown in
             guard !shown else { return }
             apps = []
+        })
+    }
+}
+
+/// Le choix de l'app pour un itinéraire qui attend (#24049) : l'hôte garde la demande, la feuille l'ouvre dans l'app
+/// choisie. `nil`, rien ne se présente.
+struct DirectionsRequestChooser: ViewModifier {
+    @Binding var request: DirectionsRequest?
+    let launcher: any DirectionsLauncherProviding
+
+    init(request: Binding<DirectionsRequest?>, launcher: (any DirectionsLauncherProviding)? = nil) {
+        self._request = request
+        self.launcher = launcher ?? DirectionsLauncher.shared
+    }
+
+    func body(content: Content) -> some View {
+        let destination = request?.destination
+        return content.modifier(DirectionsChooser(apps: apps) { app in
+            guard let destination else { return }
+            launcher.launch(app, to: destination)
+        })
+    }
+
+    private var apps: Binding<[DirectionsApp]> {
+        Binding(get: { request?.apps ?? [] }, set: { shown in
+            guard shown.isEmpty else { return }
+            request = nil
         })
     }
 }

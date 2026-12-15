@@ -389230,43 +389230,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "مرئية لك وحدك"
+            "value": "أنت فقط"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur für dich sichtbar"
+            "value": "Nur du"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visible only to you"
+            "value": "Only you"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visible solo para ti"
+            "value": "Solo tú"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visible par toi seul"
+            "value": "Toi seul"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visibile solo a te"
+            "value": "Solo tu"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visível só para você"
+            "value": "Só você"
           }
         }
       }
@@ -390327,43 +390327,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "غير مُشارَك — لا أحد يراك"
+            "value": "لا أحد"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nicht geteilt — niemand sieht dich"
+            "value": "Niemand"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not shared — nobody can see you"
+            "value": "Nobody"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No compartida — nadie puede verte"
+            "value": "Nadie"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non partagée — tu n'es visible par personne"
+            "value": "Personne"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non condivisa — nessuno può vederti"
+            "value": "Nessuno"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Não compartilhada — ninguém pode te ver"
+            "value": "Ninguém"
           }
         }
       }
@@ -390374,43 +390374,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "متوقف مؤقتًا — وضع الشبح يخفيك عن الجميع"
+            "value": "متوقف مؤقتًا"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pausiert — der Geistermodus verbirgt dich vor allen"
+            "value": "Pausiert"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paused — ghost mode hides you from everyone"
+            "value": "Paused"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En pausa — el modo fantasma te oculta a todos"
+            "value": "En pausa"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "En pause — le mode fantôme te masque à tous"
+            "value": "En pause"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "In pausa — la modalità fantasma ti nasconde a tutti"
+            "value": "In pausa"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Em pausa — o modo fantasma te esconde de todos"
+            "value": "Em pausa"
           }
         }
       }

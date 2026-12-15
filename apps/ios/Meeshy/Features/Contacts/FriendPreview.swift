@@ -233,17 +233,17 @@ private struct FriendPreviewLink: View {
 
 // MARK: - Ce que l'aperçu dit
 
-/// Ce que l'aperçu dit d'un ami, en valeurs : « cercle · lieu · fraîcheur », puis les pastilles servies.
+/// Ce que l'aperçu dit d'un ami, en valeurs : « lieu · fraîcheur », puis les pastilles servies. Le cercle et la
+/// batterie ne s'y écrivent pas (#24049) : l'avatar les porte, une seule fois, et les dit à VoiceOver.
 struct FriendPreviewFacts: Equatable {
-    /// « Proche · Bastille · il y a 2 min » ; `nil` : ni cercle, ni position.
+    /// « Bastille · il y a 2 min » ; `nil` sans position servie.
     let detail: String?
-    /// « 1,2 km de moi » quand sa position et la mienne sont connues ; sinon la distance d'un Sang, tant qu'elle vit.
+    /// « 1,2 km » quand sa position et la mienne sont connues ; sinon la distance d'un Sang, tant qu'elle vit.
     let distance: String?
     let motion: SharedLocationMotion?
-    let battery: BatteryReaderState?
     let listening: AvatarListening?
 
-    var hasChips: Bool { distance != nil || motion != nil || battery != nil || listening != nil }
+    var hasChips: Bool { distance != nil || motion != nil || listening != nil }
 
     static func make(circle: RelationLevel?, live: FriendLiveSignals, pin: SharedLocationPin?, place: String?,
                      me: UnifiedMapPoint?, now: Date, locale: Locale) -> FriendPreviewFacts {
@@ -252,17 +252,13 @@ struct FriendPreviewFacts: Equatable {
             UnifiedMapPersonCardModel.make(pin: $0, place: place, me: me, isOffline: false,
                                            served: UnifiedMapCardServed(battery: live.battery, listening: live.listening))
         }
-        let detail = [level.map(CircleLevelNames.title(of:)), card.flatMap { UnifiedMapPeopleCopy.whereAndWhen($0, now: now) }]
-            .compactMap { $0 }
-            .joined(separator: " · ")
         let bloodDistance = level == .blood
-            ? BloodDistanceDisplay.visible(live.distance, at: now).map { BloodDistanceWording.line($0.distance, locale: locale) }
+            ? BloodDistanceDisplay.visible(live.distance, at: now).map { BloodDistanceWording.figure($0.distance, locale: locale) }
             : nil
         return FriendPreviewFacts(
-            detail: detail.isEmpty ? nil : detail,
+            detail: card.flatMap { UnifiedMapPeopleCopy.whereAndWhen($0, now: now) },
             distance: card.flatMap { UnifiedMapPeopleCopy.distance($0, locale: locale) } ?? bloodDistance,
             motion: card?.shownMotion(now: now),
-            battery: live.battery,
             listening: live.listening
         )
     }
@@ -284,6 +280,8 @@ struct FriendPreviewMenu: ViewModifier {
     let onRename: (() -> Void)?
 
     @State private var confirmsBlock = false
+    /// L'itinéraire qui attend le choix de son app (#24049) ; une seule app confirmée ouvre aussitôt.
+    @State private var directions: DirectionsRequest?
 
     func body(content: Content) -> some View {
         content
@@ -299,6 +297,7 @@ struct FriendPreviewMenu: ViewModifier {
             } message: {
                 Text(FriendPreviewCopy.blockMessage(name: friend.shownName))
             }
+            .modifier(DirectionsRequestChooser(request: $directions))
     }
 
     @ViewBuilder
@@ -338,7 +337,8 @@ struct FriendPreviewMenu: ViewModifier {
         case .circle: OurCircleChipPresenter.present(userId: friend.id)
         case .directions:
             guard let entry = live.position else { return }
-            PersonLocationMapScreen.openDirections(to: FriendPreviewPlace.pin(of: friend, entry: entry))
+            let pin = FriendPreviewPlace.pin(of: friend, entry: entry)
+            directions = DirectionsLauncher.shared.start(to: DirectionsDestination(pin: pin))
         case .battery: Task { await FriendPreviewBattery.ask(friend.id) }
         case .whereAreYou: Task { await LocationAskGestures.ask(friend.id) }
         case .withdrawPosition: Task { await LocationAskGestures.withdraw(friend.id) }
@@ -368,8 +368,8 @@ enum FriendPreviewBattery {
     }
 }
 
-/// L'aperçu : la mini-carte s'il me partage sa position, l'avatar (56) avec ce qu'il écoute en orbite et sa batterie,
-/// son nom et sa flamme, son @pseudo, « cercle · lieu · fraîcheur », puis les pastilles servies.
+/// L'aperçu : la mini-carte s'il me partage sa position, l'avatar (56) avec son cercle, ce qu'il écoute en orbite et sa
+/// batterie, son nom et sa flamme, son @pseudo, « lieu · fraîcheur », puis les pastilles servies.
 struct FriendPreviewCard: View {
     let friend: FriendRequestUser
     let moodEmoji: String?
@@ -488,8 +488,8 @@ struct FriendPreviewCard: View {
         }
     }
 
-    /// Les pastilles servies, et elles seules : distance, déplacement, batterie — teintées du cercle —, puis l'écoute,
-    /// seule en contour (maquette).
+    /// Les pastilles servies, et elles seules : distance et déplacement — teintées du cercle —, puis l'écoute, seule
+    /// en contour (maquette). La batterie n'en est plus : la capsule de l'avatar la montre, une seule fois.
     private func chips(_ facts: FriendPreviewFacts) -> some View {
         FlowLayout(itemSpacing: MeeshySpacing.sm, lineSpacing: MeeshySpacing.sm) {
             if let distance = facts.distance {
@@ -499,12 +499,6 @@ struct FriendPreviewCard: View {
             if let motion = facts.motion, let symbol = LocationMotionGlyph.symbol(for: motion) {
                 MeeshyBadge(.label(LocationMotionGlyph.label(for: motion)), leading: .systemImage(symbol),
                             surface: .tonal, tint: tint, size: .s28)
-            }
-            if let battery = facts.battery {
-                MeeshyBadge(.label(UnifiedMapPeopleCopy.battery(battery, locale: locale)),
-                            leading: .systemImage(BatteryAnnouncementWording.iconName(for: battery)),
-                            surface: .tonal, tint: tint, size: .s28,
-                            label: BloodLocationCopy.battery(level: battery.level))
             }
             if let listening = facts.listening {
                 MeeshyBadge(.label("\(listening.glyph) \(listening.text)"), surface: .outline, tint: tint, size: .s28,

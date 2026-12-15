@@ -1,4 +1,5 @@
 import XCTest
+import MeeshySDK
 @testable import Meeshy
 
 /// L'itinéraire part dans l'app de navigation CHOISIE (#24045) : seules celles que l'appareil confirme s'offrent, une
@@ -90,6 +91,53 @@ final class DirectionsLauncherTests: XCTestCase {
 
         XCTAssertEqual(sut.appleMapsDestinations, [bastille])
         XCTAssertTrue(sut.openedURLs.isEmpty)
+    }
+
+    // MARK: - Le geste entier (#24049)
+
+    func test_start_singleApp_opensAtOnce_andNothingWaits() {
+        let sut = makeSUT(installed: ["waze"])
+
+        XCTAssertNil(sut.start(to: bastille))
+        XCTAssertEqual(sut.openedURLs.map(\.absoluteString), ["waze://?ll=48.853000,2.369200&navigate=yes"])
+    }
+
+    func test_start_onlyAppleMaps_opensAppleMaps_inThePersonsOwnTransportMode() {
+        let sut = makeSUT(installed: ["maps"])
+
+        XCTAssertNil(sut.start(to: bastille))
+        XCTAssertEqual(sut.appleMapsDestinations, [bastille])
+        XCTAssertTrue(sut.openedURLs.isEmpty)
+    }
+
+    func test_start_severalApps_opensNothing_andHandsTheChoice() {
+        let sut = makeSUT(installed: ["maps", "comgooglemaps"])
+
+        XCTAssertEqual(sut.start(to: bastille), DirectionsRequest(destination: bastille, apps: [.appleMaps, .googleMaps]))
+        XCTAssertTrue(sut.openedURLs.isEmpty)
+        XCTAssertTrue(sut.appleMapsDestinations.isEmpty)
+    }
+
+    func test_destination_fromAPin_isThePositionAsServed_underTheNameISee() {
+        let pin = SharedLocationPin(id: "awa", latitude: 48.853, longitude: 2.3692, radiusMeters: 25, precision: .exact,
+                                    name: "Awa", initials: "A", presence: nil,
+                                    deadline: Date(timeIntervalSince1970: 1_800_000_000), circle: .close)
+
+        XCTAssertEqual(DirectionsDestination(pin: pin), bastille)
+    }
+
+    /// Les trois hôtes qui forçaient Plans à pied passent par le lanceur : la marche forcée a quitté le dépôt.
+    func test_hosts_noLongerForceWalkingInAppleMaps() throws {
+        let hosts = ["Meeshy/Features/SharedLocation/Map/PersonLocationMapScreen.swift",
+                     "Meeshy/Features/SharedLocation/Map/ProfileWhereCard.swift",
+                     "Meeshy/Features/Contacts/FriendPreview.swift"]
+        try hosts.forEach { path in
+            let source = AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
+            XCTAssertTrue(source.contains("DirectionsLauncher.shared.start(to: DirectionsDestination(pin: pin))"), path)
+            XCTAssertTrue(source.contains("DirectionsRequestChooser(request: $directions)"), path)
+            XCTAssertFalse(source.contains("MKLaunchOptionsDirectionsModeWalking"), path)
+            XCTAssertFalse(source.contains("openDirections(to:"), path)
+        }
     }
 
     // MARK: - Les noms et la déclaration
