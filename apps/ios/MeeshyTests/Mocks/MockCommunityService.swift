@@ -162,9 +162,12 @@ final class MockCommunityService: CommunityServiceProviding, @unchecked Sendable
     var joinResult: Result<CommunityJoinOutcome, Error> = .success(.joined(CommunityStubs.member(id: "m", userId: "u", role: "member")))
     private(set) var joinCallCount = 0
     private(set) var lastJoinViaLink: Bool?
+    /// Appelé PENDANT l'adhésion, avant la réponse : un témoin y tient la requête en vol (#23976).
+    var onJoin: (@MainActor () async -> Void)?
     func join(communityId: String, viaLink: Bool) async throws -> CommunityJoinOutcome {
         joinCallCount += 1
         lastJoinViaLink = viaLink
+        await onJoin?()
         return try joinResult.get()
     }
 

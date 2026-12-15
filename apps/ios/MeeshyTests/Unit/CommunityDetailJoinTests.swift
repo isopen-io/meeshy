@@ -14,11 +14,15 @@ final class CommunityDetailJoinTests: XCTestCase {
 
     func test_join_unDoubleToucher_nEnvoieQuUneAdhesion() async {
         let service = MockCommunityService()
+        let inFlight = JoinInFlight()
+        service.onJoin = { await inFlight.hold() }
         let viewModel = makeSUT(service: service)
 
-        async let first: Void = viewModel.joinCommunity()
-        async let second: Void = viewModel.joinCommunity()
-        _ = await (first, second)
+        let first = Task { await viewModel.joinCommunity() }
+        while !inFlight.isHeld { await Task.yield() }
+        await viewModel.joinCommunity()
+        inFlight.release()
+        await first.value
 
         XCTAssertEqual(service.joinCallCount, 1)
         XCTAssertFalse(viewModel.isJoining, "l'adhésion finie rend la main")
@@ -93,5 +97,25 @@ final class CommunityDetailJoinTests: XCTestCase {
 
         XCTAssertTrue(source.contains(".disabled(viewModel.isJoining)"), "« Rejoindre » ne repart pas pendant le vol")
         XCTAssertTrue(source.contains("if let failure = viewModel.joinFailure"), "l'échec se dit sous le bouton")
+    }
+}
+
+/// Tient la PREMIÈRE adhésion en vol jusqu'au relâchement (#23976) : le second toucher
+/// arrive donc pendant qu'elle part, quel que soit l'ordonnancement. Toute adhésion
+/// suivante passe sans attendre, pour qu'une garde cassée rougisse au lieu de bloquer.
+@MainActor
+private final class JoinInFlight {
+    private var continuation: CheckedContinuation<Void, Never>?
+    private(set) var isHeld = false
+
+    func hold() async {
+        guard !isHeld else { return }
+        isHeld = true
+        await withCheckedContinuation { continuation = $0 }
+    }
+
+    func release() {
+        continuation?.resume()
+        continuation = nil
     }
 }

@@ -48,6 +48,12 @@ export const BRING_ERROR_CODES = {
   QUOTA_EXCEEDED: 'BRING_QUOTA_EXCEEDED',
   /** Le Bring n'existe plus (déjà arrêté, expiré) ou n'est pas le mien — 404. */
   NOT_FOUND: 'BRING_NOT_FOUND',
+  /**
+   * L'envoi n'a pas sonné parce qu'un arrêt l'a devancé (#23953) — 404, comme `NOT_FOUND`, pour qu'un client
+   * d'avant garde sa lecture. Un client qui le connaît se TAIT : l'expéditeur vient d'annuler, rien n'a échoué.
+   * Il ne dit pas QUI a arrêté : un blocage posé à cet instant se lit de même, sans rien annoncer au bloqué.
+   */
+  CANCELLED: 'BRING_CANCELLED',
   /** Le compteur du quota est injoignable : on ne sonne pas sans compter — 503. */
   UNAVAILABLE: 'BRING_UNAVAILABLE',
   /** Le service est coupé sur cette passerelle (`BRING_ENABLED`) — 403, le même pour tous. */
