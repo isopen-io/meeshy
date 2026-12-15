@@ -71,6 +71,8 @@ final class ProfileBringViewModel: ObservableObject {
         case .quota:
             availability = current.counted(perDay: current.perDay, remainingToday: 0)
             notice = ProfileBringWording.quota(name: name)
+        case .cancelled:
+            break
         case .offline:
             notice = String(localized: "bring.offline", defaultValue: "Le Bring a besoin du réseau", bundle: .main)
         case .failed:

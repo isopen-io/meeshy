@@ -184,6 +184,7 @@ export function usePersonBring({
       return;
     }
     if (outcome.kind === 'gone') return patch({ available: false, remainingToday: 0 });
+    if (outcome.kind === 'cancelled') return;
     if (outcome.kind === 'quota') {
       patch({ remainingToday: 0 });
       return onNotice(translateCircles(language, 'bring.quota', { name }));

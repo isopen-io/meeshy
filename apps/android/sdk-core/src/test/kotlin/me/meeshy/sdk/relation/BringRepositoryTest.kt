@@ -76,6 +76,20 @@ class BringRepositoryTest {
     }
 
     @Test
+    fun `un envoi devance par un arret se dit annule, un autre 404 reste un echec (#23953)`() = runTest {
+        val repository = repository()
+        coEvery { api.send("u2") } throws HttpException(
+            Response.error<Any>(404, """{"success":false,"code":"BRING_CANCELLED","error":"x"}""".toResponseBody()),
+        )
+        assertThat(repository.send("u2")).isEqualTo(BringSendOutcome.Cancelled)
+        coEvery { api.send("u2") } throws HttpException(
+            Response.error<Any>(404, """{"success":false,"code":"BRING_NOT_FOUND","error":"x"}""".toResponseBody()),
+        )
+        assertThat(repository.send("u2")).isEqualTo(BringSendOutcome.Failed)
+        assertThat(repository.outgoing.value).isEmpty()
+    }
+
+    @Test
     fun `chaque refus est range par ce que l'ecran en dit, sans dire bloque`() = runTest {
         val repository = repository()
         coEvery { api.send("u2") } throws http(403)

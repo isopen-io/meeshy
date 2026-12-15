@@ -55,6 +55,29 @@ final class BringServiceTests: XCTestCase {
         XCTAssertEqual(outcome, .gone)
     }
 
+    func test_send_asksForTheServedRefusalCode() async {
+        let (service, api) = makeSUT()
+        api.stub("/bring/u1", result: APIResponse<BringSent>(success: true, data: sent(0), error: nil))
+
+        _ = await service.send(userId: "u1")
+
+        XCTAssertEqual(api.lastRequest?.rejectionPolicy, .structured)
+    }
+
+    func test_send_cancelledBeforeRinging_saysNothingFailed() async {
+        let (service, api) = makeSUT()
+        api.stubError("/bring/u1", error: MeeshyError.rejected(APIRejection(statusCode: 404, code: "BRING_CANCELLED", message: "x")))
+
+        let outcome = await service.send(userId: "u1")
+
+        XCTAssertEqual(outcome, .cancelled)
+    }
+
+    func test_sendOutcome_anyOtherRefusalStaysAFailure() {
+        XCTAssertEqual(BringSendOutcome.from(MeeshyError.rejected(APIRejection(statusCode: 404, code: "BRING_NOT_FOUND", message: "x"))), .failed)
+        XCTAssertEqual(BringSendOutcome.from(MeeshyError.server(statusCode: 404, message: "x")), .failed)
+    }
+
     func test_sendOutcome_readsQuotaOfflineAndFailure() {
         XCTAssertEqual(BringSendOutcome.from(MeeshyError.server(statusCode: 429, message: "Trop de requetes")), .quota)
         XCTAssertEqual(BringSendOutcome.from(MeeshyError.network(.noConnection)), .offline)
