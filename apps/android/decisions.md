@@ -1281,3 +1281,24 @@ conditions d'utilisation. Miroirs : iOS (`apps/ios`, écrans `Login` et `Signup`
   (`profile.where.hero.lastKnown` a quitté le catalogue) et ne sert plus qu'à la voix.
 - **Hors de ce lot** : la batterie servie sur la fiche (iOS la pose après le nom ; Android ne la montre pas, #22569) ;
   `FriendPreview.openDirections` garde son lancement direct, sans sélecteur.
+
+## ADR-043 — Les profils et les amis disent moins : l'avatar porte le cercle et la batterie, l'icône porte le mot (2026-12-15, #24050, jumelle web #24048)
+
+- **La rangée d'un ami** (`FriendRow`, loi `FriendRowLaw.detail`) : le cercle ne s'écrit plus sur la ligne de détail, la
+  pastille de l'avatar le porte ; `FriendRowDetailPart.Link` et `shownLink` quittent la loi. Restent « (épingle) 3,2 km »
+  (`BloodDistanceWords.figure`, la distance nue) et « (horloge) il y a 2 h » (`contacts_list_seen_*`). La phrase TalkBack
+  garde tout : le cercle, « à 3,2 km » dit en entier, « Vu il y a 2 h » (`contacts_list_last_seen_*`).
+- **L'aperçu d'un ami** (`FriendPreview`) : la batterie n'a plus de pastille, la capsule de l'avatar la montre une seule
+  fois ; le nom la dit (`previewNameSpoken`). La pastille de distance d'un Sang écrit la distance nue derrière l'épingle.
+- **Le bandeau d'une demande** (`ConnectionContextRow`) : « (horloge) Demande envoyée », « (personne +) Demande reçue »
+  (`profile_connection_context_*_short`) ; le nom est dans l'en-tête, la phrase entière reste la description lue.
+- **Face Liens sans lien** : « Aucun lien à partager » (`fiche_links_empty`, sept langues).
+- **Ce qui reste, et pourquoi** (règle 7 de l'épure, les repères propres à Meeshy) : `circles_intro`,
+  `circles_empty_subtitle`, `circles_locations_footnote`, `fiche_circle_common`, `fiche_circle_missing_*`,
+  `fiche_links_hint`, `vitrine_as_subtitle`, `profile_language_primary_subtitle`, `profile_progression_subtitle`,
+  `profile_voice_what` ; `shared_location_share_active` dit qui voit quoi jusqu'à quand, l'état d'un consentement.
+- **Photos** : `ProfileScreensPhotoTest` (`:feature:profile`) et `FriendRowPhotoTest` (`:feature:contacts`), par
+  `-Pmeeshy.profile.photos=record`, entrée `profile_photos` d'`android.yml`, artefact `android-profile-screens`. La face
+  Actions entière ne se compose pas sans Hilt (Talkie, Bring, position) : la photo en prend le haut. `OurCircleContent`
+  reçoit sa mini-carte par un emplacement (`where`) pour se composer sans magasin.
+- **Hors de ce lot** : la batterie sur la fiche de carte (#22569).
