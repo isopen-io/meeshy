@@ -1,9 +1,8 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import { useStore } from 'zustand/react';
 
-import { AuthBrandFooter, AuthRefusal, AuthSubmitButton, AuthTitle } from '@/components/auth-chrome';
+import { AuthBrandFooter, AuthRefusal, AuthSubmitButton } from '@/components/auth-chrome';
 import { AgeBlocked, AuthColumn, isAgeBelowMinimum } from '@/components/auth-column';
-import { AuthStoreBadges } from '@/components/auth-store-badges';
 import { Field } from '@/components/field';
 import { KeepSignedIn } from '@/components/keep-signed-in';
 import { MagicLinkPanel, defaultMagicLinkDeps, magicLinkRefusalText, type MagicLinkPanelDeps, type MagicLinkSent } from '@/components/magic-link-panel';

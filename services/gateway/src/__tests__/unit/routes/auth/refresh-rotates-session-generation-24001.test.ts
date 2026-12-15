@@ -259,7 +259,7 @@ describe('POST /auth/refresh — la génération du jeton tourne (#24001)', () =
   });
 
   it('le rejeu d’une génération périmée RÉVOQUE la session, répond 401 SESSION_REVOKED, journalise et prévient le titulaire', async () => {
-    const row = session({ tokenGeneration: 7, tokenGenerationConfirmedAt: new Date(Date.now() - SESSION_GENERATION_GRACE_MS - 5000), tokenGenerationRotatedBy: 'net:autre-origine' });
+    const row = session({ tokenGeneration: 7, tokenGenerationConfirmedAt: new Date(Date.now() - SESSION_GENERATION_GRACE_MS - 5000), tokenGenerationRotatedBy: `net:${'b'.repeat(64)}` });
     const { app, generateToken, securityEventCreate, sendSecurityAlertEmail } = await mount(row);
     presenting(6);
 
@@ -294,7 +294,7 @@ describe('POST /auth/refresh — la génération du jeton tourne (#24001)', () =
 
 describe('POST /auth/refresh — la coupure du socket de la session rejouée (#24001)', () => {
   it('annonce une fin de session ordinaire : ni « administrateur », ni message composé sur place', async () => {
-    const row = session({ tokenGeneration: 7, tokenGenerationConfirmedAt: new Date(Date.now() - SESSION_GENERATION_GRACE_MS - 5000), tokenGenerationRotatedBy: 'net:autre-origine' });
+    const row = session({ tokenGeneration: 7, tokenGenerationConfirmedAt: new Date(Date.now() - SESSION_GENERATION_GRACE_MS - 5000), tokenGenerationRotatedBy: `net:${'b'.repeat(64)}` });
     const { app, socket } = await mount(row);
     presenting(6);
 
@@ -507,7 +507,7 @@ describe('POST /auth/refresh — l’origine d’une rotation est une preuve d�
 describe('POST /auth/refresh — un jeton sans claim dépassé laisse une trace (#24001)', () => {
   it('émis avant la dernière rotation : le 401 doux écrit un événement', async () => {
     const rotatedAt = new Date(Date.now() - 60 * MINUTE_MS);
-    const row = session({ tokenGeneration: 4, tokenGenerationConfirmedAt: rotatedAt, tokenGenerationRotatedAt: rotatedAt, tokenGenerationRotatedBy: 'net:autre-origine' });
+    const row = session({ tokenGeneration: 4, tokenGenerationConfirmedAt: rotatedAt, tokenGenerationRotatedAt: rotatedAt, tokenGenerationRotatedBy: `net:${'b'.repeat(64)}` });
     const { app, securityEventCreate } = await mount(row);
     presenting(undefined, new Date(Date.now() - 3 * 60 * MINUTE_MS));
 

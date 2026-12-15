@@ -4,7 +4,6 @@ import { useStore } from 'zustand/react';
 import { AuthColumn } from '@/components/auth-column';
 import { AuthHeader } from '@/components/auth-header';
 import { AuthSiteFooter } from '@/components/auth-site-footer';
-import { AuthStoreBadges } from '@/components/auth-store-badges';
 import { useInterfaceLanguage } from '@/components/public-header';
 import { CountrySheet } from '@/components/country-sheet';
 import { DerivedIdentity } from '@/components/derived-identity';
