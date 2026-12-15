@@ -73,7 +73,7 @@ class UnifiedMapPlaceTitlerTest {
     }
 
     @Test
-    fun `une reponse en retard ne se publie pas, mais sa maille se garde`() = runTest {
+    fun `une reponse en retard ne se publie pas`() = runTest {
         val gate = CompletableDeferred<Unit>()
         val geocoder = Geocoder { point -> if (point.latitude > 47) parts else parts.copy(city = "Lyon", district = null) }
         geocoder.gate = gate
