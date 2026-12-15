@@ -23,17 +23,17 @@ struct UnifiedMapFloatingButtons: View {
                               value: UnifiedMapPublicationCopy.mode(mode), size: UnifiedMapDensity.chromeButton,
                               action: onCycleMode)
                 .accessibilityIdentifier("unifiedMap.button.mode")
-                .unifiedMapChrome(modePresence)
+                .modifier(UnifiedMapChromePresenceModifier(presence: modePresence))
             MeeshyGlassButton(systemImage: Self.symbol(of: style), label: UnifiedMapPublicationCopy.styleButton,
                               value: UnifiedMapPublicationCopy.style(style), size: UnifiedMapDensity.chromeButton,
                               action: onCycleStyle)
                 .accessibilityIdentifier("unifiedMap.button.style")
-                .unifiedMapChrome(stylePresence)
+                .modifier(UnifiedMapChromePresenceModifier(presence: stylePresence))
             MeeshyGlassButton(systemImage: isLocationRefused ? "location.slash" : "location.fill",
                               label: UnifiedMapPublicationCopy.locate(isRefused: isLocationRefused),
                               size: UnifiedMapDensity.chromeButton, action: onLocate)
                 .accessibilityIdentifier("unifiedMap.button.locate")
-                .unifiedMapChrome(locatePresence)
+                .modifier(UnifiedMapChromePresenceModifier(presence: locatePresence))
         }
     }
 

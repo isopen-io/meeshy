@@ -93,10 +93,13 @@ nonisolated enum UnifiedMapDensity {
     static let actionLabelGap: CGFloat = 4
     /// La hauteur d'une action de fiche : au moins la cible, 56 pt en pratique (88 avant).
     static let actionMinHeight: CGFloat = 56
-    /// L'avatar d'une fiche : 40 pt (48 avant) ; celui d'une personne qui me voit : 32 (36 avant).
+    /// L'avatar d'une fiche : 40 pt (48 avant).
     static let cardAvatar: CGFloat = 40
-    static let viewerAvatar: CGFloat = 32
-    /// L'avatar d'une personne dans la feuille de zone : 36 pt (44 avant).
+    /// Une rangée de personne (qui me voit, les personnes d'une zone) : la rangée compacte du kit, 52 pt de haut
+    /// (64 avant) autour d'un avatar de 36 (44 avant dans la feuille de zone).
+    static let personRow: MeeshyPersonRowSize = .compact
+    static let personRowHeight: CGFloat = 52
+    static let viewerAvatar: CGFloat = 36
     static let zoneAvatar: CGFloat = 36
     /// L'espace entre les blocs d'une fiche : 8 pt (12 avant) ; sa marge : 12 pt (16 avant).
     static let cardSpacing: CGFloat = MeeshySpacing.sm

@@ -5,18 +5,18 @@ import MeeshySDK
 /// pastille « 1 » quand il n'en reste qu'UN ; épuisé, l'état d'indisponibilité de l'hôte. Le compte complet ne s'écrit
 /// plus : il se dit (`ProfileBringWording.spokenCount`).
 nonisolated enum BringRemainingBadge: Equatable, Sendable {
-    case none
+    case silent
     case last
     case exhausted
 
     static func resolve(remainingToday: Int?) -> BringRemainingBadge {
-        guard let remainingToday else { return .none }
+        guard let remainingToday else { return .silent }
         if remainingToday <= 0 { return .exhausted }
-        return remainingToday == 1 ? .last : .none
+        return remainingToday == 1 ? .last : .silent
     }
 
     static func resolve(_ availability: BringAvailability?) -> BringRemainingBadge {
-        guard let availability, availability.available else { return .none }
+        guard let availability, availability.available else { return .silent }
         return resolve(remainingToday: availability.remainingToday)
     }
 

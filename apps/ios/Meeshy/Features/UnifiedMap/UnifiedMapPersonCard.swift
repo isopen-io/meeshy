@@ -19,6 +19,8 @@ struct UnifiedMapCardHandlers {
 /// porte le cercle), son nom et sa batterie servie, l'âge de sa position, la distance qui ouvre l'itinéraire, ce que
 /// le lien montre (déplacement, temps restant, écoute — seulement servis), et les actions sous le pouce ; le reste
 /// derrière ⋯. Ce qui est fermé est absent. L'heure qui passe se relit toutes les quinze secondes, sans réseau.
+/// Dense (#24074) : avatar de 40 pt, actions à disque de 36 pt, cibles de 44 pt ; une rangée sans rien à dire ne se
+/// monte pas.
 struct UnifiedMapPersonCard: View, Equatable {
     let model: UnifiedMapPersonCardModel
     let face: UnifiedMapPersonFace
@@ -33,7 +35,7 @@ struct UnifiedMapPersonCard: View, Equatable {
     @State private var directionsApps: [DirectionsApp] = []
     @Environment(\.locale) private var locale
 
-    static let avatarSize: CGFloat = 48
+    static let avatarSize: CGFloat = UnifiedMapDensity.cardAvatar
     private var theme: ThemeManager { ThemeManager.shared }
     private var tint: Color { LocationMapTint.color(for: model.circle) }
 
@@ -53,10 +55,12 @@ struct UnifiedMapPersonCard: View, Equatable {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 15)) { context in
-            VStack(alignment: .leading, spacing: MeeshySpacing.md) {
+            VStack(alignment: .leading, spacing: UnifiedMapDensity.cardSpacing) {
                 header(now: context.date)
                 distanceLine
-                signals(now: context.date)
+                if showsSignals(now: context.date) {
+                    signals(now: context.date)
+                }
                 actionsGrid
             }
         }
@@ -174,18 +178,24 @@ struct UnifiedMapPersonCard: View, Equatable {
 
     // MARK: - Ce que le lien montre
 
+    private func showsSignals(now: Date) -> Bool {
+        let moves = model.shownMotion(now: now).map { LocationMotionGlyph.symbol(for: $0) != nil } ?? false
+        return moves || model.remaining(now: now) != nil || model.listening != nil
+    }
+
     private func signals(now: Date) -> some View {
         HStack(spacing: MeeshySpacing.sm) {
             if let motion = model.shownMotion(now: now), let symbol = LocationMotionGlyph.symbol(for: motion) {
                 MeeshyBadge(.label(LocationMotionGlyph.label(for: motion)), leading: .systemImage(symbol),
-                            surface: .outline, tint: tint, size: .s28)
+                            surface: .outline, tint: tint, size: UnifiedMapDensity.cardBadge)
             }
             if let window = model.remaining(now: now) {
                 MeeshyBadge(.label(LocationMapCopy.remaining(window)), leading: .systemImage("hourglass"),
-                            surface: .outline, tint: tint, size: .s28)
+                            surface: .outline, tint: tint, size: UnifiedMapDensity.cardBadge)
             }
             if let listening = model.listening {
-                MeeshyBadge(.label("\(listening.glyph) \(listening.text)"), surface: .outline, tint: tint, size: .s28)
+                MeeshyBadge(.label("\(listening.glyph) \(listening.text)"), surface: .outline, tint: tint,
+                            size: UnifiedMapDensity.cardBadge)
                     .accessibilityLabel(listening.spoken)
             }
         }
@@ -195,7 +205,7 @@ struct UnifiedMapPersonCard: View, Equatable {
     // MARK: - Les actions sous le pouce
 
     private var actionsGrid: some View {
-        MeeshyActionGrid(columns: .fixed(UnifiedMapCardLaw.visibleActions.count)) {
+        HStack(alignment: .top, spacing: MeeshySpacing.sm) {
             ForEach(model.actions, id: \.self) { action in
                 actionView(action)
             }
@@ -207,20 +217,22 @@ struct UnifiedMapPersonCard: View, Equatable {
         switch action {
         case .call:
             if let onCall = handlers.onCall {
-                MeeshyLabeledAction(title: LocationMapCopy.call, systemImage: "phone", tint: tint, action: onCall)
+                UnifiedMapCompactAction(title: LocationMapCopy.call, systemImage: "phone", tint: tint, action: onCall)
             }
         case .write:
             if let onWrite = handlers.onWrite {
-                MeeshyLabeledAction(title: LocationMapCopy.write, systemImage: "bubble.left", tint: tint, action: onWrite)
+                UnifiedMapCompactAction(title: LocationMapCopy.write, systemImage: "bubble.left", tint: tint,
+                                        action: onWrite)
             }
         case .talkie:
-            MeeshyLabeledAction(title: ProfileTalkieWording.tag, systemImage: "dot.radiowaves.left.and.right",
-                                tint: tint, hint: ProfileTalkieWording.hold, action: { talkieTapped() })
+            UnifiedMapCompactAction(title: ProfileTalkieWording.tag, systemImage: "dot.radiowaves.left.and.right",
+                                    tint: tint, hint: ProfileTalkieWording.hold, action: { talkieTapped() })
                 .modifier(TalkieLongHoldModifier(sender: talkie, userId: model.id, displayName: model.name,
                                                  onHold: { talkieHeldAt = $0 ? .distantFuture : Date() }))
                 .accessibilityIdentifier("unifiedMap.card.talkie")
         case .bring:
-            ProfileBringAction(viewModel: bring, displayName: model.name, tint: tint, hidesWhenExhausted: true)
+            ProfileBringAction(viewModel: bring, displayName: model.name, tint: tint, hidesWhenExhausted: true,
+                               isCompact: true)
         }
     }
 
@@ -250,7 +262,7 @@ struct UnifiedMapPersonCard: View, Equatable {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.body.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(theme.textSecondary)
                 .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
                 .contentShape(Rectangle())

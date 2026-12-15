@@ -60,6 +60,9 @@ struct UnifiedMapStageView: View {
     @StateObject private var places = LocationPlaceNamer()
     @StateObject private var actions = UnifiedMapScreenActions()
     @State private var viewport = UnifiedMapViewportHolder()
+    /// Le geste sur la carte et le titre de lieu : seuls leurs lecteurs les observent, l'écran ne se redessine pas.
+    @State private var motion = UnifiedMapMotionHolder()
+    @State private var placeTitler = UnifiedMapPlaceTitler()
     @State private var camera = UnifiedMapCamera()
     @StateObject private var battery = UnifiedMapSelfBatteryMonitor()
     /// Un seul talkie pour la carte : l'épingle maintenue et la fiche (#21408).
@@ -131,12 +134,34 @@ struct UnifiedMapStageView: View {
     private func stage(_ layout: UnifiedMapLayout) -> some View {
         Color.clear
             .background { map.ignoresSafeArea() }
-            .overlay(alignment: .top) { topChrome.meeshyGlassTone(.onLight) }
-            .overlay(alignment: .leading) {
-                if layout == .compact, mounted.showsRail { railSide }
+            .overlay(alignment: .top) {
+                UnifiedMapMotionReader(motion: motion) { isMoving in
+                    topChrome(isMoving: isMoving).meeshyGlassTone(.onLight)
+                }
             }
-            .overlay(alignment: .trailing) { buttons.meeshyGlassTone(.onLight) }
+            .overlay(alignment: .leading) {
+                if layout == .compact, mounted.showsRail {
+                    UnifiedMapMotionReader(motion: motion) { isMoving in
+                        railSide.modifier(UnifiedMapChromePresenceModifier(presence: presence(.rail, isMoving: isMoving)))
+                    }
+                }
+            }
+            .overlay(alignment: .trailing) {
+                UnifiedMapMotionReader(motion: motion) { isMoving in
+                    buttons(isMoving: isMoving).meeshyGlassTone(.onLight)
+                }
+            }
             .overlay(alignment: .bottom) { bottom }
+    }
+
+    /// Ce que la carte sert à l'instant, et ce que la loi du chrome en déduit pour chaque pièce.
+    private var situation: UnifiedMapSituation {
+        UnifiedMapSituation.resolve(showsCards: mounted.showsCards, showsSelfCard: mounted.showsSelfCard,
+                                    zoneIsOpen: model.zone != nil)
+    }
+
+    private func presence(_ part: UnifiedMapChromePart, isMoving: Bool) -> UnifiedMapChromePresence {
+        UnifiedMapChrome.presence(of: part, in: situation, isMoving: isMoving)
     }
 
     private var map: some View {
@@ -145,7 +170,8 @@ struct UnifiedMapStageView: View {
                              densityOpacity: mounted.densityOpacity, pins: model.publicationPins,
                              zonePins: model.zonePins,
                              style: model.style, focus: camera.focus, onViewport: { viewport.publish($0) },
-                             onFrameSettled: { model.frameChanged($0) }, onTouch: { touched($0) })
+                             onFrameSettled: { frameSettled($0) }, onTouch: { touched($0) },
+                             onMotion: { motion.publish($0) })
             UnifiedMapKnownPins(holder: viewport, live: SharedLocationsLiveHolder.live(),
                                 people: CirclePeopleDirectory.shared, opacity: mounted.peopleOpacity)
             UnifiedMapPeoplePins(
@@ -160,23 +186,41 @@ struct UnifiedMapStageView: View {
         }
     }
 
-    private var topChrome: some View {
+    /// La tête de la carte : la sortie, le titre de lieu imprimé au centre, « qui me voit » ; dessous, les puces de
+    /// type et les bannières. Le titre ne se pose dans aucun bloc et ne déplace rien.
+    private func topChrome(isMoving: Bool) -> some View {
         VStack(spacing: MeeshySpacing.sm) {
             HStack(spacing: MeeshySpacing.sm) {
                 MeeshyGlassButton(systemImage: isPresented ? "chevron.down" : "chevron.backward",
-                                  label: isPresented ? LocationMapCopy.close : LocationMapCopy.back, size: .s44,
-                                  action: { dismiss() })
+                                  label: isPresented ? LocationMapCopy.close : LocationMapCopy.back,
+                                  size: UnifiedMapDensity.chromeButton, action: { dismiss() })
                     .accessibilityIdentifier("unifiedMap.close")
                 Spacer(minLength: 0)
                 if let count = UnifiedMapViewers.count(recipients: recipientIds.count) {
                     UnifiedMapViewersCapsule(count: count, onOpen: { openSharing() })
+                        .modifier(UnifiedMapChromePresenceModifier(presence: presence(.viewersCapsule, isMoving: isMoving)))
                 }
             }
+            .frame(minHeight: UnifiedMapDensity.target)
+            .overlay {
+                UnifiedMapPlaceTitleHost(titler: placeTitler, isOverImagery: model.style == .satellite)
+                    .padding(.horizontal, Self.placeTitleInset)
+            }
             UnifiedMapKindChips(enabled: model.enabledKinds, onToggle: { model.toggle($0) })
+                .modifier(UnifiedMapChromePresenceModifier(presence: presence(.kindChips, isMoving: isMoving)))
             UnifiedMapNoticeStack(banners: notices.banners, onRetry: { layer in Task { await model.retry(layer) } })
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.top, MeeshySpacing.sm)
+    }
+
+    /// La place que le titre laisse, de chaque côté, à la sortie et à « qui me voit ».
+    static let placeTitleInset: CGFloat = 64
+
+    /// Le cadre s'est posé : la densité et les publications se rechargent, le titre de lieu se renomme.
+    private func frameSettled(_ frame: UnifiedMapFrame) {
+        model.frameChanged(frame)
+        placeTitler.moved(frame)
     }
 
     private var railEntries: [UnifiedMapRailEntry] {
@@ -192,16 +236,20 @@ struct UnifiedMapStageView: View {
             .padding(.leading, MeeshySpacing.sm)
     }
 
-    private var buttons: some View {
+    private func buttons(isMoving: Bool) -> some View {
         VStack(spacing: MeeshySpacing.sm) {
             UnifiedMapFloatingButtons(mode: model.publicationMode, style: model.style,
                                       isLocationRefused: model.isLocationRefused,
                                       onCycleMode: { cyclePublicationMode() },
-                                      onCycleStyle: { model.cycleStyle() }, onLocate: { locate() })
+                                      onCycleStyle: { model.cycleStyle() }, onLocate: { locate() },
+                                      modePresence: presence(.modeButton, isMoving: isMoving),
+                                      stylePresence: presence(.styleButton, isMoving: isMoving),
+                                      locatePresence: presence(.locateButton, isMoving: isMoving))
             if let onStaffTool {
                 MeeshyGlassButton(systemImage: "binoculars.fill", label: UnifiedMapScreenCopy.staffDiscover,
-                                  size: .s44, action: onStaffTool)
+                                  size: UnifiedMapDensity.chromeButton, action: onStaffTool)
                     .accessibilityIdentifier("unifiedMap.button.staff")
+                    .modifier(UnifiedMapChromePresenceModifier(presence: presence(.staffButton, isMoving: isMoving)))
             }
         }
         .padding(.trailing, MeeshySpacing.lg)
@@ -225,9 +273,12 @@ struct UnifiedMapStageView: View {
         } else if mounted.showsCards {
             cards
         } else if mounted.showsSelfHandle {
-            UnifiedMapSelfHandle(userId: myId ?? "", face: selfFace, status: selfStatus,
-                                 onOpen: { openSelf() })
-                .padding(MeeshySpacing.lg)
+            UnifiedMapMotionReader(motion: motion) { isMoving in
+                UnifiedMapSelfHandle(userId: myId ?? "", face: selfFace, status: selfHandleStatus,
+                                     onOpen: { openSelf() })
+                    .padding(MeeshySpacing.lg)
+                    .modifier(UnifiedMapChromePresenceModifier(presence: presence(.selfHandle, isMoving: isMoving)))
+            }
         }
     }
 
@@ -258,7 +309,7 @@ struct UnifiedMapStageView: View {
             faces: faces, selectedId: model.selectedPersonId,
             onSettle: { choose($0, by: .rail) }, onDismiss: { model.deselect() },
             onMounted: { follow($0) }, handlers: { actions.handlers(for: $0) }, talkie: talkie)
-            .padding(.bottom, MeeshySpacing.lg)
+            .padding(.bottom, UnifiedMapDensity.cardPadding)
     }
 
     private var zoneList: some View {
@@ -519,8 +570,9 @@ struct UnifiedMapStageView: View {
         myFace ?? UnifiedMapPersonFace(name: UnifiedMapSelfCopy.title)
     }
 
-    private var selfStatus: String {
-        UnifiedMapSelfCopy.access(model.selfAccess) ?? UnifiedMapSelfCopy.status(selfModel, locale: locale)
+    /// Ce que ma poignée dit : rien quand « qui me voit » le dit déjà en tête de carte.
+    private var selfHandleStatus: UnifiedMapSelfStatus? {
+        UnifiedMapSelfCopy.handleStatus(selfModel, given: model.selfAccess, locale: locale)
     }
 
     private var myId: String? { AuthManager.shared.currentUser?.id }

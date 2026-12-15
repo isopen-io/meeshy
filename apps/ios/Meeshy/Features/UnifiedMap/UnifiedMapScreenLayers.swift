@@ -56,12 +56,6 @@ struct UnifiedMapChromePresenceModifier: ViewModifier {
     }
 }
 
-extension View {
-    func unifiedMapChrome(_ presence: UnifiedMapChromePresence) -> some View {
-        modifier(UnifiedMapChromePresenceModifier(presence: presence))
-    }
-}
-
 /// Le titre de lieu tel que son teneur le sait : la seule vue qui l'observe.
 struct UnifiedMapPlaceTitleHost: View {
     @ObservedObject var titler: UnifiedMapPlaceTitler
