@@ -2,10 +2,12 @@
 <resources>
     <string name="legal_terms_title">Condiciones de servicio</string>
     <string name="legal_privacy_title">Política de privacidad</string>
-    <string name="legal_last_updated">Última actualización: 10 de diciembre de 2026</string>
+    <string name="legal_last_updated">Última actualización: 15 de diciembre de 2026</string>
 
     <string name="legal_tos_acceptance_title">Aceptación de las condiciones</string>
     <string name="legal_tos_acceptance_body">Al usar Meeshy, aceptas estas condiciones de servicio. Si no aceptas estas condiciones, no utilices nuestro servicio.</string>
+    <string name="legal_tos_account_access_title">Registro e inicio de sesión</string>
+    <string name="legal_tos_account_access_body">Al registrarte, te pedimos tu número de teléfono: sirve para iniciar sesión, para que las personas que ya tienen tu número te encuentren en Meeshy y para recuperar tu cuenta. Tu dirección de correo electrónico debe probarse con el código o el enlace que te enviamos. Mientras no lo esté, tu cuenta funciona con normalidad durante 7 días; después Meeshy te invita a confirmarla y, pasados 28 días, el inicio de sesión exige el código. Una cuenta que tiene un número de teléfono nunca se bloquea. La contraseña es opcional: sin ella, inicias sesión con un código o un enlace recibido por correo electrónico. Si introduces, al iniciar sesión, una dirección de correo electrónico que aún no tiene cuenta, se crea una cuenta para esa dirección, que recibe el código y el enlace. Crear una cuenta, mediante el registro o de este modo, supone aceptar estas condiciones. Tu sesión permanece abierta en el dispositivo mientras la uses. Se cierra sola tras un largo periodo sin uso: 365 días en la aplicación, de 30 a 365 días en un navegador según mantengas o no la sesión iniciada. Puedes ver tus sesiones y cerrarlas en tus ajustes de seguridad. Una cuenta conserva como máximo 10 sesiones a la vez, y un dispositivo hasta 7 cuentas conectadas.</string>
     <string name="legal_tos_license_title">Licencia de uso</string>
     <string name="legal_tos_license_body">Te concedemos una licencia limitada, no exclusiva y revocable para usar Meeshy de acuerdo con estas condiciones. No puedes copiar, modificar ni distribuir la aplicación.</string>
     <string name="legal_tos_user_conduct_title">Conducta del usuario</string>
