@@ -43,6 +43,11 @@ describe('une publication correspond à la recherche', () => {
     expect(matchesPublicationSearch(publication({ id: 'a', metadata: { location: { name: 'Tour Eiffel' } } }), 'eiffel')).toBe(true);
   });
 
+  test('par le lieu que la passerelle a hissé à la racine de la publication', () => {
+    const hoisted = { ...publication({ id: 'a' }), post: { ...post({ id: 'a' }), location: { name: 'Jardin du Luxembourg' } } as unknown as FeedPost };
+    expect(matchesPublicationSearch(hoisted, 'luxembourg')).toBe(true);
+  });
+
   test('par sa ville d’origine', () => {
     expect(matchesPublicationSearch(publication({ id: 'a' }, { originCity: 'Courbevoie' }), 'courbe')).toBe(true);
   });

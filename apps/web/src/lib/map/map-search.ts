@@ -18,7 +18,8 @@ type Wire = Readonly<Record<string, unknown>>;
 const objectOf = (raw: unknown): Wire | null => (typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Wire) : null);
 const textOf = (raw: unknown): string | null => (typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : null);
 
-export const publicationPlaceName = (publication: Pick<MapPublication, 'post'>): string | null => textOf(objectOf(objectOf(publication.post.metadata)?.location)?.name);
+export const publicationPlaceName = (publication: Pick<MapPublication, 'post'>): string | null =>
+  textOf(objectOf(objectOf(publication.post)?.location)?.name) ?? textOf(objectOf(objectOf(publication.post.metadata)?.location)?.name);
 
 export const publicationAuthorName = (publication: Pick<MapPublication, 'post'>): string | null => textOf(publication.post.author?.displayName) ?? textOf(publication.post.author?.username);
 
