@@ -4,6 +4,8 @@ import Foundation
 /// Double de `DirectionsLauncherProviding` : les schémas que « l'appareil » confirme, et ce qui a été ouvert.
 @MainActor
 final class MockDirectionsLauncher: DirectionsLauncherProviding {
+    nonisolated deinit {}
+
     var installedSchemes: Set<String>
     private(set) var canOpenCallCount = 0
     private(set) var openedURLs: [URL] = []

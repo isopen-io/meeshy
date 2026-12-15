@@ -94,6 +94,8 @@ extension DirectionsLauncherProviding {
 final class DirectionsLauncher: DirectionsLauncherProviding {
     static let shared = DirectionsLauncher()
 
+    nonisolated deinit {}
+
     func canOpen(_ url: URL) -> Bool { UIApplication.shared.canOpenURL(url) }
 
     func open(_ url: URL) { UIApplication.shared.open(url) }
