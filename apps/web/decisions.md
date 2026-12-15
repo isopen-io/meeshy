@@ -6250,3 +6250,54 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 **Ce qui reste.** iOS (#23844) et Android (#23845).
 
 **Preuve.** `src/routes/story-object-zoom.test.tsx` (6 témoins sur la route entière, dont 4 rouges sans la loupe), `src/lib/stories/object-zoom.test.ts` (12), et le gate navigateur `scripts/check-story-loupe.mjs` (18 invariants : dialogue modal, objet plus grand que posé, molette, Échap, pincement par événements tactiles réels, texte et toucher de bord inchangés).
+
+## D-250 — Une session se renouvelle avant de se fermer : le JWT se rafraîchit en avance, et un 401 tente UN renouvellement puis UN rejeu (2026-12-15, #23996 ; directive porteur du 2026-12-15, parent #23995)
+
+**Le contexte.** Directive porteur : « maintenir la connexion ». Le web n'appelait jamais `POST /auth/refresh` : un JWT périmé rendait un 401, et le 401 fermait la session. À la restauration, une entrée dont l'échéance annoncée était passée était purgée sans rien tenter. La passerelle fait glisser l'échéance d'une session nommée à chaque renouvellement (#23996, côté serveur).
+
+**La décision.**
+- **L'échéance d'un jeton se lit dans le jeton** (`lib/api/jwt-expiry.ts`, champ `exp`), jamais dans `expiresIn`, qui annonce l'horizon de la SESSION. Un jeton illisible n'est pas « à renouveler » : il part tel quel, et c'est le serveur qui juge.
+- **Le renouvellement est proactif** (`lib/api/session-renewal.ts`, `ensureFresh`) : au démarrage après `restoreSession()` (`main.tsx`) et avant chaque requête du transport JSON, dès que le jeton expire dans moins de 60 s. Un essai resté sans verdict n'est pas retenté avant 30 s par cette voie.
+- **Un 401 sur le jeton du compte courant tente UN renouvellement, puis UN rejeu** (`lib/api/http.ts`, option `renewal`). Seul un REFUS du renouvellement ferme la session, avec son motif : 401 (`SESSION_REVOKED`, `ACCOUNT_DELETED`, `ACCOUNT_ACTIVATION_REQUIRED`) ou 403 `AGE_BELOW_MINIMUM`. Hors ligne, 5xx, délai dépassé : la session est GARDÉE et l'échec de la requête d'origine est rendu tel quel.
+- **Un seul vol par identité** : les appels concurrents partagent la même promesse, clé `(userId, jeton présenté)`. Une réponse qui arrive après un changement de compte est abandonnée (`renewToken` n'écrit que si le compte tenu porte encore le jeton présenté).
+- **`restoreSession()` ne purge plus un compte dont l'échéance annoncée est passée** : il le restaure et laisse le renouvellement trancher. Un invité périmé reste purgé, et l'invité (`X-Session-Token`) n'est pas concerné par le renouvellement.
+- **Le socket repart avec le nouveau jeton sans code de plus** : sa clé d'identité contient le jeton, donc l'écriture du magasin le recrée. `TOKEN_EXPIRED` reçu sur le socket passe par le même renouvellement (`realtime.ts`, `onTokenExpired`) au lieu de fermer la session.
+- **Les comptes gardés reçoivent le jeton renouvelé par construction** : le coffre (`accounts.ts`) range la session du magasin au moment où on la quitte.
+
+**Ce qui reste.** Les porteurs du jeton hors du transport JSON (envoi TUS, médias protégés, export, enregistrement d'une pièce) ne font pas le rejeu sur 401 (#24004). Le coffre juge encore une session rangée à son `expiresAt` (#24005). Deux onglets ne s'échangent pas un jeton plus frais (#24006).
+
+**Preuve.** `src/lib/api/jwt-expiry.test.ts`, `session-renewal.test.ts`, `http-renewal.test.ts`, `session.test.ts`, `socket.test.ts`, `accounts.test.ts`, `src/landing/landing.test.tsx`.
+
+## D-251 — La connexion tient en un écran : un identifiant, un mot de passe facultatif, « Continuer » (2026-12-15, #23997 ; directive porteur du 2026-12-15 ; relit D-69 et D-72)
+
+**Le contexte.** Directive porteur : inscription et connexion « le plus cohérent, fluide, systématique, épuré possible », « rester ouvert pour la connexion rapide ». `/login` portait deux portes — le lien par e-mail, et le mot de passe derrière `?methode=password` — et un lien pour passer de l'une à l'autre.
+
+**La décision.**
+- **UN formulaire** (`routes/login.tsx`, `LoginForm`) : « E-mail, téléphone ou pseudo » (`autocomplete="username"`), « Mot de passe » facultatif (`current-password`), « Continuer ».
+- **Le mot de passe rempli ⇒ connexion par mot de passe**, inchangée (2FA, adresse inconnue ⇒ `/auth/verify-email`).
+- **Le mot de passe vide et une adresse valide ⇒ le code et le lien partent**, et le code se saisit SUR PLACE (`MagicLinkPanel`, props `sent` et `rememberDevice`) : la machine est celle de `/auth/magic-link`, jamais une seconde.
+- **Le mot de passe vide et un pseudo ou un numéro ⇒ un refus court sous le champ** : « Saisissez votre mot de passe, ou votre e-mail pour recevoir un code. »
+- **« Mot de passe oublié ? » ne paraît qu'APRÈS un refus du mot de passe.** Au repos, l'écran ne porte que son titre et ses libellés.
+- **`rememberDevice: true` part quand la case « Rester connecté » n'est pas offerte**, sa valeur sinon : la session est gardée par défaut (D-250).
+- **`?methode=password` et `?methode=motdepasse` restent ACCEPTÉS** et ouvrent le même écran (rétrocompatibilité des liens déjà envoyés) ; `?email=` préremplit. L'application ne les émet plus (`push-tap-account-runtime.ts`).
+
+**Ce que D-69 et D-72 disaient et qui n'est plus vrai.** « `/login` s'ouvre sur le lien magique » et « `?methode=password` » choisit la porte : il n'y a plus de porte à choisir. Le reste de ces deux décisions tient : comptes de l'appareil, « Rester connecté » conditionnel, avis de fin de session, écran des moins de 13 ans, `/auth/magic-link`, « Pas de compte ? Créer un compte ».
+
+**Preuve.** `src/routes/login-form.test.tsx` (20 témoins) et les suites `login-*.test.tsx` ; `scripts/check-access-column.mjs` (états « ancien lien » et « code par e-mail, saisi sur place »).
+
+## D-252 — L'inscription s'épure : aucune note sous un champ, deux puces à la place de la carte « Votre compte », et un seul bouton « S'inscrire » (2026-12-15, #23998 ; directive porteur du 2026-12-15 ; relit D-143)
+
+**Le contexte.** Directive porteur : « éviter trop d'information » — les détails vont dans le contrat d'utilisation — et « le chemin le plus court avec le plus d'information à l'inscription ». L'écran portait une phrase d'accroche, une note sous le numéro, une sous l'adresse, une sous le mot de passe, une carte dépliée de trois saisies déjà justes, et deux boutons qui créaient le même compte.
+
+**La décision.**
+- **Aucune note permanente sous un champ.** La phrase d'accroche, la note du numéro, celle de l'adresse et les deux du mot de passe sont retirées, avec leurs clés dans les sept catalogues. Seul un REFUS se dit sous un champ. Le bord vert d'un mot de passe valable part avec sa phrase : une couleur seule ne dit rien (règle 17).
+- **Deux puces à la place de la carte** (`components/signup-chips.tsx`) : `@pseudo`, dérivé de l'adresse, et la langue de lecture. La première ouvre le nom affiché, le pseudo et le mot de passe facultatif (`aria-expanded`, `aria-controls`) ; la seconde ouvre la feuille des langues. Chacune tient 44 px et se nomme en contenant ce qu'elle montre.
+- **La zone s'ouvre d'elle-même quand un de ses champs porte un refus** (`identityEditorOpen`, `lib/view/signup-phases.ts`) — pseudo pris et ses suggestions, borne du pseudo ou du nom, mot de passe refusé — et ne se referme pas tant qu'il tient : un refus replié serait un bouton éteint sans raison lisible.
+- **UN bouton, « S'inscrire »** : il crée le compte, ouvre la session et mène à l'onboarding, ou à l'invitation (`next`). « Valider mon compte maintenant », le code dans la carte, le feu d'artifice et « Parler aux autres » quittent l'écran (`signup-identity-card.tsx` supprimé). La preuve de l'adresse appartient à l'onboarding (`EmailCard`) et au délai de grâce (#8238).
+- **Un compte créé SANS session** (« Ce n'est pas moi », #8214, ou une passerelle antérieure) **va saisir son code sur `/auth/verify-email`**, le jeton d'attente retenu en mémoire vive (#8083).
+- **« Adresse déjà prise » (#8216) se dit et se résout sous l'adresse**, puisque la carte qui la portait n'existe plus.
+- **La charge de `POST /auth/register` ne perd aucun champ** : ce que les puces replient part comme avant, dérivé ou tapé.
+
+**Ce que D-143 disait et qui n'est plus vrai.** La phase `card` et ses suites `code` et `verified` : la loi garde `phone` → `email` → `identity`. Le téléphone en verre, sa règle (#9343, D-169), la monotonie (#6405), le parrainage replié, le cadre de qui invite, la phrase légale et « Déjà un compte ? Se connecter » tiennent.
+
+**Preuve.** `src/routes/signup-phases.test.tsx`, `src/lib/view/signup-phases.test.ts`, `src/routes/signup-email-taken.test.tsx`, `signup-referral.test.tsx`, `signup-languages.test.tsx` ; `scripts/check-signup.mjs` et `scripts/check-access-column.mjs` (« inscription — dépliée »).

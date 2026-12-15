@@ -407,7 +407,7 @@ export default function SignupScreen({
                   username={effectiveUsername(form)}
                   isEditingIdentity={isEditingIdentity}
                   onToggleIdentity={() => setIdentityRequested((requested) => !requested)}
-                  readingLanguage={{ code: language.code, name: language.nativeName ?? language.name, flag: language.flag ?? '' }}
+                  readingLanguage={{ code: language.code, name: language.nativeName ?? language.name, flag: language.flag }}
                   onChooseLanguage={() => setShowingLanguageSheet(true)}
                 />
 
