@@ -31,9 +31,10 @@ import WelcomeScreen from './welcome';
 describe('LoginScreen — la marque et la version', () => {
   const html = renderToStaticMarkup(<LoginForm />);
 
-  test('rend le GLYPHE des trois traits, jamais l’icône d’application — dans l’en-tête (#16452) et dans la colonne', () => {
-    expect(html.match(/<line/g)).toHaveLength(6);
-    expect(html).toContain('data-auth-home');
+  test('rend le GLYPHE des trois traits, jamais l’icône d’application — UNE fois : le blason sur une ligne fait taire la marque de l’en-tête (#24012)', () => {
+    expect(html.match(/<line/g)).toHaveLength(3);
+    expect(html).toContain('data-auth-brand');
+    expect(html).not.toContain('data-auth-home');
     expect(html).not.toContain('/brand/logo.png');
   });
 
@@ -101,7 +102,7 @@ describe('WelcomeScreen', () => {
   test('les deux portes sont des ANCRES vers /signup et /login', () => {
     expect(html).toContain('href="/signup"');
     expect(html).toContain('href="/login"');
-    expect(html).toContain('Créer un compte');
+    expect(html).toContain('Je veux créer un compte !');
     expect(html).toContain('Se connecter');
   });
 

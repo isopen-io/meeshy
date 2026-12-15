@@ -79,7 +79,7 @@ describe('/login — mot de passe rempli, e-mail inconnu ⇒ l’écran du code 
     expect(stub.calls[0]).toEqual({ username: 'Neuf@X.io', password: 'secret-1', rememberDevice: true });
     expect(here().pathname).toBe('/auth/verify-email');
     expect(here().searchParams.get('email')).toBe('neuf@x.io');
-    expect(pendingVerificationFor('neuf@x.io')).toEqual({ email: 'neuf@x.io', password: 'secret-1', accountCreated: true });
+    expect(pendingVerificationFor('neuf@x.io')).toEqual({ email: 'neuf@x.io', password: 'secret-1', accountCreated: true, keepsSession: true });
   });
 
   test('le mot de passe ne voyage JAMAIS dans l’adresse', async () => {

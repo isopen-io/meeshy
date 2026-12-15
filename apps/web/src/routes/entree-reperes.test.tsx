@@ -26,10 +26,10 @@ describe('/login — l’écran se nomme, et ne dit rien d’autre que ses libel
     expect(html).toMatch(/<h[12][^>]*>Connexion<\/h[12]>/u);
   });
 
-  test('la phrase du lien e-mail n’est plus au repos : le bouton « Continuer » suffit, le reste est dans l’e-mail reçu', () => {
+  test('la phrase du lien e-mail n’est plus au repos : le bouton « Me connecter » suffit, le reste est dans l’e-mail reçu', () => {
     expect(withoutFolded(html)).not.toContain('Nous vous envoyons un lien par e-mail');
     expect(html).not.toContain('Combien de temps le lien reste-t-il valable ?');
-    expect(html).toContain('Continuer');
+    expect(html).toContain('Me connecter');
   });
 });
 
@@ -38,7 +38,7 @@ describe('/welcome — plus aucun texte en dur', () => {
     expect(renderToStaticMarkup(<WelcomeDoors language="fr" />)).toContain('Chaque message, dans votre langue.');
     const english = renderToStaticMarkup(<WelcomeDoors language="en" />);
     expect(english).toContain('Every message, in your language.');
-    expect(english).toContain('Create an account');
+    expect(english).toContain('I want to create an account!');
     expect(english).toContain('Sign in');
     expect(english).not.toContain('Créer un compte');
     expect(english).not.toContain('Ouvre');

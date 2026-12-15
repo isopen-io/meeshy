@@ -94,14 +94,14 @@ async function submit(el: HTMLElement) {
 const forgotPassword = (el: HTMLElement) => [...el.querySelectorAll('a')].find((a) => (a.getAttribute('href') ?? '').startsWith('/forgot-password'));
 
 describe('/login — un seul formulaire', () => {
-  test('un identifiant, un mot de passe, « Continuer » — et aucune porte à choisir', () => {
+  test('un identifiant, un mot de passe, « Me connecter » — et aucune porte à choisir', () => {
     const el = mount();
     const identifier = el.querySelector('#login-username');
     const password = el.querySelector('#login-password');
 
     expect(identifier?.getAttribute('autocomplete')).toBe('username');
     expect(password?.getAttribute('autocomplete')).toBe('current-password');
-    expect(text(el.querySelector('button[type="submit"]'))).toBe('Continuer');
+    expect(text(el.querySelector('button[type="submit"]'))).toBe('Me connecter');
     expect(el.querySelectorAll('form')).toHaveLength(1);
     expect(el.querySelector('#magic-link-email')).toBeNull();
     expect([...el.querySelectorAll('a')].filter((a) => (a.getAttribute('href') ?? '').startsWith('/login'))).toEqual([]);
@@ -111,7 +111,7 @@ describe('/login — un seul formulaire', () => {
     const el = mount();
     const form = el.querySelector('form') as HTMLFormElement;
 
-    expect((form.textContent ?? '').trim()).toBe(['E-mail, téléphone ou pseudo', 'Mot de passe', 'Continuer'].join(''));
+    expect((form.textContent ?? '').trim()).toBe(['E-mail, téléphone ou pseudo', 'Mot de passe', 'Rester connecté', 'Me connecter'].join(''));
     expect(form.querySelector('p')).toBeNull();
     expect(forgotPassword(el)).toBeUndefined();
     expect(el.querySelector('[data-magic-link-lead]')).toBeNull();
@@ -123,8 +123,13 @@ describe('/login — un seul formulaire', () => {
     expect(el.querySelector('#login-password')?.getAttribute('placeholder') ?? '').toBe('');
   });
 
-  test('l’écran se nomme « Connexion », et « Créer un compte » reste à portée', () => {
+  test('l’écran se nomme « Connexion », et « Je veux créer un compte ! » est UN lien de 44 px vers l’inscription', () => {
     const el = mount();
+    const signup = el.querySelector<HTMLAnchorElement>('a[data-login-signup]');
+    expect(signup?.getAttribute('href')).toBe('/signup');
+    expect(text(signup)).toBe('Je veux créer un compte !');
+    expect(signup?.style.minHeight).toBe('44px');
+    expect(el.textContent).not.toContain('Pas de compte');
     expect([...el.querySelectorAll('h1, h2')].map((title) => text(title))).toContain('Connexion');
     expect([...el.querySelectorAll('a')].some((a) => a.getAttribute('href') === '/signup')).toBe(true);
   });
@@ -151,7 +156,7 @@ describe('/login — un seul formulaire', () => {
     expect(strayFromAuthColumn(el)).toEqual([]);
   });
 
-  test('sans identifiant, « Continuer » n’envoie rien', async () => {
+  test('sans identifiant, « Me connecter » n’envoie rien', async () => {
     const { logins, codes, passwordLogin, magicLinkDeps } = gateway();
     const el = mount({ passwordLogin, magicLinkDeps });
 
@@ -183,7 +188,7 @@ describe('/login — l’adresse ne choisit plus de porte', () => {
 });
 
 describe('/login — mot de passe rempli : la connexion par mot de passe', () => {
-  test('l’identifiant et le mot de passe partent ; le premier compte de l’appareil est gardé sans question', async () => {
+  test('l’identifiant et le mot de passe partent ; la case, cochée, demande une session gardée', async () => {
     const { logins, codes, passwordLogin, magicLinkDeps } = gateway();
     const el = mount({ passwordLogin, magicLinkDeps });
     type(el, '#login-username', 'ada@meeshy.example');

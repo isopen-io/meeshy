@@ -54,7 +54,7 @@ export function signupPhase(progress: SignupProgress): SignupPhase {
 }
 
 /**
- * « S'INSCRIRE » EST-IL ACTIF ? — présent dès l'ouverture, actif dès que les
+ * « CRÉER MON COMPTE » EST-IL ACTIF ? — présent dès l'ouverture, actif dès que les
  * puces sont parues et que le formulaire tient ses bornes, réseau compris.
  */
 export function signupReady(input: { readonly progress: SignupProgress; readonly formReady: boolean }): boolean {

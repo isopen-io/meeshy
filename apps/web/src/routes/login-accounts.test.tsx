@@ -15,7 +15,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 /**
  * LES COMPTES DE L'APPAREIL À L'ÉCRAN DE CONNEXION (#8286) — la liste (avatar,
  * nom, @pseudo), la bascule SANS mot de passe vers un compte gardé, et la case
- * « Rester connecté sur cet appareil » proposée au compte SUPPLÉMENTAIRE.
+ * « Rester connecté », proposée à chaque compte (#24012).
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
@@ -157,13 +157,13 @@ describe('la liste des comptes de l’appareil', () => {
   });
 });
 
-describe('« Rester connecté sur cet appareil »', () => {
-  test('n’est pas proposée au premier compte, qui est gardé sans question', async () => {
+describe('« Rester connecté »', () => {
+  test('est proposée, cochée, au premier compte du navigateur aussi (#24012)', async () => {
     const accounts = makeAccounts();
     const stub = loginStub();
     const el = mount(accounts, stub.login);
 
-    expect(el.querySelector('[data-keep-signed-in]')).toBeNull();
+    expect(el.querySelector<HTMLInputElement>('[data-keep-signed-in] input[type="checkbox"]')?.checked).toBe(true);
     await submit(el);
     expect(stub.calls[0]).toEqual({ username: 'carol', password: 'secret-1', rememberDevice: true });
   });

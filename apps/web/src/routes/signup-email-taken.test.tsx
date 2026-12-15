@@ -130,7 +130,7 @@ describe('EMAIL_TAKEN — l’écran dit ce qui se passe et offre le lien', () =
       await Promise.resolve();
     });
 
-    expect(calls).toEqual([{ email: EMAIL }]);
+    expect(calls).toEqual([{ email: EMAIL, rememberDevice: true }]);
     expect(text(el)).toContain('E-mail envoyé');
     expect(text(el)).toContain(EMAIL);
   });
@@ -141,7 +141,7 @@ describe('EMAIL_TAKEN — l’écran dit ce qui se passe et offre le lien', () =
       button(el, 'Recevoir un lien de connexion')?.click();
       await Promise.resolve();
     });
-    expect(calls).toEqual([{ email: EMAIL, returnUrl: '/chat/mshy_equipe' }]);
+    expect(calls).toEqual([{ email: EMAIL, rememberDevice: true, returnUrl: '/chat/mshy_equipe' }]);
   });
 
   test('« Annuler » l’attente rend le formulaire, adresse intacte', async () => {
@@ -223,7 +223,7 @@ describe('EMAIL_TAKEN avec son détenteur masqué', () => {
       button(el, 'C’est moi — récupérer mon compte')?.click();
       await Promise.resolve();
     });
-    expect(calls).toEqual([{ email: EMAIL }]);
+    expect(calls).toEqual([{ email: EMAIL, rememberDevice: true }]);
     expect(text(el)).toContain('E-mail envoyé');
   });
 
@@ -264,11 +264,11 @@ describe('EMAIL_TAKEN avec son détenteur masqué', () => {
 });
 
 describe('l’adresse est PRÉREMPLIE partout où l’inscription bascule vers la connexion', () => {
-  test('« Déjà un compte ? Se connecter » emporte l’adresse saisie', () => {
+  test('« J’ai déjà un compte » emporte l’adresse saisie', () => {
     window.history.replaceState({}, '', '/signup');
     const el = render(<SignupScreen register={async () => EMAIL_TAKEN} />);
     type(el, '#signup-email', EMAIL);
-    const login = [...el.querySelectorAll('a')].find((a) => text(a).startsWith('Déjà un compte'));
+    const login = [...el.querySelectorAll('a')].find((a) => text(a).startsWith('J’ai déjà un compte'));
     expect(login?.getAttribute('href')).toBe('/login?email=ada%40meeshy.example');
   });
 
@@ -276,7 +276,7 @@ describe('l’adresse est PRÉREMPLIE partout où l’inscription bascule vers l
     window.history.replaceState({}, '', '/signup');
     const el = render(<SignupScreen register={async () => EMAIL_TAKEN} />);
     type(el, '#signup-email', 'ada@');
-    const login = [...el.querySelectorAll('a')].find((a) => text(a).startsWith('Déjà un compte'));
+    const login = [...el.querySelectorAll('a')].find((a) => text(a).startsWith('J’ai déjà un compte'));
     expect(login?.getAttribute('href')).toBe('/login');
   });
 

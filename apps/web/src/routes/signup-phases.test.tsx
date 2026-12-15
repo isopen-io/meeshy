@@ -148,9 +148,9 @@ describe('phase 1 — le téléphone d’abord, en verre liquide', () => {
     expect(el.querySelector('h1')?.parentElement?.textContent).toBe('Créer votre compte');
   });
 
-  test('« S’inscrire » est déjà là, inactif', () => {
+  test('« Créer mon compte » est déjà là, inactif', () => {
     const { el } = mount();
-    expect(primary(el).textContent).toBe('S’inscrire');
+    expect(primary(el).textContent).toBe('Créer mon compte');
     expect(primary(el).disabled).toBe(true);
   });
 
@@ -254,7 +254,7 @@ describe('le refus du numéro, sous le champ', () => {
     expect(has(el, '#signup-email')).toBe(true);
   });
 
-  test('donné puis EFFACÉ ⇒ l’absence se dit, et « S’inscrire » s’éteint', () => {
+  test('donné puis EFFACÉ ⇒ l’absence se dit, et « Créer mon compte » s’éteint', () => {
     const { el } = mount();
     toChips(el);
     expect(primary(el).disabled).toBe(false);
@@ -342,7 +342,7 @@ describe('phase 3 — deux puces, pas une carte (#23998)', () => {
     expect(document.querySelector('dialog')).not.toBeNull();
   });
 
-  test('« S’inscrire » s’active : l’inscription sans code est permise', () => {
+  test('« Créer mon compte » s’active : l’inscription sans code est permise', () => {
     const { el } = mount();
     toChips(el);
     expect(primary(el).disabled).toBe(false);
@@ -392,14 +392,14 @@ describe('phase 3 — deux puces, pas une carte (#23998)', () => {
   });
 });
 
-describe('UN bouton : « S’inscrire » (#23998)', () => {
+describe('UN bouton : « Créer mon compte » (#23998)', () => {
   test('ni « Valider mon compte maintenant », ni code, ni « Parler aux autres » sur cet écran', () => {
     const { el } = mount();
     toChips(el);
     expect(has(el, '[data-signup-validate-now]')).toBe(false);
     expect(el.textContent).not.toContain('Valider mon compte');
     expect(el.textContent).not.toContain('Parler aux autres');
-    expect([...el.querySelectorAll('button[type="submit"]')].map((b) => b.textContent)).toEqual(['S’inscrire']);
+    expect([...el.querySelectorAll('button[type="submit"]')].map((b) => b.textContent)).toEqual(['Créer mon compte']);
   });
 
   test('crée le compte et entre dans l’onboarding, sans jamais montrer de code', async () => {
@@ -495,7 +495,7 @@ describe('UN bouton : « S’inscrire » (#23998)', () => {
     const search = new URLSearchParams(window.location.search);
     expect(search.get('email')).toBe(EMAIL);
     expect(search.get('next')).toBe('/chat/mshy_equipe');
-    expect(pendingVerificationFor(EMAIL)).toEqual({ email: EMAIL, accountCreated: true, pendingSessionToken: 'attente-2' });
+    expect(pendingVerificationFor(EMAIL)).toEqual({ email: EMAIL, accountCreated: true, keepsSession: true, pendingSessionToken: 'attente-2' });
   });
 });
 
@@ -552,10 +552,10 @@ describe('l’inscription ne dit rien deux fois', () => {
     expect(after[0]?.querySelector('a[href$="/privacy"]')?.textContent).toBe('politique de confidentialité');
   });
 
-  test('« Déjà un compte ? Se connecter » reste, et le parrainage reste replié', () => {
+  test('« J’ai déjà un compte » reste, et le parrainage reste replié', () => {
     const { el } = mount();
     toChips(el);
-    expect(el.textContent).toContain('Déjà un compte ?');
+    expect(el.querySelector('a[data-signup-login]')?.textContent).toBe('J’ai déjà un compte');
     expect(has(el, '[data-signup-referral-toggle]')).toBe(true);
     expect(has(el, '#signup-referral')).toBe(false);
   });

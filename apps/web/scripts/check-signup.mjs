@@ -13,16 +13,16 @@
  * CE QU'IL MESURE, sur `/signup` à 390 × 844 :
  *   1. à l'ouverture : le numéro est là, marqué requis ; aucun moyen de le
  *      passer (ni « Plus tard », ni « e-mail seulement ») ; l'adresse n'est
- *      pas parue ; « S'inscrire » est inactif ;
+ *      pas parue ; « Créer mon compte » est inactif ;
  *   2. SANS numéro, Entrée dans le champ n'avance rien : l'adresse ne paraît
  *      pas ;
  *   3. un numéro NON PLAUSIBLE (trop court, puis rempli d'un motif) quitté ⇒
  *      le refus est peint SOUS le champ, cité par `aria-describedby`,
  *      `aria-invalid` posé — et l'adresse ne paraît toujours pas ;
  *   4. un numéro PLAUSIBLE ⇒ le refus s'efface et l'adresse paraît ;
- *   5. l'adresse donnée ⇒ les puces paraissent, « S'inscrire » s'active ;
- *      le numéro EFFACÉ ⇒ « S'inscrire » s'éteint et l'absence se dit ;
- *   6. le numéro rendu, « S'inscrire » envoie `POST /auth/register` avec le
+ *   5. l'adresse donnée ⇒ les puces paraissent, « Créer mon compte » s'active ;
+ *      le numéro EFFACÉ ⇒ « Créer mon compte » s'éteint et l'absence se dit ;
+ *   6. le numéro rendu, « Créer mon compte » envoie `POST /auth/register` avec le
  *      couple `phoneNumber` + `phoneCountryCode`.
  *
  * Aucune attente aveugle : chaque lecture suit une ATTENTE D'ÉTAT
@@ -109,7 +109,7 @@ if (pret) {
   const texte = await page.evaluate(() => document.body.innerText);
   constate(!/Plus tard|e-mail seulement/u.test(texte), '1 — « Plus tard » ou « e-mail seulement » se lit encore à l’écran');
   constate(!(await present(EMAIL_FIELD)), '1 — l’adresse est parue avant tout numéro');
-  constate(await inactif(), '1 — « S’inscrire » est actif sans numéro');
+  constate(await inactif(), '1 — « Créer mon compte » est actif sans numéro');
 
   // 2. Sans numéro, Entrée n'avance rien.
   await page.focus(PHONE);
@@ -150,12 +150,12 @@ if (pret) {
     const actif = await page
       .waitForFunction((sel) => document.querySelector(sel)?.disabled === false, PRIMAIRE, ATTENTE)
       .then(() => true, () => false);
-    constate(actif, '5 — numéro et adresse donnés, « S’inscrire » reste inactif');
+    constate(actif, '5 — numéro et adresse donnés, « Créer mon compte » reste inactif');
     await saisit('');
     const eteint = await page
       .waitForFunction((sel) => document.querySelector(sel)?.disabled === true, PRIMAIRE, ATTENTE)
       .then(() => true, () => false);
-    constate(eteint, '5 — le numéro effacé, « S’inscrire » reste actif');
+    constate(eteint, '5 — le numéro effacé, « Créer mon compte » reste actif');
     const absenceDite = await page
       .waitForFunction(({ sel, mot }) => document.querySelector(sel)?.textContent?.trim() === mot, { sel: ERREUR, mot: MOTS.requis }, ATTENTE)
       .then(() => true, () => false);
@@ -167,7 +167,7 @@ if (pret) {
     const envoi = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/api/v1/auth/register'), ATTENTE);
     await page.click(PRIMAIRE);
     const parti = await envoi.then(() => true, () => false);
-    constate(parti, '6 — « S’inscrire » n’a envoyé aucune inscription');
+    constate(parti, '6 — « Créer mon compte » n’a envoyé aucune inscription');
     const corps = inscriptions.at(-1) ?? {};
     constate(corps.phoneNumber === '0612345678', `6 — la charge ne porte pas le numéro (lu ${JSON.stringify(corps.phoneNumber)})`);
     constate(typeof corps.phoneCountryCode === 'string' && corps.phoneCountryCode.length === 2, '6 — la charge ne porte pas le pays du numéro');
