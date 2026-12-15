@@ -20,6 +20,8 @@
  */
 import { PACK_LANGUAGES, type PackLanguage } from './content-pack.js';
 import type { StickerMomentFace } from './sticker-moment.js';
+import type { StickerSort } from './sticker-pack-aliases.js';
+import { STICKER_CATALOGUE_PACKS } from './sticker-catalogue-packs.js';
 
 export const STICKER_CATALOGUE_LANGUAGES = PACK_LANGUAGES;
 export type StickerCatalogueLanguage = PackLanguage;
@@ -89,52 +91,19 @@ export const STICKER_INSTANT_DATA = [
 export type StickerInstantData = (typeof STICKER_INSTANT_DATA)[number];
 
 /**
- * Les packs du catalogue. Les trois premiers sont les packs Mee historiques,
- * dessinés par le client (`apps/web/src/lib/mee`) : le catalogue ne porte que
- * leur sémantique. Les autres sont des SVG servis tels quels.
+ * Les packs du catalogue (#23999) : des packs THÉMATIQUES de 30 à 60 stickers, un style sur un thème, que
+ * `tools/stickers-generateurs/packs-thematiques/decoupage.ts` génère avec la table d'alias des packs d'hier
+ * (`design/sticker-packs/aliases.json`). Les packs de Mee et de Meo sont dessinés par le client
+ * (`render: 'mee'`) ; les autres sont des SVG servis tels quels.
  *
- * Un dossier peut nourrir plusieurs packs : les 390 Instants du dossier
- * `instants` se rangent en treize packs de trente (#23748), chaque sticker
- * gardant son identifiant `instants.<nom>` — donc son `templateId` et la
- * recette de son Instant.
+ * Un dossier peut nourrir plusieurs packs (`dir`) : chaque sticker garde son identifiant `<dossier>.<nom>`,
+ * qui adresse ses dessins et ses films, et prend dans son pack la clé `n` — son identifiant est
+ * `meeshy.<pack>.<clé>`.
  *
  * `stage` dit ce que le porteur a validé : `apercu` montre un travail dont le
  * dessin attend encore sa décision, `archive` garde les premiers tours.
  */
-export const STICKER_CATALOGUE_PACKS = [
-  { slug: 'mee', dir: 'mee', render: 'mee', stage: 'stable' },
-  { slug: 'meo', dir: 'meo', render: 'mee', stage: 'stable' },
-  { slug: 'mee-et-meo', dir: 'mee-et-meo', render: 'mee', stage: 'stable' },
-  { slug: 'meeshy-animes', dir: 'animes', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-moqueurs', dir: 'moqueurs', render: 'svg', stage: 'stable', drawnIn: ['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'] },
-  { slug: 'meeshy-moqueurs-dessins', dir: 'moqueurs-dessins', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-fait-main', dir: 'fait-main', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-instants-heure', dir: 'instants', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-instants-jours', dir: 'instants', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-instants-meteo', dir: 'instants', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-instants-route', dir: 'instants', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-instants-voyage', dir: 'instants', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-instants-sport', dir: 'instants', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-instants-routines', dir: 'instants', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-instants-mobile', dir: 'instants', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-instants-ecrans', dir: 'instants', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-instants-lien', dir: 'instants', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-instants-pratique', dir: 'instants', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-instants-fetes', dir: 'instants', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-instants-jeux', dir: 'instants', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-monde-reel', dir: 'monde-reel', render: 'svg', stage: 'stable' },
-  { slug: 'mee-meo-nouveau-trait', dir: 'nouveau-trait', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-calendrier', dir: 'calendrier', render: 'svg', stage: 'apercu', drawnIn: ['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'] },
-  { slug: 'meeshy-meteo-fetes', dir: 'meteo-fetes', render: 'svg', stage: 'apercu' },
-  { slug: 'meeshy-lieux', dir: 'lieux', render: 'svg', stage: 'apercu' },
-  { slug: 'meeshy-monuments', dir: 'monuments', render: 'svg', stage: 'apercu' },
-  { slug: 'meeshy-duos', dir: 'duos', render: 'svg', stage: 'apercu' },
-  { slug: 'meeshy-kawaii', dir: 'kawaii', render: 'svg', stage: 'apercu' },
-  { slug: 'meeshy-droles', dir: 'droles', render: 'svg', stage: 'apercu' },
-  { slug: 'meeshy-culture', dir: 'culture', render: 'svg', stage: 'apercu' },
-  { slug: 'meeshy-geek', dir: 'geek', render: 'svg', stage: 'apercu' },
-  { slug: 'meeshy-v1', dir: 'v1', render: 'svg', stage: 'archive' },
-] as const;
+export { STICKER_CATALOGUE_PACKS };
 export type StickerCataloguePack = (typeof STICKER_CATALOGUE_PACKS)[number];
 export type StickerCataloguePackSlug = StickerCataloguePack['slug'];
 export type StickerCatalogueSvgPackSlug = Extract<StickerCataloguePack, { readonly render: 'svg' }>['slug'];
@@ -162,7 +131,8 @@ export const isStickerDuoRole = (value: unknown): value is StickerDuoRole =>
  * Une entrée de `core.json`. Les clés sont COURTES parce que le fichier porte
  * plus de deux mille entrées : `f` pack, `t` titre français, `m` humeur,
  * `c` catégorie, `k` mots-clés (clés du lexique), `d` donnée d'un Instant,
- * `q` moment où le sticker est juste (#23125, `sticker-moment.ts`), `e` emoji
+ * `q` moment où le sticker est juste (#23125, `sticker-moment.ts`), `n` clé dans le
+ * pack et `o` sorte (#23999), `e` emoji
  * de repli, `s` style de dessin, `w` personnage, `u` moitié d'un sticker à
  * deux, `r` moteur de rendu.
  */
@@ -170,6 +140,10 @@ export type StickerCatalogueEntry = {
   /** `<dossier du pack>.<nom>` — il devient `cat.<id>` dans le `templateId` du message. */
   readonly id: string;
   readonly f: StickerCataloguePackSlug;
+  /** La clé du sticker dans son pack (#23999) : son identifiant est `meeshy.<f>.<n>`. Absente d'un catalogue d'avant le découpage. */
+  readonly n?: string;
+  /** Sa sorte, déclarée (#23999) : fixe, animé, instant (rempli à l'envoi) ou live (mis à jour en direct). */
+  readonly o?: StickerSort;
   readonly t: string;
   readonly m: StickerMood;
   readonly c: string;
