@@ -79,7 +79,7 @@ enum class PackShelfPhase {
          * [packs] `null` = jamais lue. Un échec ne remplace jamais une vitrine connue (hors ligne comprise) : [loadFailed]
          * ne vaut que si [packs] est `null`.
          */
-        fun of(packs: List<ShopPack>?, loadFailed: Boolean): PackShelfPhase = when {
+        fun of(packs: List<*>?, loadFailed: Boolean): PackShelfPhase = when {
             packs == null && loadFailed -> ERROR
             packs == null -> SKELETON
             packs.isEmpty() -> EMPTY

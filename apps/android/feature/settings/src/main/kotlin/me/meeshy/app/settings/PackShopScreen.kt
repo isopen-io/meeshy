@@ -62,6 +62,7 @@ import me.meeshy.sdk.model.packs.PackRowPresentation
 import me.meeshy.sdk.model.packs.PackShelfPhase
 import me.meeshy.sdk.model.packs.PackShopFailure
 import me.meeshy.sdk.model.packs.ShopPack
+import me.meeshy.sdk.model.packs.publishers
 import me.meeshy.sdk.util.resolveMediaUrl
 import me.meeshy.ui.component.chrome.CollapsibleHeaderPage
 import me.meeshy.ui.component.LocalMediaBaseUrl
@@ -91,6 +92,7 @@ private const val SKELETON_ROWS = 3
 fun PackShopScreen(
     onBack: () -> Unit,
     onEarnMeeshes: (() -> Unit)? = null,
+    onOpenPublisher: ((String) -> Unit)? = null,
     viewModel: PackShopViewModel = hiltViewModel(),
     browse: PackShopBrowseViewModel = hiltViewModel(),
 ) {
@@ -125,6 +127,10 @@ fun PackShopScreen(
                     .padding(vertical = MeeshySpacing.md),
                 verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
             ) {
+                onOpenPublisher?.let { open ->
+                    val creators = remember(ui.shop) { ui.shop?.publishers().orEmpty() }
+                    PackShopCreators(creators) { slug -> haptics.light(); open(slug) }
+                }
                 DomainChips(ui.domains, ui.selected) { domain ->
                     haptics.light()
                     viewModel.select(domain)
@@ -502,8 +508,13 @@ internal fun Cover(pack: ShopPack, side: androidx.compose.ui.unit.Dp = CoverSide
 
 /** « Installer » / « Retirer » : lu avec le nom du pack ; optimiste côté modèle, un seul geste à la fois par pack. */
 @Composable
-internal fun InstallButton(name: String, installed: Boolean, busy: Boolean, onClick: () -> Unit) {
-    val label = stringResource(if (installed) R.string.pack_shop_remove else R.string.pack_shop_install)
+internal fun InstallButton(
+    name: String,
+    installed: Boolean,
+    busy: Boolean,
+    onClick: () -> Unit,
+    label: String = stringResource(if (installed) R.string.pack_shop_remove else R.string.pack_shop_install),
+) {
     val spoken = "$label $name"
     Box(
         modifier = Modifier

@@ -159,6 +159,11 @@
     <string name="privacy_section_encryption">Chiffrement</string>
     <string name="privacy_section_visibility">Visibilité</string>
     <string name="privacy_typing_indicator">Indicateur de frappe</string>
+    <string name="publisher_edited_by">Édité par</string>
+    <string name="publisher_official">Éditeur officiel de Meeshy</string>
+    <string name="publisher_open_hint">Ouvre la page de l’éditeur</string>
+    <string name="publisher_profile_hint">Ouvre son profil</string>
+    <string name="publisher_verified">éditeur vérifié</string>
     <string name="purge_action_empty">Sélectionnez ce qu\'il faut vider</string>
     <string name="purge_action_hint">Supprime définitivement les données sélectionnées ; elles seront retéléchargées à la demande</string>
     <string name="purge_action_with_size">Vider — jusqu\'à %1$s</string>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="publisher_shop_stickers">الملصقات</string>
+    <string name="publisher_shop_decorations">الزخارف</string>
+    <string name="publisher_shop_achievements">الإنجازات</string>
+    <string name="publisher_shop_stickers_hint">ملصقات متحركة وثابتة</string>
+    <string name="publisher_shop_decorations_hint">للافتتك وصورتك الرمزية</string>
+    <string name="publisher_shop_achievements_hint">إطارات المجد من لعبة Meeshy</string>
+    <string name="publisher_shop_open_hint">يفتح هذا المتجر</string>
+    <string name="publisher_sample_title">لمحة عن إبداعاته</string>
+    <string name="publisher_sample_banner">زخارف اللافتة</string>
+    <string name="publisher_sample_avatar">زخارف الصورة الرمزية</string>
+    <string name="publisher_sample_achievement">زخارف الإنجازات</string>
+    <string name="publisher_pack_download">تنزيل</string>
+    <string name="publisher_pack_delete">حذف</string>
+    <string name="publisher_creators_title">المبدعون</string>
+</resources>

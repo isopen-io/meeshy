@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="publisher_shop_stickers">Stickers</string>
+    <string name="publisher_shop_decorations">Decoraciones</string>
+    <string name="publisher_shop_achievements">Logros</string>
+    <string name="publisher_shop_stickers_hint">Stickers animados y fijos</string>
+    <string name="publisher_shop_decorations_hint">Para tu banner y tu avatar</string>
+    <string name="publisher_shop_achievements_hint">Marcos de gloria del juego Meeshy</string>
+    <string name="publisher_shop_open_hint">Abre esta tienda</string>
+    <string name="publisher_sample_title">Una muestra de sus creaciones</string>
+    <string name="publisher_sample_banner">Decoraciones de banner</string>
+    <string name="publisher_sample_avatar">Decoraciones de avatar</string>
+    <string name="publisher_sample_achievement">Decoraciones de logros</string>
+    <string name="publisher_pack_download">Descargar</string>
+    <string name="publisher_pack_delete">Eliminar</string>
+    <string name="publisher_creators_title">Creadores</string>
+</resources>

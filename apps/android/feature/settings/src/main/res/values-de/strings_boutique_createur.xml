@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="publisher_shop_stickers">Sticker</string>
+    <string name="publisher_shop_decorations">Dekorationen</string>
+    <string name="publisher_shop_achievements">Erfolge</string>
+    <string name="publisher_shop_stickers_hint">Animierte und statische Sticker</string>
+    <string name="publisher_shop_decorations_hint">Für dein Banner und deinen Avatar</string>
+    <string name="publisher_shop_achievements_hint">Ruhmesrahmen aus dem Meeshy-Spiel</string>
+    <string name="publisher_shop_open_hint">Öffnet diesen Shop</string>
+    <string name="publisher_sample_title">Ein Einblick in die Kreationen</string>
+    <string name="publisher_sample_banner">Banner-Dekorationen</string>
+    <string name="publisher_sample_avatar">Avatar-Dekorationen</string>
+    <string name="publisher_sample_achievement">Erfolgs-Dekorationen</string>
+    <string name="publisher_pack_download">Herunterladen</string>
+    <string name="publisher_pack_delete">Löschen</string>
+    <string name="publisher_creators_title">Kreative</string>
+</resources>

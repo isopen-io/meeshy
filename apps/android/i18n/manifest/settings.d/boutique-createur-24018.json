@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:settings": {
+      "resDir": "feature/settings/src/main/res",
+      "entries": [
+        {
+          "catalog": "ui",
+          "iosKey": "shop.publisher.verified",
+          "androidName": "publisher_verified",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "shop.publisher.official",
+          "androidName": "publisher_official",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "shop.publisher.editedBy",
+          "androidName": "publisher_edited_by",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "shop.publisher.profile.hint",
+          "androidName": "publisher_profile_hint",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "shop.publisher.open.hint",
+          "androidName": "publisher_open_hint",
+          "status": "adopted"
+        },
+        {
+          "androidName": "publisher_shop_stickers",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publisher_shop_decorations",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publisher_shop_achievements",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publisher_shop_stickers_hint",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publisher_shop_decorations_hint",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publisher_shop_achievements_hint",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publisher_shop_open_hint",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publisher_sample_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publisher_sample_banner",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publisher_sample_avatar",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publisher_sample_achievement",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publisher_pack_download",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publisher_pack_delete",
+          "status": "android-only"
+        },
+        {
+          "androidName": "publisher_creators_title",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}
