@@ -35,7 +35,8 @@ import { LottieLayer } from './lottie-layer';
  */
 export type StickerRefViewProps = {
   readonly reference: Exclude<StickerRef, { readonly kind: 'emoji' }>;
-  readonly side: number;
+  /** En pixels dans une bulle, en CSS sur une scène (`max(8px, 12cqw)`). */
+  readonly side: number | string;
   readonly alt: string;
   readonly fallback: ReactNode;
   readonly revisions?: StickerRevisionStore;
@@ -59,7 +60,7 @@ const apiOrigin = (): string => {
 };
 
 /** Le cadre du sticker : carré, à la taille de la bulle, et coupant ce qui en déborde. */
-const frameStyle = (side: number): CSSProperties => ({
+const frameStyle = (side: number | string): CSSProperties => ({
   position: 'relative',
   display: 'inline-block',
   width: side,
@@ -81,7 +82,7 @@ function PackStickerRefView({
   prism,
 }: {
   readonly reference: PackStickerRef;
-  readonly side: number;
+  readonly side: number | string;
   readonly alt: string;
   readonly fallback: ReactNode;
   readonly revisions: StickerRevisionStore;
@@ -111,7 +112,7 @@ function PackStickerRefView({
   return <PackArtView art={art} side={side} alt={alt} fallback={fallback} />;
 }
 
-function PackArtView({ art, side, alt, fallback }: { readonly art: PackStickerArt; readonly side: number; readonly alt: string; readonly fallback: ReactNode }) {
+function PackArtView({ art, side, alt, fallback }: { readonly art: PackStickerArt; readonly side: number | string; readonly alt: string; readonly fallback: ReactNode }) {
   const uid = useId();
   const zones =
     art.zones.length === 0 ? null : (
@@ -129,7 +130,7 @@ function PackArtView({ art, side, alt, fallback }: { readonly art: PackStickerAr
   );
 }
 
-function WebpArt({ art, side, alt, fallback, zones }: { readonly art: PackStickerArt; readonly side: number; readonly alt: string; readonly fallback: ReactNode; readonly zones: ReactNode }) {
+function WebpArt({ art, side, alt, fallback, zones }: { readonly art: PackStickerArt; readonly side: number | string; readonly alt: string; readonly fallback: ReactNode; readonly zones: ReactNode }) {
   const [broken, setBroken] = useState(false);
   if (broken) return <>{fallback}</>;
   return (
@@ -140,7 +141,7 @@ function WebpArt({ art, side, alt, fallback, zones }: { readonly art: PackSticke
   );
 }
 
-function FilmArt({ art, side, alt, fallback, zones }: { readonly art: PackStickerArt; readonly side: number; readonly alt: string; readonly fallback: ReactNode; readonly zones: ReactNode }) {
+function FilmArt({ art, side, alt, fallback, zones }: { readonly art: PackStickerArt; readonly side: number | string; readonly alt: string; readonly fallback: ReactNode; readonly zones: ReactNode }) {
   const reduced = usePrefersReducedMotion();
   const { src, sha256, bytes } = art.asset;
   const load = useMemo(() => {
@@ -177,7 +178,7 @@ function UserStickerRefView({
   grants,
 }: {
   readonly reference: UserStickerRef;
-  readonly side: number;
+  readonly side: number | string;
   readonly alt: string;
   readonly fallback: ReactNode;
   readonly grants: UserStickerGrants;
@@ -208,18 +209,22 @@ function UserStickerRefView({
 }
 
 /** La carte d'un média de fournisseur, à SA proportion, tenue dans le carré de la bulle. Sa résolution chez le fournisseur relève de #23223. */
-function ProviderStickerRefView({ reference, side }: { readonly reference: ProviderMediaRef; readonly side: number }) {
-  const scale = Math.min(side / reference.width, side / reference.height);
-  const width = Math.max(1, Math.round(reference.width * scale));
-  const height = Math.max(1, Math.round(reference.height * scale));
+function ProviderStickerRefView({ reference, side }: { readonly reference: ProviderMediaRef; readonly side: number | string }) {
   const label = reference.title.trim() === '' ? 'GIF' : reference.title;
+  const box: CSSProperties =
+    typeof side === 'number'
+      ? (() => {
+          const scale = Math.min(side / reference.width, side / reference.height);
+          return { width: Math.max(1, Math.round(reference.width * scale)), height: Math.max(1, Math.round(reference.height * scale)) };
+        })()
+      : { width: side, aspectRatio: `${reference.width} / ${reference.height}` };
   return (
     <span
       data-sticker-ref="provider"
       role="img"
       aria-label={label}
       className="grid place-items-center rounded-chip px-3 text-center text-body font-semibold"
-      style={{ width, height, maxWidth: '100%', overflow: 'hidden', backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink-3)' }}
+      style={{ ...box, maxWidth: '100%', overflow: 'hidden', backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink-3)' }}
     >
       {label}
     </span>
