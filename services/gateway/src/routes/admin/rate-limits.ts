@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 /**
  * LA REMISE À ZÉRO DES LIMITES DE DÉBIT (#24173), montée sous `/api/v1/admin/rate-limits`.
  *
@@ -36,7 +37,7 @@ const USER_AGENT_MAX = 256;
 
 const userRateLimitResetBodySchema = z
   .object({
-    ip: z.string().trim().min(2).max(64).regex(/^[0-9A-Fa-f:.]+$/).optional(),
+    ip: z.string().trim().max(64).refine((value) => isIP(value) !== 0).optional(),
     reason: z.string().trim().max(500).optional(),
   })
   .strict();

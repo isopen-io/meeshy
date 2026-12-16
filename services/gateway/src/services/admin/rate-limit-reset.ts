@@ -21,7 +21,9 @@
  * téléphone ou son nom d'utilisateur ENTRE SÉPARATEURS (`:`, `|`, et `-` à gauche, celui que
  * `@fastify/rate-limit` pose après le chemin d'une route) — jamais comme fragment d'un autre
  * identifiant. Le nom d'utilisateur, qui peut valoir un mot du vocabulaire des clés
- * (`global`, `ip`, `user`), ne compte qu'en DERNIER segment. Les clés indexées par adresse
+ * (`global`, `ip`, `user`), ne compte qu'en DERNIER segment, et jamais face à une clé de
+ * connexion, dont le dernier segment est le PRÉFIXE de ce qui a été saisi. Chaque espace de
+ * noms a son propre budget de tours. Les clés indexées par adresse
  * ne portent aucun de ces identifiants : elles ne tombent qu'avec une adresse donnée
  * explicitement, ou avec la remise à zéro de toute l'application.
  */
@@ -77,11 +79,13 @@ function occursBetweenSeparators(key: string, needle: string, { lastOnly }: { re
 const present = (value: string | null | undefined): value is string => typeof value === 'string' && value.trim() !== '';
 
 /** La clé (sans son espace de noms) porte-t-elle un identifiant de ce sujet ? */
+const LOGIN_KEY = 'auth:login:';
+
 export function keyConcernsSubject(key: string, subject: RateLimitSubject): boolean {
   const distinctive = [subject.userId, subject.phoneNumber, subject.ip].filter(present);
   if (distinctive.some((needle) => occursBetweenSeparators(key, needle, { lastOnly: false }))) return true;
   if (present(subject.email) && occursBetweenSeparators(key.toLowerCase(), subject.email.toLowerCase(), { lastOnly: false })) return true;
-  return present(subject.username) && occursBetweenSeparators(key, subject.username, { lastOnly: true });
+  return present(subject.username) && !key.startsWith(LOGIN_KEY) && occursBetweenSeparators(key, subject.username, { lastOnly: true });
 }
 
 export async function resetRateLimits({
@@ -93,16 +97,15 @@ export async function resetRateLimits({
   readonly scope: RateLimitResetScope;
   readonly maxRounds?: number;
 }): Promise<RateLimitResetReport> {
-  const seen = new Set<string>();
   const families: Record<string, number> = {};
   let deleted = 0;
-  let rounds = 0;
   let truncated = false;
 
   const selected = (rest: string): boolean => scope.kind === 'all' || keyConcernsSubject(rest, scope.subject);
 
   for (const namespace of RATE_LIMIT_NAMESPACES) {
     let cursor = '0';
+    let rounds = 0;
     do {
       if (rounds >= maxRounds) {
         truncated = true;
@@ -113,8 +116,7 @@ export async function resetRateLimits({
       cursor = page.cursor;
       const byFamily = new Map<string, string[]>();
       for (const key of page.keys) {
-        if (seen.has(key) || !key.startsWith(namespace.prefix)) continue;
-        seen.add(key);
+        if (!key.startsWith(namespace.prefix)) continue;
         const rest = key.slice(namespace.prefix.length);
         if (!selected(rest)) continue;
         const family = namespace.familyOf(rest);

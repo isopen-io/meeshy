@@ -8,6 +8,7 @@
  */
 import { describe, it, expect } from '@jest/globals';
 import {
+  RATE_LIMIT_NAMESPACES,
   RATE_LIMIT_SCAN_COUNT,
   keyConcernsSubject,
   resetRateLimits,
@@ -82,7 +83,7 @@ describe('resetRateLimits — tout', () => {
     const { store, scans } = memoryStore(many, { pageSize: 2 });
     const report = await resetRateLimits({ store, scope: { kind: 'all' }, maxRounds: 4 });
     expect(report.truncated).toBe(true);
-    expect(scans.length).toBeLessThanOrEqual(4);
+    expect(scans.length).toBeLessThanOrEqual(4 * RATE_LIMIT_NAMESPACES.length);
   });
 
   it('ne recompte pas une clé que SCAN rend deux fois', async () => {
@@ -162,5 +163,23 @@ describe('keyConcernsSubject', () => {
 
   it('ne prend jamais un mot du chemin d’une route pour un identifiant', () => {
     expect(keyConcernsSubject('POST/api/v1/send-with-attachments-user:x', { userId: USER_ID, username: 'with' })).toBe(false);
+  });
+});
+
+describe('resetRateLimits — rien d’autre ne tombe (audit #24173)', () => {
+  it('un nom court ne touche jamais les compteurs de connexion, indexés par adresse et préfixe saisi', () => {
+    const subject = { userId: USER_ID, username: 'bob' };
+    expect(keyConcernsSubject('auth:login:ip:9.9.9.9:bob', subject)).toBe(false);
+    expect(keyConcernsSubject('auth:2fa:user:bob', subject)).toBe(true);
+  });
+
+  it('chaque espace de noms a son propre budget de tours : le second est parcouru même si le premier sature', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => `ratelimit:auth:login:ip:1.1.1.${i}:abc`);
+    const { store, live } = memoryStore([...many, 'fastify-rate-limit-global:1.2.3.4'], { pageSize: 1 });
+
+    const report = await resetRateLimits({ store, scope: { kind: 'all' }, maxRounds: 3 });
+
+    expect(live.has('fastify-rate-limit-global:1.2.3.4')).toBe(false);
+    expect(report.truncated).toBe(true);
   });
 });

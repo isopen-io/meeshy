@@ -130,6 +130,8 @@ describe('POST /users/:userId/reset', () => {
     const { app } = await buildApp({ keys: LIMITS });
     expect((await app.inject({ method: 'POST', url: '/users/pas-un-id/reset', payload: {} })).statusCode).toBe(400);
     expect((await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: { ip: '*' } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: { ip: 'abc' } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: { ip: '507f1f77bcf86cd799439022' } })).statusCode).toBe(400);
   });
 
   it('n’efface rien quand le journal est indisponible (503)', async () => {
