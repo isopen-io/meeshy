@@ -91,9 +91,33 @@ final class StickerRefViewTests: XCTestCase {
 
     // MARK: - Cache pré-rempli
 
+    /// Une entrée du registre des packs (`packages/shared/design/sticker-packs/packs.json`), réduite à ce que
+    /// `scripts/build-ios-sticker-prefill.mjs` lit pour choisir ce que MeeshyUI embarque.
+    private struct RegistryPack: Decodable {
+        let slug: String
+        let domain: String
+        let origin: String
+        let version: Int
+    }
+
+    /// Les packs de stickers INTÉGRÉS, dans l'ordre du registre et à SA version — la liste que le script de
+    /// pré-remplissage écrit. Lue dans le registre, jamais recopiée : la liste écrite à la main ici disait encore
+    /// `mee@1, meo@1, mee-et-meo@1` deux découpages et un recadrage plus tard.
+    private func registryBuiltinStickerRevisions() throws -> [String] {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("packages/shared/design/sticker-packs/packs.json"))
+        return try JSONDecoder().decode([RegistryPack].self, from: data)
+            .filter { $0.domain == "sticker" && $0.origin == "builtin" }
+            .map { "\($0.slug)@\($0.version)" }
+    }
+
     func test_prefilledCache_carriesMeeMeoAndMeeEtMeo_atTheRegistryRevision() throws {
         let cache = try XCTUnwrap(StickerPrefill.cache, "MeeshyUI embarque son cache pré-rempli")
-        XCTAssertEqual(cache.revisions.map(\.description), ["mee@1", "meo@1", "mee-et-meo@1"])
+        let expected = try registryBuiltinStickerRevisions()
+        XCTAssertFalse(expected.isEmpty, "le registre déclare des packs de stickers intégrés")
+        XCTAssertEqual(cache.revisions.map(\.description), expected)
         for key in cache.revisions {
             XCTAssertTrue(cache.hasManifest(key), "\(key)")
             let data = try XCTUnwrap(cache.manifestData(key))

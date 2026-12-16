@@ -53,6 +53,15 @@ describe('les films hérités du catalogue, lus dans son index', () => {
     expect(() => catalogueFilms({ root: CATALOGUE, shelves, blank: { shelves: { moqueurs: { abandonne: ['aaaaaaaa', 0, '1111111111111111'] } }, ids: new Set(['moqueurs.abandonne']) } })).toThrow('moqueurs/ar');
   });
 
+  test('un Instant à zones d’un pack écrit, dessiné À L’IDENTIQUE dans chaque langue (#24037), est tiré dans chacune du film sans donnée de son original', () => {
+    const alike = { moqueurs: { 'socle-mdr-texte': ['5ca1e000', 0, 'aaaaaaaaaaaaaaaa'] }, 'moqueurs/ar': { 'socle-mdr-texte': ['5ca1e000', 0, 'bbbbbbbbbbbbbbbb'] } } as const;
+    const blank: BlankFilms = { shelves: { moqueurs: { 'socle-mdr-texte': ['5ca1e000', 3, '2222222222222222'] } }, ids: new Set(['moqueurs.socle-mdr-texte']) };
+    expect(catalogueFilms({ root: CATALOGUE, shelves: alike, blank })).toEqual([
+      { identity: 'cat.moqueurs.socle-mdr-texte', lang: 'ar', path: `${CATALOGUE}/films-instants/moqueurs/socle-mdr-texte.lottie`, loopFrom: 3, digest: '2222222222222222' },
+      { identity: 'cat.moqueurs.socle-mdr-texte', lang: 'fr', path: `${CATALOGUE}/films-instants/moqueurs/socle-mdr-texte.lottie`, loopFrom: 3, digest: '2222222222222222' },
+    ]);
+  });
+
   test('un Instant à zones qui ne nomme aucun film du catalogue est une erreur, jamais un Instant oublié', () => {
     expect(() => catalogueFilms({ root: CATALOGUE, shelves, blank: { shelves: {}, ids: new Set(['instants.fantome']) } })).toThrow('instants.fantome');
   });

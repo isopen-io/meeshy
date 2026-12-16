@@ -186,6 +186,8 @@ const f = {
   'admin.audit.action.TRIGGER_SERVER_OPERATION.explain': 'Um backup ou uma limpeza de imagens Docker foi solicitado na tela Operações; o detalhe guarda a operação, o ambiente e o motivo.',
   'admin.audit.action.SERVER_OPERATION_REFUSED': 'Operação no servidor recusada',
   'admin.audit.action.SERVER_OPERATION_REFUSED.explain': 'Um backup ou uma limpeza do Docker foi solicitado e recusado; o detalhe guarda a operação, o ambiente e o motivo da recusa.',
+  'admin.audit.action.RESET_RATE_LIMITS': 'Limites de taxa zerados',
+  'admin.audit.action.RESET_RATE_LIMITS.explain': 'Os contadores de taxa de uma conta, ou de toda a aplicação, foram zerados; o detalhe guarda o alcance, o motivo e quantos contadores caíram por família.',
   'admin.audit.action.GAME_SEASON_UPDATE': 'Temporada do Jogo alterada',
   'admin.audit.action.GAME_SEASON_UPDATE.explain': 'Um administrador programou, adiou, pausou ou ajustou uma temporada futura do Jogo.',
   'admin.audit.action.GAME_SEASON_PROPOSAL_REQUEST': 'Proposta de temporada pedida à IA',

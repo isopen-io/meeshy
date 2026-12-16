@@ -23,6 +23,7 @@ import { SOCLE_PACKS } from '../../../tools/stickers-generateurs/socle/packs.mjs
 // @ts-expect-error -- module JavaScript du générateur, sans déclaration de types
 import { CADRES } from '../../../tools/stickers-generateurs/socle/familles/index.mjs';
 import { catalogueInstantZones, parseCatalogueInstantIndex } from '../utils/sticker-catalogue-instants';
+import { catalogueInstantZonesOf } from '../scripts/generate-sticker-packs';
 
 const REPO = join(__dirname, '../../..');
 const CATALOGUE = join(REPO, 'apps/web/public/stickers/catalogue');
@@ -33,11 +34,7 @@ const docs = PACK_LANGUAGES.map((language) => readJson<StickerCatalogueLanguageD
 
 /** Les packs officiels qui n'ont pas ENCORE leur socle : la liste ne fait que diminuer. */
 const SANS_SOCLE: readonly string[] = [
-  'mee-emotions', 'meo-emotions', 'mee-et-meo', 'mee-moments', 'meo-moments', 'monde-aplat', 'monde-trait',
-  'monde-papier', 'monde-bombe', 'monde-craie', 'monde-neon', 'animaux', 'situations',
-  'mdr', 'ptdr', 'moqueries', 'cheh', 'tu-deranges', 'je-denonce', 'non-merci', 'ghoste', 'ca-chauffe',
-  'il-fait-froid', 'moqueurs-dessines', 'calendrier', 'meteo-fetes', 'lieux', 'monuments', 'duos', 'kawaii',
-  'droles', 'culture', 'geek',
+  'mee-emotions', 'meo-emotions', 'mee-et-meo', 'mee-moments', 'meo-moments',
 ];
 
 const SOCLE = [
@@ -77,13 +74,33 @@ describe('le socle de chaque pack officiel (#24016)', () => {
 
   it('chaque dessin et chaque entrée du socle sont ceux que le générateur produit : rien n’est retouché à la main', () => {
     const byLang = Object.fromEntries(docs.map((doc) => [doc.lang, doc]));
-    type Planned = { readonly id: string; readonly file: string; readonly svg: string; readonly entry: Record<string, unknown>; readonly titles: Record<string, string> };
-    (plan(SOCLE_PACKS, byLang) as readonly Planned[]).forEach(({ id, file, svg, entry, titles }) => {
-      expect(readFileSync(file, 'utf8') === svg, `${id} : le dessin a dérivé du générateur`).toBe(true);
+    type Planned = { readonly id: string; readonly files: readonly string[]; readonly svg: string; readonly entry: Record<string, unknown>; readonly titles: Record<string, string> };
+    (plan(SOCLE_PACKS, byLang) as readonly Planned[]).forEach(({ id, files, svg, entry, titles }) => {
+      files.forEach((file) => expect(readFileSync(file, 'utf8') === svg, `${id} : le dessin ${file} a dérivé du générateur`).toBe(true));
       const { f: _f, n: _n, o: _o, ...served } = core.find((sticker) => sticker.id === id) as unknown as Record<string, unknown>;
       const { f: _pf, ...planned } = entry;
       expect(served).toEqual(planned);
       Object.entries(titles).forEach(([lang, title]) => expect(byLang[lang]?.titles[id]).toBe(title));
+    });
+  });
+
+  /**
+   * #24037 : un pack ÉCRIT sert à chaque lecteur le dessin de sa langue (`svg/<dossier>/<langue>/<nom>.svg`). Son
+   * socle ne porte aucun mot figé : le générateur pose le MÊME dessin dans chaque langue, si bien qu'un client, ancien
+   * ou nouveau, trouve sa variante, et que le film sans donnée de l'original vaut pour toutes — il écrit par zones.
+   */
+  it('le socle d’un pack écrit est le même dessin dans chacune de ses langues, et il écrit par zones', () => {
+    const written = STICKER_CATALOGUE_PACKS.flatMap((pack) => ('drawnIn' in pack ? [pack] : []));
+    const zoned = catalogueInstantZonesOf(parseCatalogueInstantIndex(relevé));
+    const socles = written.flatMap((pack) => socleOf(pack.slug).map((entry) => ({ entry, pack })));
+    expect(socles.length).toBeGreaterThan(0);
+    socles.forEach(({ entry, pack }) => {
+      const name = entry.id.slice(entry.id.indexOf('.') + 1);
+      const original = readFileSync(join(CATALOGUE, 'svg', pack.dir, `${name}.svg`), 'utf8');
+      pack.drawnIn.slice(1).forEach((language) => {
+        expect(readFileSync(join(CATALOGUE, 'svg', pack.dir, language, `${name}.svg`), 'utf8') === original, `${entry.id} diffère en ${language}`).toBe(true);
+      });
+      expect(zoned.get(entry.id), `${entry.id} n’écrit pas par zones`).toBeDefined();
     });
   });
 
@@ -114,7 +131,13 @@ describe('le socle de chaque pack officiel (#24016)', () => {
       return [cx + (x - cx) * Math.cos(a) - (y - cy) * Math.sin(a), cy + (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a)];
     };
     const framed = (SOCLE_PACKS as readonly Pack[]).filter((p) => cadres[p.family] !== undefined);
-    expect(framed.map((p) => p.pack).sort()).toEqual(['animes', 'trait-mee', 'trait-meo']);
+    expect(framed.map((p) => p.pack).sort()).toEqual(
+      [
+        'animaux', 'animes', 'ca-chauffe', 'calendrier', 'cheh', 'culture', 'droles', 'duos', 'geek', 'ghoste', 'il-fait-froid', 'je-denonce',
+        'kawaii', 'lieux', 'mdr', 'meteo-fetes', 'monde-aplat', 'monde-bombe', 'monde-craie', 'monde-neon', 'monde-papier', 'monde-trait',
+        'monuments', 'moqueries', 'moqueurs-dessines', 'non-merci', 'ptdr', 'situations', 'trait-mee', 'trait-meo', 'tu-deranges',
+      ],
+    );
     framed.forEach((p) => {
       Object.entries(cadres[p.family] as Readonly<Record<string, (p: Pack) => Frame>>)
         .filter(([kind]) => ['texte', 'heure', 'position', p.live].includes(kind))

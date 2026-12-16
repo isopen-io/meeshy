@@ -150,14 +150,33 @@ const BUMPED: Readonly<Record<string, number>> = {
   'instants-lien': 4,
   'instants-pratique': 4,
   'instants-fetes': 4,
-  'monde-craie': 2,
-  'monde-neon': 2,
-  'situations': 2,
+  /** Les huit packs du monde réel reçoivent leur socle — texte, heure, position et un direct, dans leur manière (#24036). */
+  'monde-aplat': 2,
+  'monde-trait': 2,
+  'monde-papier': 2,
+  'monde-bombe': 2,
+  'monde-craie': 3,
+  'monde-neon': 3,
+  'animaux': 2,
+  'situations': 3,
   /** « Animés » et le nouveau trait de Mee et de Meo reçoivent leur socle — texte, heure, position, et un direct
    * pour chacun des deux oiseaux (#24040). */
   'animes': 2,
   'trait-mee': 3,
   'trait-meo': 3,
+  /** Les dix packs moqueurs et les moqueurs dessinés reçoivent leur socle — texte, heure, position et un direct, dans
+   * leurs manières (#24037). */
+  mdr: 2,
+  ptdr: 2,
+  moqueries: 2,
+  cheh: 2,
+  'tu-deranges': 2,
+  'je-denonce': 2,
+  'non-merci': 2,
+  ghoste: 2,
+  'ca-chauffe': 2,
+  'il-fait-froid': 2,
+  'moqueurs-dessines': 2,
   'archive-v1': 2,
   'instants-jours': 3,
   'instants-meteo': 3,
@@ -171,6 +190,17 @@ const BUMPED: Readonly<Record<string, number>> = {
   'aie': 2,
   'humour': 2,
   'main-meteo': 2,
+  /** Les neuf packs de l'atelier V6 reçoivent leur socle — texte, heure, position et un direct, leurs personnages
+   * reposés dans la manière de l'atelier (#24038). */
+  calendrier: 2,
+  'meteo-fetes': 2,
+  lieux: 2,
+  monuments: 2,
+  duos: 2,
+  kawaii: 2,
+  droles: 2,
+  culture: 2,
+  geek: 2,
 };
 
 /** Les trente-deux packs d'avant le découpage thématique (#23999) et la dernière version de chacun : tous retenus. */

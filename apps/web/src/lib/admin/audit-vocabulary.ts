@@ -143,6 +143,8 @@ export const AUDIT_ACTIONS = {
   // ── Les opérations du serveur (#10396) : sauvegarde, purge des images ─────
   TRIGGER_SERVER_OPERATION: entry('settings', 'database', 'warning'),
   SERVER_OPERATION_REFUSED: entry('settings', 'prohibit', 'danger'),
+  // ── La remise à zéro des limites de débit (#24173) ─────────────────────────
+  RESET_RATE_LIMITS: entry('settings', 'arrowClockwise', 'warning'),
   // ── Le calendrier des saisons du Jeu (#10232, #10233) ──────────────────────
   GAME_SEASON_UPDATE: entry('settings', 'calendarBlank', 'warning'),
   GAME_SEASON_PROPOSAL_REQUEST: entry('settings', 'robot', 'info'),

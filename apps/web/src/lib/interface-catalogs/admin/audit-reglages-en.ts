@@ -184,6 +184,8 @@ const f = {
   'admin.audit.action.TRIGGER_SERVER_OPERATION.explain': 'A backup or a Docker image purge was requested from the Operations screen; the detail keeps the operation, environment and reason.',
   'admin.audit.action.SERVER_OPERATION_REFUSED': 'Server operation refused',
   'admin.audit.action.SERVER_OPERATION_REFUSED.explain': 'A backup or a Docker clean-up was requested and refused; the detail keeps the operation, environment and reason for refusal.',
+  'admin.audit.action.RESET_RATE_LIMITS': 'Rate limits reset',
+  'admin.audit.action.RESET_RATE_LIMITS.explain': 'The rate counters of one account, or of the whole app, were reset; the detail keeps the scope, the reason and how many counters fell per family.',
   'admin.audit.action.GAME_SEASON_UPDATE': 'Game season changed',
   'admin.audit.action.GAME_SEASON_UPDATE.explain': 'An administrator scheduled, shifted, paused or adjusted an upcoming Game season.',
   'admin.audit.action.GAME_SEASON_PROPOSAL_REQUEST': 'Season proposal requested from the AI',
