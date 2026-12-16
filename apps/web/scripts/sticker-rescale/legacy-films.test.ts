@@ -35,9 +35,10 @@ import type { LegacyFilm } from './sources';
  * puis celui des huit packs du monde réel (#24036) : 8 × 4 films ;
  * puis celui des dix packs moqueurs, écrits, dont chaque dessin vit dans leurs sept langues (#24037) : 10 × 4 × 7 films,
  * et des moqueurs dessinés : 4 films ;
- * puis celui des neuf packs de l'atelier V6 (#24038) : 8 × 4 films, et 4 × 7 pour « Calendrier », écrit.
+ * puis celui des neuf packs de l'atelier V6 (#24038) : 8 × 4 films, et 4 × 7 pour « Calendrier », écrit ;
+ * puis celui des cinq packs de Mee et de Meo, dessinés à leur manière (#24039, #24024) : 5 × 4 films.
  */
-const CATALOGUE_FILMS = 6367;
+const CATALOGUE_FILMS = 6387;
 const MEE_FILMS = 264;
 
 const index = readLegacyFilmIndex();

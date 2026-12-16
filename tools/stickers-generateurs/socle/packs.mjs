@@ -27,6 +27,13 @@ const trait = (pack, o) => ({ pack, family: 'trait', dir: 'nouveau-trait', ...o 
  * (`familles/atelier-scenes.mjs`). `calendrier` est un pack écrit : son socle ne porte aucun mot figé.
  */
 const atelier = (pack, o) => ({ pack, family: 'atelier', dir: pack, ...o });
+/**
+ * Mee et Meo (#24039, #24024) : le colibri même des packs (`apps/web/src/lib/mee/`). `cast` dit qui joue (`mee`, `meo`,
+ * ou les deux, `duo`), `manner` la manière du pack — le personnage en grand des émotions, la composition à bandeau
+ * des Instants (`moments`), ou le face-à-face du duo. Les dessins vivent dans le dossier du personnage (`mee`, `meo`,
+ * `mee-et-meo`), à côté de ses stickers. `name` nomme le pack quand le catalogue ne le nomme pas (« Mee & Meo »).
+ */
+const mee = (pack, dir, cast, manner, o) => ({ pack, family: 'mee', dir, cast, manner, ...o });
 
 export const SOCLE_PACKS = [
   inst('instants-heure', { emoji: '⏰', skins: { heure: 'widget', position: 'pilule', texte: 'bulle' }, pal: 0, motion: 'mF', tilt: -3, icon: 'alarm', label: 'À L’HEURE', texte: 'J’arrive !', heureLabel: 'RENDEZ-VOUS', heureSub: 'je serai là', positionSub: 'on se retrouve ici', live: 'rebours', reboursLabel: 'BIENTÔT', reboursSub: 'avant le grand jour' }),
@@ -99,4 +106,10 @@ export const SOCLE_PACKS = [
   atelier('droles', { emoji: '🐦', texte: 'C’est quoi ça ?!', live: 'trajet' }),
   atelier('culture', { emoji: '🎭', texte: 'Bravo !', live: 'rebours' }),
   atelier('geek', { emoji: '🦆', texte: 'Ça compile !', live: 'rebours' }),
+
+  mee('mee-emotions', 'mee', 'mee', 'emotions', { emoji: '🐦', texte: 'Coucou !', live: 'trajet' }),
+  mee('meo-emotions', 'meo', 'meo', 'emotions', { emoji: '🐦', texte: 'Salut toi !', live: 'rebours' }),
+  mee('mee-et-meo', 'mee-et-meo', 'duo', 'duo', { emoji: '💞', name: 'Mee & Meo', texte: 'On s’aime !', live: 'rebours' }),
+  mee('mee-moments', 'mee', 'mee', 'moments', { emoji: '🌤️', texte: 'Bonne journée !', live: 'rebours' }),
+  mee('meo-moments', 'meo', 'meo', 'moments', { emoji: '🗺️', texte: 'J’arrive !', live: 'trajet' }),
 ];
