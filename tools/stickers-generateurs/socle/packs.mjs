@@ -9,6 +9,11 @@ const inst = (pack, o) => ({ pack, family: 'instants', dir: 'instants', ...o });
 const main = (pack, seed, o) => ({ pack, seed, family: 'fait-main', dir: 'fait-main', ...o });
 /** Les animés par morceaux : le pack a déjà ses onze directs, il ne reçoit que texte, heure et position. */
 const anime = (pack, o) => ({ pack, family: 'animes', dir: 'animes', live: null, ...o });
+/**
+ * Le monde réel (#24036) : six packs d'objets, un par MANIÈRE de `nets/draw.mjs` (`style`), et deux packs de
+ * personnages en dessin animé. Chaque pack nomme l'objet qui l'incarne, sa police, et les couleurs de ses contenants.
+ */
+const monde = (pack, style, o) => ({ pack, style, family: 'monde-reel', dir: 'monde-reel', ...o });
 /** Mee et Meo au nouveau trait : le personnage du pack (`who`) et sa couleur de crête (`accent`). */
 const trait = (pack, o) => ({ pack, family: 'trait', dir: 'nouveau-trait', ...o });
 
@@ -52,4 +57,13 @@ export const SOCLE_PACKS = [
   anime('animes', { emoji: '🐱', texte: 'Coucou !' }),
   trait('trait-mee', { who: 'mee', accent: '#f43f5e', emoji: '🐦', texte: 'Coucou !', live: 'trajet' }),
   trait('trait-meo', { who: 'meo', accent: '#7c3aed', emoji: '🐦', texte: 'Salut toi !', live: 'rebours' }),
+
+  monde('monde-aplat', 'aplat', { emoji: '🚗', font: 'baloo2-800', texte: 'Coucou !', object: 'telephone', landmark: 'arbre', vehicle: 'voiture', companion: 'fusee', bubble: 'gold', plate: 'white', plateEdge: 'azure', clockCol: 'red', pinCol: 'red', spark: 'amber', ground: 'lime', lineCol: 'navy', live: 'trajet' }),
+  monde('monde-trait', 'trait', { emoji: '✒️', font: 'caveat-700', textSize: 40, timeSize: 42, placeSize: 42, liveSize: 60, texte: 'Un café ?', object: 'cafe', landmark: 'arbre', companion: 'livre', bubble: 'sky', plate: 'cream', plateEdge: 'violet', clockCol: 'violet', pinCol: 'red', spark: 'amber', ground: 'lime', live: 'rebours' }),
+  monde('monde-papier', 'papier', { emoji: '✂️', font: 'fredoka-700', texte: 'Bon voyage !', object: 'avion', landmark: 'arbre', vehicle: 'bateau', bubble: 'cream', plate: 'cream', plateEdge: 'teal', clockCol: 'orange', pinCol: 'red', spark: 'gold', ground: 'green', lineCol: 'crimson', live: 'trajet' }),
+  monde('monde-bombe', 'bombe', { emoji: '🎨', font: 'knewave', texte: 'Trop stylé !', object: 'bombe-peinture', landmark: 'arbre', companion: 'bombe-peinture', bubble: 'yellow', plate: 'lime', plateEdge: 'violet', clockCol: 'pink', pinCol: 'red', spark: 'teal', ground: 'violet', lineCol: 'pink', live: 'rebours' }),
+  monde('monde-craie', 'craie', { emoji: '🏫', font: 'cabin-sketch-700', textSize: 36, timeSize: 38, placeSize: 38, liveSize: 58, texte: 'Bien joué !', object: 'craie', landmark: 'arbre', companion: 'crayon', bubble: 'white', plate: 'white', plateEdge: 'sky', clockCol: 'rose', pinCol: 'yellow', spark: 'gold', ground: 'lime', lineCol: 'white', live: 'rebours' }),
+  monde('animaux', 'cartoon', { cast: 'animaux', emoji: '🐾', font: 'fredoka-700', textSize: 32, texte: 'Coucou !', bubble: 'white', plate: 'cream', plateEdge: 'amber', clockCol: 'azure', pinCol: 'red', spark: 'gold', ground: 'lime', lineCol: 'violet', tilts: { texte: -3, heure: 3, position: -2, rebours: 3 }, live: 'rebours' }),
+  monde('situations', 'cartoon', { cast: 'situations', emoji: '🎬', font: 'baloo2-800', fonts: { texte: 'caveat-700', heure: 'bungee' }, textSize: 40, timeSize: 30, liveSize: 28, texte: 'On se voit ?', fold: 'rose', clockCol: 'red', pinCol: 'red', spark: 'amber', lineCols: { texte: '#be123c', heure: '#1d4ed8', position: '#6d28d9', trajet: '#0f766e' }, tilts: { texte: -2, heure: 2, position: -2, trajet: 2 }, live: 'trajet' }),
+  monde('monde-neon', 'neon', { emoji: '💡', font: 'tilt-neon', texte: 'Ce soir ?', object: 'micro', landmark: 'arbre', vehicle: 'avion', bubble: 'pink', plate: 'violet', plateEdge: 'azure', clockCol: 'azure', pinCol: 'pink', spark: 'gold', ground: 'teal', accent: 'pink', lineCol: 'pink', live: 'trajet' }),
 ];

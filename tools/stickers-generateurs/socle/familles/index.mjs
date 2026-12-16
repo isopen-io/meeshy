@@ -2,13 +2,14 @@
 import { ANIMES, ANIMES_CADRES } from './animes.mjs';
 import { FAIT_MAIN } from './fait-main.mjs';
 import { INSTANTS } from './instants.mjs';
+import { MONDE_REEL, MONDE_REEL_CADRES } from './monde-reel.mjs';
 import { TRAIT, TRAIT_CADRES } from './trait.mjs';
 
-export const FAMILIES = { instants: INSTANTS, 'fait-main': FAIT_MAIN, animes: ANIMES, trait: TRAIT };
+export const FAMILIES = { instants: INSTANTS, 'fait-main': FAIT_MAIN, animes: ANIMES, trait: TRAIT, 'monde-reel': MONDE_REEL };
 
 /**
  * Le CADRE de la ligne de donnée de chaque sorte, chez les familles qui le déclarent (#24040) : la boîte du contenant
  * (bulle, pastille, carte, page) que la ligne réécrite par le client ne quitte jamais, avant son inclinaison `rot`
  * autour de (`cx`, `cy`).
  */
-export const CADRES = { animes: ANIMES_CADRES, trait: TRAIT_CADRES };
+export const CADRES = { animes: ANIMES_CADRES, trait: TRAIT_CADRES, 'monde-reel': MONDE_REEL_CADRES };

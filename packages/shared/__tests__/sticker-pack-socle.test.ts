@@ -33,8 +33,7 @@ const docs = PACK_LANGUAGES.map((language) => readJson<StickerCatalogueLanguageD
 
 /** Les packs officiels qui n'ont pas ENCORE leur socle : la liste ne fait que diminuer. */
 const SANS_SOCLE: readonly string[] = [
-  'mee-emotions', 'meo-emotions', 'mee-et-meo', 'mee-moments', 'meo-moments', 'monde-aplat', 'monde-trait',
-  'monde-papier', 'monde-bombe', 'monde-craie', 'monde-neon', 'animaux', 'situations',
+  'mee-emotions', 'meo-emotions', 'mee-et-meo', 'mee-moments', 'meo-moments',
   'mdr', 'ptdr', 'moqueries', 'cheh', 'tu-deranges', 'je-denonce', 'non-merci', 'ghoste', 'ca-chauffe',
   'il-fait-froid', 'moqueurs-dessines', 'calendrier', 'meteo-fetes', 'lieux', 'monuments', 'duos', 'kawaii',
   'droles', 'culture', 'geek',
@@ -114,7 +113,9 @@ describe('le socle de chaque pack officiel (#24016)', () => {
       return [cx + (x - cx) * Math.cos(a) - (y - cy) * Math.sin(a), cy + (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a)];
     };
     const framed = (SOCLE_PACKS as readonly Pack[]).filter((p) => cadres[p.family] !== undefined);
-    expect(framed.map((p) => p.pack).sort()).toEqual(['animes', 'trait-mee', 'trait-meo']);
+    expect(framed.map((p) => p.pack).sort()).toEqual(
+      ['animaux', 'animes', 'monde-aplat', 'monde-bombe', 'monde-craie', 'monde-neon', 'monde-papier', 'monde-trait', 'situations', 'trait-mee', 'trait-meo'],
+    );
     framed.forEach((p) => {
       Object.entries(cadres[p.family] as Readonly<Record<string, (p: Pack) => Frame>>)
         .filter(([kind]) => ['texte', 'heure', 'position', p.live].includes(kind))
