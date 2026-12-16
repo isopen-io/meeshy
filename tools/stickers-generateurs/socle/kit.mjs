@@ -59,6 +59,43 @@ export function measure(str, fontId, size, ls = 0) {
 }
 
 /**
+ * Les chasses COMPTÉES de chaque police de zone, lues dans la table que les clients lisent
+ * (`packages/shared/types/sticker-zone-fonts.ts`, générée) : la largeur qu'une zone réserve à son texte vient
+ * d'elles, pas des glyphes dessinés — et un contenant qui ne tient que le dessin laisse sa zone déborder.
+ */
+const ZONE_ADVANCES = Object.fromEntries(
+  [...readFileSync(join(REPO, 'packages/shared/types/sticker-zone-fonts.ts'), 'utf8').matchAll(/'([a-z0-9-]+)': \{ file: [^{]*advances: \{ ([^}]*) \} \}/g)].map(([, id, list]) => [
+    id,
+    Object.fromEntries(list.split(', ').map((pair) => [pair.split(': ')[0], Number(pair.split(': ')[1])])),
+  ]),
+);
+const NARROW = new Set([...`il.,:;|!'’ı`]);
+const WIDE = new Set([...'MWmw@%&Ææß']);
+const spans = (code, list) => list.some(([from, to]) => code >= from && code <= to);
+/** La classe d'un glyphe, dans l'ordre de `stickerZoneGlyphClass` (`packages/shared/types/sticker-pack.ts`). */
+const glyphClass = (char) => {
+  const code = char.codePointAt(0) ?? 0;
+  if (char === ' ') return 'space';
+  if (NARROW.has(char)) return 'narrow';
+  if (WIDE.has(char)) return 'wide';
+  if (spans(code, [[0x41, 0x5a], [0xc0, 0xd6], [0xd8, 0xde]])) return 'capital';
+  if (spans(code, [[0x30, 0x39], [0x61, 0x7a], [0xdf, 0xf6], [0xf8, 0xff]])) return 'small';
+  return spans(code, [[0x21, 0x2f], [0x3a, 0x40], [0x5b, 0x60], [0x7b, 0x7e]]) ? 'symbol' : null;
+};
+
+/**
+ * La largeur qu'une zone COMPTE pour `str` à la taille `size` dans la police `fontId` (`stickerTextWidth`) : celle
+ * que le relevé réserve à la ligne réécrite. Une police hors de la table, ou un glyphe hors de ses classes, rend
+ * `null` — le contenant se mesure alors sur le dessin seul.
+ */
+export function countedWidth(str, fontId, size) {
+  const advances = ZONE_ADVANCES[fontId];
+  if (advances === undefined) return null;
+  const classes = [...str].map(glyphClass);
+  return classes.includes(null) ? null : classes.reduce((sum, c) => sum + advances[c], 0) * size;
+}
+
+/**
  * Une ligne de texte en tracé. `cy` centre la hauteur de capitale (sinon `y` est la ligne de base) ; `maxW` réduit la
  * taille jusqu'à ce que la ligne tienne. Rend `{ d, w, size, x0, base }`.
  */
