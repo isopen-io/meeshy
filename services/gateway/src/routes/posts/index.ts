@@ -6,6 +6,7 @@ import { registerPostMediaExportRoutes } from './media-export';
 import { registerFeedRoutes } from './feed';
 import { registerCommentRoutes } from './comments';
 import { registerCommentSettingsRoutes } from './commentSettings';
+import { registerCommentVoiceRoutes } from './commentVoice';
 import { registerInteractionRoutes } from './interactions';
 import { registerStoryAudioRoutes } from './audio';
 import { registerSoundRoutes } from './sounds';
@@ -43,6 +44,7 @@ export async function postRoutes(fastify: FastifyInstance) {
   registerFeedRoutes(fastify, prisma, requiredAuth, optionalAuth);
   registerCommentRoutes(fastify, prisma, requiredAuth);
   registerCommentSettingsRoutes(fastify, prisma, requiredAuth);
+  registerCommentVoiceRoutes(fastify, prisma, requiredAuth);
   registerInteractionRoutes(fastify, prisma, requiredAuth, orphanCleanup);
   registerStoryAudioRoutes(fastify, prisma, requiredAuth);
   registerSoundRoutes(fastify, prisma, requiredAuth);
