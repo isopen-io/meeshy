@@ -420,10 +420,9 @@ private struct CommentMediaGalleryModifier: ViewModifier {
 }
 
 extension View {
-    /// Déclare, pour toute la sous-arborescence, les commentaires dont les médias
-    /// se feuillettent ensemble en plein écran. À poser par l'hôte qui DÉTIENT la
-    /// liste (feuille de commentaires, carte de post, visionneuse de story) —
-    /// `CommentMediaView` la lit au moment du TAP, jamais pendant le rendu.
+    /// Déclare, pour toute la sous-arborescence, les commentaires dont les médias se feuillettent
+    /// ensemble en plein écran. À poser par l'hôte qui DÉTIENT la liste (feuille de commentaires,
+    /// carte de post, visionneuse de story) : `CommentMediaView` la lit au TAP, jamais au rendu.
     func commentMediaGallery(
         topLevel: [FeedComment], replies: [String: [FeedComment]] = [:],
         post: FeedPost? = nil, postId: String? = nil
