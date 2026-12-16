@@ -86,11 +86,12 @@ enum SharedLocationsLiveHolder {
 }
 
 extension SharedLocationsMapViewModel {
-    convenience init() {
+    /// `people` : qui nomme les personnes ; la carte unifiée y passe les noms que l'utilisateur leur donne (#24115).
+    convenience init(people: CirclePeopleResolving = CirclePeopleDirectory.shared) {
         let live = SharedLocationsLiveHolder.live()
         self.init(
             live: live,
-            people: CirclePeopleDirectory.shared,
+            people: people,
             presence: { PresenceManager.shared.knownPresenceState(for: $0) },
             presenceRefresh: PresenceManager.shared.refreshSignal.$presenceVersion
                 .map { _ in () }

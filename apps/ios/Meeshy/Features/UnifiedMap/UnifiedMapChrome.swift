@@ -50,9 +50,9 @@ nonisolated enum UnifiedMapChromePresence: Equatable, Sendable {
 /// - Le titre de lieu, la sortie et les bannières d'état sont toujours là.
 /// - Pendant que la carte bouge, tout le reste s'estompe SANS quitter sa place : rien ne saute, rien ne se remet en
 ///   page ; à l'arrêt il revient.
-/// - Une fiche retire ce qu'elle rend inutile : la fiche d'une personne retire le rail (la rangée de fiches fait
-///   défiler les mêmes personnes), les puces de type et le mode d'affichage des publications ; ma fiche retire
-///   « qui me voit », qu'elle dit déjà, et sa poignée ; une zone retire le rail et le mode d'affichage.
+/// - Une fiche retire ce qu'elle rend inutile : la fiche d'une personne retire les puces de type et le mode d'affichage
+///   des publications, et garde le rail, d'où l'on touche une autre personne ou soi (#24115) ; ma fiche retire « qui me
+///   voit », qu'elle dit déjà, et sa poignée ; une zone retire le rail et le mode d'affichage.
 nonisolated enum UnifiedMapChrome {
     static let fadeOut: TimeInterval = 0.12
     static let fadeIn: TimeInterval = 0.22
@@ -64,7 +64,7 @@ nonisolated enum UnifiedMapChrome {
     static func absent(in situation: UnifiedMapSituation) -> Set<UnifiedMapChromePart> {
         switch situation {
         case .rest: return []
-        case .personCard: return [.rail, .kindChips, .modeButton, .selfHandle]
+        case .personCard: return [.kindChips, .modeButton, .selfHandle]
         case .selfCard: return [.viewersCapsule, .selfHandle]
         case .zone: return [.rail, .modeButton, .selfHandle]
         case .search: return Set(UnifiedMapChromePart.allCases).subtracting(alwaysShown)
@@ -95,17 +95,15 @@ nonisolated enum UnifiedMapSizing {
     static let actionMinHeight: CGFloat = 56
     /// L'avatar d'une fiche : 40 pt (48 avant).
     static let cardAvatar: CGFloat = 40
-    /// Une rangée de personne (qui me voit, les personnes d'une zone) : la rangée compacte du kit, 52 pt de haut
-    /// (64 avant) autour d'un avatar de 36 (44 avant dans la feuille de zone).
+    /// Une rangée de personne (les personnes d'une zone) : la rangée compacte du kit, 52 pt de haut (64 avant) autour
+    /// d'un avatar de 36 (44 avant). Qui me voit est passé derrière le ⋯ de ma fiche (#24113).
     static let personRow: MeeshyPersonRowSize = .compact
-    static let personRowHeight: CGFloat = 52
-    static let viewerAvatar: CGFloat = 36
     static let zoneAvatar: CGFloat = 36
     /// L'espace entre les blocs d'une fiche : 8 pt (12 avant) ; sa marge : 12 pt (16 avant).
     static let cardSpacing: CGFloat = MeeshySpacing.sm
     static let cardPadding: CGFloat = MeeshySpacing.md
-    /// La pastille d'une fiche (déplacement, temps restant, précision) : 22 pt (28 avant).
-    static let cardBadge: MeeshyBadgeSize = .s22
+    /// Le haut et le bas d'une fiche de la rangée : moins que les côtés, la fiche tient en deux rangées (#24114).
+    static let cardVerticalPadding: CGFloat = MeeshySpacing.sm
     /// La cible, inchangée.
     static let target: CGFloat = MeeshyControlSize.tapTarget
 }

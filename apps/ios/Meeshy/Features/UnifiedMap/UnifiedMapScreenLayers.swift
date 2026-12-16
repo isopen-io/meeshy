@@ -40,6 +40,17 @@ struct UnifiedMapMotionReader<Content: View>: View {
     }
 }
 
+/// Ce que la carte montre, pour les seules vues qui en dépendent (le bouton « ma position », #24118) : l'écran ne se
+/// redessine pas quand la carte bouge.
+struct UnifiedMapViewportReader<Content: View>: View {
+    @ObservedObject var holder: UnifiedMapViewportHolder
+    @ViewBuilder let content: (LocationMapViewport?) -> Content
+
+    var body: some View {
+        content(holder.viewport)
+    }
+}
+
 /// Une pièce du chrome telle que la loi la sert (`UnifiedMapChrome`) : montrée, estompée à sa place, ou absente.
 struct UnifiedMapChromePresenceModifier: ViewModifier {
     let presence: UnifiedMapChromePresence
@@ -123,7 +134,7 @@ struct UnifiedMapPeoplePins: View {
                              meFace: meFace, meId: meId, meIsSelected: meIsSelected, meBattery: meBattery,
                              onSelectMe: onSelectMe, friendsOpacity: friendsOpacity,
                              isOffline: isOffline, onSelect: onSelect, talkie: talkie, dress: dress,
-                             onGroup: onGroup)
+                             onGroup: onGroup, showsNames: true)
     }
 }
 

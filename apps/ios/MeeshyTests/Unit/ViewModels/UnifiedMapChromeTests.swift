@@ -61,14 +61,15 @@ final class UnifiedMapChromeTests: XCTestCase {
     }
 
     func test_moving_neverBringsBackWhatASituationRemoved() {
-        XCTAssertEqual(presence(.rail, .personCard, moving: true), .absent)
+        XCTAssertEqual(presence(.kindChips, .personCard, moving: true), .absent)
         XCTAssertEqual(presence(.viewersCapsule, .selfCard, moving: true), .absent)
     }
 
     // MARK: - Ce qu'une fiche retire
 
-    func test_personCard_removesTheRailTheChipsAndTheModeButton() {
-        XCTAssertEqual(UnifiedMapChrome.absent(in: .personCard), [.rail, .kindChips, .modeButton, .selfHandle])
+    func test_personCard_keepsTheRail_removesTheChipsAndTheModeButton() {
+        XCTAssertEqual(UnifiedMapChrome.absent(in: .personCard), [.kindChips, .modeButton, .selfHandle])
+        XCTAssertEqual(presence(.rail, .personCard), .shown, "toucher une autre personne, ou moi, change de fiche (#24115)")
         XCTAssertEqual(presence(.viewersCapsule, .personCard), .shown, "la transparence reste dite")
         XCTAssertEqual(presence(.locateButton, .personCard), .shown)
         XCTAssertEqual(presence(.styleButton, .personCard), .shown)
@@ -167,6 +168,59 @@ final class UnifiedMapChromeTests: XCTestCase {
         XCTAssertTrue(headline.spoken.contains(LocationMapCopy.seenBy(3)), "VoiceOver la garde")
     }
 
+    /// Mes Sangs me voient d'office (#24113) : sans aucun partage, ma fiche ne dit pas « personne ».
+    func test_selfHeadline_onlyMyBloods_saysTheySeeMeLive_notNobody() {
+        let french = Locale(identifier: "fr")
+        let headline = UnifiedMapSelfCopy.headline(selfModel(viewers: 0, bloods: 2), given: .located, locale: french)
+
+        XCTAssertEqual(headline.systemImage, UnifiedMapSelfCopy.bloodSymbol)
+        XCTAssertTrue(headline.text.hasPrefix("2 · "))
+        XCTAssertEqual(headline.spoken, UnifiedMapSelfCopy.bloodsSeeMe(2))
+    }
+
+    func test_selfHeadline_ghost_isPaused_likeTheProfile_whateverIsShared() {
+        let french = Locale(identifier: "fr")
+        let headline = UnifiedMapSelfCopy.headline(selfModel(viewers: 3, bloods: 2, ghost: true), given: .located,
+                                                   locale: french)
+        let paused = ProfileActionsCopy.positionStatus(recipients: 3, isGhost: true, locale: french)
+
+        XCTAssertEqual(headline, UnifiedMapSelfStatus(systemImage: paused.systemImage, text: paused.text,
+                                                      spoken: paused.spoken))
+    }
+
+    func test_selfHeadline_sharedAndBloods_theCountIsEveryoneWhoSeesMe_andSaysTheBloods() {
+        let french = Locale(identifier: "fr")
+        let headline = UnifiedMapSelfCopy.headline(selfModel(viewers: 1, bloods: 2), given: .located, locale: french)
+
+        XCTAssertTrue(headline.text.hasPrefix("3 · "))
+        XCTAssertTrue(headline.spoken.contains(UnifiedMapSelfCopy.bloodsSeeMe(2)))
+    }
+
+    func test_selfHandle_ghostOrOnlyBloods_isSaid_theCapsuleDoesNotSayIt() {
+        let french = Locale(identifier: "fr")
+
+        XCTAssertEqual(UnifiedMapSelfCopy.handleStatus(selfModel(viewers: 2, ghost: true), given: .located,
+                                                       locale: french)?.systemImage, "theatermasks")
+        XCTAssertEqual(UnifiedMapSelfCopy.handleStatus(selfModel(viewers: 0, bloods: 1), given: .located,
+                                                       locale: french)?.systemImage, UnifiedMapSelfCopy.bloodSymbol)
+    }
+
+    /// Les signes de ma ligne se disent après « Ce que je montre » ; mes Sangs, eux, sont déjà dits en tête.
+    func test_selfSignals_spoken_sayWhatIShow_notTheBloodsTwice() {
+        let spoken = UnifiedMapSelfCopy.spoken([.precision(.exact), .battery, .bloods(2)])
+
+        XCTAssertEqual(spoken, [UnifiedMapSelfCopy.shown, LocationMapCopy.precisionPill(.exact),
+                                UnifiedMapSelfCopy.battery].joined(separator: ", "))
+        XCTAssertNil(UnifiedMapSelfCopy.spoken([.bloods(2)]))
+    }
+
+    /// Ma ligne ne porte ses signes que si je partage, et aucun en fantôme.
+    func test_selfSignals_onlyWhenShared_noneInGhost() {
+        XCTAssertEqual(selfModel(viewers: 0, bloods: 2).signals, [])
+        XCTAssertEqual(selfModel(viewers: 1, bloods: 2).signals, [.precision(.exact), .bloods(2)])
+        XCTAssertEqual(selfModel(viewers: 1, bloods: 2, ghost: true).signals, [])
+    }
+
     func test_selfHeadline_seenByNobody_matchesTheProfile() {
         let french = Locale(identifier: "fr")
         let headline = UnifiedMapSelfCopy.headline(selfModel(viewers: 0), given: .located, locale: french)
@@ -187,10 +241,48 @@ final class UnifiedMapChromeTests: XCTestCase {
         XCTAssertTrue(zone.contains("label: Self.spoken(row"), "VoiceOver garde le cercle")
     }
 
-    private func selfModel(viewers: Int) -> UnifiedMapSelfCardModel {
+    private func selfModel(viewers: Int, bloods: Int = 0, ghost: Bool = false) -> UnifiedMapSelfCardModel {
         let shares = (0..<viewers).map { UnifiedMapSelfShare(userId: "u\($0)", precision: .exact, until: nil) }
         return UnifiedMapSelfCardModel.make(shares: shares, known: [], someone: "Quelqu'un", sharesBattery: false,
-                                            isFixedPoint: false, now: Date())
+                                            isFixedPoint: false, bloods: (0..<bloods).map { "s\($0)" },
+                                            isGhost: ghost, now: Date())
+    }
+
+    // MARK: - Le bouton « ma position » se vide quand la carte est sur moi (#24118)
+
+    private func viewport(centeredAt latitude: Double, _ longitude: Double, span: Double = 0.03) -> LocationMapViewport {
+        LocationMapViewport(centerLatitude: latitude, centerLongitude: longitude, latitudeDelta: span,
+                            longitudeDelta: span, width: 390, height: 844)
+    }
+
+    func test_locate_whenTheMapIsOnMe_isTheOutlinePin() {
+        let me = UnifiedMapPoint(latitude: 48.8566, longitude: 2.3522)
+        let isOnMe = UnifiedMapLocateGlyph.isOnMe(viewport(centeredAt: 48.8566, 2.3522), me: me)
+
+        XCTAssertTrue(isOnMe)
+        XCTAssertEqual(UnifiedMapLocateGlyph.symbol(isRefused: false, isOnMe: isOnMe), "location")
+    }
+
+    func test_locate_whenMyCardLiftsMeAboveTheCenter_stillCountsAsOnMe() {
+        let me = UnifiedMapPoint(latitude: 48.8566 + 0.004, longitude: 2.3522)
+
+        XCTAssertTrue(UnifiedMapLocateGlyph.isOnMe(viewport(centeredAt: 48.8566, 2.3522), me: me))
+    }
+
+    func test_locate_elsewhere_orTooFarOut_isTheFilledPin() {
+        let me = UnifiedMapPoint(latitude: 48.8566, longitude: 2.3522)
+        let elsewhere = UnifiedMapLocateGlyph.isOnMe(viewport(centeredAt: 45.7640, 4.8357), me: me)
+        let farOut = UnifiedMapLocateGlyph.isOnMe(viewport(centeredAt: 48.8566, 2.3522, span: 20), me: me)
+
+        XCTAssertFalse(elsewhere)
+        XCTAssertFalse(farOut)
+        XCTAssertEqual(UnifiedMapLocateGlyph.symbol(isRefused: false, isOnMe: false), "location.fill")
+    }
+
+    func test_locate_withoutPositionOrViewport_isNeverOnMe_andRefusalWins() {
+        XCTAssertFalse(UnifiedMapLocateGlyph.isOnMe(nil, me: UnifiedMapPoint(latitude: 1, longitude: 1)))
+        XCTAssertFalse(UnifiedMapLocateGlyph.isOnMe(viewport(centeredAt: 1, 1), me: nil))
+        XCTAssertEqual(UnifiedMapLocateGlyph.symbol(isRefused: true, isOnMe: true), "location.slash")
     }
 
     private func source(_ path: String) throws -> String {

@@ -283,6 +283,32 @@ final class UnifiedMapViewModelTests: XCTestCase {
         XCTAssertEqual(rig.sut.peopleFocus?.region.centerLatitude ?? 0, 43.3, accuracy: 0.01)
     }
 
+    /// Balayer la rangée de fiches (#24116) : la carte vient SUR la personne, seule, et le vol est élastique.
+    func test_swiped_choosesHer_centresTheMapOnHerAlone_andSprings() async {
+        let rig = makeRig(entry: .chats, location: FakeLocation(status: .authorizedWhenInUse, coordinate: paris))
+        await rig.sut.appeared()
+        rig.live.receive(served("alice", latitude: 45.76, longitude: 4.83))
+
+        rig.sut.swiped(to: "alice")
+
+        XCTAssertEqual(rig.sut.selectedPersonId, "alice")
+        XCTAssertEqual(rig.sut.focus, .friends)
+        XCTAssertEqual(rig.sut.peopleFocus?.region.centerLatitude ?? 0, 45.76, accuracy: 0.001)
+        XCTAssertEqual(rig.sut.peopleFocus?.region.centerLongitude ?? 0, 4.83, accuracy: 0.001)
+        XCTAssertEqual(rig.sut.peopleFocus?.springs, true)
+    }
+
+    func test_touched_rail_framesHerAndMe_withoutSpring() async {
+        let rig = makeRig(entry: .chats, location: FakeLocation(status: .authorizedWhenInUse, coordinate: paris))
+        await rig.sut.appeared()
+        rig.live.receive(served("alice", latitude: 45.76, longitude: 4.83))
+
+        rig.sut.touched(.rail, personId: "alice")
+
+        XCTAssertGreaterThan(rig.sut.peopleFocus?.region.centerLatitude ?? 0, 46, "la carte nous montre tous les deux")
+        XCTAssertEqual(rig.sut.peopleFocus?.springs, false)
+    }
+
     func test_touched_personWithoutServedPosition_fliesNowhere() {
         let rig = makeRig(entry: .chats)
 
