@@ -211,8 +211,11 @@ class RouteManifestRatchetTest {
          * (#23697 : la section « Bannis » de la feuille des membres).
          * 189 : moins `GET /publishers/:slug/page`, portée par `PackPublisherApi.page` (#24018 : la fiche d'un créateur
          * nomme le profil qui l'édite et son site, puis ouvre ses trois boutiques).
+         * 191 : plus `POST /auth/phone/whatsapp-challenge` et `GET /auth/phone/whatsapp-challenge/:challengeId` (#24088 :
+         * vérifier son numéro en envoyant un message WhatsApp), servies par la passerelle avant ses clients ; #24092 les
+         * portera.
          */
-        const val TO_PORT_CEILING = 189
+        const val TO_PORT_CEILING = 191
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

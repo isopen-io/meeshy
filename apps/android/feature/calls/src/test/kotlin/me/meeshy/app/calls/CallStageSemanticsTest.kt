@@ -127,12 +127,15 @@ class CallStageSemanticsTest {
     }
 
     @Test
-    fun `the audio stage shows the server disconnected pill and the muted contact pill`() {
+    fun `the audio stage shows the server disconnected and muted contact states as icons that TalkBack reads`() {
         rule.setContent {
             MeeshyTheme { CallAudioStage(connected(peerAudio = false), peer = CallPeerVisual.EMPTY, signalingDegraded = true) }
         }
-        rule.onNodeWithText("Server disconnected").assertExists()
-        rule.onNodeWithText("Contact muted").assertExists()
+        rule.onNodeWithContentDescription("Server disconnected").assertExists()
+        rule.onNodeWithContentDescription("Contact muted").assertExists()
+        rule.onNodeWithText("Server disconnected").assertDoesNotExist()
+        rule.onNodeWithText("Contact muted").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Poor network (contact)").assertDoesNotExist()
         rule.onNodeWithText("Poor network (contact)").assertDoesNotExist()
     }
 
