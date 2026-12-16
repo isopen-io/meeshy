@@ -1,4 +1,5 @@
 import { pausedChronology } from './paused-chronology.mjs';
+import { rememberReadingMode } from './reading-mode-choice.mjs';
 
 /**
  * EXTRAIT de `check-thread-states.mjs` (revue-correction #7054) : poser ici la
@@ -17,7 +18,9 @@ import { pausedChronology } from './paused-chronology.mjs';
  * --- 5 : LA PROTECTION (D-23, #5676) ---
  *
  * Sur `/c/c-protection`, jouée DEUX FOIS — peau Focal (défaut) puis peau
- * Bulles (menu « Mode de lecture » → « Bulles ») — pour prouver que le
+ * Bulles (mémorisée avant le premier rendu, `rememberReadingMode` : le mode
+ * se choisit avec le fond depuis #24154, et il est ici une PRÉMISSE, pas
+ * l'objet du garde) — pour prouver que le
  * cycle de révélation vit dans UNE loi partagée (`reading-mode/protection.ts`)
  * et non deux copies par peau.
  *
@@ -85,6 +88,7 @@ const PROTECTION_BOOT_BUDGET_MS = 15_000;
 
 const runProtectionSuite = async ({ browser, BASE, expect, skin }) => {
   const protectionContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  if (skin === 'bulles') await rememberReadingMode(protectionContext, 'c-protection', 'bubbles');
   const protectionPage = await protectionContext.newPage();
   const chrono = await pausedChronology(protectionPage, { time: INSTANT });
   await protectionPage.goto(`${BASE}/c/c-protection`, { waitUntil: 'load' });
@@ -93,12 +97,6 @@ const runProtectionSuite = async ({ browser, BASE, expect, skin }) => {
   );
   expect(booted, `[${skin}] le fil protégé est monté sous horloge en pause (${chrono.now()} ms simulées)`);
   await chrono.advanceBy(300);
-
-  if (skin === 'bulles') {
-    await protectionPage.getByRole('button', { name: /Mode de lecture/ }).click();
-    await protectionPage.getByRole('menuitemradio', { name: /Bulles/ }).click();
-    await chrono.advanceBy(300);
-  }
 
   const mainInnerText = () => protectionPage.locator('main').innerText();
   /**

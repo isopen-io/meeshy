@@ -66,6 +66,16 @@ final class SocialAudioTrackTests: XCTestCase {
         XCTAssertEqual(queued.durationMs, 12_000)
     }
 
+    /// Le vocal d'un commentaire ou d'un post s'écoute par-dessus le post, le
+    /// réel ou la story : ils se figent pendant qu'il parle (#24148).
+    @MainActor
+    func test_voice_sEcouteParDessusLeMediaQuIlCommente() {
+        let (sut, _) = voice()
+        let queued = sut.queued(entityId: "c-1", senderName: "Ana", senderAvatarURL: nil, receivedAt: Date())
+        XCTAssertTrue(queued.playsOverMedia)
+        XCTAssertTrue(queued.playing(url: "https://cdn.test/fr.m4a", language: "fr", isTranslated: true).playsOverMedia)
+    }
+
     @MainActor
     func test_voice_laSentinelleChoisie_metEnFileLOriginal() {
         let (sut, _) = voice(chosen: ["att-1": SocialAudioTrack.originalSentinel])

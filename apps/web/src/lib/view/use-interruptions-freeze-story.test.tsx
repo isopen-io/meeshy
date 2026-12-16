@@ -9,6 +9,7 @@ import { baseCall } from '@/lib/calls/engine-session';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { createMediaCoordinator, type MediaCoordinator } from './media-coordinator';
+import { useStoryMediaClaim } from './story-media-claim';
 import { useInterruptionsFreezeStory } from './use-interruptions-freeze-story';
 
 /**
@@ -201,5 +202,57 @@ describe('useInterruptionsFreezeStory — les causes se relaient sans relancer l
     expect(counts.resumed).toBe(0);
     act(() => second());
     expect(counts).toEqual({ paused: 1, resumed: 1 });
+  });
+});
+
+/* Le lecteur réel monte les DEUX hooks sur le même coordinateur : la réclamation de la story, puis le gel. */
+function StoryHarness(props: Props & { readonly coordinator: MediaCoordinator }) {
+  useStoryMediaClaim(props.coordinator);
+  useInterruptionsFreezeStory(props);
+  return null;
+}
+
+function mountStory(props: Props & { readonly coordinator: MediaCoordinator }): void {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  act(() => root.render(<StoryHarness {...props} />));
+}
+
+describe('useInterruptionsFreezeStory — un média lancé PAR-DESSUS la story la fige (#24148)', () => {
+  test('le vocal d’un commentaire fige la story ; sa pause la fait repartir en place', () => {
+    const coordinator = createMediaCoordinator();
+    const { counts, pause, resume } = counters();
+    mountStory({ paused: false, pause, resume, coordinator });
+    expect(counts).toEqual({ paused: 0, resumed: 0 });
+
+    act(() => coordinator.claim('native#comment-voice', () => undefined));
+    expect(counts).toEqual({ paused: 1, resumed: 0 });
+
+    act(() => coordinator.release('native#comment-voice'));
+    expect(counts).toEqual({ paused: 1, resumed: 1 });
+  });
+
+  test('passer d’un vocal à un autre garde la story figée', () => {
+    const coordinator = createMediaCoordinator();
+    const { counts, pause, resume } = counters();
+    mountStory({ paused: false, pause, resume, coordinator });
+
+    act(() => coordinator.claim('native#first', () => undefined));
+    act(() => coordinator.claim('native#second', () => undefined));
+    expect(counts).toEqual({ paused: 1, resumed: 0 });
+
+    act(() => coordinator.release('native#second'));
+    expect(counts).toEqual({ paused: 1, resumed: 1 });
+  });
+
+  test('une pause voulue survit au vocal', () => {
+    const coordinator = createMediaCoordinator();
+    const { counts, pause, resume } = counters();
+    mountStory({ paused: true, pause, resume, coordinator });
+
+    act(() => coordinator.claim('native#comment-voice', () => undefined));
+    act(() => coordinator.release('native#comment-voice'));
+    expect(counts).toEqual({ paused: 0, resumed: 0 });
   });
 });
