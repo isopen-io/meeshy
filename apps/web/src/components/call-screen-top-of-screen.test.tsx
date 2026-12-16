@@ -167,7 +167,7 @@ describe('P11.1 — en groupe, l’en-tête flotte sur la grille', () => {
 describe('L1.8 — en paysage, la pile des bannières est bornée à 560 et centrée, ma vignette à côté', () => {
   const topOf = (view: Awaited<ReturnType<typeof mount>>) => view.find('[data-call-corner-frame]')?.style.top ?? '';
 
-  test('couchée : « Vous partagez votre écran » se borne à côté de ma vignette, qui garde son coin', async () => {
+  test('couchée : « Écran partagé » se borne à côté de ma vignette, qui garde son coin', async () => {
     windowOf(852, 393);
     const view = await mount({ screenSharing: true });
     const stack = view.find('[data-call-banner-stack]');

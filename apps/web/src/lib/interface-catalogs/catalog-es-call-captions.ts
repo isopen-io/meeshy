@@ -36,9 +36,16 @@ const esCallCaptions = {
   'callTranscript.showOriginal': 'Ver el original',
   'callTranscript.showTranslated': 'Ver la traducción',
   'callJournal.capture.screenshot': 'hizo una captura de pantalla',
-  'callJournal.capture.recording': 'está grabando la pantalla',
-  'callJournal.recording.started': 'La grabación de la llamada ha comenzado',
-  'callJournal.recording.stopped': 'La grabación de la llamada se ha detenido',
+  'callJournal.capture.recording': 'inició una grabación de pantalla',
+  'callJournal.recording.started': 'Grabación de la llamada iniciada',
+  'callJournal.recording.stopped': 'Grabación de la llamada detenida',
+  'callJournal.capture.recordingStopped': 'detuvo la grabación de pantalla',
+  'callJournal.screenShare.started': 'compartió su pantalla',
+  'callJournal.screenShare.stopped': 'dejó de compartir su pantalla',
+  'callJournal.audio.off': 'silenció su micrófono',
+  'callJournal.audio.on': 'reactivó su micrófono',
+  'callJournal.video.off': 'apagó su cámara',
+  'callJournal.video.on': 'encendió su cámara',
 } as const;
 
 export default esCallCaptions;

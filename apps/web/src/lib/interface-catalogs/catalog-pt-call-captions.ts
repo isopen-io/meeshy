@@ -35,10 +35,17 @@ const ptCallCaptions = {
   'callTranscript.retry': 'Tentar novamente',
   'callTranscript.showOriginal': 'Ver o original',
   'callTranscript.showTranslated': 'Ver a tradução',
-  'callJournal.capture.screenshot': 'capturou o ecrã',
-  'callJournal.capture.recording': 'está a gravar o ecrã',
-  'callJournal.recording.started': 'A gravação da chamada começou',
-  'callJournal.recording.stopped': 'A gravação da chamada parou',
+  'callJournal.capture.screenshot': 'fez uma captura de ecrã',
+  'callJournal.capture.recording': 'iniciou uma gravação de ecrã',
+  'callJournal.recording.started': 'Gravação da chamada iniciada',
+  'callJournal.recording.stopped': 'Gravação da chamada parada',
+  'callJournal.capture.recordingStopped': 'parou a gravação de ecrã',
+  'callJournal.screenShare.started': 'partilhou o ecrã',
+  'callJournal.screenShare.stopped': 'parou de partilhar o ecrã',
+  'callJournal.audio.off': 'desligou o microfone',
+  'callJournal.audio.on': 'ligou o microfone',
+  'callJournal.video.off': 'desligou a câmara',
+  'callJournal.video.on': 'ligou a câmara',
 } as const;
 
 export default ptCallCaptions;

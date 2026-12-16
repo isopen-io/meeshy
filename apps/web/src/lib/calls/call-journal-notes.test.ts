@@ -4,7 +4,7 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names'
 
 import type { CallCaption } from './call-captions';
 import { CALL_SERVER_EVENTS } from './call-socket-bridge';
-import { journalEntries, overlayEntries, recordingNote, withJournalNote, type CallJournalNote } from './call-journal-notes';
+import { journalEntries, overlayEntries, recordingNote, withJournalNote, withMediaJournal, type CallJournalNote } from './call-journal-notes';
 import type { ActiveCall, CallMember } from './call-store';
 
 const member = (userId: string, name: string): CallMember => ({ userId, name, avatar: null, micMuted: false, cameraOn: false, screenSharing: false, weakNetwork: false, capturing: false, link: 'connected' });
@@ -73,5 +73,68 @@ describe('l’enregistrement consenti note son début et sa fin', () => {
     expect(recordingNote(SERVER_EVENTS.CALL_RECORDING_STOPPED, { callId: 'c1', recordingId: 'r1', wasRecording: false }, 1)).toBeNull();
     expect(recordingNote(SERVER_EVENTS.CALL_RECORDING_REQUESTED, { callId: 'c1', recordingId: 'r1' }, 1)).toBeNull();
     expect(recordingNote(SERVER_EVENTS.CALL_RECORDING_STARTED, { callId: 'c1' }, 1)).toBeNull();
+  });
+});
+
+describe('#24130 — le micro, la caméra et le partage d’écran entrent au journal vivant, les miens comme ceux des autres', () => {
+  const live = (overrides: Partial<ActiveCall> = {}): ActiveCall => call({ connectedAt: 500, micMuted: false, cameraOn: false, screenSharing: false, ...overrides });
+  const kindsOf = (next: ActiveCall) => (next.journalNotes ?? []).map((entry) => [entry.userId, entry.kind, entry.mine === true]);
+
+  test('mon micro coupé puis rétabli : une note à mon nom, marquée « moi »', () => {
+    const muted = withMediaJournal(live(), live({ micMuted: true }), 'u-me', 2_000);
+    expect(kindsOf(muted)).toEqual([['u-me', 'audio-off', true]]);
+    expect(muted.journalNotes?.[0]?.id).toBe('media:u-me:audio-off:2000');
+    expect(kindsOf(withMediaJournal(muted, { ...muted, micMuted: false }, 'u-me', 3_000))).toEqual([
+      ['u-me', 'audio-off', true],
+      ['u-me', 'audio-on', true],
+    ]);
+  });
+
+  test('ma caméra et mon partage d’écran, dans les deux sens', () => {
+    expect(kindsOf(withMediaJournal(live(), live({ cameraOn: true }), 'u-me', 2_000))).toEqual([['u-me', 'video-on', true]]);
+    expect(kindsOf(withMediaJournal(live({ cameraOn: true }), live({ cameraOn: false }), 'u-me', 2_000))).toEqual([['u-me', 'video-off', true]]);
+    expect(kindsOf(withMediaJournal(live(), live({ screenSharing: true }), 'u-me', 2_000))).toEqual([['u-me', 'screen-share-started', true]]);
+    expect(kindsOf(withMediaJournal(live({ screenSharing: true }), live({ screenSharing: false }), 'u-me', 2_000))).toEqual([['u-me', 'screen-share-stopped', true]]);
+  });
+
+  test('ma caméra gardée en aperçu pendant mon partage n’est pas une caméra coupée (S2.8)', () => {
+    const preview = {} as MediaStream;
+    expect(withMediaJournal(live({ cameraOn: true }), live({ cameraOn: false, cameraPreview: preview }), 'u-me', 2_000).journalNotes).toEqual([]);
+  });
+
+  test('un pair qui coupe son micro, allume sa caméra, partage son écran : une note à SON nom', () => {
+    const before = live();
+    const after = live({ members: { 'u-karim': { ...member('u-karim', 'Karim'), micMuted: true, cameraOn: true, screenSharing: true } } });
+    const next = withMediaJournal(before, after, 'u-me', 2_000);
+    expect(kindsOf(next)).toEqual([
+      ['u-karim', 'audio-off', false],
+      ['u-karim', 'video-on', false],
+      ['u-karim', 'screen-share-started', false],
+    ]);
+    expect(next.journalNotes?.[0]?.name).toBe('Karim');
+  });
+
+  test('rien ne bascule : le MÊME appel, sans copie (la boucle de qualité passe par là)', () => {
+    const before = live();
+    const after = live({ quality: null });
+    expect(withMediaJournal(before, after, 'u-me', 2_000)).toBe(after);
+  });
+
+  test('un pair qui redit un partage déjà connu ne note rien', () => {
+    const sharing = live({ members: { 'u-karim': { ...member('u-karim', 'Karim'), screenSharing: true } } });
+    const again = live({ members: { 'u-karim': { ...member('u-karim', 'Karim'), screenSharing: true } } });
+    expect(withMediaJournal(sharing, again, 'u-me', 2_000)).toBe(again);
+  });
+
+  test('avant l’établissement de l’appel, la mise en place ne note rien', () => {
+    const after = live({ connectedAt: null, micMuted: true, cameraOn: true });
+    expect(withMediaJournal(live({ connectedAt: null }), after, 'u-me', 2_000)).toBe(after);
+  });
+
+  test('un pair qui arrive ou qui part ne note rien : seuls les présents avant ET après comptent', () => {
+    const arriving = live({ members: { 'u-karim': member('u-karim', 'Karim'), 'u-awa': { ...member('u-awa', 'Awa'), micMuted: true } } });
+    expect(withMediaJournal(live(), arriving, 'u-me', 2_000)).toBe(arriving);
+    const leaving = live({ members: {} });
+    expect(withMediaJournal(live({ members: { 'u-karim': { ...member('u-karim', 'Karim'), cameraOn: true } } }), leaving, 'u-me', 2_000)).toBe(leaving);
   });
 });

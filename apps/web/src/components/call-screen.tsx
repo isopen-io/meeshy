@@ -152,6 +152,8 @@ const CallPreviewSound = lazy(() => loadPreview().then((module) => ({ default: m
 
 /** La puce de verre posée sur la scène d'appel — « Appel vidéo entrant » (P17.13), « X vous voit » avant qu'il décroche, les pastilles d'état : un seul dessin. */
 const STAGE_CHIP = 'glass-call rounded-full px-3 py-1 text-mini';
+/** #24129 — une pastille d'état est une ICÔNE : son texte d'hier devient son nom accessible (et sa bulle d'aide). */
+const STATUS_PILL_GLYPH = { 'mic-muted': CALL_SCREEN_GLYPHS.microphoneSlash, 'peer-muted': CALL_VIEW_GLYPHS.speakerSlash, 'poor-network': CALL_SCREEN_GLYPHS.cellSignalLow } as const;
 
 const PREVIEW_KIT = { Video: StreamVideo, Audio: StreamAudio, soundOn: <GlyphSvg glyph={CALL_VIEW_GLYPHS.speakerHigh} size={22} />, soundOff: <GlyphSvg glyph={CALL_VIEW_GLYPHS.speakerSlash} size={22} /> };
 
@@ -593,8 +595,8 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
       {pills.length > 0 ? (
         <div className="flex flex-wrap justify-center gap-2 px-4" data-call-pill-row="" data-call-chrome-fade="">
           {pills.map((pill) => (
-            <span key={pill} className={STAGE_CHIP} data-call-pill={pill}>
-              {t(STATUS_PILL_KEY[pill])}
+            <span key={pill} role="img" aria-label={t(STATUS_PILL_KEY[pill])} title={t(STATUS_PILL_KEY[pill])} className="glass-call grid size-8 place-items-center rounded-full" data-call-pill={pill}>
+              <GlyphSvg glyph={STATUS_PILL_GLYPH[pill]} size={16} />
             </span>
           ))}
         </div>

@@ -253,7 +253,7 @@ extension APIMessage {
             callSummary: callSummary,
             joinNotice: joinNotice,
             captureNotice: captureNotice,
-            arrivalsNotice: arrivalsNotice, encryptionSwitchNotice: encryptionSwitchNotice,
+            arrivalsNotice: arrivalsNotice, encryptionSwitchNotice: encryptionSwitchNotice, callActionNotice: callActionNotice,
             sticker: sticker,
             trackedLinkMap: trackedLinkMap, origin: origin
         )

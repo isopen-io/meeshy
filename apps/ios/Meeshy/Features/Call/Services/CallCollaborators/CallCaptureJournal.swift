@@ -28,6 +28,12 @@ final class CallCaptureJournal: ObservableObject {
         ledger = ledger.applying(signal, id: makeId())
     }
 
+    /// #24130 — un micro, une caméra ou un partage qui bascule, le mien ou
+    /// celui d'un pair : une ligne du journal sur une vraie transition.
+    func record(_ toggle: CallMediaToggleSignal) {
+        ledger = ledger.applying(toggle, id: makeId())
+    }
+
     func dismissFlash(_ id: String) {
         ledger = ledger.dismissingFlash(id)
     }
@@ -65,7 +71,7 @@ extension CallCaptureSignal {
     /// Un pair parti (raccroché, coupure) n'enverra jamais la fin de son
     /// enregistrement d'écran : son départ l'éteint, sans ligne au journal.
     static func participantLeft(userId: String, at: Date) -> CallCaptureSignal {
-        CallCaptureSignal(userId: userId, displayName: "", kind: .recording, isActive: false, isLocal: false, at: at)
+        CallCaptureSignal(userId: userId, displayName: "", kind: .recording, isActive: false, isLocal: false, at: at, journalsStop: false)
     }
 
     /// Le début et la fin de l'enregistrement CONSENTI de l'appel. Une demande
@@ -80,6 +86,16 @@ extension CallCaptureSignal {
             guard stopped.wasRecording else { return nil }
             return CallCaptureSignal(userId: stopped.byUserId ?? "", displayName: "", kind: .callRecordingStopped, isActive: true, isLocal: false, at: at)
         }
+    }
+}
+
+extension CallMediaToggleSignal {
+    /// La bascule d'un pair, relayée par la passerelle (`call:media-toggled`),
+    /// sous l'identité que le routeur a résolue. Une sorte de média inconnue
+    /// de ce client ne s'écrit pas.
+    static func remote(_ event: CallMediaToggleData, userId: String, displayName: String, previous: Bool?, at: Date) -> CallMediaToggleSignal? {
+        guard let media = CallToggledMedia(rawValue: event.mediaType), !userId.isEmpty else { return nil }
+        return CallMediaToggleSignal(userId: userId, displayName: displayName, media: media, enabled: event.enabled, previous: previous, at: at)
     }
 }
 

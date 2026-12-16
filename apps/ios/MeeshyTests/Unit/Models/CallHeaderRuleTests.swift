@@ -311,10 +311,13 @@ final class CallReducedWiringTests: XCTestCase {
         XCTAssertTrue(source.contains("names = await Self.names(conversationId: callManager.conversationId)"))
     }
 
-    func test_bubble_carriesTheGlassNameplate() throws {
+    /// #24128 (directive porteur 2026-12-16) — la vignette ne montre plus que des images :
+    /// l'étiquette « nom · durée » la quitte ; VoiceOver nomme toujours la personne.
+    func test_bubble_carriesNoNameplate_butVoiceOverStillNamesThePerson() throws {
         let source = try code("CallBubbleView.swift")
-        XCTAssertTrue(source.contains("CallReducedCaption(callManager: callManager, style: .glass)"))
-        XCTAssertFalse(source.contains("isMenuRevealed"), "#19696 — plus de mini-menu : l'étiquette ne cède sa place à aucun bouton")
+        XCTAssertFalse(source.contains("CallReducedCaption(callManager: callManager, style: .glass)"))
+        XCTAssertTrue(source.contains("peerName: callManager.remoteUsername"))
+        XCTAssertFalse(source.contains("isMenuRevealed"), "#19696 — plus de mini-menu")
     }
 
     func test_caption_glassIsTheSharedNameplate_andReadsTheHeaderNamesUnderTheClock() throws {

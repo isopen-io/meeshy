@@ -4,7 +4,7 @@ import UIKit
 import MeeshyUI
 
 // #8063 — ce que l'écran d'appel montre du partage d'écran : le lanceur du
-// sélecteur système de diffusion, la bannière « vous partagez / X partage »,
+// sélecteur système de diffusion, la bannière « Écran partagé / Écran de X »,
 // et leurs libellés. Hors de `CallView.swift`, qui est hors budget de taille.
 
 enum CallScreenShareCopy {
@@ -26,15 +26,17 @@ enum CallScreenShareCopy {
         String(localized: "call.screenShare.hint", defaultValue: "Montre votre écran au correspondant pendant l'appel", bundle: .main)
     }
 
+    /// #24123 — moins de mots : « Écran partagé », le bouton Arrêter dit le reste.
     static var localBanner: String {
-        String(localized: "call.screenShare.local.banner", defaultValue: "Vous partagez votre écran", bundle: .main)
+        String(localized: "call.screenShare.local.banner", defaultValue: "Écran partagé", bundle: .main)
     }
 
+    /// #24123 — « Écran de Karim », la même étiquette que l'écran mis à la une.
     static func remoteBanner(name: String) -> String {
         guard !name.isEmpty else {
-            return String(localized: "call.screenShare.remote.banner.generic", defaultValue: "Votre correspondant partage son écran", bundle: .main)
+            return String(localized: "call.screenShare.remote.banner.generic", defaultValue: "Écran partagé", bundle: .main)
         }
-        return String(format: String(localized: "call.screenShare.remote.banner", defaultValue: "%@ partage son écran", bundle: .main), name)
+        return screenOf(name: name)
     }
 
     /// #8395 — l'étiquette d'un écran partagé mis à la une.

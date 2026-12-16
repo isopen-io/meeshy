@@ -157,16 +157,17 @@ try {
       check(pillH.every((h) => h >= TAP_FLOOR), `${label} : les commandes de la pastille font au moins ${TAP_FLOOR} (${JSON.stringify(pillH)})`);
       await page.click('[data-call-pill-collapse]');
       check(await appears(page, '[data-call-bubble]'), `${label} : « Réduire en bulle » rend la bulle`);
-      /* P18.3 (#17756) : l'appel sonne, l'autre n'envoie aucune image — la bulle porte SON portrait, son liseré et
-         « nom · état », jamais ma caméra (qui, elle, est allumée). La vidéo de l'autre, quand il en envoie, est le
-         témoin `call-bubble.test.tsx` (« sa caméra allumée : sa vidéo »). */
+      /* P18.3 (#17756), #24128 (directive porteur du 2026-12-16) : l'appel sonne, l'autre n'envoie aucune image — la
+         bulle porte SON portrait et son liseré, MA caméra (allumée) en incrustation seulement, et ni nom ni durée. La
+         vidéo de l'autre, quand il en envoie, est le témoin `call-bubble.test.tsx` (« sa caméra allumée : sa vidéo »). */
       const bubbleShows = await page.$eval('[data-call-bubble]', (el) => ({
-        video: el.querySelector('video') !== null,
+        video: [...el.querySelectorAll('video')].some((video) => video.closest('[data-call-bubble-self]') === null),
+        inset: el.querySelector('[data-call-bubble-self] video') !== null,
         ring: el.querySelector('[data-call-bubble-ring]') !== null,
-        caption: (el.querySelector('[data-call-bubble-caption]')?.textContent ?? '').trim(),
+        caption: el.querySelector('[data-call-bubble-caption]') !== null,
       }));
-      check(!bubbleShows.video && bubbleShows.ring && bubbleShows.caption.includes(' · '), `${label} : l'autre n'envoie pas d'image — la bulle porte son portrait, son liseré et « nom · état », jamais ma caméra (${JSON.stringify(bubbleShows)})`);
-      check((await page.$('[data-call-bubble] [data-call-bubble-control]')) === null, `${label} : #19696 — la bulle ne porte aucun bouton d'appel, la personne et la durée seules`);
+      check(!bubbleShows.video && bubbleShows.inset && bubbleShows.ring && !bubbleShows.caption, `${label} : l'autre n'envoie pas d'image — la bulle porte son portrait et son liseré, ma caméra en incrustation, ni nom ni durée (${JSON.stringify(bubbleShows)})`);
+      check((await page.$('[data-call-bubble] [data-call-bubble-control]')) === null, `${label} : #19696 — la bulle ne porte aucun bouton d'appel`);
 
       // ------------------------------------------------ 4. naviguer et écrire sous la bulle
       await page.goBack();

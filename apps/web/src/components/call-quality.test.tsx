@@ -238,9 +238,14 @@ describe('les alertes d’un pair (#8047)', () => {
     const members = { a: member({ weakNetwork: true }), b: member({ userId: 'u-b', name: 'Karim', capturing: true }) };
     const network = renderToStaticMarkup(<CallPeerAlerts members={members} language="fr" />);
     const capture = renderToStaticMarkup(<CallCaptureAlerts members={members} language="fr" />);
-    expect(network).toContain('La connexion de Nadia Benali est instable');
     expect(network).toContain('aria-live="polite"');
-    expect(capture).toContain('Karim capture l’écran de l’appel');
+    /* #24129 : l'alerte de lien est une ICÔNE nommée — la phrase d'hier devient son nom accessible, rien ne s'écrit. */
+    const icon = network.match(/<span[^>]*data-call-alert="weak-network"[^>]*>([\s\S]*?)<\/span>/);
+    expect(icon?.[0]).toContain('role="img"');
+    expect(icon?.[0]).toContain('aria-label="La connexion de Nadia Benali est instable"');
+    expect(icon?.[0]).toContain('title="La connexion de Nadia Benali est instable"');
+    expect(icon?.[1]).toMatch(/^<svg[\s\S]*<\/svg>$/);
+    expect(capture).toContain('Karim enregistre l’écran');
     expect(capture).toMatch(/role="alert"[^>]*data-call-alert="capturing"|data-call-alert="capturing"[^>]*role="alert"/);
   });
 
@@ -250,9 +255,9 @@ describe('les alertes d’un pair (#8047)', () => {
     expect(html).not.toContain('data-call-alert=');
   });
 
-  test('#16665 — R1 : une capsule rouge, un petit anneau blanc puis « Karim capture l’écran de l’appel »', () => {
+  test('#16665 — R1 : une capsule rouge, un petit anneau blanc puis « Karim enregistre l’écran »', () => {
     const html = renderToStaticMarkup(<CallCaptureAlerts members={{ b: member({ userId: 'u-b', name: 'Karim', capturing: true }) }} language="fr" />);
-    expect(html).toMatch(/data-call-alert="capturing"[^>]*><span aria-hidden="true"[^>]*data-call-alert-dot=""[^>]*><\/span><span class="truncate">Karim capture l’écran de l’appel<\/span><\/span>/);
+    expect(html).toMatch(/data-call-alert="capturing"[^>]*><span aria-hidden="true"[^>]*data-call-alert-dot=""[^>]*><\/span><span class="truncate">Karim enregistre l’écran<\/span><\/span>/);
     expect(html).toMatch(/class="inline-flex h-11 [^"]*px-3\.5 text-\[13px\]/);
   });
 
@@ -291,7 +296,7 @@ describe('les alertes d’un pair (#8047)', () => {
     ];
     const html = renderToStaticMarkup(<CallCaptureAlerts members={members} notes={notes} language="fr" />);
     expect(html.split('data-call-alert="capturing"')).toHaveLength(2);
-    expect(html).toContain('Awa capture l’écran de l’appel');
+    expect(html).toContain('Awa enregistre l’écran');
     const screen = renderToStaticMarkup(<CallScreen call={call({ media: 'audio', members: { 'u-a': members.a, 'u-b': members.b }, journalNotes: notes })} canShare={false} />);
     expect(screen.split('data-call-alert="capturing"')).toHaveLength(2);
   });

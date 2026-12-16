@@ -14,7 +14,8 @@ import type { CallMember } from './call-store';
  *
  * #16665 — la capture porte sa sorte (`kind`, absent ⇒ `recording`). Une
  * capture PONCTUELLE (`screenshot`) n'a pas de fin : sa puce s'éteint seule.
- * Chaque DÉBUT de capture entre au journal de l'appel (`capture`). La fin
+ * Chaque DÉBUT de capture entre au journal de l'appel (`capture`), et la FIN
+ * d'un enregistrement d'écran aussi (`recording-stopped`, #24130). La fin
  * d'une capture ponctuelle que la passerelle relaie pour les clients d'avant
  * est ignorée : elle éteindrait un enregistrement en cours.
  */
@@ -33,8 +34,8 @@ export type PeerAlert = {
   readonly clearAfterMs: number | null;
   /** Ce que la minuterie remet à son terme. */
   readonly reset: AlertPatch;
-  /** La sorte d'une capture qui COMMENCE, à inscrire au journal ; `null` sinon. */
-  readonly capture: CallScreenCaptureKind | null;
+  /** Ce que le journal inscrit : la capture qui COMMENCE, ou l'enregistrement d'écran qui finit ; `null` sinon. */
+  readonly capture: CallScreenCaptureKind | 'recording-stopped' | null;
   /** Un enregistrement d'écran qui commence (`true`) ou finit (`false`) ; `null` hors enregistrement. */
   readonly recording: boolean | null;
 };
@@ -56,7 +57,7 @@ function captureAlert(callId: string, userId: string, payload: Json): PeerAlert 
     patch: { capturing: starts },
     clearAfterMs: starts && kind === 'screenshot' ? SCREENSHOT_ALERT_TTL_MS : null,
     reset: { capturing: false },
-    capture: starts ? kind : null,
+    capture: starts ? kind : 'recording-stopped',
     recording: kind === 'recording' ? starts : null,
   };
 }

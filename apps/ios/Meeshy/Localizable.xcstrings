@@ -258853,43 +258853,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "أنت تشارك شاشتك"
+            "value": "الشاشة مُشارَكة"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sie teilen Ihren Bildschirm"
+            "value": "Bildschirm geteilt"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You're sharing your screen"
+            "value": "Screen shared"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estás compartiendo tu pantalla"
+            "value": "Pantalla compartida"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vous partagez votre écran"
+            "value": "Écran partagé"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stai condividendo il tuo schermo"
+            "value": "Schermo condiviso"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Você está compartilhando sua tela"
+            "value": "Tela compartilhada"
           }
         }
       }
@@ -258900,43 +258900,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ يشارك شاشته"
+            "value": "شاشة %@"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ teilt den Bildschirm"
+            "value": "Bildschirm von %@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ is sharing their screen"
+            "value": "%@’s screen"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ está compartiendo su pantalla"
+            "value": "Pantalla de %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ partage son écran"
+            "value": "Écran de %@"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ sta condividendo lo schermo"
+            "value": "Schermo di %@"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ está compartilhando a tela"
+            "value": "Tela de %@"
           }
         }
       }
@@ -258947,43 +258947,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "الطرف الآخر يشارك شاشته"
+            "value": "الشاشة مُشارَكة"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ihr Gesprächspartner teilt den Bildschirm"
+            "value": "Bildschirm geteilt"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The other person is sharing their screen"
+            "value": "Screen shared"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tu interlocutor está compartiendo su pantalla"
+            "value": "Pantalla compartida"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Votre correspondant partage son écran"
+            "value": "Écran partagé"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "L'interlocutore sta condividendo lo schermo"
+            "value": "Schermo condiviso"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seu contato está compartilhando a tela"
+            "value": "Tela compartilhada"
           }
         }
       }
@@ -363741,53 +363741,6 @@
         }
       }
     },
-    "call.capture.alert": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ يلتقط شاشة المكالمة"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ nimmt den Bildschirm des Anrufs auf"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ is capturing the call screen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ está capturando la pantalla de la llamada"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ capture l’écran de l’appel"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ sta catturando lo schermo della chiamata"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ está capturando a tela da chamada"
-          }
-        }
-      }
-    },
     "call.capture.journal.callRecordingStarted": {
       "extractionState": "manual",
       "localizations": {
@@ -363800,7 +363753,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Aufnahme des Anrufs hat begonnen"
+            "value": "Anrufaufzeichnung gestartet"
           }
         },
         "en": {
@@ -363812,25 +363765,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La grabación de la llamada ha comenzado"
+            "value": "Grabación de la llamada iniciada"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’enregistrement de l’appel a commencé"
+            "value": "Enregistrement de l’appel lancé"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "La registrazione della chiamata è iniziata"
+            "value": "Registrazione della chiamata avviata"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "A gravação da chamada começou"
+            "value": "Gravação da chamada iniciada"
           }
         }
       }
@@ -363841,13 +363794,13 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "توقّف تسجيل المكالمة"
+            "value": "توقف تسجيل المكالمة"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Aufnahme des Anrufs wurde beendet"
+            "value": "Anrufaufzeichnung beendet"
           }
         },
         "en": {
@@ -363859,25 +363812,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La grabación de la llamada se ha detenido"
+            "value": "Grabación de la llamada detenida"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’enregistrement de l’appel s’est arrêté"
+            "value": "Enregistrement de l’appel arrêté"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "La registrazione della chiamata si è interrotta"
+            "value": "Registrazione della chiamata interrotta"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "A gravação da chamada parou"
+            "value": "Gravação da chamada parada"
           }
         }
       }
@@ -363888,43 +363841,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "يسجّل الشاشة"
+            "value": "بدأ تسجيل الشاشة"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "nimmt den Bildschirm auf"
+            "value": "hat eine Bildschirmaufnahme gestartet"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "is recording the screen"
+            "value": "started a screen recording"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "está grabando la pantalla"
+            "value": "inició una grabación de pantalla"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "enregistre l’écran"
+            "value": "a lancé un enregistrement d’écran"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "sta registrando lo schermo"
+            "value": "ha avviato una registrazione dello schermo"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "está gravando a tela"
+            "value": "iniciou uma gravação de tela"
           }
         }
       }
@@ -363935,7 +363888,7 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "التقط صورة للشاشة"
+            "value": "التقط لقطة شاشة"
           }
         },
         "de": {
@@ -363953,25 +363906,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "capturó la pantalla"
+            "value": "hizo una captura de pantalla"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "a capturé l’écran"
+            "value": "a fait une capture d’écran"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "ha catturato lo schermo"
+            "value": "ha fatto uno screenshot"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "capturou a tela"
+            "value": "fez uma captura de tela"
           }
         }
       }
@@ -420900,6 +420853,523 @@
           "stringUnit": {
             "state": "translated",
             "value": "Criar um story"
+          }
+        }
+      }
+    },
+    "call.capture.alert.screenshot": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التقط %@ لقطة شاشة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat einen Screenshot gemacht"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ took a screenshot"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hizo una captura de pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ a fait une capture d’écran"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ha fatto uno screenshot"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ fez uma captura de tela"
+          }
+        }
+      }
+    },
+    "call.capture.alert.recording": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ يسجّل الشاشة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ zeichnet den Bildschirm auf"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is recording the screen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ está grabando la pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ enregistre l’écran"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sta registrando lo schermo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ está gravando a tela"
+          }
+        }
+      }
+    },
+    "call.capture.journal.recordingStopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أوقف تسجيل الشاشة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hat die Bildschirmaufnahme beendet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "stopped the screen recording"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "detuvo la grabación de pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a arrêté l’enregistrement d’écran"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ha interrotto la registrazione dello schermo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "parou a gravação de tela"
+          }
+        }
+      }
+    },
+    "call.capture.journal.screenShareStarted": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شارك شاشته"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hat den Bildschirm geteilt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "shared their screen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "compartió su pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a partagé son écran"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ha condiviso lo schermo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "compartilhou a tela"
+          }
+        }
+      }
+    },
+    "call.capture.journal.screenShareStopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أوقف مشاركة شاشته"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hat die Bildschirmfreigabe beendet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "stopped sharing their screen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dejó de compartir su pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a arrêté le partage d’écran"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ha interrotto la condivisione dello schermo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "parou de compartilhar a tela"
+          }
+        }
+      }
+    },
+    "call.capture.journal.audioOff": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كتم الميكروفون"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hat das Mikrofon stummgeschaltet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "muted their mic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "silenció su micrófono"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a coupé son micro"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ha disattivato il microfono"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "desligou o microfone"
+          }
+        }
+      }
+    },
+    "call.capture.journal.audioOn": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أعاد تشغيل الميكروفون"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hat das Mikrofon eingeschaltet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unmuted their mic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "reactivó su micrófono"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a réactivé son micro"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ha riattivato il microfono"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ligou o microfone"
+          }
+        }
+      }
+    },
+    "call.capture.journal.videoOff": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أوقف الكاميرا"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hat die Kamera ausgeschaltet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "turned off their camera"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "apagó su cámara"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a coupé sa caméra"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ha spento la fotocamera"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "desligou a câmera"
+          }
+        }
+      }
+    },
+    "call.capture.journal.videoOn": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شغّل الكاميرا"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hat die Kamera eingeschaltet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "turned on their camera"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "encendió su cámara"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a activé sa caméra"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ha acceso la fotocamera"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ligou a câmera"
+          }
+        }
+      }
+    },
+    "call.reduced.stopShare": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إيقاف المشاركة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freigabe beenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop sharing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dejar de compartir"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêter le partage"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interrompi condivisione"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parar de compartilhar"
+          }
+        }
+      }
+    },
+    "call.reduced.sharing.a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ مشاركة الشاشة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bildschirm wird geteilt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen sharing in progress"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartiendo pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partage d’écran en cours"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condivisione dello schermo in corso"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartilhando a tela"
           }
         }
       }
