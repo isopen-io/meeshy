@@ -112,6 +112,9 @@ next-env.d.ts
 !packages/MeeshySDK/Tests/MeeshySDKTests/Models/
 !apps/ios/Meeshy/Features/Main/Models/
 !apps/ios/MeeshyTests/Unit/Models/
+# Toute source Swift sous un dossier Models d'apps/ios : le motif `*/**/models/` les
+# masquait sans bruit (CallReducedForm.swift jamais commité, dev ne compilait plus).
+!apps/ios/**/Models/
 # Exception: pyannote diarization models (~31MB, bundled in Docker image)
 !services/translator/models/
 services/translator/models/*

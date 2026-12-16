@@ -10,7 +10,7 @@ import MeeshyUI
 enum ConversationListAvatarWarmup {
 
     /// Plus que les lignes d'un grand écran : celles du bas du premier écran comptent aussi.
-    static let rowCount = 16
+    nonisolated static let rowCount = 16
 
     /// L'avatar que la ligne affiche : celui du pair d'un direct, celui de la conversation sinon.
     nonisolated static func avatarURL(of conversation: Conversation) -> String? {
