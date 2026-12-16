@@ -418192,6 +418192,53 @@
         }
       }
     },
+    "call.banner.handle.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اسحب لأسفل للرد بملء الشاشة، أو لأعلى لإخفاء المكالمة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach unten ziehen zum Annehmen im Vollbild, nach oben zum Einklappen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull down to answer full screen, up to tuck the call away"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desliza hacia abajo para contestar a pantalla completa, hacia arriba para ocultar la llamada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glissez vers le bas pour décrocher en plein écran, vers le haut pour ranger l'appel"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trascina giù per rispondere a schermo intero, su per riporre la chiamata"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deslize para baixo para atender em tela cheia, para cima para recolher a chamada"
+          }
+        }
+      }
+    },
     "call.banner.stow": {
       "extractionState": "manual",
       "localizations": {
@@ -418235,53 +418282,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recolher a chamada"
-          }
-        }
-      }
-    },
-    "call.banner.stow.hint": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "اسحب لأسفل: تستمر المكالمة في الشريط"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nach unten wischen: Der Anruf läuft in der Leiste weiter"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Swipe down: the call continues in the bar"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desliza hacia abajo: la llamada continúa en la barra"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Glissez vers le bas : l'appel continue dans le bandeau"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scorri verso il basso: la chiamata continua nella barra"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deslize para baixo: a chamada continua na barra"
           }
         }
       }
