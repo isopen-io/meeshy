@@ -418216,13 +418216,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Desliza hacia abajo para contestar a pantalla completa, hacia arriba para ocultar la llamada"
+            "value": "Desliza abajo para contestar a pantalla completa, arriba para ocultar la llamada"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Glissez vers le bas pour décrocher en plein écran, vers le haut pour ranger l'appel"
+            "value": "Glissez en bas pour décrocher en plein écran, en haut pour ranger l'appel"
           }
         },
         "it": {

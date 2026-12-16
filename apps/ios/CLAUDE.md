@@ -119,8 +119,8 @@ $R stop
 **1. Les pairs Chromium : `apps/web/scripts/recette/appel-pairs.mjs`.** C'est l'outil des recettes de #9084, #9085 et #11468, désormais versionné. Chaque compte staging nommé ouvre le web dans son contexte Chromium, avec la caméra et le micro simulés (mire animée 1280×720, ou `--video fichier.y4m`). Le premier compte lance l'appel, et tous décrochent seuls ce qui leur sonne. L'appareil recetté (simulateur, iPhone, S8) reçoit ainsi un appel 1:1 ou de groupe avec une vraie vidéo : la sonnerie, l'aperçu avant décroché, la vignette, le bandeau, le plein écran et le groupe se jugent sans second téléphone.
 
 ```bash
-cd apps/web     # Playwright vient de ses dépendances
-MEESHY_RECETTE_MDP_FICHIER=<fichier du mot de passe, droits 600> node scripts/recette/appel-pairs.mjs \
+# depuis la racine du dépôt : Playwright se résout depuis le dossier du script, donc des dépendances d'apps/web
+MEESHY_RECETTE_MDP_FICHIER=<fichier du mot de passe, droits 600> node apps/web/scripts/recette/appel-pairs.mjs \
   --comptes talkiedeux --conversation 6af0bdf3a7ca0d49bb91c78e --appeler video --duree 300
 # groupe : --comptes talkiedeux,talkietrois,talkiequatre --conversation <id du groupe> --appeler video
 # --raccrocher 40 (le premier raccroche), --captures <dossier> (une capture par pair toutes les 15 s)
