@@ -58,13 +58,13 @@ export default function CallScreenShareBanner({ sharing, language, hidden }: { r
  * vivant précharge : elle ne paraît qu'avec une capture, et l'écran d'appel n'en paie que l'`import()`.
  */
 export function CallCaptureAlerts({ members, notes = [], language }: { readonly members: Readonly<Record<string, CallMember>>; readonly notes?: readonly CallJournalNote[]; readonly language: InterfaceLanguage }) {
-  const member = captureAlertOf(members, notes);
+  const alert = captureAlertOf(members, notes);
   return (
     <div className="pointer-events-none flex max-w-full flex-col items-center gap-1 px-4" aria-live="assertive" data-call-capture-row="">
-      {member === null ? null : (
-        <span key={`capture-${member.userId}`} role="alert" className="inline-flex h-11 max-w-full items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold leading-none glass-call-danger" data-call-alert="capturing">
+      {alert === null ? null : (
+        <span key={`capture-${alert.member.userId}-${alert.kind}`} role="alert" className="inline-flex h-11 max-w-full items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold leading-none glass-call-danger" data-call-alert="capturing" data-call-capture-kind={alert.kind}>
           <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full border-2 border-current" data-call-alert-dot=""></span>
-          <span className="truncate">{translate(language, 'call.alert.capturing', { name: member.name })}</span>
+          <span className="truncate">{translate(language, alert.kind === 'screenshot' ? 'call.alert.screenshot' : 'call.alert.screenRecording', { name: alert.member.name })}</span>
         </span>
       )}
     </div>

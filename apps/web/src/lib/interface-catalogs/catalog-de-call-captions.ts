@@ -36,9 +36,9 @@ const deCallCaptions = {
   'callTranscript.showOriginal': 'Original anzeigen',
   'callTranscript.showTranslated': 'Übersetzung anzeigen',
   'callJournal.capture.screenshot': 'hat einen Screenshot gemacht',
-  'callJournal.capture.recording': 'nimmt den Bildschirm auf',
-  'callJournal.recording.started': 'Die Anrufaufzeichnung hat begonnen',
-  'callJournal.recording.stopped': 'Die Anrufaufzeichnung wurde beendet',
+  'callJournal.capture.recording': 'hat eine Bildschirmaufnahme gestartet',
+  'callJournal.recording.started': 'Anrufaufzeichnung gestartet',
+  'callJournal.recording.stopped': 'Anrufaufzeichnung beendet',
 } as const;
 
 export default deCallCaptions;

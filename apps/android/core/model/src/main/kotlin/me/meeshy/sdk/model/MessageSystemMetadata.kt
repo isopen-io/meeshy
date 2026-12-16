@@ -46,6 +46,8 @@ object MessageRichMetadata {
 
     fun captureNotice(metadata: JsonObject?): CaptureNoticeMetadata? = CaptureNoticeMetadata.parse(metadata)
 
+    fun callActionNotice(metadata: JsonObject?): CallActionNoticeMetadata? = CallActionNoticeMetadata.parse(metadata)
+
     fun sticker(metadata: JsonObject?): MessageSticker? =
         MessageSticker.fromJson(metadata?.get("sticker"))?.ifWireWorthy
 

@@ -19,7 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** La bannière « X partage son écran » s'efface avec les commandes de l'appel, comme iOS (#13736). */
+/** La bannière « Écran de X » s'efface avec les commandes de l'appel, comme iOS (#13736). */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -66,15 +66,15 @@ class CallScreenShareBannerChromeTest {
         rule.setContent {
             MeeshyTheme { banner.Content(CallOverlayContext(peerSharing(), Color.Black, chrome = chrome)) }
         }
-        rule.onNodeWithText("Bob is sharing their screen").assertIsDisplayed()
+        rule.onNodeWithText("Bob's screen").assertIsDisplayed()
 
         rule.runOnIdle { chrome = chrome.toggled() }
         rule.mainClock.advanceTimeBy(CallChromeVisibility.FADE_DURATION_MILLIS * 2)
         rule.waitForIdle()
-        rule.onNodeWithText("Bob is sharing their screen").assertDoesNotExist()
+        rule.onNodeWithText("Bob's screen").assertDoesNotExist()
 
         rule.runOnIdle { chrome = chrome.toggled() }
         rule.waitForIdle()
-        rule.onNodeWithText("Bob is sharing their screen").assertIsDisplayed()
+        rule.onNodeWithText("Bob's screen").assertIsDisplayed()
     }
 }

@@ -59,9 +59,17 @@ const USER_ID = 'user-sharer-abc';
 function makePrisma() {
   return {
     callSession: { findUnique: jest.fn<any>().mockResolvedValue({ conversationId: VALID_CONV_ID }) },
-    participant: { findFirst: jest.fn<any>().mockResolvedValue({ id: 'participant-1' }) },
+    participant: { findFirst: jest.fn<any>().mockResolvedValue({ id: 'participant-1', displayName: 'Karim' }), findMany: jest.fn<any>().mockResolvedValue([]) },
+    message: {
+      findFirst: jest.fn<any>().mockResolvedValue(null),
+      create: jest.fn<any>().mockImplementation(async ({ data }: any) => ({ id: 'notice-1', createdAt: new Date(), ...data })),
+      updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
+    },
+    conversation: { count: jest.fn<any>().mockResolvedValue(0), findUnique: jest.fn<any>().mockResolvedValue({ deletedAt: null }), update: jest.fn<any>() },
   } as unknown as PrismaClient;
 }
+
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 function makeSocket() {
   const handlers: Record<string, (...args: any[]) => any> = {};
@@ -92,10 +100,12 @@ function makeCallService() {
 async function toggleScreen(enabled: boolean) {
   const callService = makeCallService();
   const { socket, io, handlers, socketRoomEmit, directEmit } = makeSocket();
-  const handler = new CallEventsHandler(makePrisma(), callService);
+  const prisma = makePrisma();
+  const handler = new CallEventsHandler(prisma, callService);
   handler.setupCallEvents(socket as any, io as any, () => USER_ID);
   await handlers[CALL_EVENTS.TOGGLE_SCREEN]({ callId: VALID_CALL_ID, enabled });
-  return { callService, socket, socketRoomEmit, directEmit };
+  await settle();
+  return { callService, socket, socketRoomEmit, directEmit, noticeCreate: (prisma as any).message.create as jest.Mock };
 }
 
 describe('CallEventsHandler — call:toggle-screen', () => {
@@ -143,5 +153,15 @@ describe('socketMediaToggleSchema — screen', () => {
     const parsed = socketMediaToggleSchema.safeParse({ callId: VALID_CALL_ID, enabled: true, mediaType: 'screen' });
 
     expect(parsed.success).toBe(true);
+  });
+
+  it('#24124 — writes « Karim a partagé son écran » into the conversation when the share starts, not when it stops', async () => {
+    const started = await toggleScreen(true);
+    const stopped = await toggleScreen(false);
+
+    const data = (started.noticeCreate.mock.calls[0][0] as { data: Record<string, any> }).data;
+    expect(data).toMatchObject({ conversationId: VALID_CONV_ID, senderId: 'participant-1', messageType: 'system', content: 'Karim a partagé son écran' });
+    expect(data.metadata).toMatchObject({ kind: 'call-action', action: 'screen-share', callId: VALID_CALL_ID });
+    expect(stopped.noticeCreate).not.toHaveBeenCalled();
   });
 });

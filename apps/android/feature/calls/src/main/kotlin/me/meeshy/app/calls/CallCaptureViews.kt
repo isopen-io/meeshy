@@ -45,13 +45,14 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * #16665 — R1 : la puce « Karim capture l’écran de l’appel », 44 dp, un petit anneau blanc puis la phrase, sur le verre
- * teinté rouge du kit, la recette même du bandeau « Vous partagez votre écran » (#17963, R1.2 ; iOS
- * `CallCaptureAlertCapsule`), par l'unique entrée du verre de l'appel ([CallGlassPlate]). Aucun bouton. TalkBack l'annonce.
+ * #16665 — R1 : la puce « Karim a fait une capture d’écran » ou « Karim enregistre l’écran » (#24123 : les deux sortes ne
+ * se confondent pas), 44 dp, un petit anneau blanc puis la phrase, sur le verre teinté rouge du kit, la recette même du
+ * bandeau « Écran partagé » (#17963, R1.2 ; iOS `CallCaptureAlertCapsule`), par l'unique entrée du verre de l'appel
+ * ([CallGlassPlate]). Aucun bouton. TalkBack l'annonce.
  */
 @Composable
-internal fun CallCaptureCapsule(name: String, modifier: Modifier = Modifier) {
-    val text = stringResource(R.string.call_peer_screen_capturing, name)
+internal fun CallCaptureCapsule(name: String, kind: CallCaptureKind, modifier: Modifier = Modifier) {
+    val text = stringResource(captureAlertPhrase(kind), name)
     CallGlassPlate(
         modifier = modifier.semantics {
             contentDescription = text
@@ -81,8 +82,12 @@ internal fun CallCaptureCapsule(name: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Qui la capsule nomme : un visage non vide tant qu'une capture est montrée, `null` sinon. */
-private data class CaptureFace(val name: String)
+/** #24123 — la phrase de la puce : une capture ponctuelle n'est jamais dite comme un enregistrement d'écran (iOS `alert(name:kind:)`). */
+internal fun captureAlertPhrase(kind: CallCaptureKind): Int =
+    if (kind == CallCaptureKind.SCREENSHOT) R.string.call_capture_alert_screenshot else R.string.call_capture_alert_recording
+
+/** Qui la capsule nomme, et ce qu'elle en dit : un visage non vide tant qu'une capture est montrée, `null` sinon. */
+private data class CaptureFace(val name: String, val kind: CallCaptureKind)
 
 /**
  * R1.1 · R1.6 — la puce de capture est le troisième maillon de la pile des bandeaux du haut ([CallTopBannerStack]), après le
@@ -102,7 +107,11 @@ class CallCaptureBannerOverlay @Inject constructor() : CallOverlay {
     @Composable
     override fun Content(context: CallOverlayContext) {
         val state = context.state
-        val face = if (state.isPeerScreenCapturing && !context.inPip) CaptureFace(state.peerScreenCapturerName.ifBlank { state.peerName }) else null
+        val face = if (state.isPeerScreenCapturing && !context.inPip) {
+            CaptureFace(state.peerScreenCapturerName.ifBlank { state.peerName }, state.peerScreenCaptureKind)
+        } else {
+            null
+        }
         CallBannerPresence(face) { shown ->
             CallChromeFade(
                 isVisible = context.chrome.isVisible(CallChromeElement.CaptureAlert),
@@ -112,6 +121,7 @@ class CallCaptureBannerOverlay @Inject constructor() : CallOverlay {
             ) {
                 CallCaptureCapsule(
                     name = shown.name,
+                    kind = shown.kind,
                     modifier = Modifier
                         .padding(horizontal = CallTopBannerStack.HORIZONTAL_MARGIN_DP.dp)
                         .padding(top = CallTopBannerStack.GAP_DP.dp)
@@ -131,7 +141,7 @@ interface CallCaptureBannerModule {
 }
 
 /**
- * « Karim · a capturé l’écran · 12:40 » : le pseudo et son point à SA couleur, la phrase et l'heure
+ * « Karim · a fait une capture d’écran · 12:40 » : le pseudo et son point à SA couleur, la phrase et l'heure
  * à l'encre secondaire, sur une ligne. Partagée par le bandeau vivant et le journal d'après l'appel.
  */
 internal fun captureSentence(name: String, nameColor: Color, phrase: String, elapsed: String?, ink: Color): AnnotatedString =

@@ -236,8 +236,14 @@
         },
         {
           "catalog": "app",
-          "iosKey": "call.capture.alert",
-          "androidName": "call_peer_screen_capturing",
+          "iosKey": "call.capture.alert.screenshot",
+          "androidName": "call_capture_alert_screenshot",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.capture.alert.recording",
+          "androidName": "call_capture_alert_recording",
           "status": "adopted"
         },
         {

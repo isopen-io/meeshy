@@ -240,7 +240,7 @@ describe('CallScreen — partage d’écran (#8063)', () => {
     const html = screen({ media: 'audio', cameraOn: false, members: { 'u-peer': member({ screenSharing: true, cameraOn: false }) }, remoteStreams: { 'u-peer': liveVideo } }, false);
     expect(html).toContain('data-call-shared-screen=""');
     expect(html).toContain('object-fit:contain');
-    expect(html).toContain('Amina Diallo partage son écran');
+    expect(html).toContain('Écran de Amina Diallo');
   });
 });
 
@@ -1368,7 +1368,7 @@ describe('CallScreen — voir et entendre l’appelant avant de décrocher (#848
     const stack = view.find('[data-call-banner-stack]');
     expect(stack?.children[0]?.hasAttribute('data-call-screen-share-banner')).toBe(true);
     expect(stack?.children[1]?.hasAttribute('data-call-capture-slot')).toBe(true);
-    expect(stack?.textContent).toContain('Vous partagez votre écran');
+    expect(stack?.textContent).toContain('Écran partagé');
     expect(view.find('[data-call-pill="screen-sharing"]')).toBeNull();
     view.done();
   });

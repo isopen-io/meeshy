@@ -13,12 +13,14 @@
     <string name="call_actions_my_image">My image</string>
     <string name="call_actions_the_call">The call</string>
     <string name="call_captions_journal">Transcript</string>
+    <string name="call_capture_alert_recording">%1$s is recording the screen</string>
+    <string name="call_capture_alert_screenshot">%1$s took a screenshot</string>
     <string name="call_capture_faces">Each face</string>
     <string name="call_capture_faces_saved">%1$d faces saved</string>
     <string name="call_capture_failed">The capture couldn\'t be saved</string>
     <string name="call_capture_journal_call_recording_started">Call recording started</string>
     <string name="call_capture_journal_call_recording_stopped">Call recording stopped</string>
-    <string name="call_capture_journal_recording">is recording the screen</string>
+    <string name="call_capture_journal_recording">started a screen recording</string>
     <string name="call_capture_journal_screenshot">took a screenshot</string>
     <string name="call_capture_no_video">Nothing to capture yet</string>
     <string name="call_capture_preview">Collage preview</string>
@@ -204,7 +206,6 @@
     <string name="call_open_conversation_hint">Opens the conversation while keeping the call active</string>
     <string name="call_panel_back">Back to actions</string>
     <string name="call_participants_more">%1$s +%2$d</string>
-    <string name="call_peer_screen_capturing">%1$s is capturing the call screen</string>
     <string name="call_preview_camera_a11y">Camera before answering</string>
     <string name="call_preview_camera_hint">Decides whether %1$s sees you before answering</string>
     <string name="call_preview_heard_and_seen_by">%1$s can hear and see you before answering</string>
@@ -262,10 +263,10 @@
     <string name="call_screen_share_caption">Screen</string>
     <string name="call_screen_share_error">Couldn\'t share your screen</string>
     <string name="call_screen_share_hint">Shows your screen to the other person during the call</string>
-    <string name="call_screen_share_local_banner">You\'re sharing your screen</string>
+    <string name="call_screen_share_local_banner">Screen shared</string>
     <string name="call_screen_share_of">%1$s\'s screen</string>
-    <string name="call_screen_share_remote_banner">%1$s is sharing their screen</string>
-    <string name="call_screen_share_remote_banner_generic">The other person is sharing their screen</string>
+    <string name="call_screen_share_remote_banner">%1$s’s screen</string>
+    <string name="call_screen_share_remote_banner_generic">Screen shared</string>
     <string name="call_screen_share_start">Share screen</string>
     <string name="call_screen_share_stop">Stop sharing screen</string>
     <string name="call_screen_share_stop_caption">Stop</string>

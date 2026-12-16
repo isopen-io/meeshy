@@ -35,10 +35,10 @@ const frCallCaptions = {
   'callTranscript.retry': 'Réessayer',
   'callTranscript.showOriginal': 'Voir l’original',
   'callTranscript.showTranslated': 'Voir la traduction',
-  'callJournal.capture.screenshot': 'a capturé l’écran',
-  'callJournal.capture.recording': 'enregistre l’écran',
-  'callJournal.recording.started': 'L’enregistrement de l’appel a commencé',
-  'callJournal.recording.stopped': 'L’enregistrement de l’appel s’est arrêté',
+  'callJournal.capture.screenshot': 'a fait une capture d’écran',
+  'callJournal.capture.recording': 'a lancé un enregistrement d’écran',
+  'callJournal.recording.started': 'Enregistrement de l’appel lancé',
+  'callJournal.recording.stopped': 'Enregistrement de l’appel arrêté',
 } as const;
 
 export default frCallCaptions;

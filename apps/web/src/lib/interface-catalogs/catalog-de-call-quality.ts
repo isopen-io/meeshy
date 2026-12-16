@@ -60,7 +60,8 @@ const deCallQuality = {
   'call.video.frozen': 'Schwaches Netz: Ihr Video ist verlangsamt',
   'call.video.suspended': 'Schwaches Netz: Ihr Video ist pausiert, der Ton läuft weiter',
   'call.alert.weakNetwork': 'Die Verbindung von {name} ist instabil',
-  'call.alert.capturing': '{name} nimmt den Anrufbildschirm auf',
+  'call.alert.screenshot': '{name} hat einen Screenshot gemacht',
+  'call.alert.screenRecording': '{name} zeichnet den Bildschirm auf',
 } as const;
 
 export default deCallQuality;

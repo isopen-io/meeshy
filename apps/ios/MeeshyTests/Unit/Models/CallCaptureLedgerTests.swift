@@ -36,7 +36,7 @@ final class CallCaptureLedgerTests: XCTestCase {
 
         XCTAssertEqual(sut.marks.map(\.kind), [.screenshot])
         XCTAssertEqual(sut.marks.first?.displayName, "Karim")
-        XCTAssertEqual(sut.alert, CallCaptureAlert(id: "c1", userId: "karim", displayName: "Karim", isTransient: true))
+        XCTAssertEqual(sut.alert, CallCaptureAlert(id: "c1", userId: "karim", displayName: "Karim", kind: .screenshot))
     }
 
     func test_applying_sameCaptureWithinFiveSeconds_isWrittenOnce() {
@@ -67,6 +67,7 @@ final class CallCaptureLedgerTests: XCTestCase {
     func test_screenRecording_keepsTheCapsuleWhileItLasts_andItsEndWritesNoLine() {
         let recording = CallCaptureLedger().applying(signal(kind: .recording), id: "r1")
         XCTAssertEqual(recording.alert?.isTransient, false)
+        XCTAssertEqual(recording.alert?.kind, .recording)
 
         let stopped = recording.applying(signal(kind: .recording, isActive: false, after: 30), id: "r2")
 
@@ -231,6 +232,32 @@ final class CallCaptureLedgerTests: XCTestCase {
 
         sut.reset()
         XCTAssertTrue(sut.marks.isEmpty)
+    }
+
+    // MARK: - Les mots (#24123)
+
+    /// Une capture d'écran (une image) et un enregistrement d'écran (une vidéo)
+    /// ne se disent pas par la même phrase, quelle que soit la langue du poste.
+    func test_alert_screenshotAndRecording_sayTwoSentences_bothNamingTheCapturer() {
+        let screenshot = CallCaptureJournalCopy.alert(name: "Karim", kind: .screenshot)
+        let recording = CallCaptureJournalCopy.alert(name: "Karim", kind: .recording)
+
+        XCTAssertNotEqual(screenshot, recording)
+        XCTAssertTrue(screenshot.contains("Karim"))
+        XCTAssertTrue(recording.contains("Karim"))
+    }
+
+    func test_alert_withoutName_namesAParticipant() {
+        XCTAssertEqual(
+            CallCaptureJournalCopy.alert(name: "", kind: .screenshot),
+            CallCaptureJournalCopy.alert(name: CallCaptureJournalCopy.who(""), kind: .screenshot)
+        )
+    }
+
+    func test_journalPhrase_isDistinctForEachKind() {
+        let phrases = CallTranscriptCaptureKind.allCases.map { CallCaptureJournalCopy.phrase($0) }
+
+        XCTAssertEqual(Set(phrases).count, CallTranscriptCaptureKind.allCases.count)
     }
 
     func test_names_rosterFirst_thenTheDuoPeer() {

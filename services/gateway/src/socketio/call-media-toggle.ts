@@ -27,6 +27,8 @@ export type MediaToggleDeps = {
   readonly rateLimiter: SocketRateLimiter;
   readonly mapMediaToggleError: (error: unknown, fallbackMessage: string) => CallError;
   readonly resolveActiveCallParticipant: (userId: string, callId: string) => Promise<any>;
+  /** #24124 — le début d'un partage d'écran s'inscrit dans la conversation de l'appel. Ne rejette jamais. */
+  readonly screenShareStarted?: (input: { readonly callId: string; readonly participantId: string }) => Promise<void>;
 };
 
 /**
@@ -145,6 +147,11 @@ export async function handleMediaToggle(
       CALL_EVENTS.MEDIA_TOGGLED,
       toggleEvent
     );
+
+    if (mediaType === 'screen' && data.enabled) {
+      deps.screenShareStarted?.({ callId: data.callId, participantId })
+        .catch((noticeError: unknown) => logger.error('screen-share notice failed', { callId: data.callId, error: noticeError }));
+    }
 
     logger.info(`✅ Socket: ${mediaType} toggled`, {
       callId: data.callId,

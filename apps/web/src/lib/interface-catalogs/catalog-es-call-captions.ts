@@ -36,9 +36,9 @@ const esCallCaptions = {
   'callTranscript.showOriginal': 'Ver el original',
   'callTranscript.showTranslated': 'Ver la traducción',
   'callJournal.capture.screenshot': 'hizo una captura de pantalla',
-  'callJournal.capture.recording': 'está grabando la pantalla',
-  'callJournal.recording.started': 'La grabación de la llamada ha comenzado',
-  'callJournal.recording.stopped': 'La grabación de la llamada se ha detenido',
+  'callJournal.capture.recording': 'inició una grabación de pantalla',
+  'callJournal.recording.started': 'Grabación de la llamada iniciada',
+  'callJournal.recording.stopped': 'Grabación de la llamada detenida',
 } as const;
 
 export default esCallCaptions;

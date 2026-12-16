@@ -101,6 +101,9 @@ public struct APIMessage: Sendable {
     /// Avis de bascule du chiffrement (`metadata.kind` `encryption-enabled` /
     /// `encryption-disabled`, #12846).
     public var encryptionSwitchNotice: EncryptionSwitchNoticeMetadata? = nil
+    /// Avis d'une action faite pendant un appel (`metadata.kind ==
+    /// "call-action"`, #24124).
+    public var callActionNotice: CallActionNoticeMetadata? = nil
     /// L'événement système d'un avis que le SERVEUR complète sur place (#8565
     /// — la ligne d'arrivées de Meeshy Global, qui ne part qu'en
     /// `message:edited`). Même forme que `lastMessageSystemEvent` de
@@ -258,6 +261,7 @@ extension APIMessage: Decodable {
         joinNotice = try? c.decodeIfPresent(JoinNoticeMetadata.self, forKey: .metadata)
         captureNotice = try? c.decodeIfPresent(CaptureNoticeMetadata.self, forKey: .metadata)
         arrivalsNotice = try? c.decodeIfPresent(ArrivalsNoticeMetadata.self, forKey: .metadata); encryptionSwitchNotice = try? c.decodeIfPresent(EncryptionSwitchNoticeMetadata.self, forKey: .metadata)
+        callActionNotice = try? c.decodeIfPresent(CallActionNoticeMetadata.self, forKey: .metadata)
         systemEvent = try? c.decodeIfPresent(LastMessageSystemEvent.self, forKey: .systemEvent)
         // Outbound-link tracking: prefer the top-level `trackingLinks` (socket
         // `message:new`); otherwise read it from the `metadata` envelope (REST).

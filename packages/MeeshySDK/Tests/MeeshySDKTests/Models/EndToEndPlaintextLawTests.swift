@@ -20,6 +20,7 @@ final class EndToEndPlaintextLawTests: XCTestCase {
         attachments: [MeeshyMessageAttachment] = [],
         joinNotice: JoinNoticeMetadata? = nil,
         encryptionSwitchNotice: EncryptionSwitchNoticeMetadata? = nil,
+        callActionNotice: CallActionNoticeMetadata? = nil,
         createdAt: Date = Date(timeIntervalSince1970: 1_000)
     ) -> MeeshyMessage {
         MeeshyMessage(
@@ -27,7 +28,8 @@ final class EndToEndPlaintextLawTests: XCTestCase {
             messageSource: source, deletedAt: deletedAt, isEncrypted: isEncrypted,
             createdAt: createdAt, updatedAt: createdAt,
             attachments: attachments, isMe: isMe, joinNotice: joinNotice,
-            encryptionSwitchNotice: encryptionSwitchNotice
+            encryptionSwitchNotice: encryptionSwitchNotice,
+            callActionNotice: callActionNotice
         )
     }
 
@@ -67,6 +69,19 @@ final class EndToEndPlaintextLawTests: XCTestCase {
     /// métadonnées (`JoinNoticeMetadata`, …) : le serveur n'y écrit pas le texte lu.
     func test_structuredSystemNotice_isOrdinary() {
         XCTAssertEqual(standing(message(content: "Alice a rejoint", source: .system, joinNotice: joinNotice())), .ordinary)
+    }
+
+    /// L'avis d'une action d'appel (#24124) se dit depuis sa métadonnée et ne
+    /// porte aucun contenu de l'appel : il est admis tel quel dans une
+    /// conversation chiffrée, sans le marqueur. Hors message système, la
+    /// métadonnée ne protège rien.
+    func test_callActionNotice_isOrdinary_onlyOnASystemMessage() {
+        let notice = CallActionNoticeMetadata(
+            actor: .init(participantId: "p-karim", displayName: "Karim"), action: .screenshot, callId: "call-1"
+        )
+
+        XCTAssertEqual(standing(message(content: "Karim a fait une capture d’écran de l’appel", source: .system, callActionNotice: notice)), .ordinary)
+        XCTAssertEqual(standing(message(content: "Envoie le code", callActionNotice: notice)), .unencrypted)
     }
 
     /// L'avis d'une bascule du chiffrement se dit depuis sa métadonnée (#12917) :

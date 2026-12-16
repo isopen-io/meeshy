@@ -14,13 +14,17 @@ struct CallCaptureSignal: Equatable, Sendable {
     let at: Date
 }
 
-/// La capsule rouge R1 : qui capture l'écran de l'appel en ce moment.
+/// La capsule rouge R1 : qui capture l'écran de l'appel en ce moment, et
+/// comment — une capture d'écran (une image) ou un enregistrement d'écran
+/// (une vidéo) ne se disent pas par la même phrase (#24123).
 struct CallCaptureAlert: Equatable, Sendable {
     let id: String
     let userId: String
     let displayName: String
+    let kind: CallTranscriptCaptureKind
+
     /// Une capture ponctuelle passe ; un enregistrement reste tant qu'il dure.
-    let isTransient: Bool
+    var isTransient: Bool { kind == .screenshot }
 }
 
 /// Les captures de l'appel en cours : les lignes datées du journal et la
@@ -53,7 +57,7 @@ struct CallCaptureLedger: Equatable, Sendable {
             return CallCaptureLedger(marks: marks, recorders: recorders.filter { $0.userId != signal.userId }, flash: flash)
         }
         let mark = CallTranscriptCapture(id: id, userId: signal.userId, displayName: signal.displayName, kind: signal.kind, capturedAt: signal.at)
-        let alert = CallCaptureAlert(id: id, userId: signal.userId, displayName: signal.displayName, isTransient: signal.kind == .screenshot)
+        let alert = CallCaptureAlert(id: id, userId: signal.userId, displayName: signal.displayName, kind: signal.kind)
         let showsAlert = !signal.isLocal && signal.kind.namesCapturer
         return CallCaptureLedger(
             marks: isDuplicate(signal) ? marks : marks + [mark],

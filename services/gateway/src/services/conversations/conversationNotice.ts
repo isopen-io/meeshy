@@ -48,6 +48,8 @@ export type SystemNoticeInput = {
    * message du fil, donc ne fait remonter la conversation chez personne (#9630).
    */
   readonly advanceConversationClock?: boolean;
+  /** Une clé d'unicité : l'index `(conversationId, clientMessageId)` refuse le doublon d'une course (avis d'action d'appel, #24124). */
+  readonly clientMessageId?: string;
 };
 
 export type SocketNoticeGateway = {
@@ -167,6 +169,7 @@ export async function postSystemNoticeWithOutcome(deps: SystemNoticeDeps, input:
         messageSource: 'system',
         metadata: input.metadata,
         ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
+        ...(input.clientMessageId ? { clientMessageId: input.clientMessageId } : {}),
         ...LIVE_MESSAGE_MARK,
       },
     } as never);

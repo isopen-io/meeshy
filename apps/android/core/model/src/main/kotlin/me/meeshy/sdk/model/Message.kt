@@ -343,6 +343,8 @@ data class ApiMessage(
 
     val captureNotice: CaptureNoticeMetadata? by lazy { MessageRichMetadata.captureNotice(metadata) }
 
+    val callActionNotice: CallActionNoticeMetadata? by lazy { MessageRichMetadata.callActionNotice(metadata) }
+
     /**
      * The resolved visual/lifecycle effects for this message. A positive
      * [effectFlags] bitfield is authoritative; otherwise lifecycle flags are

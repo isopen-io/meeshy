@@ -1008,6 +1008,7 @@ class CallViewModel @Inject constructor(
         ).withGroupTitle(groupTitle?.text(groupTitleWording.current())).copy(
             isOnHold = hold.isOnHold.value,
             peerScreenCapturerName = CallCapturerName.resolve(peer.screenCapture.capturerId, roster, config.peerName),
+            peerScreenCaptureKind = peer.screenCapture.shownKind,
             participantNames = CallParticipantNames.of(roster, config.peerId, config.peerName),
         )
         syncPreview()
