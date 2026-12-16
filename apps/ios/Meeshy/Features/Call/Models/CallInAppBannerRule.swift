@@ -27,14 +27,20 @@ enum CallInAppBannerRule {
     /// Les contrôles, de gauche à droite. La caméra et le filtre d'un appel entrant n'existent
     /// qu'en vidéo ; une fois l'appel lancé, la caméra se propose toujours (passer en vidéo), le
     /// filtre seulement quand l'appel porte de la vidéo.
+    /// #24156 — avant le décroché, le filtre est offert à TOUT appel : la voix se règle aussi.
     static func controls(phase: CallInAppBannerPhase, isVideo: Bool) -> [CallInAppBannerControl] {
-        let look: [CallInAppBannerControl] = isVideo ? [.filter] : []
         switch phase {
         case .incoming:
-            return [.microphone] + (isVideo ? [.camera] : []) + look + [.message, .decline, .answer]
+            return [.microphone] + (isVideo ? [.camera] : []) + [.filter, .message, .decline, .answer]
         case .live:
-            return [.microphone, .camera] + look + [.fullScreen, .hangUp]
+            return [.microphone, .camera] + (isVideo ? [.filter] : []) + [.fullScreen, .hangUp]
         }
+    }
+
+    /// Le tiroir du filtre : la voix d'abord (l'isolation vocale du système, #11295), puis les
+    /// looks de l'image quand l'appel est vidéo.
+    static func filterTray(isVideo: Bool) -> [CallInAppBannerFilterEntry] {
+        [.voiceIsolation] + (isVideo ? CallInAppBannerActions.filterChoices.map(CallInAppBannerFilterEntry.look) : [])
     }
 
     /// La bannière se montre pour un appel vivant en mode bannière ; le PiP système, qui est
@@ -67,7 +73,7 @@ enum CallInAppBannerRule {
     }
 
     /// La poignée vers le bas n'ouvre le plein écran que sur un tirage LONG ou un lancer FORT
-    /// (retour porteur du 2026-12-16) : décrocher en grand se décide, il ne s'échappe pas.
+    /// (retour porteur, #24156) : décrocher en grand se décide, il ne s'échappe pas.
     static let openLongPull: CGFloat = 200
     static let openFlickSurplus: CGFloat = 280
     /// Vers le haut, un petit jet range l'appel dans la barre du haut.
@@ -108,6 +114,11 @@ enum CallInAppBannerControl: Hashable, CaseIterable, Sendable {
     case answer
     case fullScreen
     case hangUp
+}
+
+enum CallInAppBannerFilterEntry: Hashable {
+    case voiceIsolation
+    case look(VideoFilterPreset)
 }
 
 enum CallInAppBannerDrag: Equatable, Sendable {

@@ -64,6 +64,12 @@ struct CallInAppBannerView: View {
         .padding(.top, MeeshySpacing.md)
         .padding(.bottom, MeeshySpacing.xs)
         .frame(maxWidth: 560)
+        .background {
+            if phase == .incoming {
+                CallPreviewBackdrop(preview: .shared)
+                    .clipShape(RoundedRectangle(cornerRadius: CallInAppBannerMetrics.cornerRadius, style: .continuous))
+            }
+        }
         .meeshyGlass(in: RoundedRectangle(cornerRadius: CallInAppBannerMetrics.cornerRadius, style: .continuous), tone: .deep)
         .environment(\.colorScheme, .dark)
         .shadow(color: Color.black.opacity(MeeshyOpacity.medium), radius: 18, y: 8)
@@ -99,12 +105,12 @@ struct CallInAppBannerView: View {
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(MeeshyColors.mediaChromeSecondary)
                     .lineLimit(1)
-                if phase == .incoming {
-                    CallPreviewSoundButton(preview: .shared)
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
+            if phase == .incoming {
+                CallPreviewSoundButton(preview: .shared, style: .glyph)
+            }
         }
     }
 
@@ -113,11 +119,6 @@ struct CallInAppBannerView: View {
         let size = CallInAppBannerMetrics.previewSize
         ZStack {
             CallParticipantVisual(width: size.width, height: size.height, cornerRadius: MeeshyRadius.lg, callManager: callManager)
-            if phase == .incoming, callManager.isVideoEnabled {
-                CallPreviewBackdrop(preview: .shared)
-                    .frame(width: size.width, height: size.height)
-                    .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
-            }
         }
         .frame(width: size.width, height: size.height)
     }
@@ -147,7 +148,8 @@ struct CallInAppBannerView: View {
                 phase == .incoming ? (preAnswer = preAnswer.togglingCamera()) : actions.toggleCamera()
             }
         case .filter:
-            plain(control, symbol: "camera.filters", kind: actions.selectedFilter == .natural ? .normal : .active) { tray = .filters }
+            plain(control, symbol: callManager.isVideoEnabled ? "camera.filters" : "waveform",
+                  kind: actions.selectedFilter == .natural ? .normal : .active) { tray = .filters }
                 .accessibilityValue(CallEffectsCopy.presetName(actions.selectedFilter))
         case .message:
             plain(control, symbol: "message.fill") { tray = .replies }
@@ -222,10 +224,17 @@ struct CallInAppBannerView: View {
     private var filters: some View {
         let selected = actions.selectedFilter
         return trayRow {
-            ForEach(CallInAppBannerActions.filterChoices, id: \.self) { preset in
-                chip(CallEffectsCopy.presetName(preset), isSelected: preset == selected) {
-                    HapticFeedback.light()
-                    actions.applyFilter(preset)
+            ForEach(CallInAppBannerRule.filterTray(isVideo: callManager.isVideoEnabled), id: \.self) { entry in
+                switch entry {
+                case .voiceIsolation:
+                    chip(CallMicrophoneMode.current.menuTitle, isSelected: CallMicrophoneMode.current.isolatesVoice) {
+                        CallMicrophoneMode.presentSystemModes()
+                    }
+                case .look(let preset):
+                    chip(CallEffectsCopy.presetName(preset), isSelected: preset == selected) {
+                        HapticFeedback.light()
+                        actions.applyFilter(preset)
+                    }
                 }
             }
         }

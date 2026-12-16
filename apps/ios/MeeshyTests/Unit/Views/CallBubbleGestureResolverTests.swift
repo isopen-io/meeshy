@@ -173,7 +173,7 @@ final class CallBubbleGestureResolverTests: XCTestCase {
         let view = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallBubbleView.swift"))
         XCTAssertTrue(view.contains("translation: value.translation, predicted: value.predictedEndTranslation"))
         XCTAssertTrue(view.contains("response: CallBubbleGestureResolver.glideResponse"))
-        XCTAssertTrue(view.contains("dragTranslation = value.translation"), "le doigt porte la vignette image par image")
+        XCTAssertTrue(view.contains("dragTranslation = CGSize(width: value.translation.width"), "le doigt porte la vignette image par image (#24156 : élastique vers le haut)")
         XCTAssertFalse(view.contains("CallEdgeDisk"), "plus de disque")
     }
 }

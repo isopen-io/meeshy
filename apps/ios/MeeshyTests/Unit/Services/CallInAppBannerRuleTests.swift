@@ -64,10 +64,22 @@ final class CallInAppBannerRuleTests: XCTestCase {
         )
     }
 
-    func test_controls_incomingAudio_hasNoCameraNorFilter() {
+    /// #24156 — le filtre AUDIO se règle avant de décrocher, même pour un appel vocal.
+    func test_controls_incomingAudio_offersTheFilterButNoCamera() {
         XCTAssertEqual(
             CallInAppBannerRule.controls(phase: .incoming, isVideo: false),
-            [.microphone, .message, .decline, .answer]
+            [.microphone, .filter, .message, .decline, .answer]
+        )
+    }
+
+    func test_filterTray_audio_offersTheVoiceOnly() {
+        XCTAssertEqual(CallInAppBannerRule.filterTray(isVideo: false), [.voiceIsolation])
+    }
+
+    func test_filterTray_video_offersTheVoiceThenEveryLook() {
+        XCTAssertEqual(
+            CallInAppBannerRule.filterTray(isVideo: true),
+            [.voiceIsolation] + CallInAppBannerActions.filterChoices.map(CallInAppBannerFilterEntry.look)
         )
     }
 
