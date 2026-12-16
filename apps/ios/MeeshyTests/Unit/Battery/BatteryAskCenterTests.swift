@@ -260,7 +260,8 @@ final class BatteryAskCenterTests: XCTestCase {
         let source = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
         let branch = try XCTUnwrap(source.components(separatedBy: ".deviceBatteryAsk,").dropFirst().first,
                                    "l'iPad ne route pas « Tu as la charge ? »")
-        XCTAssertTrue(branch.prefix(240).contains("if let ask = ctx.batteryAsk { RootNotificationNavigator.openLiveBatteryAsk(ask) }"))
+        let body = AppSourceGuard.inliningLocalCalls(String(branch.prefix(240)), from: source)
+        XCTAssertTrue(body.contains("if let ask = ctx.batteryAsk { RootNotificationNavigator.openLiveBatteryAsk(ask) }"))
     }
 
     // MARK: - La notification

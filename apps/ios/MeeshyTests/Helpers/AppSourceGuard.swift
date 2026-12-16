@@ -103,6 +103,31 @@ enum AppSourceGuard {
         stripComments(source).components(separatedBy: "\n")
     }
 
+    // MARK: - Un aiguillage découpé en assistants (#24138)
+
+    /// Le corps d'une branche, suivi d'un cran dans les fonctions LOCALES
+    /// qu'il appelle avec le contexte (`openPersonNotification(ctx)`).
+    ///
+    /// Le budget de cohésion découpe les longs `switch` en assistants : une
+    /// garde qui lit la branche « à sa place » rougirait sans que la route ait
+    /// changé. Elle la reconnaît ainsi par ce qu'elle FAIT, assistant compris.
+    static func inliningLocalCalls(_ body: String, from source: String) -> String {
+        guard let call = try? NSRegularExpression(pattern: #"\b([A-Za-z_][A-Za-z0-9_]*)\(ctx\b"#) else { return body }
+        let names = call.matches(in: body, range: NSRange(body.startIndex..., in: body)).compactMap { match in
+            Range(match.range(at: 1), in: body).map { String(body[$0]) }
+        }
+        let helpers = names.compactMap { localFunctionBody(named: $0, in: source) }
+        return ([body] + helpers).joined(separator: "\n")
+    }
+
+    /// Le corps d'une fonction déclarée au premier niveau d'un type
+    /// (indentée de quatre espaces), de `func nom(` à son accolade fermante.
+    static func localFunctionBody(named name: String, in source: String) -> String? {
+        guard let start = source.range(of: "func \(name)("),
+              let end = source.range(of: "\n    }\n", range: start.upperBound..<source.endIndex) else { return nil }
+        return String(source[start.lowerBound..<end.upperBound])
+    }
+
     // MARK: - L'UNITÉ de source d'un type découpé (#4102)
 
     /// La racine `apps/ios`, lue depuis CE fichier — jamais depuis l'appelant :

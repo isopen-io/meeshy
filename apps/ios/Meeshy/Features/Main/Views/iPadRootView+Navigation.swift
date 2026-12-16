@@ -369,7 +369,7 @@ extension iPadRootView {
     private func openPositionRequest(_ ctx: RootView.NotificationNavContext) -> Bool {
         guard let requester = ctx.positionRequester else { return false }
         SharedLocationRequestInbox.shared.note(requester)
-        router.deepLinkProfileUser = ProfileSheetUser(userId: requester, username: ctx.senderUsername ?? requester)
+        router.presentProfileSheet(ProfileSheetUser(userId: requester, username: ctx.senderUsername ?? requester))
         return true
     }
 
