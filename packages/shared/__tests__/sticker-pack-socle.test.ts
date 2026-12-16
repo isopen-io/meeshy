@@ -5,8 +5,9 @@
  * sorte, sa donnée, 1 à 3 emoji, et son nom et ses mots-clés dans les sept langues ; le relevé des Instants a lu sa
  * ligne de donnée, si bien que le client sait où réécrire.
  *
- * Le socle se livre par familles de packs : `SANS_SOCLE` nomme ceux qui ne l'ont pas encore, et ne fait que
- * DIMINUER — un pack qui reçoit son socle doit en sortir, un pack qui le perd rougit.
+ * Le socle s'est livré par familles de packs, la liste des packs qui ne l'avaient pas encore ne faisant que diminuer ;
+ * les cinq packs de Mee et de Meo l'ont vidée (#24039, #24024). Elle est désormais EXIGÉE vide (#24016) : un pack
+ * officiel qui perd son socle, ou un pack officiel neuf qui arrive sans lui, rougit.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,9 +33,6 @@ const core = readJson<StickerCatalogueCore>(join(CATALOGUE, 'core.json')).sticke
 const relevé = readJson<CatalogueInstantIndex>(join(CATALOGUE, 'instants-lignes.json'));
 const docs = PACK_LANGUAGES.map((language) => readJson<StickerCatalogueLanguageDoc>(join(CATALOGUE, `${language}.json`)));
 
-/** Les packs officiels qui n'ont pas ENCORE leur socle : la liste ne fait que diminuer. */
-const SANS_SOCLE: readonly string[] = [];
-
 const SOCLE = [
   { key: 'texte', datum: 'texte', sort: 'instant' },
   { key: 'heure', datum: 'heure', sort: 'instant' },
@@ -46,12 +44,12 @@ const socleOf = (pack: string) => core.filter((entry) => entry.f === pack && /^s
 const graphemes = (text: string): number => [...new Intl.Segmenter('fr', { granularity: 'grapheme' }).segment(text)].length;
 
 describe('le socle de chaque pack officiel (#24016)', () => {
-  it('chaque pack qui a son socle porte texte, heure, position et au moins un direct ; les autres sont nommés', () => {
+  it('chaque pack officiel porte texte, heure, position et au moins un direct : aucun n’en est dispensé', () => {
     const complete = (pack: string): boolean => {
       const mine = core.filter((entry) => entry.f === pack);
       return SOCLE.every(({ key, datum, sort }) => mine.some((entry) => keyOf(entry) === key && entry.d === datum && entry.o === sort)) && mine.some((entry) => entry.o === 'live');
     };
-    expect(official.filter((pack) => !complete(pack)).sort()).toEqual([...SANS_SOCLE].sort());
+    expect(official.filter((pack) => !complete(pack))).toEqual([]);
   });
 
   it('chaque sticker du socle déclare sa sorte, sa donnée et 1 à 3 emoji, et se nomme dans les sept langues', () => {
