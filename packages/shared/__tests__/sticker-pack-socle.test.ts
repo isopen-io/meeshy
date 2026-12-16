@@ -29,8 +29,8 @@ const docs = PACK_LANGUAGES.map((language) => readJson<StickerCatalogueLanguageD
 
 /** Les packs officiels qui n'ont pas ENCORE leur socle : la liste ne fait que diminuer. */
 const SANS_SOCLE: readonly string[] = [
-  'mee-emotions', 'meo-emotions', 'mee-et-meo', 'animes', 'mee-moments', 'meo-moments', 'monde-aplat', 'monde-trait',
-  'monde-papier', 'monde-bombe', 'monde-craie', 'monde-neon', 'animaux', 'situations', 'trait-meo', 'trait-mee',
+  'mee-emotions', 'meo-emotions', 'mee-et-meo', 'mee-moments', 'meo-moments', 'monde-aplat', 'monde-trait',
+  'monde-papier', 'monde-bombe', 'monde-craie', 'monde-neon', 'animaux', 'situations',
   'mdr', 'ptdr', 'moqueries', 'cheh', 'tu-deranges', 'je-denonce', 'non-merci', 'ghoste', 'ca-chauffe',
   'il-fait-froid', 'moqueurs-dessines', 'calendrier', 'meteo-fetes', 'lieux', 'monuments', 'duos', 'kawaii',
   'droles', 'culture', 'geek',
