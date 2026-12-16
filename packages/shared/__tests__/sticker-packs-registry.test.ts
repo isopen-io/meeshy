@@ -150,9 +150,15 @@ const BUMPED: Readonly<Record<string, number>> = {
   'instants-lien': 4,
   'instants-pratique': 4,
   'instants-fetes': 4,
-  'monde-craie': 2,
-  'monde-neon': 2,
-  'situations': 2,
+  /** Les huit packs du monde réel reçoivent leur socle — texte, heure, position et un direct, dans leur manière (#24036). */
+  'monde-aplat': 2,
+  'monde-trait': 2,
+  'monde-papier': 2,
+  'monde-bombe': 2,
+  'monde-craie': 3,
+  'monde-neon': 3,
+  'animaux': 2,
+  'situations': 3,
   /** « Animés » et le nouveau trait de Mee et de Meo reçoivent leur socle — texte, heure, position, et un direct
    * pour chacun des deux oiseaux (#24040). */
   'animes': 2,
