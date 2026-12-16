@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * [read] est le juge du FORMAT, le même que celui de la passerelle et du SDK iOS : il rend une COPIE qui ne porte que
  * les champs connus, ou ses problèmes. Aucune autre porte ne construit un manifeste depuis le réseau.
  */
+@ConsistentCopyVisibility
 data class StickerPackRevision internal constructor(
     val pack: String,
     val rev: Int,
