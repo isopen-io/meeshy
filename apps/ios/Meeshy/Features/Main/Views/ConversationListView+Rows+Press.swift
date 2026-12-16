@@ -75,15 +75,11 @@ struct RowPressBounceModifier: ViewModifier {
             // lit au déclenchement : le cadre d'où l'aperçu naît et où il
             // revient. Mesurée HORS de l'échelle d'appui : la carte rejoint la
             // ligne à sa vraie taille, et la rangée revient sans saut.
-            .background(
-                GeometryReader { geo in
-                    Color.clear
-                        .onAppear { frameBox.rect = geo.frame(in: .global) }
-                        .adaptiveOnChange(of: geo.frame(in: .global)) { _, frame in
-                            frameBox.rect = frame
-                        }
-                }
-            )
+            // Un seul modificateur, sans vue de fond ni `onChange` (#24180) : le
+            // `GeometryReader` en posait trois par ligne, mesurés au démarrage.
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                frameBox.rect = frame
+            }
             // Appui : réduction nette, atteinte vers ~0.2 s (léger delay pour
             // que les débuts de scroll/swipe ne fassent pas flasher la ligne).
             // Relâchement : rebond visible UNIQUEMENT si le menu s'est ouvert ;
