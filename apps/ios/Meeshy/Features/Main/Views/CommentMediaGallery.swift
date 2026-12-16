@@ -336,19 +336,36 @@ final class CommentMediaGalleryContext: ObservableObject {
     /// (`CommentMediaFullscreenRoute`), ses médias en tête. `nil` — une story,
     /// un hôte qui ne le dit pas — garde la galerie des seuls commentaires.
     private(set) var post: FeedPost?
+    /// L'id du post (ou de la story) que l'hôte déclare SANS le détenir — une
+    /// story n'a pas de `FeedPost`. Il sert à demander la transcription d'une
+    /// voix de commentaire (#24200).
+    private var postId: String?
 
-    init(topLevel: [FeedComment] = [], replies: [String: [FeedComment]] = [:], post: FeedPost? = nil) {
+    init(
+        topLevel: [FeedComment] = [], replies: [String: [FeedComment]] = [:],
+        post: FeedPost? = nil, postId: String? = nil
+    ) {
         self.topLevel = topLevel
         self.replies = replies
         self.post = post
+        self.postId = postId
     }
+
+    /// Le post auquel `POST /posts/:postId/comments/:commentId/transcribe`
+    /// s'adresse (#24200) : l'id déclaré, sinon celui du post détenu. Lu au
+    /// TAP de « Transcrire », jamais pendant le rendu.
+    var voiceTranscriptionPostId: String? { postId ?? post?.id }
 
     /// O(1) — deux stockages COW et une invalidation. L'aplatissement ET la
     /// dérivation, tous deux O(n), sont différés au premier `snapshot()`.
-    func update(topLevel: [FeedComment], replies: [String: [FeedComment]], post: FeedPost? = nil) {
+    func update(
+        topLevel: [FeedComment], replies: [String: [FeedComment]],
+        post: FeedPost? = nil, postId: String? = nil
+    ) {
         self.topLevel = topLevel
         self.replies = replies
         self.post = post
+        self.postId = postId
         cached = nil
     }
 
@@ -384,6 +401,7 @@ private struct CommentMediaGalleryModifier: ViewModifier {
     let topLevel: [FeedComment]
     let replies: [String: [FeedComment]]
     let post: FeedPost?
+    let postId: String?
     @StateObject private var context = CommentMediaGalleryContext()
 
     func body(content: Content) -> some View {
@@ -393,10 +411,10 @@ private struct CommentMediaGalleryModifier: ViewModifier {
                 of: CommentMediaGallery.signature(topLevel: topLevel, replies: replies),
                 initial: true
             ) { _, _ in
-                context.update(topLevel: topLevel, replies: replies, post: post)
+                context.update(topLevel: topLevel, replies: replies, post: post, postId: postId)
             }
-            .adaptiveOnChange(of: post?.id) { _, _ in
-                context.update(topLevel: topLevel, replies: replies, post: post)
+            .adaptiveOnChange(of: post?.id ?? postId) { _, _ in
+                context.update(topLevel: topLevel, replies: replies, post: post, postId: postId)
             }
     }
 }
@@ -407,9 +425,10 @@ extension View {
     /// liste (feuille de commentaires, carte de post, visionneuse de story) —
     /// `CommentMediaView` la lit au moment du TAP, jamais pendant le rendu.
     func commentMediaGallery(
-        topLevel: [FeedComment], replies: [String: [FeedComment]] = [:], post: FeedPost? = nil
+        topLevel: [FeedComment], replies: [String: [FeedComment]] = [:],
+        post: FeedPost? = nil, postId: String? = nil
     ) -> some View {
-        modifier(CommentMediaGalleryModifier(topLevel: topLevel, replies: replies, post: post))
+        modifier(CommentMediaGalleryModifier(topLevel: topLevel, replies: replies, post: post, postId: postId))
     }
 }
 
@@ -425,5 +444,16 @@ nonisolated enum CommentMediaFullscreenRoute: Equatable {
 
     static func resolve(post: FeedPost?) -> CommentMediaFullscreenRoute {
         post.map { .postSeries(postId: $0.id) } ?? .commentsOnly
+    }
+}
+
+/// **La voix d'un commentaire offre-t-elle « Transcrire » ?** (#24200)
+///
+/// Oui tant qu'elle n'a pas de transcription, et seulement sous un hôte qui
+/// déclare son fil : c'est lui qui nomme le post auquel la demande s'adresse.
+/// Sans hôte, le bouton tournerait sans fin sur une demande jamais partie.
+nonisolated enum CommentVoiceTranscribeOffer {
+    static func isOffered(transcription: MessageTranscription?, hostDeclaresThread: Bool) -> Bool {
+        transcription == nil && hostDeclaresThread
     }
 }

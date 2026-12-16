@@ -40,6 +40,8 @@ export type CompactAudioPlayerProps = {
   readonly handOffId?: string | undefined;
   readonly onElement?: ((element: HTMLAudioElement | null) => void) | undefined;
   readonly coordinator?: MediaCoordinator | undefined;
+  /** Joue par-dessus la vidéo en cours, qui reprend à la fin (le vocal d'un commentaire, #24200). */
+  readonly playsOver?: boolean | undefined;
   readonly className?: string | undefined;
   readonly data?: Readonly<Record<`data-${string}`, string>> | undefined;
   readonly audioData?: Readonly<Record<`data-${string}`, string>> | undefined;
@@ -53,14 +55,13 @@ export type CompactAudioPlayerProps = {
  * vitesse. L'élément reste la source : ses événements natifs font l'état, et il entre au
  * coordinateur (un seul média joue à la fois).
  */
-export function CompactAudioPlayer({ src, label, waveId, language, presentation = WAVEFORM, durationSeconds = 0, preload = 'none', autoPlay = false, showsSpeed = true, tint, surface, counterStroke, onExpand, handOffId, onElement, coordinator, className, data, audioData }: CompactAudioPlayerProps) {
+export function CompactAudioPlayer({ src, label, waveId, language, presentation = WAVEFORM, durationSeconds = 0, preload = 'none', autoPlay = false, showsSpeed = true, tint, surface, counterStroke, onExpand, handOffId, onElement, coordinator, playsOver = false, className, data, audioData }: CompactAudioPlayerProps) {
   const [element, setElement] = useState<HTMLAudioElement | null>(null);
-  const latest = useRef({ coordinator, onElement });
-  latest.current = { coordinator, onElement };
+  const latest = useRef({ coordinator, onElement, playsOver });
+  latest.current = { coordinator, onElement, playsOver };
   const bind = useCallback((next: HTMLAudioElement | null) => {
     const host = latest.current;
-    if (host.coordinator === undefined) coordinateNativeMedia(next);
-    else coordinateNativeMedia(next, host.coordinator);
+    coordinateNativeMedia(next, host.coordinator, { over: host.playsOver });
     setElement(next);
     host.onElement?.(next);
   }, []);
