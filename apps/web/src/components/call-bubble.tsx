@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import '@/styles/kit-motion.css';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject, type WheelEvent } from 'react';
 import { useStore } from 'zustand/react';
@@ -111,7 +112,7 @@ function BubbleShare({ language }: { readonly language: InterfaceLanguage }) {
   const [proposing, setProposing] = useState(false);
   return (
     <>
-      <button type="button" aria-label={translate(language, 'call.screen.sharing')} aria-expanded={proposing} title={translate(language, 'call.screen.sharing')} onClick={() => setProposing(!proposing)} className="absolute start-0 top-0 z-20 grid size-11 place-items-center" data-call-bubble-share="">
+      <button type="button" aria-label={translate(language, 'call.screen.sharing')} aria-expanded={proposing} title={translate(language, 'call.screen.sharing')} onClick={() => setProposing(!proposing)} className="call-button-press absolute start-0 top-0 z-20 grid size-11 place-items-center" data-call-bubble-share="">
         <span className={`glass-call-danger ${DISC}`}>
           <GlyphSvg glyph={CALL_BUBBLE_GLYPHS.monitorArrowUp} size={15} />
         </span>
@@ -125,7 +126,7 @@ function BubbleShare({ language }: { readonly language: InterfaceLanguage }) {
             impact('medium');
             callActions.toggleScreen();
           }}
-          className="absolute inset-x-1 bottom-1 z-20 min-h-11 truncate rounded-full px-3 text-mini font-bold"
+          className="call-button-press absolute inset-x-1 bottom-1 z-20 min-h-11 truncate rounded-full px-3 text-mini font-bold"
           style={{ background: 'var(--color-on-media)', color: 'var(--ios-error-dark)' }}
           data-call-bubble-stop-share=""
         >
@@ -192,7 +193,7 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
   const shown = reducedFrameOf(call, useOnline());
   /* Le nom que le lecteur d'écran entend : le nom donné (#17341), sinon le nom d'affichage — celui de la pastille. Rien ne l'écrit (#24128). */
   const names = cachedCallNames(call);
-  const title = reducedTitle({ givenName: names.givenName, groupName: names.groupName, displayName: call.title });
+  const title = reducedTitle({ givenName: names.givenName, groupName: names.groupName, displayName: call.title }) ?? call.title;
   const tint = peerColor(call);
   const kind = source === null ? 'portrait' : 'video';
   const tier = fittingTier(placement.tier, viewport, INSETS, (candidate) => bubbleSize(kind, candidate));
