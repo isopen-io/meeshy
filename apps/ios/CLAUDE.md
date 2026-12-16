@@ -112,6 +112,38 @@ $R stop
 - **iPhone relié en Wi-Fi** (`devicectl device info details` → `Transport Type: localNetwork`) : `iproxy` ne passe que par USB. Viser le tunnel CoreDevice avec `IPHONE_REMOTE_HOST=<Tunnel IP Address>` (l'adresse change à chaque reconnexion).
 - **Meeshy s'anime sans cesse**, donc XCUITest attend en vain qu'elle soit « au repos » avant chaque geste. Lancer le serveur avec `TEST_RUNNER_IPHONE_REMOTE_SPRINGBOARD=1` : les touchers passent par le tremplin, par coordonnées (`xy`, `dxy`, `press`, `swipe`). Dans ce mode, `url` fait tomber le serveur : ouvrir les liens avec `xcrun devicectl device process launch --payload-url <lien> me.meeshy.app`, et capturer l'écran avec `xcrun devicectl device capture screenshot`.
 
+### Recette d'appel avec de vrais flux vidéo, seul ou en groupe (#24166)
+
+**Deux outils existent. On ne les recrée pas : on les lance.** Aucun des deux n'entre dans une application livrée.
+
+**1. Les pairs Chromium : `apps/web/scripts/recette/appel-pairs.mjs`.** C'est l'outil des recettes de #9084, #9085 et #11468, désormais versionné. Chaque compte staging nommé ouvre le web dans son contexte Chromium, avec la caméra et le micro simulés (mire animée 1280×720, ou `--video fichier.y4m`). Le premier compte lance l'appel, et tous décrochent seuls ce qui leur sonne. L'appareil recetté (simulateur, iPhone, S8) reçoit ainsi un appel 1:1 ou de groupe avec une vraie vidéo : la sonnerie, l'aperçu avant décroché, la vignette, le bandeau, le plein écran et le groupe se jugent sans second téléphone.
+
+```bash
+cd apps/web     # Playwright vient de ses dépendances
+MEESHY_RECETTE_MDP_FICHIER=<fichier du mot de passe, droits 600> node scripts/recette/appel-pairs.mjs \
+  --comptes talkiedeux --conversation 6af0bdf3a7ca0d49bb91c78e --appeler video --duree 300
+# groupe : --comptes talkiedeux,talkietrois,talkiequatre --conversation <id du groupe> --appeler video
+# --raccrocher 40 (le premier raccroche), --captures <dossier> (une capture par pair toutes les 15 s)
+```
+
+Le journal dit, pour chaque pair, quand il décroche et quelles vidéos jouent vraiment (une image décodée et un temps qui avance). La production est refusée. Les comptes sont ceux de la mémoire de recette staging (talkieun, talkiedeux, talkietrois, talkiequatre…).
+
+**2. La caméra de recette du simulateur : `-MeeshyCaptureFixture`.** Un simulateur n'a pas de caméra : l'iOS 27 n'expose aucun `AVCaptureDevice` (mesuré le 2026-12-16, même sous Xcode 27.1). La caméra du Mac ne lui parvient pas, et sans rien de plus il envoie l'appel en audio seul. Lancée avec cet argument, l'app nourrit la caméra de l'appel avec la mire du composer (`CameraModel+Fixture.swift`, #9351, et `P2PWebRTCClient+CaptureFixture.swift`), filtres compris. Tout cela n'existe qu'en DEBUG et au simulateur. Il sert quand c'est le SIMULATEUR qui doit émettre : `xcrun simctl launch <udid> me.meeshy.app -MeeshyCaptureFixture`, ou `TEST_RUNNER_IPHONE_REMOTE_LAUNCH_ARGUMENTS=-MeeshyCaptureFixture` devant la télécommande.
+
+**Piloter le simulateur** se fait avec la télécommande XCUITest, une par simulateur, chacune sur son port. Deux simulateurs au plus, toutes sessions confondues.
+
+```bash
+xcrun simctl privacy <udid> grant camera me.meeshy.app; xcrun simctl privacy <udid> grant microphone me.meeshy.app
+TEST_RUNNER_IPHONE_REMOTE_PORT=8101 xcodebuild test-without-building -project apps/ios/Meeshy.xcodeproj \
+  -scheme MeeshyDeviceMetrics -destination "platform=iOS Simulator,id=<udid>" -derivedDataPath apps/ios/Build \
+  -only-testing:MeeshyUIDeviceTests/DeviceRemoteTests/test_serve &
+IPHONE_REMOTE_PORT=8101 python3 apps/ios/scripts/iphone-remote/remote.py tree   # puis tap "<libellé>", xy x y, drag x1 y1 x2 y2 s
+```
+
+- **Une animation se juge en vidéo**, jamais en capture : `xcrun simctl io <udid> recordVideo --codec h264 f.mp4`, puis une planche d'images par ffmpeg. La télécommande fige les animations le temps de son instantané.
+- `type` sans champ focalisé fait tomber la télécommande. Les alertes système (micro, caméra) se touchent par coordonnées.
+- **Le PiP, l'audio réel et la caméra réelle exigent un iPhone** : voir les deux sections voisines. Les pairs Chromium marchent aussi face à l'iPhone.
+
 ### Recettes caméra et appel sur iPhone réel (#21767)
 
 Les recettes laissées ouvertes par OPUS-3 se lancent d'une commande depuis le Mac, iPhone branché en USB ou relié en Wi-Fi. Chaque passe écrit `apps/ios/test-results/recette/<date>-<recette>/rapport.md` (ignoré par git), prêt à coller en commentaire d'issue avec le modèle, l'iOS et le commit testé, plus le journal et les captures.
