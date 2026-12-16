@@ -1000,14 +1000,22 @@ final class CommunityDetailReportTests: XCTestCase {
 
     func test_report_unDoubleToucher_nEnvoieQuUnSignalement() async {
         let reports = MockReportService()
+        let gate = NetworkGate()
+        reports.reportCommunityGate = { await gate.wait() }
         let viewModel = await loadedSUT(reader: "u-visitor", reports: reports)
 
-        async let first = viewModel.report(type: "spam", reason: nil)
-        async let second = viewModel.report(type: "spam", reason: nil)
-        let outcomes = await [first, second]
+        let first = Task { await viewModel.report(type: "spam", reason: nil) }
+        let inFlight = await MessageStoreObservationHelper.awaitCondition(timeout: 2.0) {
+            reports.reportCommunityCallCount == 1
+        }
+        XCTAssertTrue(inFlight, "le premier signalement doit être en vol avant le second toucher")
 
+        let second = await viewModel.report(type: "spam", reason: nil)
+        await gate.release()
+        let firstOutcome = await first.value
+
+        XCTAssertEqual(second, .ignored, "un second toucher pendant l'envoi ne part pas")
+        XCTAssertEqual(firstOutcome, .sent)
         XCTAssertEqual(reports.reportCommunityCallCount, 1)
-        XCTAssertTrue(outcomes.contains(.sent))
-        XCTAssertTrue(outcomes.contains(.ignored))
     }
 }

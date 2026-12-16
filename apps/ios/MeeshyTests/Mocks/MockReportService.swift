@@ -11,6 +11,8 @@ final class MockReportService: ReportServiceProviding, @unchecked Sendable {
     var reportStoryResult: Result<Void, Error> = .success(())
     var reportConversationResult: Result<Void, Error> = .success(())
     var reportCommunityResult: Result<Void, Error> = .success(())
+    /// Retient le signalement de communauté EN VOL tant que le test ne l'ouvre pas.
+    var reportCommunityGate: (@Sendable () async -> Void)?
 
     // MARK: - Call Tracking
 
@@ -98,13 +100,15 @@ final class MockReportService: ReportServiceProviding, @unchecked Sendable {
     }
 
     nonisolated func reportCommunity(communityId: String, reportType: String, reason: String?) async throws {
-        await MainActor.run {
+        let gate = await MainActor.run {
             reportCommunityCallCount += 1
             lastReportCommunityId = communityId
             lastReportCommunityType = reportType
             lastReportCommunityReason = reason
+            return reportCommunityGate
         }
-        try reportCommunityResult.get()
+        await gate?()
+        try await MainActor.run { try reportCommunityResult.get() }
     }
 
     // MARK: - Reset
@@ -131,5 +135,6 @@ final class MockReportService: ReportServiceProviding, @unchecked Sendable {
         lastReportCommunityId = nil
         lastReportCommunityType = nil
         lastReportCommunityReason = nil
+        reportCommunityGate = nil
     }
 }
