@@ -83,6 +83,8 @@ extension ConversationListViewModel {
         case .fresh(let data, _), .stale(let data, _):
             // Frais ou périmé, le cache peint et le delta revalide (#7631) : un
             // cache de moins de 5 min ignore la réaction ou l'appel survenus app fermée.
+            // Ses avatars se décodent d'abord, hors du fil principal (#24180).
+            await ConversationListAvatarWarmup.decode(data)
             setConversations(data)
             loadFailed = false
             if case .fresh = cached { loadState = .cachedFresh } else { loadState = .cachedStale }
@@ -103,6 +105,7 @@ extension ConversationListViewModel {
             let recovered = await CacheCoordinator.shared.conversations.loadIgnoringExpiry(for: "list")
             let hadRecoveredData = !(recovered?.items.isEmpty ?? true)
             if hadRecoveredData, let recovered {
+                await ConversationListAvatarWarmup.decode(recovered.items)
                 setConversations(recovered.items)
                 isLoading = false
                 loadFailed = false

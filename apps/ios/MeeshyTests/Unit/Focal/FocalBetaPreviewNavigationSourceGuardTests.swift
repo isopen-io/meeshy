@@ -143,10 +143,18 @@ final class FocalBetaPreviewNavigationSourceGuardTests: XCTestCase {
             code.contains("forcedReadingMode: ReadingModeOrchestrator.ConversationReadingMode? = nil"),
             "ConversationView.init doit exposer `forcedReadingMode: ReadingModeOrchestrator.ConversationReadingMode? = nil` — défaut nil, bit-à-bit identique."
         )
-        guard let controllerRange = code.range(of: "_readingModeController = StateObject(wrappedValue: ReadingModeController(") else {
+        // #24171 — le contrôleur naît dans l'autoclosure de `@StateObject`, construit par
+        // `ConversationScreenOwners.makeReadingModeOwner` : le paramètre y descend tel quel.
+        guard let ownerRange = code.range(of: "_readingModeController = StateObject(wrappedValue: ConversationScreenOwners.makeReadingModeOwner("),
+              let controllerRange = code.range(of: "return ReadingModeController(") else {
             XCTFail("Le site de construction de ReadingModeController est introuvable.")
             return
         }
+        let ownerEnd = code.index(ownerRange.upperBound, offsetBy: 200, limitedBy: code.endIndex) ?? code.endIndex
+        XCTAssertTrue(
+            code[ownerRange.lowerBound..<ownerEnd].contains("forcedReadingMode: forcedReadingMode"),
+            "ConversationView.init doit passer `forcedReadingMode: forcedReadingMode` au constructeur du contrôleur, sans second calcul."
+        )
         let end = code.index(controllerRange.upperBound, offsetBy: 400, limitedBy: code.endIndex) ?? code.endIndex
         XCTAssertTrue(
             code[controllerRange.lowerBound..<end].contains("forcedMode: forcedReadingMode"),
