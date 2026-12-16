@@ -1,0 +1,182 @@
+# =============================================================================
+# Pilotage — tenir le projet « Meeshy — pilotage » à jour (#24158)
+#
+# POURQUOI CE WORKFLOW EXISTE. Une session Claude Code distante ne peut pas
+# écrire dans le projet d'organisation : son proxy refuse GraphQL et les routes
+# REST `orgs/…/projectsV2` (mesuré le 2026-12-16). Le `GITHUB_TOKEN` d'Actions
+# n'écrit pas non plus dans un projet d'organisation. Ce workflow écrit avec le
+# secret de dépôt `PROJECT_TOKEN` (jeton du porteur : Projects en écriture sur
+# `isopen-io`), depuis ce que les sessions PEUVENT produire :
+#   - issue ouverte   → entre au projet, `Status = Todo` si vide, `Début` /
+#                       `Échéance` lus dans le corps (« Échéance : AAAA-MM-JJ ») ;
+#   - issue modifiée  → ses dates relues ;
+#   - issue fermée    → `Done` ; rouverte → `In Progress` ;
+#   - PR ouverte, modifiée, rouverte → chaque issue citée par Closes / Fixes /
+#                       Resolves / Refs passe `In Progress` ;
+#   - dispatch        → Status, Début, Échéance, Priorité, Horizon sur une liste
+#                       d'issues (`gh api -X POST repos/isopen-io/meeshy/actions/
+#                       workflows/pilotage-projet.yml/dispatches -f ref=dev
+#                       -f 'inputs[issues]=…' -f 'inputs[echeance]=…'`).
+#
+# La logique est dans `scripts/pilotage/projet.mjs` (témoins : `projet.test.mjs`).
+#
+# SUR UNE PR, CE JOB NE ROUGIT JAMAIS : un jeton expiré ne doit pas bloquer la
+# fusion d'un lot qui n'a rien à voir avec le pilotage. L'échec s'y dit par un
+# avertissement et dans le résumé du run. Sur une issue ou un dispatch, il rougit.
+# =============================================================================
+name: Pilotage · projet
+
+on:
+  issues:
+    types: [opened, edited, closed, reopened]
+  pull_request:
+    types: [opened, edited, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      issues:
+        description: "Numéros d'issues, séparés par des virgules (ex. 24158,24159)"
+        required: true
+        type: string
+      status:
+        description: "Status (Todo, In Progress, Done) — vide = inchangé"
+        required: false
+        type: string
+        default: ''
+      debut:
+        description: "Début, AAAA-MM-JJ — vide = inchangé"
+        required: false
+        type: string
+        default: ''
+      echeance:
+        description: "Échéance, AAAA-MM-JJ — vide = inchangée"
+        required: false
+        type: string
+        default: ''
+      priorite:
+        description: "Priorité (nom de l'option) — vide = inchangée"
+        required: false
+        type: string
+        default: ''
+      horizon:
+        description: "Horizon (nom de l'option ou son numéro, ex. 1) — vide = inchangé"
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pilotage-projet-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  projet:
+    name: Mettre le projet à jour
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/pilotage
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+
+      - name: Témoins de la logique
+        run: node --test scripts/pilotage/projet.test.mjs
+
+      - name: Appliquer le plan au projet
+        uses: actions/github-script@v9
+        env:
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          INPUTS: ${{ toJSON(inputs) }}
+        with:
+          github-token: ${{ secrets.PROJECT_TOKEN || github.token }}
+          script: |
+            const { planFromEvent, dispatchPlan, resolveOption } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/pilotage/projet.mjs`);
+            const { owner, repo } = context.repo;
+            const soft = context.eventName === 'pull_request';
+            const fail = async (message) => {
+              await core.summary.addRaw(`⚠️ ${message}`).write();
+              if (soft) { core.warning(message); return; }
+              core.setFailed(message);
+            };
+
+            if (!process.env.PROJECT_TOKEN) return fail('Le secret PROJECT_TOKEN est absent : le projet ne peut pas être écrit.');
+
+            const plan = context.eventName === 'workflow_dispatch'
+              ? dispatchPlan(JSON.parse(process.env.INPUTS))
+              : planFromEvent(context.eventName, context.payload, `${owner}/${repo}`);
+            if (!plan.length) { core.info('Rien à faire pour cet événement.'); return; }
+
+            try {
+              const { organization: { projectV2: project } } = await github.graphql(`
+                query($org: String!, $number: Int!) {
+                  organization(login: $org) { projectV2(number: $number) {
+                    id title
+                    fields(first: 50) { nodes {
+                      ... on ProjectV2FieldCommon { id name dataType }
+                      ... on ProjectV2SingleSelectField { options { id name } }
+                    } }
+                  } }
+                }`, { org: owner, number: 1 });
+              const fieldOf = (name) => project.fields.nodes.find((f) => f && f.name === name);
+
+              const itemOf = async (number) => {
+                const issue = (await github.rest.issues.get({ owner, repo, issue_number: number })).data;
+                if (issue.pull_request) return null;
+                const { node } = await github.graphql(`
+                  query($id: ID!) { node(id: $id) { ... on Issue { projectItems(first: 20) { nodes {
+                    id project { id }
+                    fieldValues(first: 30) { nodes {
+                      ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2FieldCommon { name } } }
+                      ... on ProjectV2ItemFieldDateValue { date field { ... on ProjectV2FieldCommon { name } } }
+                      ... on ProjectV2ItemFieldTextValue { text field { ... on ProjectV2FieldCommon { name } } }
+                    } }
+                  } } } } }`, { id: issue.node_id });
+                const found = node.projectItems.nodes.find((item) => item.project.id === project.id);
+                if (found) {
+                  const values = Object.fromEntries(found.fieldValues.nodes.filter((v) => v && v.field)
+                    .map((v) => [v.field.name, v.name ?? v.date ?? v.text]));
+                  return { id: found.id, values };
+                }
+                const added = await github.graphql(`
+                  mutation($project: ID!, $content: ID!) { addProjectV2ItemById(input: { projectId: $project, contentId: $content }) { item { id } } }`,
+                  { project: project.id, content: issue.node_id });
+                return { id: added.addProjectV2ItemById.item.id, values: {} };
+              };
+
+              const valueFor = (field, wanted) => {
+                if (field.dataType === 'DATE') return { date: wanted };
+                if (field.dataType === 'SINGLE_SELECT') {
+                  const option = resolveOption(field.options, wanted);
+                  if (!option) throw new Error(`« ${wanted} » n'est pas une option de ${field.name} (${field.options.map((o) => o.name).join(', ')}).`);
+                  return { singleSelectOptionId: option.id };
+                }
+                if (field.dataType === 'NUMBER') return { number: Number(wanted) };
+                return { text: wanted };
+              };
+
+              const lines = [];
+              for (const step of plan) {
+                const item = await itemOf(step.number);
+                if (!item) { lines.push(`#${step.number} : c'est une PR, ignorée.`); continue; }
+                const wanted = {
+                  ...Object.fromEntries(Object.entries(step.setIfEmpty).filter(([name]) => !item.values[name])),
+                  ...step.set,
+                };
+                for (const [name, value] of Object.entries(wanted)) {
+                  const field = fieldOf(name);
+                  if (!field) throw new Error(`Le projet n'a pas de champ « ${name} ».`);
+                  await github.graphql(`
+                    mutation($project: ID!, $item: ID!, $field: ID!, $value: ProjectV2FieldValue!) {
+                      updateProjectV2ItemFieldValue(input: { projectId: $project, itemId: $item, fieldId: $field, value: $value }) { projectV2Item { id } }
+                    }`, { project: project.id, item: item.id, field: field.id, value: valueFor(field, value) });
+                }
+                lines.push(`#${step.number} : ${Object.entries(wanted).map(([k, v]) => `${k} = ${v}`).join(' · ') || 'déjà au projet'}`);
+              }
+              core.info(lines.join('\n'));
+              await core.summary.addHeading(`Projet « ${project.title} »`, 3).addList(lines).write();
+            } catch (error) {
+              return fail(`Écriture du projet impossible : ${error.message}`);
+            }
