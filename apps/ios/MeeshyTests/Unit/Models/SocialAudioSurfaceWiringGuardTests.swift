@@ -102,13 +102,35 @@ final class SocialAudioSurfaceWiringGuardTests: XCTestCase {
             let chemin = try XCTUnwrap(Self.files[surface])
             let code = AppSourceGuard.stripComments(try source(chemin))
             XCTAssertTrue(
-                code.contains("SocialAudioTrack.") || code.contains("ReelAudioLanguageResolver.preferredAudioLanguage("),
+                code.contains("SocialAudioTrack.")
+                    || code.contains("SocialVoiceSelection(")
+                    || code.contains("ReelAudioLanguageResolver.preferredAudioLanguage("),
                 """
                 \(surface.rawValue) (\(chemin)) joue un audio sans élire sa piste. \
                 Le lecteur entendra la langue de l'auteur alors que sa traduction \
                 voyage dans le même objet — c'est le défaut de #4926.
                 """
             )
+        }
+    }
+
+    /// **#24125 — la voix suit le drapeau.** Une surface qui élit sa langue
+    /// mais met en file `attachment.fileUrl` et ne passe aucun
+    /// `externalLanguage` change le TEXTE au toucher d'un drapeau et laisse la
+    /// VOIX dans la langue de l'auteur. Les trois surfaces qui montent un vocal
+    /// social par `CoordinatedAudioPlayer` passent donc par
+    /// `SocialVoiceSelection`, qui tient la langue, la piste et le drapeau
+    /// sous une seule valeur.
+    func test_lesSurfacesVocales_jouentLaPisteDeLaLangueServie() throws {
+        for surface in [SocialAudioSurface.comment, .feedPostCard, .postDetail] {
+            let chemin = try XCTUnwrap(Self.files[surface])
+            let code = AppSourceGuard.stripComments(try source(chemin))
+            XCTAssertTrue(code.contains("SocialVoiceSelection("),
+                          "\(surface.rawValue) (\(chemin)) n'élit plus la piste qu'elle met en file")
+            XCTAssertTrue(code.contains("externalLanguage: voice.language"),
+                          "\(surface.rawValue) (\(chemin)) : le drapeau ne fait plus basculer la voix")
+            XCTAssertFalse(code.contains("fileUrl: attachment.fileUrl") || code.contains("fileUrl: audioAttachment.fileUrl"),
+                           "\(surface.rawValue) (\(chemin)) met de nouveau l'ORIGINAL en file, quelle que soit la langue")
         }
     }
 

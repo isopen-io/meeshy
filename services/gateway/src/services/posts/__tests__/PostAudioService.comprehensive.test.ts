@@ -33,7 +33,7 @@ jest.mock('@meeshy/shared/utils/attachment-validators', () => ({
   parseAttachmentTranscription: jest.fn(() => ({ ok: true })),
 }));
 
-process.env.UPLOADS_DIR = '/opt/uploads';
+process.env.UPLOAD_PATH = '/opt/uploads';
 
 // ─── Imports (after mocks) ────────────────────────────────────────────────────
 
@@ -54,6 +54,7 @@ type AudioProcessPayload = {
   modelType: string;
   postId?: string;
   postMediaId?: string;
+  mobileTranscription?: { text: string; language: string; confidence: number; source: string; segments?: Array<{ text: string; startMs: number; endMs: number }> };
 };
 
 const makeMockZmqClient = () => ({
@@ -188,6 +189,54 @@ describe('PostAudioService — comprehensive', () => {
 
       const payload = (zmq.sendAudioProcessRequest as jest.Mock).mock.calls[0] as [AudioProcessPayload];
       expect(payload[0].audioPath).toBe('/absolute/path/file.m4a');
+    });
+  });
+
+  describe('processPostAudio — clé relative de TUS (#24125)', () => {
+    it('joint la clé relative au volume des dépôts', async () => {
+      const zmq = makeMockZmqClient();
+      const { service } = makeService(zmq);
+
+      await service.processPostAudio({ postId: 'post-1', postMediaId: 'media-1', fileUrl: '2026/12/u1/x_abc.m4a', authorId: 'user-1' });
+
+      const payload = (zmq.sendAudioProcessRequest as jest.Mock).mock.calls[0] as [AudioProcessPayload];
+      expect(payload[0].audioPath).toBe('/opt/uploads/2026/12/u1/x_abc.m4a');
+    });
+
+    it('transmet la durée du média au traducteur', async () => {
+      const zmq = makeMockZmqClient();
+      const { service } = makeService(zmq);
+
+      await service.processPostAudio({ postId: 'post-1', postMediaId: 'media-1', fileUrl: '2026/12/u1/x.m4a', authorId: 'user-1', durationMs: 12_400 });
+
+      const payload = (zmq.sendAudioProcessRequest as jest.Mock).mock.calls[0] as [AudioProcessPayload];
+      expect(payload[0].audioDurationMs).toBe(12_400);
+    });
+
+    it("transmet la transcription de l'appareil, segments en millisecondes, pour traduire sans retranscrire", async () => {
+      const zmq = makeMockZmqClient();
+      const { service } = makeService(zmq);
+
+      await service.processPostAudio({
+        postId: 'post-1',
+        postMediaId: 'media-1',
+        fileUrl: '2026/12/u1/x.m4a',
+        authorId: 'user-1',
+        mobileTranscription: { text: 'Bonjour à tous', language: 'fr', confidence: 0.9, segments: [{ text: 'Bonjour', start: 0, end: 0.6 }, { text: 'à tous', start: 0.6, end: 1.2 }] },
+      });
+
+      const payload = (zmq.sendAudioProcessRequest as jest.Mock).mock.calls[0] as [AudioProcessPayload];
+      expect(payload[0].mobileTranscription).toEqual({
+        text: 'Bonjour à tous',
+        language: 'fr',
+        confidence: 0.9,
+        source: 'mobile',
+        segments: [
+          { text: 'Bonjour', startMs: 0, endMs: 600 },
+          { text: 'à tous', startMs: 600, endMs: 1200 },
+        ],
+      });
+      expect(payload[0].targetLanguages.length).toBeGreaterThan(0);
     });
   });
 

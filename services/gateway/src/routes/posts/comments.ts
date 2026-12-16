@@ -404,18 +404,23 @@ export function registerCommentRoutes(
       // Réutilise PostAudioService : Whisper → NLLB → TTS pour les langues plateforme.
       // Le routing ZMQ passe par `postId`/`postMediaId` (= commentMedia.id) ; à
       // l'arrivée, PostAudioService désambiguïse via `PostMedia.commentId` et émet
-      // `comment:media-updated`. Pas de re-transcription si mobileTranscription fournie.
-      const linkedMedia = (comment as unknown as { media?: Array<{ id: string; mimeType?: string; fileUrl?: string }> }).media?.[0];
-      if (
-        linkedMedia
-        && linkedMedia.mimeType?.startsWith('audio/')
-        && !parsed.data.mobileTranscription
-      ) {
+      // `comment:media-updated`.
+      //
+      // #24125 — le PREMIER média AUDIO, pas le premier média : une photo en tête
+      // privait le vocal de tout traitement. Et une transcription faite sur
+      // l'appareil ne court-circuite plus le pipeline : elle l'accompagne, le
+      // traducteur saute Whisper et produit quand même les pistes traduites —
+      // sans quoi aucun drapeau de langue n'était jamais offert.
+      const linkedMedia = (comment as unknown as { media?: Array<{ id: string; mimeType?: string; fileUrl?: string; duration?: number | null }> }).media
+        ?.find((media) => media.mimeType?.startsWith('audio/') === true);
+      if (linkedMedia) {
         PostAudioService.shared.processPostAudio({
           postId: targetPostId,
           postMediaId: linkedMedia.id,
           fileUrl: linkedMedia.fileUrl ?? '',
           authorId: authContext.registeredUser.id,
+          durationMs: linkedMedia.duration ?? null,
+          ...(parsed.data.mobileTranscription ? { mobileTranscription: parsed.data.mobileTranscription } : {}),
         }).catch((err) => enhancedLogger.error('comment audio processing failed', err));
       }
 
@@ -430,8 +435,7 @@ export function registerCommentRoutes(
       // compter (compteur muet) passe, mais ne rapporte rien.
       //
       // #9635 — N'IMPORTE QUEL média audio du commentaire fait un commentaire
-      // vocal, pas seulement le premier : le pipeline ci-dessus ne traite que le
-      // premier, le geste, lui, ne dépend pas de l'ordre des pièces.
+      // vocal, pas seulement le premier : le geste ne dépend pas de l'ordre des pièces.
       const commentMedia = (comment as unknown as { media?: Array<{ mimeType?: string }> }).media ?? [];
       const commentAxis = commentMedia.some((media) => media.mimeType?.startsWith('audio/')) ? 'comment.audio' : 'comment.text';
       // #9667 — il vaut selon la visibilité du CONTENU COMMENTÉ, celle de la publication qui porte le fil,

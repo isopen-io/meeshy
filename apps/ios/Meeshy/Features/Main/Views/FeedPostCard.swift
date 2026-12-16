@@ -93,6 +93,7 @@ struct FeedPostCard: View {
     @State var showViewersSheet = false
     @State var selectedProfileUser: ProfileSheetUser?
     @State var audioFullscreen: AudioFullscreenSource?
+    @State var chosenAudioLanguages: [String: String] = [:]
     @State var secondaryLangCode: String? = nil
     @State var activeDisplayLangCode: String? = nil
     @State var fullscreenMediaId: String? = nil
