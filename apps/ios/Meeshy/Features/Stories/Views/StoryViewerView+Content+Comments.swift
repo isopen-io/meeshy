@@ -28,6 +28,7 @@ extension StoryViewerView {
             isLoadingComments: commentSession.isLoadingRoots,
             readerLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
             isStoryExpired: currentStory?.isExpired() ?? false,
+            storyId: currentStory?.id,
             targetCommentId: targetCommentId,
             targetParentCommentId: targetParentCommentId,
             huntTargetComment: {
