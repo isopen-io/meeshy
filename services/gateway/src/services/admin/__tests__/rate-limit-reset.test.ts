@@ -1,0 +1,166 @@
+/**
+ * La remise à zéro des limites de débit (#24173) : un seul site, qui parcourt Redis par
+ * `SCAN` (jamais `KEYS`) sur les DEUX espaces de noms des limiteurs — `ratelimit:` (le
+ * limiteur maison et les services d'authentification) et `fastify-rate-limit-`
+ * (`@fastify/rate-limit`, global et par route) — et ne touche RIEN d'autre.
+ *
+ * @jest-environment node
+ */
+import { describe, it, expect } from '@jest/globals';
+import {
+  RATE_LIMIT_SCAN_COUNT,
+  keyConcernsSubject,
+  resetRateLimits,
+  type RateLimitKeyStore,
+} from '../rate-limit-reset';
+
+const USER_ID = '507f1f77bcf86cd799439011';
+const OTHER_ID = '507f1f77bcf86cd799439022';
+
+type ScanCall = { readonly cursor: string; readonly pattern: string; readonly count: number };
+
+/** Un Redis en mémoire qui pagine son `SCAN` par tranches, et compte ce qu'on lui demande. */
+function memoryStore(keys: readonly string[], { pageSize = 3 }: { readonly pageSize?: number } = {}) {
+  const live = new Set(keys);
+  const scans: ScanCall[] = [];
+  const unlinked: string[][] = [];
+  const store: RateLimitKeyStore = {
+    scan: async ({ cursor, pattern, count }) => {
+      scans.push({ cursor, pattern, count });
+      const prefix = pattern.endsWith('*') ? pattern.slice(0, -1) : pattern;
+      const all = [...keys].sort();
+      const start = Number(cursor);
+      const page = all.slice(start, start + pageSize).filter((key) => live.has(key) && key.startsWith(prefix));
+      const next = start + pageSize >= all.length ? '0' : String(start + pageSize);
+      return { cursor: next, keys: page };
+    },
+    unlink: async (batch) => {
+      unlinked.push([...batch]);
+      return batch.filter((key) => live.delete(key)).length;
+    },
+  };
+  return { store, live, scans, unlinked };
+}
+
+const FOREIGN = [
+  'session:abc',
+  `user:${USER_ID}`,
+  `cache:ratelimit:${USER_ID}`,
+  'notif:email:throttle:security:1',
+  'status:throttle:x',
+];
+
+describe('resetRateLimits — tout', () => {
+  it('efface chaque clé des deux espaces de noms, compte par famille, et ne touche rien d’autre', async () => {
+    const { store, live } = memoryStore([
+      'ratelimit:auth:login:ip:1.2.3.4:jea',
+      'ratelimit:auth:login:ip:5.6.7.8:bob',
+      `ratelimit:bring:day:${USER_ID}`,
+      'ratelimit:magic-link:email:a@b.c',
+      'fastify-rate-limit-global:1.2.3.4',
+      `fastify-rate-limit-POST/api/v1/posts-social:write:${USER_ID}`,
+      ...FOREIGN,
+    ]);
+    const report = await resetRateLimits({ store, scope: { kind: 'all' } });
+    expect(report).toEqual({
+      deleted: 6,
+      families: { auth: 2, bring: 1, 'magic-link': 1, http: 2 },
+      truncated: false,
+    });
+    expect([...live].sort()).toEqual([...FOREIGN].sort());
+  });
+
+  it('parcourt par SCAN sur les deux préfixes, avec un COUNT borné', async () => {
+    const { store, scans } = memoryStore(['ratelimit:a:1', 'fastify-rate-limit-global:x']);
+    await resetRateLimits({ store, scope: { kind: 'all' } });
+    expect(new Set(scans.map((call) => call.pattern))).toEqual(new Set(['ratelimit:*', 'fastify-rate-limit-*']));
+    expect(scans.every((call) => call.count === RATE_LIMIT_SCAN_COUNT)).toBe(true);
+  });
+
+  it('s’arrête au plafond de tours et le DIT, au lieu de parcourir sans fin', async () => {
+    const many = Array.from({ length: 30 }, (_, i) => `ratelimit:auth:global:ip:10.0.0.${i}`);
+    const { store, scans } = memoryStore(many, { pageSize: 2 });
+    const report = await resetRateLimits({ store, scope: { kind: 'all' }, maxRounds: 4 });
+    expect(report.truncated).toBe(true);
+    expect(scans.length).toBeLessThanOrEqual(4);
+  });
+
+  it('ne recompte pas une clé que SCAN rend deux fois', async () => {
+    const keys = ['ratelimit:auth:login:ip:1.1.1.1:abc'];
+    const { store, live } = memoryStore(keys);
+    const twice: RateLimitKeyStore = {
+      scan: async (call) => {
+        const page = await store.scan(call);
+        return { cursor: page.cursor, keys: [...page.keys, ...page.keys] };
+      },
+      unlink: store.unlink,
+    };
+    const report = await resetRateLimits({ store: twice, scope: { kind: 'all' } });
+    expect(report.deleted).toBe(1);
+    expect(report.families).toEqual({ auth: 1 });
+    expect(live.size).toBe(0);
+  });
+
+  it('ne compte que ce que Redis a réellement effacé', async () => {
+    const { store } = memoryStore(['ratelimit:auth:login:ip:1.1.1.1:abc']);
+    const expired: RateLimitKeyStore = { scan: store.scan, unlink: async () => 0 };
+    const report = await resetRateLimits({ store: expired, scope: { kind: 'all' } });
+    expect(report).toEqual({ deleted: 0, families: {}, truncated: false });
+  });
+});
+
+describe('resetRateLimits — un utilisateur', () => {
+  const subject = { userId: USER_ID, email: 'Jean@Meeshy.me', phoneNumber: '+33612345678', username: 'jean' };
+
+  it('efface les clés qui portent son id, son e-mail, son téléphone ou son nom, et celles-là seulement', async () => {
+    const mine = [
+      `ratelimit:bring:day:${USER_ID}`,
+      `ratelimit:notifications:user:${USER_ID}`,
+      `ratelimit:socket:message:send:${USER_ID}`,
+      `ratelimit:e2ee:keys:${USER_ID}:${OTHER_ID}`,
+      'ratelimit:password-reset:email:jean@meeshy.me',
+      'ratelimit:auth:password-reset-daily:email:jean@meeshy.me',
+      'ratelimit:phone-reset:lookup:+33612345678',
+      `fastify-rate-limit-POST/api/v1/posts-social:write:${USER_ID}`,
+      'ratelimit:directory:username:jean',
+    ];
+    const theirs = [
+      `ratelimit:bring:day:${OTHER_ID}`,
+      'ratelimit:password-reset:email:jeanne@meeshy.me',
+      'ratelimit:auth:login:ip:1.2.3.4:jea',
+      'fastify-rate-limit-global:1.2.3.4',
+      'ratelimit:directory:username:jeanpierre',
+    ];
+    const { store, live } = memoryStore([...mine, ...theirs, ...FOREIGN]);
+    const report = await resetRateLimits({ store, scope: { kind: 'user', subject } });
+    expect(report.deleted).toBe(mine.length);
+    expect([...live].sort()).toEqual([...theirs, ...FOREIGN].sort());
+  });
+
+  it('n’atteint les clés indexées par adresse que si l’adresse est donnée', async () => {
+    const keys = ['ratelimit:auth:login:ip:1.2.3.4:jea', 'fastify-rate-limit-global:1.2.3.4', 'ratelimit:auth:global:ip:1.2.3.40'];
+    const without = memoryStore(keys);
+    expect((await resetRateLimits({ store: without.store, scope: { kind: 'user', subject } })).deleted).toBe(0);
+    const withIp = memoryStore(keys);
+    const report = await resetRateLimits({ store: withIp.store, scope: { kind: 'user', subject: { ...subject, ip: '1.2.3.4' } } });
+    expect(report).toEqual({ deleted: 2, families: { auth: 1, http: 1 }, truncated: false });
+    expect([...withIp.live]).toEqual(['ratelimit:auth:global:ip:1.2.3.40']);
+  });
+});
+
+describe('keyConcernsSubject', () => {
+  it('reconnaît un identifiant entre séparateurs, jamais comme fragment', () => {
+    expect(keyConcernsSubject(`bring:day:${USER_ID}`, { userId: USER_ID })).toBe(true);
+    expect(keyConcernsSubject(`bring:day:${USER_ID}0`, { userId: USER_ID })).toBe(false);
+    expect(keyConcernsSubject('ip:::ffff:1.2.3.4:abc', { userId: USER_ID, ip: '::ffff:1.2.3.4' })).toBe(true);
+  });
+
+  it('ne prend un nom d’utilisateur qu’en DERNIER segment : « global » ne vide pas le seau de tout le monde', () => {
+    expect(keyConcernsSubject('global:1.2.3.4', { userId: USER_ID, username: 'global' })).toBe(false);
+    expect(keyConcernsSubject('directory:username:global', { userId: USER_ID, username: 'global' })).toBe(true);
+  });
+
+  it('ne prend jamais un mot du chemin d’une route pour un identifiant', () => {
+    expect(keyConcernsSubject('POST/api/v1/send-with-attachments-user:x', { userId: USER_ID, username: 'with' })).toBe(false);
+  });
+});
