@@ -66,7 +66,7 @@ struct CallTranscriptTests {
     /// auteur, mais seules la capture et l'enregistrement d'écran lèvent l'alerte.
     @Test func newJournalKinds_nameTheirAuthor_withoutRaisingTheCaptureAlert() {
         let journalOnly: [CallTranscriptCaptureKind] = [.recordingStopped, .screenShareStarted, .screenShareStopped, .audioOff, .audioOn, .videoOff, .videoOn]
-        #expect(journalOnly.allSatisfy(\.namesCapturer))
+        #expect(journalOnly.allSatisfy { $0.namesCapturer })
         #expect(journalOnly.allSatisfy { !$0.raisesCaptureAlert })
         #expect(CallTranscriptCaptureKind.allCases.filter(\.raisesCaptureAlert) == [.screenshot, .recording])
     }
