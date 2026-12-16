@@ -121,7 +121,7 @@ struct CallBubbleView: View {
         .simultaneousGesture(dragGesture(in: geometry))
         .simultaneousGesture(pinchGesture)
         .onTapGesture { expandToFullScreen(in: geometry) }
-        .onChange(of: shown.showsShareBadge) { _, isSharing in
+        .adaptiveOnChange(of: shown.showsShareBadge) { _, isSharing in
             if !isSharing { isProposingShareStop = false }
         }
         .accessibilityElement(children: .contain)
