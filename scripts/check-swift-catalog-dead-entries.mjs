@@ -640,6 +640,12 @@ const PENDING_CLIENT_ENTRIES = {
   // publiquement (`a58897324`, régénération du miroir Swift après #24026) ; l'étagère iOS la lira au même lot que
   // les nouveaux packs (milestones 336 et 340, § critère de fin de #23999).
   'StickerPacksEndpoint.aliases': { issue: 23999, reason: 'GET /sticker-packs/aliases — résout un ancien id de pack vers le nouveau, lu par l’étagère iOS' },
+  // Vérification du numéro par WhatsApp (#24088, lot passerelle seul, miroir Swift de PENDING_CLIENT_ENTRIES de
+  // check-ts-catalog-dead-entries.mjs) : les lots client web/iOS/Android (#24090/#24091/#24092) l'appelleront en
+  // remplacement du SMS payant. Le webhook lui-même n'a jamais d'appelant Meeshy : Meta seul le POSTe.
+  'AuthEndpoint.phoneWhatsappChallenge': { issue: 24088, reason: 'POST /auth/phone/whatsapp-challenge — ouvre le défi, lot client iOS' },
+  'AuthEndpoint.phoneWhatsappChallengeByChallengeId': { issue: 24088, reason: 'GET /auth/phone/whatsapp-challenge/:challengeId — l’état du défi, lot client iOS' },
+  'WebhooksEndpoint.whatsapp': { issue: 24088, reason: 'GET+POST /webhooks/whatsapp — vérification Meta et remise du message, appelé par Meta seul' },
 };
 
 // 326 -> 325 (#20649) : `MeEndpoint.gamePhotoMomentsPresented` gagne son appelant iOS (l'accusé d'une invitation
