@@ -41,7 +41,6 @@ import me.meeshy.ui.component.motion.MotionHeadline
 import me.meeshy.ui.component.blooddistance.BloodDistanceHeadline
 import me.meeshy.ui.component.talkie.TalkieHeaderLive
 import me.meeshy.ui.component.talkie.TalkieHeaderLiveBar
-import me.meeshy.ui.component.reading.ReadingModeChip
 import me.meeshy.ui.component.rememberConversationHere
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.component.unwell.UnwellHeadline
@@ -142,9 +141,11 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
         )
     }
 
-    // Le talkie d'un direct (#17315) : dès Proche, jamais chiffré, jamais pour un invité.
+    // Pendant un appel ICI, l'en-tête ne garde que retour, recherche et avatar (#24155) : ni appel, ni Bring, ni talkie.
+    val hostsCall = navigation.localCall.snapshot.hostsCall(state.conversationId)
+    // Le talkie d'un direct (#17315) : dès Proche, jamais chiffré, jamais pour un invité, jamais pendant l'appel d'ici.
     val talkiePeer = state.directPeerUserId?.takeIf {
-        !state.isGroup && !isGuest && TalkieOfferRule.mayShowInHeader(state.encryptionMode)
+        !state.isGroup && !isGuest && !hostsCall && TalkieOfferRule.mayShowInHeader(state.encryptionMode)
     }
     val talkie = talkiePeer?.let { peer ->
         rememberChatHeaderTalkie(peerUserId = peer, peerName = header.peerDisplayName ?: title, accent = accentColor)
@@ -252,7 +253,7 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
                         InactivityIndicator(userId = batteryPeer, name = header.peerDisplayName ?: title)
                         PhoneCallIndicator(userId = batteryPeer, name = header.peerDisplayName ?: title)
                         // Le Bring (#17442) : tout direct ouvert, dès Ami — la passerelle décide, même chiffré.
-                        state.directPeerUserId?.takeIf { !state.isGroup }?.let { peer ->
+                        state.directPeerUserId?.takeIf { !state.isGroup && !hostsCall }?.let { peer ->
                             ChatHeaderBringButton(
                                 peerUserId = peer,
                                 peerName = header.peerDisplayName ?: title,
@@ -260,7 +261,7 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
                             )
                         }
                         talkie?.button?.invoke()
-                        ChatHeaderCallSlot(
+                        if (!hostsCall) ChatHeaderCallSlot(
                             conversationId = state.conversationId,
                             entry = navigation.callEntry.takeIf { !isGuest },
                             serverActiveCall = state.activeCall,
@@ -286,20 +287,6 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
                             },
                             onOpenProgression = navigation.onOpenProgression,
                         ) { headerAvatar(AvatarContext.ConversationHeaderCollapsed) }
-                    },
-                    readingModeSlot = {
-                        val readingMode = host.readingMode
-                        if (readingMode != null && readingMode.state.showsChip) {
-                            ReadingModeChip(
-                                mode = readingMode.state.mode,
-                                isAuto = readingMode.state.isAuto,
-                                entries = readingMode.state.menuEntries,
-                                nextInCycle = readingMode.state.nextInCycle,
-                                accentColor = accentColor,
-                                onSelect = readingMode.select,
-                                onAuto = readingMode.resetToAuto,
-                            )
-                        }
                     },
                 )
                 androidx.compose.animation.AnimatedVisibility(

@@ -90,22 +90,31 @@ internal fun rememberConversationAppearance(
 internal fun ConversationBackgroundLayer(host: ConversationAppearanceHost) {
     if (host.appearance.isDefault && host.signature == null) return
     Crossfade(targetState = host.resolution, animationSpec = tween(180), label = "conversation-background") { resolution ->
-        val base = Modifier.fillMaxSize().clearAndSetSemantics { }
-        when (resolution) {
-            ConversationBackgroundResolution.Signature -> host.signature?.let { ConversationAnimatedBackground(it.plan, hexColor(it.accentHex), hexColor(it.secondaryHex)) }
-            // Dessin et couche se taisent chacun pour TalkBack : la boîte ne recouvre pas leur sémantique (#13952).
-            is ConversationBackgroundResolution.Designed -> Box(Modifier.fillMaxSize().clipToBounds()) {
-                AppearanceDesignView(resolution.design, host.isDark, host.accentHex ?: "#6366F1", Modifier.fillMaxSize())
-                PackLottieLayer(
-                    resolution.design.lottie,
-                    Modifier.fillMaxSize(),
-                    animates = ConversationBackgroundResolution.animatesLottieLayer(host.appearance, lowPower = rememberPowerSaver()) && !LocalReduceMotion.current,
-                    contentScale = ContentScale.Crop,
-                )
-            }
-            is ConversationBackgroundResolution.Solid -> Box(base.background(me.meeshy.ui.theme.hexColor(resolution.hex)))
-            is ConversationBackgroundResolution.Photo -> PhotoLayer(resolution, host, base)
+        ConversationBackgroundPaint(resolution, host)
+    }
+}
+
+/**
+ * Peint UNE résolution de fond, sans fondu : le fil la pose sous son fondu, l'aperçu de la feuille Apparence la
+ * repeint à chaque pas du voile et du flou (#24154) — un fondu par pas de curseur ferait clignoter l'aperçu.
+ */
+@Composable
+internal fun ConversationBackgroundPaint(resolution: ConversationBackgroundResolution, host: ConversationAppearanceHost) {
+    val base = Modifier.fillMaxSize().clearAndSetSemantics { }
+    when (resolution) {
+        ConversationBackgroundResolution.Signature -> host.signature?.let { ConversationAnimatedBackground(it.plan, hexColor(it.accentHex), hexColor(it.secondaryHex)) }
+        // Dessin et couche se taisent chacun pour TalkBack : la boîte ne recouvre pas leur sémantique (#13952).
+        is ConversationBackgroundResolution.Designed -> Box(Modifier.fillMaxSize().clipToBounds()) {
+            AppearanceDesignView(resolution.design, host.isDark, host.accentHex ?: "#6366F1", Modifier.fillMaxSize())
+            PackLottieLayer(
+                resolution.design.lottie,
+                Modifier.fillMaxSize(),
+                animates = ConversationBackgroundResolution.animatesLottieLayer(host.appearance, lowPower = rememberPowerSaver()) && !LocalReduceMotion.current,
+                contentScale = ContentScale.Crop,
+            )
         }
+        is ConversationBackgroundResolution.Solid -> Box(base.background(me.meeshy.ui.theme.hexColor(resolution.hex)))
+        is ConversationBackgroundResolution.Photo -> PhotoLayer(resolution, host, base)
     }
 }
 

@@ -217,8 +217,12 @@
     <string name="conversation_appearance_photo_empty">Nenhuma foto enviada nesta conversa</string>
     <string name="conversation_appearance_photo_label">Foto de %1$s</string>
     <string name="conversation_appearance_photo_veil">Véu</string>
+    <string name="conversation_appearance_preview_a11y">Prévia da conversa</string>
+    <string name="conversation_appearance_preview_incoming">Oi! Viu o novo fundo?</string>
+    <string name="conversation_appearance_preview_outgoing">Sim, ficou perfeito 😍</string>
     <string name="conversation_appearance_reset">Restaurar Signature</string>
     <string name="conversation_appearance_section_accent">Meu destaque</string>
+    <string name="conversation_appearance_section_display">Exibição das mensagens</string>
     <string name="conversation_appearance_section_models">Modelos</string>
     <string name="conversation_appearance_section_photo">Foto da conversa</string>
     <string name="conversation_appearance_section_solid">Cor sólida</string>
