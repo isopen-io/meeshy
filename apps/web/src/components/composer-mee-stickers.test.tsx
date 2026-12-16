@@ -116,8 +116,8 @@ describe('MeeStickerPanel', () => {
       const host = await mounter.mount(<MeeStickerPanel mode="mee" language={language} onPick={() => {}} rasterize={fakeRasterize} now={now} />);
       const scenes = host.querySelector('[data-mee-instants]');
       return {
-        title: scenes?.querySelector(':scope > header h3')?.textContent,
-        rubrics: Array.from(scenes?.querySelectorAll('[data-mee-section] h3') ?? []).map((h) => h.textContent),
+        title: scenes?.querySelector(':scope > header h3')?.textContent ?? '',
+        rubrics: Array.from(scenes?.querySelectorAll('[data-mee-section] h3') ?? []).map((h) => h.textContent ?? ''),
       };
     };
     const seen = await Object.keys(moments).reduce<Promise<Record<string, Awaited<ReturnType<typeof read>>>>>(
@@ -125,7 +125,7 @@ describe('MeeStickerPanel', () => {
       Promise.resolve({}),
     );
     expect(Object.fromEntries(Object.entries(seen).map(([language, { title }]) => [language, title]))).toEqual(moments);
-    expect(Object.entries(seen).filter(([, { title, rubrics }]) => rubrics.length === 0 || rubrics.includes(title ?? null))).toEqual([]);
+    expect(Object.entries(seen).filter(([, { title, rubrics }]) => rubrics.length === 0 || rubrics.includes(title))).toEqual([]);
   });
 
   test('une image qui ne se rend pas est DITE, et rien ne part', async () => {
