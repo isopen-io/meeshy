@@ -7,8 +7,9 @@ import MeeshyUI
 /// Elle remplace le plein écran quand l'app est ouverte : l'aperçu de l'appelant (sa vidéo, sinon
 /// son avatar), son nom et l'état, puis les contrôles de la loi `CallInAppBannerRule.controls`.
 /// Avant le décroché, micro et caméra sont des CHOIX locaux (`IncomingPreAnswer`) : rien ne part
-/// au pair avant la réponse. La glisser vers le bas la range dans le bandeau d'appel réduit sans
-/// rien couper. Elle vit dans la fenêtre passe-plat du point de retour (`CallReturnPointRoot`) :
+/// au pair avant la réponse. #24156 — elle descend du bord haut ; sa poignée tirée vers le bas
+/// décroche en plein écran, « Décrocher » décroche réduit, un jet vers le haut la range sans rien
+/// couper. Elle vit dans la fenêtre passe-plat du point de retour (`CallReturnPointRoot`) :
 /// l'écran d'en dessous reste touchable, aucune feuille ni clavier n'est fermé.
 struct CallInAppBannerView: View {
     @ObservedObject var callManager: CallManager
@@ -69,7 +70,7 @@ struct CallInAppBannerView: View {
         .padding(.horizontal, MeeshySpacing.sm)
         .padding(.top, MeeshySpacing.xs)
         .offset(y: CallInAppBannerRule.dragOffset(translation: dragTranslation))
-        .gesture(stowDrag)
+        .gesture(handleDrag)
         .background {
             GeometryReader { proxy in
                 Color.clear.preference(key: CallReturnPointFrameKey.self, value: proxy.frame(in: .global))
@@ -191,7 +192,7 @@ struct CallInAppBannerView: View {
         )
         return Button {
             HapticFeedback.medium()
-            IncomingCallAnswer.answer(callManager, choice: preAnswer)
+            IncomingCallAnswer.answer(callManager, choice: preAnswer, landing: CallInAppBannerRule.answeredMode(isVideo:))
         } label: {
             Image(systemName: glyph)
                 .font(MeeshyFont.fixedGlyph(22, weight: .semibold))
@@ -281,17 +282,33 @@ struct CallInAppBannerView: View {
             .accessibilityAction { stow() }
     }
 
-    private var stowDrag: some Gesture {
+    /// #24156 — la poignée tirée vers le bas DÉCROCHE et ouvre le plein écran (progressif,
+    /// élastique, annulable jusqu'au lâcher) ; un jet vers le haut range.
+    private var handleDrag: some Gesture {
         DragGesture(minimumDistance: 8)
             .onChanged { dragTranslation = $0.translation.height }
             .onEnded { value in
                 switch CallInAppBannerRule.dragOutcome(translation: value.translation.height, predictedTranslation: value.predictedEndTranslation.height) {
+                case .open:
+                    open()
                 case .stow:
                     stow()
                 case .settle:
                     withAnimation(reduceMotion ? nil : MeeshyAnimation.springDefault) { dragTranslation = 0 }
                 }
             }
+    }
+
+    private func open() {
+        HapticFeedback.medium()
+        switch CallInAppBannerRule.openStep(callState: callManager.callState) {
+        case .answerFullScreen:
+            IncomingCallAnswer.answer(callManager, choice: preAnswer, landing: { _ in .fullScreen })
+        case .fullScreen:
+            actions.expand()
+        }
+        dragTranslation = 0
+        tray = nil
     }
 
     private func stow() {

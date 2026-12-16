@@ -85,28 +85,44 @@ final class CallInAppBannerRuleTests: XCTestCase {
         )
     }
 
-    // MARK: - Glisser vers le bas range sans couper
+    // MARK: - #24156 — la poignée tirée vers le bas DÉCROCHE en plein écran ; vers le haut, range
 
-    func test_dragOutcome_downPastHalfCourse_stows() {
-        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: CallInAppBannerRule.stowCourse * 0.6, predictedTranslation: 0), .stow)
+    func test_dragOutcome_downPastHalfCourse_opensFullScreen() {
+        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: CallInAppBannerRule.openCourse * 0.6, predictedTranslation: 0), .open)
     }
 
-    func test_dragOutcome_quickFlickDown_stows() {
-        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: 20, predictedTranslation: CallInAppBannerRule.stowCourse * 1.2), .stow)
+    func test_dragOutcome_quickFlickDown_opensFullScreen() {
+        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: 20, predictedTranslation: CallInAppBannerRule.openCourse * 1.2), .open)
     }
 
-    func test_dragOutcome_shortOrUpward_settlesBack() {
+    func test_dragOutcome_flickUp_stowsWithoutCutting() {
+        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: -60, predictedTranslation: -200), .stow)
+    }
+
+    func test_dragOutcome_shortMoves_settleBack() {
         XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: 20, predictedTranslation: 30), .settle)
-        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: -200, predictedTranslation: -400), .settle)
+        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: -10, predictedTranslation: -20), .settle)
     }
 
-    func test_dragOffset_followsFingerDown_andDampsUpward() {
-        XCTAssertEqual(CallInAppBannerRule.dragOffset(translation: 80), 80)
+    func test_dragOffset_followsFingerDownElastically_andDampsUpward() {
+        let down = CallInAppBannerRule.dragOffset(translation: 80)
+        XCTAssertGreaterThan(down, 40, "le doigt emmène la carte")
+        XCTAssertLessThan(down, 80, "avec une résistance élastique")
         XCTAssertEqual(CallInAppBannerRule.dragOffset(translation: -80), -20)
+    }
+
+    func test_openedMode_incomingRinging_answersThenFullScreen() {
+        XCTAssertEqual(CallInAppBannerRule.openStep(callState: .ringing(isOutgoing: false)), .answerFullScreen)
+        XCTAssertEqual(CallInAppBannerRule.openStep(callState: .connected), .fullScreen)
     }
 
     func test_stowedMode_isTheReducedPill() {
         XCTAssertEqual(CallInAppBannerRule.stowedMode, .pip)
+    }
+
+    func test_answeredMode_audioGoesToThePill_videoToTheVignette() {
+        XCTAssertEqual(CallInAppBannerRule.answeredMode(isVideo: false), .pip)
+        XCTAssertEqual(CallInAppBannerRule.answeredMode(isVideo: true), .bubble)
     }
 
     // MARK: - Le bandeau réduit rend la bannière tant que ça sonne

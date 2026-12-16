@@ -503,7 +503,7 @@ final class CallViewGlassGuardTests: XCTestCase {
     /// Le bouton PiP et le glissé quittent le plein écran par la même entrée.
     func test_pipSwipe_leavesFullScreenThroughTheSameEntry() throws {
         let code = try callViewCode()
-        XCTAssertTrue(code.contains("case .systemPiP: enterSystemPiP()"))
+        XCTAssertTrue(code.contains("case .reduce: collapseIntoPip()"))
         XCTAssertTrue(code.contains("CallPiPPolicy.shouldFallBackToPill("))
         XCTAssertTrue(code.contains("CallPiPPolicy.swipeDownOutcome("))
     }

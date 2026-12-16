@@ -5,8 +5,10 @@ import Foundation
 /// demande du porteur).
 ///
 /// La bannière porte l'aperçu de l'appelant et les contrôles de l'appel ; l'écran d'en dessous
-/// reste utilisable. La glisser vers le bas la range dans le bandeau d'appel réduit SANS raccrocher
-/// ni refuser. En arrière-plan, CallKit garde la main : au retour, le plein écran comme avant.
+/// reste utilisable. #24156 — tirer sa poignée vers le bas DÉCROCHE et ouvre le plein écran ;
+/// « Décrocher » décroche et réduit (audio ⇒ bandeau, vidéo ⇒ vignette) ; un jet vers le haut la
+/// range dans le bandeau SANS raccrocher ni refuser. En arrière-plan, CallKit garde la main : au
+/// retour, le plein écran comme avant.
 enum CallInAppBannerRule {
     /// La forme que prend un appel ENTRANT qui commence à sonner.
     static func incomingRingingMode(appIsActive: Bool) -> CallDisplayMode {
@@ -52,21 +54,44 @@ enum CallInAppBannerRule {
     /// Rangée, la bannière devient le bandeau d'appel réduit.
     static let stowedMode: CallDisplayMode = .pip
 
-    /// La course du glissé qui range : la moitié suffit, un lancer franc aussi.
-    static let stowCourse: CGFloat = 120
-    static let stowCommitFraction: CGFloat = 0.5
+    /// Décroché depuis la bannière, l'appel se réduit : audio ⇒ bandeau, vidéo ⇒ vignette.
+    static func answeredMode(isVideo: Bool) -> CallDisplayMode {
+        CallReducedForm.reducedMode(isVideo: isVideo)
+    }
+
+    /// Ce que fait la poignée tirée jusqu'au bout : décrocher puis plein écran tant que ça
+    /// sonne, sinon le plein écran.
+    static func openStep(callState: CallState) -> CallInAppBannerOpenStep {
+        guard case .ringing(isOutgoing: false) = callState else { return .fullScreen }
+        return .answerFullScreen
+    }
+
+    /// La course de la poignée qui ouvre : la moitié suffit, un lancer franc aussi.
+    static let openCourse: CGFloat = 120
+    static let openCommitFraction: CGFloat = 0.5
+    /// Le jet vers le haut qui range.
+    static let stowFlick: CGFloat = 40
+    static let stowPredicted: CGFloat = 150
     static let upwardDamping: CGFloat = 0.25
 
     static func dragOutcome(translation: CGFloat, predictedTranslation: CGFloat) -> CallInAppBannerDrag {
-        guard translation > 0 || predictedTranslation > 0 else { return .settle }
-        let committed = translation >= stowCourse * stowCommitFraction || predictedTranslation >= stowCourse
-        return committed ? .stow : .settle
+        if translation >= openCourse * openCommitFraction || predictedTranslation >= openCourse { return .open }
+        if translation <= -stowFlick || predictedTranslation <= -stowPredicted { return .stow }
+        return .settle
     }
 
-    /// Le glissé est progressif : la bannière suit le doigt vers le bas, résiste vers le haut.
+    /// Le glissé est progressif : la carte suit le doigt vers le bas en s'étirant comme un
+    /// élastique, résiste vers le haut.
     static func dragOffset(translation: CGFloat) -> CGFloat {
-        translation >= 0 ? translation : translation * upwardDamping
+        translation >= 0
+            ? CallElastic.rubberBand(translation, dimension: 300, coefficient: 0.9)
+            : translation * upwardDamping
     }
+}
+
+enum CallInAppBannerOpenStep: Equatable, Sendable {
+    case answerFullScreen
+    case fullScreen
 }
 
 enum CallInAppBannerPhase: Equatable, Sendable {
@@ -86,6 +111,7 @@ enum CallInAppBannerControl: Hashable, CaseIterable, Sendable {
 }
 
 enum CallInAppBannerDrag: Equatable, Sendable {
+    case open
     case stow
     case settle
 }

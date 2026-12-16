@@ -426,7 +426,31 @@ final class CallReturnPointTests: XCTestCase {
 
     func test_isCovered_rootPresentingAFullScreen_coversThePill() {
         let root = PresentingStub()
-        root.stubbedPresented = UIViewController()
+        let cover = UIViewController()
+        cover.modalPresentationStyle = .fullScreen
+        root.stubbedPresented = cover
+        XCTAssertTrue(CallReturnPoint.isCovered(root: root))
+    }
+
+    /// #24156 — sous une FEUILLE, le bandeau reste visible en haut de l'écran : la
+    /// vignette par-dessus ferait deux formes réduites à la fois.
+    func test_isCovered_aSheet_leavesThePillVisible() {
+        let root = PresentingStub()
+        let sheet = UIViewController()
+        sheet.modalPresentationStyle = .pageSheet
+        root.stubbedPresented = sheet
+        XCTAssertFalse(CallReturnPoint.isCovered(root: root))
+        let form = UIViewController()
+        form.modalPresentationStyle = .formSheet
+        root.stubbedPresented = form
+        XCTAssertFalse(CallReturnPoint.isCovered(root: root))
+    }
+
+    func test_isCovered_aFullScreenCover_coversThePill() {
+        let root = PresentingStub()
+        let cover = UIViewController()
+        cover.modalPresentationStyle = .overFullScreen
+        root.stubbedPresented = cover
         XCTAssertTrue(CallReturnPoint.isCovered(root: root))
     }
 

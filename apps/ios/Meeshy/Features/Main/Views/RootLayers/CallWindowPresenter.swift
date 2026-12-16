@@ -291,8 +291,8 @@ enum CallReturnPoint {
     /// écran recouvre la pastille. Jamais pendant le PiP système, qui est
     /// lui-même le point de retour.
     ///
-    /// Dans la conversation de l'appel (#18457), la puce d'en-tête suffit : la
-    /// bulle se tait en audio, et devient la vignette vidéo en vidéo.
+    /// Dans la conversation de l'appel (#18457, #24156), le compteur d'en-tête
+    /// suffit : la bulle s'y tait, en audio comme en vidéo.
     static func showsBubble(
         displayMode: CallDisplayMode,
         callState: CallState,
@@ -308,7 +308,7 @@ enum CallReturnPoint {
             isInCallConversation: isInCallConversation,
             isVideo: isVideo
         ) {
-        case .bubble, .vignette: return true
+        case .bubble: return true
         case .pill: return isMainScreenCovered
         case .headerOnly, .none: return false
         }
@@ -329,11 +329,14 @@ enum CallReturnPoint {
         isSharing
     }
 
-    /// Une présentation modale de la racine recouvre la pastille ; une alerte
-    /// ne la recouvre pas.
+    /// Une présentation PLEIN ÉCRAN de la racine recouvre la pastille ; une
+    /// alerte ou une FEUILLE ne la recouvrent pas — sous une feuille, le bandeau
+    /// reste visible en haut, et la vignette par-dessus ferait deux formes
+    /// réduites à la fois (#24156).
     static func isCovered(root: UIViewController?) -> Bool {
         guard let presented = root?.presentedViewController else { return false }
-        return !(presented is UIAlertController)
+        return !CallScreenSheets.isSheet(presented.modalPresentationStyle, isAlert: presented is UIAlertController)
+            && !(presented is UIAlertController)
     }
 
     /// Le contrôleur qui décide de la barre d'état de l'app : la présentation

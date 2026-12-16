@@ -46,6 +46,27 @@ enum CallShareCapsuleMotion {
     }
 }
 
+extension CallShareCapsuleMotion {
+    /// #24156 — réduire contracte l'écran VERS la forme d'arrivée : le bandeau en haut au
+    /// centre, la vignette à son bord et à sa hauteur (fractions de l'écran, la vignette
+    /// posée à mi-largeur de son palier le plus petit).
+    static func window(
+        reduceMotion: Bool,
+        reducingTo mode: CallDisplayMode,
+        bubbleEdge: BubbleHorizontalEdge,
+        verticalFraction: CGFloat
+    ) -> CallWindowMotion {
+        guard case .bubble = mode, !reduceMotion else {
+            return window(reduceMotion: reduceMotion, capsuleLive: true)
+        }
+        return CallWindowMotion(
+            scale: CallWindowMotion.contractedScale,
+            pivotX: bubbleEdge == .trailing ? 0.85 : 0.15,
+            pivotY: min(max(verticalFraction, 0), 1)
+        )
+    }
+}
+
 /// L'échelle extrême de l'écran d'appel pendant son passage, et le point (fractions de
 /// sa largeur et de sa hauteur) vers lequel il se contracte ou depuis lequel il se
 /// déploie. `scale` = 1 : aucune mise à l'échelle, fondu seul.

@@ -36,7 +36,7 @@ final class PiPCallControllerTests: XCTestCase {
         var stopFired = false
         makeSUT().configure(
             sourceView: UIView(),
-            remoteTrack: NSObject(),
+            surface: .remoteVideo(NSObject()),
             autoStart: false,
             onStart: { startFired = true },
             onRestoreUI: { restoreFired = true },

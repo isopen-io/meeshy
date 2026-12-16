@@ -109,7 +109,8 @@ final class CallShareCapsuleTests: XCTestCase {
         XCTAssertTrue(play.contains("target.wrappedValue = origin"))
         let header = try source("Meeshy/Features/Call/Views/CallView+Header.swift")
         let collapse = try XCTUnwrap(DeclarationBodyScanner.body(containing: "func collapseIntoPip()", in: header))
-        XCTAssertTrue(collapse.contains("pipMorphTarget = CallShareCapsuleMotion.window(reduceMotion: reduceMotion, capsuleLive: true)"))
+        XCTAssertTrue(collapse.contains("CallReducedForm.reducedMode(isVideo: callManager.isVideoUIActive)"), "#24156 — vidéo ⇒ vignette, audio ⇒ bandeau")
+        XCTAssertTrue(collapse.contains("pipMorphTarget = CallShareCapsuleMotion.window("))
     }
 
     /// P18.4 — la bannière et la bulle rouvrent l'appel par LE MÊME déploiement, chacune depuis sa place.
