@@ -5,7 +5,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.doubleOrNull
 import me.meeshy.sdk.model.sticker.ref.StickerPackRevisionLimits as L
 
 /**
@@ -255,7 +254,7 @@ internal class StickerManifestShape {
         val f = obj(value, path) ?: return null
         val start = reported.size
         var failed = false
-        val map = f.keys.sorted().filter { it != PROTOTYPE_KEY }.mapNotNull { key ->
+        val map = JsJson.keyOrder(f.keys).filter { it != PROTOTYPE_KEY }.mapNotNull { key ->
             if (key !in StickerRefLimits.PACK_LANGUAGES) {
                 report(path + key, aborts = true)
                 failed = true
@@ -281,7 +280,7 @@ internal class StickerManifestShape {
         /** Ce que zod lit comme la longueur d'une valeur : une liste, un texte en unités UTF-16, ou le champ `length` numérique d'un objet. */
         private fun lengthOf(value: JsonElement): Double? = when (value) {
             is JsonArray -> value.size.toDouble()
-            is JsonObject -> (value["length"] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
+            is JsonObject -> value["length"]?.let(JsJson::toNumber)
             is JsonPrimitive -> if (value.isString) value.content.length.toDouble() else null
         }
     }
