@@ -111,11 +111,8 @@ const header = (expanded: boolean) => (
     expanded={expanded}
     onToggleExpanded={() => {}}
     onOpenDetails={() => {}}
-    currentRowTitle=""
-    isAuto
     readingMenuRows={[]}
     onSelectReadingMode={() => {}}
-    onResetReadingModeToAuto={() => {}}
   />
 );
 

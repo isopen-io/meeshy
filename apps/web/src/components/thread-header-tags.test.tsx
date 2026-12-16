@@ -91,11 +91,8 @@ const header = (conversation: Conversation, expanded: boolean) => (
     otherUnread={0}
     expanded={expanded}
     onToggleExpanded={() => {}}
-    currentRowTitle=""
-    isAuto
     readingMenuRows={[]}
     onSelectReadingMode={() => {}}
-    onResetReadingModeToAuto={() => {}}
   />
 );
 

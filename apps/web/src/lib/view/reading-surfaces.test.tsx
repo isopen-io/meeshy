@@ -237,11 +237,8 @@ describe('l’humeur d’un auteur dans un fil compte son impression (W4)', () =
         otherUnread={0}
         expanded={false}
         onToggleExpanded={() => {}}
-        currentRowTitle=""
-        isAuto
         readingMenuRows={[]}
         onSelectReadingMode={() => {}}
-        onResetReadingModeToAuto={() => {}}
       />,
     )).toContainEqual(inesMood);
   });

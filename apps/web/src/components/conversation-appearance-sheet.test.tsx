@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ConversationReadingMode } from '@meeshy/shared/types/reading-modes';
 import { act, useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
@@ -7,6 +8,8 @@ import { CONVERSATIONS_QUERY_KEY, conversationQueryKey, findCachedConversation }
 import { createHttpTransport } from '@/lib/api/http';
 import type { Conversation } from '@/lib/api/types';
 import { appearanceOf } from '@/lib/appearance/read';
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import type { MenuRow } from '@/lib/reading-mode/catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ConversationAppearanceSheet } from './conversation-appearance-sheet';
@@ -67,7 +70,9 @@ const settle = async (ms = 80): Promise<void> => {
   });
 };
 
-function Host({ queryClient, deps, onClose }: { readonly queryClient: QueryClient; readonly deps: React.ComponentProps<typeof ConversationAppearanceSheet>['deps']; readonly onClose: () => void }) {
+type SheetProps = React.ComponentProps<typeof ConversationAppearanceSheet>;
+
+function Host({ queryClient, deps, onClose, readingMode }: { readonly queryClient: QueryClient; readonly deps: SheetProps['deps']; readonly onClose: () => void; readonly readingMode?: SheetProps['readingMode'] }) {
   const [, tick] = useState(0);
   useEffect(
     () =>
@@ -77,15 +82,15 @@ function Host({ queryClient, deps, onClose }: { readonly queryClient: QueryClien
       }),
     [queryClient],
   );
-  return <ConversationAppearanceSheet conversation={findCachedConversation(queryClient, 'c1') ?? base()} accent="#6366F1" deps={deps} onClose={onClose} />;
+  return <ConversationAppearanceSheet conversation={findCachedConversation(queryClient, 'c1') ?? base()} accent="#6366F1" deps={deps} onClose={onClose} readingMode={readingMode} />;
 }
 
-async function open(h: ReturnType<typeof harness>, onClose = () => undefined): Promise<void> {
+async function open(h: ReturnType<typeof harness>, onClose = () => undefined, readingMode?: SheetProps['readingMode']): Promise<void> {
   const deps = { source: 'gateway', transport: h.transport } as const;
   await act(async () =>
     root.render(
       <QueryClientProvider client={h.queryClient}>
-        <Host queryClient={h.queryClient} deps={deps} onClose={onClose} />
+        <Host queryClient={h.queryClient} deps={deps} onClose={onClose} readingMode={readingMode} />
       </QueryClientProvider>,
     ),
   );
@@ -235,5 +240,82 @@ describe('le sélecteur de fond', () => {
     } finally {
       restore.forEach((undo) => undo());
     }
+  });
+});
+
+const modeRow = (mode: ConversationReadingMode, current: ConversationReadingMode, isAvailable = true): MenuRow => ({
+  mode,
+  title: `mode ${mode}`,
+  subtitle: `vue ${mode}`,
+  isCurrent: mode === current,
+  isAvailable,
+  reason: isAvailable ? null : 'indisponible ici',
+});
+
+const readingOf = (current: ConversationReadingMode, isAuto: boolean, picked: string[]): NonNullable<SheetProps['readingMode']> => ({
+  mode: current,
+  isAuto,
+  rows: (['focal', 'script', 'bubbles', 'summary', 'river'] as const).map((mode) => modeRow(mode, current, mode !== 'river')),
+  onSelect: (mode) => picked.push(mode),
+  onAuto: () => picked.push('auto'),
+});
+
+const choice = (key: string): HTMLElement => {
+  const found = host.querySelector<HTMLElement>(`[data-reading-mode-choice="${key}"]`);
+  if (found === null) throw new Error(`pas de choix de mode « ${key} »`);
+  return found;
+};
+
+describe('l’affichage des messages se règle avec le fond (#24154)', () => {
+  beforeAll(async () => {
+    await loadInterfaceCatalog('fr');
+  });
+
+  test('l’aperçu reste au-dessus des réglages : il ne défile pas avec eux', async () => {
+    const h = harness(200);
+    await open(h);
+    const preview = host.querySelector('[data-appearance-preview]');
+    expect(preview).not.toBeNull();
+    expect(preview?.closest('[data-conversation-appearance]')).toBeNull();
+  });
+
+  test('ouverte depuis le fil, la feuille propose Automatique puis les modes, la coche sur le choix figé', async () => {
+    const picked: string[] = [];
+    const h = harness(200);
+    await open(h, () => undefined, readingOf('script', false, picked));
+    const section = host.querySelector('[data-appearance-reading-mode]');
+    expect(section).not.toBeNull();
+    expect(choice('auto').getAttribute('aria-checked')).toBe('false');
+    expect(choice('script').getAttribute('aria-checked')).toBe('true');
+    expect(choice('river').getAttribute('aria-disabled')).toBe('true');
+    expect(choice('river').textContent).toContain('indisponible ici');
+  });
+
+  test('toucher un mode le choisit, toucher Automatique rend la main à la loi, un mode indisponible ne fait rien', async () => {
+    const picked: string[] = [];
+    const h = harness(200);
+    await open(h, () => undefined, readingOf('bubbles', true, picked));
+    expect(choice('auto').getAttribute('aria-checked')).toBe('true');
+    act(() => choice('focal').click());
+    act(() => choice('river').click());
+    act(() => choice('auto').click());
+    expect(picked).toEqual(['focal', 'auto']);
+  });
+
+  test('l’aperçu dessine le mode choisi : rangées plates en Script, bulles sinon', async () => {
+    const h = harness(200);
+    await open(h, () => undefined, readingOf('script', false, []));
+    expect(host.querySelector('[data-appearance-preview]')?.getAttribute('data-appearance-preview-rows')).toBe('flat');
+    await open(h, () => undefined, readingOf('bubbles', true, []));
+    expect(host.querySelector('[data-appearance-preview]')?.getAttribute('data-appearance-preview-rows')).toBe('bubbles');
+  });
+
+  test('sans le fil (depuis la liste) ou sans autre mode que les bulles, aucune section', async () => {
+    const h = harness(200);
+    await open(h);
+    expect(host.querySelector('[data-appearance-reading-mode]')).toBeNull();
+    const onlyBubbles: NonNullable<SheetProps['readingMode']> = { ...readingOf('bubbles', true, []), rows: [modeRow('bubbles', 'bubbles'), modeRow('script', 'bubbles', false)] };
+    await open(h, () => undefined, onlyBubbles);
+    expect(host.querySelector('[data-appearance-reading-mode]')).toBeNull();
   });
 });

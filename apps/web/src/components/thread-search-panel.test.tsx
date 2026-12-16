@@ -89,11 +89,8 @@ const header = (spy: Spy, rows: readonly MenuRow[] = []) => (
     otherUnread={0}
     expanded={false}
     onToggleExpanded={() => {}}
-    currentRowTitle=""
-    isAuto
     readingMenuRows={rows}
     onSelectReadingMode={(mode) => spy.modes.push(mode)}
-    onResetReadingModeToAuto={() => {}}
     onJumpToMessage={(id) => spy.jumps.push(id)}
   />
 );

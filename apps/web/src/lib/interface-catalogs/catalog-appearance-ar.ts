@@ -9,7 +9,9 @@ import type { AppearanceCatalog } from '@/lib/i18n-appearance-catalog';
  */
 const ar = {
   'appearance.title': 'الخلفية واللون',
-  'appearance.preview': 'معاينة',
+  'appearance.display': 'عرض الرسائل',
+  'appearance.preview_incoming': 'مرحبًا! هل رأيت الخلفية الجديدة؟',
+  'appearance.preview_outgoing': 'نعم، إنها رائعة 😍',
   'appearance.background': 'الخلفية',
   'appearance.signature': 'Signature',
   'appearance.solid': 'لون موحّد',
