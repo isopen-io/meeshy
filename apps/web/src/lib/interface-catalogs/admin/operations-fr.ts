@@ -117,6 +117,15 @@ const f = {
   'admin.ops.container.finishedAt': 'Arrêté',
   'admin.ops.container.restarts': 'Redémarrages',
   'admin.ops.container.exitCode': 'Code de sortie',
+  'admin.ops.rateLimits.title': 'Limites de débit',
+  'admin.ops.rateLimits.hint': 'Tous les compteurs de débit de l’application : connexions, liens, envois, appels, par compte comme par adresse IP.',
+  'admin.ops.rateLimits.button': 'Réinitialiser toutes les limites',
+  'admin.ops.rateLimits.sheetTitle': 'Réinitialiser toutes les limites ?',
+  'admin.ops.rateLimits.body': 'Tous les compteurs de débit de l’application repartent de zéro, pour tous les comptes et toutes les adresses. Les protections contre l’abus recommencent à compter aussitôt.',
+  'admin.ops.rateLimits.done': 'Toutes les limites ont été remises à zéro',
+  'admin.ops.rateLimits.report': '{count} compteurs remis à zéro',
+  'admin.ops.rateLimits.reportNone': 'Aucun compteur en cours : rien à remettre à zéro.',
+  'admin.ops.rateLimits.truncated': 'Parcours interrompu à son plafond : relancez pour finir.',
 } as const;
 
 export default f;
