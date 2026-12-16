@@ -48,7 +48,16 @@ export async function openReadingModeChoices(page, { until = wallClock(page) } =
   await page.locator(DOOR).first().click();
   if (!(await until(() => document.querySelector('dialog[open] [data-conversation-appearance-entry]') !== null))) return null;
   await page.locator(ENTRY).first().click();
-  if (!(await until(() => document.querySelector('[data-appearance-reading-mode] [role="radiogroup"]') !== null))) return null;
+  /* Le radiogroup est RENDU avant que sa feuille soit OUVERTE : `Sheet` pose son entrée d'historique dans un effet de
+     mise en page, mais n'appelle `showModal()` — qui ouvre le `<dialog>` et y PREND le focus — que dans l'effet passif,
+     après la peinture. Sur un poste lent, agir dans cet intervalle se fait reprendre le focus par la croix de la
+     feuille, et un retour compté sur les seuls `dialog[open]` referme la mauvaise. On attend la feuille ouverte ET
+     maîtresse du focus. */
+  const opened = await until(() => {
+    const sheet = document.querySelector('[data-appearance-reading-mode] [role="radiogroup"]')?.closest('dialog');
+    return sheet instanceof HTMLDialogElement && sheet.open && sheet.contains(document.activeElement);
+  });
+  if (!opened) return null;
   return page.locator(READING_MODE_GROUP);
 }
 
