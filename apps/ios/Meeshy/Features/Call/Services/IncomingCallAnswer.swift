@@ -10,7 +10,15 @@ import Foundation
 /// même chemin que la pilule (#8434).
 @MainActor
 enum IncomingCallAnswer {
-    static func answer(_ call: CallManager, choice: IncomingPreAnswer, withoutVideo: Bool = false) {
+    /// `landing` : la forme que prend l'appel une fois décroché, selon qu'il porte de la vidéo
+    /// (#24156 — la bannière décroche réduit : audio ⇒ bandeau, vidéo ⇒ vignette ; sa poignée
+    /// tirée décroche plein écran). `nil` : la forme ne change pas.
+    static func answer(
+        _ call: CallManager,
+        choice: IncomingPreAnswer,
+        withoutVideo: Bool = false,
+        landing: ((_ isVideo: Bool) -> CallDisplayMode)? = nil
+    ) {
         Task { @MainActor in
             guard await MediaPermissionCoordinator.ensureMicrophone() else {
                 call.endCall()
@@ -27,6 +35,9 @@ enum IncomingCallAnswer {
                 CallAnswerWithoutVideo(call: call).answer()
             }
             applyMicrophoneChoice(choice, to: call)
+            if let landing {
+                call.displayMode = landing(route == .asOffered && call.isVideoEnabled)
+            }
         }
     }
 

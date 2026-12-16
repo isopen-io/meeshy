@@ -64,10 +64,22 @@ final class CallInAppBannerRuleTests: XCTestCase {
         )
     }
 
-    func test_controls_incomingAudio_hasNoCameraNorFilter() {
+    /// #24156 — le filtre AUDIO se règle avant de décrocher, même pour un appel vocal.
+    func test_controls_incomingAudio_offersTheFilterButNoCamera() {
         XCTAssertEqual(
             CallInAppBannerRule.controls(phase: .incoming, isVideo: false),
-            [.microphone, .message, .decline, .answer]
+            [.microphone, .filter, .message, .decline, .answer]
+        )
+    }
+
+    func test_filterTray_audio_offersTheVoiceOnly() {
+        XCTAssertEqual(CallInAppBannerRule.filterTray(isVideo: false), [.voiceIsolation])
+    }
+
+    func test_filterTray_video_offersTheVoiceThenEveryLook() {
+        XCTAssertEqual(
+            CallInAppBannerRule.filterTray(isVideo: true),
+            [.voiceIsolation] + CallInAppBannerActions.filterChoices.map(CallInAppBannerFilterEntry.look)
         )
     }
 
@@ -85,28 +97,62 @@ final class CallInAppBannerRuleTests: XCTestCase {
         )
     }
 
-    // MARK: - Glisser vers le bas range sans couper
+    // MARK: - #24156 — la poignée tirée vers le bas DÉCROCHE en plein écran ; vers le haut, range
 
-    func test_dragOutcome_downPastHalfCourse_stows() {
-        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: CallInAppBannerRule.stowCourse * 0.6, predictedTranslation: 0), .stow)
+    // Retour porteur du 2026-12-16 : vers le bas, l'élastique est PRONONCÉ et n'ouvre que sur un
+    // tirage long ou un lancer fort ; vers le haut, un petit jet suffit à ranger l'appel.
+
+    func test_dragOutcome_longPullDown_opensFullScreen() {
+        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: 220, predictedTranslation: 230), .open)
     }
 
-    func test_dragOutcome_quickFlickDown_stows() {
-        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: 20, predictedTranslation: CallInAppBannerRule.stowCourse * 1.2), .stow)
+    func test_dragOutcome_strongFlickDown_opensFullScreen() {
+        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: 60, predictedTranslation: 420), .open)
     }
 
-    func test_dragOutcome_shortOrUpward_settlesBack() {
+    func test_dragOutcome_mediumPullDown_settlesBack() {
+        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: 120, predictedTranslation: 160), .settle)
+    }
+
+    func test_dragOutcome_softFlickDown_settlesBack() {
+        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: 40, predictedTranslation: 180), .settle)
+    }
+
+    func test_dragOutcome_lightFlickUp_stowsWithoutCutting() {
+        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: -24, predictedTranslation: -60), .stow)
+        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: -10, predictedTranslation: -90), .stow)
+    }
+
+    func test_dragOutcome_tinyMoves_settleBack() {
         XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: 20, predictedTranslation: 30), .settle)
-        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: -200, predictedTranslation: -400), .settle)
+        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: -8, predictedTranslation: -20), .settle)
     }
 
-    func test_dragOffset_followsFingerDown_andDampsUpward() {
-        XCTAssertEqual(CallInAppBannerRule.dragOffset(translation: 80), 80)
-        XCTAssertEqual(CallInAppBannerRule.dragOffset(translation: -80), -20)
+    func test_dragOffset_downwardElasticIsPronounced() {
+        XCTAssertLessThan(CallInAppBannerRule.dragOffset(translation: 200), 100, "tirer 200 pt n'avance la carte que de moins de 100 pt")
+        XCTAssertGreaterThan(CallInAppBannerRule.dragOffset(translation: 40), 10, "le doigt emmène quand même la carte")
+        XCTAssertLessThan(CallInAppBannerRule.dragOffset(translation: 120), CallInAppBannerRule.dragOffset(translation: 200))
+    }
+
+    func test_dragOffset_upwardIsElasticToo() {
+        let up = CallInAppBannerRule.dragOffset(translation: -80)
+        XCTAssertLessThan(up, -30, "vers le haut la carte suit le doigt")
+        XCTAssertGreaterThan(up, -80, "avec une résistance élastique")
+        XCTAssertGreaterThan(CallInAppBannerRule.dragOffset(translation: -400), -160, "et une butée")
+    }
+
+    func test_openedMode_incomingRinging_answersThenFullScreen() {
+        XCTAssertEqual(CallInAppBannerRule.openStep(callState: .ringing(isOutgoing: false)), .answerFullScreen)
+        XCTAssertEqual(CallInAppBannerRule.openStep(callState: .connected), .fullScreen)
     }
 
     func test_stowedMode_isTheReducedPill() {
         XCTAssertEqual(CallInAppBannerRule.stowedMode, .pip)
+    }
+
+    func test_answeredMode_audioGoesToThePill_videoToTheVignette() {
+        XCTAssertEqual(CallInAppBannerRule.answeredMode(isVideo: false), .pip)
+        XCTAssertEqual(CallInAppBannerRule.answeredMode(isVideo: true), .bubble)
     }
 
     // MARK: - Le bandeau réduit rend la bannière tant que ça sonne

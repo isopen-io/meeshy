@@ -23,9 +23,10 @@ final class P2PWebRTCClient: NSObject, WebRTCClientProviding, @unchecked Sendabl
     var dataProfile: CallDataProfile = .wifi
     var localVideoTrack_: RTCVideoTrack?
     var screenShareFeed: ScreenShareVideoFeed?
+    var captureFixture: AnyObject?
     var videoCapturer: RTCCameraVideoCapturer?
     var captureCeiling = CallCaptureCeiling.hd
-    private var videoFilterDelegate: VideoFilterCapturerDelegate?
+    var videoFilterDelegate: VideoFilterCapturerDelegate?
     /// C3 — observateurs d'interruption de la session de capture de CET appel.
     /// Scopés sur `object: capturer.captureSession` : `CameraView` instancie une
     /// SECONDE `AVCaptureSession` dans le process (composeur story), et un
@@ -226,13 +227,7 @@ final class P2PWebRTCClient: NSObject, WebRTCClientProviding, @unchecked Sendabl
         guard localVideoTrack_ == nil else { return }
 
         #if targetEnvironment(simulator)
-        // iOS Simulator's AVCaptureDevice.DiscoverySession returns phantom devices,
-        // but RTCCameraVideoCapturer.startCapture fails with FigCaptureSourceRemote
-        // err=-17281 (kCMIOHardwareDeviceUnsupportedFormatError) on most simulator
-        // images. Throw a typed error so the UI can degrade to audio-only.
-        // Reference: docs/superpowers/specs/2026-05-10-calls-sota-redesign-design.md §4.8
-        Logger.webrtc.warning("[WEBRTC] simulator detected — skipping video capture (audio-only fallback)")
-        throw WebRTCError.simulatorVideoUnsupported
+        try await buildSimulatorVideoTrack()
         #else
 
         // Guard early: if the user has denied camera access, AVCaptureSession
@@ -397,6 +392,7 @@ final class P2PWebRTCClient: NSObject, WebRTCClientProviding, @unchecked Sendabl
         toggleVideoTask = nil
         stopDataChannelPing()
         videoCapturer?.stopCapture()
+        releaseCaptureFixture()
         // Sans ce nil, le delegate (qui retient le RTCVideoSource du dernier
         // appel + DarkFrameDetector) survivait jusqu'au prochain appel vidéo.
         videoFilterDelegate = nil
