@@ -7,6 +7,10 @@
 
 const inst = (pack, o) => ({ pack, family: 'instants', dir: 'instants', ...o });
 const main = (pack, seed, o) => ({ pack, seed, family: 'fait-main', dir: 'fait-main', ...o });
+/** Les animés par morceaux : le pack a déjà ses onze directs, il ne reçoit que texte, heure et position. */
+const anime = (pack, o) => ({ pack, family: 'animes', dir: 'animes', live: null, ...o });
+/** Mee et Meo au nouveau trait : le personnage du pack (`who`) et sa couleur de crête (`accent`). */
+const trait = (pack, o) => ({ pack, family: 'trait', dir: 'nouveau-trait', ...o });
 
 export const SOCLE_PACKS = [
   inst('instants-heure', { emoji: '⏰', skins: { heure: 'widget', position: 'pilule', texte: 'bulle' }, pal: 0, motion: 'mF', tilt: -3, icon: 'alarm', label: 'À L’HEURE', texte: 'J’arrive !', heureLabel: 'RENDEZ-VOUS', heureSub: 'je serai là', positionSub: 'on se retrouve ici', live: 'rebours', reboursLabel: 'BIENTÔT', reboursSub: 'avant le grand jour' }),
@@ -44,4 +48,8 @@ export const SOCLE_PACKS = [
   main('aie', 29, { clock: 'cadran', place: 'epingle', countdown: 'sablier', emoji: '🤕', paper: 'postit', font: 'gochi-hand', ink: '#1c1941', tints: ['#ffd9a8', '#ffd0d0'], emblem: 'aie', texte: 'Aïe aïe aïe', live: 'rebours' }),
   main('bouderie', 30, { clock: 'montre', place: 'carte', countdown: 'calendrier', emoji: '😒', paper: 'dechire', font: 'rock-salt', ink: '#e8590c', tints: ['#d6dbe6', '#e7d9ff'], emblem: 'boude', texte: 'Je boude', live: 'rebours' }),
   main('defis', 31, { clock: 'cadran', place: 'carte', countdown: 'sablier', emoji: '🏆', paper: 'tampon', font: 'permanent-marker', ink: '#2b8a3e', tints: ['#fff0a8', '#d7ffd9'], emblem: 'trophee', texte: 'Même pas peur', live: 'rebours' }),
+
+  anime('animes', { emoji: '🐱', texte: 'Coucou !' }),
+  trait('trait-mee', { who: 'mee', accent: '#f43f5e', emoji: '🐦', texte: 'Coucou !', live: 'trajet' }),
+  trait('trait-meo', { who: 'meo', accent: '#7c3aed', emoji: '🐦', texte: 'Salut toi !', live: 'rebours' }),
 ];

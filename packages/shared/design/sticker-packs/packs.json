@@ -288,7 +288,7 @@
     "slug": "animes",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 5,
     "installedByDefault": false,
     "removable": true,
@@ -301,13 +301,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "67e4cfac5e022a40.json",
-      "bytes": 78095,
-      "sha256": "67e4cfac5e022a40d443f880b05f04b7cc0da21e3fff8ff1f87b4fdbe067b0f2"
+      "src": "829d072d41499c36.json",
+      "bytes": 82035,
+      "sha256": "829d072d41499c361f58328b990c7102181225dade8fde51765c1fe6d0ef929e"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 550199,
+      "story": 572193,
       "square": null
     },
     "names": {
@@ -2739,7 +2739,7 @@
     "slug": "trait-mee",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 48,
     "installedByDefault": false,
     "removable": true,
@@ -2752,13 +2752,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "cfcfc4fb7eb3bdec.json",
-      "bytes": 62487,
-      "sha256": "cfcfc4fb7eb3bdec405d2d3fa9df1d15d95a8701afdfdf6f3921d23f68899397"
+      "src": "d8b6ea2ddde0bfd6.json",
+      "bytes": 68636,
+      "sha256": "d8b6ea2ddde0bfd6fd5d0cacccd71b190f3f3c0caa5290aabda39038a881a57b"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 1433587,
+      "story": 1529423,
       "square": null
     },
     "names": {
@@ -2796,7 +2796,7 @@
     "slug": "trait-meo",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 49,
     "installedByDefault": false,
     "removable": true,
@@ -2809,13 +2809,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "cd32e6918659a981.json",
-      "bytes": 33172,
-      "sha256": "cd32e6918659a98102a0ed2379b0b245e9b60b00064787753dda9aee9cf99222"
+      "src": "bd8d9a5691053413.json",
+      "bytes": 39342,
+      "sha256": "bd8d9a5691053413ea98071d828f70e5d456095c9ebb87074389cd0fc7db54f1"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 691563,
+      "story": 792377,
       "square": null
     },
     "names": {

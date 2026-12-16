@@ -153,8 +153,11 @@ const BUMPED: Readonly<Record<string, number>> = {
   'monde-craie': 2,
   'monde-neon': 2,
   'situations': 2,
-  'trait-mee': 2,
-  'trait-meo': 2,
+  /** « Animés » et le nouveau trait de Mee et de Meo reçoivent leur socle — texte, heure, position, et un direct
+   * pour chacun des deux oiseaux (#24040). */
+  'animes': 2,
+  'trait-mee': 3,
+  'trait-meo': 3,
   'archive-v1': 2,
   'instants-jours': 3,
   'instants-meteo': 3,
