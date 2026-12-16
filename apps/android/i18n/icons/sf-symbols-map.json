@@ -1565,7 +1565,10 @@
    "symbol": "record.circle",
    "status": "mapped",
    "role": "Record",
-   "reason": "Icons.Filled.FiberManualRecord ; passé par un paramètre symbol: (CallView+Recording), que l'extracteur de littéraux ne voit pas"
+   "reason": "Icons.Filled.FiberManualRecord ; passé par un paramètre symbol: (CallView+Recording), que l'extracteur de littéraux ne voit pas ; alias RecordRing = Icons.Outlined.RadioButtonChecked, l'anneau à point du journal d'appel, distinct du point plein de l'enregistrement consenti (#24130)",
+   "aliases": [
+    "RecordRing"
+   ]
   },
   {
    "symbol": "rectangle.2.swap",
@@ -1589,9 +1592,10 @@
    "symbol": "rectangle.on.rectangle",
    "status": "mapped",
    "role": "FlipToFront",
-   "reason": "Icons.Filled.FlipToFront ; alias Sticker = Icons.Filled.Style, les cartes inclinées de rectangle.portrait.on.rectangle.portrait.angled (porte Sticker du composeur, non littéral côté iOS)",
+   "reason": "Icons.Filled.FlipToFront ; alias Sticker = Icons.Filled.Style, les cartes inclinées de rectangle.portrait.on.rectangle.portrait.angled (porte Sticker du composeur, non littéral côté iOS) ; alias StopScreenShare = Icons.Filled.CancelPresentation, l'écran barré du journal d'appel : l'arrêt d'un partage d'écran (#24130)",
    "aliases": [
-    "Sticker"
+    "Sticker",
+    "StopScreenShare"
    ]
   },
   {
@@ -1862,7 +1866,10 @@
    "symbol": "stop.circle.fill",
    "status": "mapped",
    "role": "StopCircle",
-   "reason": "Icons.Filled.StopCircle ; passé par un paramètre symbol: (CallView+Recording), que l'extracteur de littéraux ne voit pas"
+   "reason": "Icons.Filled.StopCircle ; passé par un paramètre symbol: (CallView+Recording), que l'extracteur de littéraux ne voit pas ; alias StopCircleOutlined = Icons.Outlined.StopCircle, stop.circle du journal d'appel : l'arrêt d'un enregistrement d'écran (#24130)",
+   "aliases": [
+    "StopCircleOutlined"
+   ]
   },
   {
    "symbol": "stop.fill",
@@ -3430,6 +3437,18 @@
    "directional": false
   },
   "TransitFilled": {
+   "origin": "material",
+   "directional": false
+  },
+  "RecordRing": {
+   "origin": "material",
+   "directional": false
+  },
+  "StopCircleOutlined": {
+   "origin": "material",
+   "directional": false
+  },
+  "StopScreenShare": {
    "origin": "material",
    "directional": false
   }

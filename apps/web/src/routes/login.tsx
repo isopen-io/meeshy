@@ -1,9 +1,8 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import { useStore } from 'zustand/react';
 
-import { AuthBrandFooter, AuthRefusal, AuthSubmitButton, AuthTitle } from '@/components/auth-chrome';
+import { AuthBrandFooter, AuthRefusal, AuthSubmitButton } from '@/components/auth-chrome';
 import { AgeBlocked, AuthColumn, isAgeBelowMinimum } from '@/components/auth-column';
-import { AuthStoreBadges } from '@/components/auth-store-badges';
 import { Field } from '@/components/field';
 import { KeepSignedIn } from '@/components/keep-signed-in';
 import { MagicLinkPanel, defaultMagicLinkDeps, magicLinkRefusalText, type MagicLinkPanelDeps, type MagicLinkSent } from '@/components/magic-link-panel';
@@ -349,20 +348,8 @@ export function LoginForm({
        `scripts/check-phone-frame.mjs`, 375×667. */
     <AuthColumn className="items-center px-6 py-2">
       {/* L'EN-TÊTE PUBLIC (#10007) — la langue, posée EN HAUT. */}
-      <AuthHeader back={LOGIN_BACK} brand={!showsBlazon} />
+      <AuthHeader back={LOGIN_BACK} blazon={showsBlazon ? (requires2FA ? 'brand' : 'stores') : 'none'} brandHeading />
       <div className="flex w-full flex-1 flex-col items-center justify-evenly gap-2">
-        {/* LE BLASON CÈDE AUX CHAMPS SUR UN TÉLÉPHONE COURT (#10007), et à la
-            saisie du code, qui porte déjà son enveloppe et son compte à
-            rebours. Le second facteur le garde toujours : c'est un écran
-            d'arrêt, où savoir de QUI vient la demande de code n'est pas un
-            ornement. */}
-        {showsBlazon ? (
-          <div className="grid justify-items-center gap-2">
-            <AuthTitle gradient="login" inline />
-            {requires2FA ? null : <AuthStoreBadges />}
-          </div>
-        ) : null}
-
         {/* L'ÉCRAN SE NOMME (épure #17584, règle 7) : « Connexion » — le titre
             de premier niveau là où le blason se tait, de second niveau sous lui.
             C'est le seul texte du repos, avec les libellés. */}
@@ -532,10 +519,12 @@ export function LoginForm({
           to="signup"
           search={nextSearch}
           data-login-signup
-          className="inline-flex items-center text-title font-semibold"
-          style={{ minHeight: 44, background: TITLE_GRADIENT, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}
+          className="flex w-full items-center justify-center text-title font-semibold"
+          style={{ minHeight: 44 }}
         >
-          {translate(language, 'login.createAccount')}
+          <span style={{ background: TITLE_GRADIENT, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>
+            {translate(language, 'login.createAccount')}
+          </span>
         </Link>
 
         {serverLabel === null ? null : (

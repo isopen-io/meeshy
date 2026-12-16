@@ -428,6 +428,18 @@
       "path": "/partners"
     },
     {
+      "name": "positions",
+      "path": "/positions"
+    },
+    {
+      "name": "positions-person",
+      "path": "/positions?person=u-amina"
+    },
+    {
+      "name": "positions-search",
+      "path": "/positions?q=amina"
+    },
+    {
       "name": "post-post",
       "path": "/post/post-text-rank2"
     },
@@ -539,8 +551,11 @@
     },
     {
       "name": "u-username",
-      "path": "/u/:username",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "path": "/u/u-amina"
+    },
+    {
+      "name": "u-username-actions",
+      "path": "/u/u-amina?face=actions"
     },
     {
       "name": "welcome",

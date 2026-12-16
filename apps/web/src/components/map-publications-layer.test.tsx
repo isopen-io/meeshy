@@ -53,3 +53,27 @@ describe('le lieu et la ville d’origine sur la carte', () => {
     expect(html.match(/data-map-origin-zone=/g)).toHaveLength(1);
   });
 });
+
+describe('une humeur sur la carte (#24047)', () => {
+  const mood = (id: string): MapPublication => ({ ...publication(id, 48.87, 2.31, { geoSource: 'PLACE', originCity: null }), kind: 'STATUS' });
+
+  test('le même repère qu’une publication, nommé « Humeur », à sa teinte', () => {
+    const html = render([mood('s1')]);
+    expect(html).toMatch(/data-map-publication-pin="s1"[^>]*data-kind="STATUS"[^>]*aria-label="Humeur"/);
+    expect(html).toContain('var(--map-publication-status)');
+  });
+
+  test('la même publication reçue deux fois ne pose qu’un repère', () => {
+    const html = render([mood('s1'), mood('s1')]);
+    expect(html.match(/data-map-publication-pin="s1"/g)).toHaveLength(1);
+  });
+
+  test('sous une recherche : ses résultats en épingles à toute échelle, sans nappe ni épingle de zone', () => {
+    const html = renderToStaticMarkup(
+      <MapPublicationsLayer language="fr" view={view} radiusKm={40} cellDegrees={0.1} mode="density" cells={[{ cellLat: 48.88, cellLng: 2.3, count: 2, byType: { POST: 2, REEL: 0, STORY: 0 } }]} publications={[mood('s1')]} searching onOpen={() => undefined} onZone={() => undefined} />,
+    );
+    expect(html).toContain('data-map-publication-pin="s1"');
+    expect(html).not.toContain('data-map-density-cell');
+    expect(html).not.toContain('data-map-zone-pin');
+  });
+});

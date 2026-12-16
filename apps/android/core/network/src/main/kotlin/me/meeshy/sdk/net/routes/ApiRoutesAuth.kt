@@ -38,6 +38,8 @@ public object ApiRoutesAuth {
     public const val PHONE_TRANSFER_RESEND: String = "auth/phone-transfer/resend"
     public const val PHONE_TRANSFER_VERIFY: String = "auth/phone-transfer/verify"
     public const val PHONE_TRANSFER_VERIFY_REGISTRATION: String = "auth/phone-transfer/verify-registration"
+    public const val PHONE_WHATSAPP_CHALLENGE: String = "auth/phone/whatsapp-challenge"
+    public const val PHONE_WHATSAPP_CHALLENGE_BY_CHALLENGE_ID: String = "auth/phone/whatsapp-challenge/{challengeId}"
     public const val REFRESH: String = "auth/refresh"
     public const val REGISTER: String = "auth/register"
     public const val RESEND_VERIFICATION: String = "auth/resend-verification"

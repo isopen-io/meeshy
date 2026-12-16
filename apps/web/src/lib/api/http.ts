@@ -276,7 +276,7 @@ export type HttpRenewal = {
    * fait patienter la requête. */
   isDue(): boolean;
   ensureFresh(): Promise<void>;
-  renewAfterRefusal(presentedToken: string, owner?: string | null): Promise<RenewalOutcome>;
+  renewAfterRefusal(presentedToken: string, owner?: string | null, replayed?: boolean): Promise<RenewalOutcome | null>;
 };
 
 /** Ce que dit un 401 — lu dans son corps, pour que la fin de session sache pourquoi. */
@@ -444,7 +444,7 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
   const fetchImpl = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-  async function request<T>(req: HttpRequest, replayed = false): Promise<ApiResult<T>> {
+  async function request<T>(req: HttpRequest, tries = 0): Promise<ApiResult<T>> {
     const url = `${options.base}${req.path}`;
     const locale = options.deviceLocale?.() ?? null;
     const forced = req.credential !== undefined;
@@ -526,9 +526,9 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
        a demandé : la déconnexion d'A, rejouée sur ses en-têtes explicites, ne
        ferme jamais la session de B ouverte entre-temps. */
     if (unauthorized && presentsIdentity && !identityChanged()) {
-      const renewable = renewal !== undefined && !replayed && credential?.kind === 'registered' && deletedAccount === null;
-      const outcome = renewable ? await renewal.renewAfterRefusal(credential.token, tokenOwner) : null;
-      if (outcome === 'renewed') return identityChanged() ? NEVER : request<T>(req, true);
+      const renewable = renewal !== undefined && tries < 2 && credential?.kind === 'registered' && deletedAccount === null;
+      const outcome = renewable ? await renewal.renewAfterRefusal(credential.token, tokenOwner, tries > 0) : null;
+      if (outcome === 'renewed') return identityChanged() ? NEVER : request<T>(req, tries + 1);
       if (outcome === 'abandoned') return NEVER;
       if (outcome === null) options.onUnauthorized?.(refusalOf(envelope));
     }

@@ -1,12 +1,16 @@
 package me.meeshy.app.contacts.circles
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
 import me.meeshy.sdk.model.relation.UnifiedMapDistance
 import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
 
 /** Une tuile posée par l'hôte (Talkie se tient, Bring se confirme) : la carte n'en connaît que la place. */
 public typealias PersonCardTile = @Composable (MeeshyLabeledActionSize) -> Unit
+
+/** Le fond que l'hôte pose derrière TOUTE la fiche (le spectre de ma voix pendant le Talkie, #24075) : la carte n'en connaît que la place. */
+public typealias PersonCardBackdrop = @Composable (Modifier) -> Unit
 
 /** Ce que l'hôte de la fiche sait faire pour une personne ; une action absente n'est pas offerte. */
 public data class LocationMapActions(
@@ -18,6 +22,8 @@ public data class LocationMapActions(
     /** « Demander à prolonger » (#22569), offert seulement si la demande l'est ; une fois partie, l'entrée dit « Demandé ». */
     val onAskExtend: (() -> Unit)? = null,
     val hasAskedExtend: Boolean = false,
+    /** Le champ spectral du Talkie, en fond de la fiche entière tant que je parle à cette personne. */
+    val talkieField: PersonCardBackdrop? = null,
 ) {
     public companion object {
         /**
@@ -26,7 +32,11 @@ public data class LocationMapActions(
          * Partager la mienne, et les tuiles Talkie et Bring qu'il ne pose pas viennent de l'application.
          */
         public fun resolve(host: LocationMapActions?, provided: LocationMapActions): LocationMapActions =
-            host?.copy(talkie = host.talkie ?: provided.talkie, bring = host.bring ?: provided.bring) ?: provided
+            host?.copy(
+                talkie = host.talkie ?: provided.talkie,
+                bring = host.bring ?: provided.bring,
+                talkieField = host.talkieField ?: provided.talkieField,
+            ) ?: provided
     }
 }
 
@@ -34,12 +44,13 @@ public data class LocationMapActions(
 public enum class PersonCardAction { CALL, WRITE, TALKIE, BRING }
 
 /**
- * Ce qui vit derrière ⋯, dans l'ordre du menu d'iOS (`UnifiedMapCardOverflow`). « Historique » et « Charge de la batterie »
- * n'existent pas encore sur Android (#22569).
+ * Ce qui vit derrière ⋯, dans l'ordre du menu d'iOS (`UnifiedMapCardOverflow`). « Itinéraire » n'y vit que si la ligne de
+ * distance, qui le lance d'un toucher, n'est pas là (#24046). « Historique » et « Charge de la batterie » n'existent pas
+ * encore sur Android (#22569).
  */
 internal enum class PersonCardMore { DIRECTIONS, SHARE_MINE, ASK_EXTEND }
 
-/** La ligne sous l'en-tête : la distance à moi, ou l'invitation à autoriser ma position (vue E3), ou rien. */
+/** La ligne sous l'en-tête : la distance à moi (elle lance l'itinéraire), ou l'invitation à autoriser ma position, ou rien. */
 internal sealed interface PersonCardDistance {
     data class Known(val meters: Double, val isApproximate: Boolean) : PersonCardDistance
     data object Invite : PersonCardDistance
@@ -48,17 +59,18 @@ internal sealed interface PersonCardDistance {
 
 /**
  * LA FICHE D'UNE PERSONNE SUR LA CARTE (#22517), la part PURE : iso `UnifiedMapPersonCardModel` (iOS). Sous le pouce,
- * Appeler · Écrire · Talkie · Bring, chacun seulement s'il est offert ; Itinéraire et « Partager la mienne » derrière ⋯.
+ * Appeler · Écrire · Talkie · Bring, chacun seulement s'il est offert ; « Partager la mienne » derrière ⋯. L'itinéraire
+ * part de la ligne de distance ; sans elle (ma position inconnue), il reste derrière ⋯ : il ne se perd jamais.
  */
 internal data class PersonCardLayout(val actions: List<PersonCardAction>, val more: List<PersonCardMore>) {
     companion object {
         val VISIBLE: List<PersonCardAction> = PersonCardAction.entries
 
-        fun of(actions: LocationMapActions): PersonCardLayout = PersonCardLayout(
+        fun of(actions: LocationMapActions, distance: PersonCardDistance = PersonCardDistance.Unknown): PersonCardLayout = PersonCardLayout(
             actions = VISIBLE.filter { actions.offers(it) },
             more = PersonCardMore.entries.filter { item ->
                 when (item) {
-                    PersonCardMore.DIRECTIONS -> true
+                    PersonCardMore.DIRECTIONS -> distance !is PersonCardDistance.Known
                     PersonCardMore.SHARE_MINE -> actions.onShareMine != null
                     PersonCardMore.ASK_EXTEND -> actions.onAskExtend != null
                 }

@@ -1,4 +1,5 @@
 import { MESSAGE_STICKER_ANIMATIONS, type MessageSticker, type MessageStickerAnimation } from '@meeshy/shared/types/message-sticker';
+import { readStickerRef } from '@meeshy/shared/types/sticker-ref';
 
 import type { Attachment, Message } from '@/lib/api/types';
 import { metadataOf, type MetadataRecord } from './message-metadata';
@@ -152,7 +153,12 @@ export function stickerOf(message: Pick<Message, 'metadata'> & HoistedFields): M
      seulement de quelle bibliothèque il vient. */
   const stickerId = typeof obj.stickerId === 'string' && obj.stickerId !== '' ? obj.stickerId : undefined;
 
-  if (emoji === undefined && templateId === undefined && stickerId === undefined) return null;
+  /* LA RÉFÉRENCE (#23142, #23218) — l'adresse du sticker, lue par la loi
+     partagée qui copie champ par champ : une clé étrangère reste dehors, une
+     référence illisible tombe SEULE et le descripteur hérité reste servi. */
+  const ref = readStickerRef(obj.ref) ?? undefined;
+
+  if (emoji === undefined && templateId === undefined && stickerId === undefined && ref === undefined) return null;
 
   return {
     ...(templateId === undefined ? {} : { templateId }),
@@ -160,6 +166,7 @@ export function stickerOf(message: Pick<Message, 'metadata'> & HoistedFields): M
     ...(animation === undefined ? {} : { animation: animation as MessageStickerAnimation }),
     ...(emoji === undefined ? {} : { emoji }),
     ...(stickerId === undefined ? {} : { stickerId }),
+    ...(ref === undefined ? {} : { ref }),
   };
 }
 

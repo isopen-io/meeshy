@@ -93,6 +93,96 @@ final class UnifiedMapPersonCardModelTests: XCTestCase {
         XCTAssertTrue(model.invitesMyPosition)
     }
 
+    // MARK: - L'épure de la fiche (#24045)
+
+    private let french = Locale(identifier: "fr_FR")
+
+    func test_whereAndWhen_namedPlace_saysThePlaceThenTheAgeAlone() {
+        let model = card(pin(circle: .friend))
+        let now = t0.addingTimeInterval(11 * 60)
+
+        XCTAssertEqual(UnifiedMapPeopleCopy.whereAndWhen(model, now: now),
+                       "Bastille · \(ProfileWhereStamp.minutesAgo(11).text(now: now))")
+    }
+
+    func test_whereAndWhen_noNamedPlace_saysTheAgeAlone_neverThePrecisionWord() {
+        let model = UnifiedMapPersonCardModel.make(pin: pin(circle: .friend, precision: .neighborhood), place: nil, me: me,
+                                                   isOffline: false, served: UnifiedMapCardServed())
+
+        XCTAssertEqual(UnifiedMapPeopleCopy.whereAndWhen(model, now: t0.addingTimeInterval(20)),
+                       ProfileWhereStamp.justNow.text(now: t0))
+    }
+
+    func test_whereAndWhen_neverSaysTheLiveSentence() {
+        let model = card(pin(circle: .friend))
+        let now = t0.addingTimeInterval(12)
+        let live = LocationMapCopy.freshness(SharedLocationFreshness(updatedAt: t0, now: now))
+
+        XCTAssertFalse(UnifiedMapPeopleCopy.whereAndWhen(model, now: now)?.contains(live) ?? true)
+    }
+
+    func test_distance_isTheBareDistance_forExactAndBlurredShares() throws {
+        let exact = card(pin(circle: .friend))
+        let blurred = card(pin(circle: .friend, precision: .neighborhood))
+        guard case let .exact(meters, _) = exact.distance, case let .approximate(blurredMeters) = blurred.distance else {
+            return XCTFail("attendu une distance exacte et une distance floue")
+        }
+
+        XCTAssertEqual(UnifiedMapPeopleCopy.distance(exact, locale: french), LocationMapCopy.distance(meters, locale: french))
+        XCTAssertEqual(UnifiedMapPeopleCopy.distance(blurred, locale: french),
+                       LocationMapCopy.distance(blurredMeters, locale: french))
+    }
+
+    func test_distance_withoutMyPosition_saysNothing() {
+        XCTAssertNil(UnifiedMapPeopleCopy.distance(card(pin(circle: .friend), me: nil), locale: french))
+    }
+
+    func test_directionsLabel_saysTheGestureThenTheDistance() {
+        XCTAssertEqual(UnifiedMapPeopleCopy.directionsLabel("2 km"), "\(LocationMapCopy.directions), 2 km")
+    }
+
+    func test_spoken_keepsTheCircleThePrecisionAndTheBattery() {
+        let model = UnifiedMapPersonCardModel.make(pin: pin(circle: .close, precision: .neighborhood), place: nil, me: me,
+                                                   isOffline: false, served: UnifiedMapCardServed(battery: battery()))
+
+        let spoken = UnifiedMapPeopleCopy.spoken(model, now: t0, locale: french)
+
+        XCTAssertTrue(spoken.contains(CircleLevelNames.title(of: .close)), "le cercle quitte l'écran, pas le lecteur d'écran")
+        XCTAssertTrue(spoken.contains(LocationMapCopy.precisionWord(.neighborhood)))
+        XCTAssertTrue(spoken.contains(BloodLocationCopy.battery(level: 34)))
+    }
+
+    func test_make_destination_isTheServedPosition() {
+        let model = card(pin(circle: .friend, latitude: 48.87))
+
+        XCTAssertEqual(model.destination, DirectionsDestination(latitude: 48.87, longitude: 2.35, name: "Nom awa"))
+    }
+
+    func test_directions_withADistance_liveOnTheDistanceButton_notBehindMore() {
+        XCTAssertFalse(card(pin(circle: .friend)).directionsBehindMore)
+    }
+
+    /// La flèche d'itinéraire est un bouton du bas, à côté d'Appeler, Écrire, Talkie et Bring (#24114).
+    func test_buttons_withADistance_leadWithDirections_thenTheActions() {
+        let model = card(pin(circle: .close))
+
+        XCTAssertEqual(model.buttons, [.directions, .action(.call), .action(.write), .action(.talkie), .action(.bring)])
+    }
+
+    func test_buttons_withoutMyPosition_inviteToAuthorizeItInTheSamePlace() {
+        let model = card(pin(circle: .friend), me: nil)
+
+        XCTAssertFalse(model.buttons.contains(.directions), "sans distance, l'itinéraire reste derrière ⋯")
+        XCTAssertEqual(model.buttons.first, .authorizeDistance)
+    }
+
+    func test_directions_withoutMyPosition_stayReachableBehindMore() {
+        let model = card(pin(circle: .friend), me: nil)
+
+        XCTAssertTrue(model.directionsBehindMore, "sans distance affichée, l'itinéraire garde un chemin")
+        XCTAssertTrue(model.hasMore)
+    }
+
     // MARK: - Le déplacement
 
     func test_shownMotion_freshFix_showsServedMotion() {
@@ -157,16 +247,16 @@ final class UnifiedMapPersonCardModelTests: XCTestCase {
 
     // MARK: - Derrière ⋯
 
-    func test_make_friendCircle_overflowHoldsDirectionsAndShareMine() {
+    func test_make_friendCircle_overflowHoldsShareMineAndAskWhere() {
         let model = card(pin(circle: .friend))
 
-        XCTAssertEqual(model.overflow, [.directions, .shareMine, .askWhere])
+        XCTAssertEqual(model.overflow, [.shareMine, .askWhere])
     }
 
     func test_make_askExtendOffered_overflowHoldsIt() {
         let model = card(pin(circle: .friend), served: UnifiedMapCardServed(canAskExtend: true))
 
-        XCTAssertEqual(model.overflow, [.directions, .shareMine, .askExtend, .askWhere])
+        XCTAssertEqual(model.overflow, [.shareMine, .askExtend, .askWhere])
     }
 
     // MARK: - « Tu es où ? » (#23175)
@@ -253,6 +343,20 @@ final class UnifiedMapPersonCardModelTests: XCTestCase {
         let window = try XCTUnwrap(card(pin(circle: .close)).remaining(now: t0.addingTimeInterval(18 * 60)))
 
         XCTAssertEqual(window.remainingMinutes, 42)
+    }
+
+    /// Le temps restant suit la date du relevé, sur la même ligne (#24114) ; le déplacement et l'écoute après lui.
+    func test_lineSignals_putTheRemainingTimeFirst_thenMotion_thenListening() throws {
+        let model = card(pin(circle: .blood, motion: .walking), served: UnifiedMapCardServed(listening: music))
+        let window = try XCTUnwrap(model.remaining(now: t0))
+
+        XCTAssertEqual(model.lineSignals(now: t0), [.remaining(window), .motion(.walking), .listening(music)])
+    }
+
+    func test_lineSignals_withNothingServed_isEmpty() {
+        let model = card(pin(circle: .friend))
+
+        XCTAssertEqual(model.lineSignals(now: t0.addingTimeInterval(7200)), [])
     }
 
     func test_remaining_shareUntilStopped_saysNothing() {

@@ -8,8 +8,7 @@ enum UnifiedMapScreenCopy {
     static func notice(_ notice: UnifiedMapNotice) -> String {
         switch notice {
         case .offline:
-            return String(localized: "unifiedMap.notice.offline", defaultValue: "Hors ligne · dernières positions connues",
-                          bundle: .main)
+            return String(localized: "unifiedMap.notice.offline", defaultValue: "Hors ligne", bundle: .main)
         case .layerFailed(.people):
             return String(localized: "unifiedMap.notice.people", defaultValue: "Positions indisponibles", bundle: .main)
         case .layerFailed(.publications):

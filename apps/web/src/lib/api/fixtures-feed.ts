@@ -46,7 +46,7 @@ export function feedPhotoStandIn(topHex: string, bottomHex: string, ratio: 'squa
 const THUMB_HASH_AMBER = 'LHkC';
 const THUMB_HASH_BLUE = 'PAo8';
 
-const feedPostDefaults = {
+export const feedPostDefaults = {
   likeCount: 0,
   commentCount: 0,
   repostCount: 0,

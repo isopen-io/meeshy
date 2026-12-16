@@ -1,7 +1,10 @@
+import '@/styles/call-button-press.css';
 import '@/styles/kit-motion.css';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject, type WheelEvent } from 'react';
 import { useStore } from 'zustand/react';
 
+import { GlyphSvg } from '@/components/glyph';
+import { CALL_BUBBLE_GLYPHS } from '@/components/glyphs-call-bubble';
 import { PeerAvatar } from '@/components/peer-avatar';
 import { StreamVideo } from '@/components/call-media-elements';
 import { MeeshyGlass, meeshyGlassRecipe } from '@/components/kit/meeshy-glass-tone';
@@ -28,14 +31,15 @@ import {
   type Size,
 } from '@/lib/calls/call-bubble';
 import { browserPreferenceStorage } from '@/lib/calls/call-devices';
-import { reducedCaption, reducedTitle } from '@/lib/calls/call-header';
+import { reducedTitle } from '@/lib/calls/call-header';
 import { cachedCallNames } from '@/lib/calls/call-header-names';
 import { pipOpenStore, remoteSource } from '@/lib/calls/call-pip';
+import { reducedFrameOf, REDUCED_STATE_KEY, type ReducedState } from '@/lib/calls/call-reduced-frame';
 import { peerColor } from '@/lib/calls/call-speaker-color';
-import { callStore, elapsedSeconds, formatCallClock, type ActiveCall } from '@/lib/calls/call-store';
-import { callStatusKey } from '@/lib/calls/call-view';
+import { callStore, type ActiveCall } from '@/lib/calls/call-store';
 import { translate } from '@/lib/i18n-catalog';
-import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
+import { useOnline } from '@/lib/net/online';
 import { initialsOf } from '@/lib/view/conversation';
 import { impact } from '@/lib/view/haptics';
 
@@ -49,9 +53,13 @@ import { impact } from '@/lib/view/haptics';
  *
  * #8145 — trois tailles, au pincement, à Ctrl + molette et aux touches + / −.
  * #8164 — un écran partagé s'y voit ENTIER, sur le fond neutre de la bulle.
- * #19696 — aucun bouton d'appel : la personne (sa vidéo, sinon son portrait)
- * et « nom · durée ». Micro, sortie, image dans l'image et raccrocher vivent
- * dans l'écran d'appel, comme sur iOS.
+ * #19696 — aucun bouton d'appel. Micro, sortie, image dans l'image et
+ * raccrocher vivent dans l'écran d'appel, comme sur iOS.
+ * #24128 (directive porteur du 2026-12-16) — des IMAGES seulement : l'autre (sa
+ * vidéo, sinon son portrait), MA caméra en incrustation quand elle tourne, l'icône
+ * de mon partage d'écran — la toucher propose « Arrêter » — et UNE icône d'état
+ * anormal, nommée pour le lecteur d'écran (`call-reduced-frame.ts`). Ni nom, ni
+ * durée.
  */
 
 /* Les marges que la bulle ne recouvre jamais : l'en-tête d'un écran (et ses
@@ -79,22 +87,53 @@ function useViewport(): Size {
   return viewport;
 }
 
-/** P18.5 — « nom · durée » sur le verre du kit (l'atome adaptatif, `CallTileNameplate` sur iOS), en bas à gauche du cadre, en portrait audio comme sur la vidéo ; le nom donné (#17341), sinon le nom d'affichage. */
-function BubbleCaption({ call }: { readonly call: ActiveCall }) {
-  const language = currentInterfaceLanguage();
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const handle = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(handle);
-  }, []);
-  const statusKey = callStatusKey(call);
-  const names = cachedCallNames(call);
-  const title = reducedTitle({ givenName: names.givenName, groupName: names.groupName, displayName: call.title });
-  const duration = statusKey === null ? formatCallClock(elapsedSeconds(call, now)) : translate(language, statusKey);
+const STATE_GLYPH: Readonly<Record<ReducedState, typeof CALL_BUBBLE_GLYPHS[keyof typeof CALL_BUBBLE_GLYPHS]>> = {
+  reconnecting: CALL_BUBBLE_GLYPHS.arrowsClockwise,
+  offline: CALL_BUBBLE_GLYPHS.wifiSlash,
+  'weak-network': CALL_BUBBLE_GLYPHS.cellSignalLow,
+  'peer-muted': CALL_BUBBLE_GLYPHS.speakerSlash,
+  'mic-muted': CALL_BUBBLE_GLYPHS.microphoneSlash,
+};
+
+const DISC = 'grid size-7 place-items-center rounded-full text-on-media';
+
+/** L'état anormal le plus grave, en icône nommée (et sa bulle d'aide) ; il ne prend aucun toucher. */
+function BubbleState({ state, language }: { readonly state: ReducedState; readonly language: InterfaceLanguage }) {
+  const label = translate(language, REDUCED_STATE_KEY[state]);
   return (
-    <MeeshyGlass as="span" tone="deep" className="pointer-events-none absolute bottom-1 start-1 max-w-[calc(100%-0.5rem)] truncate rounded-full px-2 text-mini tabular-nums text-on-media" data-call-bubble-caption="">
-      {reducedCaption(title, duration)}
+    <MeeshyGlass as="span" tone="deep" density="dense" role="img" aria-label={label} title={label} className={`pointer-events-none absolute end-1 top-1 z-20 ${DISC}`} data-call-bubble-state={state}>
+      <GlyphSvg glyph={STATE_GLYPH[state]} size={15} />
     </MeeshyGlass>
+  );
+}
+
+/** Mon partage : l'icône (une cible de 44 px autour d'un disque de 28) ; la toucher propose « Arrêter », qui arrête. */
+function BubbleShare({ language }: { readonly language: InterfaceLanguage }) {
+  const [proposing, setProposing] = useState(false);
+  return (
+    <>
+      <button type="button" aria-label={translate(language, 'call.screen.sharing')} aria-expanded={proposing} title={translate(language, 'call.screen.sharing')} onClick={() => setProposing(!proposing)} className="call-button-press absolute start-0 top-0 z-20 grid size-11 place-items-center" data-call-bubble-share="">
+        <span className={`glass-call-danger ${DISC}`}>
+          <GlyphSvg glyph={CALL_BUBBLE_GLYPHS.monitorArrowUp} size={15} />
+        </span>
+      </button>
+      {proposing ? (
+        <button
+          type="button"
+          aria-label={translate(language, 'call.screen.stop')}
+          onClick={() => {
+            setProposing(false);
+            impact('medium');
+            callActions.toggleScreen();
+          }}
+          className="call-button-press absolute inset-x-1 bottom-1 z-20 min-h-11 truncate rounded-full px-3 text-mini font-bold"
+          style={{ background: 'var(--color-on-media)', color: 'var(--ios-error-dark)' }}
+          data-call-bubble-stop-share=""
+        >
+          {translate(language, 'call.screen.stopShort')}
+        </button>
+      ) : null}
+    </>
   );
 }
 
@@ -151,6 +190,10 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
   const pinchFrom = useRef(0);
   const wheel = useRef(0);
   const source = remoteSource(call);
+  const shown = reducedFrameOf(call, useOnline());
+  /* Le nom que le lecteur d'écran entend : le nom donné (#17341), sinon le nom d'affichage — celui de la pastille. Rien ne l'écrit (#24128). */
+  const names = cachedCallNames(call);
+  const title = reducedTitle({ givenName: names.givenName, groupName: names.groupName, displayName: call.title }) ?? call.title;
   const tint = peerColor(call);
   const kind = source === null ? 'portrait' : 'video';
   const tier = fittingTier(placement.tier, viewport, INSETS, (candidate) => bubbleSize(kind, candidate));
@@ -233,7 +276,7 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
     <>
       <div
         role="group"
-        aria-label={`${call.title} · ${translate(language, 'call.bubble.ongoing')}`}
+        aria-label={`${title} · ${translate(language, 'call.bubble.ongoing')}`}
         ref={frame}
         popover="manual"
         className={`fixed z-[190] flex flex-col overflow-hidden rounded-card ${BUBBLE_GLASS.className}`}
@@ -279,13 +322,19 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
           {source === null ? (
             <PeerAvatar presenceKey={call.peerKey ?? undefined} initials={initialsOf(call.title)} color={tint} size={AVATAR[tier]} {...(call.avatar === null ? {} : { src: call.avatar })} />
           ) : (
-            <StreamVideo stream={source.stream} mirrored={source.mirrored} fit={source.fit} className="absolute inset-0 size-full" label={call.title} />
+            <StreamVideo stream={source.stream} mirrored={source.mirrored} fit={source.fit} className="absolute inset-0 size-full" label={title} />
           )}
-          <BubbleCaption call={call} />
           <span id={hintId} className="sr-only">
             {`${translate(language, 'call.bubble.moveHint')}. ${translate(language, 'call.bubble.resizeHint')}`}
           </span>
         </button>
+        {shown.self === null ? null : (
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-1 end-1 z-10 aspect-[3/4] w-[34%] overflow-hidden rounded-chip shadow-md" data-call-bubble-self="">
+            <StreamVideo stream={shown.self.stream} mirrored={shown.self.mirrored} className="size-full" self />
+          </span>
+        )}
+        {shown.abnormal === null ? null : <BubbleState state={shown.abnormal} language={language} />}
+        {shown.sharing ? <BubbleShare language={language} /> : null}
       </div>
     </>
   );

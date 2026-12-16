@@ -71,7 +71,7 @@ export function friendRowModelOf(params: {
   readonly now: Date;
   readonly engagement: ConversationEngagementSnapshot | undefined;
   readonly today: string;
-  readonly distance: { readonly text: string; readonly spoken: string } | undefined;
+  readonly distance: { readonly text: string; readonly spoken: string; readonly figure?: string | null } | undefined;
   readonly battery: BatteryBadge | undefined;
   readonly listening: ListeningBand | undefined;
   readonly mood: string | undefined;
@@ -83,7 +83,7 @@ export function friendRowModelOf(params: {
   const seen = Number.isNaN(seenAt) || params.now.getTime() - seenAt < 60_000 ? null : lastSeenLabel(new Date(seenAt), params.now, language);
   const detail = friendDetailOf({
     level,
-    distance: params.distance?.text,
+    distance: params.distance?.figure ?? params.distance?.text,
     presence,
     seen,
   });
@@ -229,7 +229,7 @@ export function FriendRowView({
           {model.flameDays === null ? null : <FriendFlame days={model.flameDays} />}
         </span>
         {person.username === '' ? null : <span className="friend-row__handle">@{person.username}</span>}
-        {hasFriendDetail(detail) ? <FriendDetailLine language={language} detail={detail} /> : null}
+        {hasFriendDetail(detail) ? <FriendDetailLine detail={detail} /> : null}
       </span>
       <span className="friend-row__trailing">
         <MeeshyGlassButton
@@ -263,15 +263,9 @@ export function FriendFlame({ days }: { readonly days: number }) {
   );
 }
 
-/** Le détail : cercle · distance · vu il y a — chacun seulement s'il est servi. */
-export function FriendDetailLine({ language, detail }: { readonly language: InterfaceLanguage; readonly detail: FriendDetail }) {
+/** Le détail : distance · vu il y a — chacun seulement s'il est servi ; le cercle vit sur l'avatar (#24048). */
+export function FriendDetailLine({ detail }: { readonly detail: FriendDetail }) {
   const parts = [
-    detail.circle === null ? null : (
-      <span key="circle" className="friend-row__circle" data-friend-detail="circle">
-        <span aria-hidden="true">{relationLevelIcon(detail.circle)}</span>
-        {relationLevelLabel(language, detail.circle)}
-      </span>
-    ),
     detail.distance === null ? null : (
       <span key="distance" className="friend-row__distance" data-friend-detail="distance">
         <DistanceGlyph size={11} />

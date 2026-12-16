@@ -7,6 +7,8 @@ import { usePrefersReducedMotion } from '@/lib/lottie/use-reduced-motion';
 /** Le moteur Mee (deux cents dessins) n'entre qu'avec le premier Mee posé. */
 const SceneStickerMee = lazy(() => import('./scene-sticker-mee'));
 
+const StickerRefView = lazy(() => import('./sticker-ref-view').then((m) => ({ default: m.StickerRefView })));
+
 /**
  * **LE DESSIN D'UN STICKER** (#22969) — la cascade `stickerRenditions` peinte
  * dans un carré `1em` dont `size` (une longueur CSS) fixe le côté : la scène
@@ -33,6 +35,12 @@ export function SceneStickerArt({
   const fail = () => setFailed(true);
   const label = nameOf(renditions);
   switch (head.kind) {
+    case 'ref':
+      return (
+        <Suspense fallback={rest}>
+          <StickerRefView reference={head.ref} side={size} alt={label} fallback={rest} />
+        </Suspense>
+      );
     case 'catalogue':
       return <CatalogueArt asset={head.asset} size={size} label={label} onFail={fail} />;
     case 'mee':

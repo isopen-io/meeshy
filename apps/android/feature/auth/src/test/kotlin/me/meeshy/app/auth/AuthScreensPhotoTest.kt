@@ -49,12 +49,33 @@ class AuthScreensPhotoTest {
         )
     }
 
-    private fun photograph(name: String) {
+    private fun photograph(name: String, renderModes: List<String> = listOf(SOFTWARE)) {
         compose.mainClock.advanceTimeBy(SETTLE_MS)
         compose.waitForIdle()
         val directory = File(checkNotNull(System.getProperty(DIRECTORY_PROPERTY)) { "$DIRECTORY_PROPERTY absent" })
         directory.mkdirs()
-        compose.onRoot().captureRoboImage(File(directory, "$name.png"))
+        captureWith(renderModes, File(directory, "$name.png"), earlier = null)
+    }
+
+    private fun captureWith(renderModes: List<String>, file: File, earlier: Throwable?) {
+        val mode = renderModes.firstOrNull() ?: throw checkNotNull(earlier) { "aucun mode de rendu pour ${file.name}" }
+        runCatching { captureIn(mode, file) }.onFailure { failure ->
+            System.err.println("AUTH-PHOTO ${file.name} : echec en rendu $mode")
+            failure.printStackTrace()
+            earlier?.let(failure::addSuppressed)
+            captureWith(renderModes.drop(1), file, failure)
+        }
+    }
+
+    private fun captureIn(mode: String, file: File) {
+        val previous = System.getProperty(PIXEL_COPY_PROPERTY)
+        if (mode == HARDWARE) System.setProperty(PIXEL_COPY_PROPERTY, HARDWARE) else System.clearProperty(PIXEL_COPY_PROPERTY)
+        try {
+            compose.onRoot().captureRoboImage(file)
+            println("AUTH-PHOTO ${file.name} : prise en rendu $mode")
+        } finally {
+            if (previous == null) System.clearProperty(PIXEL_COPY_PROPERTY) else System.setProperty(PIXEL_COPY_PROPERTY, previous)
+        }
     }
 
     private fun loginViewModel(): AuthViewModel {
@@ -107,7 +128,7 @@ class AuthScreensPhotoTest {
             }
             compose.waitForIdle()
             if (withChips) fillPhoneThenEmail()
-            photograph(name)
+            photograph(name, renderModes = listOf(HARDWARE, SOFTWARE))
         } finally {
             Dispatchers.resetMain()
         }
@@ -139,7 +160,30 @@ class AuthScreensPhotoTest {
     @Test
     fun `signup avec les deux puces sombre`() = photographSignup("signup-puces-sombre", darkTheme = true, withChips = true)
 
+    @Test
+    @Config(sdk = [30])
+    fun `signup au repos clair sans calque de flou`() =
+        photographSignup("signup-repos-clair-api30", darkTheme = false, withChips = false)
+
+    @Test
+    @Config(sdk = [30])
+    fun `signup au repos sombre sans calque de flou`() =
+        photographSignup("signup-repos-sombre-api30", darkTheme = true, withChips = false)
+
+    @Test
+    @Config(sdk = [30])
+    fun `signup avec les deux puces clair sans calque de flou`() =
+        photographSignup("signup-puces-clair-api30", darkTheme = false, withChips = true)
+
+    @Test
+    @Config(sdk = [30])
+    fun `signup avec les deux puces sombre sans calque de flou`() =
+        photographSignup("signup-puces-sombre-api30", darkTheme = true, withChips = true)
+
     private companion object {
+        const val PIXEL_COPY_PROPERTY = "robolectric.pixelCopyRenderMode"
+        const val HARDWARE = "hardware"
+        const val SOFTWARE = "software"
         const val MODE_PROPERTY = "meeshy.auth.photos"
         const val DIRECTORY_PROPERTY = "meeshy.auth.photosDir"
         const val SETTLE_MS = 3_000L

@@ -1,10 +1,11 @@
 import XCTest
 @testable import Meeshy
 
-/// #19696 — réduit en cercle ou en vignette, l'appel ne montre que la personne (sa vidéo, sinon son
-/// avatar) et la durée : aucun bouton d'appel, ni mini-menu à l'appui long ni barre aux paliers
-/// rectangle. Le toucher rend le plein écran, où vivent les commandes. Seul « Arrêter le partage »
-/// reste, pendant un partage d'écran : garde de confidentialité, pas commande d'appel.
+/// #19696 — réduite, la vignette de l'appel ne porte aucun bouton d'appel, ni mini-menu à l'appui
+/// long ni barre aux paliers rectangle. Le toucher rend le plein écran, où vivent les commandes.
+/// #24128 — elle ne montre que l'autre (sa vidéo, sinon son avatar), ma caméra quand elle est
+/// allumée, une icône d'état anormal, et l'icône de mon partage, dont le toucher propose
+/// « Arrêter le partage » : garde de confidentialité, pas commande d'appel.
 @MainActor
 final class CallBubbleViewMiniMenuWiringTests: XCTestCase {
 
@@ -20,12 +21,16 @@ final class CallBubbleViewMiniMenuWiringTests: XCTestCase {
         }
     }
 
-    func test_reducedCall_showsThePerson_andTheDuration() throws {
+    /// #24128 — la vignette ne montre que des images : l'autre, et ma caméra quand elle est allumée.
+    func test_reducedCall_showsThePerson_withoutNameNorDuration() throws {
         let source = try callBubbleViewSource()
         XCTAssertTrue(source.contains("CallParticipantVisual(width: size.width, height: size.height, cornerRadius: cornerRadius, callManager: callManager)"),
                       "la vignette porte la vidéo de l'autre, sinon son avatar (#19701 : plus de disque)")
-        XCTAssertTrue(source.contains("CallReducedCaption(callManager: callManager, style: .glass)"),
-                      "en vignette, l'étiquette « nom · durée »")
+        XCTAssertFalse(source.contains("CallReducedCaption("), "plus d'étiquette « nom · durée » sur la vignette (#24128)")
+        XCTAssertFalse(source.contains("TransientCallSignalGlyph("), "plus de barres de signal quand tout va bien (#24128)")
+        XCTAssertTrue(source.contains("CallReducedFrame.resolve("), "ce que la vignette montre se décide par la loi pure")
+        XCTAssertTrue(source.contains("CallReducedSelfInset("), "ma caméra en incrustation")
+        XCTAssertTrue(source.contains("CallReducedStateBadge(icon: abnormal)"), "un état anormal se dit par une icône")
     }
 
     func test_tapOnBubble_expandsToFullScreen() throws {
@@ -33,9 +38,77 @@ final class CallBubbleViewMiniMenuWiringTests: XCTestCase {
         XCTAssertTrue(source.contains(".onTapGesture { expandToFullScreen(in: geometry) }"))
     }
 
-    func test_shareStop_isTheOnlyControlLeft_whileSharing() throws {
+    /// #24128 — pendant mon partage, une icône ; la toucher propose « Arrêter le partage », dans
+    /// le cadre touchable de la fenêtre passe-plat (une feuille système tomberait hors d'atteinte).
+    func test_shareStop_isProposedByTheShareIcon_whileSharing() throws {
         let source = try callBubbleViewSource()
         XCTAssertTrue(source.contains("CallReturnPoint.showsShareStop(isSharing: callManager.screenShare.isSharing)"))
-        XCTAssertTrue(source.contains("CallShareStopButton"))
+        XCTAssertTrue(source.contains("CallReducedShareBadge(isProposingStop: isProposingShareStop)"))
+        XCTAssertTrue(source.contains("CallReducedStopShareButton"))
+        XCTAssertTrue(source.contains("callManager.screenShare.stopSharing()"), "confirmer arrête le partage, par l'action de toujours")
+        XCTAssertFalse(source.contains("confirmationDialog"), "une feuille système tomberait hors du cadre touchable de la fenêtre passe-plat")
+    }
+
+    // MARK: - La loi de la vignette (#24128)
+
+    private func frame(
+        cameraOn: Bool = false,
+        track: Bool = true,
+        suspended: Bool = false,
+        sharing: Bool = false,
+        reconnecting: Bool = false,
+        networkLost: Bool = false,
+        signalingDegraded: Bool = false,
+        peerMuted: Bool = false
+    ) -> CallReducedFrame {
+        CallReducedFrame.resolve(
+            isLocalVideoEnabled: cameraOn,
+            hasLocalVideoTrack: track,
+            isLocalVideoSuspended: suspended,
+            isSharingScreen: sharing,
+            isReconnecting: reconnecting,
+            isNetworkLost: networkLost,
+            isSignalingDegraded: signalingDegraded,
+            isPeerMuted: peerMuted
+        )
+    }
+
+    func test_frame_nominal_showsOnlyThePeer() {
+        XCTAssertEqual(frame(), CallReducedFrame(showsSelfInset: false, showsShareBadge: false, abnormal: nil))
+    }
+
+    func test_frame_myInset_iffMyCameraIsOnAndLive() {
+        XCTAssertTrue(frame(cameraOn: true).showsSelfInset)
+        XCTAssertFalse(frame(cameraOn: false).showsSelfInset)
+        XCTAssertFalse(frame(cameraOn: true, track: false).showsSelfInset, "sans piste locale, rien à montrer")
+        XCTAssertFalse(frame(cameraOn: true, suspended: true).showsSelfInset, "une caméra suspendue n'est pas allumée")
+    }
+
+    func test_frame_shareBadge_iffIShare() {
+        XCTAssertTrue(frame(sharing: true).showsShareBadge)
+        XCTAssertFalse(frame().showsShareBadge)
+    }
+
+    func test_frame_oneAbnormalBadge_mostSevereFirst() {
+        XCTAssertEqual(frame(peerMuted: true).abnormal, .peerMuted)
+        XCTAssertEqual(frame(signalingDegraded: true, peerMuted: true).abnormal, .signalingDegraded)
+        XCTAssertEqual(frame(networkLost: true, signalingDegraded: true, peerMuted: true).abnormal, .networkLost)
+        XCTAssertEqual(frame(reconnecting: true, networkLost: true, peerMuted: true).abnormal, .reconnecting)
+    }
+
+    func test_frame_accessibilityLabel_namesThePeer_theCallState_andWhatTheIconsSay() {
+        let label = frame(sharing: true, peerMuted: true).accessibilityLabel(callState: "Appel en cours", peerName: "Awa")
+
+        XCTAssertTrue(label.hasPrefix("Appel en cours — Awa"))
+        XCTAssertTrue(label.contains(CallStateIcon.peerMuted.accessibilityLabel))
+        XCTAssertTrue(label.contains(CallReducedFrame.sharingLabel))
+        XCTAssertEqual(frame().accessibilityLabel(callState: "Appel en cours", peerName: nil), "Appel en cours")
+        XCTAssertEqual(frame().accessibilityLabel(callState: "Appel en cours", peerName: ""), "Appel en cours")
+    }
+
+    func test_frame_labels_comeFromTheCatalogue() {
+        XCTAssertFalse(CallReducedFrame.sharingLabel.hasPrefix("call.reduced"))
+        XCTAssertFalse(CallReducedFrame.stopShareLabel.hasPrefix("call.reduced"))
+        XCTAssertNotEqual(CallReducedFrame.sharingLabel, CallReducedFrame.stopShareLabel)
     }
 }

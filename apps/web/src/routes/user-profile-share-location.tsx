@@ -1,8 +1,9 @@
 import {
-  SHARED_LOCATION_DEFAULT_PRECISION,
+  preselectedSharedLocationPrecision,
   SHARED_LOCATION_DURATIONS_MINUTES,
   type SharedLocationDurationMinutes,
   type SharedLocationPrecision,
+  type SharedLocationShareOrigin,
 } from '@meeshy/shared/types/shared-location-constants';
 import { memo, useState } from 'react';
 import { useStore } from 'zustand/react';
@@ -16,6 +17,7 @@ import { flattenFriendRequests, friendRequestsQueryKey, type FriendRequestsData,
 import { translate } from '@/lib/i18n-catalog';
 import { translateCircles, type CirclesCatalogKey } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { shareOriginOfAddress } from '@/lib/shared-locations/share-origin';
 import { liveShareRecents, type ShareRecentsMemory } from '@/lib/shared-locations/share-recents';
 import type { SharedLocationRosterEntry } from '@/lib/shared-locations/shared-location-roster';
 import { pointReplacementOps, type SharedLocationPointReplacement } from '@/lib/shared-locations/shared-location-point-replacement';
@@ -147,19 +149,24 @@ function Choice<T extends string | number>({
   );
 }
 
-/** La feuille du choix : durée et précision, la ville par défaut (on ouvre plus, jamais l'inverse). */
+/**
+ * La feuille du choix : durée et précision. La ville est présélectionnée pour un partage spontané, la position
+ * exacte en réponse à une demande (#24087) ; la personne voit le choix et valide elle-même.
+ */
 export function ShareLocationChoiceSheet({
   language,
   name,
+  origin = 'spontaneous',
   onShare,
   onClose,
 }: {
   readonly language: InterfaceLanguage;
   readonly name: string;
+  readonly origin?: SharedLocationShareOrigin;
   readonly onShare: (choice: { readonly precision: SharedLocationPrecision; readonly durationMinutes: SharedLocationDurationMinutes }) => void;
   readonly onClose: () => void;
 }) {
-  const [precision, setPrecision] = useState<SharedLocationPrecision>(SHARED_LOCATION_DEFAULT_PRECISION);
+  const [precision, setPrecision] = useState<SharedLocationPrecision>(preselectedSharedLocationPrecision(origin));
   const [durationMinutes, setDuration] = useState<SharedLocationDurationMinutes>(SHARED_LOCATION_DURATIONS_MINUTES[0]);
   return (
     <Sheet title={translateCircles(language, 'shareLocation.sheetTitle', { name })} presentation="bottom" bodyAs="div" closeLabel={translate(language, 'common.cancel')} onClose={onClose} dialogData={{ 'data-share-location-sheet': '' }}>
@@ -323,6 +330,8 @@ type RowProps = {
   readonly recents?: ShareRecentsMemory;
   /** « Tu es où ? » (#23316) ; par défaut, la demande à la passerelle. */
   readonly ask?: AskWhereAreYou;
+  /** D'où l'on vient (#24087) ; par défaut, ce que l'adresse dit (`?share=request` : la notification d'une demande). */
+  readonly origin?: SharedLocationShareOrigin;
 };
 
 /** `center` absent : aucun compte connecté, aucune ligne. */
@@ -330,9 +339,9 @@ export function ProfileShareLocationRow({ center = sharedLocationSharingCenter()
   return center === null ? null : <LiveShareLocationRow {...props} center={center} />;
 }
 
-function LiveShareLocationRow({ language, person, offered, onNotice, center, knownPeople = acceptedFriendsKnown, recents = liveShareRecents(), ask = liveAsk }: RowProps & { readonly center: SharedLocationSharingCenter }) {
+function LiveShareLocationRow({ language, person, offered, onNotice, center, knownPeople = acceptedFriendsKnown, recents = liveShareRecents(), ask = liveAsk, origin = shareOriginOfAddress() }: RowProps & { readonly center: SharedLocationSharingCenter }) {
   const ready = useCirclesCatalog(language);
-  const [choosing, setChoosing] = useState(false);
+  const [choosing, setChoosing] = useState(origin === 'request' && offered && center.entry(person.id) === null);
   const [replacing, setReplacing] = useState<{ readonly choice: ShareChoice; readonly asked: SharedLocationPointReplacement } | null>(null);
   useStore(center.store, (state) => state.roster);
   const busy = useStore(center.store, (state) => state.busy);
@@ -366,6 +375,7 @@ function LiveShareLocationRow({ language, person, offered, onNotice, center, kno
         <ShareLocationChoiceSheet
           language={language}
           name={name}
+          origin={origin}
           onClose={() => setChoosing(false)}
           onShare={(choice) => {
             setChoosing(false);

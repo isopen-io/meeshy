@@ -3,26 +3,19 @@ import MeeshySDK
 import MeeshyUI
 
 /// LA PORTE DU FEED (#21326) : la route `Route.nearbyDiscovery` (bouton carte du Feed, « Voir près d'ici ») ouvre la
-/// carte unifiée, côté publications, centrée sur le lieu touché s'il y en a un. Le staff y garde son outil
-/// « Découvrir » : son bouton rend l'écran « À proximité » à la même place, sur la même route.
+/// carte unifiée, côté publications, centrée sur le lieu touché s'il y en a un. L'outil staff « Découvrir » n'est pas
+/// le sien : l'écran le porte, pour être le même depuis chaque porte (#24112).
 struct UnifiedMapFeedDoor: View {
     let initialCoordinate: RouteCoordinate?
-
-    @State private var showsStaffTool = false
 
     var body: some View {
         let opening = UnifiedMapOpening.place(initialCoordinate)
         let context = UnifiedMapDoorContext(isUnified: UnifiedMapDoor.isUnified())
-        if showsStaffTool || UnifiedMapDoor.destination(opening, context: context) == .legacy {
+        if UnifiedMapDoor.destination(opening, context: context) == .legacy {
             NearbyDiscoveryView(initialCoordinate: initialCoordinate?.coordinate)
         } else {
-            UnifiedMapScreen(opening: opening, isPresented: false, onStaffTool: staffTool)
+            UnifiedMapScreen(opening: opening, isPresented: false)
         }
-    }
-
-    private var staffTool: (() -> Void)? {
-        guard UnifiedMapStaffTool.isOffered(role: AuthManager.shared.currentUser?.role) else { return nil }
-        return { showsStaffTool = true }
     }
 }
 

@@ -45,7 +45,11 @@ struct ProfileShareLocationRow: View {
         }
         .sheet(isPresented: $choosing) {
             ShareMyLocationSheet(recipients: [ShareMyLocationRecipient(userId: userId, name: displayName, circle: circle)],
-                                 center: center)
+                                 center: center, origin: SharedLocationRequestInbox.shared.origin(for: userId))
+        }
+        .task {
+            guard center.entry(for: userId) == nil, SharedLocationRequestInbox.shared.takeOpening(for: userId) else { return }
+            choosing = true
         }
     }
 

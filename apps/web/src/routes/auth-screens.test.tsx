@@ -34,7 +34,7 @@ describe('LoginScreen — la marque et la version', () => {
   test('rend le GLYPHE des trois traits, jamais l’icône d’application — UNE fois : le blason sur une ligne fait taire la marque de l’en-tête (#24012)', () => {
     expect(html.match(/<line/g)).toHaveLength(3);
     expect(html).toContain('data-auth-brand');
-    expect(html).not.toContain('data-auth-home');
+    expect(html.match(/data-auth-home/g)).toHaveLength(1);
     expect(html).not.toContain('/brand/logo.png');
   });
 

@@ -552,13 +552,11 @@ const PENDING_CLIENT_ENTRIES = {
   // retire par son identifiant opaque avant que le web ne colle, dépose ou construise un sticker (#23219).
   'stickers.resolve': { issue: 23219, reason: 'POST /stickers/resolve — une source déjà rangée rend son identifiant opaque, sans un octet téléversé' },
   'stickers.root': { issue: 23219, reason: 'POST /stickers — le téléversement unique d\'une source, converti en WebP, idempotent sur sa clé' },
-  'stickers.byId': { issue: 23219, reason: 'DELETE /stickers/:id — le retrait par l\'identifiant opaque' },
   // La migration unique des favoris et des récents du web vers les références (#23142, GL) : la feuille du web la
   // jouera en se nourrissant des packs installés (#23221).
   'stickers.legacyIdentities': { issue: 23221, reason: 'POST /stickers/legacy-identities — les favoris et les récents hérités traduits en références, une fois' },
   // Les versions immuables des packs de stickers (#23143, #23144) : la passerelle sert le manifeste d'une version et
   // les versions des packs installés avant que le web ne quitte son catalogue embarqué pour les lire (#23145).
-  'stickerPacks.bySlugRevisionsByRev': { issue: 23145, reason: 'GET /sticker-packs/:slug/revisions/:rev — le manifeste immuable d\'une version, que le web téléchargera une fois pour toutes' },
   'stickerPacks.installedRevisions': { issue: 23145, reason: 'GET /sticker-packs/installed/revisions — les versions des packs installés, revalidées par leur ETag' },
   // La table des combinaisons des packs de stickers publiés (#22861) : la passerelle la sert d'abord ; le fil du web
   // la lira à côté de `combinations.json` pour afficher la fusion d'un pack de créateur.
@@ -676,6 +674,12 @@ const PENDING_CLIENT_ENTRIES = {
   // (stickers, décorations, achievements) avec leurs exemples ; iOS, Android et le web ne l'appellent pas
   // encore — #24020 reste ouverte pour leur lot.
   'publishers.bySlugShops': { issue: 24020, reason: 'GET /publishers/:slug/shops — vitrine d’un créateur par genre, lot client iOS/Android/web' },
+  // Vérification du numéro par WhatsApp reçu (#24088, 2026-12-15) : la passerelle seule, les lots
+  // client web/iOS/Android (#24090/#24091/#24092) l'appelleront en remplacement du SMS payant.
+  'auth.phoneWhatsappChallenge': { issue: 24088, reason: 'POST /auth/phone/whatsapp-challenge — ouvre le défi, lot client web/iOS/Android' },
+  'auth.phoneWhatsappChallengeByChallengeId': { issue: 24088, reason: 'GET /auth/phone/whatsapp-challenge/:challengeId — l’état du défi, lot client web/iOS/Android' },
+  // Le webhook lui-même n'a jamais d'appelant Meeshy : Meta seul le POSTe (preuve de détention du numéro).
+  'webhooks.whatsapp': { issue: 24088, reason: 'GET+POST /webhooks/whatsapp — vérification Meta et remise du message, appelé par Meta seul' },
 };
 
 // 274 -> 271 (#6375, 2026-11-07) : `communities.byIdMembers`, `.byIdMembersByMemberId` et

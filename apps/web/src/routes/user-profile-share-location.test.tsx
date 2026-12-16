@@ -220,6 +220,55 @@ describe('la ligne branchée', () => {
   });
 });
 
+describe('répondre à une demande de position (#24087)', () => {
+  test('la feuille s’ouvre d’elle-même sur la position exacte, et « Partager » l’envoie en un geste', async () => {
+    const { center, starts } = makeCenter();
+    const host = await mount(<ProfileShareLocationRow language="fr" person={ADA} offered onNotice={noop} center={center} origin="request" />);
+    await settle();
+    expect(document.querySelector<HTMLInputElement>('input[name="share-location-precision"]:checked')?.value).toBe('exact');
+    await click(document.querySelector<HTMLButtonElement>('[data-share-location-confirm]'));
+    await settle();
+    expect(starts).toEqual([{ recipients: [{ userId: ADA_ID, precision: 'exact' }], durationMinutes: 60, position: PARIS }]);
+    expect(host.querySelector('[data-share-location-active]')?.textContent).toContain('position exacte');
+  });
+
+  test('flouter reste à un geste : la ville se choisit avant d’envoyer', async () => {
+    const { center, starts } = makeCenter();
+    await mount(<ProfileShareLocationRow language="fr" person={ADA} offered onNotice={noop} center={center} origin="request" />);
+    await settle();
+    await click(document.querySelector<HTMLInputElement>('input[name="share-location-precision"][value="city"]'));
+    await click(document.querySelector<HTMLButtonElement>('[data-share-location-confirm]'));
+    await settle();
+    expect(starts).toEqual([{ recipients: [{ userId: ADA_ID, precision: 'city' }], durationMinutes: 60, position: PARIS }]);
+  });
+
+  test('rien ne part tant que la personne n’a pas validé ; fermer n’envoie rien', async () => {
+    const { center, starts } = makeCenter();
+    await mount(<ProfileShareLocationRow language="fr" person={ADA} offered onNotice={noop} center={center} origin="request" />);
+    await settle();
+    expect(document.querySelector('[data-share-location-sheet]')).not.toBeNull();
+    expect(starts).toEqual([]);
+  });
+
+  test('sous Ami, la demande n’ouvre rien', async () => {
+    const { center } = makeCenter();
+    const host = await mount(<ProfileShareLocationRow language="fr" person={ADA} offered={false} onNotice={noop} center={center} origin="request" />);
+    await settle();
+    expect(host.innerHTML).toBe('');
+    expect(document.querySelector('[data-share-location-sheet]')).toBeNull();
+  });
+
+  test('un partage spontané garde la ville présélectionnée', async () => {
+    const { center } = makeCenter();
+    const host = await mount(<ProfileShareLocationRow language="fr" person={ADA} offered onNotice={noop} center={center} />);
+    await settle();
+    expect(document.querySelector('[data-share-location-sheet]')).toBeNull();
+    await click(host.querySelector<HTMLButtonElement>('[data-share-location]'));
+    await settle();
+    expect(document.querySelector<HTMLInputElement>('input[name="share-location-precision"]:checked')?.value).toBe('city');
+  });
+});
+
 describe('« Tu es où ? » à côté de « Partager ma position » (#23316, iso #23315)', () => {
   type Outcome = 'sent' | 'too-soon' | 'forbidden' | 'unavailable' | 'offline' | 'failed';
   const deferred = () => {

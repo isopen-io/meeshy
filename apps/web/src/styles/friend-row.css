@@ -89,18 +89,6 @@
     font-weight: 500;
   }
 
-  .friend-row__circle {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    color: var(--color-ios-brand-deep, var(--color-ios-brand));
-    font-weight: 600;
-  }
-
-  :root.dark .friend-row__circle {
-    color: var(--ios-indigo-300);
-  }
-
   .friend-row__distance {
     display: inline-flex;
     align-items: center;

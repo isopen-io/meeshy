@@ -115,6 +115,20 @@ on:
         type: boolean
         required: false
         default: false
+      # La fiche d'une personne et les rangées d'une zone de la carte (#24046), photographiées par Roborazzi et publiées
+      # en artefact (`android-map-screens`). Même régime que `auth_photos` : rien n'est enregistré au dépôt.
+      map_photos:
+        description: "Photographier la fiche et les rangées de zone de la carte (artefact seulement, aucun commit)"
+        type: boolean
+        required: false
+        default: false
+      # L'en-tête de mon profil, le haut de la face Actions, la feuille « Notre cercle » et les rangées d'amis (#24050),
+      # photographiés par Roborazzi et publiés en artefact (`android-profile-screens`). Même régime que `map_photos`.
+      profile_photos:
+        description: "Photographier les profils et les rangées d'amis (artefact seulement, aucun commit)"
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: android-${{ github.ref }}
@@ -254,7 +268,7 @@ jobs:
   android:
     name: Android (assemble + unit tests)
     needs: i18n
-    if: needs.i18n.outputs.android_touched == 'true' && !inputs.record_snapshots && !inputs.auth_photos
+    if: needs.i18n.outputs.android_touched == 'true' && !inputs.record_snapshots && !inputs.auth_photos && !inputs.map_photos && !inputs.profile_photos
     runs-on: ubuntu-latest
     # Measured on the first green runs (2026-08-12): ~8-10 min wall clock for
     # the whole job on a cold Gradle cache — of which assembleDebug is the bulk
@@ -509,7 +523,7 @@ jobs:
   release-r8:
     name: Release minifiée (R8 garde Retrofit et les modèles)
     needs: i18n
-    if: needs.i18n.outputs.android_touched == 'true' && !inputs.record_snapshots && !inputs.auth_photos
+    if: needs.i18n.outputs.android_touched == 'true' && !inputs.record_snapshots && !inputs.auth_photos && !inputs.map_photos && !inputs.profile_photos
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -577,7 +591,7 @@ jobs:
   # Enregistrement des références d'instantanés du kit (K00). Uniquement sur demande (workflow_dispatch).
   kit-snapshots-record:
     name: Enregistrer les instantanés du kit
-    if: github.event_name == 'workflow_dispatch' && (inputs.record_snapshots || inputs.auth_photos)
+    if: github.event_name == 'workflow_dispatch' && (inputs.record_snapshots || inputs.auth_photos || inputs.map_photos || inputs.profile_photos)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -652,6 +666,20 @@ jobs:
         if: ${{ !cancelled() && inputs.auth_photos }}
         run: ./gradlew :feature:auth:testDebugUnitTest --tests '*AuthScreensPhotoTest' -Pmeeshy.auth.photos=record --no-daemon
 
+      # Les photos de la carte (#24046) : quatre PNG sous build/ (jamais dans src), publiés en artefact plus bas.
+      - name: Photographier la fiche et les rangées de zone de la carte
+        if: ${{ !cancelled() && inputs.map_photos }}
+        run: ./gradlew :feature:contacts:testDebugUnitTest --tests '*MapScreensPhotoTest' -Pmeeshy.map.photos=record --no-daemon
+
+      # Les photos des profils (#24050) : huit PNG sous build/ (jamais dans src), publiés en artefact plus bas.
+      - name: Photographier les profils et les rangées d'amis
+        if: ${{ !cancelled() && inputs.profile_photos }}
+        run: >-
+          ./gradlew
+          :feature:profile:testDebugUnitTest --tests '*ProfileScreensPhotoTest'
+          :feature:contacts:testDebugUnitTest --tests '*FriendRowPhotoTest'
+          -Pmeeshy.profile.photos=record --no-daemon
+
       # #23866 — la clé est l'empreinte des jars présents : on ne sauve que si le run en a ajouté (une entrée par
       # ensemble d'images, pas une par run). `!cancelled()` : un job annulé peut couper un déplacement en cours.
       - name: Empreinte des images Robolectric
@@ -674,6 +702,34 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: ${{ steps.robolectric-images.outputs.key }}
 
+      # Un conteneur de session ne peut pas télécharger un artefact (stockage refusé par son proxy) : il ne lit que le
+      # JOURNAL du job. Chaque photo y est donc imprimée en base64 (lignes de 1 000 caractères), entre
+      # `PHOTO-BEGIN <fichier>` et `PHOTO-END <fichier>`, réduite en JPEG quand ImageMagick est là, brute sinon.
+      - name: Imprimer les photos dans le journal
+        if: ${{ always() && (inputs.auth_photos || inputs.map_photos || inputs.profile_photos) }}
+        run: |
+          shopt -s nullglob
+          files=(feature/auth/build/outputs/auth-photos/*.png feature/contacts/build/outputs/map-photos/*.png feature/profile/build/outputs/profile-photos/*.png feature/contacts/build/outputs/profile-photos/*.png)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::warning::aucune photo produite"
+            exit 0
+          fi
+          for f in "${files[@]}"; do
+            stem="$(basename "$f" .png)"
+            out="$RUNNER_TEMP/$stem.jpg"
+            if command -v convert > /dev/null && convert "$f" -resize '720x>' -quality 85 "$out" 2> /dev/null && [ -s "$out" ]; then
+              name="$stem.jpg"
+            else
+              out="$f"
+              name="$stem.png"
+            fi
+            echo "::group::photo $name ($(stat -c %s "$out") octets)"
+            echo "PHOTO-BEGIN $name"
+            base64 -w 1000 "$out"
+            echo "PHOTO-END $name"
+            echo "::endgroup::"
+          done
+
       - name: Publier les photos des écrans d'auth
         if: ${{ always() && inputs.auth_photos }}
         uses: actions/upload-artifact@v7
@@ -682,6 +738,32 @@ jobs:
           path: |
             apps/android/feature/auth/build/outputs/auth-photos/
             apps/android/feature/auth/build/reports/tests/testDebugUnitTest/
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: warn
+
+      - name: Publier les photos de la carte
+        if: ${{ always() && inputs.map_photos }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-map-screens
+          path: |
+            apps/android/feature/contacts/build/outputs/map-photos/
+            apps/android/feature/contacts/build/reports/tests/testDebugUnitTest/
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: warn
+
+      - name: Publier les photos des profils
+        if: ${{ always() && inputs.profile_photos }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-profile-screens
+          path: |
+            apps/android/feature/profile/build/outputs/profile-photos/
+            apps/android/feature/contacts/build/outputs/profile-photos/
+            apps/android/feature/profile/build/reports/tests/testDebugUnitTest/
+            apps/android/feature/contacts/build/reports/tests/testDebugUnitTest/
           retention-days: 7
           overwrite: true
           if-no-files-found: warn

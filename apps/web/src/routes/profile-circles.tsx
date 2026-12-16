@@ -35,7 +35,7 @@ const COUNT_STYLE = { color: SECTION_INK } as const;
 
 function Pills({ language, summary, counted }: { readonly language: InterfaceLanguage; readonly summary: ProfileCirclesSummary; readonly counted: boolean }) {
   return (
-    <ul className="grid grid-cols-5 gap-1 px-2 py-2.5" aria-busy={!counted}>
+    <ul className="flex justify-between gap-1 px-2 py-2.5" aria-busy={!counted}>
       {summary.entries.map(({ level, count }) => {
         const title = relationLevelLabel(language, level);
         return (
@@ -46,7 +46,7 @@ function Pills({ language, summary, counted }: { readonly language: InterfaceLan
               data-profile-circle={level}
               {...(counted ? { 'aria-label': translateCircles(language, 'circles.profile.open', { level: title, count: String(count) }) } : {})}
               className="grid min-w-0 justify-items-center gap-0.5 rounded-chip px-0.5 py-1.5 text-center focus-visible:outline-2 btn-press"
-              style={{ minHeight: 64, outlineColor: 'var(--color-ios-brand)' }}
+              style={{ minHeight: 64, minWidth: 44, outlineColor: 'var(--color-ios-brand)' }}
             >
               <span aria-hidden="true" className="grid size-7 place-items-center rounded-full text-[15px]" style={{ backgroundColor: `color-mix(in srgb, ${relationLevelTint(level)} 16%, transparent)` }}>
                 {relationLevelIcon(level)}

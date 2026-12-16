@@ -28,13 +28,31 @@ enum FriendRowFlame {
     }
 }
 
-/// La ligne de détail, dans cet ordre et séparée par « · » : le cercle (glyphe et nom du niveau), la distance d'un Sang
-/// qui la partage, puis « Vu il y a … » quand l'ami n'est pas en ligne.
+/// Ce que la ligne sait d'un ami, dans cet ordre : le cercle, la distance d'un Sang qui la partage, puis sa dernière
+/// activité quand il n'est pas en ligne. VoiceOver dit tout ; la ligne de détail n'ÉCRIT que `shown` (#24049) : la
+/// pastille de l'avatar porte déjà le cercle.
 enum FriendRowDetail {
     enum Part: Equatable {
         case circle(RelationLevel)
         case distance(BloodDistanceValue)
         case lastSeen(Date)
+    }
+
+    /// Ce que la ligne de détail écrit, séparé par « · » : « (flèche) 3,2 km », « (horloge) il y a 2 h ».
+    enum Shown: Equatable {
+        case distance(BloodDistanceValue)
+        case lastSeen(Date)
+    }
+
+    /// Le cercle ne s'écrit pas à côté de l'avatar qui le porte ; la distance et la fraîcheur gardent leur ordre.
+    static func shown(_ parts: [Part]) -> [Shown] {
+        parts.compactMap { part in
+            switch part {
+            case .circle: return nil
+            case .distance(let value): return .distance(value)
+            case .lastSeen(let date): return .lastSeen(date)
+            }
+        }
     }
 
     static func parts(
@@ -62,7 +80,12 @@ enum FriendRowDetail {
         presence != .online
     }
 
-    /// « Vu il y a 12 minutes ».
+    /// « il y a 12 min », derrière l'horloge : le glyphe dit « vu ».
+    static func lastSeenShown(_ lastActiveAt: Date) -> String {
+        lastActiveAt.relativeTimeString.lowercased()
+    }
+
+    /// « Vu il y a 12 min », la phrase que VoiceOver dit.
     static func lastSeenText(_ lastActiveAt: Date) -> String {
         String(format: String(localized: "contacts.list.last-seen", defaultValue: "Vu %@", bundle: .main),
                lastActiveAt.relativeTimeString.lowercased())

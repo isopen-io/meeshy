@@ -117,6 +117,14 @@ describe('clientInfoChanges — ce qu’un rafraîchissement réécrit', () => {
     });
   });
 
+  it('une session ouverte sur le web ne devient jamais mobile par déclaration (#24001), les autres champs suivent', () => {
+    const web = { appVersion: '2.0.3', appBuild: '203', platform: 'web', deviceName: null, deviceModel: null, osVersion: null };
+    expect(clientInfoChanges(web, declared({ platform: 'ios' }))).toEqual({ appVersion: '1.4.2', appBuild: '1874', deviceName: 'iPhone 15 Pro' });
+    expect(clientInfoChanges({ ...web, platform: 'pwa' }, declared({ platform: 'android' }))).not.toHaveProperty('platform');
+    expect(clientInfoChanges(web, declared({ platform: 'pwa' }))).toMatchObject({ platform: 'pwa' });
+    expect(clientInfoChanges({ ...web, platform: 'ios' }, declared({ platform: 'android' }))).toMatchObject({ platform: 'android' });
+  });
+
   it('un client qui ne déclare rien n’efface rien', () => {
     const stored = { appVersion: '1.4.1', appBuild: null, platform: 'ios', deviceName: null, deviceModel: null, osVersion: null };
     expect(clientInfoChanges(stored, EMPTY_CLIENT_SESSION_INFO)).toEqual({});

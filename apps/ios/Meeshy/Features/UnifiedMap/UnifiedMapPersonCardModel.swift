@@ -10,9 +10,25 @@ nonisolated enum UnifiedMapCardLaw {
     static let visibleActions: [UnifiedMapPersonAction] = [.call, .write, .talkie, .bring]
 }
 
+/// Un bouton de la rangée du bas (#24114) : l'itinéraire — libellé par la distance —, ou, sans ma position, l'invite à
+/// l'autoriser à sa place ; puis les actions sous le pouce.
+nonisolated enum UnifiedMapCardButton: Hashable, Sendable {
+    case directions
+    case authorizeDistance
+    case action(UnifiedMapPersonAction)
+}
+
+/// Ce que la ligne d'âge porte APRÈS la date du relevé (#24114) : le temps restant du partage, puis le déplacement et
+/// l'écoute. Chacun n'existe que servi.
+nonisolated enum UnifiedMapCardLineSignal: Equatable, Sendable {
+    case remaining(SharedLocationWindow)
+    case motion(SharedLocationMotion)
+    case listening(AvatarListening)
+}
+
 /// Ce qui vit derrière ⋯, dans l'ordre du menu.
 nonisolated enum UnifiedMapCardOverflow: String, CaseIterable, Sendable {
-    case directions, shareMine, askExtend, askWhere, history, pullBattery, withdrawMine
+    case shareMine, askExtend, askWhere, history, pullBattery, withdrawMine
 }
 
 /// Ce que l'hôte tient de SERVI sur une personne, en valeurs : la fiche ne lit aucun centre.
@@ -38,6 +54,8 @@ struct UnifiedMapPersonCardModel: Identifiable, Equatable {
     let updatedAt: Date
     let deadline: Date
     let distance: UnifiedMapDistance
+    /// Où mène « Itinéraire » : la position telle qu'elle est servie.
+    let destination: DirectionsDestination
     let listening: AvatarListening?
     let actions: [UnifiedMapPersonAction]
     /// Offertes, mais hors de `UnifiedMapCardLaw.visibleActions` : derrière ⋯.
@@ -56,6 +74,7 @@ struct UnifiedMapPersonCardModel: Identifiable, Equatable {
             updatedAt: pin.updatedAt, deadline: pin.deadline,
             distance: UnifiedMapDistance.resolve(
                 from: me, to: UnifiedMapPoint(latitude: pin.latitude, longitude: pin.longitude), precision: pin.precision),
+            destination: DirectionsDestination(latitude: pin.latitude, longitude: pin.longitude, name: pin.name),
             listening: opens(.listeningCategory, for: pin.circle) ? served.listening : nil,
             actions: parts.visible, moreActions: parts.more,
             overflow: overflow(circle: pin.circle, isOffline: isOffline, served: served),
@@ -90,6 +109,24 @@ struct UnifiedMapPersonCardModel: Identifiable, Equatable {
     /// Sans ma position, la distance devient une invitation à l'autoriser (vue E3).
     var invitesMyPosition: Bool { distance == .unknown }
 
+    /// La distance affichée EST le bouton d'itinéraire ; sans elle, « Itinéraire » passe derrière ⋯.
+    var directionsBehindMore: Bool { distance == .unknown }
+
+    /// La rangée du bas, dans l'ordre : où elle est (itinéraire ou invite), puis ce qu'on lui fait.
+    var buttons: [UnifiedMapCardButton] {
+        let lead: [UnifiedMapCardButton] = invitesMyPosition ? [.authorizeDistance] : [.directions]
+        return lead + actions.map(UnifiedMapCardButton.action)
+    }
+
+    func lineSignals(now: Date) -> [UnifiedMapCardLineSignal] {
+        [remaining(now: now).map(UnifiedMapCardLineSignal.remaining),
+         shownMotion(now: now).map(UnifiedMapCardLineSignal.motion),
+         listening.map(UnifiedMapCardLineSignal.listening)].compactMap { $0 }
+    }
+
+    /// ⋯ ne se montre que s'il a quelque chose à ouvrir.
+    var hasMore: Bool { !moreActions.isEmpty || !overflow.isEmpty || directionsBehindMore }
+
     /// Le déplacement à montrer maintenant : servi, frais (cinq minutes) et dessiné (immobile ne se dit pas).
     func shownMotion(now: Date) -> SharedLocationMotion? {
         LocationMotionGlyph.drawn(SharedLocationMotion.shown(motion, updatedAt: updatedAt, now: now))
@@ -104,7 +141,6 @@ struct UnifiedMapPersonCardModel: Identifiable, Equatable {
                                  served: UnifiedMapCardServed) -> [UnifiedMapCardOverflow] {
         UnifiedMapCardOverflow.allCases.filter { item in
             switch item {
-            case .directions: return true
             case .shareMine: return !served.sharesMineByDefault
             case .askExtend: return served.canAskExtend && !isOffline
             case .askWhere: return opens(.locationTemporary, for: circle) && !isOffline

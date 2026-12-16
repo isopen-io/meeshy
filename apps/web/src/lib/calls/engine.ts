@@ -41,7 +41,7 @@ import {
 import type { CaptionsContext, CaptionsPort } from './call-captions-controller';
 import { PASSTHROUGH_EFFECTS, type CameraEffectsPort } from './camera-effects';
 import { feedbackActions, feedbackPromptFor, type CallFeedbackIssue, type CallFeedbackRating } from './call-feedback';
-import { recordingNote, withJournalNote } from './call-journal-notes';
+import { recordingNote, withJournalNote, withMediaJournal } from './call-journal-notes';
 import { peerAlert } from './call-peer-alerts';
 import type { QualityLoop, QualityLoopDeps } from './call-quality-loop';
 import type { playCue, primeTones, startTone, stopTone } from './call-tones';
@@ -209,7 +209,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const write = (call: ActiveCall | null): void => store.setState({ call });
   const update = (fn: (call: ActiveCall) => ActiveCall): void => {
     const call = read();
-    if (call !== null) write(fn(call));
+    if (call !== null) write(withMediaJournal(call, fn(call), deps.viewerId(), deps.now()));
   };
   const emit = (event: string, payload: unknown): void => deps.transport()?.emit(event, payload);
   const request = async (event: string, payload: unknown): Promise<unknown> => {
@@ -1009,7 +1009,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     if (call === null || !isCallLive(call)) return;
     const muted = !call.micMuted;
     for (const track of localStream?.getAudioTracks() ?? []) track.enabled = !muted;
-    write({ ...call, micMuted: muted });
+    update((current) => ({ ...current, micMuted: muted }));
     if (call.phase.kind === 'outgoing') session.mutedWhileRinging = muted;
     session.captions?.micChanged();
     if (call.callId !== null) emit(CLIENT_EVENTS.CALL_TOGGLE_AUDIO, { callId: call.callId, enabled: !muted });

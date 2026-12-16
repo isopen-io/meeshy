@@ -200,12 +200,12 @@ const PLAIN_LABEL = {
   report: 'report.action',
 } as const satisfies Readonly<Record<'add' | 'write' | 'block' | 'unblock' | 'report', InterfaceCatalogKey>>;
 
-/* Accepter, refuser et annuler nomment la personne : iOS écrit « Accepter la
-   connexion » ; la v3.1 réutilise les libellés déjà traduits de « Découvrir ». */
-const NAMED_LABEL = {
-  accept: 'discover.connection.acceptLabel',
-  reject: 'discover.connection.rejectLabel',
-  cancel: 'discover.connection.cancelLabel',
+/* Accepter, refuser et annuler s'écrivent d'un verbe (#24048) : la fiche porte déjà le nom, que le nom
+   accessible du bouton garde (`ACTIONS[kind].aria`). Les mots sont ceux, déjà traduits, d'un appel. */
+const SHORT_LABEL = {
+  accept: 'call.accept',
+  reject: 'call.decline',
+  cancel: 'common.cancel',
 } as const satisfies Readonly<Record<'accept' | 'reject' | 'cancel', InterfaceCatalogKey>>;
 
 const TONE_COLOR: Readonly<Record<ActionTone, string>> = {
@@ -232,10 +232,8 @@ const ACTION_GLYPH: Readonly<Record<ProfileActionKind, ReactNode>> = {
  * la v3.1 garde les libellés déjà traduits de « Découvrir » — même mot, même
  * icône, même couleur de contexte sur les deux surfaces (dimension 6).
  */
-export const actionText = (language: InterfaceLanguage, kind: ProfileActionKind, name: string): string => {
-  if (kind === 'accept' || kind === 'reject' || kind === 'cancel') return translate(language, NAMED_LABEL[kind], { name });
-  return translate(language, PLAIN_LABEL[kind]);
-};
+export const actionText = (language: InterfaceLanguage, kind: ProfileActionKind): string =>
+  translate(language, kind === 'accept' || kind === 'reject' || kind === 'cancel' ? SHORT_LABEL[kind] : PLAIN_LABEL[kind]);
 
 /**
  * **L'ENCRE DE MARQUE NE SE PEINT PAS AVEC `--color-ios-brand`** (revue #7083),
@@ -295,15 +293,15 @@ export function ActionButton({
       <span aria-hidden="true" className="grid place-items-center">
         {isPending ? <MeeshyProgressRing progress={null} label={null} diameter={14} tint={{ solid: 'currentColor' }} /> : ACTION_GLYPH[kind]}
       </span>
-      {actionText(language, kind, name)}
+      {actionText(language, kind)}
     </button>
   );
 }
 
 const CONTEXT_KEY = {
-  pendingReceived: 'userProfile.context.received',
-  pendingSent: 'userProfile.context.sent',
-} as const satisfies Partial<Readonly<Record<ProfileRelation['kind'], InterfaceCatalogKey>>>;
+  pendingReceived: { seen: 'friends.section.toAnswer', said: 'userProfile.context.received' },
+  pendingSent: { seen: 'discover.announce.sent', said: 'userProfile.context.sent' },
+} as const satisfies Partial<Readonly<Record<ProfileRelation['kind'], { readonly seen: InterfaceCatalogKey; readonly said: InterfaceCatalogKey }>>>;
 
 export function ContextBanner({ language, relation, name }: { readonly language: InterfaceLanguage; readonly relation: ProfileRelation; readonly name: string }) {
   if (relation.kind !== 'pendingReceived' && relation.kind !== 'pendingSent') return null;
@@ -313,7 +311,8 @@ export function ContextBanner({ language, relation, name }: { readonly language:
       <span aria-hidden="true" className="pt-0.5" style={{ color: BRAND }}>
         <GlyphSvg glyph={PROFILE_GLYPHS.userPlus} size={14} />
       </span>
-      {translate(language, key, { name })}
+      <span aria-hidden="true">{translate(language, key.seen)}</span>
+      <span className="sr-only">{translate(language, key.said, { name })}</span>
     </p>
   );
 }

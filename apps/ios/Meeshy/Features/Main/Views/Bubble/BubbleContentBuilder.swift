@@ -548,10 +548,23 @@ extension BubbleContent {
     }
 
     /// La phrase d'un avis système composée CHEZ LE LECTEUR depuis sa
-    /// métadonnée — capture, arrivées, bascule du chiffrement —, ou `nil` pour
-    /// retomber sur le `content`. Partagée par les quatre modes.
+    /// métadonnée — capture, arrivées, bascule du chiffrement, action d'un
+    /// appel —, ou `nil` pour retomber sur le `content`. Partagée par les quatre modes.
     static func systemNoticeText(for message: Message) -> String? {
         captureNoticeText(for: message) ?? arrivalsNoticeText(for: message) ?? encryptionSwitchNoticeText(for: message)
+            ?? callActionNoticeText(for: message)
+    }
+
+    /// **L'avis d'une action faite pendant un appel** (#24124) — « Karim a fait
+    /// une capture d'écran de l'appel » — dans la langue d'interface du
+    /// lecteur. `nil` pour tout autre message, et pour un avis dont la
+    /// métadonnée ne se lit pas (action inconnue), qui retombe sur son `content`.
+    static func callActionNoticeText(
+        for message: Message,
+        language: String? = Bundle.main.preferredLocalizations.first
+    ) -> String? {
+        guard message.messageSource == .system, let notice = message.callActionNotice else { return nil }
+        return CallActionNoticeText.compose(notice, language: language)
     }
 
     /// **L'avis d'une bascule du chiffrement** (#12846, #12840) dans la langue

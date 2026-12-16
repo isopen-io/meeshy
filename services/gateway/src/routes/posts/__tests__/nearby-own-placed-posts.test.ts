@@ -127,7 +127,7 @@ describe('la carte de l\'auteur porte ses propres publications géolocalisées',
     });
 
     expect(res.statusCode).toBe(200);
-    expect(res.json().data).toEqual([{ cellLat: 48.86, cellLng: 2.29, count: 1, byType: { POST: 1, REEL: 0, STORY: 0 } }]);
+    expect(res.json().data).toEqual([{ cellLat: 48.86, cellLng: 2.29, count: 1, byType: { POST: 1, REEL: 0, STORY: 0, STATUS: 0 } }]);
   });
 });
 
@@ -152,5 +152,14 @@ describe('ownPlacedPostsWithin / withOwnPlacedPosts', () => {
       0.01,
     );
     expect(cells).toEqual([{ cellLat: 48.86, cellLng: 2.29, count: 3, post: 1, reel: 2, story: 0 }]);
+  });
+
+  it('compte un STATUS posé sous sa propre clé (#24047)', () => {
+    const cells = withOwnPlacedPosts(
+      [{ cellLat: 48.86, cellLng: 2.29, count: 2, post: 1, status: 1 }],
+      [{ id: 'mine', type: 'STATUS', latitude: 48.858, longitude: 2.2945 }],
+      0.01,
+    );
+    expect(cells).toEqual([{ cellLat: 48.86, cellLng: 2.29, count: 3, post: 1, status: 2 }]);
   });
 });

@@ -1,8 +1,11 @@
 import type { ComponentProps } from 'react';
 
 import { translate } from '@/lib/i18n-catalog';
+import { useShortViewport } from '@/lib/view/short-viewport';
 import { Link } from '@/routes/route-table';
 
+import { AuthTitle } from './auth-chrome';
+import { AuthStoreBadges } from './auth-store-badges';
 import { BrandMark } from './brand-mark';
 import { Glyph } from './glyph';
 import { InterfaceLanguageSelect, useInterfaceLanguage } from './public-header';
@@ -22,19 +25,24 @@ type RouteTarget = ComponentProps<typeof Link>['to'];
  *    l'application et le geste sortirait de Meeshy (revue de #5555, défaut 3).
  *    Le chevron se retourne en arabe (`rtl:-scale-x-100`) : il pointe vers
  *    le DÉBUT de la ligne, là d'où l'on vient.
- * 2. LA MARQUE — les trois traits SUIVIS du nom « Meeshy », un seul lien vers
- *    `/`. Le nom accessible (« Accueil de Meeshy ») contient le texte lu.
- * 3. LE SÉLECTEUR DE LANGUE — celui du site ; la coque installée le tait
+ * 2. LE SÉLECTEUR DE LANGUE — celui du site ; la coque installée le tait
  *    (porteur, 2026-10-14 : elle suit la langue de l'appareil).
+ * 3. LE BLASON, SOUS LA RANGÉE (#24012, D-253) — « (logo) Meeshy » en grand,
+ *    centré, sur UNE ligne, un seul lien vers `/` (son nom accessible,
+ *    « Accueil de Meeshy », contient le texte lu) ; les deux boutiques juste
+ *    après. Le même sur toutes les pages d'accès. Sur un téléphone court, ou
+ *    quand l'écran le demande (`blazon="none"`), il cède : la marque revient
+ *    alors, petite, dans la rangée — elle ne se dit jamais deux fois.
  *
- * Le titre, quand l'écran en a un, ouvre le CONTENU sous la rangée.
+ * Le titre, quand l'écran en a un, ouvre le CONTENU sous le blason.
  */
 export function AuthHeader({
   back,
   backSearch,
   title,
   languageChoice = !__SHELL__,
-  brand = true,
+  blazon = 'stores',
+  brandHeading = false,
 }: {
   readonly back: RouteTarget;
   /** Ce que le retour TRANSMET à l'écran qu'il rouvre — l'invitation,
@@ -42,11 +50,16 @@ export function AuthHeader({
   readonly backSearch?: Readonly<Record<string, string | undefined>>;
   readonly title?: string;
   readonly languageChoice?: boolean;
-  /** `false` quand l'écran porte lui-même « (logo) Meeshy » juste dessous
-   * (la connexion, #24012) : la marque ne se dit pas deux fois. */
-  readonly brand?: boolean;
+  /** `stores` : la marque puis les boutiques. `brand` : la marque seule, qui
+   * ne cède pas au téléphone court (un écran d'arrêt, le second facteur). `none` : rien sous la rangée. */
+  readonly blazon?: 'stores' | 'brand' | 'none';
+  /** La marque EST le titre de premier niveau (la connexion, qui se nomme
+   * au second) ; ailleurs la page porte le sien. */
+  readonly brandHeading?: boolean;
 }) {
   const language = useInterfaceLanguage();
+  const shortViewport = useShortViewport();
+  const showsBlazon = blazon === 'brand' || (blazon === 'stores' && !shortViewport);
   return (
     <>
       <header data-auth-header className="flex w-full shrink-0 items-center gap-1 px-2 pt-1">
@@ -61,12 +74,12 @@ export function AuthHeader({
         >
           <Glyph name="caretLeft" size={22} className="rtl:-scale-x-100" />
         </Link>
-        {brand ? (
+        {showsBlazon ? null : (
           <Link
             to="home"
             data-auth-home
             aria-label={translate(language, 'publicHeader.home')}
-            className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-chip px-1"
+            className="flex min-w-0 items-center gap-2 whitespace-nowrap rounded-chip px-1"
             style={{ minHeight: 44, color: 'var(--color-ios-ink)' }}
           >
             <BrandMark size={28} lineWidth={3} />
@@ -74,10 +87,18 @@ export function AuthHeader({
               Meeshy
             </span>
           </Link>
-        ) : null}
+        )}
         <span className="flex-1" />
         {languageChoice ? <InterfaceLanguageSelect language={language} /> : null}
       </header>
+      {showsBlazon ? (
+        <div data-auth-blazon className="grid w-full shrink-0 justify-items-center gap-2 px-6 pt-1">
+          <Link to="home" data-auth-home aria-label={translate(language, 'publicHeader.home')} className="btn-press grid place-items-center rounded-chip" style={{ minHeight: 44 }}>
+            <AuthTitle gradient="login" inline heading={brandHeading ? 'h1' : 'p'} />
+          </Link>
+          {blazon === 'stores' ? <AuthStoreBadges /> : null}
+        </div>
+      ) : null}
       {title === undefined ? null : (
         <h1 className="shrink-0 px-6 pt-2 text-center text-title font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
           {title}

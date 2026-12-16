@@ -612,6 +612,12 @@
       "long": 0,
       "explanations": 1
     },
+    "ios:Meeshy/locationMap": {
+      "labels": 132,
+      "words": 527,
+      "long": 5,
+      "explanations": 7
+    },
     "ios:Meeshy/magicLink": {
       "labels": 2,
       "words": 7,
@@ -1049,6 +1055,12 @@
       "words": 22,
       "long": 0,
       "explanations": 0
+    },
+    "ios:Meeshy/unifiedMap": {
+      "labels": 65,
+      "words": 188,
+      "long": 0,
+      "explanations": 1
     },
     "ios:Meeshy/unit": {
       "labels": 5,

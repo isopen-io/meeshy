@@ -1,11 +1,14 @@
 import * as authEndpoints from '@meeshy/shared/api/endpoints/auth';
 
+import { safeLocalStorage } from '../storage';
+
+import { apiConfig } from './config';
 import type { ApiResult, HttpRequest } from './http';
 import { isJwtDue } from './jwt-expiry';
-import { isJwtSuperseded } from './jwt-order';
+import { isJwtSuperseded, jwtNamesAccount } from './jwt-order';
 import { browserLocks, exclusiveOver, renewalLockName, type Exclusive } from './renewal-lock';
 import { heldAccountOf, type AuthenticatedSession, type SessionStoreApi } from './session';
-import { adoptPersisted, renewHeldToken, type SharedDisk } from './session-shared';
+import { adoptPersisted, followStorageChange, renewHeldToken, type SharedDisk } from './session-shared';
 
 /**
  * LA SESSION SE RENOUVELLE (#23996, D-250) — le JWT vit 24 heures, la session
@@ -64,7 +67,8 @@ export type SessionRenewer = {
   ensureFresh(): Promise<void>;
   /** `owner` : le compte qui a présenté le jeton, quand l'appelant le connaît.
    * Un autre compte tenu depuis ⇒ `abandoned`, jamais `renewed`. */
-  renewAfterRefusal(presentedToken: string, owner?: string | null): Promise<RenewalOutcome>;
+  renewAfterRefusal(presentedToken: string, owner?: string | null, replayed?: boolean): Promise<RenewalOutcome | null>;
+  storageChanged(): void;
 };
 
 /** Une passerelle qui ne répond pas n'est pas rappelée avant CHAQUE requête. */
@@ -75,6 +79,22 @@ const AGE_BELOW_MINIMUM = 'AGE_BELOW_MINIMUM';
 /** Trois renouvellements de suite répondus sans trancher, chacun confirmé par
  * un 401 de la passerelle : la session se ferme. */
 export const RENEWAL_UNDECIDED_LIMIT = 3;
+
+export const SESSION_TOKEN_SUPERSEDED = 'SESSION_TOKEN_SUPERSEDED';
+
+export const SUPERSEDED_WAIT_MS = 3_000;
+
+export const SUPERSEDED_POLL_MS = 100;
+
+const SUPERSEDED_POLLS = SUPERSEDED_WAIT_MS / SUPERSEDED_POLL_MS;
+
+export function deviceSessionShare(): Promise<{ readonly disk: SharedDisk; readonly shelved: ShelvedSessions }> {
+  const disk = { storage: safeLocalStorage(), origin: apiConfig.base };
+  return import('./accounts').then(({ createAccountVault }) => {
+    const vault = createAccountVault({ storage: disk.storage, now: () => Date.now(), origin: disk.origin });
+    return { disk, shelved: { read: (userId) => vault.preserved(userId), write: (userId, session) => vault.restash(userId, session) } };
+  });
+}
 
 /** La règle d'Android (`SessionRefresher.refuses`) : un 403 sans code d'âge
  * vient d'un intermédiaire, pas de la passerelle qui juge la session. Le 404
@@ -134,6 +154,7 @@ export function createSessionRenewer({
   now = () => Date.now(),
   exclusive = exclusiveOver(browserLocks()),
   shelved,
+  pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 }: {
   readonly store: SessionStoreApi;
   readonly disk: SharedDisk;
@@ -144,6 +165,7 @@ export function createSessionRenewer({
   readonly now?: () => number;
   readonly exclusive?: Exclusive;
   readonly shelved?: ShelvedSessions;
+  readonly pause?: (ms: number) => Promise<void>;
 }): SessionRenewer {
   let flight: Flight | null = null;
   /** La dernière tentative sans verdict : `answered` porte ce que la
@@ -164,7 +186,7 @@ export function createSessionRenewer({
 
   function adoptShelved(account: AuthenticatedSession): boolean {
     const kept = shelved?.read(account.user.id) ?? null;
-    if (kept === null || kept.token === '' || kept.token === account.token || isJwtSuperseded(kept.token, account.token)) return false;
+    if (kept === null || kept.token === account.token || !jwtNamesAccount(kept.token, account.user.id) || isJwtSuperseded(kept.token, account.token)) return false;
     return store.getState().renewToken({
       userId: account.user.id,
       presentedToken: account.token,
@@ -206,6 +228,7 @@ export function createSessionRenewer({
     if (!stillHolds(account)) return settledElsewhere(account);
     if (!result.ok) {
       const refusal: RenewalRefusal = { status: result.status, ...(result.code === undefined ? {} : { code: result.code }) };
+      if (refusal.status === 401 && refusal.code === SESSION_TOKEN_SUPERSEDED) return awaitNewer(account, refusal, SUPERSEDED_POLLS);
       if (!isRenewalRefusal(refusal)) return keep(account, answersWithoutDeciding(refusal) ? refusal : null);
       onRefused(refusal, account.user.id);
       return 'refused';
@@ -222,6 +245,17 @@ export function createSessionRenewer({
     undecided = null;
     if (applied) shelve(account.user.id);
     return applied ? 'renewed' : settledElsewhere(account);
+  }
+
+  async function awaitNewer(account: AuthenticatedSession, refusal: RenewalRefusal, pollsLeft: number): Promise<RenewalOutcome> {
+    if (!stillHolds(account)) return settledElsewhere(account);
+    if (adoptShared(account)) return 'renewed';
+    if (pollsLeft <= 0) {
+      onRefused(refusal, account.user.id);
+      return 'refused';
+    }
+    await pause(SUPERSEDED_POLL_MS);
+    return awaitNewer(account, refusal, pollsLeft - 1);
   }
 
   function keep(account: AuthenticatedSession, answered: RenewalRefusal | null): RenewalOutcome {
@@ -265,6 +299,7 @@ export function createSessionRenewer({
 
   return {
     isDue,
+    storageChanged: () => followStorageChange(store, disk),
     ensureFresh: async () => {
       const before = held();
       if (before === null || !isDue()) return;
@@ -273,12 +308,13 @@ export function createSessionRenewer({
       if (account === null || !isDue()) return;
       await renew(account);
     },
-    renewAfterRefusal: async (presentedToken, owner) => {
+    renewAfterRefusal: async (presentedToken, owner, replayed) => {
       const account = held();
       if (account === null) return 'abandoned';
       if (owner !== undefined && owner !== null && account.user.id !== owner) return 'abandoned';
       if (account.token !== presentedToken) return 'renewed';
       if (adoptShared(account)) return 'renewed';
+      if (replayed === true) return null;
       if (account.kept === false) {
         onRefused({ status: 401 }, account.user.id);
         return 'refused';

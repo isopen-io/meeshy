@@ -119,6 +119,22 @@ enum ProfileBringWording {
                       min(max(left, 0), perDay), perDay)
     }
 
+    /// Le compte complet, tel que VoiceOver le dit depuis que l'écran ne l'écrit plus (#24076) : « 2 / 3
+    /// aujourd'hui », sinon ce qui reste ou « Sans limite aujourd'hui ».
+    static func spokenCount(_ availability: BringAvailability) -> String {
+        counter(availability) ?? remaining(availability)
+    }
+
+    /// Ce que l'action dit après son nom : épuisée, pourquoi ; au dernier, rien de plus (sa pastille dit le compte) ;
+    /// sinon le compte, que rien d'autre ne dit.
+    static func hint(_ availability: BringAvailability, remaining: BringRemainingBadge, name: String) -> String? {
+        switch remaining {
+        case .exhausted: return quota(name: name)
+        case .last: return nil
+        case .silent: return spokenCount(availability)
+        }
+    }
+
     static func quota(name: String) -> String {
         String(format: String(localized: "bring.quota", defaultValue: "Plus de Bring aujourd’hui vers %@", bundle: .main), name)
     }

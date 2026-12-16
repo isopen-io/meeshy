@@ -97,7 +97,6 @@ struct PublisherShopsPanel: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint(String(localized: "shop.kind.open.hint", defaultValue: "Ouvre la boutique", bundle: .module))
             .accessibilityIdentifier("shop.creator.kind.\(kind.rawValue)")
             ForEach(PublisherShopSampleGroup.groups(of: kind)) { group in
                 sampleStrip(group, multiple: kind == .decorations)

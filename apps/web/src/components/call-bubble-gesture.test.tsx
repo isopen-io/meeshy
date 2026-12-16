@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
+import { callActions } from '@/lib/calls/call-actions';
 import type { ActiveCall } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
@@ -89,6 +90,56 @@ describe('la bulle répond quand on la pose', () => {
     expect(cues).toEqual(['light', 'light']);
 
     installHapticsDriver(null);
+    act(() => root.unmount());
+    host.remove();
+  });
+});
+
+describe('l’icône de mon partage propose de l’arrêter (#24128)', () => {
+  test('la toucher propose « Arrêter le partage » sans rouvrir l’appel ; « Arrêter » arrête le partage, une fois', () => {
+    const original = callActions.toggleScreen;
+    const originalExpand = callActions.expand;
+    const stops: number[] = [];
+    const expands: number[] = [];
+    callActions.toggleScreen = () => void stops.push(1);
+    callActions.expand = () => void expands.push(1);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    try {
+      act(() => root.render(<CallBubble call={{ ...call, screenSharing: true }} />));
+      const share = host.querySelector<HTMLButtonElement>('[data-call-bubble-share]');
+      if (share === null) throw new Error('aucune icône de partage');
+      expect(host.querySelector('[data-call-bubble-stop-share]')).toBeNull();
+      act(() => share.click());
+      expect(share.getAttribute('aria-expanded')).toBe('true');
+      const stop = host.querySelector<HTMLButtonElement>('[data-call-bubble-stop-share]');
+      expect(stop?.getAttribute('aria-label')).toBe('Arrêter le partage d’écran');
+      expect(stop?.className).toContain('min-h-11');
+      expect(expands).toEqual([]);
+      act(() => stop?.click());
+      expect(stops).toEqual([1]);
+      expect(expands).toEqual([]);
+      expect(host.querySelector('[data-call-bubble-stop-share]')).toBeNull();
+    } finally {
+      callActions.toggleScreen = original;
+      callActions.expand = originalExpand;
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
+
+  test('le partage fini, la proposition s’en va avec l’icône', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => root.render(<CallBubble call={{ ...call, screenSharing: true }} />));
+    act(() => host.querySelector<HTMLButtonElement>('[data-call-bubble-share]')?.click());
+    act(() => root.render(<CallBubble call={{ ...call, screenSharing: false }} />));
+    expect(host.querySelector('[data-call-bubble-share]')).toBeNull();
+    expect(host.querySelector('[data-call-bubble-stop-share]')).toBeNull();
+    act(() => root.render(<CallBubble call={{ ...call, screenSharing: true }} />));
+    expect(host.querySelector('[data-call-bubble-stop-share]')).toBeNull();
     act(() => root.unmount());
     host.remove();
   });

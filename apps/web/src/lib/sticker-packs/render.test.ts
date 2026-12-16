@@ -150,3 +150,15 @@ describe('une zone à morceaux écrit sa valeur répartie, chaque morceau dans s
     expect(texts(render({}))).toEqual(['12', '00']);
   });
 });
+
+describe('le calque des zones posé SUR un film (#23218)', () => {
+  test('sans image, le SVG ne porte que les textes : il se pose au-dessus de la couche Lottie', () => {
+    const svg = renderInstantSvg({ title: 'Carte', zones: [zone()] }, { slots: { ligne1: 'Dakar' }, uid: 'f' });
+    expect(svg).not.toContain('<image');
+    expect(svg).toContain('Dakar');
+  });
+
+  test('avec une image, elle reste dessinée sous les textes, comme avant', () => {
+    expect(renderInstantSvg({ title: 'Carte', zones: [zone()] }, { imageHref: '/a.webp', slots: {}, uid: 'f' })).toContain('<image href="/a.webp"');
+  });
+});

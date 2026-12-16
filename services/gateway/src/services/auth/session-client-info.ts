@@ -34,11 +34,17 @@ export const SESSION_CLIENT_SELECT = {
   osVersion: true,
 } as const;
 
+const WEB_PLATFORMS: ReadonlySet<string> = new Set(['web', 'pwa']);
+const isWebPlatform = (platform: string | null): boolean => WEB_PLATFORMS.has((platform ?? '').trim().toLowerCase());
+
+const leavesTheWeb = (field: SessionClientField, stored: StoredSessionClientInfo, value: string): boolean =>
+  field === 'platform' && isWebPlatform(stored.platform) && !isWebPlatform(value);
+
 export function clientInfoChanges(stored: StoredSessionClientInfo, declared: ClientSessionInfo): SessionClientChanges {
   return Object.fromEntries(
     SESSION_CLIENT_FIELDS.flatMap((field) => {
       const value = declared[field];
-      return value !== null && value !== stored[field] ? [[field, value]] : [];
+      return value !== null && value !== stored[field] && !leavesTheWeb(field, stored, value) ? [[field, value]] : [];
     }),
   );
 }

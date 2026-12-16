@@ -6,7 +6,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.onNodeWithTag
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.location.GeoPoint
+import me.meeshy.sdk.model.location.ProfileWhereStamp
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -104,9 +107,22 @@ class ProfileWhereMapActionTest {
             }
         }
         compose.onNodeWithText(open).assertDoesNotExist()
-        compose.onNodeWithTag(PROFILE_WHERE_HERO_TAG).assertContentDescriptionEquals("Léo, Last known position · 7 min ago")
+        compose.onNodeWithTag(PROFILE_WHERE_HERO_TAG).assertContentDescriptionEquals("Léo, last known location · 7 min ago")
         compose.onNodeWithTag(PROFILE_WHERE_HERO_TAG).performClick()
         compose.onNodeWithText(map).assertIsDisplayed()
+    }
+
+    @Test
+    fun `the legend shows the age alone, the last known position is only spoken (#24046)`() {
+        val sevenMinutesAgo = ProfileWhereStamp.of(1_800_000_000_000L - 7 * 60_000L, 1_800_000_000_000L)
+        compose.setContent {
+            MeeshyTheme {
+                Text(profileWhereLegend(sevenMinutesAgo).orEmpty(), Modifier.testTag("legend"))
+                Text(profileWhereLegend(null) ?: "none", Modifier.testTag("legend-without-time"))
+            }
+        }
+        compose.onNodeWithTag("legend").assertTextEquals("7 min ago")
+        compose.onNodeWithTag("legend-without-time").assertTextEquals("none")
     }
 
     @Test
@@ -114,6 +130,6 @@ class ProfileWhereMapActionTest {
         compose.setContent {
             MeeshyTheme { ProfileWhereHero(title = "Léo", point = GeoPoint(48.85, 2.35), atMillis = null, onTap = {}) }
         }
-        compose.onNodeWithTag(PROFILE_WHERE_HERO_TAG).assertContentDescriptionEquals("Léo, Last known position")
+        compose.onNodeWithTag(PROFILE_WHERE_HERO_TAG).assertContentDescriptionEquals("Léo, last known location")
     }
 }

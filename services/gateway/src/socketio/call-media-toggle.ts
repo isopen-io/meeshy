@@ -2,6 +2,7 @@ import type { MeeshySocket as Socket } from './typed-socket';
 import type { CallService } from '../services/CallService';
 import { CALL_EVENTS, CALL_ERROR_CODES } from '@meeshy/shared/types/video-call';
 import type { CallError, CallMediaToggleClientEvent, CallMediaToggleEvent, CallMediaType } from '@meeshy/shared/types/video-call';
+import type { CallMediaEventKind } from '@meeshy/shared/types/call-capture';
 import { validateSocketEvent, isValidationFailure } from '../middleware/validation';
 import { socketMediaToggleSchema } from '../validation/call-schemas';
 import { checkSocketRateLimit, SOCKET_RATE_LIMITS, type SocketRateLimiter } from '../utils/socket-rate-limiter';
@@ -27,7 +28,27 @@ export type MediaToggleDeps = {
   readonly rateLimiter: SocketRateLimiter;
   readonly mapMediaToggleError: (error: unknown, fallbackMessage: string) => CallError;
   readonly resolveActiveCallParticipant: (userId: string, callId: string) => Promise<any>;
+  /**
+   * #24130 — chaque bascule s'inscrit au journal de l'appel, sur ses seules
+   * TRANSITIONS ; le partage d'écran y gagne en plus une ligne dans la
+   * conversation (#24124). Le micro et la caméra restent au journal.
+   */
+  readonly mediaChanged?: (input: {
+    readonly callId: string;
+    readonly participantId: string;
+    readonly userId: string | null;
+    readonly kind: CallMediaEventKind;
+  }) => Promise<unknown>;
 };
+
+const MEDIA_EVENT_KIND: Readonly<Record<CallMediaType, readonly [off: CallMediaEventKind, on: CallMediaEventKind]>> = {
+  audio: ['audio-off', 'audio-on'],
+  video: ['video-off', 'video-on'],
+  screen: ['screen-share-stopped', 'screen-share-started'],
+};
+
+export const mediaEventKind = (mediaType: CallMediaType, enabled: boolean): CallMediaEventKind =>
+  MEDIA_EVENT_KIND[mediaType][enabled ? 1 : 0];
 
 /**
  * LE CORPS PARTAGÉ de `call:toggle-audio` et `call:toggle-video` — les deux
@@ -145,6 +166,9 @@ export async function handleMediaToggle(
       CALL_EVENTS.MEDIA_TOGGLED,
       toggleEvent
     );
+
+    deps.mediaChanged?.({ callId: data.callId, participantId, userId: resolved.userId ?? null, kind: mediaEventKind(mediaType, data.enabled) })
+      .catch((journalError: unknown) => logger.error('media journal failed', { callId: data.callId, error: journalError }));
 
     logger.info(`✅ Socket: ${mediaType} toggled`, {
       callId: data.callId,

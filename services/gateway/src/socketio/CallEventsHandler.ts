@@ -48,7 +48,8 @@ import type { ReactionMutationManager } from './broadcastReactionMutation';
 import { CallRecordingService } from '../services/calls/callRecording';
 import { notifyMissedCallAfterEnd, notifyMissedCallAfterEndDetached } from '../services/calls/missedCallAfterEnd';
 import { callRosterFrom, prismaCallRecordingRepository } from '../services/calls/callRecordingRepository';
-import { prismaCallCaptureJournal, type CallCaptureJournal } from '../services/calls/callCaptureJournal';
+import { prismaCallCaptureJournal } from '../services/calls/callCaptureJournal';
+import { callActionNotifier, noticingCaptureJournal, type NoticingCallCaptureJournal } from '../services/calls/callActionNotice';
 import { buildCallInitiatedEvent, pushIncomingCall, ringCalleeSockets, ringConversationFields } from './call-ring';
 import {
   type CallParticipantResolverDeps,
@@ -144,7 +145,7 @@ export class CallEventsHandler {
   private callService: CallService;
   private notificationService: NotificationService | null = null;
   private readonly callRecording: CallRecordingService;
-  private readonly captureJournal: CallCaptureJournal;
+  private readonly captureJournal: NoticingCallCaptureJournal;
   private pushService: PushNotificationService | null = null;
   private readonly callInvitations: CallInvitationLifecycle;
   private zmqClient: ZmqTranslationClient | null = null;
@@ -316,7 +317,7 @@ export class CallEventsHandler {
   constructor(private prisma: PrismaClient, callService?: CallService) {
     this.callService = callService ?? new CallService(prisma);
     this.callInvitations = createCallInvitationLifecycle({ prisma, pushService: () => this.pushService, notificationService: () => this.notificationService });
-    this.captureJournal = prismaCallCaptureJournal(prisma);
+    this.captureJournal = noticingCaptureJournal(prismaCallCaptureJournal(prisma), callActionNotifier({ prisma, broadcast: () => this.messageBroadcaster }));
     this.callRecording = new CallRecordingService({ repository: prismaCallRecordingRepository(prisma), roster: callRosterFrom(this.callService), now: () => new Date() });
     // Defensive TTL sweep: runs every 60s to evict stale offer entries whose
     // call ended via a path that skipped clearBufferedOffer (error branches,
@@ -1410,10 +1411,9 @@ export class CallEventsHandler {
   ): Promise<void> {
     return handleMediaToggleBody(
       {
-        callService: this.callService,
-        rateLimiter: this.rateLimiter,
-        mapMediaToggleError,
+        callService: this.callService, rateLimiter: this.rateLimiter, mapMediaToggleError,
         resolveActiveCallParticipant: (userId, callId) => this.resolveActiveCallParticipant(userId, callId),
+        mediaChanged: (input) => this.captureJournal.mediaChanged(input),
       },
       socket, getUserId, data, mediaType
     );

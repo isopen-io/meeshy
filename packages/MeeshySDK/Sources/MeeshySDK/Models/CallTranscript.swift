@@ -33,21 +33,48 @@ public struct CallTranscript: Codable, Sendable, CacheIdentifiable, Equatable {
         conversationId = try container.decode(String.self, forKey: .conversationId)
         callStartedAt = try container.decode(Date.self, forKey: .callStartedAt)
         segments = try container.decode([CallTranscriptSegment].self, forKey: .segments)
-        captures = try container.decodeIfPresent([CallTranscriptCapture].self, forKey: .captures) ?? []
+        captures = try container.decodeIfPresent([LossyCallTranscriptCaptureEntry].self, forKey: .captures)?.compactMap(\.value) ?? []
     }
 }
 
-/// #16665 — ce qu'une ligne de capture dit : une capture ponctuelle, un
-/// enregistrement d'écran qui commence, ou une borne de l'enregistrement
-/// consenti de l'appel. Les valeurs sont celles du fil de la passerelle.
+/// Une ligne gardée par une version plus récente (une sorte que ce client ne
+/// connaît pas) se laisse de côté : elle n'efface jamais le journal relu.
+private struct LossyCallTranscriptCaptureEntry: Decodable {
+    let value: CallTranscriptCapture?
+
+    init(from decoder: Decoder) throws {
+        value = try? CallTranscriptCapture(from: decoder)
+    }
+}
+
+/// #16665 — ce qu'une ligne du journal de l'appel dit : une capture
+/// ponctuelle, un enregistrement d'écran qui commence ou s'arrête, une borne
+/// de l'enregistrement consenti de l'appel, et (#24130) un partage d'écran,
+/// un micro ou une caméra qui bascule. Les valeurs sont celles du fil de la
+/// passerelle (`CallCaptureEvent.kind`) ; une sorte inconnue se laisse de côté.
 public enum CallTranscriptCaptureKind: String, Codable, Sendable, Equatable, CaseIterable {
     case screenshot
     case recording
+    case recordingStopped = "recording-stopped"
+    case screenShareStarted = "screen-share-started"
+    case screenShareStopped = "screen-share-stopped"
     case callRecordingStarted = "call-recording-started"
     case callRecordingStopped = "call-recording-stopped"
+    case audioOff = "audio-off"
+    case audioOn = "audio-on"
+    case videoOff = "video-off"
+    case videoOn = "video-on"
 
-    /// Une borne de l'enregistrement de l'appel ne nomme personne.
+    /// Une borne de l'enregistrement de l'appel ne nomme personne ; toute
+    /// autre ligne nomme son auteur.
     public var namesCapturer: Bool {
+        self != .callRecordingStarted && self != .callRecordingStopped
+    }
+
+    /// Seules une capture d'écran et un enregistrement d'écran qui commence
+    /// lèvent l'alerte rouge chez les autres : un micro, une caméra ou un
+    /// partage qui bascule n'est qu'une ligne du journal.
+    public var raisesCaptureAlert: Bool {
         self == .screenshot || self == .recording
     }
 }

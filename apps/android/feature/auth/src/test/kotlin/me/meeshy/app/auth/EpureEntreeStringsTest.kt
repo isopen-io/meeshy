@@ -195,7 +195,7 @@ class EpureEntreeStringsTest {
         )
         val fr = all("values-fr")
         assertThat(fr["login_identifier_label"]).isEqualTo("E-mail, téléphone ou pseudo")
-        assertThat(fr["login_continue"]).isEqualTo("Continuer")
+        assertThat(fr["login_continue"]).isEqualTo("Me connecter")
         assertThat(fr["login_door_needs_password_or_email"])
             .isEqualTo("Saisissez votre mot de passe, ou votre e-mail pour recevoir un code.")
         folders.forEach { folder ->
@@ -205,5 +205,53 @@ class EpureEntreeStringsTest {
                 assertWithMessage("$folder/$key").that(specifiers(texts.getValue(key))).isEqualTo(specifiers(fr.getValue(key)))
             }
         }
+    }
+
+    private val explicitEntryLabels = mapOf(
+        "login_continue" to listOf(
+            "Sign me in", "Me connecter", "Entrar en mi cuenta", "Entrar na minha conta",
+            "Mich anmelden", "Accedere al mio account", "تسجيل دخولي",
+        ),
+        "login_signup_link" to listOf(
+            "I want to create an account!", "Je veux créer un compte !", "¡Quiero crear una cuenta!", "Quero criar uma conta!",
+            "Ich möchte ein Konto erstellen!", "Voglio creare un account!", "أريد إنشاء حساب!",
+        ),
+        "signup_phased_submit" to listOf(
+            "Create my account", "Créer mon compte", "Crear mi cuenta", "Criar a minha conta",
+            "Mein Konto erstellen", "Creare il mio account", "إنشاء حسابي",
+        ),
+        "signup_have_account" to listOf(
+            "I already have an account", "J’ai déjà un compte", "Ya tengo una cuenta", "Já tenho uma conta",
+            "Ich habe schon ein Konto", "Ho già un account", "لديّ حساب بالفعل",
+        ),
+    )
+
+    @Test
+    fun `the entry buttons say what they do, like the site, in the seven languages`() {
+        explicitEntryLabels.forEach { (key, expected) ->
+            folders.forEachIndexed { index, folder ->
+                assertWithMessage("$folder/$key").that(all(folder)[key]).isEqualTo(expected[index])
+            }
+        }
+    }
+
+    @Test
+    fun `the questions before the entry links and the doubled legal row are gone from the seven folders`() {
+        val gone = listOf("login_signup_prompt", "signup_legal")
+        folders.forEach { folder ->
+            assertWithMessage(folder).that(gone.filter { it in all(folder).keys }).isEmpty()
+        }
+    }
+
+    @Test
+    fun `the consent sentence keeps its two slots, and its two groups of words, in the seven languages`() {
+        folders.forEach { folder ->
+            val texts = all(folder)
+            assertWithMessage(folder).that(specifiers(texts.getValue("signup_legal_consent"))).containsExactly("%1\$s", "%2\$s")
+            assertWithMessage(folder).that(texts["signup_legal_terms"]).isNotEmpty()
+            assertWithMessage(folder).that(texts["signup_legal_privacy"]).isNotEmpty()
+        }
+        assertThat(all("values")["signup_legal_terms"]).isEqualTo("terms of use")
+        assertThat(all("values")["signup_legal_privacy"]).isEqualTo("privacy policy")
     }
 }

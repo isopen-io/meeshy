@@ -146,6 +146,7 @@ import { meStickersRoutes } from './me/stickers';
 import { stickersRoutes } from './stickers';
 import { gifsRoutes } from './gifs';
 import { clientIntegrationRoutes } from './integrations';
+import { whatsappVerificationRoutes } from './whatsapp-verification';
 import { stickerPacksRoutes } from './sticker-packs';
 import { stickerCombinationsRoutes } from './sticker-combinations';
 import { gloryFramePacksRoutes } from './packs-glory-frame';
@@ -385,6 +386,11 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   // La configuration des services tiers que le CLIENT emploie lui-même (#22989) :
   // la passerelle DISTRIBUE une clé par plateforme, elle ne relaie rien.
   { name: 'client-integrations', prefix: API_PREFIX, module: clientIntegrationRoutes },
+  // Vérifier son numéro en écrivant au numéro WhatsApp de Meeshy (#24088) : le
+  // défi sous `/auth/phone`, et le webhook de Meta sous `/webhooks/whatsapp`.
+  // Montage AUTONOME : le webhook remplace le parseur JSON pour garder le corps
+  // brut que la signature couvre, et l'encapsulation borne ce remplacement ici.
+  { name: 'whatsapp-verification', prefix: API_PREFIX, module: whatsappVerificationRoutes },
   // Les packs de stickers (#9141) — boutique, installation, proposition par
   // des tiers et modération. Montage AUTONOME, même patron que `me-stickers`.
   { name: 'sticker-packs', prefix: `${API_PREFIX}/sticker-packs`, module: stickerPacksRoutes },

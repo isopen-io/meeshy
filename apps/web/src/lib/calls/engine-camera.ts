@@ -167,7 +167,7 @@ export function createEngineCamera(deps: EngineCameraDeps): EngineCamera {
       const call = deps.read();
       if (!usable(call)) return draining ?? Promise.resolve();
       const on = !call.cameraOn;
-      deps.write({ ...call, cameraOn: on });
+      deps.update((current) => ({ ...current, cameraOn: on }));
       return enqueue({ kind: on ? 'on' : 'off' }, call.facing);
     },
     switchCamera: () => {

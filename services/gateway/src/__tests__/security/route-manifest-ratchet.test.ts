@@ -20,7 +20,7 @@
  * (équivalent : npx tsx scripts/generate-route-manifest.ts)
  */
 
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect, beforeAll } from '@jest/globals';
 import fs from 'fs';
 import path from 'path';
 
@@ -69,24 +69,32 @@ function byMethodThenPath(a: Pick<ManifestRoute, 'method' | 'path'>, b: Pick<Man
 }
 
 describe('Cliquet — route-manifest.json reflète le serveur assemblé', () => {
+  // `buildRouteManifest()` assemble le serveur Fastify ENTIER : un coût qui a grandi avec le
+  // nombre de routes (#24096) au point de dépasser, répété trois fois dans ce fichier, le délai
+  // par défaut d'un test (10 s) sous charge CI. Bâti UNE fois et partagé : la mesure porte sur ce
+  // que le serveur assemblé rend, jamais sur combien de fois ce test le rebâtit.
+  let fresh: RouteManifestArtifact;
+
+  beforeAll(async () => {
+    fresh = await buildRouteManifest();
+  }, 45000);
+
   it("l'artefact commité existe (sinon : régénérer, jamais l'écrire à la main)", () => {
     expect(fs.existsSync(MANIFEST_PATH)).toBe(true);
   });
 
-  it('garde-fou anti-régression du harnais lui-même : au moins une centaine de routes, routeCount cohérent', async () => {
-    const fresh = await buildRouteManifest();
+  it('garde-fou anti-régression du harnais lui-même : au moins une centaine de routes, routeCount cohérent', () => {
     expect(fresh.routes.length).toBeGreaterThan(100);
     expect(fresh.routeCount).toBe(fresh.routes.length);
   });
 
-  it('les routes sont triées par (méthode, chemin) — sans quoi ce cliquet rougirait au hasard de l’ordre d’enregistrement', async () => {
-    const fresh = await buildRouteManifest();
+  it('les routes sont triées par (méthode, chemin) — sans quoi ce cliquet rougirait au hasard de l’ordre d’enregistrement', () => {
     const keys = fresh.routes.map(routeKey);
     const sortedKeys = [...fresh.routes].sort(byMethodThenPath).map(routeKey);
     expect(keys).toEqual(sortedKeys);
   });
 
-  it('route-manifest.json est identique à une régénération fraîche depuis le serveur assemblé', async () => {
+  it('route-manifest.json est identique à une régénération fraîche depuis le serveur assemblé', () => {
     const committedRaw = fs.readFileSync(MANIFEST_PATH, 'utf8');
     let committed: RouteManifestArtifact;
     try {
@@ -98,8 +106,6 @@ describe('Cliquet — route-manifest.json reflète le serveur assemblé', () => 
         `Erreur de parsing : ${error instanceof Error ? error.message : String(error)}`
       );
     }
-
-    const fresh = await buildRouteManifest();
 
     // Comparaison au niveau DONNÉE (pas au caractère près) : un reformatage
     // inoffensif du JSON commité n'a aucune raison de faire rougir ce cliquet,

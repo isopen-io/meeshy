@@ -99,6 +99,8 @@ const EPHEMERAL_ONLY_TYPES = [
 const MOOD_TYPES = ['friend_new_mood'];
 const REQUEST_TYPES = ['friend_request', 'contact_request'];
 const PROFILE_TYPES = ['contact_joined', 'contact_recently_active', 'device_battery', 'device_unreachable', 'inactivity_alert', 'safety_alert', 'safety_alert_cleared'];
+/** JUMEAU de `POSITION_REQUEST_TYPES` (#24087) : une demande de position ouvre la fiche du demandeur avec `?share=request`. */
+const POSITION_REQUEST_TYPES = ['location_ask', 'location_share_requested'];
 /** JUMEAU de `MAP_TYPES` (#20540) : « un Sang s'approche » ouvre sa carte. */
 const MAP_TYPES = ['blood_proximity'];
 /** JUMEAU de `MISSED_CALL_TYPES` (#9177) : repli d'un appel manqué sans `conversationId`. */
@@ -402,6 +404,7 @@ function resolvePushTarget(data) {
   }
 
   const pseudo = texte(data.senderUsername);
+  if (POSITION_REQUEST_TYPES.indexOf(type) >= 0 && pseudo !== '') return { route: 'userProfile', params: { username: pseudo }, search: { share: 'request' } };
   if (PROFILE_TYPES.indexOf(type) >= 0 && pseudo !== '') return { route: 'userProfile', params: { username: pseudo }, search: {} };
   if (MISSED_CALL_TYPES.indexOf(type) >= 0 && pseudo !== '') return { route: 'userProfile', params: { username: pseudo }, search: {} };
 
@@ -1194,6 +1197,7 @@ self.meeshyPushTarget = {
   MOOD_TYPES: MOOD_TYPES,
   REQUEST_TYPES: REQUEST_TYPES,
   PROFILE_TYPES: PROFILE_TYPES,
+  POSITION_REQUEST_TYPES: POSITION_REQUEST_TYPES,
   MISSED_CALL_TYPES: MISSED_CALL_TYPES,
   ANCHORED_MESSAGE_TYPES: ANCHORED_MESSAGE_TYPES,
   GAME_LEAGUE_TYPES: GAME_LEAGUE_TYPES,

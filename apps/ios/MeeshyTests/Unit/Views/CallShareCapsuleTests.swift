@@ -187,7 +187,15 @@ final class CallShareCapsuleTests: XCTestCase {
         XCTAssertTrue(button.contains("Capsule().fill(Color.white)"))
         XCTAssertTrue(button.contains("MeeshyColors.errorInk"))
         XCTAssertTrue(try source("Meeshy/Features/Call/Views/FloatingCallPillView.swift").contains("CallShareStopButton {"))
-        XCTAssertTrue(try source("Meeshy/Features/Call/Views/CallBubbleView.swift").contains("CallShareStopButton {"))
+        // #24128 — sur la vignette, « Arrêter le partage » n'est plus posé d'office : l'icône du
+        // partage le propose, avec le même blanc sur verre et la même action d'arrêt.
+        let bubble = try source("Meeshy/Features/Call/Views/CallBubbleView.swift")
+        XCTAssertTrue(bubble.contains("CallReducedStopShareButton {"))
+        XCTAssertTrue(bubble.contains("callManager.screenShare.stopSharing()"))
+        let reduced = try source("Meeshy/Features/Call/Views/CallReducedFrameBadges.swift")
+        let stop = try XCTUnwrap(DeclarationBodyScanner.body(containing: "struct CallReducedStopShareButton", in: reduced))
+        XCTAssertTrue(stop.contains("Capsule().fill(Color.white)"))
+        XCTAssertTrue(stop.contains("MeeshyColors.errorInk"))
     }
 
     // MARK: - S1.8 / P18.10 — pendant MON partage, l'appel réduit reste la capsule (comme le web, #17760)
@@ -248,7 +256,19 @@ final class CallShareCapsuleTests: XCTestCase {
         )
     }
 
-    // MARK: - S2.3 — « Arrêter » du bandeau « Vous partagez votre écran » : la capsule blanche à encre rouge
+    // MARK: - #24123 — le bandeau dit l'écran en moins de mots
+
+    /// « Écran de Karim » : la même étiquette que l'écran mis à la une, jamais une phrase à part.
+    func test_remoteBanner_namedSharer_isTheSpotlightLabel() {
+        XCTAssertEqual(CallScreenShareCopy.remoteBanner(name: "Karim"), CallScreenShareCopy.screenOf(name: "Karim"))
+    }
+
+    /// Sans nom, le pair et moi lisons le même mot court : « Écran partagé ».
+    func test_remoteBanner_withoutName_isTheLocalBanner() {
+        XCTAssertEqual(CallScreenShareCopy.remoteBanner(name: ""), CallScreenShareCopy.localBanner)
+    }
+
+    // MARK: - S2.3 — « Arrêter » du bandeau « Écran partagé » : la capsule blanche à encre rouge
 
     func test_shareBanner_stopIsTheSharedWhiteCapsuleWithRedInk_notBareText() throws {
         let controls = try source("Meeshy/Features/Call/Views/CallScreenShareControls.swift")

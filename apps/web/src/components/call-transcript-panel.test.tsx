@@ -91,16 +91,24 @@ describe('les captures dans le journal d’après l’appel (#16665)', () => {
     expect(order).toEqual(['call-recording-started', 'peer', 'screenshot', 'peer']);
   });
 
-  test('« Karim a capturé l’écran » : la phrase à l’encre secondaire, le pseudo seul à son encre d’auteur, l’heure au bout', () => {
+  test('« Karim a fait une capture d’écran » : la phrase à l’encre secondaire, le pseudo seul à son encre d’auteur, l’heure au bout', () => {
     const entry = html.split('<li').find((chunk) => chunk.includes('data-call-transcript-note="screenshot"')) ?? '';
     expect(entry).toContain('00:06');
     expect(entry).toContain('style="color:var(--color-ios-ink-2)" dir="ltr" data-call-transcript-note-text=""');
-    expect(entry).toMatch(/<strong class="author-ink" style="[^"]*" data-call-journal-note-name=""><bdi>Karim<\/bdi><\/strong> a capturé l’écran/);
+    expect(entry).toMatch(/<strong class="author-ink" style="[^"]*" data-call-journal-note-name=""><bdi>Karim<\/bdi><\/strong> a fait une capture d’écran/);
     expect(entry).toContain(`--author-ink-dark:${authorInk({ authorId: 'u-karim', name: 'Karim' }).dark}`);
   });
 
-  test('l’enregistrement consenti : « L’enregistrement de l’appel a commencé »', () => {
-    expect(html).toContain('L’enregistrement de l’appel a commencé');
+  test('#24130 — un geste de micro, de caméra ou de partage se lit en TEXTE ET EN ICÔNE', () => {
+    const gestures = renderToStaticMarkup(
+      <CallTranscriptLines lines={[]} notes={[{ id: 'g-1', kind: 'audio-off', userId: 'u-karim', name: 'Karim', offsetMs: 2_000 }, { id: 'g-2', kind: 'screen-share-started', userId: 'u-karim', name: 'Karim', offsetMs: 3_000 }]} language="fr" original={false} />,
+    );
+    expect(gestures).toMatch(/data-call-journal-note-icon="audio-off"[^>]*><svg[\s\S]*?<\/svg><\/span><strong[^>]*><bdi>Karim<\/bdi><\/strong> a coupé son micro/);
+    expect(gestures).toMatch(/data-call-journal-note-icon="screen-share-started"[\s\S]*a partagé son écran/);
+  });
+
+  test('l’enregistrement consenti : « Enregistrement de l’appel lancé »', () => {
+    expect(html).toContain('Enregistrement de l’appel lancé');
   });
 });
 

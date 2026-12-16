@@ -50379,6 +50379,53 @@
         }
       }
     },
+    "locationMap.directions.appleMaps": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الخرائط"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Karten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maps"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mapas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plans"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mappe"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mapas"
+          }
+        }
+      }
+    },
     "locationMap.action.history": {
       "extractionState": "manual",
       "localizations": {
@@ -66281,43 +66328,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "غير متصل · آخر المواقع المعروفة"
+            "value": "غير متصل"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Offline · letzte bekannte Standorte"
+            "value": "Offline"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Offline · last known positions"
+            "value": "Offline"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin conexión · últimas posiciones conocidas"
+            "value": "Sin conexión"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hors ligne · dernières positions connues"
+            "value": "Hors ligne"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Offline · ultime posizioni note"
+            "value": "Offline"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Offline · últimas posições conhecidas"
+            "value": "Offline"
           }
         }
       }
@@ -66882,100 +66929,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fechar a área"
-          }
-        }
-      }
-    },
-    "unifiedMap.zone.fromMe": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ مني"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ von mir"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ from me"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a %@ de mí"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ de moi"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a %@ da me"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a %@ de mim"
-          }
-        }
-      }
-    },
-    "unifiedMap.zone.fromMeApprox": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "نحو %@ مني"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "etwa %@ von mir"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "about %@ from me"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a unos %@ de mí"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "environ %@ de moi"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a circa %@ da me"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a cerca de %@ de mim"
           }
         }
       }
@@ -83450,43 +83403,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "إنشاء حساب"
+            "value": "أريد إنشاء حساب!"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Konto erstellen"
+            "value": "Ich möchte ein Konto erstellen!"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create account"
+            "value": "I want to create an account!"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Crear una cuenta"
+            "value": "¡Quiero crear una cuenta!"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Créer un compte"
+            "value": "Je veux créer un compte !"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Crea un account"
+            "value": "Voglio creare un account!"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Criar conta"
+            "value": "Quero criar uma conta!"
           }
         }
       }
@@ -83581,53 +83534,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Senha esquecida"
-          }
-        }
-      }
-    },
-    "auth.login.no_account": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ليس لديك حساب؟"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kein Konto?"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No account?"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿No tienes cuenta?"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pas de compte ?"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Non hai un account?"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Não tem conta?"
           }
         }
       }
@@ -86129,43 +86035,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "لديك حساب بالفعل؟"
+            "value": "لديّ حساب بالفعل"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schon ein Konto?"
+            "value": "Ich habe schon ein Konto"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Already have an account?"
+            "value": "I already have an account"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Ya tienes una cuenta?"
+            "value": "Ya tengo una cuenta"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Déjà un compte ?"
+            "value": "J’ai déjà un compte"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hai già un account?"
+            "value": "Ho già un account"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Já tem uma conta?"
+            "value": "Já tenho uma conta"
           }
         }
       }
@@ -86401,53 +86307,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Idioma de leitura"
-          }
-        }
-      }
-    },
-    "auth.signup.legal": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "بالمتابعة، فإنك توافق على شروط الاستخدام وسياسة الخصوصية."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wenn du fortfährst, stimmst du den Nutzungsbedingungen und der Datenschutzerklärung zu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "By continuing, you agree to the terms of use and the privacy policy."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Al continuar, aceptas las condiciones de uso y la política de privacidad."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En continuant, vous acceptez les conditions d'utilisation et la politique de confidentialité."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Continuando, accetti le condizioni d'uso e l'informativa sulla privacy."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ao continuar, você aceita os termos de uso e a política de privacidade."
           }
         }
       }
@@ -87116,43 +86975,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "إنشاء حساب"
+            "value": "إنشاء حسابي"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Registrieren"
+            "value": "Mein Konto erstellen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign up"
+            "value": "Create my account"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Registrarse"
+            "value": "Crear mi cuenta"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "S’inscrire"
+            "value": "Créer mon compte"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Iscriviti"
+            "value": "Creare il mio account"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cadastrar-me"
+            "value": "Criar a minha conta"
           }
         }
       }
@@ -258994,43 +258853,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "أنت تشارك شاشتك"
+            "value": "الشاشة مُشارَكة"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sie teilen Ihren Bildschirm"
+            "value": "Bildschirm geteilt"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You're sharing your screen"
+            "value": "Screen shared"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estás compartiendo tu pantalla"
+            "value": "Pantalla compartida"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vous partagez votre écran"
+            "value": "Écran partagé"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stai condividendo il tuo schermo"
+            "value": "Schermo condiviso"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Você está compartilhando sua tela"
+            "value": "Tela compartilhada"
           }
         }
       }
@@ -259041,43 +258900,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ يشارك شاشته"
+            "value": "شاشة %@"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ teilt den Bildschirm"
+            "value": "Bildschirm von %@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ is sharing their screen"
+            "value": "%@’s screen"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ está compartiendo su pantalla"
+            "value": "Pantalla de %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ partage son écran"
+            "value": "Écran de %@"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ sta condividendo lo schermo"
+            "value": "Schermo di %@"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ está compartilhando a tela"
+            "value": "Tela de %@"
           }
         }
       }
@@ -259088,43 +258947,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "الطرف الآخر يشارك شاشته"
+            "value": "الشاشة مُشارَكة"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ihr Gesprächspartner teilt den Bildschirm"
+            "value": "Bildschirm geteilt"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The other person is sharing their screen"
+            "value": "Screen shared"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tu interlocutor está compartiendo su pantalla"
+            "value": "Pantalla compartida"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Votre correspondant partage son écran"
+            "value": "Écran partagé"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "L'interlocutore sta condividendo lo schermo"
+            "value": "Schermo condiviso"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seu contato está compartilhando a tela"
+            "value": "Tela compartilhada"
           }
         }
       }
@@ -363882,53 +363741,6 @@
         }
       }
     },
-    "call.capture.alert": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ يلتقط شاشة المكالمة"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ nimmt den Bildschirm des Anrufs auf"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ is capturing the call screen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ está capturando la pantalla de la llamada"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ capture l’écran de l’appel"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ sta catturando lo schermo della chiamata"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ está capturando a tela da chamada"
-          }
-        }
-      }
-    },
     "call.capture.journal.callRecordingStarted": {
       "extractionState": "manual",
       "localizations": {
@@ -363941,7 +363753,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Aufnahme des Anrufs hat begonnen"
+            "value": "Anrufaufzeichnung gestartet"
           }
         },
         "en": {
@@ -363953,25 +363765,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La grabación de la llamada ha comenzado"
+            "value": "Grabación de la llamada iniciada"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’enregistrement de l’appel a commencé"
+            "value": "Enregistrement de l’appel lancé"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "La registrazione della chiamata è iniziata"
+            "value": "Registrazione della chiamata avviata"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "A gravação da chamada começou"
+            "value": "Gravação da chamada iniciada"
           }
         }
       }
@@ -363982,13 +363794,13 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "توقّف تسجيل المكالمة"
+            "value": "توقف تسجيل المكالمة"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Aufnahme des Anrufs wurde beendet"
+            "value": "Anrufaufzeichnung beendet"
           }
         },
         "en": {
@@ -364000,25 +363812,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La grabación de la llamada se ha detenido"
+            "value": "Grabación de la llamada detenida"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’enregistrement de l’appel s’est arrêté"
+            "value": "Enregistrement de l’appel arrêté"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "La registrazione della chiamata si è interrotta"
+            "value": "Registrazione della chiamata interrotta"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "A gravação da chamada parou"
+            "value": "Gravação da chamada parada"
           }
         }
       }
@@ -364029,43 +363841,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "يسجّل الشاشة"
+            "value": "بدأ تسجيل الشاشة"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "nimmt den Bildschirm auf"
+            "value": "hat eine Bildschirmaufnahme gestartet"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "is recording the screen"
+            "value": "started a screen recording"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "está grabando la pantalla"
+            "value": "inició una grabación de pantalla"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "enregistre l’écran"
+            "value": "a lancé un enregistrement d’écran"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "sta registrando lo schermo"
+            "value": "ha avviato una registrazione dello schermo"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "está gravando a tela"
+            "value": "iniciou uma gravação de tela"
           }
         }
       }
@@ -364076,7 +363888,7 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "التقط صورة للشاشة"
+            "value": "التقط لقطة شاشة"
           }
         },
         "de": {
@@ -364094,25 +363906,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "capturó la pantalla"
+            "value": "hizo una captura de pantalla"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "a capturé l’écran"
+            "value": "a fait une capture d’écran"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "ha catturato lo schermo"
+            "value": "ha fatto uno screenshot"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "capturou a tela"
+            "value": "fez uma captura de tela"
           }
         }
       }
@@ -389277,43 +389089,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "مرئية لك وحدك"
+            "value": "أنت فقط"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur für dich sichtbar"
+            "value": "Nur du"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visible only to you"
+            "value": "Only you"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visible solo para ti"
+            "value": "Solo tú"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visible par toi seul"
+            "value": "Toi seul"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visibile solo a te"
+            "value": "Solo tu"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visível só para você"
+            "value": "Só você"
           }
         }
       }
@@ -390374,43 +390186,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "غير مُشارَك — لا أحد يراك"
+            "value": "لا أحد"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nicht geteilt — niemand sieht dich"
+            "value": "Niemand"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not shared — nobody can see you"
+            "value": "Nobody"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No compartida — nadie puede verte"
+            "value": "Nadie"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non partagée — tu n'es visible par personne"
+            "value": "Personne"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non condivisa — nessuno può vederti"
+            "value": "Nessuno"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Não compartilhada — ninguém pode te ver"
+            "value": "Ninguém"
           }
         }
       }
@@ -390421,43 +390233,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "متوقف مؤقتًا — وضع الشبح يخفيك عن الجميع"
+            "value": "متوقف مؤقتًا"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pausiert — der Geistermodus verbirgt dich vor allen"
+            "value": "Pausiert"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paused — ghost mode hides you from everyone"
+            "value": "Paused"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En pausa — el modo fantasma te oculta a todos"
+            "value": "En pausa"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "En pause — le mode fantôme te masque à tous"
+            "value": "En pause"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "In pausa — la modalità fantasma ti nasconde a tutti"
+            "value": "In pausa"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Em pausa — o modo fantasma te esconde de todos"
+            "value": "Em pausa"
           }
         }
       }
@@ -403501,53 +403313,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "às %@"
-          }
-        }
-      }
-    },
-    "profile.where.hero.lastKnown": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "آخر موقع معروف"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Letzte Position"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Last known position"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Última posición"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dernière position"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultima posizione"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Última posição"
           }
         }
       }
@@ -420534,43 +420299,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "متابعة"
+            "value": "تسجيل دخولي"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weiter"
+            "value": "Mich anmelden"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continue"
+            "value": "Sign me in"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continuar"
+            "value": "Entrar en mi cuenta"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continuer"
+            "value": "Me connecter"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continua"
+            "value": "Accedere al mio account"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continuar"
+            "value": "Entrar na minha conta"
           }
         }
       }
@@ -420665,6 +420430,946 @@
           "stringUnit": {
             "state": "translated",
             "value": "Editar o nome de exibição, o usuário e a senha"
+          }
+        }
+      }
+    },
+    "unifiedMap.self.live": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مباشر"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "live"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "live"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "en vivo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "en direct"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in tempo reale"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ao vivo"
+          }
+        }
+      }
+    },
+    "unifiedMap.self.bloodsSeeMe": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يراني الدم مباشرةً: %lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meine Blut-Kontakte sehen mich live: %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Bloods see me live: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mi Sangre me ve en vivo: %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mes Sangs me voient en direct : %lld"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il mio Sangue mi vede in tempo reale: %lld"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meus Sangues me veem ao vivo: %lld"
+          }
+        }
+      }
+    },
+    "unifiedMap.self.manageShort": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إدارة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwalten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestionar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gérer"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestisci"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerenciar"
+          }
+        }
+      }
+    },
+    "unifiedMap.self.enableShort": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تفعيل"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activer"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attiva"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ativar"
+          }
+        }
+      }
+    },
+    "unifiedMap.self.ghost": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شبح"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geist"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghost"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fantasma"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fantôme"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fantasma"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fantasma"
+          }
+        }
+      }
+    },
+    "unifiedMap.self.conversation": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "محادثة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discussion"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversa"
+          }
+        }
+      }
+    },
+    "unifiedMap.self.newConversation": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إنشاء محادثة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unterhaltung erstellen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a conversation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear una conversación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créer une conversation"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crea una conversazione"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Criar uma conversa"
+          }
+        }
+      }
+    },
+    "unifiedMap.self.story": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قصة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Story"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Story"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historia"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Story"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storia"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Story"
+          }
+        }
+      }
+    },
+    "unifiedMap.self.newStory": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إنشاء قصة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Story erstellen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a story"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear una historia"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créer une story"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crea una storia"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Criar um story"
+          }
+        }
+      }
+    },
+    "call.capture.alert.screenshot": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التقط %@ لقطة شاشة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat einen Screenshot gemacht"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ took a screenshot"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hizo una captura de pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ a fait une capture d’écran"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ha fatto uno screenshot"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ fez uma captura de tela"
+          }
+        }
+      }
+    },
+    "call.capture.alert.recording": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ يسجّل الشاشة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ zeichnet den Bildschirm auf"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is recording the screen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ está grabando la pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ enregistre l’écran"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sta registrando lo schermo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ está gravando a tela"
+          }
+        }
+      }
+    },
+    "call.capture.journal.recordingStopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أوقف تسجيل الشاشة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hat die Bildschirmaufnahme beendet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "stopped the screen recording"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "detuvo la grabación de pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a arrêté l’enregistrement d’écran"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ha interrotto la registrazione dello schermo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "parou a gravação de tela"
+          }
+        }
+      }
+    },
+    "call.capture.journal.screenShareStarted": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شارك شاشته"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hat den Bildschirm geteilt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "shared their screen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "compartió su pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a partagé son écran"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ha condiviso lo schermo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "compartilhou a tela"
+          }
+        }
+      }
+    },
+    "call.capture.journal.screenShareStopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أوقف مشاركة شاشته"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hat die Bildschirmfreigabe beendet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "stopped sharing their screen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dejó de compartir su pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a arrêté le partage d’écran"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ha interrotto la condivisione dello schermo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "parou de compartilhar a tela"
+          }
+        }
+      }
+    },
+    "call.capture.journal.audioOff": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كتم الميكروفون"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hat das Mikrofon stummgeschaltet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "muted their mic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "silenció su micrófono"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a coupé son micro"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ha disattivato il microfono"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "desligou o microfone"
+          }
+        }
+      }
+    },
+    "call.capture.journal.audioOn": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أعاد تشغيل الميكروفون"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hat das Mikrofon eingeschaltet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unmuted their mic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "reactivó su micrófono"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a réactivé son micro"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ha riattivato il microfono"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ligou o microfone"
+          }
+        }
+      }
+    },
+    "call.capture.journal.videoOff": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أوقف الكاميرا"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hat die Kamera ausgeschaltet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "turned off their camera"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "apagó su cámara"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a coupé sa caméra"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ha spento la fotocamera"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "desligou a câmera"
+          }
+        }
+      }
+    },
+    "call.capture.journal.videoOn": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شغّل الكاميرا"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hat die Kamera eingeschaltet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "turned on their camera"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "encendió su cámara"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a activé sa caméra"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ha acceso la fotocamera"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ligou a câmera"
+          }
+        }
+      }
+    },
+    "call.reduced.stopShare": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إيقاف المشاركة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freigabe beenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop sharing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dejar de compartir"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêter le partage"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interrompi condivisione"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parar de compartilhar"
+          }
+        }
+      }
+    },
+    "call.reduced.sharing.a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ مشاركة الشاشة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bildschirm wird geteilt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen sharing in progress"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartiendo pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partage d’écran en cours"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condivisione dello schermo in corso"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartilhando a tela"
           }
         }
       }

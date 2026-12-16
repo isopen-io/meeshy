@@ -164,6 +164,10 @@ public struct AudioPlayerView: View {
     /// `private`) because that computed property now lives in the sibling
     /// extension file AudioPlayerView+Transcription.swift.
     @State internal var isTranscribing = false
+    /// Le début du segment TOUCHÉ avant que la piste ne soit chargée (#24125).
+    /// `seekToTime` est muet sans moteur chargé : le toucher lance la lecture
+    /// et la position s'applique quand la lecture part.
+    @State private var pendingSegmentStart: Double?
     /// Tenue CARTE seule : la transcription longue est-elle dépliée ? Le
     /// chevron la bascule sur place, la bulle ayant la place de s'étendre.
     /// Internal — read by `body` (`.animation(value:)`) here AND by
@@ -404,6 +408,23 @@ public struct AudioPlayerView: View {
         guard playing else { return }
         loadWaveformSamples()
         player.meteringEnabled = animatesWaveWithLevel
+        if let start = pendingSegmentStart {
+            pendingSegmentStart = nil
+            player.seekToTime(start)
+        }
+    }
+
+    /// Toucher un segment de la transcription : si la piste de CE vocal est
+    /// chargée, on s'y place ; sinon le toucher LANCE la lecture, par le même
+    /// chemin que le bouton play, et la position s'applique au départ (#24125).
+    /// Avant, un segment touché avant le premier play ne faisait rien.
+    func playFromSegment(_ start: Double) {
+        if player.hasLoadedPlayer, player.attachmentId == attachment.id {
+            player.seekToTime(start)
+            return
+        }
+        pendingSegmentStart = start
+        handlePlayTap()
     }
 
     private func switchToLanguage(_ code: String) {

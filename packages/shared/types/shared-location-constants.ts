@@ -17,11 +17,33 @@ export const SHARED_LOCATION_RECIPIENT_DEADLINE_MAX_SECONDS = 8 * 60 * 60;
 
 /**
  * Ce qu'un destinataire voit (LOC-06, RG-15) : la position exacte, le quartier ou la
- * ville. La ville est le défaut : on ouvre plus, jamais l'inverse.
+ * ville. La ville est le REPLI de la passerelle quand une charge ne dit pas la précision
+ * (fail-closed), et la présélection d'un partage SPONTANÉ. La réponse à une demande
+ * présélectionne l'exact ({@link preselectedSharedLocationPrecision}, #24087).
  */
 export const SHARED_LOCATION_PRECISIONS = ['exact', 'neighborhood', 'city'] as const;
 export type SharedLocationPrecision = (typeof SHARED_LOCATION_PRECISIONS)[number];
 export const SHARED_LOCATION_DEFAULT_PRECISION: SharedLocationPrecision = 'city';
+
+/**
+ * D'où vient le geste de partager (#24087) : `spontaneous`, la personne partage d'elle-même ;
+ * `request`, elle répond à quelqu'un qui lui a demandé sa position (« Tu es où ? »,
+ * « Redemander », « Demander à prolonger »). Connue du client seul : rien n'en voyage.
+ */
+export const SHARED_LOCATION_SHARE_ORIGINS = ['spontaneous', 'request'] as const;
+export type SharedLocationShareOrigin = (typeof SHARED_LOCATION_SHARE_ORIGINS)[number];
+
+/**
+ * La précision PRÉSÉLECTIONNÉE sur la feuille de partage (décision porteur 2026-12-15, #24087) :
+ * l'exact en réponse à une demande, la ville sinon. La personne voit le choix et valide
+ * elle-même ; rien ne part avant son geste. Miroirs : `SharedLocationShareOrigin` (iOS, Kotlin).
+ */
+export function preselectedSharedLocationPrecision(origin: SharedLocationShareOrigin): SharedLocationPrecision {
+  return origin === 'request' ? 'exact' : SHARED_LOCATION_DEFAULT_PRECISION;
+}
+
+/** Les notifications qui portent une demande de position : y répondre est un partage d'origine `request`. */
+export const SHARED_LOCATION_REQUEST_NOTIFICATION_TYPES = ['location_ask', 'location_share_requested'] as const;
 
 /**
  * Le pas de la grille sur laquelle une position floutée est posée, en degrés : le

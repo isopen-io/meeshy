@@ -3520,7 +3520,9 @@ model CallRecording {
 /// signalée par un participant (`recording` | `screenshot`, au plus une ligne
 /// par participant, par sorte et par fenêtre de 5 s), ou un moment de
 /// l'enregistrement consenti (`call-recording-started` | `call-recording-stopped`),
-/// écrit par la passerelle là où elle le diffuse. Relue par
+/// écrit par la passerelle là où elle le diffuse, ou une TRANSITION de média
+/// (#24130 : `recording-stopped`, `screen-share-started` | `screen-share-stopped`,
+/// `audio-off` | `audio-on`, `video-off` | `video-on` — `CALL_MEDIA_EVENT_KINDS`). Relue par
 /// `GET /calls/:callId/transcript` (`captures`). `participantId`/`userId` sont
 /// nuls pour un arrêt que personne n'a demandé (fin d'appel, délai).
 model CallCaptureEvent {

@@ -36,7 +36,7 @@ final class CallCaptureLedgerTests: XCTestCase {
 
         XCTAssertEqual(sut.marks.map(\.kind), [.screenshot])
         XCTAssertEqual(sut.marks.first?.displayName, "Karim")
-        XCTAssertEqual(sut.alert, CallCaptureAlert(id: "c1", userId: "karim", displayName: "Karim", isTransient: true))
+        XCTAssertEqual(sut.alert, CallCaptureAlert(id: "c1", userId: "karim", displayName: "Karim", kind: .screenshot))
     }
 
     func test_applying_sameCaptureWithinFiveSeconds_isWrittenOnce() {
@@ -64,24 +64,41 @@ final class CallCaptureLedgerTests: XCTestCase {
         XCTAssertEqual(sut.marks.map(\.id), ["c1", "c2", "c3"])
     }
 
-    func test_screenRecording_keepsTheCapsuleWhileItLasts_andItsEndWritesNoLine() {
+    /// #24130 — la fin d'un enregistrement d'écran s'écrit au journal, signée.
+    func test_screenRecording_keepsTheCapsuleWhileItLasts_andItsEndWritesAStopLine() {
         let recording = CallCaptureLedger().applying(signal(kind: .recording), id: "r1")
         XCTAssertEqual(recording.alert?.isTransient, false)
+        XCTAssertEqual(recording.alert?.kind, .recording)
 
         let stopped = recording.applying(signal(kind: .recording, isActive: false, after: 30), id: "r2")
 
         XCTAssertNil(stopped.alert)
-        XCTAssertEqual(stopped.marks.map(\.id), ["r1"])
+        XCTAssertEqual(stopped.marks.map(\.kind), [.recording, .recordingStopped])
+        XCTAssertEqual(stopped.marks.last?.displayName, "Karim")
     }
 
-    func test_screenRecording_restartedWithinFiveSeconds_showsTheCapsuleAgain_withOneMark() {
+    func test_screenRecording_stopWithoutAStart_writesNothing() {
+        let sut = CallCaptureLedger().applying(signal(kind: .recording, isActive: false), id: "r1")
+
+        XCTAssertTrue(sut.marks.isEmpty)
+    }
+
+    func test_screenRecording_reannouncedWhileItLasts_isWrittenOnce() {
+        let sut = CallCaptureLedger()
+            .applying(signal(kind: .recording), id: "r1")
+            .applying(signal(kind: .recording, after: 30), id: "r2")
+
+        XCTAssertEqual(sut.marks.map(\.id), ["r1"])
+    }
+
+    func test_screenRecording_restartedWithinFiveSeconds_showsTheCapsuleAgain_andTellsEachStep() {
         let sut = CallCaptureLedger()
             .applying(signal(kind: .recording), id: "r1")
             .applying(signal(kind: .recording, isActive: false, after: 1), id: "r2")
             .applying(signal(kind: .recording, after: 3), id: "r3")
 
         XCTAssertNotNil(sut.alert)
-        XCTAssertEqual(sut.marks.map(\.id), ["r1"])
+        XCTAssertEqual(sut.marks.map(\.kind), [.recording, .recordingStopped, .recording])
     }
 
     func test_screenshotEnd_relayedForOlderClients_keepsTheRecordingCapsule() {
@@ -125,6 +142,127 @@ final class CallCaptureLedgerTests: XCTestCase {
         XCTAssertEqual(sut.alert?.id, "c1")
         XCTAssertEqual(sut.dismissingFlash("other").alert?.id, "c1")
         XCTAssertEqual(sut.dismissingFlash("c1").alert?.id, "r1", "the screen recording capsule comes back")
+    }
+
+    // MARK: - Micro, caméra, partage (#24130)
+
+    private func toggle(
+        userId: String = "karim",
+        media: CallToggledMedia = .audio,
+        enabled: Bool,
+        previous: Bool? = nil,
+        after seconds: TimeInterval = 0
+    ) -> CallMediaToggleSignal {
+        CallMediaToggleSignal(userId: userId, displayName: "Karim", media: media, enabled: enabled, previous: previous, at: t0.addingTimeInterval(seconds))
+    }
+
+    func test_mediaToggle_realTransition_writesALine_withoutAnyAlert() {
+        let sut = CallCaptureLedger().applying(toggle(enabled: false, previous: true), id: "m1")
+
+        XCTAssertEqual(sut.marks.map(\.kind), [.audioOff])
+        XCTAssertEqual(sut.marks.first?.displayName, "Karim")
+        XCTAssertNil(sut.alert)
+    }
+
+    func test_mediaToggle_reannounceOfAKnownState_writesNothing() {
+        let sut = CallCaptureLedger()
+            .applying(toggle(enabled: false, previous: true), id: "m1")
+            .applying(toggle(enabled: false, previous: true, after: 10), id: "m2")
+            .applying(toggle(enabled: true, previous: true, after: 20), id: "m3")
+            .applying(toggle(enabled: true, previous: false, after: 30), id: "m4")
+
+        XCTAssertEqual(sut.marks.map(\.id), ["m1", "m3"], "the ledger's own state wins over the caller's previous")
+        XCTAssertEqual(sut.marks.map(\.kind), [.audioOff, .audioOn])
+    }
+
+    func test_mediaToggle_withoutAKnownState_isLearnedSilently() {
+        let learned = CallCaptureLedger().applying(toggle(media: .video, enabled: true), id: "m1")
+        XCTAssertTrue(learned.marks.isEmpty)
+
+        let off = learned.applying(toggle(media: .video, enabled: false, after: 5), id: "m2")
+        XCTAssertEqual(off.marks.map(\.kind), [.videoOff])
+    }
+
+    func test_mediaToggle_quickOnOffOn_isNotDedupedByTime() {
+        let sut = CallCaptureLedger()
+            .applying(toggle(enabled: false, previous: true), id: "m1")
+            .applying(toggle(enabled: true, after: 1), id: "m2")
+            .applying(toggle(enabled: false, after: 2), id: "m3")
+
+        XCTAssertEqual(sut.marks.map(\.kind), [.audioOff, .audioOn, .audioOff])
+    }
+
+    func test_mediaToggle_eachMemberAndMediaHasItsOwnState() {
+        let sut = CallCaptureLedger()
+            .applying(toggle(media: .screen, enabled: true, previous: false), id: "s1")
+            .applying(toggle(userId: "awa", media: .screen, enabled: true, previous: false), id: "s2")
+            .applying(toggle(media: .video, enabled: false, previous: true), id: "v1")
+            .applying(toggle(media: .screen, enabled: false), id: "s3")
+
+        XCTAssertEqual(sut.marks.map(\.kind), [.screenShareStarted, .screenShareStarted, .videoOff, .screenShareStopped])
+        XCTAssertNil(sut.alert)
+    }
+
+    func test_toggledMedia_journalKinds() {
+        XCTAssertEqual(CallToggledMedia.audio.journalKind(enabled: false), .audioOff)
+        XCTAssertEqual(CallToggledMedia.audio.journalKind(enabled: true), .audioOn)
+        XCTAssertEqual(CallToggledMedia.video.journalKind(enabled: false), .videoOff)
+        XCTAssertEqual(CallToggledMedia.video.journalKind(enabled: true), .videoOn)
+        XCTAssertEqual(CallToggledMedia.screen.journalKind(enabled: true), .screenShareStarted)
+        XCTAssertEqual(CallToggledMedia.screen.journalKind(enabled: false), .screenShareStopped)
+    }
+
+    func test_mediaToggle_keepsAShowingRecordingCapsule() {
+        let sut = CallCaptureLedger()
+            .applying(signal(kind: .recording), id: "r1")
+            .applying(toggle(enabled: false, previous: true, after: 1), id: "m1")
+
+        XCTAssertEqual(sut.alert?.id, "r1")
+        XCTAssertEqual(sut.dismissingFlash("x").mediaStates, sut.mediaStates)
+    }
+
+    func test_localRule_onlyAChangeOnceConnected_writes() {
+        let changed = CallMediaTransition(previous: true, current: false)
+        let first = CallMediaTransition(previous: nil, current: false)
+
+        XCTAssertEqual(CallMediaJournalRules.local(.audio, transition: changed, userId: "me", displayName: "Moi", at: t0)?.enabled, false)
+        XCTAssertNil(CallMediaJournalRules.local(.audio, transition: first, userId: "me", displayName: "Moi", at: t0))
+        XCTAssertNil(CallMediaJournalRules.local(.audio, transition: changed, userId: "", displayName: "Moi", at: t0))
+        XCTAssertTrue(CallMediaJournalRules.journalsLocalToggles(in: .connected))
+        XCTAssertTrue(CallMediaJournalRules.journalsLocalToggles(in: .reconnecting(attempt: 1)))
+        XCTAssertFalse(CallMediaJournalRules.journalsLocalToggles(in: .ringing(isOutgoing: true)))
+        XCTAssertFalse(CallMediaJournalRules.journalsLocalToggles(in: .idle))
+    }
+
+    func test_duoPrevious_readsTheScreenStateBeforeTheEvent() {
+        let muted = RemoteMediaState.initial.applying(.audio(false))
+
+        XCTAssertFalse(CallMediaJournalRules.duoPrevious(.audio, remoteMedia: muted, remoteCameraEnabled: true, isRemoteSharing: false))
+        XCTAssertFalse(CallMediaJournalRules.duoPrevious(.video, remoteMedia: .initial, remoteCameraEnabled: false, isRemoteSharing: false))
+        XCTAssertTrue(CallMediaJournalRules.duoPrevious(.screen, remoteMedia: .initial, remoteCameraEnabled: true, isRemoteSharing: true))
+    }
+
+    func test_remoteToggle_unknownMediaType_isNotJournaled() {
+        let unknown = CallMediaToggleData(callId: "c", userId: "u2", mediaType: "hologram", enabled: true)
+        let screen = CallMediaToggleData(callId: "c", userId: "u2", mediaType: "screen", enabled: true)
+
+        XCTAssertNil(CallMediaToggleSignal.remote(unknown, userId: "u2", displayName: "Awa", previous: false, at: t0))
+        XCTAssertEqual(CallMediaToggleSignal.remote(screen, userId: "u2", displayName: "Awa", previous: false, at: t0)?.media, .screen)
+        XCTAssertNil(CallMediaToggleSignal.remote(screen, userId: "", displayName: "Awa", previous: false, at: t0))
+    }
+
+    func test_rosterToggles_onlyMembersPresentBeforeAndAfter_andOnlyWhatChanged() {
+        func member(_ id: String, muted: Bool = false, camera: Bool = true, sharing: Bool = false) -> GroupCallMember {
+            GroupCallMember(userId: id, displayName: id.capitalized, avatarURL: nil, isPrimary: false, isMicMuted: muted, isCameraOn: camera, isScreenSharing: sharing, link: .connected)
+        }
+        let old = GroupCallRoster(localUserId: "me", members: [member("awa"), member("leo")])
+        let new = GroupCallRoster(localUserId: "me", members: [member("awa", muted: true, sharing: true), member("leo"), member("zoe", muted: true)])
+
+        let toggles = CallMediaJournalRules.rosterToggles(from: old, to: new, at: t0)
+
+        XCTAssertEqual(toggles.map(\.userId), ["awa", "awa"])
+        XCTAssertEqual(toggles.map { $0.media.journalKind(enabled: $0.enabled) }, [.audioOff, .screenShareStarted])
+        XCTAssertEqual(toggles.map(\.previous), [true, false])
     }
 
     // MARK: - Journal fidèle
@@ -231,6 +369,66 @@ final class CallCaptureLedgerTests: XCTestCase {
 
         sut.reset()
         XCTAssertTrue(sut.marks.isEmpty)
+    }
+
+    // MARK: - Les mots (#24123)
+
+    /// Une capture d'écran (une image) et un enregistrement d'écran (une vidéo)
+    /// ne se disent pas par la même phrase, quelle que soit la langue du poste.
+    func test_alert_screenshotAndRecording_sayTwoSentences_bothNamingTheCapturer() {
+        let screenshot = CallCaptureJournalCopy.alert(name: "Karim", kind: .screenshot)
+        let recording = CallCaptureJournalCopy.alert(name: "Karim", kind: .recording)
+
+        XCTAssertNotEqual(screenshot, recording)
+        XCTAssertTrue(screenshot.contains("Karim"))
+        XCTAssertTrue(recording.contains("Karim"))
+    }
+
+    func test_alert_withoutName_namesAParticipant() {
+        XCTAssertEqual(
+            CallCaptureJournalCopy.alert(name: "", kind: .screenshot),
+            CallCaptureJournalCopy.alert(name: CallCaptureJournalCopy.who(""), kind: .screenshot)
+        )
+    }
+
+    func test_journalPhrase_isDistinctForEachKind() {
+        let phrases = CallTranscriptCaptureKind.allCases.map { CallCaptureJournalCopy.phrase($0) }
+
+        XCTAssertEqual(Set(phrases).count, CallTranscriptCaptureKind.allCases.count)
+    }
+
+    /// #24130 — chaque ligne porte une icône à elle, et sa phrase.
+    func test_journalSymbol_isDistinctForEachKind_andIsTheVocabularyOne() {
+        let symbols = CallTranscriptCaptureKind.allCases.map { CallCaptureJournalCopy.symbol($0) }
+
+        XCTAssertEqual(Set(symbols).count, CallTranscriptCaptureKind.allCases.count)
+        XCTAssertEqual(CallCaptureJournalCopy.symbol(.screenshot), "camera.viewfinder")
+        XCTAssertEqual(CallCaptureJournalCopy.symbol(.recordingStopped), "stop.circle")
+        XCTAssertEqual(CallCaptureJournalCopy.symbol(.audioOff), "mic.slash")
+        XCTAssertEqual(CallCaptureJournalCopy.symbol(.videoOn), "video")
+        XCTAssertEqual(CallCaptureJournalCopy.symbol(.screenShareStopped), "rectangle.on.rectangle.slash")
+    }
+
+    /// Les phrases du journal se lisent dans le catalogue de la langue
+    /// courante : jamais vides, jamais la clé elle-même.
+    func test_journalPhrase_newKinds_comeFromTheCatalogue() {
+        let kinds: [CallTranscriptCaptureKind] = [.recordingStopped, .screenShareStarted, .screenShareStopped, .audioOff, .audioOn, .videoOff, .videoOn]
+
+        for kind in kinds {
+            let phrase = CallCaptureJournalCopy.phrase(kind)
+            XCTAssertFalse(phrase.isEmpty, "\(kind)")
+            XCTAssertFalse(phrase.hasPrefix("call.capture.journal."), "\(kind)")
+        }
+    }
+
+    func test_captureLine_carriesTheKindIcon_andNamesTheMediaAuthor() {
+        let capture = CallTranscriptCapture(id: UUID().uuidString, userId: "karim", displayName: "Karim", kind: .audioOff, capturedAt: t0)
+
+        let line = CallCaptionLine.capture(capture, displayName: "Karim", phrase: CallCaptureJournalCopy.phrase(.audioOff), timeLabel: "00:12")
+
+        XCTAssertEqual(line.eventSymbol, "mic.slash")
+        XCTAssertEqual(line.speakerName, "Karim")
+        XCTAssertEqual(line.announcement, "Karim, \(CallCaptureJournalCopy.phrase(.audioOff)), 00:12")
     }
 
     func test_names_rosterFirst_thenTheDuoPeer() {

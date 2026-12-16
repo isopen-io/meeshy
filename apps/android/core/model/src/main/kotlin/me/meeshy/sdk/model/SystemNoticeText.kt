@@ -178,12 +178,13 @@ object SystemNoticeText {
 
     /**
      * La phrase d'un avis système composée CHEZ LE LECTEUR depuis la métadonnée du message —
-     * capture, puis arrivées groupées —, ou `null` pour retomber sur le `content` (forme fausse,
+     * capture, action d'appel, puis arrivées groupées —, ou `null` pour retomber sur le `content` (forme fausse,
      * autre famille d'avis, message ordinaire). Un message qui n'est pas système n'en reçoit jamais.
      */
     fun of(message: ApiMessage, language: String?, timeZoneId: String?): String? {
         if (!message.isSystemMessage) return null
         message.captureNotice?.let { return capture(it, language, timeZoneId) }
+        message.callActionNotice?.let { return CallActionNoticeText.of(it, language) }
         message.arrivalsNotice?.let { return arrivals(it, language) }
         return null
     }

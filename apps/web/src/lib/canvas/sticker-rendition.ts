@@ -1,3 +1,5 @@
+import { emojiGlyphFromStickerKey, readStickerRef, type StickerRef } from '@meeshy/shared/types/sticker-ref';
+
 import { isMeeTemplate } from '@/lib/mee/template';
 import { catalogueAssetOfTemplate } from '@/lib/stickers/catalogue';
 
@@ -21,6 +23,7 @@ import { STICKER_IMAGE_FALLBACK_EMOJI, stickerGlyph } from './sticker';
  * de vide.
  */
 export type StickerRendition =
+  | { readonly kind: 'ref'; readonly ref: Exclude<StickerRef, { readonly kind: 'emoji' }> }
   | { readonly kind: 'catalogue'; readonly asset: string }
   | { readonly kind: 'mee'; readonly templateId: string; readonly slots: Readonly<Record<string, string>> }
   | { readonly kind: 'image'; readonly src: string }
@@ -39,8 +42,32 @@ function templateRendition(templateId: string, payload: Record<string, unknown>)
   return asset === null ? undefined : { kind: 'catalogue', asset };
 }
 
+/**
+ * LA RÉFÉRENCE D'ABORD (#23218) — `payload.ref` (contrat `canvas-v3`, iOS
+ * `StorySticker.ref`) : l'adresse du sticker posé. Une référence emoji est son
+ * glyphe ; une autre se dessine par `StickerRefView`, puis la cascade d'avant
+ * sert de repli, l'`alt` tenant lieu de glyphe quand rien d'autre n'en donne.
+ */
+function refRenditions(ref: StickerRef, payload: Record<string, unknown>, imageSrc: string | undefined): readonly StickerRendition[] {
+  if (ref.kind === 'emoji') {
+    const glyph = emojiGlyphFromStickerKey(ref.key);
+    return glyph === null ? legacyRenditions(payload, imageSrc) : [{ kind: 'glyph', glyph }];
+  }
+  const legacy = stickerGlyph(payload) === null ? [] : legacyRenditions(payload, imageSrc);
+  const alt = ref.kind === 'provider' ? ref.title : ref.alt;
+  const tail: readonly StickerRendition[] =
+    legacy.length > 0 ? legacy : [...(imageSrc === undefined ? [] : [{ kind: 'image' as const, src: imageSrc }]), { kind: 'glyph', glyph: alt === '' ? STICKER_IMAGE_FALLBACK_EMOJI : alt }];
+  return [{ kind: 'ref', ref }, ...tail];
+}
+
 export function stickerRenditions(payload: Record<string, unknown>, imageSrc: string | undefined): readonly StickerRendition[] {
+  const ref = readStickerRef(payload.ref);
+  if (ref !== null) return refRenditions(ref, payload, imageSrc);
   if (stickerGlyph(payload) === null) return [];
+  return legacyRenditions(payload, imageSrc);
+}
+
+function legacyRenditions(payload: Record<string, unknown>, imageSrc: string | undefined): readonly StickerRendition[] {
   const templateId = nonEmptyString(payload.templateId);
   const emoji = nonEmptyString(payload.emoji);
   if (templateId === undefined && emoji !== undefined) return [{ kind: 'glyph', glyph: emoji }];

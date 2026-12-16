@@ -1,6 +1,7 @@
 package me.meeshy.app.calls
 
 import me.meeshy.sdk.model.call.CallVideoNotice
+import me.meeshy.sdk.model.call.CallCaptureKind
 import me.meeshy.sdk.model.call.CallConnectedLayoutLaw
 import me.meeshy.sdk.model.call.CallDuration
 import me.meeshy.sdk.model.call.CallEndReason
@@ -148,6 +149,8 @@ data class CallUiState(
     val isPeerScreenCapturing: Boolean = false,
     /** #16665 — who the capsule names: the capturer in a group, the call's name in a duo. */
     val peerScreenCapturerName: String = "",
+    /** #24123 — what the capsule says they do: a one-off SCREENSHOT is never worded as a screen RECORDING. */
+    val peerScreenCaptureKind: CallCaptureKind = CallCaptureKind.RECORDING,
     /** R2.2 — who is who in the call, by user id: the consent card names the requester from it, never the call's main peer. */
     val participantNames: Map<String, String> = emptyMap(),
     /**
