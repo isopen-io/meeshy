@@ -133,9 +133,9 @@ describe('le socle de chaque pack officiel (#24016)', () => {
     const framed = (SOCLE_PACKS as readonly Pack[]).filter((p) => cadres[p.family] !== undefined);
     expect(framed.map((p) => p.pack).sort()).toEqual(
       [
-        'animaux', 'animes', 'ca-chauffe', 'cheh', 'ghoste', 'il-fait-froid', 'je-denonce', 'mdr', 'monde-aplat', 'monde-bombe', 'monde-craie',
-        'monde-neon', 'monde-papier', 'monde-trait', 'moqueries', 'moqueurs-dessines', 'non-merci', 'ptdr', 'situations', 'trait-mee', 'trait-meo',
-        'tu-deranges',
+        'animaux', 'animes', 'ca-chauffe', 'calendrier', 'cheh', 'culture', 'droles', 'duos', 'geek', 'ghoste', 'il-fait-froid', 'je-denonce',
+        'kawaii', 'lieux', 'mdr', 'meteo-fetes', 'monde-aplat', 'monde-bombe', 'monde-craie', 'monde-neon', 'monde-papier', 'monde-trait',
+        'monuments', 'moqueries', 'moqueurs-dessines', 'non-merci', 'ptdr', 'situations', 'trait-mee', 'trait-meo', 'tu-deranges',
       ],
     );
     framed.forEach((p) => {

@@ -29,9 +29,14 @@ export function hold(str, { cx, cy, font, size, minW = 70, maxW = 160, padX = 30
   return { x0: x - w / 2, y0: cy - h / 2, x1: x + w / 2, y1: cy + h / 2, cx: x, cy, w, h, size: f.size, font, str };
 }
 
-/** La ligne de donnée, marquée `data-t` : ses couches (contour puis encre) d'un même tracé. */
+/**
+ * La ligne de donnée, marquée `data-t` : ses couches (contour puis encre) d'un même tracé. Sa ligne de base se pose
+ * à 0,32 fois la taille sous le centre du contenant : c'est là que la mise en page partagée centre la zone qu'elle en
+ * tire (`STICKER_TEXT_BASELINE` − la demi-hauteur de ligne), quelle que soit la hauteur de capitale que la police
+ * déclare.
+ */
 export function datum(b, layers) {
-  const { d } = line(b.str, b.font, b.size, { x: b.cx, cy: b.cy, maxW: b.w - 10 });
+  const { d } = line(b.str, b.font, b.size, { x: b.cx, y: b.cy + 0.32 * b.size, maxW: b.w - 10 });
   return layers.map((attrs) => `<path data-t="0" d="${d}" ${attrs}/>`).join('');
 }
 export const solid = (color) => [`fill="${color}"`];

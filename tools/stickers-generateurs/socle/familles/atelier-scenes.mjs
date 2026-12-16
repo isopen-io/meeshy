@@ -17,7 +17,7 @@ export const MANNERS = {
   calendrier: { font: 'bungee', size: 22, ink: solid('#ffffff') },
   'meteo-fetes': { font: 'fredoka-700', size: 26, ink: solid(INK) },
   lieux: { font: 'anton', size: 26, ink: solid(INK) },
-  monuments: { font: 'bebas-neue', size: 30, ink: solid(INK) },
+  monuments: { font: 'courier-prime-700', size: 26, ink: solid(INK) },
   duos: { font: 'baloo2-800', size: 26, ink: solid(INK) },
   kawaii: { font: 'quicksand-700', size: 26, ink: solid('#be185d') },
   droles: { font: 'luckiest-guy', size: 28, ink: outlined('#facc15') },
@@ -31,7 +31,7 @@ const twinkle = (...pts) => pts.map(([x, y, r, fill], i) => ({ cls: i % 2 ? 'tw2
 
 export const SCENES = {
   calendrier: {
-    texte: { cast: [{ src: 'calendrier/mois-mai', drop: [3, 4, 5] }], box: { cx: 120, cy: 206, maxW: 176 }, skin: 'pill', fill: '#db2777', tail: () => [100, 184] },
+    texte: { cast: [{ src: 'calendrier/mois-mai', drop: [3, 4, 5] }], box: { cx: 120, cy: 206, maxW: 176 }, skin: 'pill', fill: '#db2777', tail: () => [98, 170] },
     heure: { cast: [{ src: 'calendrier/heure-1', drop: [3, 4, 5] }], box: { cx: 120, cy: 208, minW: 100 }, skin: 'pill', fill: '#6366f1' },
     position: {
       cast: [{ src: 'calendrier/mois-aout', drop: [5, 6, 7] }],
@@ -67,7 +67,7 @@ export const SCENES = {
     },
     trajet: {
       cast: [{ src: 'lieux/distance-velo', drop: range(2, 6), cls: 'drive' }],
-      drive: [-26, 26],
+      drive: [-10, 26],
       box: { cx: 120, cy: 196, minW: 150, size: 30, padY: 8 }, skin: 'road', fill: '#475569', ink: solid('#ffffff'),
     },
   },
@@ -93,27 +93,27 @@ export const SCENES = {
   },
   kawaii: {
     texte: { cast: [{ src: 'kawaii/kawaii-miam-bubble-tea', k: 0.8, dx: 24, dy: 50 }], box: { cx: 120, cy: 40, maxW: 180 }, skin: 'bubble', fill: '#fce7f3', r: 20, tail: () => [116, 80] },
-    heure: { cast: [{ src: 'kawaii/kawaii-objets-reveil-assomme', k: 0.84, dx: 19, dy: -22 }], box: { cx: 120, cy: 200, minW: 100 }, skin: 'pill', fill: '#fce7f3', over: [{ cls: 'tw', svg: heart(186, 190, 8, '#f472b6') }] },
+    heure: { cast: [{ src: 'kawaii/kawaii-objets-reveil-assomme', k: 0.82, dx: 22, dy: -10 }], box: { cx: 120, cy: 200, minW: 100 }, skin: 'pill', fill: '#fce7f3', over: [{ cls: 'tw', svg: heart(186, 190, 8, '#f472b6') }] },
     position: {
       cast: [{ src: 'kawaii/kawaii-betes-escargot-presse', k: 0.86, dx: 16, dy: -30 }],
       over: [hopPin(34, 84, 13, '#f472b6')],
       box: { cx: 120, cy: 196, minW: 100 }, skin: 'pill', fill: '#fce7f3',
     },
     rebours: {
-      cast: [{ src: 'kawaii/kawaii-miam-cupcake-fete', k: 0.8, dx: -34, dy: 30 }],
+      cast: [{ src: 'kawaii/kawaii-miam-cupcake-fete', k: 0.78, dx: -8, dy: 34 }],
       box: { cx: 166, cy: 112, minW: 86, size: 40, padY: 20 }, skin: 'page', fill: '#f472b6',
     },
   },
   droles: {
     texte: { cast: [{ src: 'droles/drole-betes-pigeon', k: 0.82, dx: 22, dy: 46 }], box: { cx: 120, cy: 40, maxW: 190 }, skin: 'bubble', fill: '#ffffff', tail: () => [150, 98] },
-    heure: { cast: [{ src: 'droles/drole-quotidien-reveil', k: 0.86, dx: 17, dy: -22 }], box: { cx: 120, cy: 194, minW: 104 }, skin: 'sign', fill: '#ffffff', line: '#e2e8f0', tilt: -3 },
+    heure: { cast: [{ src: 'droles/drole-quotidien-reveil', k: 0.84, dx: 19, dy: -10 }], box: { cx: 120, cy: 194, minW: 104 }, skin: 'sign', fill: '#ffffff', line: '#e2e8f0', tilt: -3 },
     position: {
-      cast: [{ src: 'droles/drole-betes-raton', k: 0.84, dx: 19, dy: -34 }],
-      over: [hopPin(206, 104, 13, '#ef4444')],
+      cast: [{ src: 'droles/drole-betes-raton', k: 0.8, dx: 24, dy: -10 }],
+      over: [hopPin(198, 110, 13, '#ef4444')],
       box: { cx: 120, cy: 190, minW: 104 }, skin: 'sign', fill: '#ffffff', line: '#e2e8f0', tilt: 2,
     },
     trajet: {
-      cast: [{ src: 'droles/drole-quotidien-caddie', k: 0.8, dx: 22, dy: -24, cls: 'drive' }],
+      cast: [{ src: 'droles/drole-quotidien-caddie', k: 0.78, dx: 24, dy: -8, cls: 'drive' }],
       drive: [-22, 22],
       under: [{ svg: dotted('M18 160L222 160', '#f97316') }],
       box: { cx: 120, cy: 200, minW: 120 }, skin: 'sign', fill: '#ffffff', line: '#e2e8f0', tilt: -2,
@@ -121,23 +121,23 @@ export const SCENES = {
   },
   culture: {
     texte: { cast: [{ src: 'culture/culture-scene-masques', k: 0.84, dx: 22, dy: 42 }], box: { cx: 120, cy: 40, maxW: 180 }, skin: 'bubble', fill: '#fef3c7', tail: () => [104, 86] },
-    heure: { cast: [{ src: 'culture/culture-expressions-lapin', k: 0.8, dx: 28, dy: -14 }], box: { cx: 120, cy: 196, minW: 120 }, skin: 'ticket', fill: '#fef3c7', line: '#b45309', tilt: -3 },
-    position: { cast: [{ src: 'culture/culture-art-joconde', k: 0.8, dx: 24, dy: -12 }], box: { cx: 120, cy: 200, minW: 110, size: 20 }, skin: 'cartel', fill: '#ffffff', line: '#e0a81c', ink: solid(INK) },
+    heure: { cast: [{ src: 'culture/culture-expressions-lapin', k: 0.8, dx: 28, dy: -8 }], box: { cx: 120, cy: 196, minW: 120 }, skin: 'ticket', fill: '#fef3c7', line: '#b45309', tilt: -3 },
+    position: { cast: [{ src: 'culture/culture-art-joconde', k: 0.78, dx: 26, dy: -4 }], box: { cx: 120, cy: 200, minW: 110, size: 20 }, skin: 'cartel', fill: '#ffffff', line: '#e0a81c', ink: solid(INK) },
     rebours: {
-      cast: [{ src: 'culture/culture-scene-clap', k: 0.8, dx: 22, dy: -26 }],
+      cast: [{ src: 'culture/culture-scene-clap', k: 0.8, dx: 22, dy: -14 }],
       box: { cx: 120, cy: 184, minW: 110, size: 36, padY: 12 }, skin: 'ticket', fill: '#fef3c7', line: '#b45309', tilt: 3,
     },
   },
   geek: {
     texte: { cast: [{ src: 'geek/geek-code-canard', drop: [3], dx: 6, dy: 10 }], box: { cx: 100, cy: 50, maxW: 180 }, skin: 'bubble', fill: '#ffffff', ink: solid(INK), r: 10, tail: () => [128, 102] },
-    heure: { cast: [{ src: 'geek/geek-machines-robot-hausse', k: 0.78, dx: 26, dy: -20 }], box: { cx: 120, cy: 192, minW: 110 }, skin: 'screen', fill: '#1e1b4b', case: '#a78bfa', glint: '#818cf8' },
+    heure: { cast: [{ src: 'geek/geek-machines-robot-hausse', k: 0.78, dx: 26, dy: -12 }], box: { cx: 120, cy: 192, minW: 110 }, skin: 'screen', fill: '#1e1b4b', case: '#a78bfa', glint: '#818cf8' },
     position: {
-      cast: [{ src: 'geek/geek-code-404', drop: [3], k: 0.8, dx: 24, dy: -32 }],
-      over: [hopPin(206, 92, 13, '#f472b6')],
+      cast: [{ src: 'geek/geek-code-404', drop: [3], k: 0.78, dx: 26, dy: -24 }],
+      over: [hopPin(198, 96, 13, '#f472b6')],
       box: { cx: 120, cy: 190, minW: 110 }, skin: 'screen', fill: '#1e1b4b', case: '#38bdf8', glint: '#7dd3fc',
     },
     rebours: {
-      cast: [{ src: 'geek/geek-code-chargement', k: 0.8, dx: 24, dy: -28 }],
+      cast: [{ src: 'geek/geek-code-chargement', k: 0.78, dx: 26, dy: -18 }],
       box: { cx: 120, cy: 182, minW: 110, size: 36, padY: 10 }, skin: 'screen', fill: '#1e1b4b', case: '#f472b6', glint: '#f9a8d4',
     },
   },

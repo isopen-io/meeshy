@@ -257,8 +257,9 @@ describe('les Instants typés, les duos et l’humour entrés le 2026-12-09 (#23
     );
   });
 
+  /** Le socle du pack (#24038 : texte, heure, position, trajet) n'est ni une moitié ni une fusion : il écrit sa donnée. */
   it('douze duos de plus : chaque sticker du pack est une moitié ou une fusion', () => {
-    const duos = entriesOf('duos');
+    const duos = entriesOf('duos').filter((entry) => !entry.id.startsWith('duos.socle-'));
     expect(new Set(duos.map((entry) => entry.u?.key)).size).toBe(12);
     expect(duos.every((entry) => entry.u !== undefined)).toBe(true);
   });
