@@ -72,7 +72,7 @@ export function CallCaptureAlerts({ members, notes = [], language }: { readonly 
 }
 
 /**
- * Les alertes d'un pair (`call:quality-alert`, #8047) : son lien instable, dit poliment dans une région
+ * Les alertes d'un pair (`call:quality-alert`, #8047) : son lien instable, une ICÔNE nommée (#24129) dans une région
  * vivante, sous l'en-tête, sur le verre partagé du kit (loi 18.1). Elles vivent avec les bandeaux du haut (`call_top_banners`), que l'appel vivant
  * précharge : l'écran d'appel n'en paie que l'`import()`.
  */
@@ -82,8 +82,8 @@ export function CallPeerAlerts({ members, language }: { readonly members: Readon
       {Object.values(members)
         .filter((member) => member.weakNetwork)
         .map((member) => (
-          <MeeshyGlass as="span" key={`network-${member.userId}`} density="dense" className="rounded-full px-3 py-1 text-mini text-on-media" data-call-alert="weak-network">
-            {translate(language, 'call.alert.weakNetwork', { name: member.name })}
+          <MeeshyGlass as="span" key={`network-${member.userId}`} role="img" aria-label={translate(language, 'call.alert.weakNetwork', { name: member.name })} title={translate(language, 'call.alert.weakNetwork', { name: member.name })} density="dense" className="grid size-8 place-items-center rounded-full text-on-media" data-call-alert="weak-network">
+            <GlyphSvg glyph={CALL_SCREEN_GLYPHS.cellSignalLow} size={16} />
           </MeeshyGlass>
         ))}
     </div>

@@ -140,6 +140,18 @@ describe('CallScreen', () => {
     expect(screen({ members: { 'u-peer': member({ micMuted: true }) } })).toContain('data-call-pill="peer-muted"');
   });
 
+  test('#24129 — une pastille d’état est une ICÔNE nommée : son texte devient son nom accessible, rien ne s’écrit à l’écran', () => {
+    const html = screen({ micMuted: true, quality: { level: 'poor', packetLoss: 12, rtt: 600, jitter: 80, audioKbps: 20, videoKbps: 0, survival: 'sending' }, members: { 'u-peer': member({ micMuted: true }) } });
+    for (const [pill, label] of [['mic-muted', 'Micro coupé'], ['peer-muted', 'Contact en sourdine'], ['poor-network', 'Connexion instable']] as const) {
+      const tag = html.match(new RegExp(`<span[^>]*data-call-pill="${pill}"[^>]*>([\\s\\S]*?)</span>`));
+      const opening = tag?.[0] ?? '';
+      expect({ pill, tag: opening.includes(`aria-label="${label}"`) && opening.includes('role="img"') && opening.includes(`title="${label}"`) }).toEqual({ pill, tag: true });
+      const inner = tag?.[1] ?? '';
+      expect({ pill, inside: inner.replace(/<svg[\s\S]*?<\/svg>/g, '') }).toEqual({ pill, inside: '' });
+      expect(inner).toContain('<svg');
+    }
+  });
+
   test('l’écran est un dialogue nommé', () => {
     expect(screen()).toContain('role="dialog"');
   });

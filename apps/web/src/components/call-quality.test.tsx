@@ -238,8 +238,13 @@ describe('les alertes d’un pair (#8047)', () => {
     const members = { a: member({ weakNetwork: true }), b: member({ userId: 'u-b', name: 'Karim', capturing: true }) };
     const network = renderToStaticMarkup(<CallPeerAlerts members={members} language="fr" />);
     const capture = renderToStaticMarkup(<CallCaptureAlerts members={members} language="fr" />);
-    expect(network).toContain('La connexion de Nadia Benali est instable');
     expect(network).toContain('aria-live="polite"');
+    /* #24129 : l'alerte de lien est une ICÔNE nommée — la phrase d'hier devient son nom accessible, rien ne s'écrit. */
+    const icon = network.match(/<span[^>]*data-call-alert="weak-network"[^>]*>([\s\S]*?)<\/span>/);
+    expect(icon?.[0]).toContain('role="img"');
+    expect(icon?.[0]).toContain('aria-label="La connexion de Nadia Benali est instable"');
+    expect(icon?.[0]).toContain('title="La connexion de Nadia Benali est instable"');
+    expect(icon?.[1]).toMatch(/^<svg[\s\S]*<\/svg>$/);
     expect(capture).toContain('Karim enregistre l’écran');
     expect(capture).toMatch(/role="alert"[^>]*data-call-alert="capturing"|data-call-alert="capturing"[^>]*role="alert"/);
   });

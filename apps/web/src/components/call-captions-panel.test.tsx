@@ -130,13 +130,14 @@ describe('#16665 — la capture dans le bandeau (R1)', () => {
   test('« Karim · a fait une capture d’écran · 12:40 » : le pseudo à sa couleur, le reste à l’encre secondaire, l’heure de l’appel au bout', () => {
     const html = panel({ captions: [caption({ at: 700_000 })], journalNotes: [{ id: 'n1', kind: 'screenshot', userId: 'u-karim', name: 'Karim', at: 760_000 }] });
     expect(html).toContain('Bonjour à tous');
-    expect(html).toContain(`<p class="py-1" dir="ltr" style="color:var(--color-on-media-3)" data-call-caption-note="screenshot"><strong style="color:${karim}" data-call-journal-note-name=""><bdi>Karim</bdi> · </strong>a fait une capture d’écran · 12:40</p>`);
+    /* #24130 : l'icône décorative de la sorte ouvre la ligne, avant le pseudo. */
+    expect(html).toMatch(new RegExp(`<p class="py-1" dir="ltr" style="color:var\\(--color-on-media-3\\)" data-call-caption-note="screenshot"><span [^>]*aria-hidden="true" data-call-journal-note-icon="screenshot"><svg[\\s\\S]*?</svg></span><strong style="color:${karim}" data-call-journal-note-name=""><bdi>Karim</bdi> · </strong>a fait une capture d’écran · 12:40</p>`));
   });
 
   test('en arabe, la note suit la direction de l’interface et isole le pseudo latin', async () => {
     await loadInterfaceCatalog('ar');
     const html = renderToStaticMarkup(<CallCaptionsPanel call={call({ captions: [], journalNotes: [{ id: 'n1', kind: 'screenshot', userId: 'u-karim', name: 'Karim', at: 760_000 }] })} language="ar" colorOf={colorOf} />);
-    expect(html).toMatch(/<p class="py-1" dir="rtl"[^>]*data-call-caption-note="screenshot"><strong[^>]*><bdi>Karim<\/bdi> · <\/strong>/);
+    expect(html).toMatch(/<p class="py-1" dir="rtl"[^>]*data-call-caption-note="screenshot"><span[^>]*data-call-journal-note-icon="screenshot"><svg[\s\S]*?<\/svg><\/span><strong[^>]*><bdi>Karim<\/bdi> · <\/strong>/);
   });
 
   test('la phrase traduite garde sa couleur et son étiquette « EN → FR » à côté de la capture', () => {
@@ -157,7 +158,7 @@ describe('#16665 — la capture dans le bandeau (R1)', () => {
 
   test('l’enregistrement consenti : une phrase sans pseudo, à l’encre secondaire', () => {
     const html = panel({ captions: [], journalNotes: [{ id: 'r', kind: 'call-recording-stopped', userId: null, name: null, at: 60_000 }] });
-    expect(html).toMatch(/data-call-caption-note="call-recording-stopped"[^>]*>Enregistrement de l’appel arrêté · 1:00<\/p>/);
+    expect(html).toMatch(/data-call-caption-note="call-recording-stopped"[^>]*><span[^>]*data-call-journal-note-icon="call-recording-stopped"><svg[\s\S]*?<\/svg><\/span>Enregistrement de l’appel arrêté · 1:00<\/p>/);
     expect(html).not.toContain('Les sous-titres s’affichent ici');
   });
 });

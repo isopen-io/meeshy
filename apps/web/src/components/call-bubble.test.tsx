@@ -87,12 +87,13 @@ describe('je partage mon écran : l’appel réduit en capsule (#16664)', () => 
 });
 
 describe('la bulle', () => {
-  test('remplace la pastille : la personne et la durée, revenir — aucun bouton d’appel (#19696) — et la consigne clavier pour la déplacer', () => {
+  /* Témoin qui ÉVOLUE (#24128, directive du 2026-12-16) : la bulle disait « nom · durée » ; elle ne montre plus que des images. */
+  test('remplace la pastille : la personne seule, revenir — aucun bouton d’appel (#19696), ni nom ni durée (#24128) — et la consigne clavier pour la déplacer', () => {
     expect(overlay(call({ display: 'bubble' }))).toBe('');
     const html = renderToStaticMarkup(<CallBubble call={call({ display: 'bubble' })} />);
     expect(html).toContain('data-call-bubble="right"');
     expect(html).toContain('aria-label="Revenir à l’appel"');
-    expect(html).toContain('data-call-bubble-caption=""');
+    expect(html).not.toContain('data-call-bubble-caption');
     expect(html).not.toContain('data-call-bubble-control');
     expect(html).toContain('Les flèches déplacent la bulle');
     expect(html).not.toContain('data-call-screen');
@@ -107,7 +108,7 @@ describe('la bulle', () => {
   test('#19696 — même avec une vidéo et une sortie au choix, la bulle ne porte ni micro, ni sortie, ni image dans l’image, ni raccrocher', () => {
     const html = withSinks(true, () => renderToStaticMarkup(<CallBubble call={call({ display: 'bubble', members: { 'u-a': peer({ cameraOn: true }) }, remoteStreams: { 'u-a': liveVideo } })} />));
     expect(html).not.toContain('data-call-bubble-control');
-    expect(html).toContain('data-call-bubble-caption=""');
+    expect(html).not.toContain('data-call-bubble-caption');
   });
 });
 
@@ -187,13 +188,19 @@ const knowConversation = (customName?: string) =>
     pages: [{ conversations: [{ id: 'c-1', type: 'direct', title: 'Amina Diallo', userPreferences: customName === undefined ? [] : [{ customName }] }] }],
   });
 
-describe('la bulle montre l’autre, pas moi (P18.3)', () => {
+describe('la bulle montre l’autre, et ma caméra en petit quand elle tourne (P18.3, #24128)', () => {
   const mineOnly = call({ display: 'bubble', peerKey: 'u-peer', cameraOn: true, localStream: liveVideo, members: { 'u-peer': peer({ userId: 'u-peer', cameraOn: false }) } });
 
-  test('sa caméra coupée et la mienne allumée : son avatar, aucune vidéo — la bulle n’affiche jamais ma caméra', () => {
+  /* Témoin qui ÉVOLUE (#24128) : « la bulle n'affiche jamais ma caméra » — elle la montre désormais en incrustation, jamais à la place de l'autre. */
+  test('sa caméra coupée et la mienne allumée : son avatar en grand, ma caméra en incrustation', () => {
     const html = renderToStaticMarkup(<CallBubble call={mineOnly} />);
-    expect(html).not.toContain('data-call-stream');
-    expect(html).toContain('data-call-bubble-caption');
+    expect(html.match(/data-call-stream=/g)).toHaveLength(1);
+    expect(html).toMatch(/data-call-bubble-self=""[^>]*>[\s\S]*?<video[^>]*data-call-stream="cover"[^>]*data-call-self=""/);
+    expect(html).toContain('data-call-mirrored');
+  });
+
+  test('ma caméra coupée : aucune incrustation', () => {
+    expect(renderToStaticMarkup(<CallBubble call={call({ display: 'bubble', members: { 'u-peer': peer({ userId: 'u-peer' }) } })} />)).not.toContain('data-call-bubble-self');
   });
 
   test('sa caméra allumée : sa vidéo', () => {
@@ -237,34 +244,61 @@ describe('la bulle est en verre du kit (loi 18.1)', () => {
     expect(bubble).not.toMatch(/\bshadow-lg\b/);
   });
 
-  test('l’étiquette garde son propre verre : la bulle ne la rend pas transparente', () => {
-    expect(tagOf(renderToStaticMarkup(<CallBubble call={call({ display: 'bubble' })} />), 'data-call-bubble-caption')).not.toContain('data-glass-nested');
-  });
 });
 
-describe('l’étiquette « nom · durée » de la bulle (P18.5)', () => {
-  test('sur le verre du kit (l’atome adaptatif, jamais un verre posé à la main), avec le nom d’affichage et la durée', () => {
-    appQueryClient.removeQueries({ queryKey: CONVERSATIONS_QUERY_KEY });
-    const html = renderToStaticMarkup(<CallBubble call={call({ display: 'bubble', connectedAt: Date.now() - 252_000 })} />);
-    const tag = tagOf(html, 'data-call-bubble-caption');
-    expect(tag).toContain('glass-tone');
-    expect(tag).toContain('data-glass-tone="deep"');
-    expect(tag).not.toMatch(/\bglass-call\b/);
-    expect(html).toMatch(/data-call-bubble-caption[^>]*>Amina Diallo · \d+:\d{2}</);
-  });
-
-  test('le nom que j’ai donné à la personne passe avant son nom d’affichage (#17341)', () => {
+/* Témoin qui ÉVOLUE (#24128, directive porteur du 2026-12-16) : P18.5 posait l'étiquette « nom · durée » ; l'appel réduit ne montre plus que des images. */
+describe('l’appel réduit ne montre ni nom ni durée (#24128)', () => {
+  test('ni le nom, ni le nom donné, ni la durée ne s’écrivent : le lecteur d’écran entend le nom que j’ai donné (#17341)', () => {
     knowConversation('Awa');
     try {
-      expect(renderToStaticMarkup(<CallBubble call={call({ display: 'bubble' })} />)).toMatch(/data-call-bubble-caption[^>]*>Awa · /);
+      const html = renderToStaticMarkup(<CallBubble call={call({ display: 'bubble', connectedAt: Date.now() - 252_000, members: { 'u-a': peer({ cameraOn: true }) }, remoteStreams: { 'u-a': liveVideo } })} />);
+      const visible = html.replace(/<[^>]+>/g, '').replace(/Les flèches déplacent la bulle\. \+ et − changent sa taille, comme Ctrl \+ molette ou le pincement/, '');
+      expect(visible).toBe('');
+      expect(html).not.toMatch(/\d+:\d{2}/);
+      expect(html).toContain('aria-label="Awa · Appel en cours"');
+      expect(html).not.toContain('Amina Diallo');
     } finally {
       appQueryClient.removeQueries({ queryKey: CONVERSATIONS_QUERY_KEY });
     }
   });
+});
 
-  test('en vidéo aussi, l’étiquette est en bas à gauche de l’image', () => {
-    const html = renderToStaticMarkup(<CallBubble call={call({ display: 'bubble', members: { 'u-a': peer({ cameraOn: true }) }, remoteStreams: { 'u-a': liveVideo } })} />);
-    expect(html).toMatch(/data-call-bubble-caption[^>]*>Amina Diallo · /);
+describe('les états anormaux se disent par UNE icône nommée (#24128)', () => {
+  const icons = (html: string) => [...html.matchAll(/<span[^>]*data-call-bubble-state="([^"]+)"[^>]*>/g)].map((match) => match[0]);
+
+  test('tout va bien : aucune icône', () => {
+    expect(icons(renderToStaticMarkup(<CallBubble call={call({ display: 'bubble', members: { 'u-a': peer() } })} />))).toEqual([]);
+  });
+
+  test('chaque état a son nom accessible et sa bulle d’aide, et un seul se montre à la fois', () => {
+    const cases = [
+      [call({ display: 'bubble', phase: { kind: 'reconnecting' }, micMuted: true }), 'reconnecting', 'Reconnexion…'],
+      [call({ display: 'bubble', quality: { level: 'poor', packetLoss: 12, rtt: 600, jitter: 80, audioKbps: 20, videoKbps: 0, survival: 'sending' } }), 'weak-network', 'Connexion instable'],
+      [call({ display: 'bubble', members: { 'u-a': peer({ micMuted: true }) } }), 'peer-muted', 'Contact en sourdine'],
+      [call({ display: 'bubble', micMuted: true, members: { 'u-a': peer() } }), 'mic-muted', 'Micro coupé'],
+    ] as const;
+    for (const [active, state, label] of cases) {
+      const shown = icons(renderToStaticMarkup(<CallBubble call={active} />));
+      expect({ state, count: shown.length }).toEqual({ state, count: 1 });
+      expect(shown[0]).toContain(`data-call-bubble-state="${state}"`);
+      expect(shown[0]).toContain('role="img"');
+      expect(shown[0]).toContain(`aria-label="${label}"`);
+      expect(shown[0]).toContain(`title="${label}"`);
+    }
+  });
+});
+
+describe('mon partage d’écran se voit à son icône (#24128)', () => {
+  test('je partage : l’icône, nommée, qui propose d’arrêter — rien d’autre tant qu’on ne la touche pas', () => {
+    const html = renderToStaticMarkup(<CallBubble call={call({ display: 'bubble', screenSharing: true })} />);
+    const share = tagOf(html, 'data-call-bubble-share=""');
+    expect(share).toContain('aria-label="Écran partagé"');
+    expect(share).toContain('aria-expanded="false"');
+    expect(html).not.toContain('data-call-bubble-stop-share');
+  });
+
+  test('sans partage, aucune icône de partage', () => {
+    expect(renderToStaticMarkup(<CallBubble call={call({ display: 'bubble' })} />)).not.toContain('data-call-bubble-share');
   });
 });
 

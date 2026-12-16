@@ -99,6 +99,14 @@ describe('les captures dans le journal d’après l’appel (#16665)', () => {
     expect(entry).toContain(`--author-ink-dark:${authorInk({ authorId: 'u-karim', name: 'Karim' }).dark}`);
   });
 
+  test('#24130 — un geste de micro, de caméra ou de partage se lit en TEXTE ET EN ICÔNE', () => {
+    const gestures = renderToStaticMarkup(
+      <CallTranscriptLines lines={[]} notes={[{ id: 'g-1', kind: 'audio-off', userId: 'u-karim', name: 'Karim', offsetMs: 2_000 }, { id: 'g-2', kind: 'screen-share-started', userId: 'u-karim', name: 'Karim', offsetMs: 3_000 }]} language="fr" original={false} />,
+    );
+    expect(gestures).toMatch(/data-call-journal-note-icon="audio-off"[^>]*><svg[\s\S]*?<\/svg><\/span><strong[^>]*><bdi>Karim<\/bdi><\/strong> a coupé son micro/);
+    expect(gestures).toMatch(/data-call-journal-note-icon="screen-share-started"[\s\S]*a partagé son écran/);
+  });
+
   test('l’enregistrement consenti : « Enregistrement de l’appel lancé »', () => {
     expect(html).toContain('Enregistrement de l’appel lancé');
   });

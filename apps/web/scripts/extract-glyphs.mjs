@@ -947,12 +947,13 @@ emit({
  * | reconnexion | `arrows-clockwise` |
  * | hors ligne | `wifi-slash` |
  * | connexion instable | `cell-signal-low` (la pastille de l'ecran d'appel) |
- * | micro de l'autre, ou le mien, coupe | `microphone-slash` |
+ * | l'autre en sourdine (je ne l'entends plus) | `speaker-slash` (la pastille de l'ecran d'appel) |
+ * | mon micro coupe | `microphone-slash` |
  *
  * Un jeu a part, importe par `call-bubble.tsx` seul : la bulle ne tire pas le jeu de l'ecran d'appel.
  */
 emit({
-  ids: ['monitor-arrow-up', 'arrows-clockwise', 'wifi-slash', 'cell-signal-low', 'microphone-slash'],
+  ids: ['monitor-arrow-up', 'arrows-clockwise', 'wifi-slash', 'cell-signal-low', 'speaker-slash', 'microphone-slash'],
   output: join(HERE, '../src/components/glyphs-call-bubble.ts'),
   constant: 'CALL_BUBBLE_GLYPHS',
   role: "LA VIGNETTE DE L'APPEL REDUIT (#24128) : mon partage et les etats anormaux, charge avec la bulle, jamais dans le socle.",
