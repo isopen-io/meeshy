@@ -37,6 +37,8 @@ import MeeshyUI
 struct RowPressBounceModifier: ViewModifier {
     let onTap: () -> Void
     let onTrigger: (CGRect) -> Void
+    /// Le doigt se pose : l'ouverture se prépare pendant qu'il est encore là (#24171).
+    var onPressBegan: () -> Void = {}
     /// La rangée se vide le temps de l'aperçu qui naît d'elle (#18722) :
     /// opacité seule, aucun relayout (`ConcealedWhilePreviewed`).
     let conversationId: String
@@ -120,7 +122,7 @@ struct RowPressBounceModifier: ViewModifier {
                             maximumDistance: 10,
                             perform: {},
                             onPressingChanged: { pressing in
-                                if pressing { triggered = false }
+                                if pressing { triggered = false; onPressBegan() }
                                 _ = press.handle(pressing ? .began : .released)
                                 isPressing = pressing
                             }

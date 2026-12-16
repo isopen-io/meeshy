@@ -220,7 +220,7 @@ struct ConversationRowItem: View {
                     // accessible via « Déplacer vers » dans le menu.
                     // AUCUN DragGesture custom ici — jamais (régression ff5d5649 : il figeait le scroll ; le
                     // LongPressGesture, distance max 10 pt, s'annule dès que le scroll démarre).
-                    .modifier(RowPressBounceModifier(onTap: onTap, onTrigger: onLongPress, conversationId: conversation.id))
+                    .modifier(RowPressBounceModifier(onTap: onTap, onTrigger: onLongPress, onPressBegan: ConversationOpeningWindowStore.preparing(conversation), conversationId: conversation.id))
                     // « Rejoindre » passe AU-DESSUS de la couche de gestes (#21692).
                     .overlayPreferenceValue(LiveCallJoinBoundsKey.self) { LiveCallJoinHitTarget(anchor: $0, join: joinLiveCall) }
                     .task {

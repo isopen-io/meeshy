@@ -3,7 +3,7 @@ import MeeshySDK
 import os
 
 @MainActor
-protocol ConversationTranslationSourcing: AnyObject {
+protocol ConversationTranslationSourcing: AnyObject, Sendable {
     func cached(for messageIds: [String]) async -> [String: [TranslationData]]
     func persisted(for messageIds: [String]) async -> [String: [TranslationRecord]]
     func recentPersisted(conversationId: String, limit: Int) async -> [String: [TranslationRecord]]

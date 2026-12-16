@@ -285,6 +285,54 @@ final class ConversationViewModelTranslationTests: XCTestCase {
         XCTAssertEqual(source.persistedRequests, [["uncovered"]])
     }
 
+    /// #24171 — l'ouverture hydrate jusqu'à 80 messages traduits : une publication par message réveillait
+    /// la liste 80 fois et vidait 80 fois le cache de résolution. Les traductions se posent d'UN coup.
+    func test_hydratePersistedTranslations_manyMessages_publishesOnce() async {
+        let source = MockConversationTranslationSource()
+        source.recentResult = Dictionary(uniqueKeysWithValues: (0..<80).map { index in
+            ("m\(index)", [TranslationRecord(
+                id: "p\(index)", messageLocalId: "m\(index)", messageServerId: nil,
+                targetLanguage: "fr", translatedContent: "Bonjour \(index)",
+                translationModel: "nllb", confidenceScore: nil, sourceLanguage: "en", receivedAt: Date()
+            )])
+        })
+        let sut = makeSUT(systemLanguage: "fr", translationSource: source)
+        var publications = 0
+        sut.$messageTranslations.dropFirst().sink { _ in publications += 1 }.store(in: &cancellables)
+
+        await sut.hydratePersistedTranslations()
+
+        XCTAssertEqual(publications, 1)
+        XCTAssertEqual(sut.messageTranslations.count, 80)
+        XCTAssertEqual(sut.messageTranslations["m42"]?.first?.translatedContent, "Bonjour 42")
+    }
+
+    func test_cacheHydration_cacheThenPersisted_publishesOncePerSource() async {
+        let source = MockConversationTranslationSource()
+        source.cachedResult = Dictionary(uniqueKeysWithValues: (0..<10).map { index in
+            ("c\(index)", [TranslationData(
+                id: "c\(index)", messageId: "c\(index)", sourceLanguage: "en", targetLanguage: "fr",
+                translatedContent: "Cache \(index)", translationModel: "nllb"
+            )])
+        })
+        source.persistedResult = Dictionary(uniqueKeysWithValues: (0..<10).map { index in
+            ("u\(index)", [TranslationRecord(
+                id: "u\(index)", messageLocalId: "u\(index)", messageServerId: nil,
+                targetLanguage: "fr", translatedContent: "Base \(index)",
+                translationModel: "nllb", confidenceScore: nil, sourceLanguage: "en", receivedAt: Date()
+            )])
+        })
+        let sut = makeSUT(systemLanguage: "fr", translationSource: source)
+        var publications = 0
+        sut.$messageTranslations.dropFirst().sink { _ in publications += 1 }.store(in: &cancellables)
+
+        await sut.hydrateTranslationsFromCache(messageIds: (0..<10).flatMap { ["c\($0)", "u\($0)"] })
+
+        XCTAssertEqual(publications, 2)
+        XCTAssertEqual(sut.messageTranslations["u7"]?.first?.translatedContent, "Base 7")
+        XCTAssertEqual(sut.messageTranslations["c3"]?.first?.translatedContent, "Cache 3")
+    }
+
     func test_cacheHydration_everyIdCovered_neverReadsPersisted() async {
         let source = MockConversationTranslationSource()
         source.cachedResult = ["m1": [TranslationData(

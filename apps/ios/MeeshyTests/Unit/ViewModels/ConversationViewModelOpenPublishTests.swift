@@ -93,8 +93,8 @@ final class ConversationViewModelOpenPublishTests: XCTestCase {
     // MARK: - `start()` n'est plus un chemin de lecture
 
     /// La première lecture appartient à `loadMessages()`, seul point qui lit
-    /// APRÈS le drain des messages pré-récupérés par la NSE et la
-    /// réconciliation des lignes d'envoi orphelines. Une lecture lancée par
+    /// APRÈS le drain des messages que la NSE a pré-récupérés pour cette
+    /// conversation. Une lecture lancée par
     /// `start()` les manquerait toutes et publierait une fenêtre incomplète
     /// avant que les traductions ne soient hydratées.
     func test_start_neLitPasLaFenetre() async throws {
@@ -162,6 +162,50 @@ final class ConversationViewModelOpenPublishTests: XCTestCase {
             "cache-first : la liste ne doit jamais repasser par le vide après avoir affiché des bulles"
         )
         XCTAssertFalse(sut.isLoadingInitial)
+    }
+
+    // MARK: - Le squelette ne dit que l'absence de cache (#24171)
+
+    /// Une conversation déjà en base s'ouvre sur ses bulles : jamais d'image « squelette » entre le fond
+    /// vide et les messages, et aucune lecture du cache de messages pour un simple oui/non de fraîcheur.
+    func test_loadMessages_surUneFenetreLocale_neMontreJamaisLeSquelette() async throws {
+        let pool = try makeInMemoryPool()
+        try await seed(20, into: pool)
+        let (sut, _) = makeSUT(dbPool: pool)
+        var showedSkeleton = false
+        let token = sut.$isLoadingInitial.sink { if $0 { showedSkeleton = true } }
+        defer { token.cancel() }
+
+        await sut.loadMessages()
+        _ = await MessageStoreObservationHelper.awaitMessagesCount(equals: 20, in: sut)
+
+        XCTAssertFalse(showedSkeleton, "une fenêtre locale non vide se peint sans squelette")
+    }
+
+    func test_loadMessages_surUneBaseVide_montreLeSquelette() async throws {
+        let pool = try makeInMemoryPool()
+        let (sut, _) = makeSUT(dbPool: pool)
+        var showedSkeleton = false
+        let token = sut.$isLoadingInitial.sink { if $0 { showedSkeleton = true } }
+        defer { token.cancel() }
+
+        await sut.loadMessages()
+
+        XCTAssertTrue(showedSkeleton, "sans rien en base, le squelette annonce le chargement réseau")
+        XCTAssertFalse(sut.isLoadingInitial)
+    }
+
+    func test_loadMessages_rejoueePendantLOuverture_neRelitPasLaFenetre() async throws {
+        let pool = try makeInMemoryPool()
+        try await seed(5, into: pool)
+        let (sut, _) = makeSUT(dbPool: pool)
+
+        async let first: Void = sut.loadMessages()
+        async let second: Void = sut.loadMessages()
+        _ = await (first, second)
+        _ = await MessageStoreObservationHelper.awaitMessagesCount(equals: 5, in: sut)
+
+        XCTAssertLessThanOrEqual(sut.messageStore.windowReadsForTesting, 2, "une seule ouverture : sa lecture, puis celle de la revalidation")
     }
 
     // MARK: - Idempotence du `.task`
