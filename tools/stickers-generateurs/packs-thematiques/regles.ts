@@ -21,6 +21,7 @@ export const PUBLISHER = 'meeshy';
 export const PACK_SIZE = { min: 30, max: 60, floor: 27, ceiling: 66 } as const;
 export const SIZE_EXCEPTIONS: Readonly<Record<string, string>> = {
   'archive-v1': 'archive masquée des premiers tours (#23733), jamais offerte en boutique',
+  'mee-et-meo': 'les 32 scènes à deux, jouées chacune dans les deux sens (64), et le socle du pack (#24039) : une scène ne se sépare pas de sa réplique',
 };
 
 /** Fait main : la catégorie (`c`) d'un sticker nomme son thème. */

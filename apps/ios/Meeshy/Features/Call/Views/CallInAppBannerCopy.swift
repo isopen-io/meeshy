@@ -34,7 +34,7 @@ enum CallInAppBannerCopy {
     }
 
     static var stowHint: String {
-        String(localized: "call.banner.stow.hint", defaultValue: "Glissez vers le bas : l'appel continue dans le bandeau", bundle: .main)
+        String(localized: "call.banner.handle.hint", defaultValue: "Glissez en bas pour décrocher en plein écran, en haut pour ranger l'appel", bundle: .main)
     }
 
     static var write: String {

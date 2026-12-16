@@ -40,6 +40,11 @@ nonisolated final class DeviceRemoteTests: XCTestCase {
         if ProcessInfo.processInfo.environment["IPHONE_REMOTE_LIVE_NETWORK"] == "1" {
             app.launchEnvironment["MEESHY_TEST_LIVE_NETWORK"] = "1"
         }
+        // Des arguments de lancement pour l'app (`TEST_RUNNER_IPHONE_REMOTE_LAUNCH_ARGUMENTS`),
+        // par exemple `-MeeshyCaptureFixture` : la caméra de recette, y compris en appel (#24166).
+        if let arguments = ProcessInfo.processInfo.environment["IPHONE_REMOTE_LAUNCH_ARGUMENTS"] {
+            app.launchArguments += arguments.split(separator: " ").map(String.init)
+        }
         if !viaSpringboard { app.launch() }
         let server = DeviceRemoteServer()
         try server.start(port: Self.port)

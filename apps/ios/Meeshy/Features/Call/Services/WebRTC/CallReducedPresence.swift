@@ -1,22 +1,20 @@
 import Foundation
 
 /// **Ce que l'app montre d'un appel réduit, selon l'écran où l'on est** (#18457,
-/// directive porteur).
+/// #24156, directives porteur).
 ///
-/// Dans la conversation de l'appel, l'en-tête porte déjà la puce « revenir à
-/// l'appel » avec sa durée : la zone « appel en cours » n'a rien à y ajouter.
-/// Un appel audio s'y tait donc ; un appel vidéo y montre la vignette
-/// flottante (P18), qui n'est pas une redite de la puce. Ailleurs, rien ne
-/// change : bandeau en mode pastille, bulle en mode bulle. Le PiP système et
-/// le plein écran gardent la main.
+/// Dans la conversation de l'appel, l'en-tête porte le compteur « revenir à
+/// l'appel » : ni bandeau ni vignette n'ont rien à y ajouter, en audio comme en
+/// vidéo (« dans la conversation tout doit quitter pour avoir seulement le
+/// compteur en header »). Ailleurs, UNE forme : bandeau en mode
+/// pastille, vignette en mode bulle. Le PiP système et le plein écran gardent
+/// la main.
 nonisolated enum CallReducedPresence: Equatable, Sendable {
     /// Le bandeau du haut (`FloatingCallPillView`).
     case pill
     /// La bulle flottante, là où l'utilisateur l'a posée (`CallBubbleView`).
     case bubble
-    /// La vignette vidéo flottante (P18), dans la conversation de l'appel.
-    case vignette
-    /// Rien d'autre que la puce d'en-tête de la conversation.
+    /// Rien d'autre que le compteur d'en-tête de la conversation.
     case headerOnly
     /// Aucun appel réduit : plein écran, PiP système ou aucun appel.
     case none
@@ -34,12 +32,10 @@ nonisolated enum CallReducedPresence: Equatable, Sendable {
         switch displayMode {
         case .fullScreen, .banner:
             return .none
-        case .pip:
-            if isInCallConversation { return isVideo ? .vignette : .headerOnly }
+        case .pip, .bubble:
+            if isInCallConversation { return .headerOnly }
+            if case .bubble = displayMode { return .bubble }
             return .pill
-        case .bubble:
-            if isInCallConversation { return isVideo ? .vignette : .headerOnly }
-            return .bubble
         }
     }
 

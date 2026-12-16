@@ -157,11 +157,12 @@ extension CallView {
 
     // MARK: - Open Conversation During Call
 
-    /// Réduction vers la capsule, en haut au centre : voir `CallPipMorph.contract`.
+    /// #24156 — une VIDÉO se contracte vers sa vignette, un AUDIO vers le bandeau. Voir `CallPipMorph.contract`.
     func collapseIntoPip() {
         HapticFeedback.medium()
-        pipMorphTarget = CallShareCapsuleMotion.window(reduceMotion: reduceMotion, capsuleLive: true)
-        CallPipMorph.contract(into: callManager, reduceMotion: reduceMotion, progress: $pipMorphProgress)
+        let mode = CallReducedForm.reducedMode(isVideo: callManager.isVideoUIActive)
+        pipMorphTarget = CallShareCapsuleMotion.window(reduceMotion: reduceMotion, reducingTo: mode, bubbleEdge: callManager.bubbleEdge, verticalFraction: callManager.bubbleVerticalFraction)
+        CallPipMorph.contract(into: callManager, mode: mode, reduceMotion: reduceMotion, progress: $pipMorphProgress)
     }
 
     /// #8435 — le bouton PiP et le glissé : la fenêtre système démarre, et
@@ -185,8 +186,7 @@ extension CallView {
     func leaveFullScreen(_ outcome: CallSwipeDownOutcome) {
         switch outcome {
         case .none: return
-        case .pill: collapseIntoPip()
-        case .systemPiP: enterSystemPiP()
+        case .reduce: collapseIntoPip()
         }
     }
 

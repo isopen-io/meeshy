@@ -38,8 +38,10 @@ extension P2PWebRTCClient {
         toggleVideoTask = Task { @MainActor [weak self] in
             guard let self, !Task.isCancelled else { return }
             if enabled {
+                self.resumeCaptureFixture()
                 await self.restartCapturerIfStopped()
             } else {
+                self.pauseCaptureFixture()
                 await self.videoCapturer?.stopCapture()
             }
         }
@@ -69,6 +71,7 @@ extension P2PWebRTCClient {
             try await buildLocalVideoTrackAndStartCapture()
         } else {
             localVideoTrack_?.isEnabled = true
+            resumeCaptureFixture()
             await restartCapturerIfStopped()
         }
         guard let videoTrack = localVideoTrack_ else { return false }
@@ -104,6 +107,7 @@ extension P2PWebRTCClient {
     func disableLocalVideo() async -> Bool {
         localVideoWithheld = true
         localVideoTrack_?.isEnabled = false
+        pauseCaptureFixture()
         await videoCapturer?.stopCapture()
         guard let vt = videoTransceiver else { return false }
         let wasSending = vt.direction == .sendRecv || vt.direction == .sendOnly

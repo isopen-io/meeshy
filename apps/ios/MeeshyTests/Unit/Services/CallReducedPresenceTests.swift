@@ -1,10 +1,10 @@
 import XCTest
 @testable import Meeshy
 
-/// **Dans la conversation de l'appel, la puce d'en-tête suffit** (#18457,
-/// directive porteur du 2026-11-14) : le bandeau et la bulle s'y taisent en
-/// audio, la vignette vidéo y prend leur place en vidéo. Ailleurs, rien ne
-/// change ; le plein écran et le PiP système gardent la main.
+/// **Dans la conversation de l'appel, le compteur d'en-tête suffit** (#18457,
+/// #24156, directive porteur du 2026-12-16) : ni bandeau ni vignette, en audio
+/// comme en vidéo. Ailleurs, une seule forme à la fois ; le plein écran et le
+/// PiP système gardent la main.
 @MainActor
 final class CallReducedPresenceTests: XCTestCase {
 
@@ -33,7 +33,7 @@ final class CallReducedPresenceTests: XCTestCase {
         XCTAssertEqual(presence(.fullScreen), .none)
         XCTAssertEqual(presence(.pip, systemPiP: true), .none, "le PiP système est lui-même le point de retour")
         XCTAssertEqual(presence(.bubble, isActive: false), .none)
-        XCTAssertEqual(presence(.pip, isActive: true, inConversation: true, video: true), .vignette)
+        XCTAssertEqual(presence(.pip, isActive: true, inConversation: true, video: true), .headerOnly)
         XCTAssertEqual(presence(.pip, systemPiP: true, inConversation: true, video: true), .none)
     }
 
@@ -44,9 +44,9 @@ final class CallReducedPresenceTests: XCTestCase {
         XCTAssertEqual(presence(.bubble, inConversation: true), .headerOnly, "la bulle se tait aussi : la puce est déjà là")
     }
 
-    func test_inTheCallConversation_videoBecomesTheFloatingVignette() {
-        XCTAssertEqual(presence(.pip, inConversation: true, video: true), .vignette)
-        XCTAssertEqual(presence(.bubble, inConversation: true, video: true), .vignette)
+    func test_inTheCallConversation_videoAlsoLeavesOnlyTheHeaderCounter() {
+        XCTAssertEqual(presence(.pip, inConversation: true, video: true), .headerOnly)
+        XCTAssertEqual(presence(.bubble, inConversation: true, video: true), .headerOnly, "#24156 — la vignette n'a rien à y ajouter au compteur")
     }
 
     // MARK: - Qui est « la conversation de l'appel »
@@ -73,18 +73,18 @@ final class CallReducedPresenceTests: XCTestCase {
         ))
         XCTAssertFalse(FloatingCallPillView.isShowingPill(
             displayMode: .pip, callState: .connected, isSystemPiPActive: false, isInCallConversation: true, isVideo: true
-        ), "en vidéo c'est la vignette, pas le bandeau")
+        ), "en vidéo non plus : le compteur d'en-tête suffit")
     }
 
-    func test_theBubble_hidesForAudioInTheCallConversation_andShowsTheVignetteForVideo() {
+    func test_theBubble_hidesInTheCallConversation_audioAndVideo() {
         XCTAssertFalse(CallReturnPoint.showsBubble(
             displayMode: .bubble, callState: .connected, isSystemPiPActive: false, isMainScreenCovered: false,
             isInCallConversation: true
         ))
-        XCTAssertTrue(CallReturnPoint.showsBubble(
-            displayMode: .pip, callState: .connected, isSystemPiPActive: false, isMainScreenCovered: false,
+        XCTAssertFalse(CallReturnPoint.showsBubble(
+            displayMode: .bubble, callState: .connected, isSystemPiPActive: false, isMainScreenCovered: false,
             isInCallConversation: true, isVideo: true
-        ), "la vignette remplace le bandeau, même sans plein écran qui le recouvre")
+        ), "#24156 — dans sa conversation, l'appel n'est plus que le compteur d'en-tête")
         XCTAssertTrue(CallReturnPoint.showsBubble(
             displayMode: .bubble, callState: .connected, isSystemPiPActive: false, isMainScreenCovered: false
         ), "ailleurs, la bulle reste la bulle")

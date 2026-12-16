@@ -30,12 +30,13 @@ protocol PiPCallProviding: AnyObject {
     var isPiPActive: Bool { get }
 
     /// Prépare le PiP. `sourceView` = la vue vidéo inline à l'écran (d'où le PiP
-    /// « émerge »). `remoteTrack` est un `RTCVideoTrack` (typé `AnyObject` pour
-    /// garder le protocole WebRTC-free). `onStart` est appelé quand le PiP
-    /// démarre, `onRestoreUI` quand l'utilisateur tape pour revenir, `onStop`
-    /// quand il se ferme.
+    /// « émerge »). `surface` : le flux distant (`RTCVideoTrack`, typé `AnyObject`
+    /// pour garder le protocole WebRTC-free) ou, pour un appel AUDIO (#24156), la
+    /// carte de la personne. `onStart` est appelé quand le PiP démarre,
+    /// `onRestoreUI` quand l'utilisateur tape pour revenir, `onStop` quand il se
+    /// ferme.
     func configure(sourceView: UIView,
-                   remoteTrack: AnyObject,
+                   surface: PiPCallSurface,
                    autoStart: Bool,
                    onStart: @escaping @MainActor () -> Void,
                    onRestoreUI: @escaping @MainActor () -> Void,
@@ -54,6 +55,12 @@ protocol PiPCallProviding: AnyObject {
     func tearDown()
 }
 
+/// Ce que la fenêtre PiP montre : le flux de l'autre, ou la carte d'un appel audio.
+enum PiPCallSurface {
+    case remoteVideo(AnyObject)
+    case card(UIView)
+}
+
 /// Repli no-op : WebRTC absent (CI) ou PiP non supporté.
 @MainActor
 final class NoOpPiPController: PiPCallProviding {
@@ -64,7 +71,7 @@ final class NoOpPiPController: PiPCallProviding {
     nonisolated deinit {}
     var isPiPSupported: Bool { false }
     var isPiPActive: Bool { false }
-    func configure(sourceView: UIView, remoteTrack: AnyObject, autoStart: Bool,
+    func configure(sourceView: UIView, surface: PiPCallSurface, autoStart: Bool,
                    onStart: @escaping @MainActor () -> Void,
                    onRestoreUI: @escaping @MainActor () -> Void,
                    onStop: @escaping @MainActor () -> Void) {}
@@ -94,6 +101,8 @@ final class PiPCallController: NSObject, PiPCallProviding {
 
     private var pipController: AVPictureInPictureController?
     private var videoCallViewController: AVPictureInPictureVideoCallViewController?
+    /// #24156 — la carte d'un appel audio, posée à la place du flux.
+    private var cardView: UIView?
     private let surfaceView = PiPVideoSampleBufferView(frame: CGRect(x: 0, y: 0, width: 160, height: 240))
     private var renderer: PiPVideoRenderer?
     private weak var remoteTrack: RTCVideoTrack?
@@ -114,23 +123,33 @@ final class PiPCallController: NSObject, PiPCallProviding {
     // MARK: PiPCallProviding
 
     func configure(sourceView: UIView,
-                   remoteTrack: AnyObject,
+                   surface: PiPCallSurface,
                    autoStart: Bool,
                    onStart: @escaping @MainActor () -> Void,
                    onRestoreUI: @escaping @MainActor () -> Void,
                    onStop: @escaping @MainActor () -> Void) {
-        guard isPiPSupported, let track = remoteTrack as? RTCVideoTrack else { return }
-        tearDown()
-        self.remoteTrack = track
+        guard isPiPSupported else { return }
+        let content: UIView
+        switch surface {
+        case .remoteVideo(let remoteTrack):
+            guard let track = remoteTrack as? RTCVideoTrack else { return }
+            tearDown()
+            self.remoteTrack = track
+            content = surfaceView
+        case .card(let card):
+            tearDown()
+            content = card
+        }
         self.onStart = onStart
         self.onRestoreUI = onRestoreUI
         self.onStop = onStop
 
         let videoVC = AVPictureInPictureVideoCallViewController()
         videoVC.preferredContentSize = CGSize(width: 1080, height: 1920)
-        surfaceView.frame = videoVC.view.bounds
-        surfaceView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        videoVC.view.addSubview(surfaceView)
+        content.frame = videoVC.view.bounds
+        content.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        videoVC.view.addSubview(content)
+        self.cardView = content === surfaceView ? nil : content
         self.videoCallViewController = videoVC
 
         let source = AVPictureInPictureController.ContentSource(
@@ -154,7 +173,7 @@ final class PiPCallController: NSObject, PiPCallProviding {
     }
 
     func updateRemoteTrack(_ remoteTrack: AnyObject) {
-        guard pipController != nil,
+        guard pipController != nil, cardView == nil,
               let newTrack = remoteTrack as? RTCVideoTrack,
               newTrack !== self.remoteTrack else { return }
         // Ré-attache le renderer (s'il est actif) au nouveau track sans toucher
@@ -188,6 +207,8 @@ final class PiPCallController: NSObject, PiPCallProviding {
         pipController = nil
         videoCallViewController = nil
         surfaceView.removeFromSuperview()
+        cardView?.removeFromSuperview()
+        cardView = nil
         remoteTrack = nil
         onStart = nil
         onRestoreUI = nil

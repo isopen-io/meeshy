@@ -9,8 +9,31 @@ const inst = (pack, o) => ({ pack, family: 'instants', dir: 'instants', ...o });
 const main = (pack, seed, o) => ({ pack, seed, family: 'fait-main', dir: 'fait-main', ...o });
 /** Les animés par morceaux : le pack a déjà ses onze directs, il ne reçoit que texte, heure et position. */
 const anime = (pack, o) => ({ pack, family: 'animes', dir: 'animes', live: null, ...o });
+/**
+ * Le monde réel (#24036) : six packs d'objets, un par MANIÈRE de `nets/draw.mjs` (`style`), et deux packs de
+ * personnages en dessin animé. Chaque pack nomme l'objet qui l'incarne, sa police, et les couleurs de ses contenants.
+ */
+const monde = (pack, style, o) => ({ pack, style, family: 'monde-reel', dir: 'monde-reel', ...o });
+/**
+ * Les moqueurs (#24037) : la mascotte du pack (`mascot`) et, pour chaque sorte, l'une des manières du pack
+ * (`skins`) — celles de ses stickers existants. Les dix packs écrits vivent dans `moqueurs`, les dessinés dans
+ * `moqueurs-dessins`.
+ */
+const moq = (pack, o) => ({ pack, family: 'moqueurs', dir: 'moqueurs', ...o });
 /** Mee et Meo au nouveau trait : le personnage du pack (`who`) et sa couleur de crête (`accent`). */
 const trait = (pack, o) => ({ pack, family: 'trait', dir: 'nouveau-trait', ...o });
+/**
+ * L'atelier V6 (#24038) : neuf packs dessinés hors du dépôt (#23804), dont le socle repose les personnages
+ * (`familles/atelier-scenes.mjs`). `calendrier` est un pack écrit : son socle ne porte aucun mot figé.
+ */
+const atelier = (pack, o) => ({ pack, family: 'atelier', dir: pack, ...o });
+/**
+ * Mee et Meo (#24039, #24024) : le colibri même des packs (`apps/web/src/lib/mee/`). `cast` dit qui joue (`mee`, `meo`,
+ * ou les deux, `duo`), `manner` la manière du pack — le personnage en grand des émotions, la composition à bandeau
+ * des Instants (`moments`), ou le face-à-face du duo. Les dessins vivent dans le dossier du personnage (`mee`, `meo`,
+ * `mee-et-meo`), à côté de ses stickers. `name` nomme le pack quand le catalogue ne le nomme pas (« Mee & Meo »).
+ */
+const mee = (pack, dir, cast, manner, o) => ({ pack, family: 'mee', dir, cast, manner, ...o });
 
 export const SOCLE_PACKS = [
   inst('instants-heure', { emoji: '⏰', skins: { heure: 'widget', position: 'pilule', texte: 'bulle' }, pal: 0, motion: 'mF', tilt: -3, icon: 'alarm', label: 'À L’HEURE', texte: 'J’arrive !', heureLabel: 'RENDEZ-VOUS', heureSub: 'je serai là', positionSub: 'on se retrouve ici', live: 'rebours', reboursLabel: 'BIENTÔT', reboursSub: 'avant le grand jour' }),
@@ -52,4 +75,41 @@ export const SOCLE_PACKS = [
   anime('animes', { emoji: '🐱', texte: 'Coucou !' }),
   trait('trait-mee', { who: 'mee', accent: '#f43f5e', emoji: '🐦', texte: 'Coucou !', live: 'trajet' }),
   trait('trait-meo', { who: 'meo', accent: '#7c3aed', emoji: '🐦', texte: 'Salut toi !', live: 'rebours' }),
+
+  monde('monde-aplat', 'aplat', { emoji: '🚗', font: 'baloo2-800', texte: 'Coucou !', object: 'telephone', landmark: 'arbre', vehicle: 'voiture', companion: 'fusee', bubble: 'gold', plate: 'white', plateEdge: 'azure', clockCol: 'red', pinCol: 'red', spark: 'amber', ground: 'lime', lineCol: 'navy', live: 'trajet' }),
+  monde('monde-trait', 'trait', { emoji: '✒️', font: 'caveat-700', textSize: 40, timeSize: 42, placeSize: 42, liveSize: 60, texte: 'Un café ?', object: 'cafe', landmark: 'arbre', companion: 'livre', bubble: 'sky', plate: 'cream', plateEdge: 'violet', clockCol: 'violet', pinCol: 'red', spark: 'amber', ground: 'lime', live: 'rebours' }),
+  monde('monde-papier', 'papier', { emoji: '✂️', font: 'fredoka-700', texte: 'Bon voyage !', object: 'avion', landmark: 'arbre', vehicle: 'bateau', bubble: 'cream', plate: 'cream', plateEdge: 'teal', clockCol: 'orange', pinCol: 'red', spark: 'gold', ground: 'green', lineCol: 'crimson', live: 'trajet' }),
+  monde('monde-bombe', 'bombe', { emoji: '🎨', font: 'knewave', texte: 'Trop stylé !', object: 'bombe-peinture', landmark: 'arbre', companion: 'bombe-peinture', bubble: 'yellow', plate: 'lime', plateEdge: 'violet', clockCol: 'pink', pinCol: 'red', spark: 'teal', ground: 'violet', lineCol: 'pink', live: 'rebours' }),
+  monde('monde-craie', 'craie', { emoji: '🏫', font: 'cabin-sketch-700', textSize: 36, timeSize: 38, placeSize: 38, liveSize: 58, texte: 'Bien joué !', object: 'craie', landmark: 'arbre', companion: 'crayon', bubble: 'white', plate: 'white', plateEdge: 'sky', clockCol: 'rose', pinCol: 'yellow', spark: 'gold', ground: 'lime', lineCol: 'white', live: 'rebours' }),
+  monde('animaux', 'cartoon', { cast: 'animaux', emoji: '🐾', font: 'fredoka-700', textSize: 32, texte: 'Coucou !', bubble: 'white', plate: 'cream', plateEdge: 'amber', clockCol: 'azure', pinCol: 'red', spark: 'gold', ground: 'lime', lineCol: 'violet', tilts: { texte: -3, heure: 3, position: -2, rebours: 3 }, live: 'rebours' }),
+  monde('situations', 'cartoon', { cast: 'situations', emoji: '🎬', font: 'baloo2-800', fonts: { texte: 'caveat-700', heure: 'bungee' }, textSize: 40, timeSize: 30, liveSize: 28, texte: 'On se voit ?', fold: 'rose', clockCol: 'red', pinCol: 'red', spark: 'amber', lineCols: { texte: '#be123c', heure: '#1d4ed8', position: '#6d28d9', trajet: '#0f766e' }, tilts: { texte: -2, heure: 2, position: -2, trajet: 2 }, live: 'trajet' }),
+  monde('monde-neon', 'neon', { emoji: '💡', font: 'tilt-neon', texte: 'Ce soir ?', object: 'micro', landmark: 'arbre', vehicle: 'avion', bubble: 'pink', plate: 'violet', plateEdge: 'azure', clockCol: 'azure', pinCol: 'pink', spark: 'gold', ground: 'teal', accent: 'pink', lineCol: 'pink', live: 'trajet' }),
+
+  moq('mdr', { mascot: 'rire', emoji: '😂', kw: ['mdr', 'mort de rire'], texte: 'HAHA !', snow: 'rire', skins: { texte: 'bd', heure: 'bonhomme', position: 'tag', rebours: 'laser' }, live: 'rebours' }),
+  moq('ptdr', { mascot: 'chat', emoji: '🤣', kw: ['ptdr', 'haha'], texte: 'Hahaha', paint: '#4ade80', skins: { texte: 'peinture', heure: 'sel', position: 'papier', trajet: 'calli' }, live: 'trajet' }),
+  moq('moqueries', { mascot: 'langue', emoji: '😜', kw: ['cheh', 'bien fait'], texte: 'Hihi !', skins: { texte: 'bd', heure: 'laserCut', position: 'papier', rebours: 'givre' }, live: 'rebours' }),
+  moq('cheh', { mascot: 'violon', emoji: '🎻', kw: ['bien fait'], texte: 'Cheh !', paint: '#f472b6', skins: { texte: 'tag', heure: 'glitch', position: 'peinture', rebours: 'sel' }, live: 'rebours' }),
+  moq('tu-deranges', { mascot: 'moustique', emoji: '🦟', kw: ['toc toc'], texte: 'Toc toc !', skins: { texte: 'griffon', heure: 'bd', position: 'sel', trajet: 'papier' }, live: 'trajet' }),
+  moq('je-denonce', { mascot: 'loupe', emoji: '🔎', kw: ['c\'est lui', 'coupable'], texte: 'C’est lui !', police: true, car: '#1e3a8a', skins: { texte: 'tampon', heure: 'laser', position: 'bd', trajet: 'griffon' }, live: 'trajet' }),
+  moq('non-merci', { mascot: 'stop', emoji: '✋', kw: ['non', 'c\'est non'], texte: 'Non merci', paint: '#f87171', skins: { texte: 'laserCut', heure: 'glace', position: 'peinture', rebours: 'tag' }, live: 'rebours' }),
+  moq('ghoste', { mascot: 'fantome', emoji: '👻', kw: ['vu'], texte: 'Allô ?', skins: { texte: 'glitch', heure: 'calli', position: 'papier', rebours: 'givre' }, live: 'rebours' }),
+  moq('ca-chauffe', { mascot: 'chaud', emoji: '🥵', kw: ['trop chaud', 'chaleur'], texte: 'Trop chaud !', clock: '#f97316', skins: { texte: 'flammes', heure: 'chaleur', position: 'laser', rebours: 'tag' }, live: 'rebours' }),
+  moq('il-fait-froid', { mascot: 'froid', emoji: '🥶', kw: ['brrr', 'froid'], texte: 'Brrr !', snow: 'froid', clock: '#38bdf8', sand: '#e0f2fe', skins: { texte: 'glace', heure: 'bonhomme', position: 'givre', rebours: 'papier' }, live: 'rebours' }),
+  moq('moqueurs-dessines', { dir: 'moqueurs-dessins', mascot: 'grenouille', emoji: '😆', kw: ['mdr', 'je pleure de rire'], texte: 'Mdr !', skins: { texte: 'illus', heure: 'illus', position: 'illus', trajet: 'illus' }, live: 'trajet' }),
+
+  atelier('calendrier', { emoji: '📆', texte: 'À demain !', live: 'rebours' }),
+  atelier('meteo-fetes', { emoji: '🌤️', texte: 'Quel beau temps !', live: 'rebours' }),
+  atelier('lieux', { emoji: '📌', texte: 'On se retrouve ?', live: 'trajet' }),
+  atelier('monuments', { emoji: '🗼', texte: 'Quelle vue !', live: 'rebours' }),
+  atelier('duos', { emoji: '🎈', texte: 'Tu me manques', live: 'trajet' }),
+  atelier('kawaii', { emoji: '🧋', texte: 'Trop mignon !', live: 'rebours' }),
+  atelier('droles', { emoji: '🐦', texte: 'C’est quoi ça ?!', live: 'trajet' }),
+  atelier('culture', { emoji: '🎭', texte: 'Bravo !', live: 'rebours' }),
+  atelier('geek', { emoji: '🦆', texte: 'Ça compile !', live: 'rebours' }),
+
+  mee('mee-emotions', 'mee', 'mee', 'emotions', { emoji: '🐦', texte: 'Coucou !', live: 'trajet' }),
+  mee('meo-emotions', 'meo', 'meo', 'emotions', { emoji: '🐦', texte: 'Salut toi !', live: 'rebours' }),
+  mee('mee-et-meo', 'mee-et-meo', 'duo', 'duo', { emoji: '💞', name: 'Mee & Meo', texte: 'On s’aime !', live: 'rebours' }),
+  mee('mee-moments', 'mee', 'mee', 'moments', { emoji: '🌤️', texte: 'Bonne journée !', live: 'rebours' }),
+  mee('meo-moments', 'meo', 'meo', 'moments', { emoji: '🗺️', texte: 'J’arrive !', live: 'trajet' }),
 ];

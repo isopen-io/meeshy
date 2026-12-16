@@ -3,7 +3,8 @@
 //   node tools/stickers-generateurs/socle/build.mjs [--packs a,b] [--check]
 //
 // Pour chaque pack de `packs.mjs` (ou ceux de `--packs`) : dessine `texte`, `heure`, `position` et son direct dans la
-// famille du pack, écrit `svg/<dossier>/socle-<pack>-<sorte>.svg`, et pose dans `core.json` et les sept documents de
+// famille du pack, écrit `svg/<dossier>/socle-<pack>-<sorte>.svg` (et, dans un dossier écrit, le même dessin sous
+// chaque langue), et pose dans `core.json` et les sept documents de
 // langue l'entrée, le titre et les mots-clés de chaque sticker. La suite se rejoue ensuite, dans cet ordre :
 //
 //   bun tools/stickers-generateurs/packs-thematiques/decoupage.ts       le pack, la clé et la sorte
@@ -15,12 +16,12 @@
 //   (packages/shared) bun run compose:sticker-pack-covers && bun run generate:sticker-packs
 //
 // `--check` n'écrit rien et sort 1 si un dessin ou une entrée a dérivé de ce que le générateur produit.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { FAMILIES } from './familles/index.mjs';
-import { CATALOGUE } from './kit.mjs';
+import { CATALOGUE, REPO } from './kit.mjs';
 import { SOCLE_PACKS } from './packs.mjs';
 
 const LANGS = ['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'];
@@ -54,6 +55,27 @@ export const KINDS = {
   },
 };
 
+/**
+ * Les langues des dossiers ÉCRITS (`drawnIn`, celle d'écriture en tête), lues dans le module que le découpage génère
+ * (`packages/shared/types/sticker-catalogue-packs.ts`) : un client sert à chaque lecteur `svg/<dossier>/<langue>/`.
+ */
+const WRITTEN = new Map(
+  [...readFileSync(join(REPO, 'packages/shared/types/sticker-catalogue-packs.ts'), 'utf8').matchAll(/dir: '([a-z0-9-]+)'[^}\n]*drawnIn: \[([^\]]*)\]/g)].map(([, dir, list]) => [
+    dir,
+    [...list.matchAll(/'([a-z]+)'/g)].map((m) => m[1]),
+  ]),
+);
+
+/**
+ * Les fichiers d'un dessin du socle : le sien, et dans un dossier écrit le MÊME dessin sous chaque autre langue
+ * (#24037). Le socle ne porte aucun mot figé : chaque lecteur, ancien client compris, trouve sa variante, et le film
+ * sans donnée de l'original vaut pour toutes.
+ */
+export const filesOf = (dir, name) => {
+  const file = join(CATALOGUE, 'svg', dir, `${name}.svg`);
+  return [file, ...(WRITTEN.get(dir) ?? []).slice(1).map((language) => join(CATALOGUE, 'svg', dir, language, `${name}.svg`))];
+};
+
 export const kindsOf = (p) => ['texte', 'heure', 'position', ...(p.live === null || p.live === undefined ? [] : [p.live])];
 export const socleId = (p, kind) => `${p.dir}.socle-${p.pack}-${kind}`;
 
@@ -65,8 +87,8 @@ export function plan(packs, docs) {
       const id = socleId(p, kind);
       const svg = FAMILIES[p.family][kind](p);
       const entry = { id, f: p.pack, t: k.title(p), m: k.m, c: k.c, k: [...k.k, ...(p.kw ?? [])], d: k.d, e: `${k.e}${p.emoji ?? ''}`, r: 'svg' };
-      const titles = Object.fromEntries(LANGS.filter((l) => l !== 'fr').map((l) => [l, `${k.name[l]} · ${docs[l].packs[p.pack]?.name ?? p.pack}`]));
-      return { id, file: join(CATALOGUE, 'svg', p.dir, `socle-${p.pack}-${kind}.svg`), svg, entry, titles };
+      const titles = Object.fromEntries(LANGS.filter((l) => l !== 'fr').map((l) => [l, `${k.name[l]} · ${docs[l].packs[p.pack]?.name ?? p.name ?? p.pack}`]));
+      return { id, files: filesOf(p.dir, `socle-${p.pack}-${kind}`), svg, entry, titles };
     }),
   );
 }
@@ -81,7 +103,7 @@ function main() {
   const docs = Object.fromEntries(LANGS.map((l) => [l, readJson(join(CATALOGUE, `${l}.json`))]));
   const core = readJson(join(CATALOGUE, 'core.json'));
   const items = plan(packs, docs);
-  const drift = items.filter((item) => !existsSync(item.file) || readFileSync(item.file, 'utf8') !== item.svg).map((item) => item.file);
+  const drift = items.flatMap((item) => item.files.filter((file) => !existsSync(file) || readFileSync(file, 'utf8') !== item.svg));
   const known = new Map(core.stickers.map((entry, index) => [entry.id, index]));
   const stickers = [...core.stickers];
   items.forEach(({ id, entry }) => {
@@ -100,7 +122,10 @@ function main() {
     process.stderr.write(`socle : ${drift.length} dessins et ${stale.length} entrées ont dérivé\n${[...drift, ...stale.map((item) => item.id)].join('\n')}\n`);
     process.exit(1);
   }
-  items.forEach(({ file, svg }) => writeFileSync(file, svg));
+  items.forEach(({ files, svg }) => files.forEach((file) => {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, svg);
+  }));
   writeFileSync(join(CATALOGUE, 'core.json'), JSON.stringify({ ...core, count: stickers.length, stickers }));
   LANGS.filter((l) => l !== 'fr').forEach((l) => {
     const doc = docs[l];

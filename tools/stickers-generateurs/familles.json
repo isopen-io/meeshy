@@ -78,6 +78,18 @@
       "generateur": null,
       "statut": "atelier-v6",
       "issue": 23804
+    },
+    "mee": {
+      "generateur": "socle/build.mjs",
+      "statut": "sources"
+    },
+    "meo": {
+      "generateur": "socle/build.mjs",
+      "statut": "sources"
+    },
+    "mee-et-meo": {
+      "generateur": "socle/build.mjs",
+      "statut": "sources"
     }
   }
 }

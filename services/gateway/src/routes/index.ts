@@ -128,6 +128,7 @@ import { packsRegistryAdminRoutes } from './admin/packs-registry';
 import { routeUsageAdminRoutes } from './admin/route-usage';
 import { adminOversightRoutes } from './admin/oversight';
 import { adminOpsRoutes } from './admin/ops';
+import { adminRateLimitRoutes } from './admin/rate-limits';
 import { userRoutes } from './users';
 import meRoutes from './me';
 import { mePermissionsRoutes } from './me/permissions';
@@ -310,6 +311,7 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   { name: 'admin-rankings', prefix: `${API_PREFIX}/admin`, module: systemRankingsRoutes },
   { name: 'admin-broadcasts', prefix: `${API_PREFIX}/admin/broadcasts`, module: broadcastRoutes },
   { name: 'admin-ops', prefix: `${API_PREFIX}/admin/ops`, module: adminOpsRoutes },
+  { name: 'admin-rate-limits', prefix: `${API_PREFIX}/admin/rate-limits`, module: adminRateLimitRoutes },
   { name: 'admin-posts', prefix: `${API_PREFIX}/admin`, module: adminPostRoutes },
   // Les gestes de publication depuis la liste (#10392) : hors ligne, remise en ligne, audience.
   { name: 'admin-post-gestures', prefix: `${API_PREFIX}/admin`, module: adminPostGestureRoutes },

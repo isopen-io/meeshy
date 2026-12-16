@@ -3,7 +3,7 @@
     "slug": "mee-emotions",
     "domain": "sticker",
     "origin": "builtin",
-    "version": 2,
+    "version": 3,
     "order": 0,
     "installedByDefault": true,
     "removable": false,
@@ -16,13 +16,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "c0afcc388355b77a.json",
-      "bytes": 45247,
-      "sha256": "c0afcc388355b77ad19db56ef13934366c7cceccd647e9395cdced501c97c50d"
+      "src": "174ebfe8b933ce29.json",
+      "bytes": 50955,
+      "sha256": "174ebfe8b933ce29dfec47f9830e5e524dcd596ec1b13386146e482844927eaa"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 319368,
+      "story": 356204,
       "square": null
     },
     "names": {
@@ -60,7 +60,7 @@
     "slug": "mee-moments",
     "domain": "sticker",
     "origin": "builtin",
-    "version": 2,
+    "version": 3,
     "order": 1,
     "installedByDefault": true,
     "removable": false,
@@ -73,13 +73,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "0ecaa2a47819b77d.json",
-      "bytes": 63522,
-      "sha256": "0ecaa2a47819b77da0fd1cdb460e97fdedc7c9289751a4146d62b77d4b3e35f4"
+      "src": "b0d8e4c1a8261a9f.json",
+      "bytes": 68949,
+      "sha256": "b0d8e4c1a8261a9fda0b8930e270a7d8031d90c25b0a22d1f0c9aa721057ade9"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 262433,
+      "story": 289359,
       "square": null
     },
     "names": {
@@ -117,7 +117,7 @@
     "slug": "meo-emotions",
     "domain": "sticker",
     "origin": "builtin",
-    "version": 2,
+    "version": 3,
     "order": 2,
     "installedByDefault": true,
     "removable": false,
@@ -130,13 +130,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "1935f4b1d9f623db.json",
-      "bytes": 44489,
-      "sha256": "1935f4b1d9f623db3d7f9f4ab05ade9957738654c2eda915509f734f8697a638"
+      "src": "c114f04dcb976017.json",
+      "bytes": 50240,
+      "sha256": "c114f04dcb97601762b07bd90f500d6f939d1ebcb0fba08537c48520bc121aa5"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 314645,
+      "story": 350678,
       "square": null
     },
     "names": {
@@ -174,7 +174,7 @@
     "slug": "meo-moments",
     "domain": "sticker",
     "origin": "builtin",
-    "version": 2,
+    "version": 3,
     "order": 3,
     "installedByDefault": true,
     "removable": false,
@@ -187,13 +187,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "ba9e382f906c4338.json",
-      "bytes": 63386,
-      "sha256": "ba9e382f906c43381c56c737cc4365dd8ff274b7c451f1eddb5684a8093da70b"
+      "src": "c84aafb3d03a2f32.json",
+      "bytes": 68786,
+      "sha256": "c84aafb3d03a2f325c338b60091f087dac758522f1eaa492ec4a955050885f22"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 279423,
+      "story": 307730,
       "square": null
     },
     "names": {
@@ -231,7 +231,7 @@
     "slug": "mee-et-meo",
     "domain": "sticker",
     "origin": "builtin",
-    "version": 3,
+    "version": 4,
     "order": 4,
     "installedByDefault": true,
     "removable": false,
@@ -244,13 +244,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "ccb4c6d383512bed.json",
-      "bytes": 60630,
-      "sha256": "ccb4c6d383512bed96ce6c6aa7ba310e8c39cba13d2acbde28ecfcaca1cb6a67"
+      "src": "262c1b3afc4698ce.json",
+      "bytes": 66212,
+      "sha256": "262c1b3afc4698ce11fa5caf324dd34f91eda122ed6da8d1f5a209272b3eb897"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 534683,
+      "story": 580699,
       "square": null
     },
     "names": {
@@ -2283,7 +2283,7 @@
     "slug": "monde-aplat",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 40,
     "installedByDefault": false,
     "removable": true,
@@ -2296,13 +2296,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "acd529e04b3f09d1.json",
-      "bytes": 49307,
-      "sha256": "acd529e04b3f09d16332f05c86760ee1bf1c49359fa1d022524c8d8a9c360e3f"
+      "src": "29eed897f93f75f6.json",
+      "bytes": 55259,
+      "sha256": "29eed897f93f75f6e3d6c66bd694f30cc2116c1f70499b1b0fbede0d1c4551ad"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 173044,
+      "story": 195133,
       "square": null
     },
     "names": {
@@ -2340,7 +2340,7 @@
     "slug": "monde-trait",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 41,
     "installedByDefault": false,
     "removable": true,
@@ -2353,13 +2353,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "493131075a744ab8.json",
-      "bytes": 49291,
-      "sha256": "493131075a744ab8ef9e18d28c804e7ab4b1fc2e3328605d1a55fd7c54ba0aa4"
+      "src": "4cdce11a676814ec.json",
+      "bytes": 55265,
+      "sha256": "4cdce11a676814ec0cdfa0695863dae6ce5ecf156734dd521a70beae7454c339"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 320201,
+      "story": 359012,
       "square": null
     },
     "names": {
@@ -2397,7 +2397,7 @@
     "slug": "monde-papier",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 42,
     "installedByDefault": false,
     "removable": true,
@@ -2410,13 +2410,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "786b8e563470214b.json",
-      "bytes": 49400,
-      "sha256": "786b8e563470214bba4b0476ca02dc9c9721b9ecc10b1a6b68fc6518a68f933d"
+      "src": "af2e52ed6e7ec6f7.json",
+      "bytes": 55348,
+      "sha256": "af2e52ed6e7ec6f770842d4f785cfdbcec02b56962ffae92770df18afd056299"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 274616,
+      "story": 309572,
       "square": null
     },
     "names": {
@@ -2454,7 +2454,7 @@
     "slug": "monde-bombe",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 43,
     "installedByDefault": false,
     "removable": true,
@@ -2467,13 +2467,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "f3260ba083a2dc17.json",
-      "bytes": 49313,
-      "sha256": "f3260ba083a2dc17c0eb38fb6fbddcf4badca873e106a951ac62eb67477340ec"
+      "src": "103d2ffb435db929.json",
+      "bytes": 55302,
+      "sha256": "103d2ffb435db9290b8648d6a11d37e04c52cfd179b94fd763ecdabf03a236d2"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 222579,
+      "story": 252996,
       "square": null
     },
     "names": {
@@ -2511,7 +2511,7 @@
     "slug": "monde-craie",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 44,
     "installedByDefault": false,
     "removable": true,
@@ -2524,13 +2524,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "9d0f01b773e2ffa6.json",
-      "bytes": 49291,
-      "sha256": "9d0f01b773e2ffa678282073610320562be22636db7dfa2d9104acee6430aa75"
+      "src": "43cda13ecb58a60f.json",
+      "bytes": 55284,
+      "sha256": "43cda13ecb58a60f884e393830c18034e27138201b4cd3e8ff6a37a983f6e057"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 227301,
+      "story": 253136,
       "square": null
     },
     "names": {
@@ -2568,7 +2568,7 @@
     "slug": "monde-neon",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 45,
     "installedByDefault": false,
     "removable": true,
@@ -2581,13 +2581,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "05f1e7db60d49d69.json",
-      "bytes": 49172,
-      "sha256": "05f1e7db60d49d69d793becdf78070e8e09a9774122168e5c096c068567e047c"
+      "src": "b2271a486cf85145.json",
+      "bytes": 55082,
+      "sha256": "b2271a486cf851456c59a45e74e26a72bafbae2f1fe684aa5e908e2e8c33b05d"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 180022,
+      "story": 202663,
       "square": null
     },
     "names": {
@@ -2625,7 +2625,7 @@
     "slug": "animaux",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 46,
     "installedByDefault": false,
     "removable": true,
@@ -2638,13 +2638,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "2698b546f20d51d3.json",
-      "bytes": 44695,
-      "sha256": "2698b546f20d51d3f455cd9f21ad44d900444322e9af05844db7bc787de551ed"
+      "src": "eb2a029577d3efca.json",
+      "bytes": 50296,
+      "sha256": "eb2a029577d3efcaca3d3d7482f0bc5917eb57f695882f684eb6de9e4c3312e4"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 265017,
+      "story": 298352,
       "square": null
     },
     "names": {
@@ -2682,7 +2682,7 @@
     "slug": "situations",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 47,
     "installedByDefault": false,
     "removable": true,
@@ -2695,13 +2695,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "33b513e23a4798ba.json",
-      "bytes": 28932,
-      "sha256": "33b513e23a4798baec76dbec474063247f124681f5ae3198dbd62bb2b4c437b3"
+      "src": "cf17889448155311.json",
+      "bytes": 34569,
+      "sha256": "cf17889448155311ccb5f626e48c3553784e25dd9ddb6c5765f550908b6d91b4"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 577533,
+      "story": 622138,
       "square": null
     },
     "names": {
@@ -2853,7 +2853,7 @@
     "slug": "mdr",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 50,
     "installedByDefault": false,
     "removable": true,
@@ -2866,13 +2866,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "25f001853f8f9cd0.json",
-      "bytes": 70585,
-      "sha256": "25f001853f8f9cd0542988c65e8e38a256b25d7c11747f0ad7a64b809cdcea1c"
+      "src": "7a4b3c4a351316b1.json",
+      "bytes": 80692,
+      "sha256": "7a4b3c4a351316b19c8e5ae22dcd79a096661433e4b81b09e9a9ed33deb8aa35"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 3189752,
+      "story": 3224727,
       "square": null
     },
     "names": {
@@ -2910,7 +2910,7 @@
     "slug": "ptdr",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 51,
     "installedByDefault": false,
     "removable": true,
@@ -2923,13 +2923,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "78c6dd10ceaabc87.json",
-      "bytes": 55977,
-      "sha256": "78c6dd10ceaabc87e9f76ce67f69ff5c825d9cedf18c091d3387e0fbc8f54511"
+      "src": "498dfe4a0eef4e51.json",
+      "bytes": 65994,
+      "sha256": "498dfe4a0eef4e516c1c9f8bd9f3942cef64620c0a62c8b3d676cbf1f43e033f"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 2857057,
+      "story": 2892242,
       "square": null
     },
     "names": {
@@ -2967,7 +2967,7 @@
     "slug": "moqueries",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 52,
     "installedByDefault": false,
     "removable": true,
@@ -2980,13 +2980,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "85a2ab2b06df4b3d.json",
-      "bytes": 79876,
-      "sha256": "85a2ab2b06df4b3dd1966bfb11157c471ddf5c7f322de7a4ffb94c33382f3276"
+      "src": "73575f5ad45a81fb.json",
+      "bytes": 89970,
+      "sha256": "73575f5ad45a81fb516ab14e592737d075dde8587bf16924fb84dd4ab4709ad8"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 14830560,
+      "story": 14859720,
       "square": null
     },
     "names": {
@@ -3024,7 +3024,7 @@
     "slug": "cheh",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 53,
     "installedByDefault": false,
     "removable": true,
@@ -3037,13 +3037,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "355d1ec525866f41.json",
-      "bytes": 60431,
-      "sha256": "355d1ec525866f41db8a267d81efce35e82fbd07619a8ee429112fbe1901fcc7"
+      "src": "af9fa79ffbd2d087.json",
+      "bytes": 70478,
+      "sha256": "af9fa79ffbd2d087f085f07affb0f0f74742264511b266fb051a48c7d49de5a1"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 2634214,
+      "story": 2670977,
       "square": null
     },
     "names": {
@@ -3081,7 +3081,7 @@
     "slug": "tu-deranges",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 54,
     "installedByDefault": false,
     "removable": true,
@@ -3094,13 +3094,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "26aad6f21a6a9ac0.json",
-      "bytes": 76764,
-      "sha256": "26aad6f21a6a9ac011be7928ba09b75a0848e3f6d2a1936aa217b7645f5447f5"
+      "src": "92b35a6c876e012c.json",
+      "bytes": 86165,
+      "sha256": "92b35a6c876e012c3633e91b10ab2cef1a94296b78317c6a6798702d16e62728"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 3239496,
+      "story": 3270274,
       "square": null
     },
     "names": {
@@ -3138,7 +3138,7 @@
     "slug": "je-denonce",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 55,
     "installedByDefault": false,
     "removable": true,
@@ -3151,13 +3151,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "c9de5620a85b5c43.json",
-      "bytes": 85868,
-      "sha256": "c9de5620a85b5c432534076ad5192da52212355bb4dcfa4831e2162d4bd21c75"
+      "src": "740a39f6405da9cb.json",
+      "bytes": 95517,
+      "sha256": "740a39f6405da9cb67f38422fa1e52815a3679f7552f1ba4d6a6a15c71236289"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 13157901,
+      "story": 13190504,
       "square": null
     },
     "names": {
@@ -3195,7 +3195,7 @@
     "slug": "non-merci",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 56,
     "installedByDefault": false,
     "removable": true,
@@ -3208,13 +3208,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "7b418a13bfac5953.json",
-      "bytes": 85125,
-      "sha256": "7b418a13bfac5953e4fa73d6cffdb436610597eed9028d048e8465926d881709"
+      "src": "e31d77dd1fda49d2.json",
+      "bytes": 94851,
+      "sha256": "e31d77dd1fda49d29afd04c6f73197f0a449a9f9f17f71b0872101134d82e514"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 12094102,
+      "story": 12124066,
       "square": null
     },
     "names": {
@@ -3252,7 +3252,7 @@
     "slug": "ghoste",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 57,
     "installedByDefault": false,
     "removable": true,
@@ -3265,13 +3265,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "ce8b91431a6ec747.json",
-      "bytes": 80638,
-      "sha256": "ce8b91431a6ec7479172c2fb1b2554bf6203257ad5e0eed0b1fc62dd1d22360f"
+      "src": "767261ac95dac66c.json",
+      "bytes": 90142,
+      "sha256": "767261ac95dac66c7d323bca89a6fbf190d11891db1350a33e2f026e3c2b69ff"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 3508431,
+      "story": 3542165,
       "square": null
     },
     "names": {
@@ -3309,7 +3309,7 @@
     "slug": "ca-chauffe",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 58,
     "installedByDefault": false,
     "removable": true,
@@ -3322,13 +3322,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "53fc9b0994d4749d.json",
-      "bytes": 83193,
-      "sha256": "53fc9b0994d4749d677478900da431216951aa01d25e9a0a8d772785877462b6"
+      "src": "01c210e5199be072.json",
+      "bytes": 93084,
+      "sha256": "01c210e5199be072d764ce20dbb6822876f93f501d7bd75c892ef6132102727d"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 6970243,
+      "story": 7002604,
       "square": null
     },
     "names": {
@@ -3366,7 +3366,7 @@
     "slug": "il-fait-froid",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 59,
     "installedByDefault": false,
     "removable": true,
@@ -3379,13 +3379,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "62aeae39c9f8de19.json",
-      "bytes": 56178,
-      "sha256": "62aeae39c9f8de196576d15849d56c4a9e4856770eade240c2e4959b5fd49d03"
+      "src": "eedfcc265ba04668.json",
+      "bytes": 65721,
+      "sha256": "eedfcc265ba04668da1e6844d47bfea8293257a65dc9bbb8150a2905516175c2"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 2326331,
+      "story": 2360490,
       "square": null
     },
     "names": {
@@ -3423,7 +3423,7 @@
     "slug": "moqueurs-dessines",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 60,
     "installedByDefault": false,
     "removable": true,
@@ -3436,13 +3436,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "23f5ea2d76df15dd.json",
-      "bytes": 36198,
-      "sha256": "23f5ea2d76df15dd033c09dfc1b8e434f444463f228a364149c9467465c411ac"
+      "src": "2dc9d035bd6ecb75.json",
+      "bytes": 43039,
+      "sha256": "2dc9d035bd6ecb75813c6ffa597e6f7ca40fd1b48d96e164ae36cdbcec2fa714"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 463253,
+      "story": 494503,
       "square": null
     },
     "names": {
@@ -3480,7 +3480,7 @@
     "slug": "calendrier",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 61,
     "installedByDefault": false,
     "removable": true,
@@ -3493,13 +3493,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "0341fe3f48198b58.json",
-      "bytes": 106617,
-      "sha256": "0341fe3f48198b580146c1e74050d5f60524bbb06e83fe403e4044f803f9fac7"
+      "src": "98a0ff6a2f786172.json",
+      "bytes": 115453,
+      "sha256": "98a0ff6a2f7861720e7e7da72ce1604a494878abe4f58aee383d47e0ebed45b6"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 1459792,
+      "story": 1493838,
       "square": null
     },
     "names": {
@@ -3537,7 +3537,7 @@
     "slug": "meteo-fetes",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 62,
     "installedByDefault": false,
     "removable": true,
@@ -3550,13 +3550,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "df6c97a921a1751e.json",
-      "bytes": 69951,
-      "sha256": "df6c97a921a1751ed33edb1aea8a456d9946e6ed0a716d65a6928f20d37e5cbb"
+      "src": "bde5b46c6c69faae.json",
+      "bytes": 75803,
+      "sha256": "bde5b46c6c69faae730251a75cd7937871233293a6bd6ae2a83d90937dd2aaa4"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 298155,
+      "story": 336649,
       "square": null
     },
     "names": {
@@ -3594,7 +3594,7 @@
     "slug": "lieux",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 63,
     "installedByDefault": false,
     "removable": true,
@@ -3607,13 +3607,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "6a30f026cdfe25a6.json",
-      "bytes": 60073,
-      "sha256": "6a30f026cdfe25a6647c483d4257021273df122860c454e6a93599e530cf0dd8"
+      "src": "df39b7eebbb1a953.json",
+      "bytes": 65607,
+      "sha256": "df39b7eebbb1a9531e4b8b16e2d64a499a30f32e83628ef6c1df592aaff75448"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 290245,
+      "story": 313248,
       "square": null
     },
     "names": {
@@ -3651,7 +3651,7 @@
     "slug": "monuments",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 64,
     "installedByDefault": false,
     "removable": true,
@@ -3664,13 +3664,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "bec215c38bc50925.json",
-      "bytes": 58723,
-      "sha256": "bec215c38bc50925d9784ada739d7ecfed37885bd6c9b8562cece731019801ad"
+      "src": "7af44ff76b529f99.json",
+      "bytes": 64727,
+      "sha256": "7af44ff76b529f99d5d48ce2f5333b71832a4bac3942002d583bf300a43ddc30"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 251282,
+      "story": 281436,
       "square": null
     },
     "names": {
@@ -3708,7 +3708,7 @@
     "slug": "duos",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 65,
     "installedByDefault": false,
     "removable": true,
@@ -3721,13 +3721,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "436faf316ee4d335.json",
-      "bytes": 74213,
-      "sha256": "436faf316ee4d335c3d5ae263752a2824ebe2721efe7f12104d23b1d3456913e"
+      "src": "1bce6852a44ebde4.json",
+      "bytes": 79696,
+      "sha256": "1bce6852a44ebde4ced0670532e21e178ab205b5a946e1cdff726125280d11e4"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 305876,
+      "story": 328508,
       "square": null
     },
     "names": {
@@ -3765,7 +3765,7 @@
     "slug": "kawaii",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 66,
     "installedByDefault": false,
     "removable": true,
@@ -3778,13 +3778,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "2b2ddb0510b2228f.json",
-      "bytes": 78820,
-      "sha256": "2b2ddb0510b2228f96ccba38aaf899aab6cce4709cc5e584720edb06f17e723d"
+      "src": "085083c8c95b9618.json",
+      "bytes": 84354,
+      "sha256": "085083c8c95b96186f268bf32a6bffe3f0c2283e8f8ad4794367e94be43737d5"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 330026,
+      "story": 372165,
       "square": null
     },
     "names": {
@@ -3822,7 +3822,7 @@
     "slug": "droles",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 67,
     "installedByDefault": false,
     "removable": true,
@@ -3835,13 +3835,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "c2c6c11da5060b47.json",
-      "bytes": 66074,
-      "sha256": "c2c6c11da5060b4775debe10d61e62a39e58db59e630ae99c95d51e9aa1bf8ce"
+      "src": "326830e57929cae7.json",
+      "bytes": 71671,
+      "sha256": "326830e57929cae7fe42f48c94073e64ebadd36b23cc6a973f6504b2a18514d8"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 341836,
+      "story": 379611,
       "square": null
     },
     "names": {
@@ -3879,7 +3879,7 @@
     "slug": "culture",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 68,
     "installedByDefault": false,
     "removable": true,
@@ -3892,13 +3892,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "3cf3ff06cec6fd9a.json",
-      "bytes": 74555,
-      "sha256": "3cf3ff06cec6fd9a263ce50509e2bf2eef391bf393ac494f2dead23315ea1cb2"
+      "src": "f076766a26c203da.json",
+      "bytes": 80078,
+      "sha256": "f076766a26c203dac8a205deced0c4eb74b5759e07e13cb64d7090937846c725"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 325214,
+      "story": 356422,
       "square": null
     },
     "names": {
@@ -3936,7 +3936,7 @@
     "slug": "geek",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 69,
     "installedByDefault": false,
     "removable": true,
@@ -3949,13 +3949,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "1541967797315126.json",
-      "bytes": 57914,
-      "sha256": "15419677973151263bd8c61597c3e1d80bc08c03d03ac87a50d7c0c425bf7a8e"
+      "src": "408b72eb0a96717d.json",
+      "bytes": 63477,
+      "sha256": "408b72eb0a96717d70bf94285df3f24fa2eefcdad6faea0d0f2b3c9f8aa26161"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 318761,
+      "story": 344272,
       "square": null
     },
     "names": {
