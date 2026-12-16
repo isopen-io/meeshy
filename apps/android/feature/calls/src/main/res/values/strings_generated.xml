@@ -18,10 +18,17 @@
     <string name="call_capture_faces">Each face</string>
     <string name="call_capture_faces_saved">%1$d faces saved</string>
     <string name="call_capture_failed">The capture couldn\'t be saved</string>
+    <string name="call_capture_journal_audio_off">muted their mic</string>
+    <string name="call_capture_journal_audio_on">unmuted their mic</string>
     <string name="call_capture_journal_call_recording_started">Call recording started</string>
     <string name="call_capture_journal_call_recording_stopped">Call recording stopped</string>
     <string name="call_capture_journal_recording">started a screen recording</string>
+    <string name="call_capture_journal_recording_stopped">stopped the screen recording</string>
+    <string name="call_capture_journal_screen_share_started">shared their screen</string>
+    <string name="call_capture_journal_screen_share_stopped">stopped sharing their screen</string>
     <string name="call_capture_journal_screenshot">took a screenshot</string>
+    <string name="call_capture_journal_video_off">turned off their camera</string>
+    <string name="call_capture_journal_video_on">turned on their camera</string>
     <string name="call_capture_no_video">Nothing to capture yet</string>
     <string name="call_capture_preview">Collage preview</string>
     <string name="call_capture_saved">Capture saved</string>
@@ -260,6 +267,8 @@
     <string name="call_recording_stopped_timeout">Not everyone answered: no recording</string>
     <string name="call_recording_unavailable">Recording is not available right now</string>
     <string name="call_recording_waiting">Waiting for everyone’s consent…</string>
+    <string name="call_reduced_sharing_a11y">Screen sharing in progress</string>
+    <string name="call_reduced_stop_share">Stop sharing</string>
     <string name="call_screen_share_caption">Screen</string>
     <string name="call_screen_share_error">Couldn\'t share your screen</string>
     <string name="call_screen_share_hint">Shows your screen to the other person during the call</string>

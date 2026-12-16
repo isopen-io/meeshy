@@ -27,9 +27,25 @@ class CallActionNoticeMetadataTest {
 
     @Test
     fun `every wire action of the shared kit decodes to its own action`() {
-        val wires = listOf("screenshot", "screen-recording", "screen-share", "call-recording-started", "call-recording-stopped")
+        val wires = listOf(
+            "screenshot",
+            "screen-recording",
+            "screen-recording-stopped",
+            "screen-share",
+            "screen-share-stopped",
+            "call-recording-started",
+            "call-recording-stopped",
+        )
         val decoded = wires.map { parse(json(action = "\"$it\""))!!.action }
         assertThat(decoded).containsExactlyElementsIn(CallActionNoticeMetadata.Action.entries).inOrder()
+    }
+
+    @Test
+    fun `the two stops of the 2026-12-16 directive decode to their own action`() {
+        assertThat(parse(json(action = "\"screen-share-stopped\""))!!.action)
+            .isEqualTo(CallActionNoticeMetadata.Action.SCREEN_SHARE_STOPPED)
+        assertThat(parse(json(action = "\"screen-recording-stopped\""))!!.action)
+            .isEqualTo(CallActionNoticeMetadata.Action.SCREEN_RECORDING_STOPPED)
     }
 
     @Test

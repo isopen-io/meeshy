@@ -39,6 +39,13 @@ const ptCallCaptions = {
   'callJournal.capture.recording': 'iniciou uma gravação de ecrã',
   'callJournal.recording.started': 'Gravação da chamada iniciada',
   'callJournal.recording.stopped': 'Gravação da chamada parada',
+  'callJournal.capture.recordingStopped': 'parou a gravação de ecrã',
+  'callJournal.screenShare.started': 'partilhou o ecrã',
+  'callJournal.screenShare.stopped': 'parou de partilhar o ecrã',
+  'callJournal.audio.off': 'desligou o microfone',
+  'callJournal.audio.on': 'ligou o microfone',
+  'callJournal.video.off': 'desligou a câmara',
+  'callJournal.video.on': 'ligou a câmara',
 } as const;
 
 export default ptCallCaptions;

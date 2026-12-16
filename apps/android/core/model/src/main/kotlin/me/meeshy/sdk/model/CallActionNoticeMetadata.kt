@@ -15,7 +15,7 @@ import kotlinx.serialization.json.JsonPrimitive
  *
  * Miroir de `parseCallActionNotice` (`packages/shared/utils/call-action-notice.ts`, qui fait foi).
  * La capture d'écran (une image) et l'enregistrement d'écran (une vidéo) sont deux actions
- * DISTINCTES (#24123).
+ * DISTINCTES (#24123). Le partage et l'enregistrement d'écran disent aussi leur arrêt (directive du 2026-12-16).
  */
 data class CallActionNoticeMetadata(
     val actor: Actor,
@@ -27,7 +27,9 @@ data class CallActionNoticeMetadata(
     enum class Action(val wire: String) {
         SCREENSHOT("screenshot"),
         SCREEN_RECORDING("screen-recording"),
+        SCREEN_RECORDING_STOPPED("screen-recording-stopped"),
         SCREEN_SHARE("screen-share"),
+        SCREEN_SHARE_STOPPED("screen-share-stopped"),
         CALL_RECORDING_STARTED("call-recording-started"),
         CALL_RECORDING_STOPPED("call-recording-stopped"),
         ;

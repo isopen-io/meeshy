@@ -18,10 +18,17 @@
     <string name="call_capture_faces">Cada rosto</string>
     <string name="call_capture_faces_saved">%1$d rostos salvos</string>
     <string name="call_capture_failed">Não foi possível salvar a captura</string>
+    <string name="call_capture_journal_audio_off">desligou o microfone</string>
+    <string name="call_capture_journal_audio_on">ligou o microfone</string>
     <string name="call_capture_journal_call_recording_started">Gravação da chamada iniciada</string>
     <string name="call_capture_journal_call_recording_stopped">Gravação da chamada parada</string>
     <string name="call_capture_journal_recording">iniciou uma gravação de tela</string>
+    <string name="call_capture_journal_recording_stopped">parou a gravação de tela</string>
+    <string name="call_capture_journal_screen_share_started">compartilhou a tela</string>
+    <string name="call_capture_journal_screen_share_stopped">parou de compartilhar a tela</string>
     <string name="call_capture_journal_screenshot">fez uma captura de tela</string>
+    <string name="call_capture_journal_video_off">desligou a câmera</string>
+    <string name="call_capture_journal_video_on">ligou a câmera</string>
     <string name="call_capture_no_video">Ainda não há imagem para capturar</string>
     <string name="call_capture_preview">Pré-visualização da montagem</string>
     <string name="call_capture_saved">Captura salva</string>
@@ -260,6 +267,8 @@
     <string name="call_recording_stopped_timeout">Nem todos responderam: sem gravação</string>
     <string name="call_recording_unavailable">Gravação indisponível de momento</string>
     <string name="call_recording_waiting">À espera do consentimento de todos…</string>
+    <string name="call_reduced_sharing_a11y">Compartilhando a tela</string>
+    <string name="call_reduced_stop_share">Parar de compartilhar</string>
     <string name="call_screen_share_caption">Tela</string>
     <string name="call_screen_share_error">Não foi possível compartilhar a tela</string>
     <string name="call_screen_share_hint">Mostra sua tela ao seu contato durante a chamada</string>

@@ -18,10 +18,17 @@
     <string name="call_capture_faces">Jedes Gesicht</string>
     <string name="call_capture_faces_saved">%1$d Gesichter gespeichert</string>
     <string name="call_capture_failed">Die Aufnahme konnte nicht gespeichert werden</string>
+    <string name="call_capture_journal_audio_off">hat das Mikrofon stummgeschaltet</string>
+    <string name="call_capture_journal_audio_on">hat das Mikrofon eingeschaltet</string>
     <string name="call_capture_journal_call_recording_started">Anrufaufzeichnung gestartet</string>
     <string name="call_capture_journal_call_recording_stopped">Anrufaufzeichnung beendet</string>
     <string name="call_capture_journal_recording">hat eine Bildschirmaufnahme gestartet</string>
+    <string name="call_capture_journal_recording_stopped">hat die Bildschirmaufnahme beendet</string>
+    <string name="call_capture_journal_screen_share_started">hat den Bildschirm geteilt</string>
+    <string name="call_capture_journal_screen_share_stopped">hat die Bildschirmfreigabe beendet</string>
     <string name="call_capture_journal_screenshot">hat einen Screenshot gemacht</string>
+    <string name="call_capture_journal_video_off">hat die Kamera ausgeschaltet</string>
+    <string name="call_capture_journal_video_on">hat die Kamera eingeschaltet</string>
     <string name="call_capture_no_video">Noch kein Bild zum Aufnehmen</string>
     <string name="call_capture_preview">Collage-Vorschau</string>
     <string name="call_capture_saved">Aufnahme gespeichert</string>
@@ -260,6 +267,8 @@
     <string name="call_recording_stopped_timeout">Nicht alle haben geantwortet: keine Aufnahme</string>
     <string name="call_recording_unavailable">Aufnahme derzeit nicht möglich</string>
     <string name="call_recording_waiting">Warten auf die Zustimmung aller…</string>
+    <string name="call_reduced_sharing_a11y">Bildschirm wird geteilt</string>
+    <string name="call_reduced_stop_share">Freigabe beenden</string>
     <string name="call_screen_share_caption">Bildschirm</string>
     <string name="call_screen_share_error">Bildschirm konnte nicht geteilt werden</string>
     <string name="call_screen_share_hint">Zeigt Ihrem Gesprächspartner während des Anrufs Ihren Bildschirm</string>

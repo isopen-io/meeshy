@@ -39,6 +39,13 @@ const frCallCaptions = {
   'callJournal.capture.recording': 'a lancé un enregistrement d’écran',
   'callJournal.recording.started': 'Enregistrement de l’appel lancé',
   'callJournal.recording.stopped': 'Enregistrement de l’appel arrêté',
+  'callJournal.capture.recordingStopped': 'a arrêté l’enregistrement d’écran',
+  'callJournal.screenShare.started': 'a partagé son écran',
+  'callJournal.screenShare.stopped': 'a arrêté le partage d’écran',
+  'callJournal.audio.off': 'a coupé son micro',
+  'callJournal.audio.on': 'a réactivé son micro',
+  'callJournal.video.off': 'a coupé sa caméra',
+  'callJournal.video.on': 'a activé sa caméra',
 } as const;
 
 export default frCallCaptions;

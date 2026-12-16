@@ -224,6 +224,25 @@ describe('en appel', () => {
     expect(h.emitted.at(-1)).toEqual([CLIENT_EVENTS.CALL_TOGGLE_VIDEO, { callId: 'call-1', enabled: true }]);
   });
 
+  test('#24130 — mon micro, ma caméra et ceux du pair entrent au journal vivant ; le partage redit ne note rien', async () => {
+    const h = await connected();
+    h.engine.toggleMic();
+    await h.engine.toggleCamera();
+    h.engine.handle(SERVER_EVENTS.CALL_MEDIA_TOGGLED, { callId: 'call-1', participantId: 'p-2', mediaType: 'audio', enabled: false });
+    h.engine.handle(SERVER_EVENTS.CALL_MEDIA_TOGGLED, { callId: 'call-1', participantId: 'p-2', mediaType: 'screen', enabled: true });
+    h.engine.handle(SERVER_EVENTS.CALL_MEDIA_TOGGLED, { callId: 'call-1', participantId: 'p-2', mediaType: 'screen', enabled: true });
+    h.engine.handle(SERVER_EVENTS.CALL_SCREEN_CAPTURE_ALERT, { callId: 'call-1', userId: PEER, isCapturing: true, kind: 'recording' });
+    h.engine.handle(SERVER_EVENTS.CALL_SCREEN_CAPTURE_ALERT, { callId: 'call-1', userId: PEER, isCapturing: false, kind: 'recording' });
+    expect(h.call()?.journalNotes?.map((note) => [note.kind, note.userId, note.mine === true])).toEqual([
+      ['audio-off', ME, true],
+      ['video-on', ME, true],
+      ['audio-off', PEER, false],
+      ['screen-share-started', PEER, false],
+      ['recording', PEER, false],
+      ['recording-stopped', PEER, false],
+    ]);
+  });
+
   test('le micro coupé du pair se lit sur son membre', async () => {
     const h = await connected();
     h.engine.handle(SERVER_EVENTS.CALL_MEDIA_TOGGLED, { callId: 'call-1', participantId: 'p-2', mediaType: 'audio', enabled: false });

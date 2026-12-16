@@ -114,6 +114,36 @@ class CallCaptureChipTest {
         assertThat(generated("values-fr").getValue("call_capture_alert_recording")).isEqualTo("%1\$s enregistre l’écran")
     }
 
+    /**
+     * #24130 — chaque ligne du journal (vivant, sous-titres, détail, sous la bulle) porte une ICÔNE et son texte, pour les
+     * onze sortes : une phrase et une icône par sorte, toutes distinctes ; l'icône est décorative, la ligne se lit par son texte.
+     */
+    @Test
+    fun `every journal kind has its own phrase and its own decorative icon`() {
+        val phrases = CallCaptureKind.entries.map { captureKindPhrase(it) }
+        val icons = CallCaptureKind.entries.map { captureKindIcon(it) }
+        assertThat(phrases.toSet()).hasSize(CallCaptureKind.entries.size)
+        assertThat(icons.toSet()).hasSize(CallCaptureKind.entries.size)
+
+        val line = code("CallCaptureViews.kt").substringAfter("internal fun CallCaptureLine(").substringBefore("\n}\n")
+        assertThat(line).contains("Icon(captureKindIcon(kind), contentDescription = null")
+        assertThat(line).contains("clearAndSetSemantics { contentDescription = spoken }")
+        assertThat(generated("values-fr").getValue("call_capture_journal_audio_off")).isEqualTo("a coupé son micro")
+        assertThat(generated("values-fr").getValue("call_capture_journal_screen_share_stopped")).isEqualTo("a arrêté le partage d’écran")
+        assertThat(generated("values").getValue("call_capture_journal_recording_stopped")).isEqualTo("stopped the screen recording")
+    }
+
+    /** #24130 — la puce ne réagit qu'à la capture et à l'enregistrement d'écran : aucun geste de l'appel ne l'allume. */
+    @Test
+    fun `no gesture of the call ever names the chip`() {
+        CallCaptureKind.entries.filterNot { it.raisesCaptureAlert }.forEach { kind ->
+            assertThat(liveCaptureName(CallLiveCapture("x", kind, "u-awa", 0, "0:00", name = "Awa"), null, "Vous", "Awa"))
+                .isEqualTo(if (kind.namesCapturer) "Awa" else "")
+        }
+        val overlay = code("CallCaptureViews.kt").substringAfter("class CallCaptureBannerOverlay").substringBefore("@Module")
+        assertThat(overlay).contains("state.isPeerScreenCapturing")
+    }
+
     /** R1.8 — ma propre capture entre au journal à MON nom (« Vous »), celle d'un autre garde le sien. */
     @Test
     fun `my own capture is named You in the live journal`() {

@@ -39,6 +39,13 @@ const enCallCaptions = {
   'callJournal.capture.recording': 'started a screen recording',
   'callJournal.recording.started': 'Call recording started',
   'callJournal.recording.stopped': 'Call recording stopped',
+  'callJournal.capture.recordingStopped': 'stopped the screen recording',
+  'callJournal.screenShare.started': 'shared their screen',
+  'callJournal.screenShare.stopped': 'stopped sharing their screen',
+  'callJournal.audio.off': 'muted their mic',
+  'callJournal.audio.on': 'unmuted their mic',
+  'callJournal.video.off': 'turned off their camera',
+  'callJournal.video.on': 'turned on their camera',
 } as const;
 
 export default enCallCaptions;

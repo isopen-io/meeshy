@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.model.call.CallMediaChannel
 import me.meeshy.sdk.model.call.group.GroupCallRoster
 import me.meeshy.sdk.model.call.CallEndedSignal
 import me.meeshy.sdk.model.call.CallEvent
@@ -146,7 +147,7 @@ class CallViewModel @Inject constructor(
     private val lifecycle = CallLifecycleController(
         inPictureInPicture = { pictureInPicture.inPip.value },
         setCapture = { enabled -> coordinator.setCameraEnabled(enabled) },
-        announceVideo = { enabled -> emitIfIdentified { signalManager.emitToggleVideo(it, enabled = enabled) } },
+        announceVideo = { enabled -> announceVideo(enabled) },
     )
 
     /** La mise en attente lit l'appel et lui commande la vidéo sortante (jamais l'intention de l'utilisateur). */
@@ -157,7 +158,7 @@ class CallViewModel @Inject constructor(
         override val backgroundSuspended get() = lifecycle.isSuspended
         override val hidden get() = lifecycle.isHidden
         override fun setCapture(enabled: Boolean) = coordinator.setCameraEnabled(enabled)
-        override fun announceVideo(enabled: Boolean) = emitIfIdentified { signalManager.emitToggleVideo(it, enabled = enabled) }
+        override fun announceVideo(enabled: Boolean) = this@CallViewModel.announceVideo(enabled)
         override fun adoptBackgroundSuspension() = lifecycle.adoptSuspension()
         override fun reevaluateLifecycle() = lifecycle.reevaluate(config.isVideo, media.isCameraOn)
         override fun onHoldChanged() = publish()
@@ -598,7 +599,7 @@ class CallViewModel @Inject constructor(
                         ::onMediaConnected, ::onMediaStalled, speakerOn = media.isSpeakerOn,
                         conversationId = config.conversationId, isGroupConversation = config.isGroupConversation,
                     )
-                    if (config.isVideo && !opensCamera) emitIfIdentified { signalManager.emitToggleVideo(it, enabled = false) }
+                    if (config.isVideo && !opensCamera) announceVideo(false)
                     applyAnswerMuted()
                     if (callState.isActive) turnCredentials.afterConfigure(callId, result.iceServers)
                 }
@@ -674,7 +675,7 @@ class CallViewModel @Inject constructor(
         ongoing.microphoneMuted(media.isMuted)
         publish()
         coordinator.setMuted(media.isMuted)
-        emitIfIdentified { signalManager.emitToggleAudio(it, enabled = !media.isMuted) }
+        announceAudio(!media.isMuted)
     }
 
     /** Toggle the speaker/earpiece route — purely local, the peer is never told. */
@@ -713,7 +714,7 @@ class CallViewModel @Inject constructor(
         media = media.copy(isCameraOn = !media.isCameraOn)
         publish()
         coordinator.setCameraEnabled(media.isCameraOn)
-        emitIfIdentified { signalManager.emitToggleVideo(it, enabled = media.isCameraOn) }
+        announceVideo(media.isCameraOn)
     }
 
     /**
@@ -729,7 +730,7 @@ class CallViewModel @Inject constructor(
         config = config.copy(isVideo = true)
         media = media.copy(isCameraOn = true)
         publish()
-        emitIfIdentified { signalManager.emitToggleVideo(it, enabled = true) }
+        announceVideo(true)
     }
 
     /** Vidéo vers audio : la caméra née en plein appel est libérée (voyant éteint) et le pair renégocie. */
@@ -739,7 +740,7 @@ class CallViewModel @Inject constructor(
         config = config.copy(isVideo = false)
         media = media.copy(isCameraOn = false)
         publish()
-        emitIfIdentified { signalManager.emitToggleVideo(it, enabled = false) }
+        announceVideo(false)
     }
 
     /** L'autre allume sa caméra dans un appel audio : l'écran passe en vidéo, la mienne reste éteinte jusqu'à mon choix. */
@@ -757,7 +758,7 @@ class CallViewModel @Inject constructor(
     private fun onVideoUnavailable(fallback: CallVideoFallback) {
         media = media.copy(isCameraOn = false)
         publish()
-        emitIfIdentified { signalManager.emitToggleVideo(it, enabled = false) }
+        announceVideo(false)
         videoFallbackAnnouncer.announce(fallback)
     }
 
@@ -901,6 +902,18 @@ class CallViewModel @Inject constructor(
         if (!callState.isActive) return
         dispatch(CallEvent.RemoteHangUp)
         releaseMedia()
+    }
+
+    /** My mic goes on the wire, and its real transition into my live journal (#24130). */
+    private fun announceAudio(enabled: Boolean) {
+        emitIfIdentified { signalManager.emitToggleAudio(it, enabled = enabled) }
+        peers.noteMyMedia(CallMediaChannel.AUDIO, enabled)
+    }
+
+    /** My camera goes on the wire, and its real transition into my live journal (#24130). */
+    private fun announceVideo(enabled: Boolean) {
+        emitIfIdentified { signalManager.emitToggleVideo(it, enabled = enabled) }
+        peers.noteMyMedia(CallMediaChannel.VIDEO, enabled)
     }
 
     /** Runs [emit] with the current [callId] only once one is known — inert otherwise. */

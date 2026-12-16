@@ -39,6 +39,13 @@ const deCallCaptions = {
   'callJournal.capture.recording': 'hat eine Bildschirmaufnahme gestartet',
   'callJournal.recording.started': 'Anrufaufzeichnung gestartet',
   'callJournal.recording.stopped': 'Anrufaufzeichnung beendet',
+  'callJournal.capture.recordingStopped': 'hat die Bildschirmaufnahme beendet',
+  'callJournal.screenShare.started': 'hat den Bildschirm geteilt',
+  'callJournal.screenShare.stopped': 'hat die Bildschirmfreigabe beendet',
+  'callJournal.audio.off': 'hat das Mikrofon stummgeschaltet',
+  'callJournal.audio.on': 'hat das Mikrofon eingeschaltet',
+  'callJournal.video.off': 'hat die Kamera ausgeschaltet',
+  'callJournal.video.on': 'hat die Kamera eingeschaltet',
 } as const;
 
 export default deCallCaptions;

@@ -39,6 +39,13 @@ const itCallCaptions = {
   'callJournal.capture.recording': 'ha avviato una registrazione dello schermo',
   'callJournal.recording.started': 'Registrazione della chiamata avviata',
   'callJournal.recording.stopped': 'Registrazione della chiamata interrotta',
+  'callJournal.capture.recordingStopped': 'ha interrotto la registrazione dello schermo',
+  'callJournal.screenShare.started': 'ha condiviso lo schermo',
+  'callJournal.screenShare.stopped': 'ha interrotto la condivisione dello schermo',
+  'callJournal.audio.off': 'ha disattivato il microfono',
+  'callJournal.audio.on': 'ha riattivato il microfono',
+  'callJournal.video.off': 'ha spento la fotocamera',
+  'callJournal.video.on': 'ha acceso la fotocamera',
 } as const;
 
 export default itCallCaptions;

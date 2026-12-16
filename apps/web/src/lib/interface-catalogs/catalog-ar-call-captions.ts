@@ -39,6 +39,13 @@ const arCallCaptions = {
   'callJournal.capture.recording': 'بدأ تسجيل الشاشة',
   'callJournal.recording.started': 'بدأ تسجيل المكالمة',
   'callJournal.recording.stopped': 'توقف تسجيل المكالمة',
+  'callJournal.capture.recordingStopped': 'أوقف تسجيل الشاشة',
+  'callJournal.screenShare.started': 'شارك شاشته',
+  'callJournal.screenShare.stopped': 'أوقف مشاركة شاشته',
+  'callJournal.audio.off': 'كتم الميكروفون',
+  'callJournal.audio.on': 'أعاد تشغيل الميكروفون',
+  'callJournal.video.off': 'أوقف الكاميرا',
+  'callJournal.video.on': 'شغّل الكاميرا',
 } as const;
 
 export default arCallCaptions;

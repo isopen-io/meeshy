@@ -103,6 +103,8 @@ const OVERRIDES = {
    * retirer », le CONTOUR (`star`) dit « ajouter ».
    */
   'star-fill': join(CORE, 'fill/star-fill.svg'),
+  /** `record-fill` (#24130) — « L'enregistrement de l'appel a commencé » dans le journal : le disque PLEIN, quand le contour (`record`) dit l'enregistrement d'ÉCRAN d'un participant. */
+  'record-fill': join(CORE, 'fill/record-fill.svg'),
 };
 
 /**
@@ -910,6 +912,50 @@ emit({
   constant: 'CALL_SCREEN_GLYPHS',
   type: 'CallScreenGlyphName',
   role: "LE JEU D'ECRAN de l'appel audio et video (#6382) : raccrocher, micro, camera, reduire, sous-titres, qualite et partage d'ecran, charge avec l'ecran d'appel, jamais dans le socle.",
+});
+
+/**
+ * LE JOURNAL D'UN APPEL DIT CHAQUE GESTE EN TEXTE ET EN ICONE (#24130, directive porteur du 2026-12-16) —
+ * une icone par sorte de `captures[].kind`, decorative (la ligne se lit par sa phrase) :
+ *
+ * | sorte | phosphor |
+ * |---|---|
+ * | `screenshot` (capture d'ecran) | `aperture` |
+ * | `recording` / `recording-stopped` (enregistrement d'ecran) | `record` / `stop-circle` |
+ * | `screen-share-started` / `-stopped` | `monitor-arrow-up` (le bouton Ecran) / `monitor` — phosphor ne publie aucun `monitor-slash` |
+ * | `call-recording-started` / `-stopped` (enregistrement consenti) | `record-fill` / `stop` (le PLEIN, voir `OVERRIDES`) |
+ * | `audio-off` / `audio-on` | `microphone-slash` / `microphone` |
+ * | `video-off` / `video-on` | `video-camera-slash` / `video-camera` |
+ *
+ * Un jeu a part, importe par `call-journal-note.tsx` : il se charge avec le Journal vivant, les
+ * sous-titres et la transcription d'apres l'appel, jamais dans le socle.
+ */
+emit({
+  ids: ['aperture', 'record', 'stop-circle', 'monitor-arrow-up', 'monitor', 'record-fill', 'stop', 'microphone-slash', 'microphone', 'video-camera-slash', 'video-camera'],
+  output: join(HERE, '../src/components/glyphs-call-journal.ts'),
+  constant: 'CALL_JOURNAL_GLYPHS',
+  role: "LE JOURNAL D'UN APPEL (#24130) : une icone par geste inscrit (captures, partage d'ecran, micro, camera), charge avec le journal, jamais dans le socle.",
+});
+
+/**
+ * LA VIGNETTE DE L'APPEL REDUIT (#24128, directive porteur du 2026-12-16) — des IMAGES seulement :
+ * l'icone de mon partage (dont le toucher propose de l'arreter) et UNE icone d'etat anormal.
+ *
+ * | etat | phosphor |
+ * |---|---|
+ * | mon partage d'ecran | `monitor-arrow-up` (le bouton Ecran) |
+ * | reconnexion | `arrows-clockwise` |
+ * | hors ligne | `wifi-slash` |
+ * | connexion instable | `cell-signal-low` (la pastille de l'ecran d'appel) |
+ * | micro de l'autre, ou le mien, coupe | `microphone-slash` |
+ *
+ * Un jeu a part, importe par `call-bubble.tsx` seul : la bulle ne tire pas le jeu de l'ecran d'appel.
+ */
+emit({
+  ids: ['monitor-arrow-up', 'arrows-clockwise', 'wifi-slash', 'cell-signal-low', 'microphone-slash'],
+  output: join(HERE, '../src/components/glyphs-call-bubble.ts'),
+  constant: 'CALL_BUBBLE_GLYPHS',
+  role: "LA VIGNETTE DE L'APPEL REDUIT (#24128) : mon partage et les etats anormaux, charge avec la bulle, jamais dans le socle.",
 });
 
 /**

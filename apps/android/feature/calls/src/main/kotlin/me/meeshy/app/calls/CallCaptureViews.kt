@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -40,6 +42,7 @@ import me.meeshy.sdk.model.call.CallChromeElement
 import me.meeshy.sdk.model.call.CallTopBanner
 import me.meeshy.sdk.model.call.CallTopBannerStack
 import me.meeshy.sdk.model.call.CallVerticalEdge
+import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -152,23 +155,61 @@ internal fun captureSentence(name: String, nameColor: Color, phrase: String, ela
         withStyle(SpanStyle(color = ink)) { append(listOfNotNull(phrase, elapsed).joinToString(" · ")) }
     }
 
-/** One capture line, with its spoken form. */
+/**
+ * One capture line, with its spoken form — #24130 : its ICON first (decorative, the line reads by its text), then
+ * « Name · phrase · time ». The live journal, the captions band, the call detail and the journal under the bubble all
+ * draw their capture lines here.
+ */
 @Composable
 internal fun CallCaptureLine(name: String, nameColor: Color, kind: CallCaptureKind, elapsed: String?, ink: Color) {
     val phrase = stringResource(captureKindPhrase(kind))
     val spoken = listOfNotNull(name.takeIf { it.isNotBlank() }, phrase, elapsed).joinToString(", ")
-    Text(
-        text = captureSentence(name, nameColor, phrase, elapsed, ink),
-        style = MaterialTheme.typography.bodyMedium,
+    Row(
         modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
-    )
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(captureKindIcon(kind), contentDescription = null, tint = ink, modifier = Modifier.size(CAPTURE_LINE_ICON))
+        Text(
+            text = captureSentence(name, nameColor, phrase, elapsed, ink),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
 }
+
+private val CAPTURE_LINE_ICON = 16.dp
 
 internal fun captureKindPhrase(kind: CallCaptureKind): Int = when (kind) {
     CallCaptureKind.SCREENSHOT -> R.string.call_capture_journal_screenshot
     CallCaptureKind.RECORDING -> R.string.call_capture_journal_recording
     CallCaptureKind.CALL_RECORDING_STARTED -> R.string.call_capture_journal_call_recording_started
     CallCaptureKind.CALL_RECORDING_STOPPED -> R.string.call_capture_journal_call_recording_stopped
+    CallCaptureKind.RECORDING_STOPPED -> R.string.call_capture_journal_recording_stopped
+    CallCaptureKind.SCREEN_SHARE_STARTED -> R.string.call_capture_journal_screen_share_started
+    CallCaptureKind.SCREEN_SHARE_STOPPED -> R.string.call_capture_journal_screen_share_stopped
+    CallCaptureKind.AUDIO_OFF -> R.string.call_capture_journal_audio_off
+    CallCaptureKind.AUDIO_ON -> R.string.call_capture_journal_audio_on
+    CallCaptureKind.VIDEO_OFF -> R.string.call_capture_journal_video_off
+    CallCaptureKind.VIDEO_ON -> R.string.call_capture_journal_video_on
+}
+
+/**
+ * #24130 — the Material equivalent of each kind's symbol (iOS SF Symbols, web Phosphor): the camera for a screenshot, the
+ * record ring and its stop, the screen shared (the call's share glyph) and its cancel, the filled record and stop of the
+ * consented call recording, the mic and the camera with and without their slash.
+ */
+internal fun captureKindIcon(kind: CallCaptureKind): ImageVector = when (kind) {
+    CallCaptureKind.SCREENSHOT -> MeeshyIcons.Camera
+    CallCaptureKind.RECORDING -> MeeshyIcons.RecordRing
+    CallCaptureKind.RECORDING_STOPPED -> MeeshyIcons.StopCircleOutlined
+    CallCaptureKind.SCREEN_SHARE_STARTED -> MeeshyIcons.FlipToFront
+    CallCaptureKind.SCREEN_SHARE_STOPPED -> MeeshyIcons.StopScreenShare
+    CallCaptureKind.CALL_RECORDING_STARTED -> MeeshyIcons.Record
+    CallCaptureKind.CALL_RECORDING_STOPPED -> MeeshyIcons.StopCircle
+    CallCaptureKind.AUDIO_OFF -> MeeshyIcons.MicOff
+    CallCaptureKind.AUDIO_ON -> MeeshyIcons.Mic
+    CallCaptureKind.VIDEO_OFF -> MeeshyIcons.VideoOff
+    CallCaptureKind.VIDEO_ON -> MeeshyIcons.Video
 }
 
 /** Who a live capture names: me, or the peer (the roster name in a group arrives with the name of the duo). */

@@ -18,10 +18,17 @@
     <string name="call_capture_faces">كل وجه</string>
     <string name="call_capture_faces_saved">تم حفظ %1$d وجوه</string>
     <string name="call_capture_failed">تعذّر حفظ اللقطة</string>
+    <string name="call_capture_journal_audio_off">كتم الميكروفون</string>
+    <string name="call_capture_journal_audio_on">أعاد تشغيل الميكروفون</string>
     <string name="call_capture_journal_call_recording_started">بدأ تسجيل المكالمة</string>
     <string name="call_capture_journal_call_recording_stopped">توقف تسجيل المكالمة</string>
     <string name="call_capture_journal_recording">بدأ تسجيل الشاشة</string>
+    <string name="call_capture_journal_recording_stopped">أوقف تسجيل الشاشة</string>
+    <string name="call_capture_journal_screen_share_started">شارك شاشته</string>
+    <string name="call_capture_journal_screen_share_stopped">أوقف مشاركة شاشته</string>
     <string name="call_capture_journal_screenshot">التقط لقطة شاشة</string>
+    <string name="call_capture_journal_video_off">أوقف الكاميرا</string>
+    <string name="call_capture_journal_video_on">شغّل الكاميرا</string>
     <string name="call_capture_no_video">لا توجد صورة لالتقاطها بعد</string>
     <string name="call_capture_preview">معاينة التركيب</string>
     <string name="call_capture_saved">تم حفظ اللقطة</string>
@@ -260,6 +267,8 @@
     <string name="call_recording_stopped_timeout">لم يُجب الجميع: لا تسجيل</string>
     <string name="call_recording_unavailable">التسجيل غير متاح حاليًا</string>
     <string name="call_recording_waiting">بانتظار موافقة الجميع…</string>
+    <string name="call_reduced_sharing_a11y">جارٍ مشاركة الشاشة</string>
+    <string name="call_reduced_stop_share">إيقاف المشاركة</string>
     <string name="call_screen_share_caption">الشاشة</string>
     <string name="call_screen_share_error">تعذّرت مشاركة الشاشة</string>
     <string name="call_screen_share_hint">يعرض شاشتك على الطرف الآخر أثناء المكالمة</string>

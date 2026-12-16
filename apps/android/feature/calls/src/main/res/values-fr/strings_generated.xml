@@ -18,10 +18,17 @@
     <string name="call_capture_faces">Chaque visage</string>
     <string name="call_capture_faces_saved">%1$d visages enregistrés</string>
     <string name="call_capture_failed">La capture n\'a pas pu être enregistrée</string>
+    <string name="call_capture_journal_audio_off">a coupé son micro</string>
+    <string name="call_capture_journal_audio_on">a réactivé son micro</string>
     <string name="call_capture_journal_call_recording_started">Enregistrement de l’appel lancé</string>
     <string name="call_capture_journal_call_recording_stopped">Enregistrement de l’appel arrêté</string>
     <string name="call_capture_journal_recording">a lancé un enregistrement d’écran</string>
+    <string name="call_capture_journal_recording_stopped">a arrêté l’enregistrement d’écran</string>
+    <string name="call_capture_journal_screen_share_started">a partagé son écran</string>
+    <string name="call_capture_journal_screen_share_stopped">a arrêté le partage d’écran</string>
     <string name="call_capture_journal_screenshot">a fait une capture d’écran</string>
+    <string name="call_capture_journal_video_off">a coupé sa caméra</string>
+    <string name="call_capture_journal_video_on">a activé sa caméra</string>
     <string name="call_capture_no_video">Aucune image à capturer pour le moment</string>
     <string name="call_capture_preview">Aperçu du montage</string>
     <string name="call_capture_saved">Capture enregistrée</string>
@@ -260,6 +267,8 @@
     <string name="call_recording_stopped_timeout">Tout le monde n’a pas répondu : pas d’enregistrement</string>
     <string name="call_recording_unavailable">Enregistrement impossible pour le moment</string>
     <string name="call_recording_waiting">En attente de l’accord de tous…</string>
+    <string name="call_reduced_sharing_a11y">Partage d’écran en cours</string>
+    <string name="call_reduced_stop_share">Arrêter le partage</string>
     <string name="call_screen_share_caption">Écran</string>
     <string name="call_screen_share_error">Impossible de partager l\'écran</string>
     <string name="call_screen_share_hint">Montre votre écran au correspondant pendant l\'appel</string>
