@@ -33,6 +33,11 @@ struct CallBubbleView: View {
     var isInCallConversation: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// #24156 — les marges de la FENÊTRE : sous `.ignoresSafeArea()`, `GeometryProxy.safeAreaInsets` vaut zéro et la
+    /// vignette se posait sous l'îlot dynamique. Même source que le bandeau (`TopChromeTint`).
+    @Environment(\.sceneSafeAreaInsets) private var sceneSafeAreaInsets
+    private var windowInsets: WindowInsets { WindowInsets(published: sceneSafeAreaInsets) }
+
     @State private var dragTranslation: CGSize = .zero
     /// #24156 — 0 loin du bord haut, 1 contre lui : la vignette s'étire vers le bandeau.
     @State private var dockProgress: CGFloat = 0
@@ -250,16 +255,16 @@ struct CallBubbleView: View {
     private func bubbleCenter(in geometry: GeometryProxy, size: CGSize) -> CGPoint {
         let margin = CallBubbleGestureResolver.bubbleEdgeMargin
         let halfWidth = size.width / 2
-        let safeArea = geometry.safeAreaInsets
+        let insets = windowInsets
         let x = callManager.bubbleEdge == .trailing
-            ? geometry.size.width - safeArea.trailing - margin - halfWidth
-            : safeArea.leading + margin + halfWidth
-        let availableHeight = geometry.size.height - safeArea.top - safeArea.bottom
+            ? geometry.size.width - margin - halfWidth
+            : margin + halfWidth
+        let availableHeight = geometry.size.height - insets.top - insets.bottom
         let rawY = callManager.bubbleVerticalFraction * availableHeight
         let clampedY = CallBubbleGestureResolver.clampedVerticalPosition(
             rawY, availableHeight: availableHeight, bubbleRadius: size.height / 2
         )
-        return CGPoint(x: x, y: safeArea.top + clampedY)
+        return CGPoint(x: x, y: insets.top + clampedY)
     }
 
     // MARK: - Reposition drag
@@ -299,10 +304,10 @@ struct CallBubbleView: View {
                 let releasedY = center.y + glided.height
                 let edge = CallBubbleGestureResolver.snappedEdge(centerX: releasedX, screenWidth: geometry.size.width)
 
-                let safeArea = geometry.safeAreaInsets
-                let availableHeight = geometry.size.height - safeArea.top - safeArea.bottom
+                let insets = windowInsets
+                let availableHeight = geometry.size.height - insets.top - insets.bottom
                 let clampedY = CallBubbleGestureResolver.clampedVerticalPosition(
-                    releasedY - safeArea.top, availableHeight: availableHeight, bubbleRadius: size.height / 2
+                    releasedY - insets.top, availableHeight: availableHeight, bubbleRadius: size.height / 2
                 )
 
                 let glide = Animation.spring(
@@ -322,7 +327,7 @@ struct CallBubbleView: View {
     /// Le haut de la vignette, mesuré depuis le haut de la zone sûre.
     private func topEdge(in geometry: GeometryProxy) -> CGFloat {
         let size = CallBubbleGestureResolver.interpolatedSize(progress: currentProgress)
-        return bubbleCenter(in: geometry, size: size).y - size.height / 2 - geometry.safeAreaInsets.top
+        return bubbleCenter(in: geometry, size: size).y - size.height / 2 - windowInsets.top
     }
 
     /// #24156 — la vignette se fond dans le bandeau du haut, d'un ressort qui rebondit : le
