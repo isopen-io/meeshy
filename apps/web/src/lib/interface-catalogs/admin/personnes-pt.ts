@@ -554,6 +554,15 @@ const f = {
   'admin.people.publications.state.offline': 'Fora do ar',
   'admin.people.publications.state.expired': 'Expirada',
   'admin.people.publications.state.deleted': 'Excluída',
+  'admin.people.rateLimits.title': 'Limites de taxa',
+  'admin.people.rateLimits.hint': 'Os contadores que levam o seu identificador, e-mail, telefone ou nome. Os limites por endereço IP são zerados nas operações do servidor.',
+  'admin.people.rateLimits.button': 'Zerar os seus limites',
+  'admin.people.rateLimits.sheetTitle': 'Zerar os seus limites?',
+  'admin.people.rateLimits.body': 'Todos os contadores de taxa desta conta voltam a zero: ela pode entrar, receber um link ou enviar de imediato.',
+  'admin.people.rateLimits.done': 'Limites da conta zerados',
+  'admin.people.rateLimits.report': '{count} contadores zerados',
+  'admin.people.rateLimits.reportNone': 'Nenhum contador em curso: nada a zerar.',
+  'admin.people.rateLimits.truncated': 'Varredura parada no seu limite: execute de novo para terminar.',
 } satisfies AdminCatalogFragment<typeof fr>;
 
 export default f;

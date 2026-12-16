@@ -116,6 +116,15 @@ const f = {
   'admin.ops.container.finishedAt': 'Detenido',
   'admin.ops.container.restarts': 'Reinicios',
   'admin.ops.container.exitCode': 'Código de salida',
+  'admin.ops.rateLimits.title': 'Límites de frecuencia',
+  'admin.ops.rateLimits.hint': 'Todos los contadores de frecuencia de la aplicación: conexiones, enlaces, envíos, llamadas, por cuenta y por dirección IP.',
+  'admin.ops.rateLimits.button': 'Restablecer todos los límites',
+  'admin.ops.rateLimits.sheetTitle': '¿Restablecer todos los límites?',
+  'admin.ops.rateLimits.body': 'Todos los contadores de frecuencia de la aplicación vuelven a cero, para todas las cuentas y direcciones. Las protecciones contra el abuso vuelven a contar enseguida.',
+  'admin.ops.rateLimits.done': 'Todos los límites se restablecieron',
+  'admin.ops.rateLimits.report': '{count} contadores restablecidos',
+  'admin.ops.rateLimits.reportNone': 'Ningún contador en curso: nada que restablecer.',
+  'admin.ops.rateLimits.truncated': 'Recorrido detenido en su tope: vuelva a lanzarlo para terminar.',
 } satisfies AdminCatalogFragment<typeof fr>;
 
 export default f;

@@ -554,6 +554,15 @@ const f = {
   'admin.people.publications.state.offline': 'Offline',
   'admin.people.publications.state.expired': 'Expired',
   'admin.people.publications.state.deleted': 'Deleted',
+  'admin.people.rateLimits.title': 'Rate limits',
+  'admin.people.rateLimits.hint': 'The counters that carry their ID, email, phone or username. Per-IP limits are reset from the server operations.',
+  'admin.people.rateLimits.button': 'Reset their limits',
+  'admin.people.rateLimits.sheetTitle': 'Reset their limits?',
+  'admin.people.rateLimits.body': 'Every rate counter of this account starts over: they can sign in, receive a link or send again right away.',
+  'admin.people.rateLimits.done': 'Account limits reset',
+  'admin.people.rateLimits.report': '{count} counters reset',
+  'admin.people.rateLimits.reportNone': 'No running counter: nothing to reset.',
+  'admin.people.rateLimits.truncated': 'Scan stopped at its cap: run it again to finish.',
 } satisfies AdminCatalogFragment<typeof fr>;
 
 export default f;

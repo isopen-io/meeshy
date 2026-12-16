@@ -426,7 +426,31 @@ final class CallReturnPointTests: XCTestCase {
 
     func test_isCovered_rootPresentingAFullScreen_coversThePill() {
         let root = PresentingStub()
-        root.stubbedPresented = UIViewController()
+        let cover = UIViewController()
+        cover.modalPresentationStyle = .fullScreen
+        root.stubbedPresented = cover
+        XCTAssertTrue(CallReturnPoint.isCovered(root: root))
+    }
+
+    /// #24156 — sous une FEUILLE, le bandeau reste visible en haut de l'écran : la
+    /// vignette par-dessus ferait deux formes réduites à la fois.
+    func test_isCovered_aSheet_leavesThePillVisible() {
+        let root = PresentingStub()
+        let sheet = UIViewController()
+        sheet.modalPresentationStyle = .pageSheet
+        root.stubbedPresented = sheet
+        XCTAssertFalse(CallReturnPoint.isCovered(root: root))
+        let form = UIViewController()
+        form.modalPresentationStyle = .formSheet
+        root.stubbedPresented = form
+        XCTAssertFalse(CallReturnPoint.isCovered(root: root))
+    }
+
+    func test_isCovered_aFullScreenCover_coversThePill() {
+        let root = PresentingStub()
+        let cover = UIViewController()
+        cover.modalPresentationStyle = .overFullScreen
+        root.stubbedPresented = cover
         XCTAssertTrue(CallReturnPoint.isCovered(root: root))
     }
 
@@ -586,5 +610,18 @@ final class CallReturnPointTests: XCTestCase {
         let bubble = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallBubbleView.swift"))
         XCTAssertTrue(bubble.contains("CallReturnPoint.showsBubble("), "La bulle se montre selon la règle du point de retour, pastille couverte comprise.")
         XCTAssertTrue(bubble.contains("CallReturnPointFrameKey.self"), "La bulle remonte son cadre touchable à la fenêtre passe-plat.")
+    }
+
+    /// #24156 — retour porteur du 2026-12-16 : la bannière d'appel entrant s'affichait au MILIEU de
+    /// l'écran. Pendant la sonnerie, la vignette se tait et la bannière est seule dans la racine de la
+    /// fenêtre passe-plat ; une pile sans hauteur imposée y est centrée par son contrôleur hôte.
+    func test_returnPointRoot_pinsTheBannerToTheTopEdge() throws {
+        let root = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/RootLayers/CallWindowPresenter.swift"))
+        let body = try XCTUnwrap(root.range(of: "struct CallReturnPointRoot").map { String(root[$0.lowerBound...]) })
+        let rootBody = String(body.prefix(upTo: body.range(of: "private var bubble")?.lowerBound ?? body.endIndex))
+        XCTAssertTrue(
+            rootBody.contains(".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)"),
+            "La racine du point de retour occupe toute la fenêtre et pose la bannière en haut."
+        )
     }
 }

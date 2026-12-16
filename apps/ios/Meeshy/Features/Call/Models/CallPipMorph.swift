@@ -52,9 +52,10 @@ enum CallPipMorph {
     private static var contraction: Task<Void, Never>?
     private static let expansionSpring = Animation.spring(response: 0.45, dampingFraction: 0.82)
 
-    static func contract(into manager: CallManager, reduceMotion: Bool, progress: Binding<CGFloat>) {
+    /// #24156 — `mode` : la forme réduite d'arrivée, bandeau (audio) ou vignette (vidéo).
+    static func contract(into manager: CallManager, mode: CallDisplayMode = .pip, reduceMotion: Bool, progress: Binding<CGFloat>) {
         guard !reduceMotion else {
-            manager.displayMode = .pip
+            manager.displayMode = mode
             return
         }
         contraction?.cancel()
@@ -66,7 +67,7 @@ enum CallPipMorph {
             contraction = nil
             var swap = Transaction()
             swap.disablesAnimations = true
-            withTransaction(swap) { manager.displayMode = .pip }
+            withTransaction(swap) { manager.displayMode = mode }
             progress.wrappedValue = 0
         }
     }

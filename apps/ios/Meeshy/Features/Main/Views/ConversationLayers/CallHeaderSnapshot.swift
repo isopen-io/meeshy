@@ -31,6 +31,18 @@ nonisolated struct CallHeaderSnapshot: Equatable, Sendable {
         guard isActive, let activeConversationId = self.conversationId else { return false }
         return activeConversationId == conversationId
     }
+
+    /// #24156 — ce que l'en-tête offre à côté de la recherche : dans la
+    /// conversation de l'appel, le COMPTEUR seul (toucher = retour à l'appel),
+    /// ni bandeau ni vignette ne le doublant ; ailleurs, Bring, talkie et appel.
+    func headerOffer(in conversationId: String) -> CallHeaderOffer {
+        hostsCall(in: conversationId) ? .counterOnly : .allActions
+    }
+}
+
+nonisolated enum CallHeaderOffer: Equatable, Sendable {
+    case counterOnly
+    case allActions
 }
 
 nonisolated enum CallHeaderPresentation: Equatable {

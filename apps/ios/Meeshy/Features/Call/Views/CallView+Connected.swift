@@ -170,8 +170,7 @@ extension CallView {
                     translation: value.translation.height,
                     predictedTranslation: value.predictedEndTranslation.height,
                     isGroup: isGroupStage,
-                    isEffectsOpen: !layer.mayAutoHide,
-                    canSystemPiP: callManager.canActivateSystemPiP
+                    isEffectsOpen: !layer.mayAutoHide
                 )
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
                     swipeDownOffset = 0

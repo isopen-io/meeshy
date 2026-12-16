@@ -120,14 +120,16 @@ describe('les packs Meeshy sont FRAIS (generate:sticker-packs)', () => {
  * passerelle des manifestes que personne ne cite, relus à chaque chargement de l'index.
  */
 const BUMPED: Readonly<Record<string, number>> = {
-  /** Mee & Meo garde son slug ; ses items déclarent leur sorte (#23999), puis ses films tiennent dans leur scène (#24022). */
-  'mee-et-meo': 3,
-  /** Les films qui dessinaient hors de leur toile sont recadrés, et ceux de Mee et de Meo avec eux (#24022) ; les packs
-   * reçoivent leur socle — texte, heure, position et un direct (#24016). */
-  'mee-emotions': 2,
-  'mee-moments': 2,
-  'meo-emotions': 2,
-  'meo-moments': 2,
+  /** Mee & Meo garde son slug ; ses items déclarent leur sorte (#23999), puis ses films tiennent dans leur scène (#24022),
+   * puis le pack reçoit son socle — texte, heure, position et un compte à rebours, joués par les deux (#24039). */
+  'mee-et-meo': 4,
+  /** Les films qui dessinaient hors de leur toile sont recadrés, et ceux de Mee et de Meo avec eux (#24022) ; puis les
+   * packs reçoivent leur socle — texte, heure, position et un direct, dessinés par le colibri même du pack (#24039) ;
+   * les moments de Mee et de Meo y gagnent leur direct (#24024). */
+  'mee-emotions': 3,
+  'mee-moments': 3,
+  'meo-emotions': 3,
+  'meo-moments': 3,
   'langage-jeune': 3,
   'amour': 3,
   'couple': 3,
@@ -190,6 +192,17 @@ const BUMPED: Readonly<Record<string, number>> = {
   'aie': 2,
   'humour': 2,
   'main-meteo': 2,
+  /** Les neuf packs de l'atelier V6 reçoivent leur socle — texte, heure, position et un direct, leurs personnages
+   * reposés dans la manière de l'atelier (#24038). */
+  calendrier: 2,
+  'meteo-fetes': 2,
+  lieux: 2,
+  monuments: 2,
+  duos: 2,
+  kawaii: 2,
+  droles: 2,
+  culture: 2,
+  geek: 2,
 };
 
 /** Les trente-deux packs d'avant le découpage thématique (#23999) et la dernière version de chacun : tous retenus. */
