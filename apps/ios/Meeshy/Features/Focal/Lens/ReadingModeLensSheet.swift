@@ -185,6 +185,7 @@ enum ReadingModeLensCatalog {
     }
 }
 
-// P2: la feuille Lentille est REMPLACÉE par
-// le menu d'appui long du chip (`ReadingModeChip.menuContent`). Le catalogue
-// ci-dessus reste la seule source des libellés/lignes — consommé par le menu.
+// P2: la feuille Lentille a été remplacée par le menu du chip d'en-tête, et le
+// chip lui-même a quitté l'en-tête (#24154) : le mode se choisit
+// dans la feuille de fond (`ConversationReadingModeSection`). Le catalogue
+// ci-dessus reste la seule source des libellés/lignes — consommé par la section.

@@ -476,7 +476,12 @@ const REFERENCE_LITERAL_COLOR_COUNT = 168;
 // la conversation — `Color(hex: accentColor)` (admis) devient `Color(hex: tint)`. C'est l'exception que CLAUDE.md
 // § Conversation Accent Color prévoit pour l'identité d'une personne (`DynamicColorGenerator.colorForName`).
 // Valeur MESURÉE le 2026-12-07 sur l'arbre du lot, fusionné à la tête de dev.
-const REFERENCE_UNKNOWN_VARIABLE_COLOR_COUNT = 408;
+// 408 -> 409 (2026-12-16, #24154, aperçu vivant du fond) : `ConversationAppearancePreview` peint le fond UNI que
+// le lecteur vient de choisir dans la gamme (`Color(hex: hex)`, la surface résolue par
+// `ConversationBackgroundResolution`) — le même appel que `ConversationBackgroundView` porte déjà pour le fil.
+// C'est une couleur de DONNÉE (le fond choisi), pas une teinte d'interface : `accentColor` le trahirait. Les
+// bulles témoins de l'aperçu se teintent, elles, par `accentColor` (admis). Valeur MESURÉE le 2026-12-16.
+const REFERENCE_UNKNOWN_VARIABLE_COLOR_COUNT = 409;
 
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';

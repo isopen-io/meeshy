@@ -21,6 +21,16 @@ nonisolated struct CallHeaderSnapshot: Equatable, Sendable {
         guard let activeConversationId = self.conversationId else { return true }
         return activeConversationId == conversationId
     }
+
+    /// #24155 — la conversation qui HÉBERGE l'appel en cours ne propose plus de
+    /// quoi appeler : ni bouton d'appel, ni Bring, ni talkie. Seule la recherche
+    /// reste à côté de l'avatar ; le retour à l'appel passe par sa pilule
+    /// flottante. Un identifiant d'appel inconnu ne vise aucune conversation :
+    /// l'en-tête garde alors ses actions (et la pastille de retour).
+    func hostsCall(in conversationId: String) -> Bool {
+        guard isActive, let activeConversationId = self.conversationId else { return false }
+        return activeConversationId == conversationId
+    }
 }
 
 nonisolated enum CallHeaderPresentation: Equatable {

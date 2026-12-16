@@ -220,7 +220,9 @@ struct ConversationHeaderMidContent<TitleAndTags: View, Actions: View>: View {
 
 /// **La grappe d'actions de l'en-tête, en type NOMINAL** (#6194).
 ///
-/// Appel + recherche + mode de lecture. Le commentaire qu'elle remplace
+/// Appel + recherche. Le mode d'affichage du fil (Bulles, Script, Focal…) a
+/// quitté l'en-tête (#24154) : il se règle avec le fond, dans
+/// les préférences de la conversation. Le commentaire qu'elle remplace
 /// racontait la bonne histoire avec le mauvais remède : « éraser un cran plus
 /// bas ne suffisait pas — l'APPELANT doit quand même résoudre le type opaque
 /// COMPOSITE, TOUS ses enfants combinés ». C'est exact, et c'est précisément ce
@@ -230,17 +232,15 @@ struct ConversationHeaderMidContent<TitleAndTags: View, Actions: View>: View {
 /// défilement et revient à l'arrêt. Le retour, l'avatar et le titre ne la
 /// suivent pas — on doit pouvoir quitter la conversation et savoir où l'on est,
 /// même en plein défilement.
-struct ConversationHeaderActionsCluster<Call: View, Search: View, ReadingMode: View>: View {
+struct ConversationHeaderActionsCluster<Call: View, Search: View>: View {
 
     @ViewBuilder let callButtons: () -> Call
     @ViewBuilder let searchButton: () -> Search
-    @ViewBuilder let readingModeCluster: () -> ReadingMode
 
     var body: some View {
         HStack(spacing: 0) {
             callButtons().layoutPriority(1)
             searchButton()
-            readingModeCluster()
         }
         .hiddenWhileScrolling()
     }

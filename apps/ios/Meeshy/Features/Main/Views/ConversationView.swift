@@ -92,11 +92,6 @@ struct ConversationView: View {
     /// décision attendait `onAppear`). `ReadingModeController` (F-080, GELÉ) porte
     /// la résolution (loi gelée + préférence collante), non dupliquée ici.
     @StateObject var readingModeController: ReadingModeController
-    /// Capacités résolues UNE SEULE FOIS dans `init`, aux côtés de
-    /// `readingModeController` (aucune seconde résolution). Alimente
-    /// `ReadingModeLensCatalog.rows` : la Rivière est TOUJOURS au catalogue,
-    /// grisée avec sa VRAIE raison quand indisponible (§7).
-    let readingModeCapabilities: ReadingModeOrchestrator.ReadingModeCapabilities
     /// Lot 3.2 — carte lieu de la rangée plate : plein écran (même patron
     /// que `BubbleFullscreenPlace` côté bulle).
     @State private var focalFullscreenPlace: FocalFullscreenPlace?
@@ -327,10 +322,10 @@ struct ConversationView: View {
             isFlagEnabled: isFlagEnabled,
             forcedMode: forcedReadingMode, landsOnMessage: landsOnMessage
         ))
-        // Même `capabilities` locale que ci-dessus — pas de seconde résolution
-        // (§WS-7 travail 5, arbitrage F-086bis) : le catalogue de la feuille
-        // Lentille lit `readingModeCapabilities`, jamais un recalcul.
-        self.readingModeCapabilities = capabilities
+        // #24154 — le choix du mode a quitté l'en-tête pour la feuille de fond
+        // (`ConversationReadingModeSection`), qui lit les MÊMES capacités par
+        // `LentilleReadingModeContext.threadCapabilities` ; ce contrôleur relit
+        // la préférence qu'elle écrit (`ReadingModeSelectionChange`).
 
         // Écart #4 (accepté, arbitrage F-086bis) : ce chemin drapeau-ON de `init`
         // ne se prouve pas par construction directe en test (`ConversationViewModel.init`
@@ -731,16 +726,7 @@ struct ConversationView: View {
     var headerButtonsCluster: some View {
         ConversationHeaderActionsCluster(
             callButtons: { headerCallButtons },
-            searchButton: { headerSearchSlot },
-            readingModeCluster: { readingModeAffordanceCluster }
-        )
-    }
-
-    private var readingModeAffordanceCluster: ConversationReadingModeAffordance {
-        ConversationReadingModeAffordance(
-            controller: readingModeController,
-            capabilities: readingModeCapabilities,
-            accentColor: accentColor
+            searchButton: { headerSearchSlot }
         )
     }
 

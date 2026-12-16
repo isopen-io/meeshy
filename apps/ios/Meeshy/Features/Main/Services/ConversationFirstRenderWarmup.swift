@@ -46,7 +46,7 @@ import os
 /// `bodyContent` (branches `messageSkeletonOverlay`/`LivingSummaryHost`) et
 /// dans la chaîne header (`floatingHeaderSection` → `expandedHeaderBand` →
 /// `expandedHeaderMidContent` → `headerButtonsCluster` →
-/// `readingModeAffordanceCluster`/`headerCallButtons`). Chaque maillon
+/// `headerCallButtons`). Chaque maillon
 /// déclaré `some View` propage sa complexité au TYPE COMPOSITE de son
 /// appelant — un `AnyView` posé seulement au SITE D'APPEL ne suffit pas,
 /// l'appelant doit quand même résoudre le type concret avant de le boxer.

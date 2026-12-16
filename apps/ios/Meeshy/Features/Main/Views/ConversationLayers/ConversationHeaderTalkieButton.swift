@@ -18,26 +18,39 @@ struct ConversationHeaderCallCluster: View {
     let secondaryColor: String
     let engagementConversationId: String?
 
+    /// L'instantané d'appel, lu sans réveiller la pile (#7955) : la
+    /// conversation qui héberge l'appel en cours n'offre plus ni appel, ni
+    /// Bring, ni talkie (#24155).
+    @State private var callSnapshot = CallHeaderSnapshotStore.shared.snapshot
+
     var body: some View {
         HStack(spacing: 0) {
-            if case .peer(let userId)? = entry?.callee {
-                ConversationHeaderBringButton(userId: userId, peerName: peerName)
-                    .id(userId)
+            if !callSnapshot.hostsCall(in: conversationId) {
+                callActions
             }
-            if let peer = talkiePeer {
-                ConversationHeaderTalkieButton(userId: peer, peerName: peerName, accentColor: accentColor, secondaryColor: secondaryColor)
-                    .id(peer)
-                    .zIndex(-1)
-            }
-            ConversationHeaderCallSlot(
-                entry: entry,
-                conversationId: conversationId,
-                calleeName: calleeName,
-                accentColor: accentColor,
-                secondaryColor: secondaryColor,
-                engagementConversationId: engagementConversationId
-            )
         }
+        .onReceive(CallHeaderSnapshotStore.shared.$snapshot) { callSnapshot = $0 }
+    }
+
+    @ViewBuilder
+    private var callActions: some View {
+        if case .peer(let userId)? = entry?.callee {
+            ConversationHeaderBringButton(userId: userId, peerName: peerName)
+                .id(userId)
+        }
+        if let peer = talkiePeer {
+            ConversationHeaderTalkieButton(userId: peer, peerName: peerName, accentColor: accentColor, secondaryColor: secondaryColor)
+                .id(peer)
+                .zIndex(-1)
+        }
+        ConversationHeaderCallSlot(
+            entry: entry,
+            conversationId: conversationId,
+            calleeName: calleeName,
+            accentColor: accentColor,
+            secondaryColor: secondaryColor,
+            engagementConversationId: engagementConversationId
+        )
     }
 
     private var talkiePeer: String? {

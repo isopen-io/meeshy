@@ -125,3 +125,25 @@ final class CallHeaderSnapshotTests: XCTestCase {
         XCTAssertLessThanOrEqual(MemoryLayout<CallHeaderSnapshot>.size, 32)
     }
 }
+
+// MARK: - #24155 — la conversation de l'appel n'offre plus de quoi appeler
+
+@MainActor
+final class CallHeaderHostedCallTests: XCTestCase {
+
+    func test_hostsCall_activeCallOfThisConversation_isTrue() {
+        XCTAssertTrue(CallHeaderSnapshot(isActive: true, conversationId: "c1").hostsCall(in: "c1"))
+    }
+
+    func test_hostsCall_activeCallOfAnotherConversation_isFalse() {
+        XCTAssertFalse(CallHeaderSnapshot(isActive: true, conversationId: "c2").hostsCall(in: "c1"))
+    }
+
+    func test_hostsCall_unknownCallConversation_keepsTheHeaderActions() {
+        XCTAssertFalse(CallHeaderSnapshot(isActive: true, conversationId: nil).hostsCall(in: "c1"))
+    }
+
+    func test_hostsCall_noCall_isFalse() {
+        XCTAssertFalse(CallHeaderSnapshot.idle.hostsCall(in: "c1"))
+    }
+}
