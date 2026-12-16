@@ -147,7 +147,7 @@ class CallViewModel @Inject constructor(
     private val lifecycle = CallLifecycleController(
         inPictureInPicture = { pictureInPicture.inPip.value },
         setCapture = { enabled -> coordinator.setCameraEnabled(enabled) },
-        announceVideo = { enabled -> announceVideo(enabled) },
+        announceVideo = { enabled -> emitIfIdentified { signalManager.emitToggleVideo(it, enabled = enabled) } },
     )
 
     /** La mise en attente lit l'appel et lui commande la vidéo sortante (jamais l'intention de l'utilisateur). */
@@ -158,7 +158,7 @@ class CallViewModel @Inject constructor(
         override val backgroundSuspended get() = lifecycle.isSuspended
         override val hidden get() = lifecycle.isHidden
         override fun setCapture(enabled: Boolean) = coordinator.setCameraEnabled(enabled)
-        override fun announceVideo(enabled: Boolean) = this@CallViewModel.announceVideo(enabled)
+        override fun announceVideo(enabled: Boolean) = emitIfIdentified { signalManager.emitToggleVideo(it, enabled = enabled) }
         override fun adoptBackgroundSuspension() = lifecycle.adoptSuspension()
         override fun reevaluateLifecycle() = lifecycle.reevaluate(config.isVideo, media.isCameraOn)
         override fun onHoldChanged() = publish()
@@ -910,7 +910,10 @@ class CallViewModel @Inject constructor(
         peers.noteMyMedia(CallMediaChannel.AUDIO, enabled)
     }
 
-    /** My camera goes on the wire, and its real transition into my live journal (#24130). */
+    /**
+     * My camera goes on the wire, and its real transition into my live journal (#24130) — my INTENT only, as iOS observes
+     * `isVideoEnabled`: the background and hold suspensions announce the wire directly and write no line.
+     */
     private fun announceVideo(enabled: Boolean) {
         emitIfIdentified { signalManager.emitToggleVideo(it, enabled = enabled) }
         peers.noteMyMedia(CallMediaChannel.VIDEO, enabled)

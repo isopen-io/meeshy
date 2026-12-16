@@ -106,17 +106,18 @@ class CallSelfCaptureJournalTest {
         assertThat(r.controller.indicators.liveCaptures).hasSize(1)
     }
 
+    /** #24130 — directive du 2026-12-16 : l'arrêt d'un enregistrement d'écran entre au journal, comme son début. */
     @Test
-    fun `my screen recording notes its start, never its end, and never shows me the chip`() = runTest(StandardTestDispatcher()) {
+    fun `my screen recording notes its start and its end, and never shows me the chip`() = runTest(StandardTestDispatcher()) {
         val r = Rig(this)
         runCurrent()
 
         r.recording.emit(true); runCurrent()
         r.recording.emit(false); runCurrent()
 
-        val line = r.controller.indicators.liveCaptures.single()
-        assertThat(line.kind).isEqualTo(CallCaptureKind.RECORDING)
-        assertThat(line.isLocal).isTrue()
+        val lines = r.controller.indicators.liveCaptures
+        assertThat(lines.map { it.kind }).containsExactly(CallCaptureKind.RECORDING, CallCaptureKind.RECORDING_STOPPED).inOrder()
+        assertThat(lines.all { it.isLocal }).isTrue()
         assertThat(r.controller.indicators.screenCapture.isShown).isFalse()
     }
 
