@@ -48,8 +48,11 @@ export type SystemNoticeInput = {
    * message du fil, donc ne fait remonter la conversation chez personne (#9630).
    */
   readonly advanceConversationClock?: boolean;
-  /** Une clé d'unicité : l'index `(conversationId, clientMessageId)` refuse le doublon d'une course (avis d'action d'appel, #24124). */
-  readonly clientMessageId?: string;
+  /**
+   * `member` : la ligne est un message SIMPLE de son auteur (`text`, source
+   * `user`), pas un avis — la réaction d'appel (#24124). Absent : un avis système.
+   */
+  readonly authoredBy?: 'system' | 'member';
 };
 
 export type SocketNoticeGateway = {
@@ -156,6 +159,9 @@ export async function postSystemNotice(deps: SystemNoticeDeps, input: SystemNoti
   return outcome.kind === 'written' ? outcome.message : null;
 }
 
+const SYSTEM_LINE = { messageType: 'system', messageSource: 'system' } as const;
+const MEMBER_LINE = { messageType: 'text', messageSource: 'user' } as const;
+
 export async function postSystemNoticeWithOutcome(deps: SystemNoticeDeps, input: SystemNoticeInput): Promise<SystemNoticeOutcome> {
   let message: unknown;
   try {
@@ -165,11 +171,9 @@ export async function postSystemNoticeWithOutcome(deps: SystemNoticeDeps, input:
         senderId: input.senderParticipantId,
         content: input.content,
         originalLanguage: input.originalLanguage ?? 'fr',
-        messageType: 'system',
-        messageSource: 'system',
+        ...(input.authoredBy === 'member' ? MEMBER_LINE : SYSTEM_LINE),
         metadata: input.metadata,
         ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
-        ...(input.clientMessageId ? { clientMessageId: input.clientMessageId } : {}),
         ...LIVE_MESSAGE_MARK,
       },
     } as never);

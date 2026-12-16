@@ -15,6 +15,11 @@
  * La capture d'écran (une image) et l'enregistrement d'écran (une vidéo) sont
  * deux actions DISTINCTES, dites par deux phrases qui ne se confondent dans
  * aucune langue (#24123).
+ *
+ * Chaque action s'écrit à chaque fois qu'elle se produit, son arrêt compris ;
+ * la ré-annonce d'un partage déjà en cours est écartée en amont, par le journal
+ * de l'appel. Le micro et la caméra n'entrent pas ici : ils ne vont qu'au
+ * journal de l'appel (#24130, directive du porteur du 2026-12-16).
  */
 
 import { sanitizeNoticeName } from './capture-notice.js';
@@ -23,10 +28,19 @@ import { normalizeConversationPreviewLanguage, type ConversationPreviewLanguage 
 
 export const CALL_ACTION_NOTICE_KIND = 'call-action' as const;
 
+/**
+ * Une réaction envoyée pendant l'appel n'est PAS un avis : c'est un message
+ * SIMPLE de son auteur, dont le contenu est l'emoji (#24124). Ce marqueur, posé
+ * dans `metadata.kind`, dit seulement d'où il vient.
+ */
+export const CALL_REACTION_MESSAGE_KIND = 'call-reaction' as const;
+
 export const CALL_ACTIONS = [
   'screenshot',
   'screen-recording',
+  'screen-recording-stopped',
   'screen-share',
+  'screen-share-stopped',
   'call-recording-started',
   'call-recording-stopped',
 ] as const;
@@ -40,13 +54,6 @@ export type CallActionNoticeMetadata = {
   readonly action: CallAction;
   readonly callId: string;
 };
-
-/**
- * Les actions qui ne s'écrivent qu'UNE fois par personne et par appel : le
- * journal de l'appel garde le détail, la conversation garde la trace. Chaque
- * moment de l'enregistrement consenti s'écrit, lui : il est déjà unique.
- */
-export const ONCE_PER_CALL_ACTIONS: ReadonlySet<CallAction> = new Set<CallAction>(['screenshot', 'screen-recording', 'screen-share']);
 
 export const isCallAction = (value: unknown): value is CallAction =>
   typeof value === 'string' && (CALL_ACTIONS as readonly string[]).includes(value);
@@ -63,15 +70,6 @@ export function callActionNoticeMetadata(input: {
     action: input.action,
     callId: input.callId,
   };
-}
-
-/** La clé d'unicité d'un avis « une fois par appel » : l'index `(conversationId, clientMessageId)` tranche la course. */
-export function callActionNoticeClientMessageId(input: {
-  readonly callId: string;
-  readonly participantId: string;
-  readonly action: CallAction;
-}): string {
-  return `${CALL_ACTION_NOTICE_KIND}:${input.callId}:${input.participantId}:${input.action}`;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -92,49 +90,63 @@ const TEMPLATES: Readonly<Record<ConversationPreviewLanguage, Readonly<Record<Ca
   fr: {
     screenshot: '{actor} a fait une capture d’écran de l’appel',
     'screen-recording': '{actor} a lancé un enregistrement d’écran de l’appel',
+    'screen-recording-stopped': '{actor} a arrêté l’enregistrement d’écran de l’appel',
     'screen-share': '{actor} a partagé son écran',
+    'screen-share-stopped': '{actor} a arrêté le partage d’écran',
     'call-recording-started': '{actor} a lancé l’enregistrement de l’appel',
     'call-recording-stopped': '{actor} a arrêté l’enregistrement de l’appel',
   },
   en: {
     screenshot: '{actor} took a screenshot of the call',
     'screen-recording': '{actor} started a screen recording of the call',
+    'screen-recording-stopped': '{actor} stopped the screen recording of the call',
     'screen-share': '{actor} shared their screen',
+    'screen-share-stopped': '{actor} stopped sharing their screen',
     'call-recording-started': '{actor} started recording the call',
     'call-recording-stopped': '{actor} stopped recording the call',
   },
   es: {
     screenshot: '{actor} hizo una captura de pantalla de la llamada',
     'screen-recording': '{actor} inició una grabación de pantalla de la llamada',
+    'screen-recording-stopped': '{actor} detuvo la grabación de pantalla de la llamada',
     'screen-share': '{actor} compartió su pantalla',
+    'screen-share-stopped': '{actor} dejó de compartir su pantalla',
     'call-recording-started': '{actor} empezó a grabar la llamada',
     'call-recording-stopped': '{actor} dejó de grabar la llamada',
   },
   pt: {
     screenshot: '{actor} fez uma captura de tela da chamada',
     'screen-recording': '{actor} iniciou uma gravação de tela da chamada',
+    'screen-recording-stopped': '{actor} parou a gravação de tela da chamada',
     'screen-share': '{actor} compartilhou a tela',
+    'screen-share-stopped': '{actor} parou de compartilhar a tela',
     'call-recording-started': '{actor} começou a gravar a chamada',
     'call-recording-stopped': '{actor} parou de gravar a chamada',
   },
   de: {
     screenshot: '{actor} hat einen Screenshot des Anrufs gemacht',
     'screen-recording': '{actor} hat eine Bildschirmaufnahme des Anrufs gestartet',
+    'screen-recording-stopped': '{actor} hat die Bildschirmaufnahme des Anrufs beendet',
     'screen-share': '{actor} hat den Bildschirm geteilt',
+    'screen-share-stopped': '{actor} hat die Bildschirmfreigabe beendet',
     'call-recording-started': '{actor} hat die Aufzeichnung des Anrufs gestartet',
     'call-recording-stopped': '{actor} hat die Aufzeichnung des Anrufs beendet',
   },
   it: {
     screenshot: '{actor} ha fatto uno screenshot della chiamata',
     'screen-recording': '{actor} ha avviato una registrazione dello schermo della chiamata',
+    'screen-recording-stopped': '{actor} ha interrotto la registrazione dello schermo della chiamata',
     'screen-share': '{actor} ha condiviso lo schermo',
+    'screen-share-stopped': '{actor} ha interrotto la condivisione dello schermo',
     'call-recording-started': '{actor} ha avviato la registrazione della chiamata',
     'call-recording-stopped': '{actor} ha interrotto la registrazione della chiamata',
   },
   ar: {
     screenshot: 'التقط {actor} لقطة شاشة للمكالمة',
     'screen-recording': 'بدأ {actor} تسجيل شاشة المكالمة',
+    'screen-recording-stopped': 'أوقف {actor} تسجيل شاشة المكالمة',
     'screen-share': 'شارك {actor} شاشته',
+    'screen-share-stopped': 'أوقف {actor} مشاركة شاشته',
     'call-recording-started': 'بدأ {actor} تسجيل المكالمة',
     'call-recording-stopped': 'أوقف {actor} تسجيل المكالمة',
   },

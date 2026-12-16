@@ -1413,7 +1413,7 @@ export class CallEventsHandler {
       {
         callService: this.callService, rateLimiter: this.rateLimiter, mapMediaToggleError,
         resolveActiveCallParticipant: (userId, callId) => this.resolveActiveCallParticipant(userId, callId),
-        screenShareStarted: (input) => this.captureJournal.screenShareStarted(input),
+        mediaChanged: (input) => this.captureJournal.mediaChanged(input),
       },
       socket, getUserId, data, mediaType
     );

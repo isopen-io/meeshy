@@ -58,7 +58,8 @@ const USER_ID = 'user-sharer-abc';
 
 function makePrisma() {
   return {
-    callSession: { findUnique: jest.fn<any>().mockResolvedValue({ conversationId: VALID_CONV_ID }) },
+    callSession: { findUnique: jest.fn<any>().mockResolvedValue({ conversationId: VALID_CONV_ID, startedAt: new Date(Date.now() - 60_000) }) },
+    callCaptureEvent: { findFirst: jest.fn<any>().mockResolvedValue(null), create: jest.fn<any>().mockResolvedValue({}) },
     participant: { findFirst: jest.fn<any>().mockResolvedValue({ id: 'participant-1', displayName: 'Karim' }), findMany: jest.fn<any>().mockResolvedValue([]) },
     message: {
       findFirst: jest.fn<any>().mockResolvedValue(null),
@@ -97,16 +98,24 @@ function makeCallService() {
   } as any;
 }
 
-async function toggleScreen(enabled: boolean) {
+async function toggle(event: string, enabled: boolean, lastKind: string | null = null) {
   const callService = makeCallService();
   const { socket, io, handlers, socketRoomEmit, directEmit } = makeSocket();
   const prisma = makePrisma();
+  (prisma as any).callCaptureEvent.findFirst.mockResolvedValue(lastKind === null ? null : { kind: lastKind });
   const handler = new CallEventsHandler(prisma, callService);
   handler.setupCallEvents(socket as any, io as any, () => USER_ID);
-  await handlers[CALL_EVENTS.TOGGLE_SCREEN]({ callId: VALID_CALL_ID, enabled });
+  await handlers[event]({ callId: VALID_CALL_ID, enabled });
   await settle();
-  return { callService, socket, socketRoomEmit, directEmit, noticeCreate: (prisma as any).message.create as jest.Mock };
+  await settle();
+  return {
+    callService, socket, socketRoomEmit, directEmit,
+    noticeCreate: (prisma as any).message.create as jest.Mock,
+    journalKinds: ((prisma as any).callCaptureEvent.create as jest.Mock).mock.calls.map((c: any) => c[0].data.kind),
+  };
 }
+
+const toggleScreen = (enabled: boolean, lastKind: string | null = null) => toggle(CALL_EVENTS.TOGGLE_SCREEN, enabled, lastKind);
 
 describe('CallEventsHandler — call:toggle-screen', () => {
   beforeEach(() => {
@@ -155,13 +164,38 @@ describe('socketMediaToggleSchema — screen', () => {
     expect(parsed.success).toBe(true);
   });
 
-  it('#24124 — writes « Karim a partagé son écran » into the conversation when the share starts, not when it stops', async () => {
+  it('#24124 — writes « Karim a partagé son écran » into the journal AND the conversation when the share starts', async () => {
     const started = await toggleScreen(true);
-    const stopped = await toggleScreen(false);
 
     const data = (started.noticeCreate.mock.calls[0][0] as { data: Record<string, any> }).data;
     expect(data).toMatchObject({ conversationId: VALID_CONV_ID, senderId: 'participant-1', messageType: 'system', content: 'Karim a partagé son écran' });
     expect(data.metadata).toMatchObject({ kind: 'call-action', action: 'screen-share', callId: VALID_CALL_ID });
-    expect(stopped.noticeCreate).not.toHaveBeenCalled();
+    expect(started.journalKinds).toEqual(['screen-share-started']);
+  });
+
+  it('#24124 — writes « Karim a arrêté le partage d’écran » when a running share stops', async () => {
+    const stopped = await toggleScreen(false, 'screen-share-started');
+
+    const data = (stopped.noticeCreate.mock.calls[0][0] as { data: Record<string, any> }).data;
+    expect(data.content).toBe('Karim a arrêté le partage d’écran');
+    expect(data.metadata).toMatchObject({ action: 'screen-share-stopped' });
+    expect(stopped.journalKinds).toEqual(['screen-share-stopped']);
+  });
+
+  it('#24130 — a share re-announced to an arriving peer writes nothing twice', async () => {
+    const again = await toggleScreen(true, 'screen-share-started');
+
+    expect(again.journalKinds).toEqual([]);
+    expect(again.noticeCreate).not.toHaveBeenCalled();
+  });
+
+  it('#24130 — the microphone and the camera go to the call journal, never to the conversation', async () => {
+    const mic = await toggle(CALL_EVENTS.TOGGLE_AUDIO, false);
+    const cam = await toggle(CALL_EVENTS.TOGGLE_VIDEO, true);
+
+    expect(mic.journalKinds).toEqual(['audio-off']);
+    expect(cam.journalKinds).toEqual(['video-on']);
+    expect(mic.noticeCreate).not.toHaveBeenCalled();
+    expect(cam.noticeCreate).not.toHaveBeenCalled();
   });
 });

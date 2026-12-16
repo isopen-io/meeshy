@@ -60,28 +60,22 @@ describe('callActionNotifier (#24124)', () => {
     expect(w.conversationUpdate).not.toHaveBeenCalled();
   });
 
-  it('n’écrit qu’une fois par personne, par action et par appel le partage et les captures d’écran', async () => {
-    const w = world({ existing: { id: 'déjà' } });
-    await w.notify({ callId: CALL_ID, actor: { participantId: KARIM.id }, action: 'screen-recording' });
-    expect(w.messageFindFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { conversationId: CONV_ID, clientMessageId: `call-action:${CALL_ID}:${KARIM.id}:screen-recording` } }),
-    );
-    expect(w.create).not.toHaveBeenCalled();
-  });
-
-  it('porte la clé d’unicité sur la ligne écrite, pour que l’index tranche une course', async () => {
+  it('écrit chaque occurrence : la ré-annonce d’un partage est écartée en amont, par le journal (directive du 2026-12-16)', async () => {
     const w = world();
-    await w.notify({ callId: CALL_ID, actor: { participantId: KARIM.id }, action: 'screenshot' });
-    expect(writtenData(w.create).clientMessageId).toBe(`call-action:${CALL_ID}:${KARIM.id}:screenshot`);
+    await w.notify({ callId: CALL_ID, actor: { participantId: KARIM.id }, action: 'screen-recording' });
+    await w.notify({ callId: CALL_ID, actor: { participantId: KARIM.id }, action: 'screen-recording-stopped' });
+    await w.notify({ callId: CALL_ID, actor: { participantId: KARIM.id }, action: 'screen-recording' });
+    expect(w.create).toHaveBeenCalledTimes(3);
+    expect(w.messageFindFirst).not.toHaveBeenCalled();
+    expect(writtenData(w.create).clientMessageId).toBeUndefined();
+    expect((w.create.mock.calls[1][0] as { data: { content: string } }).data.content).toBe('Karim a arrêté l’enregistrement d’écran de l’appel');
   });
 
   it('écrit chaque moment de l’enregistrement consenti, l’acteur résolu par son compte', async () => {
-    const w = world({ existing: { id: 'un-autre-moment' } });
+    const w = world();
     await w.notify({ callId: CALL_ID, actor: { userId: KARIM.userId }, action: 'call-recording-started' });
     expect(w.participantFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: KARIM.userId, conversationId: CONV_ID, ...PARTICIPATION_VIVANTE } }));
-    expect(w.messageFindFirst).not.toHaveBeenCalled();
     expect(writtenData(w.create)).toMatchObject({ content: 'Karim a lancé l’enregistrement de l’appel' });
-    expect(writtenData(w.create).clientMessageId).toBeUndefined();
   });
 
   it('se tait sur un appel inconnu ou un acteur absent de la conversation', async () => {
@@ -103,6 +97,7 @@ describe('noticingCaptureJournal (#24124)', () => {
   const journal = (written: boolean): CallCaptureJournal => ({
     screenCaptureStarted: jest.fn<any>().mockResolvedValue(written),
     callRecording: jest.fn<any>().mockResolvedValue(written),
+    mediaChanged: jest.fn<any>().mockResolvedValue(written),
     list: jest.fn<any>().mockResolvedValue([]),
   });
 
@@ -130,9 +125,30 @@ describe('noticingCaptureJournal (#24124)', () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it('inscrit le début d’un partage d’écran', async () => {
+  it('inscrit le début et l’arrêt d’un partage, et l’arrêt d’un enregistrement d’écran, que le journal vient d’écrire', async () => {
     const notify = jest.fn<any>().mockResolvedValue(undefined);
-    await noticingCaptureJournal(journal(true), notify).screenShareStarted({ callId: CALL_ID, participantId: KARIM.id });
+    const noticing = noticingCaptureJournal(journal(true), notify);
+    const karim = { callId: CALL_ID, participantId: KARIM.id, userId: KARIM.userId } as const;
+    await expect(noticing.mediaChanged({ ...karim, kind: 'screen-share-started' })).resolves.toBe(true);
+    await noticing.mediaChanged({ ...karim, kind: 'screen-share-stopped' });
+    await noticing.mediaChanged({ ...karim, kind: 'recording-stopped' });
+    expect(notify.mock.calls.map(([input]) => (input as { action: string }).action)).toEqual(['screen-share', 'screen-share-stopped', 'screen-recording-stopped']);
     expect(notify).toHaveBeenCalledWith({ callId: CALL_ID, actor: { participantId: KARIM.id }, action: 'screen-share' });
+  });
+
+  it('garde le micro et la caméra au seul journal de l’appel, jamais dans la conversation', async () => {
+    const notify = jest.fn<any>().mockResolvedValue(undefined);
+    const noticing = noticingCaptureJournal(journal(true), notify);
+    const karim = { callId: CALL_ID, participantId: KARIM.id, userId: KARIM.userId } as const;
+    for (const kind of ['audio-off', 'audio-on', 'video-off', 'video-on'] as const) {
+      await expect(noticing.mediaChanged({ ...karim, kind })).resolves.toBe(true);
+    }
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('se tait quand le journal a écarté une ré-annonce', async () => {
+    const notify = jest.fn<any>().mockResolvedValue(undefined);
+    await noticingCaptureJournal(journal(false), notify).mediaChanged({ callId: CALL_ID, participantId: KARIM.id, userId: KARIM.userId, kind: 'screen-share-started' });
+    expect(notify).not.toHaveBeenCalled();
   });
 });

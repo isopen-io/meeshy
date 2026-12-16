@@ -1,12 +1,10 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import {
-  ONCE_PER_CALL_ACTIONS,
-  callActionNoticeClientMessageId,
   callActionNoticeFallbackText,
   callActionNoticeMetadata,
   type CallAction,
 } from '@meeshy/shared/utils/call-action-notice';
-import type { CallScreenCaptureKind } from '@meeshy/shared/types/call-capture';
+import type { CallMediaEventKind, CallScreenCaptureKind } from '@meeshy/shared/types/call-capture';
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 
 import { postSystemNotice, type SystemNoticeDeps } from '../conversations/conversationNotice';
@@ -18,15 +16,16 @@ const logger = enhancedLogger.child({ module: 'CallActionNotice' });
 /**
  * CE QUI SE FAIT PENDANT UN APPEL S'INSCRIT DANS SA CONVERSATION (#24124).
  *
- * Une capture d'écran, un enregistrement d'écran, un partage d'écran, le début
- * et la fin de l'enregistrement consenti deviennent un avis système `call-action`
+ * Une capture d'écran, un enregistrement d'écran et son arrêt, un partage
+ * d'écran et son arrêt, le début et la fin de l'enregistrement consenti
+ * deviennent un avis système `call-action`
  * (`packages/shared/utils/call-action-notice.ts`), attribué à l'acteur que la
  * passerelle a RÉSOLU — jamais à un identifiant cru du client.
  *
- *  - Le partage et les captures d'écran ne s'écrivent qu'une fois par personne
- *    et par appel : le journal de l'appel garde le détail, la conversation la
- *    trace. Une lecture écarte le cas courant, l'index `(conversationId,
- *    clientMessageId)` tranche la course.
+ *  - Chaque occurrence s'écrit (directive du porteur du 2026-12-16) : c'est le
+ *    journal de l'appel qui écarte une rafale ou une ré-annonce, et l'avis ne
+ *    part que de ce qu'il a ÉCRIT. Le micro et la caméra restent au journal,
+ *    jamais dans la conversation.
  *  - L'avis est une ligne SILENCIEUSE : il ne fait pas remonter la conversation,
  *    dont la bulle d'appel reste le dernier geste.
  *  - Il ne rejette jamais : c'est l'accessoire du geste, pas sa condition.
@@ -64,16 +63,6 @@ export function callActionNotifier(deps: CallActionNotifierDeps): CallActionNoti
     if (!call) return;
     const participant = await findActor(deps.prisma, actor, call.conversationId);
     if (!participant) return;
-    const clientMessageId = ONCE_PER_CALL_ACTIONS.has(action)
-      ? callActionNoticeClientMessageId({ callId, participantId: participant.id, action })
-      : undefined;
-    if (clientMessageId) {
-      const existing = await deps.prisma.message.findFirst({
-        where: { conversationId: call.conversationId, clientMessageId },
-        select: { id: true },
-      });
-      if (existing) return;
-    }
     const notice = callActionNoticeMetadata({ actor: { participantId: participant.id, displayName: participant.displayName }, action, callId });
     await postSystemNotice(
       { prisma: deps.prisma, broadcast: deps.broadcast() ?? undefined },
@@ -83,7 +72,6 @@ export function callActionNotifier(deps: CallActionNotifierDeps): CallActionNoti
         content: callActionNoticeFallbackText(notice),
         metadata: notice,
         advanceConversationClock: false,
-        ...(clientMessageId ? { clientMessageId } : {}),
       },
     );
   };
@@ -103,15 +91,19 @@ const SCREEN_CAPTURE_ACTION: Readonly<Record<CallScreenCaptureKind, CallAction>>
   recording: 'screen-recording',
 };
 
-export type NoticingCallCaptureJournal = CallCaptureJournal & {
-  /** Le début d'un partage d'écran : il n'a pas de ligne au journal de l'appel, seulement un avis. */
-  readonly screenShareStarted: (input: { readonly callId: string; readonly participantId: string }) => Promise<void>;
+/** Les gestes du journal qui s'inscrivent AUSSI dans la conversation ; le micro et la caméra n'y sont pas. */
+const MEDIA_ACTION: Readonly<Partial<Record<CallMediaEventKind, CallAction>>> = {
+  'screen-share-started': 'screen-share',
+  'screen-share-stopped': 'screen-share-stopped',
+  'recording-stopped': 'screen-recording-stopped',
 };
+
+export type NoticingCallCaptureJournal = CallCaptureJournal;
 
 /**
  * Le journal de l'appel, doublé de sa trace dans la conversation : ce que le
- * journal ÉCRIT (sa fenêtre de 5 s a déjà écarté la rafale) s'annonce, et rien
- * d'autre. Un arrêt d'enregistrement sans auteur (fin d'appel, délai) ne
+ * journal ÉCRIT (sa fenêtre de 5 s et sa règle de transition ont déjà écarté la
+ * rafale et la ré-annonce) s'annonce, et rien d'autre. Un arrêt d'enregistrement sans auteur (fin d'appel, délai) ne
  * s'annonce pas : la bulle de l'appel dit déjà qu'il s'est terminé.
  */
 export function noticingCaptureJournal(journal: CallCaptureJournal, notify: CallActionNotifier): NoticingCallCaptureJournal {
@@ -130,6 +122,11 @@ export function noticingCaptureJournal(journal: CallCaptureJournal, notify: Call
       if (written && input.userId !== null) announce({ callId: input.callId, actor: { userId: input.userId }, action: input.kind });
       return written;
     },
-    screenShareStarted: (input) => notify({ callId: input.callId, actor: { participantId: input.participantId }, action: 'screen-share' }),
+    mediaChanged: async (input) => {
+      const written = await journal.mediaChanged(input);
+      const action = MEDIA_ACTION[input.kind];
+      if (written && action) announce({ callId: input.callId, actor: { participantId: input.participantId }, action });
+      return written;
+    },
   };
 }

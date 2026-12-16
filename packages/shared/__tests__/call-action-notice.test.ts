@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   CALL_ACTION_NOTICE_KIND,
   CALL_ACTIONS,
-  callActionNoticeClientMessageId,
   callActionNoticeFallbackText,
   callActionNoticeMetadata,
   callActionNoticeText,
@@ -68,10 +67,23 @@ describe('l’avis d’une action faite pendant un appel (#24124)', () => {
     expect(parseCallActionNotice(null)).toBeNull();
   });
 
-  it('a une clé d’unicité par personne, par action et par appel', () => {
-    expect(callActionNoticeClientMessageId({ callId: 'c1', participantId: 'p1', action: 'screenshot' })).toBe('call-action:c1:p1:screenshot');
-    expect(callActionNoticeClientMessageId({ callId: 'c1', participantId: 'p1', action: 'screen-share' })).not.toBe(
-      callActionNoticeClientMessageId({ callId: 'c1', participantId: 'p2', action: 'screen-share' }),
-    );
+  it('dit aussi l’ARRÊT d’un partage et d’un enregistrement d’écran (directive du 2026-12-16)', () => {
+    expect(callActionNoticeText(notice('screen-share-stopped'), 'fr')).toBe('Karim a arrêté le partage d’écran');
+    expect(callActionNoticeText(notice('screen-recording-stopped'), 'fr')).toBe('Karim a arrêté l’enregistrement d’écran de l’appel');
+    expect(callActionNoticeText(notice('screen-share-stopped'), 'en')).toBe('Karim stopped sharing their screen');
+    expect(callActionNoticeText(notice('screen-recording-stopped'), 'pt')).toBe('Karim parou a gravação de tela da chamada');
+    expect(parseCallActionNotice(notice('screen-share-stopped'))).toEqual(notice('screen-share-stopped'));
+  });
+
+  it('connaît sept actions, et le micro ni la caméra n’en sont pas : ils vont au journal de l’appel', () => {
+    expect([...CALL_ACTIONS]).toEqual([
+      'screenshot',
+      'screen-recording',
+      'screen-recording-stopped',
+      'screen-share',
+      'screen-share-stopped',
+      'call-recording-started',
+      'call-recording-stopped',
+    ]);
   });
 });
