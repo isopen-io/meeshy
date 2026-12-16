@@ -304,7 +304,10 @@ describe('ROUTE_TABLE (#4278)', () => {
     // (`POST /api/v1/stickers/resolve`, `POST /api/v1/stickers`, `DELETE /api/v1/stickers/:id`).
     // `me-stickers` reste montée pour les clients d'avant la référence. Aucun alias, aucune route
     // retirée ni renommée. Vérifié : le manifeste passe de 974 à 977 routes, soit exactement ces trois-là.
-    expect(ROUTE_TABLE.length).toBe(109);
+    // 110 : #24088 ajoute `whatsapp-verification` — le défi de vérification du numéro par WhatsApp
+    // (`POST`/`GET /api/v1/auth/phone/whatsapp-challenge`, `GET`/`POST /api/v1/webhooks/whatsapp`).
+    // Aucun alias, aucune route retirée ni renommée.
+    expect(ROUTE_TABLE.length).toBe(110);
   });
 });
 
