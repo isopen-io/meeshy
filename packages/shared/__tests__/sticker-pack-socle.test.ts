@@ -33,9 +33,7 @@ const relevé = readJson<CatalogueInstantIndex>(join(CATALOGUE, 'instants-lignes
 const docs = PACK_LANGUAGES.map((language) => readJson<StickerCatalogueLanguageDoc>(join(CATALOGUE, `${language}.json`)));
 
 /** Les packs officiels qui n'ont pas ENCORE leur socle : la liste ne fait que diminuer. */
-const SANS_SOCLE: readonly string[] = [
-  'mee-emotions', 'meo-emotions', 'mee-et-meo', 'mee-moments', 'meo-moments',
-];
+const SANS_SOCLE: readonly string[] = [];
 
 const SOCLE = [
   { key: 'texte', datum: 'texte', sort: 'instant' },
