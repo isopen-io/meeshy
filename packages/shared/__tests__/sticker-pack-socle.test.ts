@@ -13,12 +13,16 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { PACK_LANGUAGES } from '../types/content-pack';
+import { STICKER_PACK_LIMITS, fitStickerText, layoutStickerText } from '../types/sticker-pack';
 import { STICKER_CATALOGUE_PACKS, type StickerCatalogueCore, type StickerCatalogueLanguageDoc } from '../types/sticker-catalogue';
 import type { CatalogueInstantIndex } from '../types/sticker-catalogue-instants';
 // @ts-expect-error -- module JavaScript du générateur, sans déclaration de types
 import { plan } from '../../../tools/stickers-generateurs/socle/build.mjs';
 // @ts-expect-error -- module JavaScript du générateur, sans déclaration de types
 import { SOCLE_PACKS } from '../../../tools/stickers-generateurs/socle/packs.mjs';
+// @ts-expect-error -- module JavaScript du générateur, sans déclaration de types
+import { CADRES } from '../../../tools/stickers-generateurs/socle/familles/index.mjs';
+import { catalogueInstantZones, parseCatalogueInstantIndex } from '../utils/sticker-catalogue-instants';
 
 const REPO = join(__dirname, '../../..');
 const CATALOGUE = join(REPO, 'apps/web/public/stickers/catalogue');
@@ -89,6 +93,58 @@ describe('le socle de chaque pack officiel (#24016)', () => {
       expect(lines.length, `${entry.id} sans ligne relevée`).toBeGreaterThan(0);
       const wanted = entry.o === 'live' ? ['texte', 'distance'] : [SOCLE.find(({ key }) => key === keyOf(entry))?.datum];
       expect(lines.some((line) => wanted.includes(line.datum)), `${entry.id} : ${JSON.stringify(lines.map((line) => line.datum))}`).toBe(true);
+    });
+  });
+
+  /**
+   * LE CADRE (#24040) : la ligne que le client réécrit reste dans son contenant, quelle que soit sa longueur. La
+   * zone servie (`catalogueInstantZones`, celle que lisent les trois clients) est ramenée dans le repère du dessin,
+   * inclinaison comprise, et chacun de ses coins doit tomber dans le cadre que la famille déclare — la bulle, la
+   * pastille, la carte, la page —, lui-même dans la toile. Un texte court, un texte long et un texte arabe s'y
+   * posent entiers, sans « … ».
+   */
+  it('la ligne réécrite ne quitte jamais son contenant : texte court, long ou arabe, sans coupure', () => {
+    type Frame = { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number; readonly rot: number; readonly cx?: number; readonly cy?: number };
+    type Pack = { readonly pack: string; readonly dir: string; readonly family: string; readonly live?: string | null };
+    const cadres = CADRES as Readonly<Record<string, Readonly<Record<string, (p: Pack) => Frame>>>>;
+    const index = parseCatalogueInstantIndex(relevé);
+    const toDrawing = index.box / STICKER_PACK_LIMITS.canvas;
+    const turn = (x: number, y: number, cx: number, cy: number, deg: number): readonly [number, number] => {
+      const a = (deg * Math.PI) / 180;
+      return [cx + (x - cx) * Math.cos(a) - (y - cy) * Math.sin(a), cy + (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a)];
+    };
+    const framed = (SOCLE_PACKS as readonly Pack[]).filter((p) => cadres[p.family] !== undefined);
+    expect(framed.map((p) => p.pack).sort()).toEqual(['animes', 'trait-mee', 'trait-meo']);
+    framed.forEach((p) => {
+      Object.entries(cadres[p.family] as Readonly<Record<string, (p: Pack) => Frame>>)
+        .filter(([kind]) => ['texte', 'heure', 'position', p.live].includes(kind))
+        .forEach(([kind, cadreOf]) => {
+          const id = `${p.dir}.socle-${p.pack}-${kind}`;
+          const instant = index.items[id];
+          expect(instant, `${id} absent du relevé`).toBeDefined();
+          const zones = catalogueInstantZones(instant as NonNullable<typeof instant>, index);
+          expect(zones, `${id} : aucune zone servie`).not.toBeNull();
+          const frame = cadreOf(p);
+          const fcx = frame.cx ?? (frame.x0 + frame.x1) / 2;
+          const fcy = frame.cy ?? (frame.y0 + frame.y1) / 2;
+          (zones ?? []).forEach((zone) => {
+            const { x, y, width, height } = zone.box;
+            const zcx = (x + width / 2) * toDrawing;
+            const zcy = (y + height / 2) * toDrawing;
+            const corners = [[x, y], [x + width, y], [x + width, y + height], [x, y + height]].map(([cx, cy]) => turn((cx as number) * toDrawing, (cy as number) * toDrawing, zcx, zcy, zone.rotation ?? 0));
+            corners.forEach(([cx, cy]) => {
+              expect(cx >= 0 && cx <= index.box && cy >= 0 && cy <= index.box, `${id} : un coin de la zone sort de la toile`).toBe(true);
+              const [lx, ly] = turn(cx, cy, fcx, fcy, -frame.rot);
+              const inside = lx >= frame.x0 - 0.5 && lx <= frame.x1 + 0.5 && ly >= frame.y0 - 0.5 && ly <= frame.y1 + 0.5;
+              expect(inside, `${id} : la zone (${lx.toFixed(1)}, ${ly.toFixed(1)}) sort de son contenant [${frame.x0.toFixed(1)} ${frame.y0.toFixed(1)} ${frame.x1.toFixed(1)} ${frame.y1.toFixed(1)}]`).toBe(true);
+            });
+            const long = 'On se retrouve devant la gare'.slice(0, zone.maxLength).trim();
+            ['Ok', long, 'نلتقي هنا', 'M'.repeat(zone.maxLength)].forEach((text) => {
+              expect(fitStickerText(text, zone), `${id} : « ${text} » ne tient pas dans sa zone`).not.toBeNull();
+              expect(layoutStickerText(text, zone).truncated, `${id} : « ${text} » est coupé`).toBe(false);
+            });
+          });
+        });
     });
   });
 });

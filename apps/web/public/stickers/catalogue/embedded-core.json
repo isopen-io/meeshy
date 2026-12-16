@@ -1,7 +1,7 @@
 {
   "version": 1,
   "budget": 3145728,
-  "bytes": {"svg":1868062,"film":3145707},
+  "bytes": {"svg":1867879,"film":3145128},
   "shared": {"svg":["core.json","fr.json","en.json","es.json","pt.json","de.json","it.json","ar.json"],"film":["core.json","fr.json","en.json","es.json","pt.json","de.json","it.json","ar.json","films.json"]},
   "stickers": [
     {"id":"animes.arc-en-ciel","svg":["svg/animes/arc-en-ciel.svg"],"film":["films/animes/arc-en-ciel.lottie"]},
@@ -130,7 +130,6 @@
     {"id":"moqueurs.trop-facile-tag","svg":["svg/moqueurs/trop-facile-tag.svg","svg/moqueurs/en/trop-facile-tag.svg","svg/moqueurs/es/trop-facile-tag.svg","svg/moqueurs/pt/trop-facile-tag.svg","svg/moqueurs/de/trop-facile-tag.svg","svg/moqueurs/it/trop-facile-tag.svg","svg/moqueurs/ar/trop-facile-tag.svg"],"film":["films/moqueurs/trop-facile-tag.lottie","films/moqueurs/en/trop-facile-tag.lottie","films/moqueurs/es/trop-facile-tag.lottie","films/moqueurs/pt/trop-facile-tag.lottie","films/moqueurs/de/trop-facile-tag.lottie","films/moqueurs/it/trop-facile-tag.lottie","films/moqueurs/ar/trop-facile-tag.lottie"]},
     {"id":"fait-main.travail-j-ai-demissionne","svg":["svg/fait-main/travail-j-ai-demissionne.svg"],"film":["films/fait-main/travail-j-ai-demissionne.lottie"]},
     {"id":"fait-main.pilote-mayday","svg":["svg/fait-main/pilote-mayday.svg"],"film":["films/fait-main/pilote-mayday.lottie"]},
-    {"id":"fait-main.ingenieur-bug","svg":["svg/fait-main/ingenieur-bug.svg"],"film":["films/fait-main/ingenieur-bug.lottie"]},
-    {"id":"monde-reel.drapeau-blanc-aplat","svg":["svg/monde-reel/drapeau-blanc-aplat.svg"],"film":["films/monde-reel/drapeau-blanc-aplat.lottie"]}
+    {"id":"fait-main.ingenieur-bug","svg":["svg/fait-main/ingenieur-bug.svg"],"film":["films/fait-main/ingenieur-bug.lottie"]}
   ]
 }

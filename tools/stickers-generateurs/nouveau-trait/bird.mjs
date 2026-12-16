@@ -10,7 +10,7 @@ export const PAL = {
 export const BEAK0 = '#b9530f';
 const P = (d, fill, extra = '') => `<path d="${d}" fill="${fill}" ${extra}/>`;
 /** Le rendu courant : 'pinceau' (trait à pression), 'cartoon' (trait net uniforme, aplats, ombre franche), 'synthese' (modelé, reflets, plumes). */
-export const MODE = { s: 'pinceau', n: 0 };
+export const MODE = { s: 'pinceau', n: 0, flat: false };
 export const mode = (m) => { MODE.s = globalThis.FORCE_MODE ?? m; return []; };
 const clean = (pts, o) => {
   const w = o.w ?? 5; const dense = o.raw ? pts : spline(pts, o.seg ?? 8, !!o.closed);
@@ -83,6 +83,37 @@ function beak(o) {
 }
 
 /* ---------- le corps : un haricot dodu, tête et ventre d'un seul trait ---------- */
+/** La lisière de l'ombre « net », celle que la découpe `clip-path` posait : deux quadratiques, en points. */
+const quad = (a, b, c, n = 12) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [0, 1].map((k) => (1 - t) * (1 - t) * a[k] + 2 * (1 - t) * t * b[k] + t * t * c[k]); });
+const NET_SHADE = [...quad([-60, 0], [-30, 30], [10, 34]), ...quad([10, 34], [40, 34], [60, 18]).slice(1)];
+const under = (curve, x) => { const k = curve.findIndex(([cx]) => cx >= x); if (k <= 0) return curve[Math.max(0, k)][1]; const [x0, y0] = curve[k - 1]; const [x1, y1] = curve[k]; return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0); };
+/**
+ * La part d'un contour fermé SOUS une lisière (une courbe de x croissants) : l'intersection que `clip-path` rendait,
+ * calculée en géométrie (`MODE.flat`), pour qu'un film Lottie la joue — le format ouvert n'a pas de découpe.
+ */
+export function below(poly, curve) {
+  const inside = ([x, y]) => y >= under(curve, x);
+  const cross = (a, b) => { let lo = 0; let hi = 1; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; const p = [a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m]; if (inside(p) === inside(a)) lo = m; else hi = m; } return [a[0] + (b[0] - a[0]) * hi, a[1] + (b[1] - a[1]) * hi]; };
+  const start = poly.findIndex(inside);
+  if (start < 0) return [];
+  const ring = [...poly.slice(start), ...poly.slice(0, start)];
+  const out = [ring[0]];
+  let exit = null;
+  ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length];
+    const last = i === ring.length - 1;
+    if (inside(a) && inside(b)) { if (!last) out.push(b); }
+    else if (inside(a)) { exit = cross(a, b); out.push(exit); }
+    else if (inside(b)) {
+      const entry = cross(a, b);
+      out.push(...curve.filter(([x]) => (x - exit[0]) * (x - entry[0]) < 0).sort((p, q) => (exit[0] < entry[0] ? p[0] - q[0] : q[0] - p[0])));
+      out.push(entry);
+      if (!last) out.push(b);
+    }
+  });
+  return out;
+}
+
 const BODY = [[-40, 12], [-40, -18], [-24, -44], [6, -52], [34, -42], [48, -14], [42, 18], [24, 42], [-4, 50], [-28, 40]];
 
 function wingShape(kind, c, rnd, o) {
@@ -148,7 +179,9 @@ export function bird(who, o = {}, seed = 1) {
   const id = 'b' + (++MODE.n);
   const bellyD = bd(6 + fat * 10, 20, 26 * sx * (1 + fat), 22 * sy, rnd, MODE.s === 'pinceau' ? 0.14 : 0.04, 8);
   const bodyFill = MODE.s === 'net'
-    ? `<defs><linearGradient id="${id}n" x1=".2" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="${o.tint ?? c.body}"/><stop offset="1" stop-color="${c.shade}"/></linearGradient><clipPath id="${id}c"><path d="${bodyD}"/></clipPath></defs>${P(bodyD, `url(#${id}n)`)}<g clip-path="url(#${id}c)"><path d="M-60 0 Q-30 30 10 34 Q40 34 60 18 L60 80 L-60 80 Z" fill="${c.shade}" opacity=".35"/>${P(bellyD, c.belly)}</g><path d="M-28 -32 Q-20 -42 -8 -45" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".85"/><ellipse cx="-4" cy="-40" rx="3" ry="2" fill="#fff" opacity=".85"/>`
+    ? MODE.flat
+      ? `<defs><linearGradient id="${id}n" x1=".2" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="${o.tint ?? c.body}"/><stop offset="1" stop-color="${c.shade}"/></linearGradient></defs>${P(bodyD, `url(#${id}n)`)}${P(line(below(spline(body, 6, true), NET_SHADE)) + 'Z', c.shade, 'opacity=".35"')}${P(bellyD, c.belly)}<path d="M-28 -32 Q-20 -42 -8 -45" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".85"/><ellipse cx="-4" cy="-40" rx="3" ry="2" fill="#fff" opacity=".85"/>`
+      : `<defs><linearGradient id="${id}n" x1=".2" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="${o.tint ?? c.body}"/><stop offset="1" stop-color="${c.shade}"/></linearGradient><clipPath id="${id}c"><path d="${bodyD}"/></clipPath></defs>${P(bodyD, `url(#${id}n)`)}<g clip-path="url(#${id}c)"><path d="M-60 0 Q-30 30 10 34 Q40 34 60 18 L60 80 L-60 80 Z" fill="${c.shade}" opacity=".35"/>${P(bellyD, c.belly)}</g><path d="M-28 -32 Q-20 -42 -8 -45" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".85"/><ellipse cx="-4" cy="-40" rx="3" ry="2" fill="#fff" opacity=".85"/>`
     : MODE.s === 'cartoon'
     ? `<clipPath id="${id}c"><path d="${bodyD}"/></clipPath>${P(bodyD, o.tint ?? c.body)}<g clip-path="url(#${id}c)">${P(line(spline(body.map(([x, y]) => [x - 14, y + 12]), 6, true)) + 'Z', c.shade, 'opacity=".0"')}<path d="M-60 -6 Q-30 26 10 30 Q40 30 60 14 L60 80 L-60 80 Z" fill="${c.shade}" opacity=".8"/>${P(bellyD, c.belly)}</g><path d="M-26 -36 Q-18 -44 -8 -46" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".9"/>`
     : MODE.s === 'synthese'
