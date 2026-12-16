@@ -1,4 +1,4 @@
-# Ma fiche de carte tient en deux rangées et ouvre la rangée des fiches (#24113, #24116)
+## Ma fiche de carte tient en deux rangées et ouvre la rangée des fiches (#24113, #24116)
 
 **Date** : 2026-12-15 · **Statut** : adoptée · **Issues** : #24113, #24116 (milestone « La carte et les profils se lisent par des signaux, pas par des phrases »)
 

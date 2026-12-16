@@ -1,4 +1,4 @@
-# Le rail de la carte commence toujours par moi et nomme chacun du nom que je lui donne (#24115)
+## Le rail de la carte commence toujours par moi et nomme chacun du nom que je lui donne (#24115)
 
 **Date** : 2026-12-15 · **Statut** : adoptée · **Issue** : #24115 (milestone « La carte et les profils se lisent par des signaux, pas par des phrases »)
 
