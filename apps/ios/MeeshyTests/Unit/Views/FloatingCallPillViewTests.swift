@@ -390,7 +390,7 @@ final class FloatingCallPillViewTests: XCTestCase {
     func test_banner_isFullIndigo_noScrimNoFade() throws {
         let source = try pillSource()
         guard let backgroundRange = source.range(of: ".background("),
-              let offsetRange = source.range(of: ".offset(x: pillDragOffset)") else {
+              let offsetRange = source.range(of: ".offset(x: pillDragOffset") else {
             XCTFail("expected pillContent to keep its .background + .offset chain")
             return
         }
