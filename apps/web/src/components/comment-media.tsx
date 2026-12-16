@@ -3,13 +3,12 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import type { FeedMedia } from '@/lib/api/feed-pages';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { commentMediaAttachment, viewableCommentMedia } from '@/lib/comments/comment-media-viewer';
-import { servedCommentAudio } from '@/lib/comments/comment-prism';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import type { MediaCarrier } from '@/lib/view/media';
 import { soloVideoSlot } from '@/lib/view/media-grid-layout';
 
-import { CompactAudioPlayer } from './compact-audio-player';
+import { CommentVoice } from './comment-voice';
 import { VideoTile } from './video-tile';
 
 /* À LA DEMANDE : le plein écran ne se charge qu'au toucher d'une photo, de la surface d'une vidéo ou au pourcentage d'un son. */
@@ -22,8 +21,9 @@ const CommentMediaViewer = lazy(() => import('./comment-media-viewer'));
  * sur place par la TUILE DU FIL (`VideoTile`, #21530, miroir du lecteur du kit
  * d'iOS et de son `onExpand`) — ▶︎, son, plein écran, muet partagé, reprise à
  * la position —, un son par le lecteur compact partagé (#21529 : anneau
- * autour de lecture, onde, vitesse), comme l'aperçu d'un son au plateau. L'image d'un sticker n'en fait pas
- * partie (l'hôte la retire : le sticker la peint déjà).
+ * autour de lecture, onde, vitesse) suivi de sa transcription servie, en
+ * karaoké et touchable au passage (`CommentVoice`, #24125). L'image d'un
+ * sticker n'en fait pas partie (l'hôte la retire : le sticker la peint déjà).
  *
  * Un seul média joue à la fois, ici comme dans le fil (#9575) : la tuile par
  * son moteur, le son par le sien. Un commentaire n'a pas d'accent de
@@ -78,18 +78,7 @@ export function CommentMedia({
     <div data-comment-media="" className="flex flex-wrap gap-1.5 py-1">
       {shown.map((piece) =>
         isAudio(piece) ? (
-          <CompactAudioPlayer
-            key={piece.id}
-            src={attachmentSrc(prism === undefined ? piece.fileUrl : servedCommentAudio({ media: piece, prism, fallbackLanguage }).url)}
-            label={translate(language, 'feed.post.media.audio')}
-            waveId={piece.id}
-            language={language}
-            durationSeconds={(piece.duration ?? 0) / 1000}
-            className="max-w-xs"
-            onExpand={open(piece)}
-            handOffId={piece.id}
-            data={{ 'data-comment-audio': piece.id }}
-          />
+          <CommentVoice key={piece.id} piece={piece} prism={prism} fallbackLanguage={fallbackLanguage} language={language} onExpand={open(piece)} />
         ) : isVideo(piece) ? (
           <div key={piece.id} data-comment-video={piece.id} className="max-w-full" style={{ width: videoWidth(piece), ['--accent' as string]: 'var(--color-ios-brand)' }}>
             <VideoTile attachment={commentMediaAttachment(piece, commentId)} solo onExpand={open(piece)} />
@@ -117,7 +106,16 @@ export function CommentMedia({
       )}
       {opened !== null && opened >= 0 ? (
         <Suspense fallback={null}>
-          <CommentMediaViewer media={viewable} startIndex={opened} commentId={commentId} authorUsername={authorUsername} carrier={carrier} onClose={() => setOpened(null)} />
+          <CommentMediaViewer
+            media={viewable}
+            startIndex={opened}
+            commentId={commentId}
+            authorUsername={authorUsername}
+            carrier={carrier}
+            languages={prism}
+            fallbackLanguage={fallbackLanguage}
+            onClose={() => setOpened(null)}
+          />
         </Suspense>
       ) : null}
     </div>

@@ -206,6 +206,15 @@ final class StoryCommentSession: ObservableObject {
         thread.thread = thread.thread.replacing(FeedComment(api: data.comment, preferredLanguages: languages))
     }
 
+    /// `comment:media-updated`: the audio pipeline finished (transcription,
+    /// translated tracks) — the row takes the enriched comment, so a voice note
+    /// opened in a story gets its transcript and its language flags without a
+    /// reopen (#24125). Same in-place replacement as an edit.
+    func applyMediaUpdated(_ data: SocketCommentMediaUpdatedData, languages: [String]) {
+        guard data.postId == viewing() else { return }
+        thread.thread = thread.thread.replacing(FeedComment(api: data.comment, preferredLanguages: languages))
+    }
+
     /// A translation joins its comment and the text re-resolves through the Prism.
     func applyTranslationUpdated(_ data: SocketCommentTranslationUpdatedData, languages: [String]) {
         guard data.postId == viewing() else { return }
@@ -362,6 +371,9 @@ final class StoryCommentSession: ObservableObject {
             .store(in: &realtime)
         socket.commentTranslationUpdated.receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.applyTranslationUpdated($0, languages: languages()) }
+            .store(in: &realtime)
+        socket.commentMediaUpdated.receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.applyMediaUpdated($0, languages: languages()) }
             .store(in: &realtime)
     }
 

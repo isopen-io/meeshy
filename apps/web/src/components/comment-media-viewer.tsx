@@ -26,6 +26,8 @@ export default function CommentMediaViewer({
   commentId,
   authorUsername,
   carrier,
+  languages,
+  fallbackLanguage,
   onClose,
   open = openPublicationImage,
 }: {
@@ -35,6 +37,10 @@ export default function CommentMediaViewer({
   readonly authorUsername?: string | null | undefined;
   /** L'auteur, la date et le texte SERVI du commentaire, composés par la rangée : la visionneuse ne résout rien. */
   readonly carrier?: MediaCarrier | undefined;
+  /** LE PRISME DE LA RANGÉE (#24125) — la langue explorée en tête : un son s'ouvre sur la version que la rangée sert. Absent ⇒ la langue d'interface. */
+  readonly languages?: readonly string[] | undefined;
+  /** La langue du commentaire, quand la transcription ne dit pas la sienne. */
+  readonly fallbackLanguage?: string | undefined;
   readonly onClose: () => void;
   readonly open?: (request: PublicationImageRequest) => void;
 }) {
@@ -57,5 +63,7 @@ export default function CommentMediaViewer({
     [media, commentId, imager],
   );
   const language = currentInterfaceLanguage();
-  return <MediaViewer items={items} startIndex={startIndex} actionsAt={actionsAt} onClose={onClose} languages={[language]} fallbackLanguage={language} {...(carrier === undefined ? {} : { carrier })} />;
+  const readerLanguages = languages !== undefined && languages.length > 0 ? languages : [language];
+  const fallback = fallbackLanguage !== undefined && fallbackLanguage !== '' ? fallbackLanguage : language;
+  return <MediaViewer items={items} startIndex={startIndex} actionsAt={actionsAt} onClose={onClose} languages={readerLanguages} fallbackLanguage={fallback} {...(carrier === undefined ? {} : { carrier })} />;
 }

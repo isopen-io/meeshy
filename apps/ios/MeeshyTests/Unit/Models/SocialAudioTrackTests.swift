@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import Meeshy
 import MeeshySDK
 
@@ -34,6 +35,81 @@ final class SocialAudioTrackTests: XCTestCase {
             quality: 1,
             ttsModel: "chatterbox"
         )
+    }
+
+    // MARK: - SocialVoiceSelection (#24125) — la voix suit le drapeau
+
+    private final class ChoiceBox {
+        var choices: [String: String]
+        init(choices: [String: String]) { self.choices = choices }
+    }
+
+    @MainActor
+    private func voice(chosen: [String: String] = [:]) -> (SocialVoiceSelection, ChoiceBox) {
+        let box = ChoiceBox(choices: chosen)
+        let media = FeedMedia(
+            id: "att-1", type: .audio, url: "https://cdn.test/original.m4a", duration: 12,
+            translatedAudios: [track("es"), track("fr")]
+        )
+        let binding = Binding(get: { box.choices }, set: { box.choices = $0 })
+        return (SocialVoiceSelection(media: media, carrierOriginalLanguage: "en", choices: binding), box)
+    }
+
+    @MainActor
+    func test_voice_uneLangueChoisie_metEnFileSaPiste_pasLOriginal() {
+        let (sut, _) = voice(chosen: ["att-1": "es"])
+        let queued = sut.queued(entityId: "c-1", senderName: "Ana", senderAvatarURL: nil, receivedAt: Date())
+        XCTAssertEqual(queued.fileUrl, "https://cdn.test/es.m4a")
+        XCTAssertEqual(queued.trackLanguage, "es")
+        XCTAssertTrue(queued.isTranslatedTrack)
+        XCTAssertEqual(queued.conversationId, "c-1")
+        XCTAssertEqual(queued.durationMs, 12_000)
+    }
+
+    @MainActor
+    func test_voice_laSentinelleChoisie_metEnFileLOriginal() {
+        let (sut, _) = voice(chosen: ["att-1": SocialAudioTrack.originalSentinel])
+        let queued = sut.queued(entityId: "c-1", senderName: "Ana", senderAvatarURL: nil, receivedAt: Date())
+        XCTAssertEqual(queued.fileUrl, "https://cdn.test/original.m4a")
+        XCTAssertNil(queued.trackLanguage)
+        XCTAssertFalse(queued.isTranslatedTrack)
+    }
+
+    @MainActor
+    func test_voice_leDrapeauTouche_poseLeChoixDuMedia_etLaPisteSuit() {
+        let (sut, box) = voice()
+        sut.language.wrappedValue = "fr"
+        XCTAssertEqual(box.choices["att-1"], "fr")
+        let (relu, _) = voice(chosen: box.choices)
+        XCTAssertEqual(relu.track.url, "https://cdn.test/fr.m4a")
+        XCTAssertEqual(relu.language.wrappedValue, "fr")
+
+        sut.language.wrappedValue = nil
+        XCTAssertEqual(box.choices["att-1"], SocialAudioTrack.originalSentinel,
+                       "revenir à l'original est un CHOIX : le Prisme ne doit pas le défaire")
+    }
+
+    // MARK: - La piste ENTENDUE suit la langue élue (#24125)
+
+    func test_servedTrack_laLangueElue_rendSaPisteTraduite() {
+        let served = SocialAudioServedTrack.of(language: "fr", translatedAudios: [track("en"), track("fr")], originalURL: "https://cdn.test/orig.m4a")
+        XCTAssertEqual(served.url, "https://cdn.test/fr.m4a")
+        XCTAssertEqual(served.language, "fr")
+        XCTAssertTrue(served.isTranslated)
+    }
+
+    func test_servedTrack_sansLangueOuSentinelle_rendLOriginal() {
+        for language in [nil, "orig"] as [String?] {
+            let served = SocialAudioServedTrack.of(language: language, translatedAudios: [track("fr")], originalURL: "https://cdn.test/orig.m4a")
+            XCTAssertEqual(served, SocialAudioServedTrack(url: "https://cdn.test/orig.m4a", language: nil))
+            XCTAssertFalse(served.isTranslated)
+        }
+    }
+
+    func test_servedTrack_uneLangueSansPiste_retombeSurLOriginal_jamaisSurLaPremiere() {
+        let served = SocialAudioServedTrack.of(language: "de", translatedAudios: [track("en"), track("fr")], originalURL: "https://cdn.test/orig.m4a")
+        XCTAssertEqual(served.url, "https://cdn.test/orig.m4a")
+        XCTAssertNil(served.language)
     }
 
     // MARK: - Le rang, éprouvé AILLEURS qu'au premier

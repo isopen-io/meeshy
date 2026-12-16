@@ -32,8 +32,8 @@ import {
   KARAOKE_TONE_MS,
   karaokeTone,
   segmentSeekTarget,
-  type KaraokeTone,
 } from '@/lib/view/transcript-karaoke';
+import { KARAOKE_STYLE } from '@/lib/view/karaoke-style';
 import { ThreadMediaContext } from '@/lib/view/thread-media-context';
 import { useKaraokeIndex } from '@/lib/view/use-karaoke';
 import { transcriptionOffered } from '@/lib/view/audio-on-demand';
@@ -97,31 +97,6 @@ const VOICE_TIME_DATA = { 'data-voice-time': '' } as const;
 
 /** [0..1] → pourcentage arrondi au DIXIÈME — `MediaConsumptionProgressBar.swift:23-41`. */
 const consumptionPercentOf = (fraction: number): number => Math.round(fraction * 1000) / 10;
-
-/**
- * LE PASSAGE PRONONCÉ, GRAS ET À L'ENCRE PRIMAIRE (#7911) — miroir de
- * `inlineSegmentColor` (`AudioPlayerView+Transcription.swift:562`) : l'actif
- * ressort en gras et en couleur de marque sur un voile léger, les passés
- * restent pleins, les suivants gardent l'opacité de la transcription.
- *
- * L'encre SUIT LE FOND : `--color-karaoke-ink` vaut indigo-600 en clair,
- * indigo-300 en sombre (`app.css`), et BLANC dans la bulle envoyée, peinte en
- * indigo-500 (`bubble.tsx`) — l'indigo y disparaîtrait sur lui-même. Le voile
- * se dérive de l'encre, jamais d'une seconde couleur.
- */
-const KARAOKE_STYLE: Readonly<Record<KaraokeTone, Readonly<Record<string, string | number>>>> = {
-  idle: { opacity: TRANSCRIPT_TEXT_OPACITY },
-  upcoming: { opacity: TRANSCRIPT_TEXT_OPACITY },
-  past: { opacity: 1 },
-  active: {
-    opacity: 1,
-    fontWeight: 700,
-    color: 'var(--color-karaoke-ink)',
-    backgroundColor: 'color-mix(in srgb, var(--color-karaoke-ink) 14%, transparent)',
-    boxDecorationBreak: 'clone',
-    WebkitBoxDecorationBreak: 'clone',
-  },
-};
 
 function VoiceAttachment({
   attachment: received,
