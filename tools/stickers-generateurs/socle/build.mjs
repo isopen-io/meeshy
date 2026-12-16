@@ -16,8 +16,8 @@
 //   (packages/shared) bun run compose:sticker-pack-covers && bun run generate:sticker-packs
 //
 // `--check` n'écrit rien et sort 1 si un dessin ou une entrée a dérivé de ce que le générateur produit.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { FAMILIES } from './familles/index.mjs';
@@ -87,7 +87,7 @@ export function plan(packs, docs) {
       const id = socleId(p, kind);
       const svg = FAMILIES[p.family][kind](p);
       const entry = { id, f: p.pack, t: k.title(p), m: k.m, c: k.c, k: [...k.k, ...(p.kw ?? [])], d: k.d, e: `${k.e}${p.emoji ?? ''}`, r: 'svg' };
-      const titles = Object.fromEntries(LANGS.filter((l) => l !== 'fr').map((l) => [l, `${k.name[l]} · ${docs[l].packs[p.pack]?.name ?? p.pack}`]));
+      const titles = Object.fromEntries(LANGS.filter((l) => l !== 'fr').map((l) => [l, `${k.name[l]} · ${docs[l].packs[p.pack]?.name ?? p.name ?? p.pack}`]));
       return { id, files: filesOf(p.dir, `socle-${p.pack}-${kind}`), svg, entry, titles };
     }),
   );
@@ -122,7 +122,10 @@ function main() {
     process.stderr.write(`socle : ${drift.length} dessins et ${stale.length} entrées ont dérivé\n${[...drift, ...stale.map((item) => item.id)].join('\n')}\n`);
     process.exit(1);
   }
-  items.forEach(({ files, svg }) => files.forEach((file) => writeFileSync(file, svg)));
+  items.forEach(({ files, svg }) => files.forEach((file) => {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, svg);
+  }));
   writeFileSync(join(CATALOGUE, 'core.json'), JSON.stringify({ ...core, count: stickers.length, stickers }));
   LANGS.filter((l) => l !== 'fr').forEach((l) => {
     const doc = docs[l];
