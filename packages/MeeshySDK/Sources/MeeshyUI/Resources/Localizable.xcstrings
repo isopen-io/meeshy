@@ -43341,25 +43341,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Momentos"
+            "value": "Momentos del día"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Moments"
+            "value": "Moments de la journée"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Momenti"
+            "value": "Momenti della giornata"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Momentos"
+            "value": "Momentos do dia"
           }
         }
       }
@@ -43388,25 +43388,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Instantes"
+            "value": "Momentos"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Instants"
+            "value": "Moments"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Istanti"
+            "value": "Momenti"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Instantes"
+            "value": "Momentos"
           }
         }
       }
