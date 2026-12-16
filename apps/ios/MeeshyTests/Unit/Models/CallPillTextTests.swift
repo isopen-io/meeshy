@@ -493,5 +493,33 @@ final class CallAudioCompactHeightTests: XCTestCase {
         let rows = try XCTUnwrap(DeclarationBodyScanner.body(containing: "var journalPanelRows: some View", in: transcript))
         XCTAssertTrue(rows.contains("CallJournalSizing.listHeight(isGroup: isGroupStage, windowHeight: DeviceLayout.windowSize.height"), "le duo lit son budget, le groupe garde sa hauteur : sa grille a sa propre loi")
     }
-}
+    // MARK: - Les états en icônes (#24129)
 
+    func test_stateIcons_statusRow_keepsTheReadingOrder_andOnlyWhatIsOn() {
+        XCTAssertEqual(
+            CallStateIcon.statusRow(isReconnecting: true, isMuted: true, isPeerMuted: true, isSpeaker: true, isSignalingDegraded: true),
+            [.reconnecting, .muted, .peerMuted, .speaker, .signalingDegraded]
+        )
+        XCTAssertEqual(CallStateIcon.statusRow(isReconnecting: false, isMuted: false, isPeerMuted: true, isSpeaker: false, isSignalingDegraded: false), [.peerMuted])
+        XCTAssertTrue(CallStateIcon.statusRow(isReconnecting: false, isMuted: false, isPeerMuted: false, isSpeaker: false, isSignalingDegraded: false).isEmpty)
+    }
+
+    func test_stateIcons_eachHasItsOwnSymbol_andItsFullSentenceForVoiceOver() {
+        XCTAssertEqual(Set(CallStateIcon.allCases.map(\.symbol)).count, CallStateIcon.allCases.count)
+        XCTAssertEqual(Set(CallStateIcon.allCases.map(\.accessibilityLabel)).count, CallStateIcon.allCases.count)
+        XCTAssertTrue(CallStateIcon.allCases.allSatisfy { !$0.accessibilityLabel.isEmpty && !$0.accessibilityLabel.hasPrefix("call.") })
+        XCTAssertEqual(CallStateIcon.muted.symbol, "mic.slash.fill")
+        XCTAssertEqual(CallStateIcon.reconnecting.tone, .warning)
+        XCTAssertEqual(CallStateIcon.muted.tone, .error)
+    }
+
+    func test_stateIcons_theStatusRow_showsNoTextChip() throws {
+        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift"))
+        let row = try XCTUnwrap(DeclarationBodyScanner.body(containing: "struct CallAudioStatusRow", in: connected))
+        XCTAssertFalse(row.contains("CallStatusPill("), "un état se dit par son icône, plus par une pastille écrite")
+        XCTAssertTrue(row.contains("CallStateIconView(icon: icon)"))
+        let iconView = try XCTUnwrap(DeclarationBodyScanner.body(containing: "struct CallStateIconView", in: connected))
+        XCTAssertFalse(iconView.contains("Text("), "aucun texte visible")
+        XCTAssertTrue(iconView.contains(".accessibilityLabel(icon.accessibilityLabel)"), "la phrase entière reste pour VoiceOver")
+    }
+}

@@ -49,6 +49,8 @@ public struct CallActionNoticeMetadata: Codable, Sendable, Equatable {
         case screenshot
         case screenRecording = "screen-recording"
         case screenShare = "screen-share"
+        case screenShareStopped = "screen-share-stopped"
+        case screenRecordingStopped = "screen-recording-stopped"
         case callRecordingStarted = "call-recording-started"
         case callRecordingStopped = "call-recording-stopped"
     }

@@ -113,13 +113,18 @@ struct CallCaptionRow: View {
     /// #16665 — « Karim · a capturé l'écran · 12:40 » : le pseudo à sa
     /// couleur, la phrase et l'heure en encre secondaire, jamais colorées.
     private var eventLine: some View {
-        CallCaptureSentence.text(
-            name: line.speakerName,
-            nameColor: speakerColor,
-            tail: [line.text, line.timeLabel ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
-            tailColor: MeeshyColors.mediaChromeTertiary
-        )
-        .multilineTextAlignment(.leading)
+        HStack(alignment: .firstTextBaseline, spacing: MeeshySpacing.xsPlus) {
+            if let symbol = line.eventSymbol {
+                CallJournalLineIcon(symbol: symbol, color: MeeshyColors.mediaChromeTertiary)
+            }
+            CallCaptureSentence.text(
+                name: line.speakerName,
+                nameColor: speakerColor,
+                tail: [line.text, line.timeLabel ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
+                tailColor: MeeshyColors.mediaChromeTertiary
+            )
+            .multilineTextAlignment(.leading)
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(line.announcement ?? line.text)

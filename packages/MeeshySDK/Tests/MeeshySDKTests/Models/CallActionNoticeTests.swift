@@ -32,11 +32,14 @@ struct CallActionNoticeTests {
         #expect(again == parsed)
     }
 
-    @Test("les cinq actions se lisent sous leur nom de fil")
+    @Test("les sept actions se lisent sous leur nom de fil")
     func everyActionParses() throws {
         for action in CallActionNoticeMetadata.Action.allCases {
             #expect(try Self.notice(Self.metadataJSON(action: action.rawValue)).action == action)
         }
+        #expect(CallActionNoticeMetadata.Action.allCases.count == 7)
+        #expect(try Self.notice(Self.metadataJSON(action: "screen-share-stopped")).action == .screenShareStopped)
+        #expect(try Self.notice(Self.metadataJSON(action: "screen-recording-stopped")).action == .screenRecordingStopped)
     }
 
     @Test("une autre famille, une action inconnue, un appel sans identifiant ou un acteur illisible ne sont pas un avis")
@@ -55,6 +58,8 @@ struct CallActionNoticeTests {
         #expect(CallActionNoticeText.compose(Self.notice(action: .screenshot), language: "fr") == "Karim a fait une capture d’écran de l’appel")
         #expect(CallActionNoticeText.compose(Self.notice(action: .screenRecording), language: "fr") == "Karim a lancé un enregistrement d’écran de l’appel")
         #expect(CallActionNoticeText.compose(Self.notice(action: .screenShare), language: "fr") == "Karim a partagé son écran")
+        #expect(CallActionNoticeText.compose(Self.notice(action: .screenShareStopped), language: "fr") == "Karim a arrêté le partage d’écran")
+        #expect(CallActionNoticeText.compose(Self.notice(action: .screenRecordingStopped), language: "fr") == "Karim a arrêté l’enregistrement d’écran de l’appel")
         #expect(CallActionNoticeText.compose(Self.notice(action: .callRecordingStarted), language: "fr") == "Karim a lancé l’enregistrement de l’appel")
         #expect(CallActionNoticeText.compose(Self.notice(action: .callRecordingStopped), language: "fr") == "Karim a arrêté l’enregistrement de l’appel")
     }
@@ -72,7 +77,7 @@ struct CallActionNoticeTests {
         #expect(CallActionNoticeText.compose(shot, language: nil) == "Karim a fait une capture d’écran de l’appel")
     }
 
-    @Test("dans chaque langue, les cinq actions ont cinq phrases distinctes — la capture d'écran n'est jamais l'enregistrement d'écran")
+    @Test("dans chaque langue, les sept actions ont sept phrases distinctes — la capture d'écran n'est jamais l'enregistrement d'écran")
     func distinctSentencesInEveryLanguage() {
         for language in CallActionNoticeText.languages {
             let texts = CallActionNoticeMetadata.Action.allCases.map { CallActionNoticeText.compose(Self.notice(action: $0), language: language) }
@@ -84,6 +89,24 @@ struct CallActionNoticeTests {
                 "\(language)"
             )
         }
+    }
+
+    @Test("les deux arrêts se disent dans la langue du lecteur, mot pour mot (#24124)")
+    func stopSentencesInEveryLanguage() {
+        let share = Self.notice(action: .screenShareStopped)
+        let recording = Self.notice(action: .screenRecordingStopped)
+        #expect(CallActionNoticeText.compose(share, language: "en") == "Karim stopped sharing their screen")
+        #expect(CallActionNoticeText.compose(share, language: "es") == "Karim dejó de compartir su pantalla")
+        #expect(CallActionNoticeText.compose(share, language: "pt") == "Karim parou de compartilhar a tela")
+        #expect(CallActionNoticeText.compose(share, language: "de") == "Karim hat die Bildschirmfreigabe beendet")
+        #expect(CallActionNoticeText.compose(share, language: "it") == "Karim ha interrotto la condivisione dello schermo")
+        #expect(CallActionNoticeText.compose(share, language: "ar") == "أوقف Karim مشاركة شاشته")
+        #expect(CallActionNoticeText.compose(recording, language: "en") == "Karim stopped the screen recording of the call")
+        #expect(CallActionNoticeText.compose(recording, language: "es") == "Karim detuvo la grabación de pantalla de la llamada")
+        #expect(CallActionNoticeText.compose(recording, language: "pt") == "Karim parou a gravação de tela da chamada")
+        #expect(CallActionNoticeText.compose(recording, language: "de") == "Karim hat die Bildschirmaufnahme des Anrufs beendet")
+        #expect(CallActionNoticeText.compose(recording, language: "it") == "Karim ha interrotto la registrazione dello schermo della chiamata")
+        #expect(CallActionNoticeText.compose(recording, language: "ar") == "أوقف Karim تسجيل شاشة المكالمة")
     }
 
     @Test("le nom de l'acteur perd ses contrôles de direction")

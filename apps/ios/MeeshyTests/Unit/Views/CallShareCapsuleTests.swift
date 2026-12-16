@@ -187,7 +187,15 @@ final class CallShareCapsuleTests: XCTestCase {
         XCTAssertTrue(button.contains("Capsule().fill(Color.white)"))
         XCTAssertTrue(button.contains("MeeshyColors.errorInk"))
         XCTAssertTrue(try source("Meeshy/Features/Call/Views/FloatingCallPillView.swift").contains("CallShareStopButton {"))
-        XCTAssertTrue(try source("Meeshy/Features/Call/Views/CallBubbleView.swift").contains("CallShareStopButton {"))
+        // #24128 — sur la vignette, « Arrêter le partage » n'est plus posé d'office : l'icône du
+        // partage le propose, avec le même blanc sur verre et la même action d'arrêt.
+        let bubble = try source("Meeshy/Features/Call/Views/CallBubbleView.swift")
+        XCTAssertTrue(bubble.contains("CallReducedStopShareButton {"))
+        XCTAssertTrue(bubble.contains("callManager.screenShare.stopSharing()"))
+        let reduced = try source("Meeshy/Features/Call/Views/CallReducedFrameBadges.swift")
+        let stop = try XCTUnwrap(DeclarationBodyScanner.body(containing: "struct CallReducedStopShareButton", in: reduced))
+        XCTAssertTrue(stop.contains("Capsule().fill(Color.white)"))
+        XCTAssertTrue(stop.contains("MeeshyColors.errorInk"))
     }
 
     // MARK: - S1.8 / P18.10 — pendant MON partage, l'appel réduit reste la capsule (comme le web, #17760)

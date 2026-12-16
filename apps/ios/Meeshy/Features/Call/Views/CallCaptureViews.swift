@@ -29,11 +29,65 @@ enum CallCaptureJournalCopy {
             return String(localized: "call.capture.journal.screenshot", defaultValue: "a fait une capture d’écran", bundle: .main)
         case .recording:
             return String(localized: "call.capture.journal.recording", defaultValue: "a lancé un enregistrement d’écran", bundle: .main)
+        case .recordingStopped:
+            return String(localized: "call.capture.journal.recordingStopped", defaultValue: "a arrêté l’enregistrement d’écran", bundle: .main)
+        case .screenShareStarted:
+            return String(localized: "call.capture.journal.screenShareStarted", defaultValue: "a partagé son écran", bundle: .main)
+        case .screenShareStopped:
+            return String(localized: "call.capture.journal.screenShareStopped", defaultValue: "a arrêté le partage d’écran", bundle: .main)
         case .callRecordingStarted:
             return String(localized: "call.capture.journal.callRecordingStarted", defaultValue: "Enregistrement de l’appel lancé", bundle: .main)
         case .callRecordingStopped:
             return String(localized: "call.capture.journal.callRecordingStopped", defaultValue: "Enregistrement de l’appel arrêté", bundle: .main)
+        case .audioOff, .audioOn, .videoOff, .videoOn:
+            return mediaPhrase(kind)
         }
+    }
+
+    private static func mediaPhrase(_ kind: CallTranscriptCaptureKind) -> String {
+        switch kind {
+        case .audioOff:
+            return String(localized: "call.capture.journal.audioOff", defaultValue: "a coupé son micro", bundle: .main)
+        case .audioOn:
+            return String(localized: "call.capture.journal.audioOn", defaultValue: "a réactivé son micro", bundle: .main)
+        case .videoOff:
+            return String(localized: "call.capture.journal.videoOff", defaultValue: "a coupé sa caméra", bundle: .main)
+        default:
+            return String(localized: "call.capture.journal.videoOn", defaultValue: "a activé sa caméra", bundle: .main)
+        }
+    }
+
+    /// #24130 — l'icône de chaque ligne du journal, décorative : la ligne se
+    /// lit par son texte (`accessibilityHidden`).
+    static func symbol(_ kind: CallTranscriptCaptureKind) -> String {
+        switch kind {
+        case .screenshot: return "camera.viewfinder"
+        case .recording: return "record.circle"
+        case .recordingStopped: return "stop.circle"
+        case .screenShareStarted: return "rectangle.on.rectangle"
+        case .screenShareStopped: return "rectangle.on.rectangle.slash"
+        case .callRecordingStarted: return "record.circle.fill"
+        case .callRecordingStopped: return "stop.circle.fill"
+        case .audioOff: return "mic.slash"
+        case .audioOn: return "mic"
+        case .videoOff: return "video.slash"
+        case .videoOn: return "video"
+        }
+    }
+}
+
+/// #24130 — l'icône d'une ligne du journal, posée devant sa phrase. Décorative :
+/// la ligne se lit par son texte.
+struct CallJournalLineIcon: View {
+    let symbol: String
+    let color: Color
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(color)
+            .frame(minWidth: 18)
+            .accessibilityHidden(true)
     }
 }
 
