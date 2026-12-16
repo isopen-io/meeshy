@@ -94,7 +94,7 @@ internal class StickerManifestShape {
         return StickerPackItem(
             key = key ?: return null, titles = titles ?: return null, alt = alt ?: return null, meaning = meaning ?: return null,
             variants = variants ?: return null, zones = zones,
-            gauges = StickerValueGauge.read(f["gauges"], zones.map(StickerPackZone::slot)),
+            gauges = StickerValueGauge.read(f["gauges"], zones.map(StickerPackTextZone::slot)),
             sort = (f["sort"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(StickerSort::of),
         )
     }
@@ -127,7 +127,7 @@ internal class StickerManifestShape {
         return StickerPackVariant(lang ?: return null, format ?: return null, sha256 ?: return null, bytes ?: return null)
     }
 
-    private fun zone(value: JsonElement?, path: List<String>): StickerPackZone? {
+    private fun zone(value: JsonElement?, path: List<String>): StickerPackTextZone? {
         val f = obj(value, path) ?: return null
         val fonts = L.MIN_FONT_SIZE..L.MAX_FONT_SIZE
         val tilt = L.MAX_ZONE_ROTATION.toDouble()
@@ -144,7 +144,7 @@ internal class StickerManifestShape {
         val align = choice(f["align"], path + "align", StickerTextAlign::of)
         val rotation = optionalNumber(f["rotation"], path + "rotation", -tilt..tilt)
         val font = optionalString(f["font"], path + "font", L::isZoneFont)
-        return StickerPackZone(
+        return StickerPackTextZone(
             slot = slot ?: return null, label = label ?: return null, box = box ?: return null,
             defaultText = defaultText ?: return null, maxLength = maxLength ?: return null, maxLines = maxLines ?: return null,
             minFontSize = minFontSize ?: return null, maxFontSize = maxFontSize ?: return null, color = color ?: return null,

@@ -104,14 +104,14 @@ internal object StickerPackRevisionJudge {
     }
 
     /** Les noms en double, les chevauchements (une fois par zone), puis zone par zone. */
-    private fun zoneProblems(zones: List<StickerPackZone>, path: String): List<StickerPackRevisionProblem> =
-        repeatedIndices(zones.map(StickerPackZone::slot)).map { problem("$path.zones.$it.slot", Code.DUPLICATE_SLOT) } +
+    private fun zoneProblems(zones: List<StickerPackTextZone>, path: String): List<StickerPackRevisionProblem> =
+        repeatedIndices(zones.map(StickerPackTextZone::slot)).map { problem("$path.zones.$it.slot", Code.DUPLICATE_SLOT) } +
             zones.indices.filter { i -> zones.take(i).any { overlaps(zones[i].box, it.box) } }
                 .map { problem("$path.zones.$it.box", Code.ZONES_OVERLAP) } +
             zones.flatMapIndexed { i, zone -> singleZoneProblems(zone, "$path.zones.$i") }
 
     /** Une zone mal formée d'abord ; une zone bien formée doit loger son texte par défaut et le plus long texte admis. */
-    private fun singleZoneProblems(zone: StickerPackZone, path: String): List<StickerPackRevisionProblem> {
+    private fun singleZoneProblems(zone: StickerPackTextZone, path: String): List<StickerPackRevisionProblem> {
         val canvas = StickerPackRevisionLimits.CANVAS
         val misshapen = listOfNotNull(
             problem("$path.box", Code.ZONE_OUTSIDE).takeIf { zone.box.x + zone.box.width > canvas || zone.box.y + zone.box.height > canvas },

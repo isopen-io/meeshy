@@ -112,7 +112,7 @@ data class StickerPackVariant(
 }
 
 /** Une zone de texte d'un item : où l'expéditeur écrit, et comment la mise en page commune la remplit. */
-data class StickerPackZone(
+data class StickerPackTextZone(
     override val slot: String,
     val label: String,
     override val box: StickerTextBox,
@@ -158,7 +158,7 @@ data class StickerPackItem(
     val alt: String,
     val meaning: StickerPackItemMeaning,
     val variants: List<StickerPackVariant>,
-    val zones: List<StickerPackZone>,
+    val zones: List<StickerPackTextZone>,
     /** Les jauges que ce lecteur comprend (#23532), qui lisent une zone de l'item ; vide sans jauge. */
     val gauges: List<StickerValueGauge>,
     /** Sa sorte déclarée (#23999) ; `null` avant la norme, ou quand ce lecteur ne la connaît pas. */
@@ -172,7 +172,7 @@ data class StickerPackItem(
             put("alt", JsonPrimitive(alt))
             put("meaning", meaning.toJson())
             put("variants", JsonArray(variants.map(StickerPackVariant::toJson)))
-            put("zones", JsonArray(zones.map(StickerPackZone::toJson)))
+            put("zones", JsonArray(zones.map(StickerPackTextZone::toJson)))
             if (gauges.isNotEmpty()) put("gauges", JsonArray(gauges.map(StickerValueGauge::toJson)))
             sort?.let { put("sort", JsonPrimitive(it.wire)) }
         },
