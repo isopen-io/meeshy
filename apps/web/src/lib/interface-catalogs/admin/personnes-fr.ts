@@ -557,6 +557,15 @@ const f = {
   'admin.people.publications.state.offline': 'Hors ligne',
   'admin.people.publications.state.expired': 'Expirée',
   'admin.people.publications.state.deleted': 'Supprimée',
+  'admin.people.rateLimits.title': 'Limites de débit',
+  'admin.people.rateLimits.hint': 'Les compteurs qui portent son identifiant, son e-mail, son téléphone ou son nom. Les limites par adresse IP se remettent à zéro depuis les opérations du serveur.',
+  'admin.people.rateLimits.button': 'Réinitialiser ses limites',
+  'admin.people.rateLimits.sheetTitle': 'Réinitialiser ses limites ?',
+  'admin.people.rateLimits.body': 'Tous les compteurs de débit de ce compte repartent de zéro : il peut de nouveau se connecter, recevoir un lien ou envoyer tout de suite.',
+  'admin.people.rateLimits.done': 'Limites du compte remises à zéro',
+  'admin.people.rateLimits.report': '{count} compteurs remis à zéro',
+  'admin.people.rateLimits.reportNone': 'Aucun compteur en cours : rien à remettre à zéro.',
+  'admin.people.rateLimits.truncated': 'Parcours interrompu à son plafond : relancez pour finir.',
 } as const;
 
 export default f;

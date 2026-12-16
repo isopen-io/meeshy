@@ -116,6 +116,15 @@ const f = {
   'admin.ops.container.finishedAt': 'Stopped',
   'admin.ops.container.restarts': 'Restarts',
   'admin.ops.container.exitCode': 'Exit code',
+  'admin.ops.rateLimits.title': 'Rate limits',
+  'admin.ops.rateLimits.hint': 'Every rate counter of the app: sign-ins, links, sends, calls, per account and per IP address.',
+  'admin.ops.rateLimits.button': 'Reset all limits',
+  'admin.ops.rateLimits.sheetTitle': 'Reset all limits?',
+  'admin.ops.rateLimits.body': 'Every rate counter of the app starts over, for every account and every address. Abuse protections start counting again right away.',
+  'admin.ops.rateLimits.done': 'All limits reset',
+  'admin.ops.rateLimits.report': '{count} counters reset',
+  'admin.ops.rateLimits.reportNone': 'No running counter: nothing to reset.',
+  'admin.ops.rateLimits.truncated': 'Scan stopped at its cap: run it again to finish.',
 } satisfies AdminCatalogFragment<typeof fr>;
 
 export default f;

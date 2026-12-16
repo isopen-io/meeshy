@@ -186,6 +186,8 @@ const f = {
   'admin.audit.action.TRIGGER_SERVER_OPERATION.explain': 'Se solicitó una copia de seguridad o una purga de imágenes Docker desde la pantalla Operaciones; el detalle guarda la operación, el entorno y el motivo.',
   'admin.audit.action.SERVER_OPERATION_REFUSED': 'Operación en el servidor rechazada',
   'admin.audit.action.SERVER_OPERATION_REFUSED.explain': 'Se pidió una copia de seguridad o una limpieza de Docker y se rechazó; el detalle guarda la operación, el entorno y el motivo del rechazo.',
+  'admin.audit.action.RESET_RATE_LIMITS': 'Límites de frecuencia restablecidos',
+  'admin.audit.action.RESET_RATE_LIMITS.explain': 'Se restablecieron los contadores de frecuencia de una cuenta, o de toda la aplicación; el detalle guarda el alcance, el motivo y cuántos contadores cayeron por familia.',
   'admin.audit.action.GAME_SEASON_UPDATE': 'Temporada del Juego modificada',
   'admin.audit.action.GAME_SEASON_UPDATE.explain': 'Un administrador programó, aplazó, pausó o ajustó una temporada futura del Juego.',
   'admin.audit.action.GAME_SEASON_PROPOSAL_REQUEST': 'Propuesta de temporada pedida a la IA',
