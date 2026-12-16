@@ -164,12 +164,13 @@ final class CallViewGlassGuardTests: XCTestCase {
         let header = AppSourceGuard.stripComments(
             try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Header.swift")
         )
-        let chrome = try block("var topChrome: some View {", until: "private func headerButton(", in: header)
+        let chrome = try block("var headerButtonsRow: some View {", until: "private func headerButton(", in: header)
         XCTAssertTrue(chrome.contains("AdaptiveGlassContainer(spacing: CallControlGlassMetrics.containerSpacing)"))
         XCTAssertTrue(chrome.contains("ForEach(headerActions, id: \\.self)"), "Les boutons viennent de la loi CallHeaderRule")
-        XCTAssertEqual(header.components(separatedBy: ".callControlGlass(diameter: 40").count - 1, 1, "Un seul bouton de verre, trois usages")
+        let topChrome = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallTopChrome.swift"))
+        XCTAssertEqual((header + topChrome).components(separatedBy: ".callControlGlass(diameter: 40").count - 1, 1, "Un seul bouton de verre, trois usages")
         XCTAssertFalse(chrome.contains(".adaptiveGlass("))
-        let glassButton = try block("private func headerGlassButton(", until: "func refreshHeaderNames()", in: header)
+        let glassButton = try block("struct CallHeaderGlassButton: View {", until: ".optionalAccessibilityHint(hint)", in: topChrome)
         XCTAssertTrue(glassButton.contains(".frame(width: 44, height: 44)"), "Cible tactile HIG 44 pt")
         let chip = try block("private func chipContent(", until: "private var chipSeparator", in: header)
         XCTAssertTrue(chip.contains(".modifier(CallInteractiveChromeCapsule())"))
@@ -877,5 +878,18 @@ final class CallViewGlassGuardTests: XCTestCase {
         let pillSource = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Pill.swift"))
         let rows = try block("private func unfoldedRows<Content: View>(", until: "private var baseRow: some View {", in: pillSource)
         XCTAssertTrue(rows.contains("ScrollView(.vertical, showsIndicators: false) { rows }"), "au minimum de la grille, les rangées défilent")
+    }
+
+    // MARK: - #24196 — le nom de l'auteur d'une réaction, sans verre
+
+    /// Texte nu, contour fin et ombre portée : lisible sur une vidéo claire comme sombre, sans pastille.
+    func test_reactionAuthor_isOutlinedText_notAGlassChip() throws {
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallControlsViews.swift"))
+        let view = try XCTUnwrap(source.range(of: "struct CallFloatingReactionView: View"))
+        let body = source[view.upperBound...].prefix(1200)
+        XCTAssertFalse(body.contains("callChromeGlass"), "plus de cadre de verre autour du nom")
+        XCTAssertTrue(body.contains(".modifier(CallTextOnMediaOutline())"))
+        XCTAssertTrue(source.contains("struct CallTextOnMediaOutline: ViewModifier"))
+        XCTAssertTrue(source.contains("MeeshyColors.mediaBackdrop"), "le contour vient de la palette, jamais d'une couleur codée en dur")
     }
 }

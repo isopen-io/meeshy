@@ -146,6 +146,19 @@ struct CallFloatingReactionsLayer: View, Equatable {
     }
 }
 
+/// #24196 — un texte posé à même la vidéo : contour fin (quatre ombres d'un demi-point) et ombre
+/// portée douce, lisible sur une mire claire comme sur une scène sombre, sans pastille de verre.
+struct CallTextOnMediaOutline: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .shadow(color: MeeshyColors.mediaBackdrop.opacity(0.85), radius: 0, x: 0.6, y: 0)
+            .shadow(color: MeeshyColors.mediaBackdrop.opacity(0.85), radius: 0, x: -0.6, y: 0)
+            .shadow(color: MeeshyColors.mediaBackdrop.opacity(0.85), radius: 0, x: 0, y: 0.6)
+            .shadow(color: MeeshyColors.mediaBackdrop.opacity(0.85), radius: 0, x: 0, y: -0.6)
+            .shadow(color: MeeshyColors.mediaBackdrop.opacity(0.5), radius: 3, x: 0, y: 1)
+    }
+}
+
 private struct CallFloatingReactionView: View {
     let reaction: CallFloatingReaction
     let reduceMotion: Bool
@@ -162,9 +175,7 @@ private struct CallFloatingReactionView: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: 128)
-                .padding(.horizontal, MeeshySpacing.sm)
-                .padding(.vertical, 2)
-                .callChromeGlass(in: Capsule())
+                .modifier(CallTextOnMediaOutline())
         }
         .offset(y: launched && !reduceMotion ? -260 : 0)
         .opacity(launched ? 0 : 1)
@@ -205,38 +216,6 @@ struct CallInviteStrip: View, Equatable {
         // #8735 — une information, pas un contrôle : elle ne vole aucun
         // toucher à ce qui est dessous.
         .allowsHitTesting(false)
-    }
-}
-
-/// Le mot de retour d'un contrôle, qui s'efface seul.
-struct CallControlsNoticePill: View, Equatable {
-    let notice: CallControlsNotice
-    let onDismiss: () -> Void
-
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.notice == rhs.notice }
-
-    var body: some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Text(CallControlsCopy.notice(notice))
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Color.white)
-                .lineLimit(2)
-            Button(action: onDismiss) {
-                Image(systemName: "xmark")
-                    .font(.caption.weight(.bold))
-                    .foregroundColor(MeeshyColors.mediaChromeSecondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(CallRecordingCopy.close)
-        }
-        .padding(.leading, MeeshySpacing.mdPlus)
-        .callChromeGlass(in: Capsule())
-        .task(id: notice) {
-            guard await cancellableSleep(for: .seconds(4)), !Task.isCancelled else { return }
-            onDismiss()
-        }
     }
 }
 

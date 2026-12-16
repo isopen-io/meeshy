@@ -27,20 +27,42 @@ final class CallPillTextTests: XCTestCase {
         XCTAssertEqual(text(captions: false), .none)
     }
 
-    // MARK: - (…) les range, refermer les rend
+    // MARK: - #24197 — (…) ouvert garde les sous-titres
 
-    func test_openMenu_stowsTheCaptions() {
-        XCTAssertEqual(text(.menu), .none)
-        XCTAssertEqual(text(.menuOverJournal), .none)
+    /// Le bouton Sous-titres vit dans le (…) : l'allumer doit montrer la zone dans le même
+    /// toucher, menu encore ouvert, sans second geste.
+    func test_openMenu_keepsTheCaptionsInThePill() {
+        XCTAssertEqual(text(.menu), .captions)
+        XCTAssertEqual(text(.menuOverJournal), .captions)
     }
 
-    func test_closingTheMenu_givesTheCaptionsBack() {
+    func test_openMenu_captionsOff_carriesNoText() {
+        XCTAssertEqual(text(captions: false, .menu), .none)
+    }
+
+    func test_closingTheMenu_keepsTheCaptions() {
         XCTAssertEqual(text(CallScreenLayer.menu.togglingMenu()), .captions)
     }
 
     func test_anOptionOpenInThePill_replacesTheCaptions() {
         XCTAssertEqual(text(.panel(.react)), .none)
         XCTAssertEqual(text(.panel(.record)), .none)
+    }
+
+    // MARK: - #24197 — le bouton Journal, réduit de deux cinquièmes
+
+    func test_journalButton_isTwoFifthsSmaller_butKeepsA44ptTarget() {
+        XCTAssertLessThanOrEqual(CallJournalButtonMetrics.visualHeight, 44 * 3 / 5)
+        XCTAssertGreaterThanOrEqual(CallJournalButtonMetrics.visualHeight, 24, "lisible")
+        XCTAssertGreaterThanOrEqual(CallJournalButtonMetrics.visualHeight + 2 * CallJournalButtonMetrics.touchOutset, 44)
+    }
+
+    func test_journalButton_drawsWithItsMetrics() throws {
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallCaptionsViews.swift"))
+        let button = try XCTUnwrap(source.range(of: "struct CallJournalButton: View"))
+        let body = source[button.upperBound...].prefix(1400)
+        XCTAssertTrue(body.contains("CallJournalButtonMetrics.visualHeight"))
+        XCTAssertFalse(body.contains("minHeight: 44"), "le disque visible ne fait plus 44 pt")
     }
 
     // MARK: - U2.9 — le plein écran de groupe garde les sous-titres
@@ -77,7 +99,8 @@ final class CallPillTextTests: XCTestCase {
 
     func test_stowedJournal_comesBackWhenTheMenuCloses() {
         let stowed = CallScreenLayer.panel(.journal).togglingMenu()
-        XCTAssertEqual(text(stowed), .none)
+        XCTAssertEqual(text(stowed), .captions, "#24197 — le journal rangé sous le (…) laisse les sous-titres")
+        XCTAssertEqual(text(captions: false, stowed), .none)
         XCTAssertEqual(text(stowed.togglingMenu()), .journal)
     }
 

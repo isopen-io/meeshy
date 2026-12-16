@@ -348,4 +348,50 @@ final class CallReducedWiringTests: XCTestCase {
         XCTAssertTrue(source.contains("CallReturnPoint.mayCollapseToBubble(isSharing: callManager.screenShare.isSharing)"))
         XCTAssertFalse(source.contains("allowsCollapse"), "Une seule règle de repli : CallReturnPoint.mayCollapseToBubble")
     }
+
+    // MARK: - #24195 · #24184 — l'indicateur « point · nom · durée » en haut à gauche
+
+    func test_indicator_sitsAboveTheButtons_whenMyTileIsNotTopLeading() {
+        for corner in [CallSelfTileCorner.topTrailing, .bottomLeading, .bottomTrailing] {
+            XCTAssertEqual(CallHeaderIndicatorPlacement.resolve(selfTileCorner: corner, isSelfTileShown: true), .aboveButtons, "\(corner)")
+        }
+    }
+
+    func test_indicator_goesUnderTheButtons_whenMyTileIsTopLeading() {
+        XCTAssertEqual(CallHeaderIndicatorPlacement.resolve(selfTileCorner: .topLeading, isSelfTileShown: true), .belowButtons)
+    }
+
+    func test_indicator_staysAbove_whenNoTileIsShown() {
+        XCTAssertEqual(CallHeaderIndicatorPlacement.resolve(selfTileCorner: .topLeading, isSelfTileShown: false), .aboveButtons)
+    }
+
+    func test_indicatorAndButtons_neverOverlap() {
+        for placement in [CallHeaderIndicatorPlacement.aboveButtons, .belowButtons] {
+            XCTAssertGreaterThanOrEqual(abs(placement.indicatorOffset - placement.buttonsOffset), CallHeaderIndicatorPlacement.rowHeight, "\(placement)")
+        }
+        XCTAssertEqual(CallHeaderIndicatorPlacement.aboveButtons.indicatorOffset, 0)
+        XCTAssertEqual(CallHeaderIndicatorPlacement.belowButtons.buttonsOffset, 0)
+    }
+
+    /// Ma vignette en haut à gauche descend sous l'indicateur ; ailleurs, elle ne bouge pas.
+    func test_selfTileClearance_onlyTheTopLeadingTileMakesRoomForTheIndicator() {
+        XCTAssertEqual(CallHeaderIndicatorPlacement.selfTileTopClearance(corner: .topLeading, isIndicatorShown: true), CallHeaderIndicatorPlacement.rowHeight + CallHeaderIndicatorPlacement.gap)
+        for corner in [CallSelfTileCorner.topTrailing, .bottomLeading, .bottomTrailing] {
+            XCTAssertEqual(CallHeaderIndicatorPlacement.selfTileTopClearance(corner: corner, isIndicatorShown: true), 0)
+        }
+        XCTAssertEqual(CallHeaderIndicatorPlacement.selfTileTopClearance(corner: .topLeading, isIndicatorShown: false), 0)
+    }
+
+    /// Toujours visible : l'indicateur ne se range pas avec les boutons, et passe d'une place à l'autre en glissant.
+    func test_header_indicatorIsOutsideTheStowedButtons_andSlides() throws {
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Header.swift"))
+        let chrome = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallTopChrome.swift"))
+        XCTAssertTrue(source.contains("CallHeaderIndicatorPlacement.resolve("))
+        XCTAssertTrue(chrome.contains(".offset(y: placement.indicatorOffset)"))
+        XCTAssertTrue(chrome.contains(".meeshyMotion(.morph, value: placement)"))
+        let stowed = try XCTUnwrap(chrome.range(of: ".callChromeVisibility(isChromeVisible)"))
+        XCTAssertTrue(chrome[stowed.upperBound...].contains("indicator"), "l'indicateur est posé APRÈS le rangement des boutons, hors de lui")
+        let row = try XCTUnwrap(source.range(of: "var headerButtonsRow: some View"))
+        XCTAssertFalse(source[row.upperBound...].prefix(900).contains("durationChip"), "la pastille ne vit plus dans la rangée des boutons")
+    }
 }

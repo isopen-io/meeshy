@@ -150,6 +150,13 @@ extension CallView {
         let text = pillText
         let unfoldsAbove = text.hasBaseRow && disposition.unfoldsPill(for: layer)
         return VStack(spacing: 0) {
+            if let plaque = callControls.plaques.current, text.hasBaseRow {
+                VStack(spacing: 0) {
+                    CallPlaqueRow(plaque: plaque, onAnswer: { _ in callControls.dismissPlaque(id: plaque.id) }, onDismiss: { callControls.dismissPlaque(id: plaque.id) }).equatable()
+                    pillHairline
+                }
+                .transition(AnyTransition.opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)))
+            }
             if unfoldsAbove {
                 VStack(spacing: 0) {
                     if layer.pillPanel == .journal {
@@ -186,6 +193,7 @@ extension CallView {
         .frame(maxWidth: CallPillWidth.maxWidth(for: text, unfoldsAbove: unfoldsAbove))
         .animation(nil, value: layer)
         .animation(nil, value: text)
+        .meeshyMotion(.morph, value: callControls.plaques.current?.id)
     }
 
     var pillHairline: some View {

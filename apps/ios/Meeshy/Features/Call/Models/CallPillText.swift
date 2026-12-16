@@ -23,7 +23,7 @@ enum CallPillText: Equatable, Sendable {
         guard !layer.freesTheScreen else { return .none }
         guard isChromeRevealed else { return isCaptionsEnabled ? .captionsAlone : .none }
         if layer.pillPanel == .journal { return .journal }
-        return isCaptionsEnabled && layer == .idle ? .captions : .none
+        return isCaptionsEnabled && layer.keepsCaptionsInThePill ? .captions : .none
     }
 
     /// Seule la pilule rangée laisse les sous-titres sans leur rangée de base.
