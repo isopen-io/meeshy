@@ -54,6 +54,16 @@
     "bytes": 36735,
     "sha256": "d51050a209bcad281db0813065819f6853eb743ec0ef1753059051a544098e58"
   },
+  "ca-chauffe@1": {
+    "src": "53fc9b0994d4749d.json",
+    "bytes": 83193,
+    "sha256": "53fc9b0994d4749d677478900da431216951aa01d25e9a0a8d772785877462b6"
+  },
+  "cheh@1": {
+    "src": "355d1ec525866f41.json",
+    "bytes": 60431,
+    "sha256": "355d1ec525866f41db8a267d81efce35e82fbd07619a8ee429112fbe1901fcc7"
+  },
   "couple@1": {
     "src": "630c3f2ecb30bb14.json",
     "bytes": 44773,
@@ -89,10 +99,20 @@
     "bytes": 35070,
     "sha256": "1bccb838ca2a763ce92a3f693861521ab181cdc1623a564319e1ca5cd8e38d5a"
   },
+  "ghoste@1": {
+    "src": "ce8b91431a6ec747.json",
+    "bytes": 80638,
+    "sha256": "ce8b91431a6ec7479172c2fb1b2554bf6203257ad5e0eed0b1fc62dd1d22360f"
+  },
   "humour@1": {
     "src": "60064df8aba3f68d.json",
     "bytes": 56745,
     "sha256": "60064df8aba3f68decccd6fe7cd73b1d2adbab72229ce5f209f1fedf04e718e5"
+  },
+  "il-fait-froid@1": {
+    "src": "62aeae39c9f8de19.json",
+    "bytes": 56178,
+    "sha256": "62aeae39c9f8de196576d15849d56c4a9e4856770eade240c2e4959b5fd49d03"
   },
   "instants-ecrans@1": {
     "src": "d6e645b62a23657e.json",
@@ -254,6 +274,11 @@
     "bytes": 46805,
     "sha256": "9762f72d476dfd2473660755ca2056715845b011526997c1350c5b16010c2123"
   },
+  "je-denonce@1": {
+    "src": "c9de5620a85b5c43.json",
+    "bytes": 85868,
+    "sha256": "c9de5620a85b5c432534076ad5192da52212355bb4dcfa4831e2162d4bd21c75"
+  },
   "langage-jeune@1": {
     "src": "09ba258eed6c6c3c.json",
     "bytes": 36971,
@@ -308,6 +333,11 @@
     "src": "e64c8f40de58d03c.json",
     "bytes": 52384,
     "sha256": "e64c8f40de58d03cf3d2aadc04607a0020cf241616e7f4e4bcd8116311ef055f"
+  },
+  "mdr@1": {
+    "src": "25f001853f8f9cd0.json",
+    "bytes": 70585,
+    "sha256": "25f001853f8f9cd0542988c65e8e38a256b25d7c11747f0ad7a64b809cdcea1c"
   },
   "mee-emotions@1": {
     "src": "84aadb23d7ac2294.json",
@@ -729,6 +759,16 @@
     "bytes": 49291,
     "sha256": "493131075a744ab8ef9e18d28c804e7ab4b1fc2e3328605d1a55fd7c54ba0aa4"
   },
+  "moqueries@1": {
+    "src": "85a2ab2b06df4b3d.json",
+    "bytes": 79876,
+    "sha256": "85a2ab2b06df4b3dd1966bfb11157c471ddf5c7f322de7a4ffb94c33382f3276"
+  },
+  "moqueurs-dessines@1": {
+    "src": "23f5ea2d76df15dd.json",
+    "bytes": 36198,
+    "sha256": "23f5ea2d76df15dd033c09dfc1b8e434f444463f228a364149c9467465c411ac"
+  },
   "mots-doux@1": {
     "src": "07fc0e4b9a4b492e.json",
     "bytes": 47983,
@@ -738,6 +778,16 @@
     "src": "47042b0aa671ce0a.json",
     "bytes": 47983,
     "sha256": "47042b0aa671ce0a1e9bd9cf8996853bbfcc37c74ae691651c27fcbbe8644716"
+  },
+  "non-merci@1": {
+    "src": "7b418a13bfac5953.json",
+    "bytes": 85125,
+    "sha256": "7b418a13bfac5953e4fa73d6cffdb436610597eed9028d048e8465926d881709"
+  },
+  "ptdr@1": {
+    "src": "78c6dd10ceaabc87.json",
+    "bytes": 55977,
+    "sha256": "78c6dd10ceaabc87e9f76ce67f69ff5c825d9cedf18c091d3387e0fbc8f54511"
   },
   "ras-le-bol@1": {
     "src": "ae4cae49a73bbaf8.json",
@@ -788,5 +838,10 @@
     "src": "4a72f62918c7f0f0.json",
     "bytes": 34255,
     "sha256": "4a72f62918c7f0f07977ecf3f4208ecf2e5dc647aff5882eb867e54e1e814380"
+  },
+  "tu-deranges@1": {
+    "src": "26aad6f21a6a9ac0.json",
+    "bytes": 76764,
+    "sha256": "26aad6f21a6a9ac011be7928ba09b75a0848e3f6d2a1936aa217b7645f5447f5"
   }
 }

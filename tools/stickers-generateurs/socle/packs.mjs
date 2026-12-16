@@ -14,6 +14,12 @@ const anime = (pack, o) => ({ pack, family: 'animes', dir: 'animes', live: null,
  * personnages en dessin animé. Chaque pack nomme l'objet qui l'incarne, sa police, et les couleurs de ses contenants.
  */
 const monde = (pack, style, o) => ({ pack, style, family: 'monde-reel', dir: 'monde-reel', ...o });
+/**
+ * Les moqueurs (#24037) : la mascotte du pack (`mascot`) et, pour chaque sorte, l'une des manières du pack
+ * (`skins`) — celles de ses stickers existants. Les dix packs écrits vivent dans `moqueurs`, les dessinés dans
+ * `moqueurs-dessins`.
+ */
+const moq = (pack, o) => ({ pack, family: 'moqueurs', dir: 'moqueurs', ...o });
 /** Mee et Meo au nouveau trait : le personnage du pack (`who`) et sa couleur de crête (`accent`). */
 const trait = (pack, o) => ({ pack, family: 'trait', dir: 'nouveau-trait', ...o });
 
@@ -66,4 +72,16 @@ export const SOCLE_PACKS = [
   monde('animaux', 'cartoon', { cast: 'animaux', emoji: '🐾', font: 'fredoka-700', textSize: 32, texte: 'Coucou !', bubble: 'white', plate: 'cream', plateEdge: 'amber', clockCol: 'azure', pinCol: 'red', spark: 'gold', ground: 'lime', lineCol: 'violet', tilts: { texte: -3, heure: 3, position: -2, rebours: 3 }, live: 'rebours' }),
   monde('situations', 'cartoon', { cast: 'situations', emoji: '🎬', font: 'baloo2-800', fonts: { texte: 'caveat-700', heure: 'bungee' }, textSize: 40, timeSize: 30, liveSize: 28, texte: 'On se voit ?', fold: 'rose', clockCol: 'red', pinCol: 'red', spark: 'amber', lineCols: { texte: '#be123c', heure: '#1d4ed8', position: '#6d28d9', trajet: '#0f766e' }, tilts: { texte: -2, heure: 2, position: -2, trajet: 2 }, live: 'trajet' }),
   monde('monde-neon', 'neon', { emoji: '💡', font: 'tilt-neon', texte: 'Ce soir ?', object: 'micro', landmark: 'arbre', vehicle: 'avion', bubble: 'pink', plate: 'violet', plateEdge: 'azure', clockCol: 'azure', pinCol: 'pink', spark: 'gold', ground: 'teal', accent: 'pink', lineCol: 'pink', live: 'trajet' }),
+
+  moq('mdr', { mascot: 'rire', emoji: '😂', kw: ['mdr', 'mort de rire'], texte: 'HAHA !', snow: 'rire', skins: { texte: 'bd', heure: 'bonhomme', position: 'tag', rebours: 'laser' }, live: 'rebours' }),
+  moq('ptdr', { mascot: 'chat', emoji: '🤣', kw: ['ptdr', 'haha'], texte: 'Hahaha', paint: '#4ade80', skins: { texte: 'peinture', heure: 'sel', position: 'papier', trajet: 'calli' }, live: 'trajet' }),
+  moq('moqueries', { mascot: 'langue', emoji: '😜', kw: ['cheh', 'bien fait'], texte: 'Hihi !', skins: { texte: 'bd', heure: 'laserCut', position: 'papier', rebours: 'givre' }, live: 'rebours' }),
+  moq('cheh', { mascot: 'violon', emoji: '🎻', kw: ['bien fait'], texte: 'Cheh !', paint: '#f472b6', skins: { texte: 'tag', heure: 'glitch', position: 'peinture', rebours: 'sel' }, live: 'rebours' }),
+  moq('tu-deranges', { mascot: 'moustique', emoji: '🦟', kw: ['toc toc'], texte: 'Toc toc !', skins: { texte: 'griffon', heure: 'bd', position: 'sel', trajet: 'papier' }, live: 'trajet' }),
+  moq('je-denonce', { mascot: 'loupe', emoji: '🔎', kw: ['c\'est lui', 'coupable'], texte: 'C’est lui !', police: true, car: '#1e3a8a', skins: { texte: 'tampon', heure: 'laser', position: 'bd', trajet: 'griffon' }, live: 'trajet' }),
+  moq('non-merci', { mascot: 'stop', emoji: '✋', kw: ['non', 'c\'est non'], texte: 'Non merci', paint: '#f87171', skins: { texte: 'laserCut', heure: 'glace', position: 'peinture', rebours: 'tag' }, live: 'rebours' }),
+  moq('ghoste', { mascot: 'fantome', emoji: '👻', kw: ['vu'], texte: 'Allô ?', skins: { texte: 'glitch', heure: 'calli', position: 'papier', rebours: 'givre' }, live: 'rebours' }),
+  moq('ca-chauffe', { mascot: 'chaud', emoji: '🥵', kw: ['trop chaud', 'chaleur'], texte: 'Trop chaud !', clock: '#f97316', skins: { texte: 'flammes', heure: 'chaleur', position: 'laser', rebours: 'tag' }, live: 'rebours' }),
+  moq('il-fait-froid', { mascot: 'froid', emoji: '🥶', kw: ['brrr', 'froid'], texte: 'Brrr !', snow: 'froid', clock: '#38bdf8', sand: '#e0f2fe', skins: { texte: 'glace', heure: 'bonhomme', position: 'givre', rebours: 'papier' }, live: 'rebours' }),
+  moq('moqueurs-dessines', { dir: 'moqueurs-dessins', mascot: 'grenouille', emoji: '😆', kw: ['mdr', 'je pleure de rire'], texte: 'Mdr !', skins: { texte: 'illus', heure: 'illus', position: 'illus', trajet: 'illus' }, live: 'trajet' }),
 ];

@@ -32,9 +32,11 @@ import type { LegacyFilm } from './sources';
  * Les films hérités, comptés le 2026-12-10 : 29 rayons du catalogue (dont sept langues de « Moqueurs » et de « Calendrier »), et Mee, Meo, Mee & Meo ;
  * puis le socle des packs (#24016) : 49 films des treize packs d'Instants, 84 des vingt et un packs fait main ;
  * puis celui d'« Animés » et du nouveau trait de Mee et de Meo (#24040) : 3 + 4 + 4 films ;
- * puis celui des huit packs du monde réel (#24036) : 8 × 4 films.
+ * puis celui des huit packs du monde réel (#24036) : 8 × 4 films ;
+ * puis celui des dix packs moqueurs, écrits, dont chaque dessin vit dans leurs sept langues (#24037) : 10 × 4 × 7 films,
+ * et des moqueurs dessinés : 4 films.
  */
-const CATALOGUE_FILMS = 6023;
+const CATALOGUE_FILMS = 6307;
 const MEE_FILMS = 264;
 
 const index = readLegacyFilmIndex();
