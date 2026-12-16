@@ -2,7 +2,8 @@
  * LES CHASSES DES POLICES DE ZONE (#23530) — mesure les polices servies sous
  * `public/stickers/catalogue/fonts/` et écrit la table que la mise en page
  * d'une zone lit (`packages/shared/types/sticker-zone-fonts.ts`), son miroir
- * Swift (`MeeshySDK/Stickers/Reference/StickerZoneFonts.swift`), et que les
+ * Swift (`MeeshySDK/Stickers/Reference/StickerZoneFonts.swift`), son miroir
+ * Kotlin (`apps/android/core/model/…/sticker/ref/StickerZoneFonts.kt`, #23225), et que les
  * miroirs comparent (`constants.zoneFonts` des vecteurs de
  * `packages/shared/fixtures/sticker-text-layout/`).
  *
@@ -35,6 +36,9 @@ const fontkit = createRequire(import.meta.url)('fontkit') as { openSync(path: st
 export const ZONE_FONTS_MODULE = fileURLToPath(new URL('../../../../packages/shared/types/sticker-zone-fonts.ts', import.meta.url));
 export const SWIFT_ZONE_FONTS = fileURLToPath(
   new URL('../../../../packages/MeeshySDK/Sources/MeeshySDK/Stickers/Reference/StickerZoneFonts.swift', import.meta.url),
+);
+export const KOTLIN_ZONE_FONTS = fileURLToPath(
+  new URL('../../../../apps/android/core/model/src/main/kotlin/me/meeshy/sdk/model/sticker/ref/StickerZoneFonts.kt', import.meta.url),
 );
 export const LAYOUT_VECTORS = fileURLToPath(
   new URL('../../../../packages/shared/fixtures/sticker-text-layout/sticker-text-layout.vectors.json', import.meta.url),
@@ -120,6 +124,49 @@ ${fonts.map(swiftEntry).join('\n')}
 `;
 }
 
+const kotlinNumber = (value: number | null): string => (value === null ? 'null' : Number.isInteger(value) ? `${value}.0` : `${value}`);
+
+const kotlinEntry = ({ id, font }: Measured): string => {
+  const a = font.advances;
+  const advances = `StickerZoneFontAdvances(${[a.space, a.narrow, a.wide, a.capital, a.small, a.symbol].map(kotlinNumber).join(', ')})`;
+  return `        "${id}" to StickerZoneFont("${font.file}", ${kotlinNumber(font.weight)}, ${advances}),`;
+};
+
+export function kotlinZoneFonts(fonts: readonly Measured[]): string {
+  return `// Écrit par apps/web/scripts/sticker-zone-fonts/run.ts (#23530, #23225) depuis les polices servies : ne se modifie pas à la main.
+package me.meeshy.sdk.model.sticker.ref
+
+/** Les chasses d'une police de zone par classe de glyphe (\`StickerTextMetrics.zoneGlyphClass\`), en fraction de la taille. */
+data class StickerZoneFontAdvances(
+    val space: Double,
+    val narrow: Double,
+    val wide: Double,
+    val capital: Double,
+    val small: Double,
+    val symbol: Double,
+) {
+    fun advance(glyphClass: StickerZoneGlyphClass): Double = when (glyphClass) {
+        StickerZoneGlyphClass.SPACE -> space
+        StickerZoneGlyphClass.NARROW -> narrow
+        StickerZoneGlyphClass.WIDE -> wide
+        StickerZoneGlyphClass.CAPITAL -> capital
+        StickerZoneGlyphClass.SMALL -> small
+        StickerZoneGlyphClass.SYMBOL -> symbol
+    }
+}
+
+/** Une police de zone, servie sous \`/stickers/catalogue/<file>\`, à sa graisse (\`wght\`) si elle est variable. */
+data class StickerZoneFont(val file: String, val weight: Double?, val advances: StickerZoneFontAdvances)
+
+/** La liste fermée des polices qu'une zone peut déclarer : la table de \`packages/shared/types/sticker-zone-fonts.ts\`. */
+object StickerZoneFonts {
+    val TABLE: Map<String, StickerZoneFont> = mapOf(
+${fonts.map(kotlinEntry).join('\n')}
+    )
+}
+`;
+}
+
 const ZONE_FONTS_KEY = '"zoneFonts": ';
 
 export function layoutVectors(fonts: readonly Measured[]): string {
@@ -141,9 +188,10 @@ const closingBrace = (text: string, open: number): number => {
   throw new Error(`${LAYOUT_VECTORS} : « zoneFonts » ne se ferme pas`);
 };
 
-/** Les trois fichiers que la mesure écrit, et leur texte attendu. */
+/** Les quatre fichiers que la mesure écrit, et leur texte attendu. */
 export const zoneFontOutputs = (fonts: readonly Measured[]): readonly (readonly [path: string, text: string])[] => [
   [ZONE_FONTS_MODULE, zoneFontsModule(fonts)],
   [LAYOUT_VECTORS, layoutVectors(fonts)],
   [SWIFT_ZONE_FONTS, swiftZoneFonts(fonts)],
+  [KOTLIN_ZONE_FONTS, kotlinZoneFonts(fonts)],
 ];
