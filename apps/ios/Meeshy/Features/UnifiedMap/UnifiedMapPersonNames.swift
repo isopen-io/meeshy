@@ -28,7 +28,7 @@ nonisolated enum UnifiedMapConfiguredNames {
 /// apparaître personne.
 nonisolated struct UnifiedMapConfiguredPeople: CirclePeopleResolving {
     let base: CirclePeopleResolving
-    let configured: @Sendable () async -> [String: String]
+    let configured: @Sendable @concurrent () async -> [String: String]
 
     func people(for ids: [String]) async -> [String: CirclePerson] {
         async let served = base.people(for: ids)
