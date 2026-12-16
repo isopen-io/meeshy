@@ -13,7 +13,7 @@ describe('les chasses des polices de zone (#23530)', () => {
     expect(fonts.map((font) => font.id).sort()).toEqual(CATALOGUE_FONTS.map((font) => font.id).sort());
   });
 
-  test('la table, ses vecteurs et son miroir Swift sont ceux que la mesure écrit : un fichier changé se rejoue', () => {
+  test('la table, ses vecteurs et ses miroirs Swift et Kotlin sont ceux que la mesure écrit : un fichier changé se rejoue', () => {
     const stale = zoneFontOutputs(fonts).filter(([path, text]) => readFileSync(path, 'utf8') !== text).map(([path]) => path);
     expect(stale).toEqual([]);
     expect(Object.keys(STICKER_ZONE_FONTS).length).toBe(fonts.length);
