@@ -379,6 +379,11 @@
     "bytes": 45247,
     "sha256": "84aadb23d7ac22949f461d98dab3bedcb93d83edfa94e4cb288d7be43d091fed"
   },
+  "mee-emotions@2": {
+    "src": "c0afcc388355b77a.json",
+    "bytes": 45247,
+    "sha256": "c0afcc388355b77ad19db56ef13934366c7cceccd647e9395cdced501c97c50d"
+  },
   "mee-et-meo@1": {
     "src": "925aa491a022ccd1.json",
     "bytes": 59477,
@@ -389,6 +394,11 @@
     "bytes": 60629,
     "sha256": "3dcc4e25f46e55124a602fbd8af0393fc57cb9d89cc6342cec864ce55c2d8acf"
   },
+  "mee-et-meo@3": {
+    "src": "ccb4c6d383512bed.json",
+    "bytes": 60630,
+    "sha256": "ccb4c6d383512bed96ce6c6aa7ba310e8c39cba13d2acbde28ecfcaca1cb6a67"
+  },
   "mee-meo-nouveau-trait@1": {
     "src": "2b07636ab32da2f6.json",
     "bytes": 90917,
@@ -398,6 +408,11 @@
     "src": "85faeee8f6dc5fee.json",
     "bytes": 63522,
     "sha256": "85faeee8f6dc5fee8db1796f75876b4466b545c090a7ddf456d7d4d8c30a9bae"
+  },
+  "mee-moments@2": {
+    "src": "0ecaa2a47819b77d.json",
+    "bytes": 63522,
+    "sha256": "0ecaa2a47819b77da0fd1cdb460e97fdedc7c9289751a4146d62b77d4b3e35f4"
   },
   "mee@1": {
     "src": "480fc5ea6c120371.json",
@@ -724,10 +739,20 @@
     "bytes": 44489,
     "sha256": "d49558c575eb3ee4a24ba3d0c1738841a5bd344bceb32e0af28b50fcf81596f7"
   },
+  "meo-emotions@2": {
+    "src": "1935f4b1d9f623db.json",
+    "bytes": 44489,
+    "sha256": "1935f4b1d9f623db3d7f9f4ab05ade9957738654c2eda915509f734f8697a638"
+  },
   "meo-moments@1": {
     "src": "873e0dd451c9dac1.json",
     "bytes": 63386,
     "sha256": "873e0dd451c9dac19cdb241f6b5db821e46e00a4d1e2998904cd1f3e19eaccba"
+  },
+  "meo-moments@2": {
+    "src": "ba9e382f906c4338.json",
+    "bytes": 63386,
+    "sha256": "ba9e382f906c43381c56c737cc4365dd8ff274b7c451f1eddb5684a8093da70b"
   },
   "meo@1": {
     "src": "2ea38ef1c2761e1c.json",

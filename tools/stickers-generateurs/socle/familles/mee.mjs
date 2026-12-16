@@ -43,7 +43,7 @@ const road = (pts) => {
 
 /** Des confettis de Mee qui tombent, chacun décalé sur la boucle, sans jamais quitter la toile. */
 const confetti = (spots, role = 'p1', period = 2.4) =>
-  spots.map(([x, y], i) => at(x, y, P.confetti(CONFETTI[i % CONFETTI.length]), { role, d: -(period * i) / spots.length, rot: i * 37 })).join('');
+  spots.map(([x, y], i) => at(x, y, `<g transform="rotate(${i * 37})">${P.confetti(CONFETTI[i % CONFETTI.length])}</g>`, { role, d: -(period * i) / spots.length })).join('');
 
 /**
  * La page de calendrier : la reliure à la couleur de crête du personnage, deux anneaux, une page qui s'arrache, et
@@ -71,12 +71,12 @@ const PAGE = '@keyframes mee-page{0%,50%{transform:rotate(0) translate(0,0);opac
 
 /** Le vol d'un personnage le long d'une route : il part, suit la courbe, se pose et s'efface avant de repartir. */
 function flight(pts, { k, lift = 24 }) {
-  const path = bezier(pts, 8).map(([x, y]) => [x, y]);
+  const path = bezier(pts, 5);
   const half = (140 * k) / 2;
   const [x0, y0] = path[0];
   const keys = routeKeyframes('mee-route', path, { hold: 0.14 });
   const fade = '@keyframes mee-route-fade{0%{opacity:0}8%,86%{opacity:1}100%{opacity:0}}';
-  const css = `${keys}${fade}.mee-s .route{animation:mee-route 4s ease-in-out infinite}.mee-s .route-fade{animation:mee-route-fade 4s linear infinite}`;
+  const css = `${keys}${fade}.mee-s .route{animation:mee-route 4.8s ease-in-out infinite}.mee-s .route-fade{animation:mee-route-fade 4.8s linear infinite}`;
   return { css, origin: { x: x0 - half, y: y0 - half - lift } };
 }
 
@@ -89,7 +89,7 @@ const EMOTIONS = {
     const h = holder(p.texte, { cx: 140, cy: 52, size: 30, minW: 104, maxW: 208, padX: 36, padY: 30, tail: { at: 0, to: [96, 108] } });
     const pose = c === 'mee' ? { eyes: 'joy', beak: 'open', acc: ['blush'] } : { eyes: 'wink', beak: 'smile', acc: ['blush'] };
     const body = `${shadow(70, 226, 40)}${hummingbird(c, pose, { x: 6, y: 96, k: 0.9, uid })}${hearts('p1', [[196, 150], [212, 198]], 1.2, heartOf(c))}${sparkles('p2', [[206, 112], [150, 212], [190, 218]], 1.6)}${h.svg}${h.text}`;
-    return { svg: meeDoc({ body, motion: act({ b1: ['float', 2.4], wr1: ['waveR', 1.6], e1: ['blink', 3.6], p1: ['beat', 1.2], p2: ['twinkle', 1.6] }) }), frame: h.frame };
+    return { svg: meeDoc({ body, motion: act({ b1: ['float', 2.4], wr1: ['waveR', 1.2], e1: ['blink', 2.4], p1: ['beat', 1.2], p2: ['twinkle', 1.2] }) }), frame: h.frame };
   },
   heure(p) {
     const c = lead(p);
@@ -105,7 +105,7 @@ const EMOTIONS = {
     const h = holder('Paris', { cx: 120, cy: 200, size: 30, minW: 108, maxW: 196, fill: TINT.position });
     const pin = `${at(180, 124, `<ellipse rx="18" ry="5" fill="none" stroke="${crestOf(c)}" stroke-width="3"/>`, { role: 'p3' })}${shadow(180, 124, 16)}${at(180, 78, P.pin(crestOf(c)), { role: 'p1', s: 2.2 })}`;
     const body = `${pin}${hummingbird(c, { eyes: 'joy', beak: 'open' }, { x: 2, y: 52, k: 0.86, uid })}${h.svg}${onRim(h.frame, P.pin(crestOf(c)))}${h.text}`;
-    return { svg: meeDoc({ body, motion: act({ b1: ['float', 2.4], wr1: ['pointR', 2.4], e1: ['blink', 3.4], p1: ['hop', 1.6], p3: ['ring', 1.6] }) }), frame: h.frame };
+    return { svg: meeDoc({ body, motion: act({ b1: ['float', 2.4], wr1: ['pointR', 2.4], e1: ['blink', 2.4], p1: ['float', 1.2], p3: ['ring', 1.2] }) }), frame: h.frame };
   },
   trajet(p) {
     const c = lead(p);
@@ -115,15 +115,15 @@ const EMOTIONS = {
     const { css, origin } = flight(pts, { k });
     const h = holder('2,4 km', { cx: 120, cy: 200, size: 30, minW: 112, maxW: 180, fill: TINT.trajet });
     const flyer = `<g class="route-fade"><g class="route">${hummingbird(c, { eyes: 'joy', beak: 'smile' }, { x: origin.x, y: origin.y, k, uid })}</g></g>`;
-    const body = `${road(pts)}${at(36, 136, P.house(), { s: 0.8 })}${at(198, 76, P.pin(crestOf(c)), { role: 'p1', s: 1.4 })}${sparkles('p2', [[150, 52], [66, 70], [224, 140]], 1.6)}${flyer}${h.svg}${onRim(h.frame, P.car(), 0.42, -2)}${h.text}`;
-    return { svg: meeDoc({ body, motion: act({ wl1: ['flapL', 0.4], wr1: ['flapR', 0.4], p1: ['hop', 1.6], p2: ['twinkle', 1.6] }), extra: css }), frame: h.frame };
+    const body = `${road(pts)}${at(36, 136, P.house(), { s: 0.8 })}${at(198, 76, P.pin(crestOf(c)), { role: 'p1', s: 1.4 })}${sparkles('p2', [[150, 52], [66, 70]], 1.6)}${flyer}${h.svg}${onRim(h.frame, P.car(), 0.42, -2)}${h.text}`;
+    return { svg: meeDoc({ body, motion: act({ wl1: ['flapL', 0.6], wr1: ['flapR', 0.6], p1: ['float', 2.4], p2: ['twinkle', 1.6] }), extra: css }), frame: h.frame };
   },
   rebours(p) {
     const c = lead(p);
     const uid = uidOf(p, 'rebours');
     const cal = calendar('J-3', { cx: 164, top: 44, h: 132, size: 56, ink: crestOf(c), band: crestOf(c) });
-    const body = `${confetti([[34, 56], [70, 64], [104, 50], [218, 120], [56, 92]])}${shadow(58, 220, 36)}${cal.svg}${cal.text}${hummingbird(c, { eyes: 'star', beak: 'open', acc: ['party'] }, { x: 0, y: 100, k: 0.8, uid })}`;
-    return { svg: meeDoc({ body, motion: act({ b1: ['hops', 1.6], wl1: ['clapL', 0.8], wr1: ['clapR', 0.8], p1: ['fall', 2.4] }), extra: PAGE }), frame: cal.frame };
+    const body = `${confetti([[34, 56], [70, 64], [104, 50], [218, 120], [56, 92]])}${shadow(58, 220, 36)}${cal.svg}${cal.text}${hummingbird(c, { eyes: 'star', beak: 'open', acc: ['party'] }, { x: 8, y: 100, k: 0.78, uid })}`;
+    return { svg: meeDoc({ body, motion: act({ b1: ['hops', 2.4], wl1: ['clapL', 0.8], wr1: ['clapR', 0.8], p1: ['fall', 2.4] }), extra: PAGE }), frame: cal.frame };
   },
 };
 
@@ -138,22 +138,22 @@ const MOMENTS = {
     const h = holder(p.texte, { ...BAND, cx: 120, fill: TINT.lettre, rx: 10 });
     const pose = c === 'mee' ? { eyes: 'heart', beak: 'smile' } : { eyes: 'wink', beak: 'smile' };
     const body = `${hearts('p2', [[40, 70], [36, 130], [210, 140]], 1.2, heartOf(c))}${instantBird(p, 'texte', pose)}${at(198, 64, P.envelope(c === 'mee' ? '#fff1f2' : '#ede9fe'), { role: 'p1', s: 0.9 })}${h.svg}${onRim(h.frame, P.heart(crestOf(c), 12), 0.7, -2)}${h.text}`;
-    return { svg: meeDoc({ body, motion: act({ b1: ['float', 2.4], e1: ['blink', 3.2], p1: ['float', 2], p2: ['beat', 1.2] }) }), frame: h.frame };
+    return { svg: meeDoc({ body, motion: act({ b1: ['float', 2.4], e1: ['blink', 2.4], p1: ['float', 1.2], p2: ['beat', 1.2] }) }), frame: h.frame };
   },
   heure(p) {
     const c = lead(p);
     const h = holder('18:30', { ...BAND, cx: 120, fill: TINT.heure });
-    const cup = `${at(200, 132, P.cup(), { s: 1.3 })}${many([[194, 106], [206, 104]], P.steamPuff(), 'p2', 2)}`;
+    const cup = `${at(200, 132, P.cup(), { s: 1.3 })}${many([[194, 106], [206, 104]], P.steamPuff(), 'p2', 2.4)}`;
     const pose = c === 'mee' ? { eyes: 'closed', beak: 'smile' } : { eyes: 'open', beak: 'smile' };
     const body = `${sunAt(40, 50, 'p1', 0.8)}${instantBird(p, 'heure', pose)}${cup}${h.svg}${onRim(h.frame, P.clockFace(), 0.62, -2)}${h.text}`;
-    return { svg: meeDoc({ body, motion: act({ p1: ['rays', 8], p2: ['steam', 2], b1: ['breathe', 2.4], e1: ['blink', 3.4] }) }), frame: h.frame };
+    return { svg: meeDoc({ body, motion: act({ p1: ['rays', 4.8], p2: ['steam', 2.4], b1: ['breathe', 2.4], e1: ['blink', 2.4] }) }), frame: h.frame };
   },
   position(p) {
     const c = lead(p);
     const h = holder('Paris', { ...BAND, cx: 120, fill: TINT.position });
     const land = `${at(46, 146, P.mountain(), { s: 0.7 })}${at(206, 136, P.tree(), { s: 0.9 })}`;
     const body = `${land}${instantBird(p, 'position', { eyes: 'joy', beak: 'open' })}${at(162, 40, P.pin(crestOf(c)), { role: 'p1', s: 1.1 })}${h.svg}${onRim(h.frame, P.pin(crestOf(c)))}${h.text}`;
-    return { svg: meeDoc({ body, motion: act({ b1: ['float', 2.4], wr1: ['waveR', 2], p1: ['hop', 1.6], e1: ['blink', 3] }) }), frame: h.frame };
+    return { svg: meeDoc({ body, motion: act({ b1: ['float', 2.4], wr1: ['waveR', 2.4], p1: ['float', 1.2], e1: ['blink', 2.4] }) }), frame: h.frame };
   },
   trajet(p) {
     const c = lead(p);
@@ -161,14 +161,14 @@ const MOMENTS = {
     const route = `<path d="M26 156Q120 136 208 152" fill="none" stroke="#cbd5e1" stroke-width="12" stroke-linecap="round"/><path d="M26 156Q120 136 208 152" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="7 9"/>`;
     const car = at(118, 136, P.car(), { role: 'p2', s: 0.8 });
     const body = `${route}${at(212, 128, P.pin(crestOf(c)), { role: 'p1', s: 0.9 })}${car}${instantBird(p, 'trajet', { eyes: 'joy', beak: 'open' }, { x: 78, y: 22, k: 0.7 })}${h.svg}${onRim(h.frame, P.car(), 0.42, -2)}${h.text}`;
-    return { svg: meeDoc({ body, motion: act({ b1: ['float', 2], wl1: ['flapL', 0.4], wr1: ['flapR', 0.4], p1: ['hop', 1.6], p2: ['dash', 2.4] }) }), frame: h.frame };
+    return { svg: meeDoc({ body, motion: act({ b1: ['float', 2.4], wl1: ['flapL', 0.4], wr1: ['flapR', 0.4], p1: ['float', 1.2], p2: ['dash', 2.4] }) }), frame: h.frame };
   },
   rebours(p) {
     const c = lead(p);
     const h = holder('J-3', { ...BAND, cx: 120, fill: TINT.fete, ink: crestOf(c) });
     const party = `${at(38, 96, P.balloon('#f43f5e'), { role: 'p1' })}${at(64, 110, P.balloon('#fbbf24'), { role: 'p1', d: -1.2, s: 0.85 })}${at(202, 146, P.giftBox())}${at(202, 146, P.giftLid(), { role: 'p2' })}`;
     const body = `${party}${instantBird(p, 'rebours', { eyes: 'star', beak: 'open', acc: ['party'] })}${h.svg}${onRim(h.frame, P.hourglass(), 0.62, -2)}${h.text}`;
-    return { svg: meeDoc({ body, motion: act({ p1: ['sway', 2.4], p2: ['lid', 2.4], b1: ['hops', 1.8], e1: ['blink', 3] }) }), frame: h.frame };
+    return { svg: meeDoc({ body, motion: act({ p1: ['sway', 2.4], p2: ['lid', 2.4], b1: ['hops', 2.4], e1: ['blink', 2.4] }) }), frame: h.frame };
   },
 };
 
@@ -179,7 +179,7 @@ const DUO = {
     const h = holder(p.texte, { cx: 120, cy: 46, size: 30, minW: 110, maxW: 212, padX: 36, padY: 30, tail: { at: 111, to: [120, 98] } });
     const birds = duo(p, 'texte', { mee: { eyes: 'heart', beak: 'open', acc: ['blush'] }, meo: { eyes: 'joy', beak: 'smile', acc: ['blush'] } }, { y: 92 });
     const body = `${shadow(70, 190, 30)}${shadow(170, 190, 30)}${birds}${hearts('p1', [[120, 140]], 1.2, '#e11d48')}${sparkles('p2', [[24, 90], [216, 90], [120, 210]], 1.6)}${h.svg}${h.text}`;
-    return { svg: meeDoc({ body, motion: act({ b1: ['float', 2.4], b2: ['float', 2.4, 1.2], wr1: ['waveR', 1.6], wr2: ['waveR', 1.6, 0.8], e1: ['blink', 3.6], e2: ['blink', 3.2], p1: ['beat', 1.2], p2: ['twinkle', 1.6] }) }), frame: h.frame };
+    return { svg: meeDoc({ body, motion: act({ b1: ['float', 2.4], b2: ['float', 2.4, 1.2], wr1: ['waveR', 1.2], wr2: ['waveR', 1.2, 0.6], e1: ['blink', 2.4], e2: ['blink', 2.4, 1.2], p1: ['beat', 1.2], p2: ['twinkle', 1.2] }) }), frame: h.frame };
   },
   heure(p) {
     const h = holder('18:30', { cx: 120, cy: 202, size: 30, minW: 108, maxW: 150, fill: TINT.heure });
@@ -189,16 +189,16 @@ const DUO = {
   },
   position(p) {
     const h = holder('Paris', { cx: 120, cy: 202, size: 30, minW: 108, maxW: 200, fill: TINT.position });
-    const pin = `${at(120, 102, '<ellipse rx="16" ry="4.5" fill="none" stroke="#e11d48" stroke-width="3"/>', { role: 'p3' })}${at(120, 56, P.pin('#e11d48'), { role: 'p1', s: 1.9 })}`;
+    const pin = `${at(120, 106, '<ellipse rx="16" ry="4.5" fill="none" stroke="#e11d48" stroke-width="3"/>', { role: 'p3' })}${at(120, 62, P.pin('#e11d48'), { role: 'p1', s: 1.9 })}`;
     const birds = duo(p, 'position', { mee: { eyes: 'joy', beak: 'open' }, meo: { eyes: 'joy', beak: 'smile' } }, { y: 86 });
     const body = `${pin}${birds}${h.svg}${onRim(h.frame, P.pin('#e11d48'))}${h.text}`;
-    return { svg: meeDoc({ body, motion: act({ b1: ['float', 2.4], b2: ['float', 2.4, 1.2], wr1: ['pointR', 2.4], wr2: ['pointR', 2.4, 0.6], p1: ['hop', 1.6], p3: ['ring', 1.6] }) }), frame: h.frame };
+    return { svg: meeDoc({ body, motion: act({ b1: ['float', 2.4], b2: ['float', 2.4, 1.2], wr1: ['pointR', 2.4], wr2: ['pointR', 2.4, 0.6], p1: ['float', 1.2], p3: ['ring', 1.2] }) }), frame: h.frame };
   },
   rebours(p) {
     const cal = calendar('J-3', { cx: 120, top: 18, h: 104, size: 50, ink: '#e11d48', band: '#7c3aed' });
     const birds = duo(p, 'rebours', { mee: { eyes: 'star', beak: 'open', acc: ['party'] }, meo: { eyes: 'joy', beak: 'open', acc: ['party'] } }, { y: 124, k: 0.6, inset: 14 });
-    const body = `${confetti([[30, 48], [210, 52], [36, 96], [204, 100], [120, 140]])}${shadow(56, 214, 28)}${shadow(184, 214, 28)}${cal.svg}${cal.text}${birds}`;
-    return { svg: meeDoc({ body, motion: act({ b1: ['hops', 1.6], b2: ['hops', 1.6, 0.8], wl1: ['clapL', 0.8], wr1: ['clapR', 0.8], wl2: ['clapL', 0.8, 0.4], wr2: ['clapR', 0.8, 0.4], p1: ['fall', 2.4] }), extra: PAGE }), frame: cal.frame };
+    const body = `${confetti([[30, 52], [210, 56], [120, 140]])}${shadow(56, 214, 28)}${shadow(184, 214, 28)}${cal.svg}${cal.text}${birds}`;
+    return { svg: meeDoc({ body, motion: act({ b1: ['hops', 2.4], b2: ['hops', 2.4, 1.2], wl1: ['clapL', 0.8], wr1: ['clapR', 0.8], wl2: ['clapL', 0.8, 0.4], wr2: ['clapR', 0.8, 0.4], p1: ['fall', 2.4] }), extra: PAGE }), frame: cal.frame };
   },
 };
 
