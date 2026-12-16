@@ -11,28 +11,12 @@
  * Le compte rendu dit combien de clés sont tombées, par famille (`auth`, `bring`, `socket`,
  * `http` pour `@fastify/rate-limit`…), et si le parcours a été interrompu par son plafond.
  *
+ * Sans zod : le web lit la confirmation et le compte rendu de ce module (#18924) ; les
+ * schémas des corps vivent à la frontière, dans la route de la passerelle.
+ *
  * @module @meeshy/shared/types/admin-rate-limits
  */
-import { z } from 'zod';
-
 export const RATE_LIMIT_RESET_ALL_CONFIRMATION = 'all' as const;
-
-export const userRateLimitResetBodySchema = z
-  .object({
-    ip: z.string().trim().min(2).max(64).regex(/^[0-9A-Fa-f:.]+$/).optional(),
-    reason: z.string().trim().max(500).optional(),
-  })
-  .strict();
-
-export const allRateLimitResetBodySchema = z
-  .object({
-    confirm: z.literal(RATE_LIMIT_RESET_ALL_CONFIRMATION),
-    reason: z.string().trim().max(500).optional(),
-  })
-  .strict();
-
-export type UserRateLimitResetBody = z.infer<typeof userRateLimitResetBodySchema>;
-export type AllRateLimitResetBody = z.infer<typeof allRateLimitResetBodySchema>;
 
 export type RateLimitResetReport = {
   readonly scope: 'user' | 'all';

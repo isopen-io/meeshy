@@ -14,11 +14,8 @@
  * des clés est celui du site unique `services/admin/rate-limit-reset.ts`.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import {
-  allRateLimitResetBodySchema,
-  userRateLimitResetBodySchema,
-  type RateLimitResetReport,
-} from '@meeshy/shared/types/admin-rate-limits';
+import { z } from 'zod';
+import { RATE_LIMIT_RESET_ALL_CONFIRMATION, type RateLimitResetReport } from '@meeshy/shared/types/admin-rate-limits';
 import { errorResponseSchema, validationErrorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { requireAdminRank, requirePermission } from '../../middleware/authorize';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
@@ -36,6 +33,20 @@ export type AdminRateLimitDeps = {
 };
 
 const USER_AGENT_MAX = 256;
+
+const userRateLimitResetBodySchema = z
+  .object({
+    ip: z.string().trim().min(2).max(64).regex(/^[0-9A-Fa-f:.]+$/).optional(),
+    reason: z.string().trim().max(500).optional(),
+  })
+  .strict();
+
+const allRateLimitResetBodySchema = z
+  .object({
+    confirm: z.literal(RATE_LIMIT_RESET_ALL_CONFIRMATION),
+    reason: z.string().trim().max(500).optional(),
+  })
+  .strict();
 const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
 
 const reportSchema = {
