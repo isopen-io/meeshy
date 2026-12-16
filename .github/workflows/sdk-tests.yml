@@ -108,6 +108,8 @@ on:
       - 'packages/shared/types/sticker-zone-split.ts'
       - 'packages/shared/types/sticker-zone-pieces.ts'
       - 'packages/shared/types/sticker-catalogue.ts'
+      # Le cache pré-rempli des stickers se compare au registre des packs (StickerRefViewTests, 7ab13b5134).
+      - 'packages/shared/design/sticker-packs/packs.json'
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests
       # rejoue ces vecteurs, partagés avec le web et Android.
       - 'packages/shared/fixtures/keyframe-scale.vectors.json'
@@ -221,6 +223,8 @@ on:
       - 'packages/shared/types/sticker-zone-split.ts'
       - 'packages/shared/types/sticker-zone-pieces.ts'
       - 'packages/shared/types/sticker-catalogue.ts'
+      # Le cache pré-rempli des stickers se compare au registre des packs (StickerRefViewTests, 7ab13b5134).
+      - 'packages/shared/design/sticker-packs/packs.json'
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests
       # rejoue ces vecteurs, partagés avec le web et Android.
       - 'packages/shared/fixtures/keyframe-scale.vectors.json'
