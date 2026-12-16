@@ -30,6 +30,8 @@ import {
   type Size,
 } from '@/lib/calls/call-bubble';
 import { browserPreferenceStorage } from '@/lib/calls/call-devices';
+import { reducedTitle } from '@/lib/calls/call-header';
+import { cachedCallNames } from '@/lib/calls/call-header-names';
 import { pipOpenStore, remoteSource } from '@/lib/calls/call-pip';
 import { reducedFrameOf, REDUCED_STATE_KEY, type ReducedState } from '@/lib/calls/call-reduced-frame';
 import { peerColor } from '@/lib/calls/call-speaker-color';
@@ -188,6 +190,9 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
   const wheel = useRef(0);
   const source = remoteSource(call);
   const shown = reducedFrameOf(call, useOnline());
+  /* Le nom que le lecteur d'écran entend : le nom donné (#17341), sinon le nom d'affichage — celui de la pastille. Rien ne l'écrit (#24128). */
+  const names = cachedCallNames(call);
+  const title = reducedTitle({ givenName: names.givenName, groupName: names.groupName, displayName: call.title });
   const tint = peerColor(call);
   const kind = source === null ? 'portrait' : 'video';
   const tier = fittingTier(placement.tier, viewport, INSETS, (candidate) => bubbleSize(kind, candidate));
@@ -270,7 +275,7 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
     <>
       <div
         role="group"
-        aria-label={`${call.title} · ${translate(language, 'call.bubble.ongoing')}`}
+        aria-label={`${title} · ${translate(language, 'call.bubble.ongoing')}`}
         ref={frame}
         popover="manual"
         className={`fixed z-[190] flex flex-col overflow-hidden rounded-card ${BUBBLE_GLASS.className}`}
@@ -316,7 +321,7 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
           {source === null ? (
             <PeerAvatar presenceKey={call.peerKey ?? undefined} initials={initialsOf(call.title)} color={tint} size={AVATAR[tier]} {...(call.avatar === null ? {} : { src: call.avatar })} />
           ) : (
-            <StreamVideo stream={source.stream} mirrored={source.mirrored} fit={source.fit} className="absolute inset-0 size-full" label={call.title} />
+            <StreamVideo stream={source.stream} mirrored={source.mirrored} fit={source.fit} className="absolute inset-0 size-full" label={title} />
           )}
           <span id={hintId} className="sr-only">
             {`${translate(language, 'call.bubble.moveHint')}. ${translate(language, 'call.bubble.resizeHint')}`}
