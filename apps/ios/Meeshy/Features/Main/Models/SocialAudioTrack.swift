@@ -306,7 +306,8 @@ struct SocialVoiceSelection {
             senderAvatarURL: senderAvatarURL,
             receivedAt: receivedAt,
             trackLanguage: served.language,
-            isTranslatedTrack: served.isTranslated
+            isTranslatedTrack: served.isTranslated,
+            playsOverMedia: true
         )
     }
 

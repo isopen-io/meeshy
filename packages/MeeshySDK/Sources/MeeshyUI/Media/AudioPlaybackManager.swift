@@ -54,6 +54,13 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
     /// pour un appel Meeshy). Sinon le moteur se met en pause à une
     /// interruption et reprend à sa fin (#11040).
     public var respondsToSessionInterruptions = true
+
+    /// `true` quand l'hôte a mis les autres médias en pause AVANT de faire
+    /// parler ce moteur (vocal d'un commentaire écouté par-dessus un post, un
+    /// réel ou une story, #24148) : démarrer n'arrête alors que les autres
+    /// vocaux, et laisse la vidéo et le son des scènes gelés en place pour
+    /// qu'ils reprennent à la fin du vocal.
+    public var playsOverHeldMedia = false
     var interruptionLedger = InterruptionResumeLedger()
     var sessionSignalCancellables = Set<AnyCancellable>()
     /// `AVAudioSession.isOtherAudioPlaying` — injectable pour les témoins.
