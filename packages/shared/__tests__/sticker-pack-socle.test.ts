@@ -35,7 +35,6 @@ const docs = PACK_LANGUAGES.map((language) => readJson<StickerCatalogueLanguageD
 /** Les packs officiels qui n'ont pas ENCORE leur socle : la liste ne fait que diminuer. */
 const SANS_SOCLE: readonly string[] = [
   'mee-emotions', 'meo-emotions', 'mee-et-meo', 'mee-moments', 'meo-moments',
-  'calendrier', 'meteo-fetes', 'lieux', 'monuments', 'duos', 'kawaii', 'droles', 'culture', 'geek',
 ];
 
 const SOCLE = [
@@ -134,9 +133,9 @@ describe('le socle de chaque pack officiel (#24016)', () => {
     const framed = (SOCLE_PACKS as readonly Pack[]).filter((p) => cadres[p.family] !== undefined);
     expect(framed.map((p) => p.pack).sort()).toEqual(
       [
-        'animaux', 'animes', 'ca-chauffe', 'cheh', 'ghoste', 'il-fait-froid', 'je-denonce', 'mdr', 'monde-aplat', 'monde-bombe', 'monde-craie',
-        'monde-neon', 'monde-papier', 'monde-trait', 'moqueries', 'moqueurs-dessines', 'non-merci', 'ptdr', 'situations', 'trait-mee', 'trait-meo',
-        'tu-deranges',
+        'animaux', 'animes', 'ca-chauffe', 'calendrier', 'cheh', 'culture', 'droles', 'duos', 'geek', 'ghoste', 'il-fait-froid', 'je-denonce',
+        'kawaii', 'lieux', 'mdr', 'meteo-fetes', 'monde-aplat', 'monde-bombe', 'monde-craie', 'monde-neon', 'monde-papier', 'monde-trait',
+        'monuments', 'moqueries', 'moqueurs-dessines', 'non-merci', 'ptdr', 'situations', 'trait-mee', 'trait-meo', 'tu-deranges',
       ],
     );
     framed.forEach((p) => {

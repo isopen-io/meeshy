@@ -22,6 +22,11 @@ const monde = (pack, style, o) => ({ pack, style, family: 'monde-reel', dir: 'mo
 const moq = (pack, o) => ({ pack, family: 'moqueurs', dir: 'moqueurs', ...o });
 /** Mee et Meo au nouveau trait : le personnage du pack (`who`) et sa couleur de crête (`accent`). */
 const trait = (pack, o) => ({ pack, family: 'trait', dir: 'nouveau-trait', ...o });
+/**
+ * L'atelier V6 (#24038) : neuf packs dessinés hors du dépôt (#23804), dont le socle repose les personnages
+ * (`familles/atelier-scenes.mjs`). `calendrier` est un pack écrit : son socle ne porte aucun mot figé.
+ */
+const atelier = (pack, o) => ({ pack, family: 'atelier', dir: pack, ...o });
 
 export const SOCLE_PACKS = [
   inst('instants-heure', { emoji: '⏰', skins: { heure: 'widget', position: 'pilule', texte: 'bulle' }, pal: 0, motion: 'mF', tilt: -3, icon: 'alarm', label: 'À L’HEURE', texte: 'J’arrive !', heureLabel: 'RENDEZ-VOUS', heureSub: 'je serai là', positionSub: 'on se retrouve ici', live: 'rebours', reboursLabel: 'BIENTÔT', reboursSub: 'avant le grand jour' }),
@@ -84,4 +89,14 @@ export const SOCLE_PACKS = [
   moq('ca-chauffe', { mascot: 'chaud', emoji: '🥵', kw: ['trop chaud', 'chaleur'], texte: 'Trop chaud !', clock: '#f97316', skins: { texte: 'flammes', heure: 'chaleur', position: 'laser', rebours: 'tag' }, live: 'rebours' }),
   moq('il-fait-froid', { mascot: 'froid', emoji: '🥶', kw: ['brrr', 'froid'], texte: 'Brrr !', snow: 'froid', clock: '#38bdf8', sand: '#e0f2fe', skins: { texte: 'glace', heure: 'bonhomme', position: 'givre', rebours: 'papier' }, live: 'rebours' }),
   moq('moqueurs-dessines', { dir: 'moqueurs-dessins', mascot: 'grenouille', emoji: '😆', kw: ['mdr', 'je pleure de rire'], texte: 'Mdr !', skins: { texte: 'illus', heure: 'illus', position: 'illus', trajet: 'illus' }, live: 'trajet' }),
+
+  atelier('calendrier', { emoji: '📆', texte: 'À demain !', live: 'rebours' }),
+  atelier('meteo-fetes', { emoji: '🌤️', texte: 'Quel beau temps !', live: 'rebours' }),
+  atelier('lieux', { emoji: '📌', texte: 'On se retrouve ?', live: 'trajet' }),
+  atelier('monuments', { emoji: '🗼', texte: 'Quelle vue !', live: 'rebours' }),
+  atelier('duos', { emoji: '🎈', texte: 'Tu me manques', live: 'trajet' }),
+  atelier('kawaii', { emoji: '🧋', texte: 'Trop mignon !', live: 'rebours' }),
+  atelier('droles', { emoji: '🐦', texte: 'C’est quoi ça ?!', live: 'trajet' }),
+  atelier('culture', { emoji: '🎭', texte: 'Bravo !', live: 'rebours' }),
+  atelier('geek', { emoji: '🦆', texte: 'Ça compile !', live: 'rebours' }),
 ];
