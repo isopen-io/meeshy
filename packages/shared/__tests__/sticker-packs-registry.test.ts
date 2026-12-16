@@ -190,6 +190,17 @@ const BUMPED: Readonly<Record<string, number>> = {
   'aie': 2,
   'humour': 2,
   'main-meteo': 2,
+  /** Les neuf packs de l'atelier V6 reçoivent leur socle — texte, heure, position et un direct, leurs personnages
+   * reposés dans la manière de l'atelier (#24038). */
+  calendrier: 2,
+  'meteo-fetes': 2,
+  lieux: 2,
+  monuments: 2,
+  duos: 2,
+  kawaii: 2,
+  droles: 2,
+  culture: 2,
+  geek: 2,
 };
 
 /** Les trente-deux packs d'avant le découpage thématique (#23999) et la dernière version de chacun : tous retenus. */
