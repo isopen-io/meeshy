@@ -66,26 +66,26 @@ enum CallInAppBannerRule {
         return .answerFullScreen
     }
 
-    /// La course de la poignée qui ouvre : la moitié suffit, un lancer franc aussi.
-    static let openCourse: CGFloat = 120
-    static let openCommitFraction: CGFloat = 0.5
-    /// Le jet vers le haut qui range.
-    static let stowFlick: CGFloat = 40
-    static let stowPredicted: CGFloat = 150
-    static let upwardDamping: CGFloat = 0.25
+    /// La poignée vers le bas n'ouvre le plein écran que sur un tirage LONG ou un lancer FORT
+    /// (retour porteur du 2026-12-16) : décrocher en grand se décide, il ne s'échappe pas.
+    static let openLongPull: CGFloat = 200
+    static let openFlickSurplus: CGFloat = 280
+    /// Vers le haut, un petit jet range l'appel dans la barre du haut.
+    static let stowCourse: CGFloat = 24
+    static let stowPredicted: CGFloat = 80
 
     static func dragOutcome(translation: CGFloat, predictedTranslation: CGFloat) -> CallInAppBannerDrag {
-        if translation >= openCourse * openCommitFraction || predictedTranslation >= openCourse { return .open }
-        if translation <= -stowFlick || predictedTranslation <= -stowPredicted { return .stow }
+        if translation >= openLongPull || predictedTranslation - translation >= openFlickSurplus { return .open }
+        if translation <= -stowCourse || predictedTranslation <= -stowPredicted { return .stow }
         return .settle
     }
 
-    /// Le glissé est progressif : la carte suit le doigt vers le bas en s'étirant comme un
-    /// élastique, résiste vers le haut.
+    /// Le glissé est progressif et élastique dans les deux sens : vers le bas la carte résiste
+    /// franchement, vers le haut elle suit davantage le doigt jusqu'à une butée.
     static func dragOffset(translation: CGFloat) -> CGFloat {
         translation >= 0
-            ? CallElastic.rubberBand(translation, dimension: 300, coefficient: 0.9)
-            : translation * upwardDamping
+            ? CallElastic.rubberBand(translation, dimension: 300, coefficient: 0.5)
+            : -CallElastic.rubberBand(-translation, dimension: 140, coefficient: 1.2)
     }
 }
 

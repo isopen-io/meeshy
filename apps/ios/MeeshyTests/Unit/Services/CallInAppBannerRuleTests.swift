@@ -87,28 +87,46 @@ final class CallInAppBannerRuleTests: XCTestCase {
 
     // MARK: - #24156 — la poignée tirée vers le bas DÉCROCHE en plein écran ; vers le haut, range
 
-    func test_dragOutcome_downPastHalfCourse_opensFullScreen() {
-        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: CallInAppBannerRule.openCourse * 0.6, predictedTranslation: 0), .open)
+    // Retour porteur du 2026-12-16 : vers le bas, l'élastique est PRONONCÉ et n'ouvre que sur un
+    // tirage long ou un lancer fort ; vers le haut, un petit jet suffit à ranger l'appel.
+
+    func test_dragOutcome_longPullDown_opensFullScreen() {
+        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: 220, predictedTranslation: 230), .open)
     }
 
-    func test_dragOutcome_quickFlickDown_opensFullScreen() {
-        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: 20, predictedTranslation: CallInAppBannerRule.openCourse * 1.2), .open)
+    func test_dragOutcome_strongFlickDown_opensFullScreen() {
+        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: 60, predictedTranslation: 420), .open)
     }
 
-    func test_dragOutcome_flickUp_stowsWithoutCutting() {
-        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: -60, predictedTranslation: -200), .stow)
+    func test_dragOutcome_mediumPullDown_settlesBack() {
+        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: 120, predictedTranslation: 160), .settle)
     }
 
-    func test_dragOutcome_shortMoves_settleBack() {
+    func test_dragOutcome_softFlickDown_settlesBack() {
+        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: 40, predictedTranslation: 180), .settle)
+    }
+
+    func test_dragOutcome_lightFlickUp_stowsWithoutCutting() {
+        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: -24, predictedTranslation: -60), .stow)
+        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: -10, predictedTranslation: -90), .stow)
+    }
+
+    func test_dragOutcome_tinyMoves_settleBack() {
         XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: 20, predictedTranslation: 30), .settle)
-        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: -10, predictedTranslation: -20), .settle)
+        XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: -8, predictedTranslation: -20), .settle)
     }
 
-    func test_dragOffset_followsFingerDownElastically_andDampsUpward() {
-        let down = CallInAppBannerRule.dragOffset(translation: 80)
-        XCTAssertGreaterThan(down, 40, "le doigt emmène la carte")
-        XCTAssertLessThan(down, 80, "avec une résistance élastique")
-        XCTAssertEqual(CallInAppBannerRule.dragOffset(translation: -80), -20)
+    func test_dragOffset_downwardElasticIsPronounced() {
+        XCTAssertLessThan(CallInAppBannerRule.dragOffset(translation: 200), 100, "tirer 200 pt n'avance la carte que de moins de 100 pt")
+        XCTAssertGreaterThan(CallInAppBannerRule.dragOffset(translation: 40), 10, "le doigt emmène quand même la carte")
+        XCTAssertLessThan(CallInAppBannerRule.dragOffset(translation: 120), CallInAppBannerRule.dragOffset(translation: 200))
+    }
+
+    func test_dragOffset_upwardIsElasticToo() {
+        let up = CallInAppBannerRule.dragOffset(translation: -80)
+        XCTAssertLessThan(up, -30, "vers le haut la carte suit le doigt")
+        XCTAssertGreaterThan(up, -80, "avec une résistance élastique")
+        XCTAssertGreaterThan(CallInAppBannerRule.dragOffset(translation: -400), -160, "et une butée")
     }
 
     func test_openedMode_incomingRinging_answersThenFullScreen() {

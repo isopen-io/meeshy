@@ -611,4 +611,17 @@ final class CallReturnPointTests: XCTestCase {
         XCTAssertTrue(bubble.contains("CallReturnPoint.showsBubble("), "La bulle se montre selon la règle du point de retour, pastille couverte comprise.")
         XCTAssertTrue(bubble.contains("CallReturnPointFrameKey.self"), "La bulle remonte son cadre touchable à la fenêtre passe-plat.")
     }
+
+    /// #24156 — retour porteur du 2026-12-16 : la bannière d'appel entrant s'affichait au MILIEU de
+    /// l'écran. Pendant la sonnerie, la vignette se tait et la bannière est seule dans la racine de la
+    /// fenêtre passe-plat ; une pile sans hauteur imposée y est centrée par son contrôleur hôte.
+    func test_returnPointRoot_pinsTheBannerToTheTopEdge() throws {
+        let root = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/RootLayers/CallWindowPresenter.swift"))
+        let body = try XCTUnwrap(root.range(of: "struct CallReturnPointRoot").map { String(root[$0.lowerBound...]) })
+        let rootBody = String(body.prefix(upTo: body.range(of: "private var bubble")?.lowerBound ?? body.endIndex))
+        XCTAssertTrue(
+            rootBody.contains(".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)"),
+            "La racine du point de retour occupe toute la fenêtre et pose la bannière en haut."
+        )
+    }
 }

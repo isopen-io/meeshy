@@ -433,6 +433,8 @@ struct CallReturnPointRoot: View {
             // passe-plat de la bulle : l'écran d'en dessous reste touchable.
             CallInAppBannerView(callManager: callManager)
         }
+        // #24156 — seule pendant la sonnerie, la bannière serait centrée par le contrôleur hôte.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onPreferenceChange(CallReturnPointFrameKey.self) { frameSink.update($0) }
     }
 
