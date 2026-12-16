@@ -1,5 +1,14 @@
 // Les familles qui dessinent le socle : chacune rend `texte`, `heure`, `position`, et son direct (`rebours`, `trajet`).
+import { ANIMES, ANIMES_CADRES } from './animes.mjs';
 import { FAIT_MAIN } from './fait-main.mjs';
 import { INSTANTS } from './instants.mjs';
+import { TRAIT, TRAIT_CADRES } from './trait.mjs';
 
-export const FAMILIES = { instants: INSTANTS, 'fait-main': FAIT_MAIN };
+export const FAMILIES = { instants: INSTANTS, 'fait-main': FAIT_MAIN, animes: ANIMES, trait: TRAIT };
+
+/**
+ * Le CADRE de la ligne de donnée de chaque sorte, chez les familles qui le déclarent (#24040) : la boîte du contenant
+ * (bulle, pastille, carte, page) que la ligne réécrite par le client ne quitte jamais, avant son inclinaison `rot`
+ * autour de (`cx`, `cy`).
+ */
+export const CADRES = { animes: ANIMES_CADRES, trait: TRAIT_CADRES };
