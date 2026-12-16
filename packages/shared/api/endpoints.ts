@@ -92,6 +92,7 @@ import * as userGroup from './endpoints/user.js';
 import * as userPreferencesGroup from './endpoints/user-preferences.js';
 import * as usersGroup from './endpoints/users.js';
 import * as voiceGroup from './endpoints/voice.js';
+import * as webhooksGroup from './endpoints/webhooks.js';
 import * as worldGroup from './endpoints/world.js';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -163,6 +164,7 @@ export const API_ENDPOINTS = {
   userPreferences: userPreferencesGroup,
   users: usersGroup,
   voice: voiceGroup,
+  webhooks: webhooksGroup,
   world: worldGroup,
 } as const;
 
@@ -380,6 +382,8 @@ export const API_PATH_TEMPLATES = [
   '/api/v1/auth/phone-transfer/resend',
   '/api/v1/auth/phone-transfer/verify',
   '/api/v1/auth/phone-transfer/verify-registration',
+  '/api/v1/auth/phone/whatsapp-challenge',
+  '/api/v1/auth/phone/whatsapp-challenge/:challengeId',
   '/api/v1/auth/refresh',
   '/api/v1/auth/register',
   '/api/v1/auth/resend-verification',
@@ -952,6 +956,7 @@ export const API_PATH_TEMPLATES = [
   '/api/v1/voice/transcribe',
   '/api/v1/voice/translate',
   '/api/v1/voice/translate/async',
+  '/api/v1/webhooks/whatsapp',
   '/api/v1/world',
   '/api/v1/world/participants/:participantId',
   '/attachments/:attachmentId/analysis',
@@ -1177,6 +1182,8 @@ export const API_PATH_METHODS: Readonly<Record<ApiPath, readonly HttpMethod[]>> 
   '/api/v1/auth/phone-transfer/resend': ['POST'],
   '/api/v1/auth/phone-transfer/verify': ['POST'],
   '/api/v1/auth/phone-transfer/verify-registration': ['POST'],
+  '/api/v1/auth/phone/whatsapp-challenge': ['POST'],
+  '/api/v1/auth/phone/whatsapp-challenge/:challengeId': ['GET'],
   '/api/v1/auth/refresh': ['POST'],
   '/api/v1/auth/register': ['POST'],
   '/api/v1/auth/resend-verification': ['POST'],
@@ -1749,6 +1756,7 @@ export const API_PATH_METHODS: Readonly<Record<ApiPath, readonly HttpMethod[]>> 
   '/api/v1/voice/transcribe': ['POST'],
   '/api/v1/voice/translate': ['POST'],
   '/api/v1/voice/translate/async': ['POST'],
+  '/api/v1/webhooks/whatsapp': ['GET', 'POST'],
   '/api/v1/world': ['GET'],
   '/api/v1/world/participants/:participantId': ['GET'],
   '/attachments/:attachmentId/analysis': ['GET', 'POST'],

@@ -674,6 +674,12 @@ const PENDING_CLIENT_ENTRIES = {
   // (stickers, décorations, achievements) avec leurs exemples ; iOS, Android et le web ne l'appellent pas
   // encore — #24020 reste ouverte pour leur lot.
   'publishers.bySlugShops': { issue: 24020, reason: 'GET /publishers/:slug/shops — vitrine d’un créateur par genre, lot client iOS/Android/web' },
+  // Vérification du numéro par WhatsApp reçu (#24088, 2026-12-15) : la passerelle seule, les lots
+  // client web/iOS/Android (#24090/#24091/#24092) l'appelleront en remplacement du SMS payant.
+  'auth.phoneWhatsappChallenge': { issue: 24088, reason: 'POST /auth/phone/whatsapp-challenge — ouvre le défi, lot client web/iOS/Android' },
+  'auth.phoneWhatsappChallengeByChallengeId': { issue: 24088, reason: 'GET /auth/phone/whatsapp-challenge/:challengeId — l’état du défi, lot client web/iOS/Android' },
+  // Le webhook lui-même n'a jamais d'appelant Meeshy : Meta seul le POSTe (preuve de détention du numéro).
+  'webhooks.whatsapp': { issue: 24088, reason: 'GET+POST /webhooks/whatsapp — vérification Meta et remise du message, appelé par Meta seul' },
 };
 
 // 274 -> 271 (#6375, 2026-11-07) : `communities.byIdMembers`, `.byIdMembersByMemberId` et

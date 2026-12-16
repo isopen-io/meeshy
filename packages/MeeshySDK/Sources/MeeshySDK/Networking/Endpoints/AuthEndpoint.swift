@@ -38,6 +38,8 @@ public enum AuthEndpoint: MeeshyEndpoint, Sendable {
     case phoneTransferResend
     case phoneTransferVerify
     case phoneTransferVerifyRegistration
+    case phoneWhatsappChallenge
+    case phoneWhatsappChallengeByChallengeId(challengeId: String)
     case refresh
     case register
     case resendVerification
@@ -80,6 +82,8 @@ public enum AuthEndpoint: MeeshyEndpoint, Sendable {
         case .phoneTransferResend: return "/api/v1/auth/phone-transfer/resend"
         case .phoneTransferVerify: return "/api/v1/auth/phone-transfer/verify"
         case .phoneTransferVerifyRegistration: return "/api/v1/auth/phone-transfer/verify-registration"
+        case .phoneWhatsappChallenge: return "/api/v1/auth/phone/whatsapp-challenge"
+        case .phoneWhatsappChallengeByChallengeId(let challengeId): return "/api/v1/auth/phone/whatsapp-challenge/\(challengeId)"
         case .refresh: return "/api/v1/auth/refresh"
         case .register: return "/api/v1/auth/register"
         case .resendVerification: return "/api/v1/auth/resend-verification"
