@@ -362,20 +362,34 @@ export function catalogueInstantZones(instant: CatalogueInstantReading, index: C
 
 type Shelves = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 
-/** Les dossiers du catalogue écrits en sept langues (`drawnIn`) : un dessin par langue, un seul relevé. */
-const WRITTEN_DIRS: ReadonlySet<string> = new Set(STICKER_CATALOGUE_PACKS.flatMap((pack) => ('drawnIn' in pack ? [pack.dir] : [])));
+/** Les dossiers du catalogue écrits en sept langues (`drawnIn`), et leurs langues, celle d'écriture en tête. */
+const WRITTEN_DIRS: ReadonlyMap<string, readonly string[]> = new Map(STICKER_CATALOGUE_PACKS.flatMap((pack) => ('drawnIn' in pack ? [[pack.dir, pack.drawnIn] as const] : [])));
+
+/** L'empreinte du SVG qu'un film a tourné : la première colonne de son entrée d'index ; `null` si illisible. */
+const drawingOf = (entry: unknown): string | null => (Array.isArray(entry) && typeof entry[0] === 'string' ? entry[0] : null);
+
+/**
+ * Un dessin d'un pack écrit est-il LE MÊME dans chacune de ses langues (#24037) ? Le socle d'un pack moqueur ne porte
+ * aucun mot figé : son film sans donnée, tourné sur l'original, vaut alors pour toutes. Une langue sans film, ou dont
+ * le film a tourné un autre SVG, n'est pas prouvée identique.
+ */
+function drawnAlikeInEveryLanguage(films: Shelves, dir: string, name: string, languages: readonly string[]): boolean {
+  const original = drawingOf(films[dir]?.[name]);
+  return original !== null && languages.slice(1).every((language) => drawingOf(films[`${dir}/${language}`]?.[name]) === original);
+}
 
 /**
  * Les Instants du catalogue qui écrivent par zones, par identifiant de sticker (`<dossier>.<nom>`), dans
  * l'ordre des identifiants : ceux dont le relevé se projette en zones, qui ont un film au catalogue (`films`,
- * que la toile de 512 convertit) ET un film sans donnée (`blank`, celui qui le remplace), hors des dossiers
- * écrits en sept langues (`written`) — leur film sans donnée n'existe que dans leur langue d'écriture.
+ * que la toile de 512 convertit) ET un film sans donnée (`blank`, celui qui le remplace). Dans un dossier écrit
+ * en sept langues (`written`), le film sans donnée n'existe que dans la langue d'écriture : seul un dessin
+ * identique dans chaque langue (sans mot figé, #24037) y écrit par zones.
  */
 export function zonedCatalogueInstants(o: {
   readonly index: CatalogueInstantIndexReading;
   readonly films: Shelves;
   readonly blank: Shelves;
-  readonly written?: ReadonlySet<string>;
+  readonly written?: ReadonlyMap<string, readonly string[]>;
 }): ReadonlyMap<string, readonly StickerTextZone[]> {
   const written = o.written ?? WRITTEN_DIRS;
   return new Map(
@@ -385,7 +399,9 @@ export function zonedCatalogueInstants(o: {
         const dir = id.slice(0, id.indexOf('.'));
         const name = id.slice(id.indexOf('.') + 1);
         const instant = o.index.items[id] as CatalogueInstantReading;
-        if (written.has(dir) || o.films[dir]?.[name] === undefined || o.blank[dir]?.[name] === undefined) return [];
+        const languages = written.get(dir);
+        if (languages !== undefined && !drawnAlikeInEveryLanguage(o.films, dir, name, languages)) return [];
+        if (o.films[dir]?.[name] === undefined || o.blank[dir]?.[name] === undefined) return [];
         const zones = catalogueInstantZones(instant, o.index);
         return zones === null ? [] : [[id, zones] as const];
       }),

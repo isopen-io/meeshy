@@ -306,9 +306,39 @@ describe('les Instants du catalogue qui écrivent par zones', () => {
   const blank = { instants: { 'meteo-widget': 1, horloge: 1, 'sans-film': 1 }, calendrier: { 'jour-lundi': 1 } };
 
   it('ceux qui ont un film du catalogue et un film sans donnée, hors des packs écrits en sept langues', () => {
-    const zoned = zonedCatalogueInstants({ index: index(items), films, blank, written: new Set(['calendrier']) });
+    const zoned = zonedCatalogueInstants({ index: index(items), films, blank, written: new Map([['calendrier', ['fr', 'en']]]) });
     expect([...zoned.keys()]).toEqual(['instants.meteo-widget']);
     expect(zoned.get('instants.meteo-widget')?.map((zone) => zone.slot)).toEqual(['ligne1']);
+  });
+
+  /**
+   * #24037 : un dessin d'un pack écrit qui ne porte AUCUN mot figé (le socle d'un pack moqueur) est le même dans
+   * chaque langue. Son film sans donnée, tourné sur l'original, vaut pour toutes : il écrit par zones. Le même dessin
+   * se lit à l'empreinte du SVG tourné, la première colonne de l'index des films, dans le rayon de chaque langue.
+   */
+  describe('dans un pack écrit, un dessin sans mot figé écrit par zones', () => {
+    const written = new Map([['moqueurs', ['fr', 'en', 'ar']]]);
+    const film = (source: string): readonly [string, number, string] => [source, 0, '0123456789abcdef'];
+    const socle = { 'moqueurs.socle-mdr-texte': instant([line({ text: 'MDR !' })]) };
+    const zonedWith = (shelves: Readonly<Record<string, Readonly<Record<string, unknown>>>>) =>
+      [...zonedCatalogueInstants({ index: index(socle), films: shelves, blank: { moqueurs: { 'socle-mdr-texte': film('blank') } }, written }).keys()];
+
+    it('le même dessin dans chaque langue : il écrit par zones', () => {
+      const same = film('aaaa1111');
+      expect(zonedWith({ moqueurs: { 'socle-mdr-texte': same }, 'moqueurs/en': { 'socle-mdr-texte': same }, 'moqueurs/ar': { 'socle-mdr-texte': same } })).toEqual(['moqueurs.socle-mdr-texte']);
+    });
+
+    it('un dessin qui change dans une langue garde son exemple : aucune zone', () => {
+      expect(zonedWith({ moqueurs: { 'socle-mdr-texte': film('aaaa1111') }, 'moqueurs/en': { 'socle-mdr-texte': film('aaaa1111') }, 'moqueurs/ar': { 'socle-mdr-texte': film('bbbb2222') } })).toEqual([]);
+    });
+
+    it('une langue sans film n’est pas prouvée identique : aucune zone', () => {
+      expect(zonedWith({ moqueurs: { 'socle-mdr-texte': film('aaaa1111') }, 'moqueurs/en': { 'socle-mdr-texte': film('aaaa1111') } })).toEqual([]);
+    });
+
+    it('une entrée de film illisible ne prouve rien : aucune zone', () => {
+      expect(zonedWith({ moqueurs: { 'socle-mdr-texte': 1 }, 'moqueurs/en': { 'socle-mdr-texte': 1 }, 'moqueurs/ar': { 'socle-mdr-texte': 1 } })).toEqual([]);
+    });
   });
 
   it('le relevé se lit au seuil : un fichier d’une autre forme arrête tout', () => {

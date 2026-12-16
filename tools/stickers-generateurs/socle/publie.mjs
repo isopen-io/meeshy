@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 import { REPO } from './kit.mjs';
 import { SOCLE_PACKS } from './packs.mjs';
-import { kindsOf } from './build.mjs';
+import { filesOf, kindsOf } from './build.mjs';
 
 const args = process.argv.slice(2);
 const only = args.includes('--packs') ? args[args.indexOf('--packs') + 1].split(',') : SOCLE_PACKS.map((p) => p.pack);
@@ -25,7 +25,9 @@ const byDir = packs.reduce((acc, p) => acc.set(p.dir, [...(acc.get(p.dir) ?? [])
 
 run(REPO, 'node', 'tools/stickers-generateurs/socle/build.mjs', '--packs', packs.map((p) => p.pack).join(','));
 run(REPO, 'bun', 'tools/stickers-generateurs/packs-thematiques/decoupage.ts');
-byDir.forEach((names, dir) => run(WEB, 'bun', 'scripts/catalogue-films.ts', '--only', dir, '--ids', names.join(',')));
+/** Les rayons d'un dossier : le sien, et dans un dossier écrit celui de chaque langue (#24037). */
+const shelvesOf = (dir) => filesOf(dir, 'x').map((file) => file.slice(join(REPO, 'apps/web/public/stickers/catalogue/svg/').length, -'/x.svg'.length));
+byDir.forEach((names, dir) => shelvesOf(dir).forEach((shelf) => run(WEB, 'bun', 'scripts/catalogue-films.ts', '--only', shelf, '--ids', names.join(','))));
 run(WEB, 'bun', 'scripts/catalogue-instants.ts');
 byDir.forEach((names, dir) => run(WEB, 'bun', 'scripts/catalogue-films.ts', '--instants', '--only', dir, '--ids', names.join(',')));
 run(REPO, 'node', 'tools/stickers-generateurs/cadre/mesure.mjs', '--index');
