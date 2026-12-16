@@ -119,7 +119,9 @@ jobs:
                       ... on ProjectV2SingleSelectField { options { id name } }
                     } }
                   } }
-                }`, { org: owner, number: 1 });
+                }`, { org: owner, number: 1 }).catch((error) => {
+                  throw new Error(`lecture du projet ${owner} #1 refusée au jeton (${error.message.replace(/\s+/g, ' ')}). Le jeton doit avoir pour propriétaire l'organisation ${owner} et la permission d'organisation Projects en lecture et écriture (fine-grained), ou le scope « project » (classic), et l'organisation doit l'avoir approuvé.`);
+                });
               const fieldOf = (name) => project.fields.nodes.find((f) => f && f.name === name);
 
               const itemOf = async (number) => {
