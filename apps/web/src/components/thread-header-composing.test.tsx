@@ -89,11 +89,8 @@ const header = ({ composing, expanded = false }: Props) => (
     otherUnread={3}
     expanded={expanded}
     onToggleExpanded={() => {}}
-    currentRowTitle=""
-    isAuto
     readingMenuRows={[]}
     onSelectReadingMode={() => {}}
-    onResetReadingModeToAuto={() => {}}
     composing={composing}
   />
 );

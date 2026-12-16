@@ -14,9 +14,11 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { navigate } from '@/lib/router';
 import { backdropStyleVars } from '@/lib/view/thread-backdrop';
 import { withAccent as accentVars } from '@/lib/accent';
+import { offersReadingModeChoice, previewsFlatRows, type AppearanceReadingMode } from '@/lib/reading-mode/appearance-reading-mode';
 
 import { AccentSection, BackgroundSection, SolidSection } from './appearance-picker-sections';
 import { PhotoSection } from './appearance-picker-photo';
+import { AppearanceReadingModeSection } from './appearance-reading-mode-section';
 import { ConversationBackdrop } from './conversation-backdrop';
 import { SwitchRow } from './conversation-settings-section';
 import { Sheet } from './sheet';
@@ -39,11 +41,14 @@ export function ConversationAppearanceSheet({
   accent,
   deps,
   onClose,
+  readingMode,
 }: {
   readonly conversation: Conversation;
   readonly accent: string;
   readonly deps: ConversationsDeps;
   readonly onClose: () => void;
+  /** Le mode d'affichage du fil (#24154) : présent quand la feuille s'ouvre depuis le fil, qui le partage. */
+  readonly readingMode?: AppearanceReadingMode | undefined;
 }) {
   const language = currentInterfaceLanguage();
   const queryClient = useQueryClient();
@@ -86,26 +91,48 @@ export function ConversationAppearanceSheet({
   const previewConversation = withAppearance(conversation, shown);
   const common = { appearance: shown, language, rtl, scheme, onChoose: choose } as const;
   const isDefault = appearance.background.kind === 'signature' && appearance.accent === null;
+  const flatRows = previewsFlatRows(readingMode);
 
   return (
     <Sheet title={t('appearance.title')} bodyAs="div" onClose={onClose}>
-      <div className="flex-1 overflow-y-auto" data-conversation-appearance>
-        <div className="px-4 pt-3 pb-4">
-          <div
-            aria-hidden
-            data-appearance-preview
-            className="relative flex flex-col justify-end gap-2 overflow-hidden rounded-card p-3"
-            style={{ ...accentVars(accent), ...backdropStyleVars(), isolation: 'isolate', height: 132 }}
-          >
-            <ConversationBackdrop conversation={previewConversation} accent={accent} deps={deps} />
-            <span className="self-start rounded-chip px-3 py-1 text-caption" style={{ backgroundColor: 'var(--color-ios-surface)', color: 'var(--color-ios-ink)' }}>
-              {t('appearance.preview')}
-            </span>
-            <span className="self-end rounded-chip px-3 py-1 text-caption font-semibold" style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}>
-              {t('appearance.preview')}
-            </span>
-          </div>
+      {/* L'APERÇU RESTE AU-DESSUS DES RÉGLAGES (#24154) : chaque choix, et chaque pas du voile ou du flou, s'y
+          voit aussitôt, sans le perdre en descendant vers la photo ou l'accent. */}
+      <div className="shrink-0 px-4 pt-3 pb-3">
+        <div
+          aria-hidden
+          data-appearance-preview
+          data-appearance-preview-rows={flatRows ? 'flat' : 'bubbles'}
+          className="relative flex flex-col justify-end gap-2 overflow-hidden rounded-card p-3"
+          style={{ ...accentVars(accent), ...backdropStyleVars(), isolation: 'isolate', height: 132 }}
+        >
+          <ConversationBackdrop conversation={previewConversation} accent={accent} deps={deps} />
+          {flatRows ? (
+            <>
+              <span className="flex items-center gap-2 text-caption" style={{ color: 'var(--color-ios-ink)' }}>
+                <span className="h-4 w-[3px] shrink-0 rounded-full" style={{ backgroundColor: 'var(--color-ios-ink-2)' }} />
+                {t('appearance.preview_incoming')}
+              </span>
+              <span className="flex items-center gap-2 text-caption font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
+                <span className="h-4 w-[3px] shrink-0 rounded-full" style={{ backgroundColor: 'var(--accent)' }} />
+                {t('appearance.preview_outgoing')}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="self-start rounded-chip px-3 py-1 text-caption" style={{ backgroundColor: 'var(--color-ios-surface)', color: 'var(--color-ios-ink)' }}>
+                {t('appearance.preview_incoming')}
+              </span>
+              <span className="self-end rounded-chip px-3 py-1 text-caption font-semibold" style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}>
+                {t('appearance.preview_outgoing')}
+              </span>
+            </>
+          )}
         </div>
+      </div>
+      <div className="flex-1 overflow-y-auto" data-conversation-appearance>
+        {readingMode !== undefined && offersReadingModeChoice(readingMode.rows) ? (
+          <AppearanceReadingModeSection readingMode={readingMode} title={t('appearance.display')} />
+        ) : null}
 
         <BackgroundSection {...common} accent={accent} packs={packs} names={names} />
         <SolidSection {...common} names={names} />

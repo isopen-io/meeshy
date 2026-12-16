@@ -176,11 +176,8 @@ describe('l’en-tête du fil porte la pastille', () => {
         otherUnread={0}
         expanded={expanded}
         onToggleExpanded={() => {}}
-        currentRowTitle=""
-        isAuto
         readingMenuRows={[]}
         onSelectReadingMode={() => {}}
-        onResetReadingModeToAuto={() => {}}
       />,
     );
   const withPoints: Conversation = Object.assign({}, RICH_TEXT_DIRECT, {

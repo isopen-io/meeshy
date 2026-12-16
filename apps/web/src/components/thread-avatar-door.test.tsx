@@ -121,11 +121,8 @@ const header = (options: {
     expanded={options.expanded ?? false}
     onToggleExpanded={() => options.journal.push('bascule')}
     onOpenDetails={() => options.journal.push('details')}
-    currentRowTitle=""
-    isAuto
     readingMenuRows={[]}
     onSelectReadingMode={() => {}}
-    onResetReadingModeToAuto={() => {}}
     {...(options.preview === true ? { preview: true } : {})}
   />
 );

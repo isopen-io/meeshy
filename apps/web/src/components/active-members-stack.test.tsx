@@ -85,11 +85,8 @@ const monte = (options: { readonly expanded: boolean; readonly type?: Conversati
         expanded={options.expanded}
         onToggleExpanded={() => journal.push('bascule')}
         onOpenDetails={() => journal.push('details')}
-        currentRowTitle=""
-        isAuto
         readingMenuRows={[]}
         onSelectReadingMode={() => {}}
-        onResetReadingModeToAuto={() => {}}
       />,
     );
   });
@@ -197,11 +194,8 @@ describe('l’en-tête d’un direct porte le mood du pair (#9065)', () => {
             expanded
             onToggleExpanded={() => {}}
             onOpenDetails={() => {}}
-            currentRowTitle=""
-            isAuto
             readingMenuRows={[]}
             onSelectReadingMode={() => {}}
-            onResetReadingModeToAuto={() => {}}
           />
         </AuthorMoodsContext.Provider>,
       );
