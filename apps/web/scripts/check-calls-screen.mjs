@@ -21,15 +21,15 @@
  *     de la pilule qui déplie les actions (#8391) ;
  *  3. le toucher annonce le partage, et le pair DÉCODE des images de l'écran
  *     (la renégociation d'un appel vocal a eu lieu) ; l'appel se réduit en
- *     capsule rouge « Arrêter » (#16664), qui rend l'appel : la pastille « Vous
- *     partagez votre écran » s'affiche, le bouton est enfoncé ;
+ *     capsule rouge « Arrêter » (#16664), qui rend l'appel : la pastille « Écran
+ *     partagé » s'affiche, le bouton est enfoncé ;
  *  4. « Arrêter le partage » du navigateur (fin de la piste) arrête le partage
  *     et l'annonce — l'appel reste vocal ;
  *  5. la caméra allumée, un partage puis son arrêt par « Arrêter » de la
  *     capsule rendent la caméra ;
  *  6. le pair partage à son tour : son écran s'affiche en grand, ENTIER
- *     (`object-fit: contain`), des images arrivent, sous la bannière « Nadia
- *     Benali partage son écran » ; réduit en bulle, puis dans l'image dans
+ *     (`object-fit: contain`), des images arrivent, sous la bannière « Écran de
+ *     Nadia Benali » (#24123) ; réduit en bulle, puis dans l'image dans
  *     l'image, il reste ENTIER (#8164) ; son arrêt rend l'écran d'appel ;
  *  7. sans `getDisplayMedia` (la WebView de la coque Android, Safari iOS),
  *     aucun bouton ne promet le partage — mais la RÉCEPTION n'en dépend pas :
@@ -213,7 +213,7 @@ try {
         check(await appears(page, '[data-call-pill-bar][data-call-pill-sharing] [data-call-pill-stop-share]'), `${label} : partager réduit l'appel en capsule « Arrêter » (#16664)`);
         await capture(page, `partage-capsule-${slug}`);
         await page.click('[data-call-pill-bar] button[aria-label="Revenir à l’appel"]');
-        check(await appears(page, '[data-call-screen-share-banner] [data-call-screen-share-stop]'), `${label} : le bandeau « Vous partagez votre écran · Arrêter » s'affiche sous l'en-tête (P16.4)`);
+        check(await appears(page, '[data-call-screen-share-banner] [data-call-screen-share-stop]'), `${label} : le bandeau « Écran partagé · Arrêter » s'affiche sous l'en-tête (P16.4)`);
         check(await swapped(page), `${label} : l'échange se termine — la vue qui repart est démontée, aucun mouvement fini ne court encore`);
         const shareStop = await page.locator('[data-call-screen-share-stop]').boundingBox();
         check(shareStop !== null && shareStop.height >= TAP_FLOOR, `${label} : « Arrêter » fait au moins ${TAP_FLOOR} de haut (${JSON.stringify(shareStop && Math.round(shareStop.height))})`);
@@ -262,7 +262,7 @@ try {
         check(fit === 'contain', `${label} : l'écran partagé s'affiche ENTIER (object-fit ${fit})`);
         check(await until(page, () => (document.querySelector('[data-call-shared-screen] video')?.videoWidth ?? 0) > 0), `${label} : des images de l'écran du pair arrivent`);
         const banner = await page.$eval('[data-call-screen-banner]', (el) => el.textContent ?? '').catch(() => '');
-        check(banner === `${PEER_NAME} partage son écran`, `${label} : la bannière nomme celui qui partage (« ${banner} »)`);
+        check(banner === `Écran de ${PEER_NAME}`, `${label} : la bannière nomme celui qui partage (« ${banner} »)`);
         await capture(page, `partage-recu-${slug}`);
         await page.click('[data-call-screen] button[aria-label="Réduire"]');
         await page.click('[data-call-pill-collapse]');
@@ -302,7 +302,7 @@ try {
   check(fitNoDisplay === 'contain', `sans getDisplayMedia : l’écran reçu s’affiche ENTIER (object-fit ${fitNoDisplay})`);
   check(await until(page, () => (document.querySelector('[data-call-shared-screen] video')?.videoWidth ?? 0) > 0), 'sans getDisplayMedia : des images de l’écran du pair arrivent');
   const bannerNoDisplay = await page.$eval('[data-call-screen-banner]', (el) => el.textContent ?? '').catch(() => '');
-  check(bannerNoDisplay === `${PEER_NAME} partage son écran`, `sans getDisplayMedia : la bannière nomme celui qui partage (« ${bannerNoDisplay} »)`);
+  check(bannerNoDisplay === `Écran de ${PEER_NAME}`, `sans getDisplayMedia : la bannière nomme celui qui partage (« ${bannerNoDisplay} »)`);
   await capture(page, 'partage-recu-sans-getDisplayMedia');
   await page.evaluate(() => window.__meeshyFixtureCallPeer?.stopShare());
   check(await page.waitForSelector('[data-call-shared-screen]', { state: 'detached', timeout: 5000 }).then(() => true, () => false), 'sans getDisplayMedia : la fin du partage rend le portrait de l’appel vocal');

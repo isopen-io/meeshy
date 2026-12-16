@@ -24,6 +24,15 @@ afterAll(async () => {
 const mounter = createActMounter();
 afterEach(() => mounter.unmountAll());
 
+/**
+ * La feuille d'actes est PARESSEUSE (`PublicationActSheetLazy`) : sa première ouverture attend un `import()`, qui
+ * tient plus d'un tour quand la suite entière charge la machine. On touche ce qu'elle montre une fois qu'il est là.
+ */
+const touchInSheet = async (host: HTMLElement, selector: string): Promise<void> => {
+  await mounter.settleUntil(() => host.ownerDocument.querySelector(selector) !== null, `la feuille d'actes montre ${selector}`);
+  await mounter.click(host.ownerDocument.querySelector<HTMLElement>(selector));
+};
+
 type ProbeProps = {
   readonly isMine: boolean;
   readonly visitor?: boolean;
@@ -87,7 +96,7 @@ describe('useStoryActs — signaler la story d’autrui, supprimer la sienne', (
     const journal: string[] = [];
     const host = await mounter.mount(<Probe isMine={false} journal={journal} />);
     await mounter.click(host.querySelector('[data-probe-report]'));
-    await mounter.click(host.ownerDocument.querySelector('[data-report-reason="spam"]'));
+    await touchInSheet(host, '[data-report-reason="spam"]');
     await mounter.settle();
     expect(journal).toEqual(['report:s-1:spam', 'announce:Signalement envoyé']);
     expect(host.ownerDocument.querySelector('[data-report-reason]')).toBeNull();
@@ -98,7 +107,7 @@ describe('useStoryActs — signaler la story d’autrui, supprimer la sienne', (
     const host = await mounter.mount(<Probe isMine journal={journal} />);
     await mounter.click(host.querySelector('[data-probe-delete]'));
     expect(journal).toEqual([]);
-    await mounter.click(host.ownerDocument.querySelector('[data-confirm-dialog="my-story-delete"] [data-confirm="confirm"]'));
+    await touchInSheet(host, '[data-confirm-dialog="my-story-delete"] [data-confirm="confirm"]');
     await mounter.settle();
     expect(journal).toEqual(['delete:s-1', 'announce:Story supprimée', 'closed']);
   });
@@ -107,7 +116,7 @@ describe('useStoryActs — signaler la story d’autrui, supprimer la sienne', (
     const journal: string[] = [];
     const host = await mounter.mount(<Probe isMine journal={journal} deleteOutcome="failed" />);
     await mounter.click(host.querySelector('[data-probe-delete]'));
-    await mounter.click(host.ownerDocument.querySelector('[data-confirm-dialog="my-story-delete"] [data-confirm="confirm"]'));
+    await touchInSheet(host, '[data-confirm-dialog="my-story-delete"] [data-confirm="confirm"]');
     await mounter.settle();
     expect(journal).toEqual(['delete:s-1', 'announce:Échec de la suppression']);
   });

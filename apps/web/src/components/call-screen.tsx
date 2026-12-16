@@ -13,6 +13,7 @@ import { StreamAudio, StreamVideo } from '@/components/call-media-elements';
 import { CallClock, CallScreenHeader } from '@/components/call-screen-header';
 import { CallStage, callGridView, duoCornerView, screenZoomSurfaceView, selfPreviewMirrored, type SelfView } from '@/components/call-stage';
 import { GlyphSvg } from '@/components/glyph';
+import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
 import { CALL_VIEW_GLYPHS } from '@/components/glyphs-call-view';
 import { callActions } from '@/lib/calls/call-actions';
@@ -595,9 +596,9 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
       {pills.length > 0 ? (
         <div className="flex flex-wrap justify-center gap-2 px-4" data-call-pill-row="" data-call-chrome-fade="">
           {pills.map((pill) => (
-            <span key={pill} role="img" aria-label={t(STATUS_PILL_KEY[pill])} title={t(STATUS_PILL_KEY[pill])} className="glass-call grid size-8 place-items-center rounded-full" data-call-pill={pill}>
+            <MeeshyGlass as="span" key={pill} role="img" aria-label={t(STATUS_PILL_KEY[pill])} title={t(STATUS_PILL_KEY[pill])} density="dense" className="grid size-8 place-items-center rounded-full" data-call-pill={pill}>
               <GlyphSvg glyph={STATUS_PILL_GLYPH[pill]} size={16} />
-            </span>
+            </MeeshyGlass>
           ))}
         </div>
       ) : null}
