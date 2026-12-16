@@ -37,52 +37,19 @@ export const checkedReadingModeChoice = (page) =>
   page.locator(`${READING_MODE_GROUP} [role="radio"][aria-checked="true"]`).getAttribute('data-reading-mode-choice');
 
 /**
- * L'ENTRÉE « FOND ET COULEUR » EST AU PIED DES DÉTAILS, sous des sections qui
- * se chargent après l'ouverture (médias, épinglés, membres, statistiques) :
- * tant qu'elles arrivent, elle descend. Un toucher lancé entre le relevé de
- * stabilité de Playwright et son clic tombe sur ce qui a pris sa place, et le
- * choix ne s'ouvre pas (CI, run 49862846397 : dix secondes d'attente, puis la
- * feuille des détails seule). Compter des relevés immobiles ne tient pas : sous
- * chronologie en pause, le budget de l'appelant n'en laisse que quelques-uns.
- * On retouche donc l'entrée UNE fois, et seulement si les détails sont restés
- * la seule feuille : un toucher qui a ouvert autre chose est un défaut à dire.
- */
-const ENTRY_TOUCHES = 2;
-
-const entryShown = () => document.querySelector('dialog[open] [data-conversation-appearance-entry]') !== null;
-const choicesShown = () => document.querySelector('[data-appearance-reading-mode] [role="radiogroup"]') !== null;
-const openSheets = (page) => page.evaluate(() => document.querySelectorAll('dialog[open]').length);
-
-/** Ce qui a manqué, dit par le parcours lui-même : un délai dépassé muet ne désigne aucun pas. */
-const missedStep = (step) => {
-  console.log(`  parcours du choix du mode : ${step}`);
-  return null;
-};
-
-async function touchEntry(page, until) {
-  for (let touch = 0; touch < ENTRY_TOUCHES; touch += 1) {
-    if ((await openSheets(page)) !== 1) return "une feuille s'est ouverte par-dessus les détails sans montrer « Affichage des messages »";
-    await page.locator(ENTRY).first().click();
-    if (await until(choicesShown)) return null;
-  }
-  return "« Affichage des messages » n'a pas paru après deux touchers sur « Fond et couleur »";
-}
-
-/**
  * Ouvre les détails du fil, puis « Fond et couleur » : rend le `radiogroup`
- * « Affichage des messages », ou `null` si un des pas n'a pas abouti — le pas
- * manqué est écrit, et les feuilles ouvertes sont refermées, pour que le garde
- * suivant ne bute pas sur elles.
+ * « Affichage des messages », ou `null` si un des deux pas n'a pas abouti —
+ * l'appelant le dit dans son propre libellé, au lieu d'un délai dépassé muet.
  */
 export async function openReadingModeChoices(page, { until = wallClock(page) } = {}) {
   /* Pendant la saisie, l'en-tête se réduit au retour et à l'avatar, sans porte vers les détails (#21705) : une
      sortie du Résumé qui pré-adresse une citation met le composeur au focus. On le quitte, comme le pouce. */
   await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
   await page.locator(DOOR).first().click();
-  const missed = (await until(entryShown)) ? await touchEntry(page, until) : "l'entrée « Fond et couleur » n'a pas paru dans les détails";
-  if (missed === null) return page.locator(READING_MODE_GROUP);
-  await closeReadingModeChoices(page, { until });
-  return missedStep(missed);
+  if (!(await until(() => document.querySelector('dialog[open] [data-conversation-appearance-entry]') !== null))) return null;
+  await page.locator(ENTRY).first().click();
+  if (!(await until(() => document.querySelector('[data-appearance-reading-mode] [role="radiogroup"]') !== null))) return null;
+  return page.locator(READING_MODE_GROUP);
 }
 
 /**
