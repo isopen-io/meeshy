@@ -321,9 +321,14 @@ describe('cas limites du composeur', () => {
     expect(text(baseInput({ now: '2026-09-23T10:00:00.000Z', lastMessage: message({ content: 'Bonjour' }) }))).toBe('Alice : Bonjour');
   });
 
-  it('un appel en cours sans participant compté ne dit pas « 0 participant »', () => {
+  it('un appel en cours sans participant compté ne dit que sa durée', () => {
     expect(text(baseInput({ activeCall: { id: 'c-1', kind: 'audio', participantCount: 0, startedAt: '2026-09-23T09:58:00.000Z' } })))
-      .toBe('📞 Appel en cours');
+      .toBe('📞 2:00');
+  });
+
+  it('un appel commencé il y a plus d’une heure dit ses heures', () => {
+    expect(text(baseInput({ activeCall: { id: 'c-1', kind: 'video', participantCount: 4, startedAt: '2026-09-23T08:54:30.000Z' } })))
+      .toBe('📹 4 👥 · 1:05:30');
   });
 
   it('une frappe ignore les noms vides', () => {
