@@ -373,13 +373,34 @@ final class CallReducedWiringTests: XCTestCase {
         XCTAssertEqual(CallHeaderIndicatorPlacement.belowButtons.buttonsOffset, 0)
     }
 
-    /// Ma vignette en haut à gauche descend sous l'indicateur ; ailleurs, elle ne bouge pas.
-    func test_selfTileClearance_onlyTheTopLeadingTileMakesRoomForTheIndicator() {
-        XCTAssertEqual(CallHeaderIndicatorPlacement.selfTileTopClearance(corner: .topLeading, isIndicatorShown: true), CallHeaderIndicatorPlacement.rowHeight + CallHeaderIndicatorPlacement.gap)
-        for corner in [CallSelfTileCorner.topTrailing, .bottomLeading, .bottomTrailing] {
-            XCTAssertEqual(CallHeaderIndicatorPlacement.selfTileTopClearance(corner: corner, isIndicatorShown: true), 0)
+    private let row = CallHeaderIndicatorPlacement.rowHeight + CallHeaderIndicatorPlacement.gap
+
+    /// #24256 — en haut à gauche, ma vignette passe sous Réduire · Conversation ET sous l'indicateur.
+    func test_selfTileTop_topLeading_clearsTheWholeHeaderColumn() {
+        let top = CallHeaderIndicatorPlacement.selfTileTop(base: 60, corner: .topLeading, chromeTopInset: 70, isIndicatorShown: true, bannerStackBottom: nil)
+        XCTAssertEqual(top, 70 + 2 * row)
+        XCTAssertEqual(CallHeaderIndicatorPlacement.selfTileTop(base: 60, corner: .topLeading, chromeTopInset: 70, isIndicatorShown: false, bannerStackBottom: nil), 70 + row)
+    }
+
+    /// À droite, rien au-dessus : ma vignette garde sa marge.
+    func test_selfTileTop_topTrailing_keepsItsMarginWithoutBanners() {
+        XCTAssertEqual(CallHeaderIndicatorPlacement.selfTileTop(base: 60, corner: .topTrailing, chromeTopInset: 70, isIndicatorShown: true, bannerStackBottom: nil), 60)
+    }
+
+    /// #24227 — sous une capsule du haut, ma vignette descend sous le BAS de la pile, quel que soit son coin.
+    func test_selfTileTop_belowTheBannerStackBottom_inBothTopCorners() {
+        let stack = CallTopBannerStack.bottom(chromeTopInset: 70 + row, clearance: 52)
+        XCTAssertEqual(stack, 70 + row + CallTopBannerStack.headerRowClearance + 52)
+        for corner in [CallSelfTileCorner.topTrailing, .topLeading] {
+            XCTAssertEqual(CallHeaderIndicatorPlacement.selfTileTop(base: 60, corner: corner, chromeTopInset: 70, isIndicatorShown: true, bannerStackBottom: stack), stack)
         }
-        XCTAssertEqual(CallHeaderIndicatorPlacement.selfTileTopClearance(corner: .topLeading, isIndicatorShown: false), 0)
+        XCTAssertNil(CallTopBannerStack.bottom(chromeTopInset: 70, clearance: 0))
+    }
+
+    func test_selfTile_placesItsTopByTheSharedRule() throws {
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+SelfView.swift"))
+        XCTAssertTrue(source.contains("CallHeaderIndicatorPlacement.selfTileTop(base: safeArea.top + QualityThresholds.pipTopClearance"))
+        XCTAssertTrue(source.contains("bannerStackBottom: CallTopBannerStack.bottom(chromeTopInset: Self.chromeTopInset + headerIndicatorRowClearance"))
     }
 
     /// Toujours visible : l'indicateur ne se range pas avec les boutons, et passe d'une place à l'autre en glissant.
