@@ -234,10 +234,10 @@ final class CallOverlayWindowHost: CallWindowHosting {
         overlay.accessibilityViewIsModal = true
         window = overlay
 
-        let fade = CallShareCapsuleMotion.windowFade(reduceMotion: UIAccessibility.isReduceMotionEnabled, appearing: true)
-        overlay.alpha = 0
+        let fade = CallShareCapsuleMotion.windowFade(reduceMotion: UIAccessibility.isReduceMotionEnabled, appearing: true, fromForm: CallPipMorph.consumeFormHandoff())
+        overlay.alpha = fade > 0 ? 0 : 1
         overlay.makeKeyAndVisible()
-        UIView.animate(withDuration: fade, delay: 0, options: [.curveEaseOut]) { overlay.alpha = 1 }
+        if fade > 0 { UIView.animate(withDuration: fade, delay: 0, options: [.curveEaseOut]) { overlay.alpha = 1 } }
         return true
     }
 
@@ -622,8 +622,10 @@ final class CallReturnPointWindowHost: CallReturnPointHosting {
     func hide() {
         guard let overlay = window else { return }
         window = nil
-        overlay.isHidden = true
-        overlay.rootViewController = nil
+        Task { @MainActor in
+            overlay.isHidden = true
+            overlay.rootViewController = nil
+        }
     }
 
     func releaseIfHosted(on scene: UIScene) -> Bool {

@@ -157,7 +157,7 @@ struct CallBubbleView: View {
                     CallReducedSelfInset(track: callManager.localVideoTrack, intendedFront: callManager.isUsingFrontCamera, frameWidth: size.width)
                 }
             }
-            .shadow(color: Color.black.opacity(MeeshyOpacity.medium), radius: 8, y: 4)
+            .modifier(CallFrameEdgeShadow())
             .overlay(alignment: .topTrailing) {
                 if let abnormal = shown.abnormal {
                     CallReducedStateBadge(icon: abnormal).offset(x: 12, y: -12)
@@ -243,28 +243,24 @@ struct CallBubbleView: View {
 
     // MARK: - P18.4 — l'appel se redéploie depuis l'endroit où la bulle flotte
 
+    /// #24303 — l'écran part de la vignette elle-même, cadre et rayon : elle s'agrandit jusqu'au plein écran.
     private func expandToFullScreen(in geometry: GeometryProxy) {
         HapticFeedback.medium()
-        let center = bubbleCenter(in: geometry, size: CallBubbleGestureResolver.interpolatedSize(progress: currentProgress))
-        let origin = CallShareCapsuleMotion.window(reduceMotion: reduceMotion, bubbleCenter: center, in: geometry.size)
-        CallPipMorph.expand(callManager, from: origin, reduceMotion: reduceMotion)
+        let size = CallBubbleGestureResolver.interpolatedSize(progress: currentProgress)
+        let center = bubbleCenter(in: geometry, size: size)
+        let origin = geometry.frame(in: .global).origin
+        let rect = CGRect(x: origin.x + center.x - size.width / 2, y: origin.y + center.y - size.height / 2, width: size.width, height: size.height)
+        let form = CallForm(rect: rect, cornerRadius: CallBubbleGestureResolver.rectangleCornerRadius, container: DeviceLayout.windowSize)
+        CallPipMorph.expand(callManager, from: CallShareCapsuleMotion.window(reduceMotion: reduceMotion, from: form), reduceMotion: reduceMotion)
     }
 
     // MARK: - Positioning
 
     private func bubbleCenter(in geometry: GeometryProxy, size: CGSize) -> CGPoint {
-        let margin = CallBubbleGestureResolver.bubbleEdgeMargin
-        let halfWidth = size.width / 2
-        let insets = windowInsets
-        let x = callManager.bubbleEdge == .trailing
-            ? geometry.size.width - margin - halfWidth
-            : margin + halfWidth
-        let availableHeight = geometry.size.height - insets.top - insets.bottom
-        let rawY = callManager.bubbleVerticalFraction * availableHeight
-        let clampedY = CallBubbleGestureResolver.clampedVerticalPosition(
-            rawY, availableHeight: availableHeight, bubbleRadius: size.height / 2
+        CallBubbleGestureResolver.center(
+            container: geometry.size, safeTop: windowInsets.top, safeBottom: windowInsets.bottom,
+            edge: callManager.bubbleEdge, verticalFraction: callManager.bubbleVerticalFraction, size: size
         )
-        return CGPoint(x: x, y: insets.top + clampedY)
     }
 
     // MARK: - Reposition drag

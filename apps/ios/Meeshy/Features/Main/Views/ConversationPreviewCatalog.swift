@@ -79,6 +79,8 @@ nonisolated enum ConversationPreviewCatalog {
         case .reactionSelf: return String(localized: "reaction.self", bundle: .main)
         case .reactionSelfBare: return String(localized: "reaction.self.bare", bundle: .main)
         case .callActive: return String(localized: "call.active", bundle: .main)
+        case .callLiveAudio: return String(localized: "call.live.audio", bundle: .main)
+        case .callLiveVideo: return String(localized: "call.live.video", bundle: .main)
         case .callParticipantsOne: return String(localized: "call.participants.one", bundle: .main)
         case .callParticipantsOther: return String(localized: "call.participants.other", bundle: .main)
         case .callAudio: return String(localized: "call.audio", bundle: .main)

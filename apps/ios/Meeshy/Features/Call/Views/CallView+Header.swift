@@ -146,7 +146,7 @@ extension CallView {
     func collapseIntoPip() {
         HapticFeedback.medium()
         let mode = CallReducedForm.reducedMode(isVideo: callManager.isVideoUIActive)
-        pipMorphTarget = CallShareCapsuleMotion.window(reduceMotion: reduceMotion, reducingTo: mode, bubbleEdge: callManager.bubbleEdge, verticalFraction: callManager.bubbleVerticalFraction)
+        pipMorphTarget = CallShareCapsuleMotion.window(reduceMotion: reduceMotion, reducingTo: mode, bubbleEdge: callManager.bubbleEdge, verticalFraction: callManager.bubbleVerticalFraction, tier: callManager.bubbleSizeTier)
         CallPipMorph.contract(into: callManager, mode: mode, reduceMotion: reduceMotion, progress: $pipMorphProgress)
     }
 
