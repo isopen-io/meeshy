@@ -131,7 +131,11 @@ nonisolated enum CallHeaderIndicatorPlacement: Equatable, Sendable {
         self == .aboveButtons ? Self.rowHeight + Self.gap : 0
     }
 
-    static func selfTileTopClearance(corner: CallSelfTileCorner, isIndicatorShown: Bool) -> CGFloat {
-        corner == .topLeading && isIndicatorShown ? rowHeight + gap : 0
+    /// #24256 · #24227 — le haut de ma vignette, dans le repère de l'écran (celui de l'en-tête) : sous sa
+    /// marge, sous la colonne Réduire · Conversation (et l'indicateur) quand elle est en haut à gauche, sous
+    /// la pile des bandeaux quand il y en a. La plus basse des trois : rien ne se chevauche.
+    static func selfTileTop(base: CGFloat, corner: CallSelfTileCorner, chromeTopInset: CGFloat, isIndicatorShown: Bool, bannerStackBottom: CGFloat?) -> CGFloat {
+        let headerColumn = corner == .topLeading ? chromeTopInset + CGFloat(isIndicatorShown ? 2 : 1) * (rowHeight + gap) : 0
+        return max(base, headerColumn, bannerStackBottom ?? 0)
     }
 }
