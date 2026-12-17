@@ -73,6 +73,6 @@ final class CallBubbleViewSizeTierWiringTests: XCTestCase {
 
     private func faceDrawsTheParticipant() -> Bool {
         let face = (try? AppSourceGuard.unit("Meeshy/Features/Call/Views/CallDockMorphFace.swift")) ?? ""
-        return face.contains("CallParticipantVisual(width: size.width, height: size.height, cornerRadius: cornerRadius, callManager: callManager)")
+        return face.contains("CallParticipantVisual(width: size.width, height: size.height, cornerRadius: cornerRadius, callManager: callManager")
     }
 }

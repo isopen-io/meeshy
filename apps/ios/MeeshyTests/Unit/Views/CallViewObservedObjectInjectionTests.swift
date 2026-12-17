@@ -183,7 +183,7 @@ final class CallViewObservedObjectInjectionTests: XCTestCase {
             "CallBubbleView must pass its own `callManager` into the face that draws CallParticipantVisual."
         )
         let face = try self.source(of: "Call/Views/CallDockMorphFace.swift")
-        XCTAssertTrue(face.contains("CallParticipantVisual(width: size.width, height: size.height, cornerRadius: cornerRadius, callManager: callManager)"))
+        XCTAssertTrue(face.contains("CallParticipantVisual(width: size.width, height: size.height, cornerRadius: cornerRadius, callManager: callManager"))
     }
 
     func test_callView_doesNotDefaultTranscriptionServiceToSharedInstance() throws {
