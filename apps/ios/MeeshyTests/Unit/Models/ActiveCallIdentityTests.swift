@@ -47,7 +47,7 @@ final class ActiveCallIdentityTests: XCTestCase {
         let line = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationPreviewLine.swift"))
         XCTAssertTrue(line.contains("Text(joinPresence == .inTheCall ? LiveCallSelfCopy.inTheCallShort : LiveCallSelfCopy.enter)"))
         XCTAssertTrue(line.contains(".background(Capsule().fill(joinPresence == .inTheCall ? MeeshyColors.success : MeeshyColors.brandPrimary))"))
-        XCTAssertTrue(line.contains("TimelineView(.periodic(from: CallDurationTick.origin, by: 1))"), "la durée de la ligne avance à la seconde")
+        XCTAssertFalse(line.contains("CallDurationTick"), "#24312 — la ligne ne dit pas la durée : le bandeau d'appel la porte, la ligne ne se redessine pas à la seconde")
         XCTAssertTrue(line.contains("? LiveCallSelfCopy.inTheCall\n"))
     }
 

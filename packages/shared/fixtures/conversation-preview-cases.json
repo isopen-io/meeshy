@@ -4139,7 +4139,7 @@
     },
     {
       "id": "active-call-one-video",
-      "matrix": "Priorité 1 — appel vidéo à deux ou moins : « En appel vidéo · durée », sans compteur (#24312)",
+      "matrix": "Priorité 1 — appel vidéo à deux ou moins : « En appel vidéo », sans compteur (#24312)",
       "input": {
         "viewerId": "u-me",
         "language": "fr",
@@ -4164,15 +4164,11 @@
           {
             "kind": "label",
             "text": "En appel vidéo"
-          },
-          {
-            "kind": "label",
-            "text": "0:05"
           }
         ],
         "action": "join"
       },
-      "text": "📹 En appel vidéo · 0:05"
+      "text": "📹 En appel vidéo"
     },
     {
       "id": "system-legacy-without-key",
@@ -4469,7 +4465,7 @@
     },
     {
       "id": "active-call",
-      "matrix": "Priorité 1 — appel à plus de deux : « En appel audio N 👥 · durée » (#24305, #24312)",
+      "matrix": "Priorité 1 — appel à plus de deux : « En appel audio N 👥 » (#24305, #24312)",
       "input": {
         "viewerId": "u-me",
         "language": "fr",
@@ -4506,15 +4502,11 @@
           {
             "kind": "label",
             "text": "En appel audio 3 👥"
-          },
-          {
-            "kind": "label",
-            "text": "2:00"
           }
         ],
         "action": "join"
       },
-      "text": "📞 En appel audio 3 👥 · 2:00"
+      "text": "📞 En appel audio 3 👥"
     },
     {
       "id": "typing-one",

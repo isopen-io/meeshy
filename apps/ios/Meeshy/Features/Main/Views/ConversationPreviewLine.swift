@@ -34,12 +34,7 @@ struct ConversationPreviewLine: View {
     var body: some View {
         let now = Date()
         let preview = compose(at: now)
-        if preview.kind == .activeCall {
-            // #24305 — la durée de l'appel se redessine à la seconde, au même tic que les horloges d'appel (#24300).
-            TimelineView(.periodic(from: CallDurationTick.origin, by: 1)) { context in
-                line(compose(at: context.date), at: context.date)
-            }
-        } else if let deadline = preview.liveUntil {
+        if let deadline = preview.liveUntil {
             TimelineView(CountdownSchedule(until: deadline)) { context in
                 line(compose(at: context.date), at: context.date)
             }

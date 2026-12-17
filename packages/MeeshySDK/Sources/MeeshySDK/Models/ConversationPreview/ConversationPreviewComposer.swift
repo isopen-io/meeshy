@@ -23,7 +23,7 @@ import Foundation
 public enum ConversationPreviewComposer {
 
     public static func compose(_ input: ConversationPreviewInput, strings: ConversationPreviewStrings) -> ConversationPreview {
-        if let call = input.activeCall { return activeCallLine(call, now: input.now, strings) }
+        if let call = input.activeCall { return activeCallLine(call, strings) }
 
         let typing = (input.typing ?? []).filter(hasText)
         if !typing.isEmpty { return typingLine(typing, strings) }
@@ -60,20 +60,16 @@ public enum ConversationPreviewComposer {
 
     // MARK: - Priorités 1 à 4
 
-    /// #24305, #24312 — logo d'appel + ce qu'il est (« En appel vidéo ») + durée ; au-delà de deux
-    /// participants, le compteur s'ajoute : « En appel vidéo 3 👥 ». La pastille « Joindre » / « Dedans » dit le reste.
-    private static func activeCallLine(
-        _ call: ConversationActiveCall, now: Date, _ strings: ConversationPreviewStrings
-    ) -> ConversationPreview {
+    /// #24305, #24312 — logo d'appel + ce qu'il est (« En appel vidéo ») ; au-delà de deux participants,
+    /// le compteur s'ajoute : « En appel vidéo 3 👥 ». Aucune durée : le bandeau d'appel la porte.
+    private static func activeCallLine(_ call: ConversationActiveCall, _ strings: ConversationPreviewStrings) -> ConversationPreview {
         let count = max(0, call.participantCount)
         let named = strings(call.kind == "video" ? .callLiveVideo : .callLiveAudio)
-        let what = count > 2 ? "\(named) \(count) 👥" : named
-        let elapsed = ConversationPreviewStrings.clock(seconds: now.timeIntervalSince(call.startedAt))
         return ConversationPreview(
             kind: .activeCall,
             tone: .success,
             icon: call.kind == "video" ? .callVideo : .callAudio,
-            segments: [.label(what), .label(elapsed)],
+            segments: [.label(count > 2 ? "\(named) \(count) 👥" : named)],
             offersJoin: true
         )
     }
