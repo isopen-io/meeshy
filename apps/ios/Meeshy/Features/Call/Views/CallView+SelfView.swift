@@ -22,7 +22,7 @@ extension CallView {
     func pipCenter(_ corner: PiPCorner, in container: CGSize, size: CGSize = CallSelfTileScale.standard.size, safeArea: EdgeInsets = .init()) -> CGPoint {
         let yields = selfTileYieldsToRails(in: container)
         let edge = { (inset: CGFloat) in CallRailsLayout.selfTileEdgeDistance(ownInset: inset + Self.pipMargin, safeHorizontal: Self.railsSafeHorizontal, yieldsToRails: yields) }
-        return corner.center(of: size, in: container, insets: EdgeInsets(top: safeArea.top + QualityThresholds.pipTopClearance + selfTileTopBannerClearance + CallHeaderIndicatorPlacement.selfTileTopClearance(corner: corner, isIndicatorShown: headerCapsule != nil), leading: edge(safeArea.leading), bottom: safeArea.bottom + QualityThresholds.pipBottomClearance, trailing: edge(safeArea.trailing)))
+        return corner.center(of: size, in: container, insets: EdgeInsets(top: CallHeaderIndicatorPlacement.selfTileTop(base: safeArea.top + QualityThresholds.pipTopClearance, corner: corner, chromeTopInset: Self.chromeTopInset, isIndicatorShown: headerCapsule != nil, bannerStackBottom: CallTopBannerStack.bottom(chromeTopInset: Self.chromeTopInset + headerIndicatorRowClearance, clearance: selfTileTopBannerClearance)), leading: edge(safeArea.leading), bottom: safeArea.bottom + QualityThresholds.pipBottomClearance, trailing: edge(safeArea.trailing)))
     }
 
     /// #17965 — (…) ouvert en paysage, ma vignette cède le coin au rail (L2.8) ; la pile des bannières la laisse à côté (L1.8).
