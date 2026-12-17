@@ -48,6 +48,8 @@ struct BubbleCallNoticeView: View, Equatable {
     // `BubbleEditedIndicator`, `Equatable` par synthèse, qui passe par
     // `.meeshyAnimation` pour rester sans état.
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    /// #24185 — l'appareil est-il déjà dans l'appel que la bulle annonce ?
+    @Environment(\.activeCallIdentity) private var activeCallIdentity
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     private var reduceMotion: Bool {
         MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
@@ -97,8 +99,8 @@ struct BubbleCallNoticeView: View, Equatable {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(accessibilityLabel)
                     .accessibilityHint(Text(presentation.isLive
-                        ? String(localized: "bubble.call.join.a11y.hint.doubleTap",
-                                 defaultValue: "Touchez deux fois pour rejoindre l'appel", bundle: .main)
+                        ? (presentation.selfPresence == .inTheCall ? LiveCallSelfCopy.backHint : String(localized: "bubble.call.join.a11y.hint.doubleTap",
+                                 defaultValue: "Touchez deux fois pour rejoindre l'appel", bundle: .main))
                         : String(localized: "bubble.call.callback.hint.doubleTap",
                                  defaultValue: "Touchez deux fois pour rappeler", bundle: .main)))
                     .accessibilityAction(named: Text(presentation.isLive
@@ -263,7 +265,8 @@ struct BubbleCallNoticeView: View, Equatable {
     // MARK: - Derived visuals
 
     private var presentation: CallNoticePresentation {
-        CallNoticePresentation(summary: summary, isOutgoing: isOutgoing, accentHex: accentHex)
+        CallNoticePresentation(summary: summary, isOutgoing: isOutgoing, accentHex: accentHex,
+                               selfPresence: activeCallIdentity.presence(callId: notice.summary.callId))
     }
 
     private var tint: Color { presentation.tint }
@@ -317,6 +320,8 @@ struct CallNoticePresentation {
     let isOutgoing: Bool
     /// Conversation accent (hex) — see `BubbleCallNoticeView.accentHex`.
     let accentHex: String
+    /// #24185 — l'appareil est-il déjà dans cet appel ? Seule la bulle du fil le sait.
+    var selfPresence: ActiveCallIdentity.Presence = .notIn
 
     /// Le kind se lit AVANT l'outcome : un message vivant porte un outcome
     /// placeholder ('completed') qui ne doit jamais piloter le rendu.
@@ -379,7 +384,11 @@ struct CallNoticePresentation {
     /// (tap = rejoindre). `nil` pour tout état terminal.
     var liveSubtitle: String? {
         guard isLive else { return nil }
-        return String(localized: "bubble.call.join.hint", defaultValue: "Toucher pour rejoindre", bundle: .main)
+        switch selfPresence {
+        case .inTheCall: return LiveCallSelfCopy.inTheCall
+        case .ringingHere: return String(localized: "call.pill.status.ringing", defaultValue: "Sonnerie…", bundle: .main)
+        case .notIn: return String(localized: "bubble.call.join.hint", defaultValue: "Toucher pour rejoindre", bundle: .main)
+        }
     }
 }
 

@@ -80,16 +80,6 @@ extension ConversationViewModel {
         absorbTranslations(persisted.map { ($0.key, MessageTranslationMerge.translations(from: $0.value, messageId: $0.key)) }, prism: prism)
     }
 
-    /// Pré-hydrate `messageTranslations` depuis GRDB AVANT que `messageStore`
-    /// ne fasse surfacer les messages : le tout premier rendu applique déjà le
-    /// Prisme Linguistique, sans second temps.
-    func hydratePersistedTranslations() async {
-        let grouped = await translationSource.recentPersisted(conversationId: conversationId, limit: 80)
-        guard !grouped.isEmpty else { return }
-        let prism = MessageTranslationMerge.prism(of: preferredLanguages)
-        absorbTranslations(grouped.map { ($0.key, MessageTranslationMerge.translations(from: $0.value, messageId: $0.key)) }, prism: prism)
-    }
-
     /// Éviction des traductions d'un message dont le CONTENU vient de changer.
     ///
     /// Le gateway invalide les siennes à l'ÉCRITURE (`translations: null` posé
