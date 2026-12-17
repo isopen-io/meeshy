@@ -90,6 +90,12 @@ nonisolated enum CallDockMorph {
         )
     }
 
+    /// Le cadre du bandeau visé : celui que le vrai bandeau a mesuré, sinon la forme attendue.
+    static func band(measured: CGRect?, fallback: CGRect) -> CGRect {
+        guard let measured, measured.width > 0, measured.height > 0 else { return fallback }
+        return measured
+    }
+
     static func cornerRadius(from vignette: CGFloat, to band: CGFloat, progress: CGFloat) -> CGFloat {
         vignette + (band - vignette) * clamped(progress)
     }
@@ -109,6 +115,15 @@ nonisolated enum CallDockMorph {
     private static func clamped(_ value: CGFloat) -> CGFloat {
         min(max(value, 0), 1)
     }
+}
+
+/// #24309 — le cadre réel du bandeau du haut, dans les coordonnées de la fenêtre, publié par le bandeau
+/// lui-même : la vignette poussée vers le haut vise exactement ce cadre.
+@MainActor
+final class CallBandGeometry {
+    nonisolated deinit {}
+    static let shared = CallBandGeometry()
+    var frame: CGRect?
 }
 
 nonisolated enum CallVignetteRelease: Equatable, Sendable {

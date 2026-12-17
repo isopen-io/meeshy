@@ -261,7 +261,8 @@ struct CallBubbleView: View {
         let vignette = CGRect(x: center.x + dragTranslation.width - size.width / 2,
                               y: center.y + dragTranslation.height - size.height / 2,
                               width: size.width, height: size.height)
-        let band = CallFormMorph.pillForm(container: geometry.size, top: windowInsets.top, height: FloatingCallPillView.bandHeight).rect
+        let expected = CallFormMorph.pillForm(container: geometry.size, top: windowInsets.top, height: FloatingCallPillView.bandHeight).rect
+        let band = CallDockMorph.band(measured: CallBandGeometry.shared.frame, fallback: expected)
         return CallDockMorph.frame(from: vignette, to: band, progress: dockProgress)
     }
 
