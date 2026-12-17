@@ -4,7 +4,21 @@
     <string name="bubble_reactions_pick_emoji">اختر إيموجي</string>
     <string name="bubble_reactions_more_count">%1$d تفاعلات أخرى</string>
     <string name="bubble_reactions_view_all_hint">عرض كل التفاعلات</string>
-    <string name="bubble_reactions_chip">%1$s %2$d تفاعلات</string>
-    <string name="bubble_reactions_chip_mine">%1$s %2$d تفاعلات، لقد تفاعلت</string>
+    <plurals name="bubble_reactions_chip">
+        <item quantity="zero">%1$s %2$d تفاعل</item>
+        <item quantity="one">%1$s تفاعل واحد</item>
+        <item quantity="two">%1$s تفاعلان</item>
+        <item quantity="few">%1$s %2$d تفاعلات</item>
+        <item quantity="many">%1$s %2$d تفاعلًا</item>
+        <item quantity="other">%1$s %2$d تفاعل</item>
+    </plurals>
+    <plurals name="bubble_reactions_chip_mine">
+        <item quantity="zero">%1$s %2$d تفاعل، لقد تفاعلت</item>
+        <item quantity="one">%1$s تفاعل واحد، لقد تفاعلت</item>
+        <item quantity="two">%1$s تفاعلان، لقد تفاعلت</item>
+        <item quantity="few">%1$s %2$d تفاعلات، لقد تفاعلت</item>
+        <item quantity="many">%1$s %2$d تفاعلًا، لقد تفاعلت</item>
+        <item quantity="other">%1$s %2$d تفاعل، لقد تفاعلت</item>
+    </plurals>
     <string name="bubble_reactions_toggle_hint">اضغط للتبديل، واستمر بالضغط لرؤية كل التفاعلات</string>
 </resources>
