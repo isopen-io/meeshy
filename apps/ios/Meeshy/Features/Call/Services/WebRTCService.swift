@@ -20,6 +20,7 @@ final class WebRTCService {
     weak var delegate: WebRTCServiceDelegate?
 
     var videoFilters: VideoFilterPipeline { client.videoFilterPipeline }
+    var videoFiltersEnabledNow: Bool { client.videoFiltersEnabledNow }
 
     var localVideoTrack: Any? { client.localVideoTrack }
     var remoteVideoTrack: Any? { client.remoteVideoTrack }
