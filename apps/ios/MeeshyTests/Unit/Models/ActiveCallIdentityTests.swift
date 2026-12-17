@@ -51,6 +51,15 @@ final class ActiveCallIdentityTests: XCTestCase {
         XCTAssertTrue(line.contains("? LiveCallSelfCopy.inTheCall\n"))
     }
 
+    /// #24312 — la pastille « Joindre » / « Dedans » se range à DROITE de la ligne, le texte à gauche.
+    func test_theJoinChip_sitsOnTheRightOfTheRow() throws {
+        let line = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationPreviewLine.swift"))
+        let guarded = try XCTUnwrap(line.range(of: "if preview.offersJoin, let onJoin, joinPresence != .ringingHere {"))
+        let chip = try XCTUnwrap(line.range(of: "Button(action: onJoin)", range: guarded.upperBound ..< line.endIndex))
+        let between = line[guarded.upperBound ..< chip.lowerBound]
+        XCTAssertTrue(between.contains("Spacer(minLength:"), "un ressort pousse la pastille au bord droit")
+    }
+
     func test_surfacesReadTheIdentity_fromTheRootOnly() throws {
         let layer = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/RootLayers/CallPresentationLayer.swift"))
         XCTAssertTrue(layer.contains(".environment(\\.activeCallIdentity, ActiveCallIdentity(of: callManager))"))

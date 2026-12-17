@@ -284,6 +284,7 @@ struct ConversationPreviewLine: View {
                     entrance: preview.effect?.entrance
                 ))
             if preview.offersJoin, let onJoin, joinPresence != .ringingHere {
+                Spacer(minLength: MeeshySpacing.xsPlus)
                 Button(action: onJoin) {
                     Text(joinPresence == .inTheCall ? LiveCallSelfCopy.inTheCallShort : LiveCallSelfCopy.enter)
                         .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))

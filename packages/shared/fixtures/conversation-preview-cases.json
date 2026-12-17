@@ -4139,7 +4139,7 @@
     },
     {
       "id": "active-call-one-video",
-      "matrix": "Priorité 1 — appel vidéo à un participant : « N 👥 · durée », logo gardé (#24305)",
+      "matrix": "Priorité 1 — appel vidéo à deux ou moins : « En appel vidéo · durée », sans compteur (#24312)",
       "input": {
         "viewerId": "u-me",
         "language": "fr",
@@ -4163,7 +4163,7 @@
         "segments": [
           {
             "kind": "label",
-            "text": "1 👥"
+            "text": "En appel vidéo"
           },
           {
             "kind": "label",
@@ -4172,7 +4172,7 @@
         ],
         "action": "join"
       },
-      "text": "📹 1 👥 · 0:05"
+      "text": "📹 En appel vidéo · 0:05"
     },
     {
       "id": "system-legacy-without-key",
@@ -4469,7 +4469,7 @@
     },
     {
       "id": "active-call",
-      "matrix": "Priorité 1 — appel en cours : « N 👥 · durée », logo gardé (#24305)",
+      "matrix": "Priorité 1 — appel à plus de deux : « N 👥 · durée », logo gardé (#24305, #24312)",
       "input": {
         "viewerId": "u-me",
         "language": "fr",
