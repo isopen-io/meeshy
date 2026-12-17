@@ -209,6 +209,7 @@ extension MeeshyApp {
         Task { await ClosePeopleWidgetFeed.publishFromCache() }
         ConversationListVMOwner.prewarm(userId: AuthManager.shared.currentUser?.id ?? "")
         Task(priority: .utility) { await Self.buildStickerRevisionsOffMain() }
+        Task(priority: .utility) { await Self.buildStoryRenderingOffMain() }
         _ = await CacheCoordinator.shared.conversations.load(for: "list")
         // #19365 — le miroir mémoire du fil (`FeedPostIndex`) se remplit en tâche de fond : un post vu dans le fil
         // montre sa carte dès la première image, même si l'onglet du fil n'a pas encore été ouvert.
@@ -225,7 +226,11 @@ extension MeeshyApp {
 
     /// Hors du fil principal (`nonisolated async`) : la première conversation ouverte construisait ce magasin
     /// en énumérant les paquets de l'application (#24171).
-    nonisolated static func buildStickerRevisionsOffMain() async { _ = StickerPackRevisionStore.shared }
+    @concurrent nonisolated static func buildStickerRevisionsOffMain() async { _ = StickerPackRevisionStore.shared }
+
+    /// Le contexte Core Image partagé (Metal) se crée hors du fil principal : sinon le premier post ou la
+    /// première story le payaient au milieu de leur première image (≈ 20 ms mesurés, #24213).
+    @concurrent nonisolated static func buildStoryRenderingOffMain() async { _ = StoryRenderingContext.shared }
 
     func finishLaunch() async {
         await launchSplash.markReady()

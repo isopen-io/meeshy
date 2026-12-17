@@ -154,7 +154,7 @@ extension ConversationViewModel {
         let ackResult = await sendCoordinator.acknowledge(localId: tempId, serverId: serverId, at: serverCreatedAt)
         Logger.messages.info("SendFlow PENDING->SENT tempId=\(tempId, privacy: .public) serverId=\(serverId, privacy: .public) resultState=\(ackResult.map { String(describing: $0) } ?? "nil", privacy: .public) transport=\(transport, privacy: .public)")
         let ackElapsedMs = Int(Date().timeIntervalSince(sendStartedAt) * 1000)
-        Logger.messages.info("perf:ios.send.ack clientMessageId=\(tempId, privacy: .public) serverId=\(serverId, privacy: .public) transport=\(transport, privacy: .public) durationMs=\(ackElapsedMs, privacy: .public)")
+        Logger.messages.notice("perf:ios.send.ack clientMessageId=\(tempId, privacy: .public) serverId=\(serverId, privacy: .public) transport=\(transport, privacy: .public) durationMs=\(ackElapsedMs, privacy: .public)")
 
         let convId = conversationId
 
@@ -268,7 +268,7 @@ extension ConversationViewModel {
             language: composedLanguage(of: outgoing),
             reusesExistingRow: outgoing.reusedClientMessageId != nil
         )
-        Logger.messages.info("perf:ios.send.start clientMessageId=\(context.clientMessageId.rawValue, privacy: .public) conversationId=\(self.conversationId, privacy: .public) existingTempId=\(context.reusesExistingRow, privacy: .public)")
+        Logger.messages.notice("perf:ios.send.start clientMessageId=\(context.clientMessageId.rawValue, privacy: .public) conversationId=\(self.conversationId, privacy: .public) existingTempId=\(context.reusesExistingRow, privacy: .public)")
         return context
     }
 
