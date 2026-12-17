@@ -96483,43 +96483,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "جارٍ الاتصال..."
+            "value": "جارٍ الاتصال…"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anruf läuft..."
+            "value": "Anruf…"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Calling..."
+            "value": "Calling…"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Llamando..."
+            "value": "Llamando…"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Appel en cours..."
+            "value": "Appel…"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chiamata in corso..."
+            "value": "Chiamata…"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ligando..."
+            "value": "Ligando…"
           }
         }
       }
