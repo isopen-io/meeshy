@@ -3,9 +3,9 @@ import Foundation
 /// #24128 — ce que la vignette de l'appel réduit montre, et rien d'autre :
 /// l'image de l'autre (sa vidéo, sinon son avatar), MA caméra en incrustation
 /// quand elle est allumée et seulement alors, l'icône du partage quand je
-/// partage mon écran (son toucher propose de l'arrêter), et une seule icône
-/// d'état ANORMAL — réseau perdu, reconnexion, serveur perdu, micro de l'autre
-/// coupé. Ni nom, ni durée, ni barres de signal quand tout va bien.
+/// partage mon écran (son toucher propose de l'arrêter), et le micro coupé de
+/// l'autre. Ni nom, ni durée, ni qualité de connexion : #24308 — celle-ci se lit
+/// dans « Qualité de l'appel » en plein écran et sur le bandeau du haut.
 struct CallReducedFrame: Equatable, Sendable {
     let showsSelfInset: Bool
     let showsShareBadge: Bool
@@ -16,30 +16,13 @@ struct CallReducedFrame: Equatable, Sendable {
         hasLocalVideoTrack: Bool,
         isLocalVideoSuspended: Bool,
         isSharingScreen: Bool,
-        isReconnecting: Bool,
-        isNetworkLost: Bool,
-        isSignalingDegraded: Bool,
         isPeerMuted: Bool
     ) -> CallReducedFrame {
         CallReducedFrame(
             showsSelfInset: isLocalVideoEnabled && hasLocalVideoTrack && !isLocalVideoSuspended,
             showsShareBadge: isSharingScreen,
-            abnormal: abnormalState(
-                isReconnecting: isReconnecting,
-                isNetworkLost: isNetworkLost,
-                isSignalingDegraded: isSignalingDegraded,
-                isPeerMuted: isPeerMuted
-            )
+            abnormal: isPeerMuted ? .peerMuted : nil
         )
-    }
-
-    /// Un seul état à la fois, le plus grave d'abord : une coupure du lien
-    /// prime sur le micro de l'autre.
-    private static func abnormalState(isReconnecting: Bool, isNetworkLost: Bool, isSignalingDegraded: Bool, isPeerMuted: Bool) -> CallStateIcon? {
-        if isReconnecting { return .reconnecting }
-        if isNetworkLost { return .networkLost }
-        if isSignalingDegraded { return .signalingDegraded }
-        return isPeerMuted ? .peerMuted : nil
     }
 
     /// Ce que VoiceOver lit de la vignette entière : la personne, l'état de

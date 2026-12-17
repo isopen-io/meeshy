@@ -432,10 +432,21 @@ final class CallReturnPointTests: XCTestCase {
     func test_formHandoff_beginsAndEnds() {
         let handoff = CallFormHandoff()
         XCTAssertFalse(handoff.isHandingOff)
-        handoff.begin()
+        handoff.begin(from: .banner)
         XCTAssertTrue(handoff.isHandingOff)
+        XCTAssertEqual(handoff.holder, .banner)
         handoff.end()
         XCTAssertFalse(handoff.isHandingOff)
+        XCTAssertNil(handoff.holder)
+    }
+
+    /// #24322 — rouvrir depuis la vignette ne fait pas reparaître la carte du bandeau : seule la forme qui
+    /// relaie reste à sa place.
+    func test_formHandoff_namesTheFormThatHolds() {
+        let handoff = CallFormHandoff()
+        handoff.begin(from: .vignette)
+        XCTAssertTrue(handoff.isHandingOff)
+        XCTAssertEqual(handoff.holder, .vignette)
     }
 
     // MARK: - Le recouvrement

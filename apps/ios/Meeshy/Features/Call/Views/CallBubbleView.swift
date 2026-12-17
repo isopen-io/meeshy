@@ -44,6 +44,7 @@ struct CallBubbleView: View {
     @State private var pinchScale: CGFloat = 1.0
     @State private var pinchLastSample: (time: Date, progress: CGFloat)?
     @State private var isProposingShareStop = false
+    @State private var isHandingOff = false
 
     private let shareStopGap: CGFloat = 8
 
@@ -52,21 +53,30 @@ struct CallBubbleView: View {
     }
 
     var body: some View {
-        if CallReturnPoint.showsBubble(
-            displayMode: callManager.displayMode,
-            callState: callManager.callState,
-            isSystemPiPActive: callManager.isSystemPiPActive,
-            isMainScreenCovered: isMainScreenCovered,
-            isInCallConversation: isInCallConversation,
-            isVideo: isVideo
-        ) {
-            GeometryReader { geometry in
-                bubbleCluster(in: geometry)
-                    .position(bubbleCenter(in: geometry, size: CallBubbleGestureResolver.interpolatedSize(progress: currentProgress)))
+        Group {
+            if CallReturnPoint.showsBubble(
+                displayMode: callManager.displayMode,
+                callState: callManager.callState,
+                isSystemPiPActive: callManager.isSystemPiPActive,
+                isMainScreenCovered: isMainScreenCovered,
+                isInCallConversation: isInCallConversation,
+                isVideo: isVideo
+            ) || isHandingOff {
+                GeometryReader { geometry in
+                    bubbleCluster(in: geometry)
+                        .position(bubbleCenter(in: geometry, size: CallBubbleGestureResolver.interpolatedSize(progress: currentProgress)))
+                }
+                .ignoresSafeArea()
+                .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
+                .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.75), value: callManager.displayMode)
             }
-            .ignoresSafeArea()
-            .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
-            .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.75), value: callManager.displayMode)
+        }
+        // #24322 — rouverte, la vignette reste sous l'écran d'appel le temps qu'il se pose sur elle.
+        .onReceive(CallFormHandoff.shared.$holder) { holder in
+            guard holder != .vignette else { return }
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) { isHandingOff = false }
         }
     }
 
@@ -90,16 +100,8 @@ struct CallBubbleView: View {
             hasLocalVideoTrack: callManager.hasLocalVideoTrack,
             isLocalVideoSuspended: callManager.isVideoSuspended,
             isSharingScreen: callManager.screenShare.isSharing,
-            isReconnecting: isReconnecting,
-            isNetworkLost: signalStrength == .lost,
-            isSignalingDegraded: callManager.isSignalingDegraded,
             isPeerMuted: !callManager.isRemoteAudioEnabled
         )
-    }
-
-    private var isReconnecting: Bool {
-        if case .reconnecting = callManager.callState { return true }
-        return false
     }
 
     @ViewBuilder
@@ -237,10 +239,6 @@ struct CallBubbleView: View {
         }
     }
 
-    private var signalStrength: CallSignalStrength {
-        CallSignalStrength.from(level: callManager.liveVideoQualityLevel, connection: callManager.connectionQuality)
-    }
-
     // MARK: - P18.4 — l'appel se redéploie depuis l'endroit où la bulle flotte
 
     /// #24303 — l'écran part de la vignette elle-même, cadre et rayon : elle s'agrandit jusqu'au plein écran.
@@ -252,6 +250,7 @@ struct CallBubbleView: View {
         let rect = CGRect(x: origin.x + center.x - size.width / 2, y: origin.y + center.y - size.height / 2, width: size.width, height: size.height)
         let form = CallForm(rect: rect, cornerRadius: CallBubbleGestureResolver.rectangleCornerRadius, container: DeviceLayout.windowSize)
         CallPipMorph.expand(callManager, from: CallShareCapsuleMotion.window(reduceMotion: reduceMotion, from: form), reduceMotion: reduceMotion)
+        isHandingOff = CallFormHandoff.shared.holder == .vignette
     }
 
     // MARK: - Positioning
