@@ -56,8 +56,16 @@ final class TalkieVoicePlayer: TalkieSink {
         var released = false
     }
 
-    private let engine = AVAudioEngine()
     private let voicesMixer = AVAudioMixerNode()
+    /// Monté à la première voix, jamais au lancement (#24180) : `TalkieCenter.shared` naît dans le `body` de
+    /// `OverlayHost`, et brancher le graphe d'`AVAudioEngine` y coûtait ~10 ms de fil principal à chaque
+    /// démarrage à froid (iPhone, build Release) pour un talkie que la plupart des sessions n'entendent pas.
+    private lazy var engine: AVAudioEngine = {
+        let engine = AVAudioEngine()
+        engine.attach(voicesMixer)
+        engine.connect(voicesMixer, to: engine.mainMixerNode, format: nil)
+        return engine
+    }()
     private var voices: [String: Voice] = [:]
     /// Les prises de parole annoncées dont aucun fragment n'a encore sonné : elles tiennent la sortie prête.
     private var announced: Set<String> = []
@@ -85,8 +93,6 @@ final class TalkieVoicePlayer: TalkieSink {
         self.isInCall = isInCall
         self.listening = listening
         self.stage = stage
-        engine.attach(voicesMixer)
-        engine.connect(voicesMixer, to: engine.mainMixerNode, format: nil)
         stage.subscribe(stageSubscription) { [weak self] cast in
             let open = TalkieMicSessionLaw.micOpen(cast.voices)
             Task { @MainActor in self?.micChanged(open: open) }
