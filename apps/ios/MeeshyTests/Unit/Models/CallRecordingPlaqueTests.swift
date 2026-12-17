@@ -2,8 +2,8 @@ import XCTest
 @testable import Meeshy
 
 /// #24194 — la demande d'enregistrement et ses suites passent par LA PLAQUE de la barre du bas, au même
-/// endroit et de la même façon que les autres demandes. En haut ne reste que la capsule durable
-/// (« En attente de l'accord de tous… » puis « Enregistrement en cours »), visible chez tous.
+/// endroit et de la même façon que les autres demandes. #24255 — l'attente aussi : en haut ne reste que
+/// « Enregistrement en cours », visible chez tous.
 /// Le consentement reste fail-closed : sans réponse, rien ne s'enregistre.
 @MainActor
 final class CallRecordingPlaqueTests: XCTestCase {
@@ -50,12 +50,75 @@ final class CallRecordingPlaqueTests: XCTestCase {
 
     // MARK: - En haut, la seule capsule durable
 
-    func test_topCapsule_isTheWaitingOrRecordingState_neverTheQuestion() {
+    /// #24255 — en haut ne reste que « Enregistrement en cours » : l'attente vit dans la plaque.
+    func test_topCapsule_isOnlyTheRecordingState() {
         XCTAssertFalse(pending(mustAnswer: true).showsTopCapsule, "la question vit dans la plaque")
-        XCTAssertTrue(pending(mustAnswer: false).showsTopCapsule)
-        XCTAssertTrue(CallRecordingPhase.asking(callId: "c").showsTopCapsule)
+        XCTAssertFalse(pending(mustAnswer: false).showsTopCapsule, "l'attente vit dans la plaque")
+        XCTAssertFalse(CallRecordingPhase.asking(callId: "c").showsTopCapsule, "l'attente vit dans la plaque")
         XCTAssertTrue(recording.showsTopCapsule)
         XCTAssertFalse(CallRecordingPhase.idle.showsTopCapsule)
+    }
+
+    // MARK: - L'attente (#24255)
+
+    func test_waitingForEveryone_isAPlaque_withASingleCancel() throws {
+        for phase in [CallRecordingPhase.asking(callId: "c"), pending(mustAnswer: false)] {
+            let plaque = try XCTUnwrap(CallRecordingPlaques.waiting(phase: phase), "\(phase)")
+            XCTAssertEqual(plaque.id, CallRecordingPlaques.waitingId)
+            XCTAssertEqual(plaque.text, CallRecordingCopy.waiting)
+            XCTAssertEqual(plaque.kind, .waiting(cancel: CallRecordingCopy.cancel))
+            XCTAssertTrue(plaque.isRequest, "l'attente reste tant qu'elle dure")
+            XCTAssertNil(plaque.autoDismissAfter)
+        }
+    }
+
+    func test_noWaiting_whenIMustAnswer_whileRecording_orIdle() {
+        for phase in [pending(mustAnswer: true), recording, .idle] {
+            XCTAssertNil(CallRecordingPlaques.waiting(phase: phase), "\(phase)")
+        }
+    }
+
+    func test_waitingPlaque_offersOnlyCancel_andTheBridgeRemovesItOnceOver() throws {
+        let row = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallPlaqueRow.swift"))
+        XCTAssertTrue(row.contains("case .waiting(let cancel) = plaque.kind"))
+        let controls = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallRecordingControls.swift"))
+        let bridge = try XCTUnwrap(DeclarationBodyScanner.body(containing: "struct CallRecordingPlaqueBridge", in: controls))
+        XCTAssertTrue(bridge.contains("controls.dismissPlaque(id: CallRecordingPlaques.waitingId)"))
+        let stack = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallTopBannerStackView.swift"))
+        XCTAssertTrue(stack.contains("waiting: CallRecordingPlaques.waiting(phase: recording.phase)"))
+    }
+
+    /// #24255 — la plaque prend la ligne des informations secondaires, juste au-dessus des boutons :
+    /// la note des sous-titres et « Journal » s'effacent tant qu'elle est là.
+    func test_thePlaque_takesTheSecondaryLine_rightAboveTheButtons() throws {
+        let pill = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Pill.swift"))
+        let band = try XCTUnwrap(pill.range(of: "captionsBand(hasOwnGlass: false"))
+        let plaque = try XCTUnwrap(pill.range(of: "CallPlaqueRow("))
+        let base = try XCTUnwrap(pill.range(of: "baseRow.transition"))
+        XCTAssertLessThan(band.lowerBound, plaque.lowerBound, "sous les sous-titres")
+        XCTAssertLessThan(plaque.lowerBound, base.lowerBound, "au-dessus des boutons")
+        XCTAssertTrue(pill.contains("showsFooter: callControls.plaques.current == nil"))
+        let captions = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallCaptionsViews.swift"))
+        XCTAssertTrue(captions.contains("if showsFooter, note != nil || onOpenJournal != nil {"))
+    }
+
+    /// #24255 — les actions de la plaque sont des puces à la taille de « Journal », alignées sur la ligne des mots.
+    func test_plaqueActions_areJournalSizedChips() throws {
+        let row = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallPlaqueRow.swift"))
+        let chip = try XCTUnwrap(DeclarationBodyScanner.body(containing: "struct CallPlaqueChip", in: row))
+        XCTAssertTrue(chip.contains(".frame(height: CallJournalButtonMetrics.visualHeight)"))
+        XCTAssertTrue(chip.contains(".padding(.vertical, CallJournalButtonMetrics.touchOutset)"))
+        XCTAssertFalse(row.contains("CallEndedPill("), "plus de grosses pilules dans la plaque")
+        XCTAssertTrue(row.contains(".padding(.leading, MeeshySpacing.mdPlus)"), "les mots aux marges de la bande des sous-titres")
+    }
+
+    /// #24255 — Audio et Vidéo, à la taille du bouton Journal.
+    func test_recordingChoiceChips_areTheSizeOfTheJournalButton() throws {
+        let controls = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallRecordingControls.swift"))
+        let chip = try XCTUnwrap(DeclarationBodyScanner.body(containing: "struct CallRecordingChoiceChip", in: controls))
+        XCTAssertTrue(chip.contains(".frame(height: CallJournalButtonMetrics.visualHeight)"))
+        XCTAssertTrue(chip.contains(".padding(.vertical, CallJournalButtonMetrics.touchOutset)"))
+        XCTAssertFalse(chip.contains("maxWidth: .infinity"))
     }
 
     // MARK: - Le câblage

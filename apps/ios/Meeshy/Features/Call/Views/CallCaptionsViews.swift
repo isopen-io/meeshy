@@ -254,6 +254,8 @@ struct CallCaptionsBand: View {
     let hasOwnGlass: Bool
     let onToggleOriginal: (UUID) -> Void
     let onOpenJournal: (() -> Void)?
+    /// #24255 — une plaque prend la ligne des informations secondaires : la note et « Journal » s'effacent.
+    var showsFooter = true
 
     @State private var now = CallMonotonicClock.seconds()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -319,7 +321,7 @@ struct CallCaptionsBand: View {
     @ViewBuilder
     private var footer: some View {
         let note = CallCaptionsCopy.footer(CallCaptionsFooter.resolve(lines: settledLines))
-        if note != nil || onOpenJournal != nil {
+        if showsFooter, note != nil || onOpenJournal != nil {
             HStack(spacing: MeeshySpacing.sm) {
                 if let note {
                     Text(note)

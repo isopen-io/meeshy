@@ -16,23 +16,43 @@ struct PostDetailSheetHost: ViewModifier {
     let conversationViewModel: ConversationListViewModel
     let storyViewerCoordinator: StoryViewerCoordinator
 
+    /// La cible de la feuille pendant son départ : `presentedPost` est déjà nul, et la feuille qui descend
+    /// garde son contenu au lieu de se vider.
+    @State private var leavingPost: PostDetailSheetTarget?
+
+    /// La feuille ne dépend que de sa PRÉSENCE : une autre cible remplace son contenu sur place (#24213),
+    /// au lieu que `sheet(item:)` la referme puis la rouvre.
+    private var isPresented: Binding<Bool> {
+        Binding(get: { router.presentedPost != nil }, set: { if !$0 { router.presentedPost = nil } })
+    }
+
     func body(content: Content) -> some View {
         content
-            .sheet(item: $router.presentedPost) { post in
-                PostDetailView(
-                    postId: post.postId,
-                    initialPost: post.initialPost,
-                    showComments: post.showComments,
-                    targetCommentId: post.commentId,
-                    targetParentCommentId: post.parentCommentId
-                )
-                .modifier(MeeshyRouterInjection(router: router))
-                .environmentObject(storyViewModel)
-                .environmentObject(statusViewModel)
-                .meeshyConversationList(conversationViewModel)
-                .environmentObject(storyViewerCoordinator)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
+            .adaptiveOnChange(of: router.presentedPost) { _, post in
+                if let post { leavingPost = post }
             }
+            .sheet(isPresented: isPresented, onDismiss: { leavingPost = nil }) {
+                if let post = router.presentedPost ?? leavingPost {
+                    sheetContent(post)
+                }
+            }
+    }
+
+    private func sheetContent(_ post: PostDetailSheetTarget) -> some View {
+        PostDetailView(
+            postId: post.postId,
+            initialPost: post.initialPost,
+            showComments: post.showComments,
+            targetCommentId: post.commentId,
+            targetParentCommentId: post.parentCommentId
+        )
+        .id(post.id)
+        .modifier(MeeshyRouterInjection(router: router))
+        .environmentObject(storyViewModel)
+        .environmentObject(statusViewModel)
+        .meeshyConversationList(conversationViewModel)
+        .environmentObject(storyViewerCoordinator)
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
     }
 }

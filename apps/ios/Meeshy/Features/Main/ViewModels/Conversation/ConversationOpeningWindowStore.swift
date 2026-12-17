@@ -23,8 +23,8 @@ nonisolated enum ConversationOpeningTranslations {
     /// Les deux lectures que la résolution emprunte : par la source du ViewModel, ou directement par la base
     /// et le cache hors du fil principal (`ConversationOpeningWindowReader`).
     struct Reads: Sendable {
-        let cached: @Sendable ([String]) async -> [String: [TranslationData]]
-        let persisted: @Sendable ([String]) async -> [String: [TranslationRecord]]
+        let cached: @concurrent @Sendable ([String]) async -> [String: [TranslationData]]
+        let persisted: @concurrent @Sendable ([String]) async -> [String: [TranslationRecord]]
     }
 
     @MainActor
