@@ -48,7 +48,6 @@ struct PostDetailView: View {
     @State var sentPost: SharedContentWrapper?
     @State var selectedProfileUser: ProfileSheetUser?
     @State var likeScale: CGFloat = 1.0
-    @State var secondaryLangCode: String? = nil
     @State var activeDisplayLangCode: String? = nil
     @State var fullscreenMediaId: String? = nil
     @State var showFullscreenGallery = false
