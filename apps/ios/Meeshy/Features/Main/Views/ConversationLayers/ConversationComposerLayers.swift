@@ -22,6 +22,9 @@ struct ConversationComposerCore: View {
     let onReplyRoute: (String?) -> Void
     /// L'id de la conversation : son repli se retient (#16341).
     var foldMemoryKey: String? = nil
+    /// Ce que la barre MONTRE (#24328) : à clé égale, la passe de l'hôte ne la reconstruit pas.
+    /// Sans clé, chaque passe la reconstruit, comme avant.
+    var barKey: ConversationComposerBarKey? = nil
 
     var body: some View {
         ComposerAudioHost(recorder: recorder) { isRecording, recordingDuration, audioLevels in
@@ -39,6 +42,19 @@ struct ConversationComposerCore: View {
                     isRecording: isRecording),
                 memoryKey: foldMemoryKey)
         }
+    }
+}
+
+/// **Le cœur se compare par ce qu'il montre, jamais par ses fermetures** (#24328) : l'hôte les recrée à
+/// chaque passe, et une comparaison qui les inclurait rendrait toujours « changé ». Les fermetures
+/// gardées d'une passe précédente lisent l'état de l'hôte à jour ; ce qu'elles ont CALCULÉ est dans la clé.
+extension ConversationComposerCore: Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        guard let key = lhs.barKey else { return false }
+        return key == rhs.barKey
+            && lhs.recorder === rhs.recorder && lhs.composerText === rhs.composerText
+            && lhs.isFocusedOrRequested == rhs.isFocusedOrRequested && lhs.replyToId == rhs.replyToId
+            && lhs.animationKeys == rhs.animationKeys && lhs.foldMemoryKey == rhs.foldMemoryKey
     }
 }
 
@@ -93,12 +109,11 @@ struct ConversationComposerPickers: ViewModifier {
     @EnvironmentObject private var storyViewModel: StoryViewModel
     @EnvironmentObject private var statusViewModel: StatusViewModel
     @State private var showsNewConversation = false
+    @State private var drawerRelay = ComposerDrawerPagesRelay()
 
     func body(content: Content) -> some View {
         content
             .environment(\.composerDrawerPages, drawerPages)
-            .environment(\.composerSourcePieces, ComposerSourcePieces(attached: composerState.attachedSourcePieceKeys,
-                                                                       remove: onRemoveSourcePiece))
             .task(id: door) { await openRequestedDoor() }
             .photosPicker(isPresented: $composerState.showPhotoPicker, selection: $composerState.selectedPhotoItems, maxSelectionCount: ConversationComposerState.maxMediaSelection, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current, photoLibrary: .shared())
             .fileImporter(isPresented: $composerState.showFilePicker, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
@@ -147,8 +162,12 @@ struct ConversationComposerPickers: ViewModifier {
 
     /// Les onglets du panneau d'ajout EN LIGNE (#22694) : les mêmes vues que les feuilles ci-dessous, montées
     /// sous la barre, le sondage et la carte compris (écran P5, #22112).
+    ///
+    /// Posées à chaque passe, elles restent ÉGALES tant que ce qu'elles montrent ne change pas (#24328) :
+    /// le relais reçoit le dernier constructeur, et la barre n'est plus invalidée par l'environnement.
     private var drawerPages: ComposerDrawerInlinePages {
-        ComposerDrawerInlinePages(page: { [composerState = $composerState] tab in
+        drawerRelay.onContact = onContact
+        drawerRelay.page = { [composerState = $composerState] tab in
             guard ComposerDrawerInlinePages.conversationTabs.contains(tab) else { return nil }
             switch tab {
             case .contact:
@@ -156,6 +175,8 @@ struct ConversationComposerPickers: ViewModifier {
                                                                   onSystemPicker: { composerState.wrappedValue.showContactPicker = true }))
             case .meeshy:
                 return ComposerBarSlot.erase(SourcesSheet(onPick: { onFileImport(.success($0)) })
+                    .environment(\.composerSourcePieces, ComposerSourcePieces(
+                        attached: composerState.wrappedValue.attachedSourcePieceKeys, remove: onRemoveSourcePiece))
                     .environment(\.composerMeeshySpaceActions, ComposerMeeshySpaceActions(permitted: spaceActions,
                                                                                           perform: performSpaceAction))
                     .environment(\.composerConversationLinks, onLink.map {
@@ -171,7 +192,11 @@ struct ConversationComposerPickers: ViewModifier {
                     .environment(\.liveLocationShareOffer, liveShareOffer))
             case .recents, .gallery, .stickers, .emoji: return nil
             }
-        }, onContact: onContact, served: ComposerDrawerInlinePages.conversationTabs)
+        }
+        return drawerRelay.pages(served: ComposerDrawerInlinePages.conversationTabs, identity: .conversation(
+            accentColor: accentColor, conversationId: conversationId, spaceActions: spaceActions,
+            offersLinks: onLink != nil, offersLiveShare: liveShareOffer != nil, pollLanguage: poll.originalLanguage,
+            attachedSourcePieces: composerState.attachedSourcePieceKeys))
     }
 
     /// Chaque action de l'onglet Meeshy ouvre le parcours qui existe déjà (#23205) : la caméra du composer,
