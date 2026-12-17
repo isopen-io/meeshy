@@ -70,6 +70,33 @@ describe('#23351 — second appui puis annulation avant la sonnerie', () => {
   });
 });
 
+describe('#23953 — l’envoi annulé avant sa sonnerie se dit « annulé », pas « introuvable »', () => {
+  it('le premier envoi rend 404 BRING_CANCELLED : le client qui le connaît se tait, un ancien lit le 404 d’avant', async () => {
+    const { first } = await secondTapThenCancel(() => MOI);
+
+    expect(first).toMatchObject({ ok: false, status: 404, code: 'BRING_CANCELLED' });
+  });
+
+  it('un arrêt par le destinataire avant la sonnerie se lit de même : rien n’a sonné, rien ne s’annonce', async () => {
+    const { first } = await secondTapThenCancel(() => AUTRE);
+
+    expect(first).toMatchObject({ ok: false, status: 404, code: 'BRING_CANCELLED' });
+  });
+
+  it('une phase évincée avant la sonnerie reste « introuvable » : rien ne dit qu’un arrêt a eu lieu', async () => {
+    const w = world();
+    const hooked = { ...w.cache, setStrict: async (k: string, v: string) => {
+      if (k.startsWith('bring:rang:')) [...w.cache.store.keys()].filter((key) => key.startsWith('bring:phase:')).forEach((key) => w.cache.store.delete(key));
+      await w.cache.setStrict(k, v);
+    } };
+
+    const first = await sendBring({ ...w.deps, cache: hooked }, MOI, AUTRE);
+
+    expect(first).toMatchObject({ ok: false, status: 404, code: 'BRING_NOT_FOUND' });
+    expect(w.emits).toEqual([]);
+  });
+});
+
 describe('#23351 — ce qui a sonné s’annonce toujours', () => {
   it('une annulation APRÈS la sonnerie arrête chez les deux, socket et push', async () => {
     const { deps, emits, pushes } = world();

@@ -465,6 +465,20 @@ final class CallPreviewCoordinatorTests: XCTestCase {
         XCTAssertEqual(factory.links.first?.configuration.sendsVideo, false)
     }
 
+    /// Tour de recette du 2026-12-17 : la sonnerie part AVANT que l'appel ait son identifiant serveur. Le micro
+    /// s'affichait coupé (`.initial`) une seconde, puis s'allumait seul à l'arrivée de l'identifiant.
+    func test_outgoingRinging_showsTheChoiceForThisContact_beforeTheCallHasItsId_andKeepsItOnceItArrives() {
+        let consents = MockConsentStore()
+        consents.remember(CallPreviewConsent(sendsAudio: true, sendsVideo: true), localUserId: "me", peerUserId: "callee")
+        let (sut, _, _, _) = makeSUT(consents: consents)
+
+        sut.sync(state(.outgoingRinging, callId: nil, peer: "callee"))
+        XCTAssertEqual(sut.outgoingConsent, CallPreviewConsent(sendsAudio: true, sendsVideo: true))
+
+        sut.sync(state(.outgoingRinging, callId: "call1", peer: "callee"))
+        XCTAssertEqual(sut.outgoingConsent, CallPreviewConsent(sendsAudio: true, sendsVideo: true))
+    }
+
     func test_outgoingRinging_theChoiceOfOneContactNeverLeaksToAnother() {
         let consents = MockConsentStore()
         consents.remember(CallPreviewConsent(sendsAudio: true, sendsVideo: false), localUserId: "me", peerUserId: "friend")

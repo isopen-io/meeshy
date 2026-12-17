@@ -70,8 +70,9 @@ export type BlankFilms = { readonly shelves: Shelves; readonly ids: ReadonlySet<
 /**
  * Les films du catalogue, d'après les rayons de son index ; `root` est le dossier du catalogue. Un Instant de
  * `blank` est tiré de son film sans donnée, dans son rayon de `films-instants/` : la zone y écrit la valeur,
- * jamais par-dessus l'exemple. Un Instant à zones sans film sans donnée, d'un pack écrit (un dessin par
- * langue, un seul relevé), ou qui ne nomme aucun film du catalogue arrête tout.
+ * jamais par-dessus l'exemple. Dans un pack écrit, seul l'original a son film sans donnée : une langue dont le
+ * dessin est le MÊME (le socle sans mot figé, #24037) le reprend ; une langue qui dessine autre chose, un Instant à
+ * zones sans film sans donnée, ou qui ne nomme aucun film du catalogue arrête tout.
  */
 export function catalogueFilms(o: { readonly root: string; readonly shelves: Shelves; readonly blank?: BlankFilms }): readonly LegacyFilm[] {
   const blank = o.blank ?? { shelves: {}, ids: new Set<string>() };
@@ -83,10 +84,12 @@ export function catalogueFilms(o: { readonly root: string; readonly shelves: She
         if (!NAME.test(name)) throw new Error(`nom de sticker illisible : ${shelf}/${name}`);
         const identity = `cat.${dir}.${name}`;
         if (!blank.ids.has(`${dir}.${name}`)) return { identity, lang, path: join(o.root, 'films', shelf, `${name}.lottie`), loopFrom, digest };
-        if (shelf !== dir) throw new Error(`un Instant à zones d'un pack écrit, dont le film sans donnée n'existe qu'en une langue : ${shelf}/${name}`);
+        if (shelf !== dir && o.shelves[dir]?.[name]?.[0] !== o.shelves[shelf]?.[name]?.[0]) {
+          throw new Error(`un Instant à zones d'un pack écrit, dont le film sans donnée n'existe qu'en une langue : ${shelf}/${name}`);
+        }
         const entry = blank.shelves[dir]?.[name];
         if (entry === undefined) throw new Error(`un Instant à zones sans film sans donnée : ${dir}.${name}`);
-        return { identity, lang, path: join(o.root, 'films-instants', shelf, `${name}.lottie`), loopFrom: entry[1], digest: entry[2] };
+        return { identity, lang, path: join(o.root, 'films-instants', dir, `${name}.lottie`), loopFrom: entry[1], digest: entry[2] };
       });
     })
     .sort(byIdentity);

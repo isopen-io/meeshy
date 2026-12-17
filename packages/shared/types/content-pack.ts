@@ -55,7 +55,7 @@ export const PACK_LIMITS = {
 export const PACK_PRICE_MAX = 10_000;
 
 /** Les segments d'adresse de l'API des packs et les onglets fixes des boutiques, qu'aucun slug ne peut prendre. */
-export const PACK_ROUTE_SEGMENTS = ['submissions', 'pending', 'installed', 'mine', 'favorites', 'shop'] as const;
+export const PACK_ROUTE_SEGMENTS = ['submissions', 'pending', 'installed', 'mine', 'favorites', 'shop', 'aliases'] as const;
 
 /**
  * Les noms que la RÉFÉRENCE d'un sticker prend pour ses trois genres sans pack

@@ -45,6 +45,7 @@ internal fun RelationFeature.titleRes(): Int? = VitrineCapability.entries.firstO
  * « Notre cercle » : le niveau accordé de chaque côté, ce que le niveau commun vous ouvre, ce que le cran suivant ajouterait
  * (verrouillé, sans chiffre ni détail) et ce qui manque pour y monter — puis les gestes existants de montée et de descente
  * ([ProfileCircleRow], dialogue de confirmation compris). Tout vient de [OurCircleView], donc de la loi d'accès.
+ * La mini-carte est un emplacement ([OurCircleContent] `where`) : le reste de la feuille se compose sans magasin.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,6 +68,7 @@ internal fun OurCircleContent(
     displayName: String,
     actions: ProfileActionCallbacks,
     allowPromote: Boolean,
+    where: @Composable () -> Unit = { OurCircleWhereSection(userId = circle.link.userId, displayName = displayName) },
 ) {
     val view = remember(circle.link) { OurCircleView.of(circle.link) }
     Column(
@@ -99,7 +101,7 @@ internal fun OurCircleContent(
             color = MeeshyTheme.tokens.textSecondary,
         )
         GrantLines(view.grants, displayName)
-        OurCircleWhereSection(userId = circle.link.userId, displayName = displayName)
+        where()
         OpenSection(view)
         LockedSection(view)
         MissingLine(view.missing, displayName)

@@ -128,7 +128,9 @@ final class CallViewGlassGuardTests: XCTestCase {
         let camera = try block("private func cameraActionButton(captioned: Bool, diameter: CGFloat) -> some View {", until: "private func cameraPickerActionButton", in: code)
         XCTAssertTrue(camera.contains("HapticFeedback.light()\n            callManager.cameraActuator.toggleVideo()"), "Caméra : retour au toucher avant la bascule")
         let screenShare = try block("case .screenShare:", until: "case .captions:", in: code)
-        XCTAssertTrue(screenShare.contains("if callManager.screenShare.isSharing { HapticFeedback.light() }"), "Écran : retour au toucher à l'arrêt du partage")
+        XCTAssertTrue(screenShare.contains("screenSharePicker.ask("), "Écran : le bouton passe par la plaque (#24193)")
+        let launcher = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallScreenShareControls.swift"))
+        XCTAssertTrue(launcher.contains("HapticFeedback.light()\n            controller.stopSharing()"), "Écran : retour au toucher à l'arrêt du partage")
     }
 
     /// Le bloc de verre est un verre RÉEL sous iOS 26 (`adaptiveGlass`, qui
@@ -164,12 +166,13 @@ final class CallViewGlassGuardTests: XCTestCase {
         let header = AppSourceGuard.stripComments(
             try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Header.swift")
         )
-        let chrome = try block("var topChrome: some View {", until: "private func headerButton(", in: header)
+        let chrome = try block("var headerButtonsRow: some View {", until: "private func headerButton(", in: header)
         XCTAssertTrue(chrome.contains("AdaptiveGlassContainer(spacing: CallControlGlassMetrics.containerSpacing)"))
         XCTAssertTrue(chrome.contains("ForEach(headerActions, id: \\.self)"), "Les boutons viennent de la loi CallHeaderRule")
-        XCTAssertEqual(header.components(separatedBy: ".callControlGlass(diameter: 40").count - 1, 1, "Un seul bouton de verre, trois usages")
+        let topChrome = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallTopChrome.swift"))
+        XCTAssertEqual((header + topChrome).components(separatedBy: ".callControlGlass(diameter: 40").count - 1, 1, "Un seul bouton de verre, trois usages")
         XCTAssertFalse(chrome.contains(".adaptiveGlass("))
-        let glassButton = try block("private func headerGlassButton(", until: "func refreshHeaderNames()", in: header)
+        let glassButton = try block("struct CallHeaderGlassButton: View {", until: ".optionalAccessibilityHint(hint)", in: topChrome)
         XCTAssertTrue(glassButton.contains(".frame(width: 44, height: 44)"), "Cible tactile HIG 44 pt")
         let chip = try block("private func chipContent(", until: "private var chipSeparator", in: header)
         XCTAssertTrue(chip.contains(".modifier(CallInteractiveChromeCapsule())"))
@@ -467,15 +470,13 @@ final class CallViewGlassGuardTests: XCTestCase {
         XCTAssertFalse(center.contains("restingCenter"), "La vignette ne réserve plus la place de rangées")
     }
 
-    /// Loi 4 — la vignette du duo établi porte la couleur de qui elle montre,
-    /// comme ma vignette à l'appel entrant : jamais un trait blanc neutre.
-    func test_pipStroke_carriesTheColorOfWhoIsInTheTile() throws {
+    /// #24304 — la vignette du duo établi n'a aucun contour : l'ombre de sa bordure la détache.
+    func test_pipTile_hasNoOutline_onlyTheShadowOfItsBorder() throws {
         let code = try callViewCode()
         let pip = try block("var pipView: some View {", until: "var videoAutoPaused: Bool {", in: code)
-        XCTAssertTrue(pip.contains("CallSelfTileStroke.colorKey(showsLocal: !effectiveSwapStreams"), "La couleur suit le flux montré dans la vignette")
-        XCTAssertTrue(pip.contains("lineWidth: CallSelfTileStroke.lineWidth"))
-        let chrome = try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallTileChrome.swift")
-        XCTAssertTrue(chrome.contains("Color(hex: CallSpeakerColor.hex(for: key))"), "La fonction partagée, jamais une palette locale")
+        XCTAssertTrue(pip.contains(".modifier(CallSelfTileClip(stowFactor: selfTileStowFactor))"))
+        XCTAssertTrue(pip.contains(".modifier(CallFrameEdgeShadow())"))
+        XCTAssertFalse(pip.contains("stroke"))
     }
 
     func test_cameraZoom_followsMyFullScreenImage_neverTheTile() throws {
@@ -503,7 +504,7 @@ final class CallViewGlassGuardTests: XCTestCase {
     /// Le bouton PiP et le glissé quittent le plein écran par la même entrée.
     func test_pipSwipe_leavesFullScreenThroughTheSameEntry() throws {
         let code = try callViewCode()
-        XCTAssertTrue(code.contains("case .systemPiP: enterSystemPiP()"))
+        XCTAssertTrue(code.contains("case .reduce: collapseIntoPip()"))
         XCTAssertTrue(code.contains("CallPiPPolicy.shouldFallBackToPill("))
         XCTAssertTrue(code.contains("CallPiPPolicy.swipeDownOutcome("))
     }
@@ -516,7 +517,7 @@ final class CallViewGlassGuardTests: XCTestCase {
         XCTAssertTrue(launch.contains("callManager.recording.request(kind: kind)"), "Un choix lance aussitôt la demande d'accord")
         XCTAssertTrue(launch.contains("closePanel()"))
         let controls = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallRecordingControls.swift"))
-        let panel = try block("struct CallRecordingPanel: View {", until: "/// La couche d'enregistrement", in: try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallRecordingControls.swift"))
+        let panel = try block("struct CallRecordingPanel: View {", until: "enum CallRecordingBannerStage", in: try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallRecordingControls.swift"))
         XCTAssertFalse(panel.contains("CallPillRow"), "Deux puces larges côte à côte, pas une rangée défilante de 68 pt")
         XCTAssertFalse(panel.contains("CallPillChip"))
         XCTAssertTrue(panel.contains("CallRecordingCopy.consent"), "Tout le monde doit accepter : la phrase est écrite")
@@ -527,7 +528,7 @@ final class CallViewGlassGuardTests: XCTestCase {
         XCTAssertFalse(header.contains("Spacer(minLength: 0)"), "Le titre est centré, il ne suit pas le Retour")
         XCTAssertTrue(header.contains(".frame(maxWidth: .infinity)"))
         let pill = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Pill.swift"))
-        XCTAssertTrue(pill.contains("layer.captionsBaseRow"), "La rangée de base n'est pas légendée sous une option")
+        XCTAssertTrue(pill.contains("controlsDisposition.captionsBaseRow(for: layer)"), "La rangée de base n'est pas légendée sous une option")
     }
 
     // MARK: - U1.7 · U1.10 · U2.9 · U2.10 — la une et le plein écran de groupe
@@ -632,21 +633,14 @@ final class CallViewGlassGuardTests: XCTestCase {
         XCTAssertTrue(glass.contains("CallGlassVeil(shape: shape"))
         XCTAssertTrue(glass.contains(".meeshyGlass(in: shape, tone: .theme)"), "la recette d'adaptiveLiquidGlass, par l'entrée du kit")
         let overlay = try XCTUnwrap(DeclarationBodyScanner.body(containing: "struct CallRecordingOverlay: View, Equatable", in: controls))
-        XCTAssertEqual(overlay.components(separatedBy: ".modifier(CallBannerGlass(shape:").count - 1, 3, "carte, capsule et avis")
+        XCTAssertEqual(overlay.components(separatedBy: ".modifier(CallBannerGlass(shape:").count - 1, 1, "la capsule ; la carte et l'avis vivent dans la plaque (#24194)")
     }
 
-    /// R2.2 — la planche dessine la question puis les deux boutons : aucune phrase d'appoint.
-    func test_consentCard_isTheQuestionThenTwoGlassAndWhiteButtons_withoutAnExtraLine() throws {
+    /// R2.2 → #24194 — la question puis les deux réponses, sans phrase d'appoint : dans la plaque désormais.
+    func test_consentQuestion_isTheQuestionThenRefuseAndAccept_withoutAnExtraLine() throws {
         let controls = try recordingControls()
         XCTAssertFalse(controls.contains("askDetail"), "aucun extra entre la question et les boutons")
-        let card = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private var consentCard: some View", in: controls))
-        XCTAssertTrue(card.contains("answerButton(CallRecordingCopy.refuse, accepted: false)"))
-        XCTAssertTrue(card.contains("answerButton(CallRecordingCopy.accept, accepted: true)"))
-        let button = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private func answerButton(", in: controls))
-        XCTAssertTrue(button.contains(".callChipGlass(isActive: false, tint: .white)"), "Refuser est un verre")
-        XCTAssertTrue(button.contains("Color.white, in: Capsule()"), "Accepter est un blanc plein")
-        XCTAssertFalse(button.contains("indigo500"))
-        XCTAssertTrue(button.contains("minHeight: 44"))
+        XCTAssertTrue(controls.contains("kind: .request(accept: CallRecordingCopy.accept, decline: CallRecordingCopy.refuse)"))
     }
 
     /// R3.3 — « Arrêter » est un bouton qui porte le mot : blanc plein, texte rouge.
@@ -729,7 +723,7 @@ final class CallViewGlassGuardTests: XCTestCase {
         let views = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallCaptionsViews.swift"))
         let footer = try block("private var footer: some View {", until: "private var fade: Animation {", in: views)
         XCTAssertTrue(footer.contains("CallCaptionsFooter.resolve(lines: settledLines)"), "le pied se compose sans le bouton")
-        XCTAssertTrue(footer.contains("if note != nil || onOpenJournal != nil {"))
+        XCTAssertTrue(footer.contains("if showsFooter, note != nil || onOpenJournal != nil {"), "#24255 — une plaque prend cette ligne")
         XCTAssertTrue(footer.contains("if let onOpenJournal {"), "« Journal » n'est posé que si un journal peut s'ouvrir")
     }
 
@@ -877,5 +871,18 @@ final class CallViewGlassGuardTests: XCTestCase {
         let pillSource = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Pill.swift"))
         let rows = try block("private func unfoldedRows<Content: View>(", until: "private var baseRow: some View {", in: pillSource)
         XCTAssertTrue(rows.contains("ScrollView(.vertical, showsIndicators: false) { rows }"), "au minimum de la grille, les rangées défilent")
+    }
+
+    // MARK: - #24196 — le nom de l'auteur d'une réaction, sans verre
+
+    /// Texte nu, contour fin et ombre portée : lisible sur une vidéo claire comme sombre, sans pastille.
+    func test_reactionAuthor_isOutlinedText_notAGlassChip() throws {
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallControlsViews.swift"))
+        let view = try XCTUnwrap(source.range(of: "struct CallFloatingReactionView: View"))
+        let body = source[view.upperBound...].prefix(1200)
+        XCTAssertFalse(body.contains("callChromeGlass"), "plus de cadre de verre autour du nom")
+        XCTAssertTrue(body.contains(".modifier(CallTextOnMediaOutline())"))
+        XCTAssertTrue(source.contains("struct CallTextOnMediaOutline: ViewModifier"))
+        XCTAssertTrue(source.contains("MeeshyColors.mediaBackdrop"), "le contour vient de la palette, jamais d'une couleur codée en dur")
     }
 }

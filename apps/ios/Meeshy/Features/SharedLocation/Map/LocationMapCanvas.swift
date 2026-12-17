@@ -5,11 +5,29 @@ import MeeshySDK
 /// Un lieu à faire tenir dans la carte : où, et le rayon de son flou.
 typealias LocationMapSpot = (latitude: Double, longitude: Double, radiusMeters: Double)
 
-/// Ce que l'hôte demande à la carte : se poser sur une région, une fois par `token`.
+/// Ce que l'hôte demande à la carte : se poser sur une région, une fois par `token`. `springs` : le vol arrive en
+/// ressort, il dépasse un peu sa cible et y revient (le balayage des fiches de la carte unifiée, #24116).
 struct LocationMapFocus: Equatable {
     let region: LocationMapRegion
     let token: Int
     var animated: Bool = true
+    var springs: Bool = false
+}
+
+/// Comment la carte rejoint une région demandée : le premier cadrage se pose sans voler (la carte n'a encore rien
+/// montré), un vol sans animation se pose, un vol élastique arrive en ressort, les autres volent à la façon de MapKit.
+nonisolated enum LocationMapFocusMotion: Equatable, Sendable {
+    case none, standard, spring
+
+    /// Le ressort du vol élastique : assez souple pour qu'on le voie arriver, assez amorti pour ne pas osciller.
+    static let springDuration: TimeInterval = 0.7
+    static let springDamping: CGFloat = 0.72
+    static let springVelocity: CGFloat = 0.4
+
+    static func of(animated: Bool, springs: Bool, isFirst: Bool) -> LocationMapFocusMotion {
+        guard animated, !isFirst else { return .none }
+        return springs ? .spring : .standard
+    }
 }
 
 /// Le fond de la carte : le plan, ou le plan sur l'image satellite.
@@ -78,7 +96,20 @@ struct LocationMapCanvas: UIViewRepresentable {
                 center: CLLocationCoordinate2D(latitude: focus.region.centerLatitude, longitude: focus.region.centerLongitude),
                 span: MKCoordinateSpan(latitudeDelta: focus.region.latitudeDelta, longitudeDelta: focus.region.longitudeDelta)
             )
-            map.setRegion(map.regionThatFits(region), animated: focus.animated && !isFirst)
+            let fitted = map.regionThatFits(region)
+            switch LocationMapFocusMotion.of(animated: focus.animated, springs: focus.springs, isFirst: isFirst) {
+            case .none:
+                map.setRegion(fitted, animated: false)
+            case .standard:
+                map.setRegion(fitted, animated: true)
+            case .spring:
+                UIView.animate(withDuration: LocationMapFocusMotion.springDuration, delay: 0,
+                               usingSpringWithDamping: LocationMapFocusMotion.springDamping,
+                               initialSpringVelocity: LocationMapFocusMotion.springVelocity,
+                               options: [.allowUserInteraction, .beginFromCurrentState]) {
+                    map.setRegion(fitted, animated: true)
+                }
+            }
         }
 
         /// La boussole a été touchée : la carte revient au nord, sur le même centre et à la même hauteur.

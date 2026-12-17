@@ -47,7 +47,7 @@ struct UnifiedMapZoneSheet: View {
     let onPickPerson: (String) -> Void
     let onClose: () -> Void
 
-    static let avatarSize: CGFloat = 44
+    static let avatarSize: CGFloat = UnifiedMapSizing.zoneAvatar
 
     @State private var tab: UnifiedMapZoneTab = .publications
     @Environment(\.colorScheme) private var colorScheme
@@ -56,7 +56,7 @@ struct UnifiedMapZoneSheet: View {
     private var isDark: Bool { colorScheme == .dark }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.md) {
+        VStack(alignment: .leading, spacing: UnifiedMapSizing.cardSpacing) {
             header
             if tabs.count > 1 {
                 MeeshySegmented(UnifiedMapPublicationCopy.zoneTitle, selection: $tab,
@@ -72,7 +72,7 @@ struct UnifiedMapZoneSheet: View {
             }
         }
         .padding(.horizontal, MeeshySpacing.lg)
-        .padding(.top, MeeshySpacing.lg)
+        .padding(.top, UnifiedMapSizing.cardPadding)
         .accessibilityIdentifier("unifiedMap.zone.sheet")
     }
 
@@ -93,8 +93,8 @@ struct UnifiedMapZoneSheet: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            MeeshyGlassButton(systemImage: "xmark", label: UnifiedMapPublicationCopy.zoneClose, size: .s44,
-                              action: onClose)
+            MeeshyGlassButton(systemImage: "xmark", label: UnifiedMapPublicationCopy.zoneClose,
+                              size: UnifiedMapSizing.chromeButton, action: onClose)
         }
     }
 
@@ -128,9 +128,9 @@ struct UnifiedMapZoneSheet: View {
             MeeshyPersonRow(
                 title: row.name,
                 subtitle: UnifiedMapPublicationCopy.distances(row, locale: locale),
-                levelImage: PersonLocationCard.circleSymbol(row.circle),
-                levelLabel: CircleLevelNames.title(of: row.circle),
+                size: UnifiedMapSizing.personRow,
                 showsDivider: row.id != rows.last?.id,
+                label: Self.spoken(row, locale: locale),
                 onPress: { onPickPerson(row.id) },
                 avatar: {
                     UnifiedMapPersonAvatar(
@@ -144,6 +144,16 @@ struct UnifiedMapZoneSheet: View {
             )
             .accessibilityIdentifier("unifiedMap.zone.person.\(row.id)")
         }
+    }
+}
+
+extension UnifiedMapZoneSheet {
+    /// Ce que VoiceOver dit d'une personne de la zone : son nom, ses distances et son cercle — que l'avatar porte à
+    /// l'écran.
+    static func spoken(_ row: UnifiedMapZonePersonRow, locale: Locale) -> String {
+        let said: [String?] = [row.name, UnifiedMapPublicationCopy.distances(row, locale: locale),
+                               CircleLevelNames.title(of: row.circle)]
+        return said.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
 

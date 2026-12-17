@@ -16,7 +16,7 @@ enum WebRTCCodecPreferences {
     // ICE connected, commit 9e663039). Using setCodecPreferences avoids the
     // SDP regex path entirely — libwebrtc 141 negotiates RED via the standard
     // API correctly.
-    static func applyAudio(to audioTransceiver: RTCRtpTransceiver, factory: RTCPeerConnectionFactory) {
+    static func applyAudio(to audioTransceiver: RTCRtpTransceiver, factory: RTCPeerConnectionFactory, includeBitrate: Bool = true) {
         // Audit P1-5 — `setCodecPreferences` is validated against
         // `RTCRtpSender.getCapabilities()` per the W3C WebRTC spec (and
         // libwebrtc's internal RTPMediaSection::CreateMediaContent). For
@@ -53,6 +53,12 @@ enum WebRTCCodecPreferences {
             Logger.webrtc.warning("[WEBRTC] setCodecPreferences (audio) threw: \(error.localizedDescription, privacy: .public)")
         }
 
+        if includeBitrate { applyAudioBitrateRange(to: audioTransceiver.sender) }
+    }
+
+    /// La plage de débit Opus et la priorité réseau d'un émetteur : sans effet tant qu'il n'a pas d'`encodings`
+    /// (l'appelé n'en a qu'une fois sa réponse posée, #24288).
+    static func applyAudioBitrateRange(to sender: RTCRtpSender) {
         // Phase 2 — apply Opus bitrate range via RTCRtpEncodingParameters.
         // DTX in libwebrtc 141 iOS Objective-C binding is NOT exposed on
         // RTCRtpEncodingParameters (the WebIDL `dtx` field has no ObjC analog
@@ -62,7 +68,7 @@ enum WebRTCCodecPreferences {
         // mungeOpusSDP. Bitrate min/max are honored by the encoder directly
         // through RtpEncodingParameters.
         // Reference: docs/superpowers/specs/2026-05-10-calls-sota-redesign-design.md §3.8 + ADR-4
-        let params = audioTransceiver.sender.parameters
+        let params = sender.parameters
         for encoding in params.encodings {
             // DTX: no native API — see comment above; handled via SDP fmtp `usedtx=1`.
             encoding.maxBitrateBps = NSNumber(value: QualityThresholds.defaultBitrate)
@@ -71,7 +77,7 @@ enum WebRTCCodecPreferences {
             // Maps to the highest WebRTC pacer priority and signals QoS to the OS network stack.
             encoding.networkPriority = .high
         }
-        audioTransceiver.sender.parameters = params
+        sender.parameters = params
         let encodingsCount = params.encodings.count
         let maxKbps = QualityThresholds.defaultBitrate / 1000
         let minKbps = QualityThresholds.audioCodecFloorBitrateBps / 1000

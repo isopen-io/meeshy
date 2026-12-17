@@ -6,7 +6,8 @@ import MeeshySDK
 /// - le cadrage d'OUVERTURE, choisi par l'entrée, joué UNE fois : le lieu d'une publication ; la personne attendue
 ///   (son vol, quand sa position arrive) ; moi (Feed, « Ma position ») ; tous mes proches (carte des proches).
 ///   La carte des publications ne se cadre JAMAIS sur mes amis, et un relevé tardif ne reprend pas la carte ;
-/// - une personne choisie (rail, épingle, fiche) : chaque vol du modèle rejoue, même vers la même personne ;
+/// - une personne choisie (rail, épingle, fiche) : chaque vol du modèle rejoue, même vers la même personne ; le
+///   balayage des fiches arrive en ressort (#24116) ;
 /// - « ma position » (le bouton) : rejoue à chaque toucher.
 struct UnifiedMapCamera: Equatable {
     /// Le rayon montré autour d'un lieu ou de moi, à l'ouverture et au bouton.
@@ -33,19 +34,20 @@ struct UnifiedMapCamera: Equatable {
     }
 
     /// Le vol du modèle vers la personne choisie. Un vol déjà joué ne rejoue pas ; un nouveau jeton rejoue toujours.
-    /// Sous « Réduire les animations », la carte se pose sans voler (#22642).
+    /// Sous « Réduire les animations », la carte se pose sans voler (#22642), et donc sans ressort.
     mutating func personChosen(_ flight: LocationMapFocus?, reduceMotion: Bool = false) {
         guard let flight, flight.token != playedFlightToken else { return }
         playedFlightToken = flight.token
         hasFramedOpening = true
-        play(flight.region, animated: !reduceMotion)
+        play(flight.region, animated: !reduceMotion, springs: flight.springs && !reduceMotion)
     }
 
-    /// Le bouton « ma position ».
-    mutating func located(_ me: UnifiedMapPoint, bottomClearance: Double = 0, reduceMotion: Bool = false) {
+    /// Le bouton « ma position » ; revenir sur ma fiche en balayant les fiches y vole en ressort (#24116).
+    mutating func located(_ me: UnifiedMapPoint, bottomClearance: Double = 0, reduceMotion: Bool = false,
+                          springs: Bool = false) {
         guard let region = Self.around(me) else { return }
         hasFramedOpening = true
-        play(Self.clearing(region, bottom: bottomClearance), animated: !reduceMotion)
+        play(Self.clearing(region, bottom: bottomClearance), animated: !reduceMotion, springs: springs && !reduceMotion)
     }
 
     /// Toucher un groupe de personnes (#22664) : la carte se rapproche jusqu'à les montrer toutes ; sous « Réduire les
@@ -73,8 +75,8 @@ struct UnifiedMapCamera: Equatable {
                                  latitudeDelta: delta, longitudeDelta: region.longitudeDelta)
     }
 
-    private mutating func play(_ region: LocationMapRegion, animated: Bool = true) {
-        focus = LocationMapFocus(region: region, token: (focus?.token ?? 0) + 1, animated: animated)
+    private mutating func play(_ region: LocationMapRegion, animated: Bool = true, springs: Bool = false) {
+        focus = LocationMapFocus(region: region, token: (focus?.token ?? 0) + 1, animated: animated, springs: springs)
     }
 
     private static func openingRegion(_ opening: UnifiedMapOpening, me: UnifiedMapPoint?, people: [UnifiedMapPoint],

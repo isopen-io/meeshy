@@ -75,7 +75,7 @@ final class ConversationViewHeaderButtonsClusterTests: XCTestCase {
         // 2) Le TYPE NOMINAL porte l'invariant de spacing — la règle que ce
         //    témoin existe pour tenir (« les boutons n'ont pas besoin d'être si
         //    loin l'un de l'autre », porteur 2026-07-11).
-        guard let clusterRange = unit.range(of: "struct ConversationHeaderActionsCluster<Call: View, Search: View, ReadingMode: View>: View {") else {
+        guard let clusterRange = unit.range(of: "struct ConversationHeaderActionsCluster<Call: View, Search: View>: View {") else {
             XCTFail("ConversationHeaderActionsCluster doit exister — l'unité ne le voit pas.")
             return
         }
@@ -89,7 +89,7 @@ final class ConversationViewHeaderButtonsClusterTests: XCTestCase {
         XCTAssertTrue(
             cluster.contains("callButtons().layoutPriority(1)"),
             "L'appel garde sa layoutPriority(1) : c'est elle qui l'empêche d'être " +
-            "comprimé par la recherche et le mode (contrat du header)."
+            "comprimé par la recherche (contrat du header ; le mode a quitté l'en-tête, #24154)."
         )
     }
 

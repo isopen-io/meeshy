@@ -70,16 +70,20 @@ describe('ce que la fiche dit', () => {
 });
 
 describe('derrière ⋯', () => {
-  test('un Ami : itinéraire, partager la mienne, prolonger s’il peut le demander', () => {
-    expect(cardOverflow({ circle: 'FRIEND', offline: false, sharesMineByDefault: false, canAskExtend: true })).toEqual(['directions', 'shareMine', 'askExtend']);
+  test('un Ami : partager la mienne, prolonger s’il peut le demander — l’itinéraire est le lien de la distance (#24044)', () => {
+    expect(cardOverflow({ circle: 'FRIEND', offline: false, sharesMineByDefault: false, canAskExtend: true })).toEqual(['shareMine', 'askExtend']);
   });
 
   test('un Sang : relever sa batterie s’ajoute ; ma position déjà partagée d’office retire « partager la mienne »', () => {
-    expect(cardOverflow({ circle: 'BLOOD', offline: false, sharesMineByDefault: true, canAskExtend: false })).toEqual(['directions', 'pullBattery']);
+    expect(cardOverflow({ circle: 'BLOOD', offline: false, sharesMineByDefault: true, canAskExtend: false })).toEqual(['pullBattery']);
   });
 
-  test('hors ligne, rien qui parte au réseau : l’itinéraire et le partage restent', () => {
-    expect(cardOverflow({ circle: 'BLOOD', offline: true, sharesMineByDefault: false, canAskExtend: true })).toEqual(['directions', 'shareMine']);
+  test('hors ligne, rien qui parte au réseau : le partage reste', () => {
+    expect(cardOverflow({ circle: 'BLOOD', offline: true, sharesMineByDefault: false, canAskExtend: true })).toEqual(['shareMine']);
+  });
+
+  test('rien d’offert : rien derrière ⋯', () => {
+    expect(cardOverflow({ circle: 'FRIEND', offline: true, sharesMineByDefault: true, canAskExtend: true })).toEqual([]);
   });
 });
 

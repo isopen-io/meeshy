@@ -408,7 +408,11 @@ describe('POST /refresh — la session nommée retient ce que le client déclare
     await app.inject({ method: 'POST', url: '/refresh', payload: { token: 'jwt' } });
     await attendreLeRelevé();
 
-    expect(prisma.userSession.updateMany).not.toHaveBeenCalled();
+    expect(
+      (prisma.userSession.updateMany as jest.Mock<any>).mock.calls.filter(
+        ([args]) => (args as { data: Record<string, unknown> }).data.tokenGeneration === undefined
+      )
+    ).toEqual([]);
     await app.close();
   });
 });

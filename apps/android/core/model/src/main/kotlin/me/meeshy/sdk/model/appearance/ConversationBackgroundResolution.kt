@@ -11,6 +11,20 @@ sealed interface ConversationBackgroundResolution {
     data class Solid(val hex: String) : ConversationBackgroundResolution
     data class Photo(val attachmentId: String, val veil: Double, val blur: Int) : ConversationBackgroundResolution
 
+    /**
+     * Le fond tel que l'aperçu de la feuille le montre PENDANT le glissement du voile et du flou, avant tout
+     * enregistrement (#24154). Les brouillons obéissent aux bornes de la photo enregistrée ; un fond sans voile
+     * ni flou se montre tel quel.
+     */
+    fun previewing(veilDraft: Double, blurDraft: Float): ConversationBackgroundResolution = when (this) {
+        is Photo -> Photo(
+            attachmentId = attachmentId,
+            veil = veilDraft.coerceIn(0.0, ConversationBackground.PHOTO_VEIL_MAX),
+            blur = Math.round(blurDraft).coerceIn(0, ConversationBackground.PHOTO_BLUR_MAX),
+        )
+        else -> this
+    }
+
     companion object {
         /** « Réduire la transparence » force un voile d'au moins 0,6 : le texte des bulles reste lisible sur la photo. */
         const val REDUCED_TRANSPARENCY_VEIL_FLOOR: Double = 0.6

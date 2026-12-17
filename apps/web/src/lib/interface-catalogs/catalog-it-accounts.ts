@@ -9,7 +9,7 @@ const itAccounts = {
   'accounts.row.signed_in': 'Connesso',
   'accounts.row.forget': 'Rimuovi {name} da questo dispositivo',
   'accounts.add': 'Aggiungi',
-  'accounts.keep_signed_in': 'Resta connesso su questo dispositivo',
+  'accounts.keep_signed_in': 'Resta connesso',
   'settings.switch_account.title': 'Cambia account',
   'login.server_origin': 'Connesso a: {origin}',
 };

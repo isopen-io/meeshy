@@ -249,4 +249,32 @@ final class VoicemailOfferTests: XCTestCase {
         XCTAssertEqual(fake.cancels, 1)
         XCTAssertEqual(recorder.phase, .offered)
     }
+
+    // MARK: - #24212 — toute fin d'appel offre une sortie nommée
+
+    func test_endedChoices_retryableFailure_offersRetryThenClose() {
+        XCTAssertEqual(CallEndedChoices.resolve(canRetry: true, offersVoicemail: false), [.retry, .close])
+    }
+
+    func test_endedChoices_unanswered_offersLeaveMessageThenClose() {
+        XCTAssertEqual(CallEndedChoices.resolve(canRetry: false, offersVoicemail: true), [.leaveMessage, .close])
+        XCTAssertEqual(CallEndedChoices.resolve(canRetry: true, offersVoicemail: true), [.leaveMessage, .close], "le message prime : une seule rangée")
+    }
+
+    func test_endedChoices_plainEnd_offersNothing_theScreenSettlesAlone() {
+        XCTAssertEqual(CallEndedChoices.resolve(canRetry: false, offersVoicemail: false), [])
+    }
+
+    func test_endedChoices_everyRowEndsWithClose() {
+        for (retry, voicemail) in [(true, false), (false, true), (true, true)] {
+            XCTAssertEqual(CallEndedChoices.resolve(canRetry: retry, offersVoicemail: voicemail).last, .close)
+        }
+    }
+
+    func test_endedActions_drawTheRetryRowWithAClose() throws {
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallVoicemailPanel.swift"))
+        XCTAssertTrue(source.contains("CallEndedChoices.resolve("))
+        XCTAssertTrue(source.contains("call.action.close"))
+        XCTAssertFalse(source.contains("defaultValue: \"Raccrocher\""), "un appel fini se FERME, il ne se raccroche plus")
+    }
 }

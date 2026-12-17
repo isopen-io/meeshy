@@ -9,7 +9,9 @@ import type { AppearanceCatalog } from '@/lib/i18n-appearance-catalog';
  */
 const es = {
   'appearance.title': 'Fondo y color',
-  'appearance.preview': 'Vista previa',
+  'appearance.display': 'Visualización de mensajes',
+  'appearance.preview_incoming': '¡Hola! ¿Viste el nuevo fondo?',
+  'appearance.preview_outgoing': 'Sí, es perfecto 😍',
   'appearance.background': 'Fondo',
   'appearance.signature': 'Signature',
   'appearance.solid': 'Color liso',

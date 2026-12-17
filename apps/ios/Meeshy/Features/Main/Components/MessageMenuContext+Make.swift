@@ -251,6 +251,7 @@ enum MessageMenuPolicyInput {
     static func subject(of message: Message) -> MessageContentKind.Subject {
         let notice = message.messageSource == .system || message.callSummary != nil
             || message.joinNotice != nil || message.captureNotice != nil || message.arrivalsNotice != nil
+            || message.callActionNotice != nil
         let pieces = message.attachments.map { piece -> MessageContentKind.Piece? in
             MessageContentKind.Piece(
                 mimeType: piece.mimeType, originalName: piece.originalName, fileName: piece.fileName,

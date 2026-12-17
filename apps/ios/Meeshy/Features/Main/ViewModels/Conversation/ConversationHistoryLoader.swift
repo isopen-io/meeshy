@@ -22,7 +22,8 @@ nonisolated enum CachePlacement {
 
 @MainActor
 protocol ConversationHistoryLoading: AnyObject, Sendable {
-    func reconcileBeforeOpening() async
+    func drainPendingBeforeOpening() async
+    func reconcileSendStatesAfterOpening() async
     func refreshLatest(warmCache: Bool, readerPrism: [String]) async -> HistoryRefresh
     func fetchOlder(before cursor: String) async throws -> HistoryPage
     func persist(_ messages: [APIMessage], readerPrism: [String]) async
@@ -49,16 +50,28 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
         self.persistence = persistence
     }
 
-    /// Les trois réconciliations qui précèdent la lecture de la fenêtre : aucune ne lit ce qu'une
-    /// autre écrit, elles se recouvrent donc. Outbox épuisé → `.failed`, orphelines `.sending` →
-    /// `.failed`, messages poussés par la NSE → GRDB.
-    func reconcileBeforeOpening() async {
+    /// Seul travail qui précède la première lecture de la fenêtre (#24171) : les messages que la NSE a
+    /// pré-récupérés POUR CETTE conversation, qui doivent être en base avant qu'elle se peigne. Sans
+    /// fichier pour elle, rien n'attend ; le reste du dossier se vide au retour au premier plan.
+    func drainPendingBeforeOpening() async {
+        guard await Self.nseHasPending(for: conversationId) else { return }
+        await NSEPendingMessageConsumer.shared.consumeAll()
+    }
+
+    @concurrent
+    private nonisolated static func nseHasPending(for conversationId: String) async -> Bool {
+        NSEPendingMessageConsumer.hasPending(for: conversationId)
+    }
+
+    /// Les deux réconciliations d'états d'envoi — outbox épuisé → `.failed`, orphelines `.sending` →
+    /// `.failed` — suivent la première peinture (#24171) : elles ne changent l'état que de bulles déjà
+    /// rangées, et une ligne réécrite repeint par la notification du magasin. Devant la lecture, elles
+    /// faisaient attendre chaque ouverture derrière deux transactions d'écriture.
+    func reconcileSendStatesAfterOpening() async {
         async let failedReconciled: Void = persistence.reconcileFailedFromOutbox(conversationId: conversationId)
         async let orphansReconciled: Void = persistence.reconcileOrphanedSendingRows(conversationId: conversationId)
-        async let nsePendingDrained: Void = NSEPendingMessageConsumer.shared.consumeAll()
         await failedReconciled
         await orphansReconciled
-        await nsePendingDrained
     }
 
     /// Cache chaud : on demande au gateway d'omettre `translations`, déjà en GRDB et rattrapées par le socket.

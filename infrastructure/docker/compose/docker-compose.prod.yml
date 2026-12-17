@@ -396,6 +396,12 @@ services:
       - KLIPY_IOS_API_KEY=${KLIPY_IOS_API_KEY:-}
       - KLIPY_WEB_API_KEY=${KLIPY_WEB_API_KEY:-}
       - KLIPY_ANDROID_API_KEY=${KLIPY_ANDROID_API_KEY:-}
+      # Verification du numero par WhatsApp, a l'envers (#24088) : l'utilisateur ecrit au
+      # numero Meeshy, Meta nous remet le message par webhook (/api/v1/webhooks/whatsapp).
+      # Absentes : le client garde le SMS.
+      - WHATSAPP_VERIFICATION_NUMBER=${WHATSAPP_VERIFICATION_NUMBER:-}
+      - WHATSAPP_APP_SECRET=${WHATSAPP_APP_SECRET:-}
+      - WHATSAPP_WEBHOOK_VERIFY_TOKEN=${WHATSAPP_WEBHOOK_VERIFY_TOKEN:-}
       - SENDGRID_API_KEY=${SENDGRID_API_KEY:-}
       - MAILGUN_API_KEY=${MAILGUN_API_KEY:-}
       - MAILGUN_DOMAIN=${MAILGUN_DOMAIN:-}

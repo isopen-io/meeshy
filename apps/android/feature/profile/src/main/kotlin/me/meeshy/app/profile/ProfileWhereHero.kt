@@ -60,7 +60,8 @@ internal data class ProfileWhereMotionLabel(val icon: ImageVector, val text: Str
 /**
  * LE BLOC HÉROS DE CARTE d'une fiche (#20242, iso `ProfileWhereHero.swift`) : la carte pleine largeur centrée sur la
  * DERNIÈRE position connue, le lieu (ou le nom) et l'heure de cette position posés sur un voile en bas ; un toucher ouvre
- * la carte. L'hôte ne le pose que s'il a une position : jamais de carte vide.
+ * la carte. La légende est l'heure seule (#24046) ; « dernière position connue » reste dit à la voix. L'hôte ne le pose que s'il a
+ * une position : jamais de carte vide.
  */
 @Composable
 internal fun ProfileWhereHero(
@@ -75,6 +76,7 @@ internal fun ProfileWhereHero(
     val now by rememberHeroClock()
     val stamp = atMillis?.let { ProfileWhereStamp.of(it, now) }
     val caption = profileWhereCaption(stamp)
+    val legend = profileWhereLegend(stamp)
     val openLabel = stringResource(R.string.location_map_open)
     val shape = RoundedCornerShape(MeeshyRadius.xl)
     Box(
@@ -118,13 +120,15 @@ internal fun ProfileWhereHero(
                 overflow = TextOverflow.Ellipsis,
             )
             motion?.let { WhereMotionLine(it) }
-            Text(
-                text = caption,
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.9f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            legend?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.9f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -144,12 +148,19 @@ private fun WhereMotionLine(motion: ProfileWhereMotionLabel) {
     }
 }
 
-/** « Dernière position · il y a 7 min » ; sans heure connue, « Dernière position » seul. */
+/** Ce que la VOIX dit : « dernière position connue · il y a 7 min » (iso `LocationMapCopy.lastKnown`) ; sans heure connue, ces mots seuls. */
 @Composable
 internal fun profileWhereCaption(stamp: ProfileWhereStamp?): String {
     val lead = stringResource(R.string.profile_where_hero_last_known)
-    val tail = stamp?.let { profileWhereStampText(it) } ?: return lead
+    val tail = profileWhereLegend(stamp) ?: return lead
     return "$lead · $tail"
+}
+
+/** Ce que la légende MONTRE (#24046) : l'heure seule, « il y a 7 min » ; sans heure connue, aucune légende. */
+@Composable
+internal fun profileWhereLegend(stamp: ProfileWhereStamp?): String? {
+    val known = stamp ?: return null
+    return profileWhereStampText(known)
 }
 
 @Composable

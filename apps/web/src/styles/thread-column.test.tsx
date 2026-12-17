@@ -142,11 +142,8 @@ describe('l’en-tête du fil : fond pleine largeur, contenu sur la colonne', ()
         otherUnread={0}
         expanded={false}
         onToggleExpanded={() => undefined}
-        currentRowTitle=""
-        isAuto
         readingMenuRows={[]}
         onSelectReadingMode={() => undefined}
-        onResetReadingModeToAuto={() => undefined}
       />,
     );
     expect(html).toMatch(/<header class="thread-header glass absolute inset-x-0 top-0 z-30 pt-safe"><div class="thread-column /);

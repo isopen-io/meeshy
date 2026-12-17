@@ -8,6 +8,7 @@ import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
 import { nearbyPublicationsQueryOptions, type NearbyDeps } from '@/lib/api/nearby-publications';
 import { appQueryClient } from '@/lib/api/query-client';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
+import { MAP_DENSITY } from '@/lib/map/unified-map-chrome-law';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { formatDistance, zoneFrame, zonePublications, type MapZone, type PublicationKind } from '@/lib/map/publications';
 import type { GeoPoint } from '@/lib/map/slippy';
@@ -32,7 +33,8 @@ import { relationLevelLabel } from '@/lib/relations/level-labels';
 import { initialsOf } from '@/lib/view/conversation';
 
 import { Avatar } from './avatar';
-import { Glyph } from './glyph';
+import { Glyph, GlyphSvg } from './glyph';
+import { UNIFIED_MAP_GLYPHS } from './glyphs-unified-map';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 import { MeeshyPersonRow } from './kit/meeshy-person-row';
 import { MeeshySegmented } from './kit/meeshy-segmented';
@@ -65,9 +67,9 @@ export type ZoneSheetPerson = {
 };
 
 const TAB_KEY = { publications: 'map.zone.tab.publications', friends: 'map.zone.tab.friends', close: 'map.zone.tab.close', blood: 'map.zone.tab.blood' } as const satisfies Readonly<Record<ZoneTab, string>>;
-const HEADLINE_KEY = { POST: 'map.zone.headline.POST', REEL: 'map.zone.headline.REEL', STORY: 'map.zone.headline.STORY' } as const satisfies Readonly<Record<PublicationKind, string>>;
+const HEADLINE_KEY = { POST: 'map.zone.headline.POST', REEL: 'map.zone.headline.REEL', STORY: 'map.zone.headline.STORY', STATUS: 'map.zone.headline.STATUS' } as const satisfies Readonly<Record<PublicationKind, string>>;
 const CIRCLE_TABS: readonly ZoneCircleTab[] = ['friends', 'close', 'blood'];
-const AVATAR = 44;
+const AVATAR = MAP_DENSITY.rowAvatar;
 
 function headlineText(language: InterfaceLanguage, headline: ZoneHeadline): string {
   return translateCircles(language, headline.kind === 'mixed' ? 'map.zone.headline.mixed' : HEADLINE_KEY[headline.of]);
@@ -106,7 +108,7 @@ function ZonePanel({ language, title, onClose, children }: { readonly language: 
         <h2 id={titleId} data-sheet-title="" className="min-w-0 flex-1 truncate text-title font-bold">
           {title}
         </h2>
-        <MeeshyGlassButton size={44} tone="plain" label={translateCircles(language, 'map.zone.close')} glyph={<Glyph name="x" size={20} />} onPress={onClose} />
+        <MeeshyGlassButton size={MAP_DENSITY.chromeButton} tone="theme" label={translateCircles(language, 'map.zone.close')} glyph={<Glyph name="x" size={MAP_DENSITY.chromeGlyph} />} onPress={onClose} />
       </div>
       {children}
     </aside>
@@ -204,20 +206,30 @@ export function MapZoneSheet({
           {byTab[shown].map((id, index, ids) => {
             const person = personOf(id);
             if (person === undefined) return null;
-            const subtitle = [
-              distanceFrom(language, resolveDistance({ from: center, to: person.point, precision: person.precision }), 'map.zone.fromZone', 'map.zone.fromZoneApprox'),
-              distanceFrom(language, resolveDistance({ from: me, to: person.point, precision: person.precision }), 'map.zone.fromMe', 'map.zone.fromMeApprox'),
-            ]
-              .filter((part): part is string => part !== null)
-              .join(' · ');
+            const fromZone = distanceFrom(language, resolveDistance({ from: center, to: person.point, precision: person.precision }), 'map.zone.fromZone', 'map.zone.fromZoneApprox');
+            const mine = resolveDistance({ from: me, to: person.point, precision: person.precision });
+            const fromMe = distanceFrom(language, mine, 'map.zone.fromMe', 'map.zone.fromMeApprox');
+            const level = person.circle === undefined ? undefined : relationLevelLabel(language, person.circle);
+            const spoken = [person.name, level, fromZone, fromMe].filter((part): part is string => part !== null && part !== undefined).join(', ');
             return (
               <div role="listitem" key={id} data-map-zone-person={id}>
                 <MeeshyPersonRow
                   title={person.name}
-                  subtitle={subtitle}
-                  size="regular"
+                  {...(fromZone === null ? {} : { subtitle: fromZone })}
+                  label={spoken}
+                  size="compact"
                   divider={index < ids.length - 1}
-                  {...(person.circle === undefined ? {} : { levelLabel: relationLevelLabel(language, person.circle) })}
+                  {...(mine.kind === 'unknown'
+                    ? {}
+                    : {
+                        trailing: (
+                          <span data-map-zone-person-distance="" aria-hidden="true" className="pointer-events-none inline-flex items-center gap-1 text-caption font-semibold" style={{ color: 'var(--color-ios-ink-2)' }}>
+                            <GlyphSvg glyph={UNIFIED_MAP_GLYPHS.navigationArrow} size={14} />
+                            {mine.kind === 'approximate' ? '≈ ' : ''}
+                            {formatDistance(language, mine.meters)}
+                          </span>
+                        ),
+                      })}
                   onPress={() => onPickPerson(id)}
                   avatar={<ZonePersonAvatar person={person} />}
                 />

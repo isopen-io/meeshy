@@ -92,6 +92,7 @@ import * as userGroup from './endpoints/user.js';
 import * as userPreferencesGroup from './endpoints/user-preferences.js';
 import * as usersGroup from './endpoints/users.js';
 import * as voiceGroup from './endpoints/voice.js';
+import * as webhooksGroup from './endpoints/webhooks.js';
 import * as worldGroup from './endpoints/world.js';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -163,6 +164,7 @@ export const API_ENDPOINTS = {
   userPreferences: userPreferencesGroup,
   users: usersGroup,
   voice: voiceGroup,
+  webhooks: webhooksGroup,
   world: worldGroup,
 } as const;
 
@@ -271,6 +273,8 @@ export const API_PATH_TEMPLATES = [
   '/api/v1/admin/posts/gestures',
   '/api/v1/admin/posts/stats',
   '/api/v1/admin/ranking',
+  '/api/v1/admin/rate-limits/reset',
+  '/api/v1/admin/rate-limits/users/:userId/reset',
   '/api/v1/admin/reports',
   '/api/v1/admin/reports/:id',
   '/api/v1/admin/reports/:id/assign',
@@ -380,6 +384,8 @@ export const API_PATH_TEMPLATES = [
   '/api/v1/auth/phone-transfer/resend',
   '/api/v1/auth/phone-transfer/verify',
   '/api/v1/auth/phone-transfer/verify-registration',
+  '/api/v1/auth/phone/whatsapp-challenge',
+  '/api/v1/auth/phone/whatsapp-challenge/:challengeId',
   '/api/v1/auth/refresh',
   '/api/v1/auth/register',
   '/api/v1/auth/resend-verification',
@@ -741,6 +747,7 @@ export const API_PATH_TEMPLATES = [
   '/api/v1/posts/:postId/comments/:commentId',
   '/api/v1/posts/:postId/comments/:commentId/like',
   '/api/v1/posts/:postId/comments/:commentId/replies',
+  '/api/v1/posts/:postId/comments/:commentId/transcribe',
   '/api/v1/posts/:postId/comments/:commentId/translate',
   '/api/v1/posts/:postId/downloads',
   '/api/v1/posts/:postId/impression',
@@ -775,6 +782,7 @@ export const API_PATH_TEMPLATES = [
   '/api/v1/posts/user/:userId',
   '/api/v1/publishers/:slug',
   '/api/v1/publishers/:slug/page',
+  '/api/v1/publishers/:slug/shops',
   '/api/v1/publishers/admin',
   '/api/v1/publishers/me',
   '/api/v1/reactions',
@@ -846,6 +854,7 @@ export const API_PATH_TEMPLATES = [
   '/api/v1/sticker-packs/:slug/install',
   '/api/v1/sticker-packs/:slug/review',
   '/api/v1/sticker-packs/:slug/revisions/:rev',
+  '/api/v1/sticker-packs/aliases',
   '/api/v1/sticker-packs/installed',
   '/api/v1/sticker-packs/installed/revisions',
   '/api/v1/sticker-packs/pending',
@@ -950,6 +959,7 @@ export const API_PATH_TEMPLATES = [
   '/api/v1/voice/transcribe',
   '/api/v1/voice/translate',
   '/api/v1/voice/translate/async',
+  '/api/v1/webhooks/whatsapp',
   '/api/v1/world',
   '/api/v1/world/participants/:participantId',
   '/attachments/:attachmentId/analysis',
@@ -1066,6 +1076,8 @@ export const API_PATH_METHODS: Readonly<Record<ApiPath, readonly HttpMethod[]>> 
   '/api/v1/admin/posts/gestures': ['POST'],
   '/api/v1/admin/posts/stats': ['GET'],
   '/api/v1/admin/ranking': ['GET'],
+  '/api/v1/admin/rate-limits/reset': ['POST'],
+  '/api/v1/admin/rate-limits/users/:userId/reset': ['POST'],
   '/api/v1/admin/reports': ['GET', 'POST'],
   '/api/v1/admin/reports/:id': ['GET', 'PATCH', 'DELETE'],
   '/api/v1/admin/reports/:id/assign': ['POST'],
@@ -1175,6 +1187,8 @@ export const API_PATH_METHODS: Readonly<Record<ApiPath, readonly HttpMethod[]>> 
   '/api/v1/auth/phone-transfer/resend': ['POST'],
   '/api/v1/auth/phone-transfer/verify': ['POST'],
   '/api/v1/auth/phone-transfer/verify-registration': ['POST'],
+  '/api/v1/auth/phone/whatsapp-challenge': ['POST'],
+  '/api/v1/auth/phone/whatsapp-challenge/:challengeId': ['GET'],
   '/api/v1/auth/refresh': ['POST'],
   '/api/v1/auth/register': ['POST'],
   '/api/v1/auth/resend-verification': ['POST'],
@@ -1536,6 +1550,7 @@ export const API_PATH_METHODS: Readonly<Record<ApiPath, readonly HttpMethod[]>> 
   '/api/v1/posts/:postId/comments/:commentId': ['PATCH', 'DELETE'],
   '/api/v1/posts/:postId/comments/:commentId/like': ['POST', 'DELETE'],
   '/api/v1/posts/:postId/comments/:commentId/replies': ['GET'],
+  '/api/v1/posts/:postId/comments/:commentId/transcribe': ['POST'],
   '/api/v1/posts/:postId/comments/:commentId/translate': ['POST'],
   '/api/v1/posts/:postId/downloads': ['POST'],
   '/api/v1/posts/:postId/impression': ['POST'],
@@ -1570,6 +1585,7 @@ export const API_PATH_METHODS: Readonly<Record<ApiPath, readonly HttpMethod[]>> 
   '/api/v1/posts/user/:userId': ['GET'],
   '/api/v1/publishers/:slug': ['GET'],
   '/api/v1/publishers/:slug/page': ['GET'],
+  '/api/v1/publishers/:slug/shops': ['GET'],
   '/api/v1/publishers/admin': ['GET'],
   '/api/v1/publishers/me': ['GET'],
   '/api/v1/reactions': ['POST'],
@@ -1641,6 +1657,7 @@ export const API_PATH_METHODS: Readonly<Record<ApiPath, readonly HttpMethod[]>> 
   '/api/v1/sticker-packs/:slug/install': ['PUT', 'DELETE'],
   '/api/v1/sticker-packs/:slug/review': ['POST'],
   '/api/v1/sticker-packs/:slug/revisions/:rev': ['GET'],
+  '/api/v1/sticker-packs/aliases': ['GET'],
   '/api/v1/sticker-packs/installed': ['GET'],
   '/api/v1/sticker-packs/installed/revisions': ['GET'],
   '/api/v1/sticker-packs/pending': ['GET'],
@@ -1745,6 +1762,7 @@ export const API_PATH_METHODS: Readonly<Record<ApiPath, readonly HttpMethod[]>> 
   '/api/v1/voice/transcribe': ['POST'],
   '/api/v1/voice/translate': ['POST'],
   '/api/v1/voice/translate/async': ['POST'],
+  '/api/v1/webhooks/whatsapp': ['GET', 'POST'],
   '/api/v1/world': ['GET'],
   '/api/v1/world/participants/:participantId': ['GET'],
   '/attachments/:attachmentId/analysis': ['GET', 'POST'],

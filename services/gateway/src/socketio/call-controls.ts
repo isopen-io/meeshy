@@ -6,6 +6,7 @@ import type { NotificationService } from '../services/notifications/Notification
 import type { SocketRateLimiter } from '../utils/socket-rate-limiter';
 import { recordCallReaction } from '../services/calls/callReactions';
 import { reflectCallReactionOnBubble } from '../services/calls/callReactionOnBubble';
+import { callReactionMessenger } from '../services/calls/callReactionMessage';
 import type { ReactionService } from '../services/ReactionService';
 import { resolveActiveCallParticipant, resolveActiveCallParticipantDetailed } from './call-participants';
 import { callInviteDependencies, registerCallInviteEvents } from './call-invite-events';
@@ -55,6 +56,7 @@ export function registerCallControlEvents(
 ): void {
   const { io, prisma, callService, rateLimiter } = deps;
   let bubbleReactions: Promise<ReactionService> | null = null;
+  const postReactionMessage = callReactionMessenger({ prisma, broadcast: () => deps.broadcastMessage?.() ?? null });
   registerCallInviteEvents(callInviteDependencies(deps), socket, getUserId);
   registerCallModerationEvents({ io, rateLimiter, callService }, socket, getUserId);
   registerCallReactionEvents(
@@ -66,6 +68,7 @@ export function registerCallControlEvents(
         bubbleReactions ??= import('../services/ReactionService').then(({ ReactionService }) => new ReactionService(prisma, null));
         return reflectCallReactionOnBubble({ prisma, reactions: await bubbleReactions, reactionMutations: deps.reactionMutations }, { callId, userId, emoji });
       },
+      postReactionMessage,
     },
     socket,
     getUserId

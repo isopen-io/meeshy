@@ -134,6 +134,16 @@ class BringSendControlTest {
     }
 
     @Test
+    fun `un envoi annule avant de sonner ne dit aucun echec, et le bouton reste (#23953)`() {
+        val control = loaded(FakeGateway(outcome = BringSendOutcome.Cancelled))
+
+        control.send()
+
+        assertThat(control.state.value.look).isEqualTo(BringLook.SEND)
+        assertThat(control.state.value.notice).isNull()
+    }
+
+    @Test
     fun `hors ligne, le bouton reste et le refus se dit, puis s'efface`() {
         val control = loaded(FakeGateway(outcome = BringSendOutcome.Offline))
 

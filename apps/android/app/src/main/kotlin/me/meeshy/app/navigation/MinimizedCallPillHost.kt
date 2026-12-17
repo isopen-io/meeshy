@@ -13,6 +13,7 @@ import androidx.navigation.NavHostController
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import me.meeshy.app.calls.CallPillPresenter
+import me.meeshy.app.calls.CallScreenShareViewModel
 import me.meeshy.app.calls.CallViewModel
 import me.meeshy.app.calls.CallHeaderNamesViewModel
 import me.meeshy.app.calls.CallVignetteLayer
@@ -29,6 +30,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.call.CallVignetteGlide
+import me.meeshy.sdk.model.call.screenshare.CallScreenSharePhase
 
 /**
  * L'appel réduit en haut de l'application (#17767) : la pastille n'apparaît ni ne disparaît d'un coup, elle arrive et
@@ -106,19 +108,25 @@ private fun Modifier.collapsesIntoVignette(reduceMotion: Boolean, onCollapse: ()
 
 /**
  * #19701 — l'appel réduit en vignette : la seule autre forme de l'appel réduit, en audio comme en vidéo. Elle lit l'état
- * VIVANT (chrono, vidéo de l'autre) ; posée en dernier calque de l'app, elle reste au-dessus de ce qui se voit.
+ * VIVANT (vidéo de l'autre, la mienne, mon partage) ; posée en dernier calque de l'app, elle reste au-dessus de ce qui se
+ * voit. #24128 — ce qu'elle montre est décidé par `CallReducedFrame` : l'hôte ne fait que lui passer les images et
+ * l'arrêt du partage, le même que celui de la pastille ([CallScreenShareViewModel.stop]).
  */
 @Composable
 internal fun MinimizedCallVignette(
     callViewModel: CallViewModel,
     navController: NavHostController,
     namesSource: CallHeaderNamesViewModel = hiltViewModel(),
+    screenShare: CallScreenShareViewModel = hiltViewModel(),
 ) {
     val headerNames by rememberCallHeaderNames(callViewModel.activeConfig.conversationId, namesSource)
     val callState by callViewModel.state.collectAsStateWithLifecycle()
     val peerVisual by callViewModel.peerVisual.collectAsStateWithLifecycle()
+    val share by screenShare.state.collectAsStateWithLifecycle()
+    val signalingDegraded by callViewModel.signalingDegraded.collectAsStateWithLifecycle()
     val remoteVideo by callViewModel.remoteVideoTracks.collectAsStateWithLifecycle(initialValue = null)
-    val track = remoteVideo?.takeIf { callState.isVideoCall && !callState.isPeerCameraOff }
+    val track = remoteVideo
+    val localTrack = callViewModel.localVideoTrack
     CallVignetteLayer(
         state = callState,
         peerAvatarUrl = peerVisual.avatarUrl,
@@ -131,5 +139,19 @@ internal fun MinimizedCallVignette(
         video = track?.let { live ->
             { modifier -> VideoRenderer(track = live, eglContext = callViewModel.eglBaseContext, modifier = modifier, overlay = true) }
         },
+        selfVideo = localTrack?.let { mine ->
+            { modifier ->
+                VideoRenderer(
+                    track = mine,
+                    eglContext = callViewModel.eglBaseContext,
+                    modifier = modifier,
+                    mirror = callState.isFrontCamera,
+                    overlay = true,
+                )
+            }
+        },
+        isSharingScreen = share.phase == CallScreenSharePhase.Sharing,
+        onStopScreenShare = screenShare::stop,
+        signalingDegraded = signalingDegraded,
     )
 }

@@ -46,7 +46,7 @@ const PUBLIC_ID = 'c'.repeat(32);
 
 const CURRENT: ReadonlyMap<string, StickerPackRevisionFile> = new Map([
   ['mee-et-meo', manifest('mee-et-meo', 4, [item('duo-a-bientot', '👋')])],
-  ['meeshy-animes', manifest('meeshy-animes', 2, [item('aura', '✨')])],
+  ['animes', manifest('animes', 2, [item('aura', '✨')])],
   ['chats-de-lea', manifest('chats-de-lea', 7, [item('ronron', '😺')])],
 ]);
 
@@ -74,10 +74,19 @@ describe('translateLegacyIdentityKeys — chaque famille héritée devient une r
     });
     expect(refs).toEqual([
       { kind: 'pack', pack: 'mee-et-meo', rev: 4, key: 'duo-a-bientot', alt: '👋' },
-      { kind: 'pack', pack: 'meeshy-animes', rev: 2, key: 'aura', alt: '✨' },
+      { kind: 'pack', pack: 'animes', rev: 2, key: 'aura', alt: '✨' },
       { kind: 'pack', pack: 'chats-de-lea', rev: 7, key: 'ronron', alt: '😺' },
     ]);
     expect(unknown).toBe(0);
+  });
+
+  it('traduit pack.<ancien slug>.<clé> d’avant le découpage thématique par la table d’alias (#23999)', async () => {
+    const { refs, unknown } = await translateLegacyIdentityKeys(depsOf(), {
+      ownerId: OWNER,
+      keys: ['template:pack.meeshy-animes.aura', 'template:pack.meeshy-animes.absent'],
+    });
+    expect(refs).toEqual([{ kind: 'pack', pack: 'animes', rev: 2, key: 'aura', alt: '✨' }, null]);
+    expect(unknown).toBe(1);
   });
 
   it('traduit un glyphe en référence d’emoji', async () => {
@@ -136,7 +145,7 @@ describe('translateLegacyIdentityKeys — chaque famille héritée devient une r
 
   it('expose la traduction d’une identité seule, pour la normalisation et la migration des messages', async () => {
     await expect(translateLegacyStickerIdentity(depsOf(), { family: 'template', templateId: 'cat.animes.aura' }, null)).resolves.toEqual({
-      kind: 'pack', pack: 'meeshy-animes', rev: 2, key: 'aura', alt: '✨',
+      kind: 'pack', pack: 'animes', rev: 2, key: 'aura', alt: '✨',
     });
   });
 });

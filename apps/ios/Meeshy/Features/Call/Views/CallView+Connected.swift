@@ -34,7 +34,7 @@ extension CallView {
 
                 // APP-1 — partage, enregistrement, cadre : une pile sous l'en-tête.
                 CallTopBannerStackView(screenShare: callManager.screenShare, recording: callManager.recording, captureJournal: transcriptionService.captureJournal, remoteName: callManager.remoteUsername ?? "", participantName: callManager.participantName(for:), chrome: chromeVisibility, hasLiveFrameStatus: hasLiveFrameStatus,
-                                       topInset: CallTopBannerStack.topInset(chromeTopInset: Self.chromeTopInset), safeHorizontal: Self.railsSafeHorizontal, selfTile: selfTileBannerNeighbor, servicePills: servicePills) { liveFrameStatus }
+                                       topInset: CallTopBannerStack.topInset(chromeTopInset: Self.chromeTopInset + headerIndicatorRowClearance), safeHorizontal: Self.railsSafeHorizontal, selfTile: selfTileBannerNeighbor, servicePills: servicePills) { liveFrameStatus }
 
                 CallCaptureFlash(capture: capture, reduceMotion: reduceMotion)
                 CallCaptureOutcomeAnnouncer(capture: capture)
@@ -118,7 +118,7 @@ extension CallView {
                     // par morphisme d'UN avatar (P9b.15).
                     // Le fond est la scène (loi 11, #17945) : l'avatar reprend 120 pt.
                     // #18488 — la scène cède sa place à la pilule : à hauteur courte, elle prend la forme compacte.
-                    CallAudioStage(isJournalOpen: pillText.compactsAudioLayout, compactTopInset: CallTopBannerStack.topInset(chromeTopInset: Self.chromeTopInset)) { isCompact in
+                    CallAudioStage(isJournalOpen: pillText.compactsAudioLayout, compactTopInset: CallTopBannerStack.topInset(chromeTopInset: Self.chromeTopInset + headerIndicatorRowClearance)) { isCompact in
                         audioAvatarPair(isCompact: isCompact)
                             .accessibilityHidden(true)
                     } compact: { showsStatuses in
@@ -170,8 +170,7 @@ extension CallView {
                     translation: value.translation.height,
                     predictedTranslation: value.predictedEndTranslation.height,
                     isGroup: isGroupStage,
-                    isEffectsOpen: !layer.mayAutoHide,
-                    canSystemPiP: callManager.canActivateSystemPiP
+                    isEffectsOpen: !layer.mayAutoHide
                 )
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
                     swipeDownOffset = 0
@@ -807,28 +806,64 @@ struct CallAudioStatuses: Equatable {
 
 /// Les états de l'appel audio sous la durée (reconnexion, micro coupé, contact en sourdine,
 /// haut-parleur, serveur déconnecté) : une vue feuille qui ne reçoit que des primitives.
+/// #24129 — chaque état se dit par son ICÔNE seule (`CallStateIcon`) ; sa phrase entière
+/// reste ce que VoiceOver lit.
 struct CallAudioStatusRow: View {
     let statuses: CallAudioStatuses
 
     var body: some View {
         HStack(spacing: MeeshySpacing.md) {
-            // §4.3 — reconnexion ICE en cours : une pill compacte, plutôt qu'un bandeau
-            // plein-écran, au même endroit que les autres indicateurs de statut.
-            if statuses.isReconnecting {
-                CallStatusPill(icon: "arrow.triangle.2.circlepath", text: String(localized: "call.reconnecting", defaultValue: "Reconnexion…", bundle: .main), color: MeeshyColors.warning)
-            }
-            if statuses.isMuted {
-                CallStatusPill(icon: "mic.slash.fill", text: String(localized: "call.status.muted", defaultValue: "Micro coupé", bundle: .main), color: MeeshyColors.error)
-            }
-            if statuses.isPeerMuted {
-                CallStatusPill(icon: "mic.slash", text: String(localized: "call.status.peer.muted", defaultValue: "Contact en sourdine", bundle: .main), color: .white.opacity(MeeshyOpacity.heavy))
-            }
-            if statuses.isSpeaker {
-                CallStatusPill(icon: "speaker.wave.3.fill", text: String(localized: "call.status.speaker", defaultValue: "Haut-parleur", bundle: .main), color: MeeshyColors.info)
-            }
-            if statuses.isSignalingDegraded {
-                CallStatusPill(icon: "antenna.radiowaves.left.and.right.slash", text: String(localized: "call.status.signaling", defaultValue: "Serveur déconnecté", bundle: .main), color: MeeshyColors.warning)
+            ForEach(statuses.icons, id: \.symbol) { icon in
+                CallStateIconView(icon: icon)
             }
         }
+    }
+}
+
+extension CallAudioStatuses {
+    var icons: [CallStateIcon] {
+        CallStateIcon.statusRow(
+            isReconnecting: isReconnecting,
+            isMuted: isMuted,
+            isPeerMuted: isPeerMuted,
+            isSpeaker: isSpeaker,
+            isSignalingDegraded: isSignalingDegraded
+        )
+    }
+}
+
+extension CallStateIcon {
+    /// La phrase entière d'un état, pour VoiceOver : l'écran n'en montre que l'icône.
+    var accessibilityLabel: String {
+        switch self {
+        case .reconnecting:
+            return String(localized: "call.a11y.reconnecting", defaultValue: "Reconnexion en cours…", bundle: .main)
+        case .networkLost:
+            return String(localized: "call.quality.lost", defaultValue: "Signal très faible", bundle: .main)
+        case .signalingDegraded:
+            return String(localized: "call.status.signaling", defaultValue: "Serveur déconnecté", bundle: .main)
+        case .muted:
+            return String(localized: "call.status.muted", defaultValue: "Micro coupé", bundle: .main)
+        case .peerMuted:
+            return String(localized: "call.status.peer.muted", defaultValue: "Contact en sourdine", bundle: .main)
+        case .speaker:
+            return String(localized: "call.status.speaker", defaultValue: "Haut-parleur", bundle: .main)
+        }
+    }
+}
+
+/// Un état de l'appel en icône dans sa pastille teintée : aucun texte visible.
+struct CallStateIconView: View {
+    let icon: CallStateIcon
+
+    var body: some View {
+        let color = CallStateIconColor.color(icon.tone)
+        Image(systemName: icon.symbol)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(color)
+            .frame(width: 28, height: 28)
+            .background(Circle().fill(color.opacity(MeeshyOpacity.light)))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(icon.accessibilityLabel)
     }
 }

@@ -5,6 +5,7 @@ import me.meeshy.sdk.model.composer.ComposerOrigin
 import me.meeshy.sdk.model.link.EmailLinkSecret
 import me.meeshy.sdk.model.push.PushPayload
 import me.meeshy.sdk.model.push.PushTapDestination
+import me.meeshy.sdk.model.relation.PositionRequestInbox
 import me.meeshy.sdk.model.story.StoryNotificationContext
 import me.meeshy.app.navigation.graph.CommunityRoutes
 import me.meeshy.app.navigation.graph.GameRoutes
@@ -108,6 +109,7 @@ object LaunchRouter {
     private fun tapRoute(extras: LaunchExtras, signedInUserId: String?): String? {
         if (isForAnotherAccount(extras.tap.recipientUserId, signedInUserId)) return null
         val payload = extras.tap.copy(conversationId = extras.conversationId?.takeIf { it.isNotBlank() } ?: extras.tap.conversationId)
+        PositionRequestInbox.shared.noteTapped(payload.type, payload.senderId, System.currentTimeMillis())
         return when (val destination = PushTapDestination.resolve(payload, extras.routeHint)) {
             is PushTapDestination.Conversation -> Routes.chat(destination.conversationId, destination.highlightMessageId)
             is PushTapDestination.Post -> Routes.postDetail(destination.postId)

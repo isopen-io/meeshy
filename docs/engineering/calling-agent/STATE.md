@@ -4743,3 +4743,26 @@ socket jusqu'au client.
 3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`). Passerelle : #23583, #23558, #23569.
 4. #23746 et #16615 attendent le porteur.
 5. Rappel : la CI des PR est gelée ; la preuve passe par `workflow_dispatch` sur la branche.
+
+## Cycle 144 — 2026-12-14 (#23980 : les membres déjà en appel voient le même nom de groupe borné que l'invité)
+
+- **Base** : `origin/dev` @ `925cb08b9`. **Branche** : `claude/determined-volta-qxs0p9`. `lot-libre.mjs 23980` rendait LIBRE.
+- Vérifié en ouverture : #23981 (cycle 143) fusionnée (21:12 UTC) et #23843 fermée.
+- **Livré** : `callConversationRebranch.ts` émet `conversationTitle: servedCallTitle(target.title)` sur `call:conversation-changed`. Le type `string | null` est inchangé ; un titre blanc part désormais `null`, comme sur `call:initiated`. Le `title` rendu par `rebranchCall` reste brut : son seul consommateur (`call-invite-events.ts`) le borne déjà.
+- **Tests** : deux témoins dans `callConversationRebranch.test.ts` (titre de 79 « a » + 😀 + 40 « b » comparé à `buildCallInitiatedEvent(...).conversationTitle` ; titre blanc ⇒ `null`).
+  - Rouge : `f0f0e5275`, 2/12 rouges.
+  - Vert : `c27af4e15`, 12/12 ; suites d'appel ciblées 62/62 et 755/755 ; `tsc --noEmit` : 0.
+- **QA** (`qa-regression`) : **favorable avec réserves**. Contre-épreuve rejouée (fichier de prod de `dev` ⇒ 2/12 rouges), 62/62 et 755/755, `tsc` 0, cliquet `tsc-never-loaded-tests-ratchet` vert. Clients web, iOS et Android relus : un `null` est déjà accepté partout.
+  - R1 : `RebranchOutcome.title` reste brut, borné en aval par son seul consommateur. Ouverte en #23986.
+  - R2 : `call-recording-ready.ts` et `callHistory.ts` servent le titre entier ; ils ne sonnent pas, donc c'est hors règle (même lecture que R2 du cycle 143).
+  - R3 : suite entière et `gates-transverses` non joués (le fichier de prod gagne une ligne nette).
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR du cycle 144 et la fermeture de #23980 (à fermer à la main avec la preuve si `Closes` ne joue pas).
+1. #23979 (rattrapage de sonnerie par `buildCallInitiatedEvent`), puis #23986.
+2. #23943, #23800, #23769, #23770.
+3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`). Passerelle : #23583, #23558, #23569.
+4. #23746 et #16615 attendent le porteur.
+5. Rappel : la CI des PR est gelée ; la preuve passe par `workflow_dispatch` sur la branche.

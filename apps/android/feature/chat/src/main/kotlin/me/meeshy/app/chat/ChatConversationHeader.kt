@@ -96,7 +96,8 @@ internal object ChatHeaderMetrics {
 
 /**
  * La bande REPLIÉE de l'en-tête iOS : retour (+ non-lus des autres conversations) | zone libre |
- * appel, recherche, chip de mode de lecture | avatar de 44 tout à droite. Pas de fond : le fil se voit autour.
+ * appel, recherche | avatar de 44 tout à droite. Pas de fond : le fil se voit autour. Le mode d'affichage du fil
+ * n'est plus ici : il se règle avec le fond, dans la feuille Apparence (#24154).
  * [callSlot] porte le bouton d'appel (ou la pastille « Rejoindre »), absent pour un invité.
  */
 @Composable
@@ -110,7 +111,6 @@ internal fun ChatConversationHeaderBand(
     callSlot: @Composable () -> Unit,
     avatar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    readingModeSlot: @Composable () -> Unit = {},
     talkieChrome: TalkieHeaderChrome = TalkieHeaderChrome.resolve(TalkieHeaderVoice.NONE),
 ) {
     Row(
@@ -151,8 +151,6 @@ internal fun ChatConversationHeaderBand(
                 accentColor = accentColor,
                 onClick = onSearch,
             )
-            // Le chip de mode de lecture : APRÈS la recherche, jamais avant l'appel (iOS).
-            readingModeSlot()
         }
         Box(Modifier.yieldingToTalkie(!talkieChrome.showsIdentity)) { avatar() }
     }

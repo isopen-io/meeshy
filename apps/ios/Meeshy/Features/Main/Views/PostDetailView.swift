@@ -56,6 +56,7 @@ struct PostDetailView: View {
     /// détail.
     @State var detailSceneIndex: Int = 0
     @State var audioFullscreen: AudioFullscreenSource?
+    @State var chosenAudioLanguages: [String: String] = [:]
     /// Lieu du post ouvert plein écran (sticker / carte de la page Detail).
     @State var detailFullscreenPlace: BubbleFullscreenPlace?
     /// Muet LOCAL du canvas story inline (natif OU repost-de-story, RF3) —
@@ -410,11 +411,9 @@ struct PostDetailView: View {
                         // Par `onGeometryChange` : une préférence ne délivrait ici que `.zero` (#6708).
                         .onGeometryChange(for: CGSize.self) { $0.size } action: { sceneMeasures = sceneMeasures.recordingViewport($0, composerIsFocused: composerIsFocused) }
                         .onAppear {
-                            if showComments {
-                                delayed.run(after: .milliseconds(500)) {
-                                    attemptScrollToTargetComment(using: scrollProxy)
-                                }
-                            }
+                            ContentOpenTrace.shared.noteShown(.post)
+                            guard showComments else { return }
+                            delayed.run(after: .milliseconds(500)) { attemptScrollToTargetComment(using: scrollProxy) }
                         }
                         // Comments load asynchronously (and paginate), so the
                         // target may not exist at first render. Retry the scroll

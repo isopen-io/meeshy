@@ -45,8 +45,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -297,19 +300,31 @@ internal fun ProfileActionButton(
     }
 }
 
+internal const val PROFILE_CONNECTION_CONTEXT_TAG = "profile-connection-context"
+
+/**
+ * Le bandeau d'une demande en cours (#24050) : son icône et deux mots — « (horloge) Demande envoyée », « (personne +)
+ * Demande reçue ». Le nom est dans l'en-tête de la fiche ; la phrase entière reste dite par TalkBack.
+ */
 @Composable
 internal fun ConnectionContextRow(banner: ProfileContextBanner, name: String) {
     val (icon, text) = when (banner) {
-        ProfileContextBanner.RECEIVED -> Icons.Filled.PersonAdd to stringResource(R.string.profile_connection_context_received, name)
-        ProfileContextBanner.SENT -> Icons.Filled.Schedule to stringResource(R.string.profile_connection_context_sent, name)
+        ProfileContextBanner.RECEIVED -> Icons.Filled.PersonAdd to stringResource(R.string.profile_connection_context_received_short)
+        ProfileContextBanner.SENT -> Icons.Filled.Schedule to stringResource(R.string.profile_connection_context_sent_short)
+    }
+    val spoken = when (banner) {
+        ProfileContextBanner.RECEIVED -> stringResource(R.string.profile_connection_context_received, name)
+        ProfileContextBanner.SENT -> stringResource(R.string.profile_connection_context_sent, name)
     }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(MeeshyPalette.Indigo500.copy(alpha = 0.10f))
-            .padding(MeeshySpacing.md),
-        verticalAlignment = Alignment.Top,
+            .padding(MeeshySpacing.md)
+            .semantics(mergeDescendants = true) { contentDescription = spoken }
+            .testTag(PROFILE_CONNECTION_CONTEXT_TAG),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = MeeshyPalette.Indigo500, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(MeeshySpacing.sm))

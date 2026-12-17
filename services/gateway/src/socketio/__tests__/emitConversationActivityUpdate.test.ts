@@ -185,7 +185,7 @@ describe('emitConversationActivityUpdate — le rang servi à TOUS les participa
 describe('emitConversationActivityUpdate — l’appel en cours (#7545)', () => {
   it('pousse activeCall quand un appel est vivant', async () => {
     const emitted: Emitted[] = [];
-    const call = { id: 'k1', status: 'ringing', startedAt: new Date('2026-09-23T11:59:00Z'), metadata: { type: 'video' }, participants: [{ id: 'cp-a' }] };
+    const call = { id: 'k1', status: 'ringing', startedAt: new Date('2026-09-23T11:59:00Z'), metadata: { type: 'video' }, participants: [{ id: 'cp-a', role: 'initiator', answeredAt: null }] };
     await emitConversationActivityUpdate(makePrisma({ activeCallId: 'k1', call }) as never, makeIo(emitted) as never, {
       conversationId: 'c1',
       updatedByUserId: 'u-bob',

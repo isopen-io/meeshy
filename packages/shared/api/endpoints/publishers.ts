@@ -21,5 +21,8 @@ export const bySlug = (slug: string): string => `/api/v1/publishers/${encodeURIC
 /** GET /api/v1/publishers/:slug/page */
 export const bySlugPage = (slug: string): string => `/api/v1/publishers/${encodeURIComponent(slug)}/page`;
 
+/** GET /api/v1/publishers/:slug/shops */
+export const bySlugShops = (slug: string): string => `/api/v1/publishers/${encodeURIComponent(slug)}/shops`;
+
 /** GET /api/v1/publishers/me */
 export const me = '/api/v1/publishers/me';

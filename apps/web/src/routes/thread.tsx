@@ -20,6 +20,8 @@ import { ThreadReturnToBottom } from '@/components/thread-return-to-bottom';
 import { ThreadWriteLock } from '@/components/thread-write-lock';
 import { ThreadComposerChrome } from '@/components/thread-composer-chrome';
 import { ThreadError, ThreadRefused, ThreadSkeleton } from '@/components/thread-states';
+import { apiConfig } from '@/lib/api/config';
+import { appearanceReadingModeOf } from '@/lib/reading-mode/appearance-reading-mode';
 import { apiDeps } from '@/lib/api/deps';
 import { useConversationsSnapshot, useSealedThread, useThreadData } from '@/lib/api/query';
 import { markCaughtUp } from '@/lib/api/receipts';
@@ -723,11 +725,8 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
         onDismissFlame={header.dismissFlame}
         flameReplay={flameReplay}
         onOpenDetails={openDetails}
-        currentRowTitle={reading.currentRow?.title ?? ''}
-        isAuto={reading.readingDecision.reason !== 'sticky'}
         readingMenuRows={reading.readingMenuRows}
         onSelectReadingMode={reading.selectReadingMode}
-        onResetReadingModeToAuto={reading.resetReadingModeToAuto}
         preview={preview !== undefined}
         onJumpToMessage={jump.requestJump}
         composing={chrome.composerEngaged}
@@ -976,6 +975,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
         onRequestDeparture={
           signedIn ? (kind) => requestDeparture({ conversationId: conversation.id, kind, returnToList: true }) : undefined
         }
+        readingMode={appearanceReadingModeOf(reading, apiConfig.readingModesEnabled)}
       />
 
       <ThreadMessageSheets

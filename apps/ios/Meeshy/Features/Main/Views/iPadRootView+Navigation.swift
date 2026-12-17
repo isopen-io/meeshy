@@ -365,7 +365,22 @@ extension iPadRootView {
         openSocialContent(ctx, postId: postId)
     }
 
+    /// Une demande de position (#24087) : la fiche du demandeur, où la feuille de partage s'ouvre sur la position exacte.
+    private func openPositionRequest(_ ctx: RootView.NotificationNavContext) -> Bool {
+        guard let requester = ctx.positionRequester else { return false }
+        SharedLocationRequestInbox.shared.note(requester)
+        router.presentProfileSheet(ProfileSheetUser(userId: requester, username: ctx.senderUsername ?? requester))
+        return true
+    }
+
+    private func openPersonNotification(_ ctx: RootView.NotificationNavContext) {
+        if let ask = ctx.batteryAsk { RootNotificationNavigator.openLiveBatteryAsk(ask) } else if let senderId = ctx.senderId {
+            router.deepLinkProfileUser = ProfileSheetUser(userId: senderId, username: ctx.senderUsername ?? senderId)
+        }
+    }
+
     func navigateFromNotification(_ ctx: RootView.NotificationNavContext) {
+        if openPositionRequest(ctx) { return }
         switch ctx.type {
         case .newMessage, .legacyNewMessage, .voicemail, .messageReply, .reply, .legacyStoryReply,
              .messageReaction, .reaction, .legacyMessageReaction,
@@ -385,9 +400,7 @@ extension iPadRootView {
              .friendAccepted, .contactAccepted, .legacyFriendAccepted,
              .contactJoined, .contactRecentlyActive, .relationAcquaintance, .deviceBattery, .deviceBatteryAsk, .deviceUnreachable,
              .inactivityAlert, .legacyStatusUpdate:
-            if let ask = ctx.batteryAsk { RootNotificationNavigator.openLiveBatteryAsk(ask) } else if let senderId = ctx.senderId {
-                router.deepLinkProfileUser = ProfileSheetUser(userId: senderId, username: ctx.senderUsername ?? senderId)
-            }
+            openPersonNotification(ctx)
 
         case .bloodProximity: if let personMap = ctx.personMap { router.presentPersonMap(personMap) } // Sa carte (#20540)
         case .communityInvite, .communityJoined, .communityLeft,

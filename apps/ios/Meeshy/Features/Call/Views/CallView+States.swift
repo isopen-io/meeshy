@@ -15,7 +15,6 @@ extension CallView {
         VStack(spacing: 0) {
             Spacer()
 
-            // Pulsing avatar
             pulsingAvatar
                 .padding(.bottom, MeeshySpacing.xxl)
 
@@ -26,18 +25,16 @@ extension CallView {
                 .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 4, y: 2)
                 .padding(.bottom, MeeshySpacing.sm)
 
-            // §H2 — Status: "Appel en cours…" until 6s have elapsed, then the
-            // calmer "En attente du correspondant…" so the user knows the ring
-            // is reaching the peer (not a silent failure). The watchdog task
-            // below drives this flag and auto-cancels on state transition.
+            // #24183 — l'état réel : « Appel… », « En attente du correspondant… » si l'autre
+            // appareil tarde à être joint, « Sonnerie… » dès qu'il sonne.
+            let status = CallOutgoingStatus.of(state: callManager.callState, waitedLong: sdpOfferSlow)
             VStack(spacing: MeeshySpacing.xs) {
-                Text(sdpOfferSlow
-                    ? String(localized: "call.outgoing.waiting", defaultValue: "En attente du correspondant…", bundle: .main)
-                    : String(localized: "call.outgoing.ringing", defaultValue: "Appel en cours...", bundle: .main))
+                Text(status.text)
                     .font(.callout.weight(.medium))
                     .foregroundStyle(MeeshyColors.mediaChromeTertiary)
-                if sdpOfferSlow {
-                    Text(String(localized: "call.outgoing.waiting.hint", defaultValue: "Le correspondant n'a pas encore répondu.", bundle: .main))
+                    .contentTransition(.opacity)
+                if let hint = status.hint {
+                    Text(hint)
                         .font(.caption2)
                         .foregroundStyle(Color.white.opacity(0.6))
                         .multilineTextAlignment(.center)
@@ -45,7 +42,7 @@ extension CallView {
                 }
             }
             .padding(.bottom, MeeshySpacing.sm)
-            .animation(.easeInOut(duration: 0.3), value: sdpOfferSlow)
+            .animation(.easeInOut(duration: 0.3), value: status)
 
             // Call type badge
             callTypeBadge
@@ -72,16 +69,15 @@ extension CallView {
             }
             .padding(.bottom, Self.chromeBottomInset)
         }
+        .transition(CallStageMorph.fade(reduce: reduceMotion))
         .task {
             sdpOfferSlow = false
             if await cancellableSleep(for: .seconds(sdpOfferSlowSeconds)), !Task.isCancelled {
                 withAnimation(.easeInOut(duration: 0.3)) { sdpOfferSlow = true }
-                UIAccessibility.post(
-                    notification: .announcement,
-                    argument: String(localized: "call.outgoing.waiting",
-                                    defaultValue: "En attente du correspondant…",
-                                    bundle: .main)
-                )
+                let status = CallOutgoingStatus.of(state: callManager.callState, waitedLong: true)
+                if status == .waiting {
+                    UIAccessibility.post(notification: .announcement, argument: status.text)
+                }
             }
         }
     }
@@ -139,6 +135,7 @@ extension CallView {
             Spacer()
 
             avatarCircle(size: 100)
+                .matchedGeometryEffect(id: CallStageMorph.avatar, in: stageNamespace)
                 .opacity(0.6)
                 .accessibilityHidden(true)
 
@@ -196,11 +193,9 @@ extension CallView {
             }
 
             callAvatarPair(size: 100)
+                .matchedGeometryEffect(id: CallStageMorph.avatar, in: stageNamespace)
         }
-        // Decorative: the remote user's name is shown as a Text element directly
-        // below this avatar in every layout that uses pulsingAvatar. VoiceOver
-        // would otherwise read the first-initial letter from avatarCircle and then
-        // the full name from the adjacent Text, producing a double-read.
+        // Décoratif : le nom est lu juste dessous, VoiceOver ne le lit pas deux fois.
         .accessibilityHidden(true)
     }
 

@@ -20,6 +20,7 @@ final class MockAudioPlaybackEngine: AudioPlaybackEngineDriving {
     private(set) var currentUrl: String?
     var attachmentId: String?
     var onPlaybackFinished: (() -> Void)?
+    var playsOverHeldMedia = false
 
     /// When `false`, `play(urlString:)` does NOT flip `isPlaying` to `true`. Lets
     /// tests simulate the engine never reporting a started-playing edge across a

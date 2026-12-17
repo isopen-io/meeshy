@@ -60,16 +60,16 @@ public enum ConversationPreviewComposer {
 
     // MARK: - Priorités 1 à 4
 
+    /// #24305, #24312 — logo d'appel + ce qu'il est (« En appel vidéo ») ; au-delà de deux participants,
+    /// le compteur s'ajoute : « En appel vidéo 3 👥 ». Aucune durée : le bandeau d'appel la porte.
     private static func activeCallLine(_ call: ConversationActiveCall, _ strings: ConversationPreviewStrings) -> ConversationPreview {
         let count = max(0, call.participantCount)
-        let participants: [ConversationPreviewSegment] = count > 0
-            ? [.label(strings(count == 1 ? .callParticipantsOne : .callParticipantsOther, ["count": String(count)]))]
-            : []
+        let named = strings(call.kind == "video" ? .callLiveVideo : .callLiveAudio)
         return ConversationPreview(
             kind: .activeCall,
             tone: .success,
             icon: call.kind == "video" ? .callVideo : .callAudio,
-            segments: [.label(strings(.callActive))] + participants,
+            segments: [.label(count > 2 ? "\(named) \(count) 👥" : named)],
             offersJoin: true
         )
     }

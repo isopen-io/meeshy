@@ -23,13 +23,14 @@ final class StoryNeighborWindowSourceGuardTests: XCTestCase {
 
     func test_viewer_preparesNeighborsWhenTheVisibleCanvasReportsItsFirstImage() throws {
         // L'horloge (`onProgressChange`) est montée par `StoryPlaybackPipeline` (#13135) ; le lecteur lui
-        // remet son premier tic par `onFirstTick`, câblé dans `+PrefetchPipeline`.
+        // remet son premier tic par `onFirstTick`, câblé dans `+PrefetchPipeline`. La trace de première
+        // image passe par `ContentOpenTrace` (#24171), qui relaie `StoryNavigationTrace` et clôt `Story.open`.
         let viewer = try source("StoryViewerView.swift") + source("StoryViewerView+PrefetchPipeline.swift")
             + source("StoryPlaybackPipeline.swift")
         let compact = viewer.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\n", with: "")
 
         XCTAssertTrue(
-            compact.contains("guardready,letid=currentStory?.idelse{return}StoryNavigationTrace.shared?.firstFrame(storyId:id)slideTimer.markContentReady(slideId:id)prepareNeighborWindow()"),
+            compact.contains("guardready,letid=currentStory?.idelse{return}ContentOpenTrace.storyFirstFrame(storyId:id)slideTimer.markContentReady(slideId:id)prepareNeighborWindow()"),
             "le signal de première image du canvas visible (isContentReady) doit armer prepareNeighborWindow()"
         )
         XCTAssertTrue(

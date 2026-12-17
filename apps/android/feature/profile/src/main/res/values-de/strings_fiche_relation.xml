@@ -20,7 +20,7 @@
     <string name="fiche_links_copy">Link kopieren</string>
     <string name="fiche_links_qr">QR-Code</string>
     <string name="fiche_links_send">An Freund senden</string>
-    <string name="fiche_links_empty">Für diese Person gibt es keinen Link zum Teilen.</string>
+    <string name="fiche_links_empty">Kein Link zum Teilen</string>
     <string name="fiche_circle_title">%1$s und du</string>
     <string name="fiche_circle_common">Euer gemeinsames Niveau ist das niedrigere der beiden.</string>
     <string name="fiche_circle_they_grant">%1$s gewährt dir</string>

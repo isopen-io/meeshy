@@ -4139,7 +4139,7 @@
     },
     {
       "id": "active-call-one-video",
-      "matrix": "Priorité 1 — appel vidéo à un participant",
+      "matrix": "Priorité 1 — appel vidéo à deux ou moins : « En appel vidéo », sans compteur (#24312)",
       "input": {
         "viewerId": "u-me",
         "language": "fr",
@@ -4163,16 +4163,12 @@
         "segments": [
           {
             "kind": "label",
-            "text": "Appel en cours"
-          },
-          {
-            "kind": "label",
-            "text": "1 participant"
+            "text": "En appel vidéo"
           }
         ],
         "action": "join"
       },
-      "text": "📹 Appel en cours · 1 participant"
+      "text": "📹 En appel vidéo"
     },
     {
       "id": "system-legacy-without-key",
@@ -4469,7 +4465,7 @@
     },
     {
       "id": "active-call",
-      "matrix": "Priorité 1 — appel en cours",
+      "matrix": "Priorité 1 — appel à plus de deux : « En appel audio N 👥 » (#24305, #24312)",
       "input": {
         "viewerId": "u-me",
         "language": "fr",
@@ -4505,16 +4501,12 @@
         "segments": [
           {
             "kind": "label",
-            "text": "Appel en cours"
-          },
-          {
-            "kind": "label",
-            "text": "3 participants"
+            "text": "En appel audio 3 👥"
           }
         ],
         "action": "join"
       },
-      "text": "📞 Appel en cours · 3 participants"
+      "text": "📞 En appel audio 3 👥"
     },
     {
       "id": "typing-one",

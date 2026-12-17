@@ -125,3 +125,43 @@ final class CallHeaderSnapshotTests: XCTestCase {
         XCTAssertLessThanOrEqual(MemoryLayout<CallHeaderSnapshot>.size, 32)
     }
 }
+
+// MARK: - #24155 — la conversation de l'appel n'offre plus de quoi appeler
+
+@MainActor
+final class CallHeaderHostedCallTests: XCTestCase {
+
+    func test_hostsCall_activeCallOfThisConversation_isTrue() {
+        XCTAssertTrue(CallHeaderSnapshot(isActive: true, conversationId: "c1").hostsCall(in: "c1"))
+    }
+
+    func test_hostsCall_activeCallOfAnotherConversation_isFalse() {
+        XCTAssertFalse(CallHeaderSnapshot(isActive: true, conversationId: "c2").hostsCall(in: "c1"))
+    }
+
+    func test_hostsCall_unknownCallConversation_keepsTheHeaderActions() {
+        XCTAssertFalse(CallHeaderSnapshot(isActive: true, conversationId: nil).hostsCall(in: "c1"))
+    }
+
+    func test_hostsCall_noCall_isFalse() {
+        XCTAssertFalse(CallHeaderSnapshot.idle.hostsCall(in: "c1"))
+    }
+
+    // MARK: - #24156 — dans sa conversation, l'appel n'est plus que le compteur
+
+    func test_headerOffer_hostedCall_keepsOnlyTheCounter() {
+        XCTAssertEqual(CallHeaderSnapshot(isActive: true, conversationId: "c1").headerOffer(in: "c1"), .counterOnly)
+    }
+
+    func test_headerOffer_elsewhereOrNoCall_keepsEveryAction() {
+        XCTAssertEqual(CallHeaderSnapshot(isActive: true, conversationId: "c2").headerOffer(in: "c1"), .allActions)
+        XCTAssertEqual(CallHeaderSnapshot.idle.headerOffer(in: "c1"), .allActions)
+    }
+
+    func test_counter_isTheReturnIndicator_inTheHostedConversation() {
+        XCTAssertEqual(CallHeaderPresentation.resolve(
+            snapshot: CallHeaderSnapshot(isActive: true, conversationId: "c1"),
+            reconciled: nil, canStart: true, conversationId: "c1"
+        ), .returnToCall)
+    }
+}

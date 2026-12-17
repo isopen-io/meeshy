@@ -34,6 +34,7 @@ import { ConversationDetailsAvatar } from './conversation-details-avatar';
 import { ConversationMembersSection } from './conversation-details-members';
 import { ConversationBannedMembersSection } from './conversation-banned-members';
 import { ConversationAppearanceEntry } from './conversation-appearance-entry';
+import type { AppearanceReadingMode } from '@/lib/reading-mode/appearance-reading-mode';
 import { ConversationMediaSection } from './conversation-media-section';
 import { ConversationPinnedSection } from './conversation-pinned-section';
 import { ConversationOptionsSection } from './conversation-options-section';
@@ -149,6 +150,7 @@ export function ConversationDetailsSheet({
   canJumpTo,
   onRequestDeparture,
   focus,
+  readingMode,
 }: {
   readonly conversation: Conversation;
   readonly title: string;
@@ -174,6 +176,8 @@ export function ConversationDetailsSheet({
    * vue. Absent, la fiche s'ouvre sur sa tête.
    */
   readonly focus?: 'invite' | 'members' | undefined;
+  /** Le mode d'affichage du fil (#24154) : depuis le fil, il se règle avec le fond. */
+  readonly readingMode?: AppearanceReadingMode | undefined;
 }) {
   const language = currentInterfaceLanguage();
   const queryClient = useQueryClient();
@@ -387,7 +391,7 @@ export function ConversationDetailsSheet({
 
         {manageReady && signedIn ? <ConversationOptionsSection conversation={conversation} viewerId={viewerId} deps={deps} language={language} /> : null}
 
-        {signedIn ? <ConversationAppearanceEntry conversation={conversation} accent={accent} deps={deps} language={language} /> : null}
+        {signedIn ? <ConversationAppearanceEntry conversation={conversation} accent={accent} deps={deps} language={language} readingMode={readingMode} /> : null}
 
         {closing.length > 0 ? (
           <div className="flex flex-wrap justify-center gap-2 px-4 pb-8">

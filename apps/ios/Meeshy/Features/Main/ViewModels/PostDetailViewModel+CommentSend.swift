@@ -195,7 +195,7 @@ extension PostDetailViewModel {
         if let count = post?.commentCount { post?.commentCount = OptimisticRollback.decremented(count, removed: true) }
     }
 
-    /// Interne, pas privé : le commentaire sticker (`PostDetailViewModel+StickerComment.swift`) dit le même échec.
+    /// L'échec d'un envoi de commentaire, dit par un toast.
     func showSendError() {
         FeedbackToastManager.shared.showError(String(localized: "feed.comment.sendError", defaultValue: "Impossible d'envoyer le commentaire", bundle: .main))
     }

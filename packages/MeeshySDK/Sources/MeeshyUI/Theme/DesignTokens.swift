@@ -142,6 +142,10 @@ public enum MeeshyAnimation {
     )
     /// L'aperçu tiré puis relâché avant le décrochage revient à sa place : un ressort court qui fait sentir l'élastique sans trembler.
     public nonisolated static let peekDetachReturn = Animation.spring(response: 0.32, dampingFraction: 0.72)
+    /// L'appel réduit qui se range au bord haut : la vignette s'étire en bandeau et le dépasse d'un rien avant de s'y poser (#24156).
+    public nonisolated static let callDock = Animation.spring(response: 0.42, dampingFraction: 0.62)
+    /// Le bandeau d'appel tiré vers le bas qui redevient la vignette (#24156).
+    public nonisolated static let callUndock = Animation.spring(response: 0.46, dampingFraction: 0.66)
     /// Le média relâché qui se pose sur sa page, suivante ou d'origine (#21750) : sans rebond, il reprend la vitesse du doigt (`initialVelocity`, relative à la distance restante) pour continuer le geste au lieu de repartir de zéro.
     @available(iOS 17.0, *)
     public nonisolated static func pagerSettle(initialVelocity: Double = 0) -> Animation {

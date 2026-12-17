@@ -53,8 +53,12 @@ final class CallBubbleGestureResolverTests: XCTestCase {
         XCTAssertEqual(CallBubbleGestureResolver.clampedVerticalPosition(200, availableHeight: 700, bubbleRadius: 28), 200)
     }
 
-    func test_clampedVerticalPosition_aboveTop_clampsToRadius() {
-        XCTAssertEqual(CallBubbleGestureResolver.clampedVerticalPosition(-10, availableHeight: 700, bubbleRadius: 28), 28)
+    /// #24296 — la vignette au repos reste sous la bande du haut : l'en-tête de l'écran et la zone où elle se fond
+    /// dans le bandeau (`CallReducedForm.dockZone`), jamais sur leurs boutons.
+    func test_clampedVerticalPosition_aboveTop_restsBelowTheTopBand() {
+        let below = CallReducedForm.dockZone + 28
+        XCTAssertEqual(CallBubbleGestureResolver.clampedVerticalPosition(-10, availableHeight: 700, bubbleRadius: 28), below)
+        XCTAssertEqual(CallBubbleGestureResolver.clampedVerticalPosition(40, availableHeight: 700, bubbleRadius: 28), below)
     }
 
     func test_clampedVerticalPosition_intoFabZone_clampsAboveIt() {
@@ -63,8 +67,8 @@ final class CallBubbleGestureResolverTests: XCTestCase {
     }
 
     func test_clampedVerticalPosition_tinyAvailableHeight_neverInverted() {
-        // maxY would compute negative here — must clamp to minY (28), never invert the range.
-        XCTAssertEqual(CallBubbleGestureResolver.clampedVerticalPosition(1000, availableHeight: 100, bubbleRadius: 28), 28)
+        // maxY would compute negative here — must clamp to minY, never invert the range.
+        XCTAssertEqual(CallBubbleGestureResolver.clampedVerticalPosition(1000, availableHeight: 100, bubbleRadius: 28), CallReducedForm.dockZone + 28)
     }
 
     // MARK: - size(for:) / interpolatedSize(progress:) — #19701 : trois tailles de la même vignette
@@ -173,7 +177,7 @@ final class CallBubbleGestureResolverTests: XCTestCase {
         let view = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallBubbleView.swift"))
         XCTAssertTrue(view.contains("translation: value.translation, predicted: value.predictedEndTranslation"))
         XCTAssertTrue(view.contains("response: CallBubbleGestureResolver.glideResponse"))
-        XCTAssertTrue(view.contains("dragTranslation = value.translation"), "le doigt porte la vignette image par image")
+        XCTAssertTrue(view.contains("dragTranslation = CGSize(width: value.translation.width"), "le doigt porte la vignette image par image (#24156 : élastique vers le haut)")
         XCTAssertFalse(view.contains("CallEdgeDisk"), "plus de disque")
     }
 }

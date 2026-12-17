@@ -21,7 +21,7 @@ enum ProfileFaceAction: Hashable {
 /// d'elle (#20177), et « Montrer » (`ProfileShowSection`) entre le billet et mes liens créés (#21396). Une action n'a qu'une place : Partager est au bouton du
 /// sélecteur ; Mon QR et Sans contact au billet de mon lien ; Voir comme, Modifier et Réglages sur la bannière ; mon
 /// activité et ma Légende sur la Vitrine. « Montrer » garde Scanner (par les présentations des liens, #19469) et Mon
-/// statut ; « Ma position » dit son état et mène à la carte de mes proches ; le mode fantôme global me masque à
+/// statut ; « Ma position » dit son état (une icône, un mot) et mène à la carte de mes proches ; le mode fantôme global me masque à
 /// tous, Sang compris. « Qui me voit » dit, depuis la loi
 /// d'accès, le cercle à partir duquel ma présence se voit (loi 10) ; chaque interrupteur s'applique aussitôt et se
 /// synchronise ensuite (`UserPreferencesManager`).
@@ -115,17 +115,23 @@ struct ProfileActionsFace: View {
         .task(id: recipients.isEmpty) { await ownPosition.refresh(sharing: !recipients.isEmpty) }
     }
 
-    /// « Ma position » : son état en une ligne ; « Partager » tant qu'elle n'est ni partagée ni en pause. La rangée
-    /// ouvre la carte centrée sur moi ET la feuille de partage d'entrée : qui me voit, à quelle précision, jusqu'à
-    /// quand, en un geste (#21559).
+    /// « Ma position » : son état en une icône et un mot derrière le titre (#24049), la phrase à VoiceOver ;
+    /// « Partager » tant qu'elle n'est ni partagée ni en pause. La rangée ouvre la carte centrée sur moi ET la feuille
+    /// de partage d'entrée : qui me voit, à quelle précision, jusqu'à quand, en un geste (#21559).
     private var positionRow: some View {
         let count = recipientCount
         let offersShare = ProfileActionsCopy.positionOffersShare(recipients: count, isGhost: ghost.isGhost)
-        return MeeshyToggleRow(ProfileActionsCopy.positionTitle, systemImage: MeeshySymbol.pin,
-                               subtitle: ProfileActionsCopy.positionSubtitle(recipients: count, isGhost: ghost.isGhost),
-                               accessory: offersShare ? .value(ProfileActionsCopy.positionShare) : .chevron,
-                               showsDivider: true, tint: accent, action: { mapOpening = .sharing })
-            .accessibilityIdentifier("profile.actions.position")
+        let status = ProfileActionsCopy.positionStatus(recipients: count, isGhost: ghost.isGhost)
+        return MeeshyToggleRow(
+            content: MeeshyToggleRowContent(title: ProfileActionsCopy.positionTitle,
+                                            accessory: offersShare ? .value(ProfileActionsCopy.positionShare) : .chevron,
+                                            showsDivider: true, tint: accent, titleAccessoryLabel: status.spoken),
+            action: { mapOpening = .sharing },
+            leading: { MeeshyToggleRowSymbol(MeeshySymbol.pin) },
+            titleAccessory: { ProfilePositionStatusTag(status: status) },
+            trailing: { MeeshyToggleRowNoSlot() }
+        )
+        .accessibilityIdentifier("profile.actions.position")
     }
 
     /// Le fantôme global : appliqué aussitôt, défait et dit sur un refus. « Nouveau » suit le titre à sa première
@@ -198,6 +204,27 @@ struct ProfileActionsFace: View {
                             tint: accent, action: { onAction(.security) })
             .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme)
         }
+    }
+}
+
+// MARK: - L'état de ma position
+
+/// « (œil barré) Personne », « (œil) 3 », « (masques) En pause » : l'état de ma position derrière le titre de sa rangée.
+/// Dessin muet : la rangée dit la phrase (`titleAccessoryLabel`).
+struct ProfilePositionStatusTag: View, Equatable {
+    let status: ProfilePositionStatus
+
+    var body: some View {
+        Label {
+            Text(verbatim: status.text)
+        } icon: {
+            Image(systemName: status.systemImage)
+        }
+        .labelStyle(.titleAndIcon)
+        .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
+        .foregroundStyle(ThemeManager.shared.textSecondary)
+        .lineLimit(1)
+        .accessibilityHidden(true)
     }
 }
 

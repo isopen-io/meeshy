@@ -120,6 +120,24 @@ describe('« Voir sur la carte » suit ce que la personne partage', () => {
     expect(row?.textContent).toMatch(/4[12]\s?min/);
   });
 
+  test('une position exacte ne s’écrit pas : le sablier et le temps restant suffisent, la précision reste dite (#24048)', async () => {
+    const el = await mountActions([{ ...sharing('u-rich-kwame'), precision: 'exact', radiusMeters: 0 }]);
+    const hero = el.querySelector('[data-see-on-map] [data-profile-where-hero]');
+    expect(hero?.textContent).not.toContain('Position exacte');
+    const remaining = hero?.querySelector('[data-profile-where-remaining]');
+    expect(remaining?.querySelector('svg')).not.toBeNull();
+    expect(remaining?.textContent).toMatch(/^encore 4[12]\s?min$/);
+    expect(hero?.getAttribute('aria-label')).toMatch(/Position exacte, encore 4[12]\s?min$/);
+  });
+
+  test('une position floue garde son mot : « À un quartier près », à côté du temps restant', async () => {
+    const el = await mountActions([sharing('u-rich-kwame')]);
+    const hero = el.querySelector('[data-see-on-map] [data-profile-where-hero]');
+    expect(hero?.querySelector('[data-profile-where-precision]')?.textContent).toBe('À un quartier près');
+    expect(hero?.textContent).not.toContain(' · ');
+    expect(hero?.getAttribute('aria-label')).toMatch(/À un quartier près, encore 4[12]\s?min$/);
+  });
+
   test('le geste ouvre la carte posée sur la personne', async () => {
     const el = await mountActions([sharing('u-rich-kwame')]);
     act(() => el.querySelector<HTMLButtonElement>('[data-see-on-map] button')?.click());

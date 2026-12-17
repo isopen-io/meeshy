@@ -7,7 +7,6 @@ const ar = {
   'myFriends.search.label': 'البحث بين أصدقائي',
   'myFriends.search.empty': 'لا يوجد صديق يطابق «{query}»',
   'myFriends.empty.title': 'لا أصدقاء على Meeshy بعد',
-  'myFriends.empty.message': 'يظهر هنا الأشخاص الذين تقبل طلبهم أو الذين يقبلون طلبك.',
   'myFriends.empty.action': 'العثور على أصدقاء',
   'myFriends.presence.online': 'متصل الآن',
   'myFriends.presence.away': 'غائب حاليًا',

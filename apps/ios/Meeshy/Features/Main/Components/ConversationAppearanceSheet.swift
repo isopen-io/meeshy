@@ -9,6 +9,10 @@ import MeeshyUI
 // flou), et l'accent. Chaque choix s'applique au toucher ; un refus du serveur
 // le rétablit (`ConversationAppearanceViewModel`). Cibles ≥ 44 pt, nom localisé
 // et état « sélectionné » portés à VoiceOver.
+//
+// #24154 — un APERÇU VIVANT, épinglé en tête, peint le fond choisi avec le voile
+// et le flou du curseur pendant le glisser, et l'AFFICHAGE du fil (Bulles,
+// Script, Focal…) se règle ici, en première section : il a quitté l'en-tête.
 
 struct ConversationAppearanceSheet: View {
     /// L'accent CALCULÉ de la conversation (« Automatique »), jamais l'accent personnel déjà choisi.
@@ -16,6 +20,11 @@ struct ConversationAppearanceSheet: View {
 
     @StateObject private var viewModel: ConversationAppearanceViewModel
     @StateObject private var media: ConversationMediaHubViewModel
+    /// Le mode d'affichage du fil, par le même contrôleur et le même magasin que le fil ouvert.
+    @StateObject private var readingMode: ReadingModeController
+    private let readingModeCapabilities: ReadingModeOrchestrator.ReadingModeCapabilities
+    /// La Signature de CETTE conversation, pour que l'aperçu la peigne telle que le fil la peint.
+    private let signatureConfig: (Bool) -> ConversationBackgroundConfig
     @State private var veilDraft: Double = 0.3
     @State private var blurDraft: Double = 0
     @State private var draggingSlider = false
@@ -35,10 +44,31 @@ struct ConversationAppearanceSheet: View {
     private var theme: ThemeManager { ThemeManager.shared }
     private let columns = [GridItem(.adaptive(minimum: 72), spacing: MeeshySpacing.md)]
 
-    init(conversationId: String, initial: ConversationAppearance?, accentColor: String) {
+    init(conversation: Conversation, accentColor: String) {
         self.accentColor = accentColor
-        _viewModel = StateObject(wrappedValue: ConversationAppearanceViewModel(conversationId: conversationId, initial: initial))
+        let conversationId = conversation.id
+        _viewModel = StateObject(wrappedValue: ConversationAppearanceViewModel(conversationId: conversationId, initial: conversation.userState.appearance))
         _media = StateObject(wrappedValue: ConversationMediaHubViewModel(conversationId: conversationId))
+        let identity = ConversationViewerIdentityResolver.resolve(authManager: AuthManager.shared, anonymousSession: nil)
+        let capabilities = LentilleReadingModeContext.threadCapabilities(for: conversation, identity: identity)
+        readingModeCapabilities = capabilities
+        _readingMode = StateObject(wrappedValue: ReadingModeController(
+            conversationId: conversationId,
+            scope: identity.scope,
+            unreadCount: conversation.userState.unreadCount,
+            capabilities: capabilities,
+            isFlagEnabled: MeeshyFeatureFlags.isReadingModesEnabled
+        ))
+        let palette = conversation.colorPalette
+        signatureConfig = { isDark in
+            ConversationBackgroundConfig(
+                conversationType: conversation.type,
+                memberCount: conversation.memberCount,
+                accentHex: palette.primary,
+                secondaryHex: palette.secondary,
+                isDarkMode: isDark
+            )
+        }
     }
 
     private var appearance: ConversationAppearance { viewModel.appearance }
@@ -48,21 +78,14 @@ struct ConversationAppearanceSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: MeeshySpacing.xl) {
-                    modelsSection
-                    solidSection
-                    photoSection
-                    accentSection
-                    shopLink
-                    resetButton
-                    if let message = viewModel.errorMessage {
-                        Text(message)
-                            .font(MeeshyFont.relative(MeeshyFont.subheadSize))
-                            .foregroundStyle(MeeshyColors.error)
-                    }
+            VStack(spacing: 0) {
+                livePreview
+                    .padding(.horizontal, MeeshySpacing.xl)
+                    .padding(.vertical, MeeshySpacing.md)
+                Divider().opacity(MeeshyOpacity.medium)
+                ScrollView {
+                    sheetSections
                 }
-                .padding(MeeshySpacing.xl)
             }
             .navigationTitle(String(localized: "conversation.appearance.sheet.title", defaultValue: "Fond et accent", bundle: .main))
             .navigationBarTitleDisplayMode(.inline)
@@ -84,6 +107,65 @@ struct ConversationAppearanceSheet: View {
         .onAppear { syncDrafts() }
         // Un refus (retour arrière) ou l'écho d'un autre appareil remet aussi les curseurs à leur place.
         .adaptiveOnChange(of: viewModel.appearance) { _, _ in syncDrafts() }
+    }
+
+    private var sheetSections: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.xl) {
+            displaySection
+            modelsSection
+            solidSection
+            photoSection
+            accentSection
+            shopLink
+            resetButton
+            if let message = viewModel.errorMessage {
+                Text(message)
+                    .font(MeeshyFont.relative(MeeshyFont.subheadSize))
+                    .foregroundStyle(MeeshyColors.error)
+            }
+        }
+        .padding(MeeshySpacing.xl)
+    }
+
+    // MARK: Aperçu vivant (#24154)
+
+    /// Le fond choisi, le voile et le flou des CURSEURS (pas la valeur enregistrée au lâcher), dans le mode d'affichage courant.
+    private var livePreview: some View {
+        ConversationAppearancePreview(
+            background: ConversationAppearancePreviewBackground.resolve(
+                ConversationBackgroundResolution.resolve(appearance, isDark: isDark),
+                veilDraft: veilDraft,
+                blurDraft: blurDraft
+            ),
+            photo: previewPhoto,
+            signature: signatureConfig(isDark),
+            accentColor: effectiveAccent,
+            readingMode: readingMode.mode,
+            isDark: isDark
+        )
+    }
+
+    /// La photo choisie : parmi celles de la galerie lue, sinon celle que cet appareil a retenue au choix.
+    private var previewPhoto: ConversationBackgroundPhoto? {
+        guard case .photo(let attachmentId, _, _) = appearance.background else { return nil }
+        if let attachment = photoCandidates.first(where: { $0.id == attachmentId }) {
+            return ConversationBackgroundPhoto(thumbnailUrl: attachment.thumbnailUrl, fullUrl: attachment.fileUrl, thumbHash: attachment.thumbHash)
+        }
+        return ConversationBackgroundPhotoMemory().photo(for: attachmentId)
+    }
+
+    // MARK: Affichage du fil (#24154)
+
+    @ViewBuilder private var displaySection: some View {
+        if ConversationReadingModeOffer.isOffered(readingModeCapabilities) {
+            section(String(localized: "conversation.appearance.section.display", defaultValue: "Affichage des messages", bundle: .main)) {
+                ConversationReadingModeSection(
+                    controller: readingMode,
+                    capabilities: readingModeCapabilities,
+                    accentColor: effectiveAccent
+                )
+            }
+        }
     }
 
     private func loadInstalledWallpapers() async {

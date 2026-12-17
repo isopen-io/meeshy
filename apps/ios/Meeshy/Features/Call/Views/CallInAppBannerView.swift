@@ -7,8 +7,9 @@ import MeeshyUI
 /// Elle remplace le plein écran quand l'app est ouverte : l'aperçu de l'appelant (sa vidéo, sinon
 /// son avatar), son nom et l'état, puis les contrôles de la loi `CallInAppBannerRule.controls`.
 /// Avant le décroché, micro et caméra sont des CHOIX locaux (`IncomingPreAnswer`) : rien ne part
-/// au pair avant la réponse. La glisser vers le bas la range dans le bandeau d'appel réduit sans
-/// rien couper. Elle vit dans la fenêtre passe-plat du point de retour (`CallReturnPointRoot`) :
+/// au pair avant la réponse. #24156 — elle descend du bord haut ; sa poignée tirée vers le bas
+/// décroche en plein écran, « Décrocher » décroche réduit, un jet vers le haut la range sans rien
+/// couper. Elle vit dans la fenêtre passe-plat du point de retour (`CallReturnPointRoot`) :
 /// l'écran d'en dessous reste touchable, aucune feuille ni clavier n'est fermé.
 struct CallInAppBannerView: View {
     @ObservedObject var callManager: CallManager
@@ -17,6 +18,9 @@ struct CallInAppBannerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var preAnswer = IncomingPreAnswer()
     @State private var dragTranslation: CGFloat = 0
+    /// #24303 — la place sous la carte au départ du tirage ; `nil` hors tirage.
+    @State private var stretchRoom: CGFloat?
+    @State private var cardFrame: CGRect = .zero
     @State private var tray: CallInAppBannerTray?
     @State private var isComposing = false
 
@@ -58,18 +62,26 @@ struct CallInAppBannerView: View {
             default: controls(phase: phase)
             }
             grabber
+                .padding(.top, stretch)
         }
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.top, MeeshySpacing.md)
         .padding(.bottom, MeeshySpacing.xs)
         .frame(maxWidth: 560)
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: CallInAppBannerMetrics.cornerRadius, style: .continuous), tone: .deep)
+        .background {
+            if phase == .incoming {
+                CallPreviewBackdrop(preview: .shared)
+                    .clipShape(cardShape)
+            }
+        }
+        .meeshyGlass(in: cardShape, tone: .deep)
         .environment(\.colorScheme, .dark)
         .shadow(color: Color.black.opacity(MeeshyOpacity.medium), radius: 18, y: 8)
-        .padding(.horizontal, MeeshySpacing.sm)
-        .padding(.top, MeeshySpacing.xs)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { cardFrame = $0 }
+        .padding(.horizontal, MeeshySpacing.sm * CallInAppBannerStretch.marginScale(progress: stretchProgress))
+        .padding(.top, MeeshySpacing.xs * CallInAppBannerStretch.marginScale(progress: stretchProgress))
         .offset(y: CallInAppBannerRule.dragOffset(translation: dragTranslation))
-        .gesture(stowDrag)
+        .gesture(handleDrag)
         .background {
             GeometryReader { proxy in
                 Color.clear.preference(key: CallReturnPointFrameKey.self, value: proxy.frame(in: .global))
@@ -82,6 +94,19 @@ struct CallInAppBannerView: View {
         .onAppear {
             UIAccessibility.post(notification: .layoutChanged, argument: nil)
         }
+    }
+
+    /// #24303 — étirée, la carte prend la forme de l'écran : son rayon se redresse avec elle.
+    private var cardShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: CallInAppBannerStretch.cornerRadius(progress: stretchProgress), style: .continuous)
+    }
+
+    private var stretch: CGFloat {
+        CallInAppBannerStretch.stretch(translation: dragTranslation, room: stretchRoom ?? 0)
+    }
+
+    private var stretchProgress: CGFloat {
+        CallInAppBannerStretch.progress(stretch: stretch, room: stretchRoom ?? 0)
     }
 
     private func header(phase: CallInAppBannerPhase) -> some View {
@@ -98,12 +123,12 @@ struct CallInAppBannerView: View {
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(MeeshyColors.mediaChromeSecondary)
                     .lineLimit(1)
-                if phase == .incoming {
-                    CallPreviewSoundButton(preview: .shared)
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
+            if phase == .incoming {
+                CallPreviewSoundButton(preview: .shared, style: .glyph)
+            }
         }
     }
 
@@ -112,13 +137,9 @@ struct CallInAppBannerView: View {
         let size = CallInAppBannerMetrics.previewSize
         ZStack {
             CallParticipantVisual(width: size.width, height: size.height, cornerRadius: MeeshyRadius.lg, callManager: callManager)
-            if phase == .incoming, callManager.isVideoEnabled {
-                CallPreviewBackdrop(preview: .shared)
-                    .frame(width: size.width, height: size.height)
-                    .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
-            }
         }
         .frame(width: size.width, height: size.height)
+        .modifier(CallFrameEdgeShadow())
     }
 
     // MARK: - Contrôles
@@ -146,7 +167,8 @@ struct CallInAppBannerView: View {
                 phase == .incoming ? (preAnswer = preAnswer.togglingCamera()) : actions.toggleCamera()
             }
         case .filter:
-            plain(control, symbol: "camera.filters", kind: actions.selectedFilter == .natural ? .normal : .active) { tray = .filters }
+            plain(control, symbol: callManager.isVideoEnabled ? "camera.filters" : "waveform",
+                  kind: actions.selectedFilter == .natural ? .normal : .active) { tray = .filters }
                 .accessibilityValue(CallEffectsCopy.presetName(actions.selectedFilter))
         case .message:
             plain(control, symbol: "message.fill") { tray = .replies }
@@ -191,7 +213,7 @@ struct CallInAppBannerView: View {
         )
         return Button {
             HapticFeedback.medium()
-            IncomingCallAnswer.answer(callManager, choice: preAnswer)
+            IncomingCallAnswer.answer(callManager, choice: preAnswer, landing: CallInAppBannerRule.answeredMode(isVideo:))
         } label: {
             Image(systemName: glyph)
                 .font(MeeshyFont.fixedGlyph(22, weight: .semibold))
@@ -221,10 +243,17 @@ struct CallInAppBannerView: View {
     private var filters: some View {
         let selected = actions.selectedFilter
         return trayRow {
-            ForEach(CallInAppBannerActions.filterChoices, id: \.self) { preset in
-                chip(CallEffectsCopy.presetName(preset), isSelected: preset == selected) {
-                    HapticFeedback.light()
-                    actions.applyFilter(preset)
+            ForEach(CallInAppBannerRule.filterTray(isVideo: callManager.isVideoEnabled), id: \.self) { entry in
+                switch entry {
+                case .voiceIsolation:
+                    chip(CallMicrophoneMode.current.menuTitle, isSelected: CallMicrophoneMode.current.isolatesVoice) {
+                        CallMicrophoneMode.presentSystemModes()
+                    }
+                case .look(let preset):
+                    chip(CallEffectsCopy.presetName(preset), isSelected: preset == selected) {
+                        HapticFeedback.light()
+                        actions.applyFilter(preset)
+                    }
                 }
             }
         }
@@ -281,23 +310,53 @@ struct CallInAppBannerView: View {
             .accessibilityAction { stow() }
     }
 
-    private var stowDrag: some Gesture {
+    /// #24156 — la poignée tirée vers le bas DÉCROCHE et ouvre le plein écran (progressif,
+    /// élastique, annulable jusqu'au lâcher) ; un jet vers le haut range. #24303 — tirée vers le bas,
+    /// la carte s'étire et laisse voir la personne de plus en plus.
+    private var handleDrag: some Gesture {
         DragGesture(minimumDistance: 8)
-            .onChanged { dragTranslation = $0.translation.height }
+            .onChanged { value in
+                if stretchRoom == nil {
+                    stretchRoom = CallInAppBannerStretch.room(windowHeight: DeviceLayout.windowSize.height, cardBottom: cardFrame.maxY)
+                }
+                dragTranslation = value.translation.height
+            }
             .onEnded { value in
                 switch CallInAppBannerRule.dragOutcome(translation: value.translation.height, predictedTranslation: value.predictedEndTranslation.height) {
+                case .open:
+                    open()
                 case .stow:
                     stow()
                 case .settle:
-                    withAnimation(reduceMotion ? nil : MeeshyAnimation.springDefault) { dragTranslation = 0 }
+                    withAnimation(reduceMotion ? nil : MeeshyAnimation.springDefault) {
+                        dragTranslation = 0
+                        stretchRoom = nil
+                    }
                 }
             }
+    }
+
+    /// #24303 — l'écran d'appel prend le relais de la carte étirée, au cadre et au rayon où le doigt
+    /// l'a laissée : la carte reste étirée jusqu'à ce qu'il la recouvre.
+    private func open() {
+        HapticFeedback.medium()
+        let form = CallForm(rect: cardFrame, cornerRadius: CallInAppBannerStretch.cornerRadius(progress: stretchProgress),
+                            container: DeviceLayout.windowSize)
+        CallPipMorph.handOff(callManager, from: form, reduceMotion: reduceMotion)
+        switch CallInAppBannerRule.openStep(callState: callManager.callState) {
+        case .answerFullScreen:
+            IncomingCallAnswer.answer(callManager, choice: preAnswer, landing: { _ in .fullScreen })
+        case .fullScreen:
+            actions.expand()
+        }
+        tray = nil
     }
 
     private func stow() {
         HapticFeedback.light()
         actions.stow()
         dragTranslation = 0
+        stretchRoom = nil
         tray = nil
     }
 

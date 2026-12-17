@@ -274,12 +274,11 @@ final class CallReducedWiringTests: XCTestCase {
         XCTAssertTrue(source.contains("CallReducedRule.colorKey(peerId: callManager.remoteUserId, peerName: callManager.remoteUsername)"))
         XCTAssertTrue(source.contains("CallPeerSpeech.colorHex(forPeer: colorKey)"))
         XCTAssertTrue(source.contains("accentColor: peerColorHex"))
-        XCTAssertTrue(source.contains("CallSelfTileStroke.color(forKey: colorKey)"), "le liseré des vignettes, pas une teinte de plus")
-        XCTAssertTrue(source.contains("lineWidth: colorKey == nil ? 1 : CallSelfTileStroke.lineWidth"))
+        XCTAssertFalse(source.contains(".stroke("), "#24304 — l'appel réduit n'a aucun contour")
         XCTAssertFalse(source.contains("ringsInPeerColor"), "une seule couleur pour l'appel réduit, bannière comme bulle")
         XCTAssertFalse(source.contains("MeeshyColors.brandPrimaryHex"), "jamais l'indigo de marque à la place de la couleur de l'autre")
         let avatar = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private var avatarView", in: source))
-        XCTAssertTrue(avatar.contains(".overlay { ring }"), "l'avatar porte le liseré, comme la vidéo")
+        XCTAssertFalse(avatar.contains(".overlay"), "#24304 — ni l'avatar ni la vidéo ne portent de liseré")
     }
 
     func test_banner_andBubble_drawTheSameVisual() throws {
@@ -311,10 +310,13 @@ final class CallReducedWiringTests: XCTestCase {
         XCTAssertTrue(source.contains("names = await Self.names(conversationId: callManager.conversationId)"))
     }
 
-    func test_bubble_carriesTheGlassNameplate() throws {
+    /// #24128 (directive porteur 2026-12-16) — la vignette ne montre plus que des images :
+    /// l'étiquette « nom · durée » la quitte ; VoiceOver nomme toujours la personne.
+    func test_bubble_carriesNoNameplate_butVoiceOverStillNamesThePerson() throws {
         let source = try code("CallBubbleView.swift")
-        XCTAssertTrue(source.contains("CallReducedCaption(callManager: callManager, style: .glass)"))
-        XCTAssertFalse(source.contains("isMenuRevealed"), "#19696 — plus de mini-menu : l'étiquette ne cède sa place à aucun bouton")
+        XCTAssertFalse(source.contains("CallReducedCaption(callManager: callManager, style: .glass)"))
+        XCTAssertTrue(source.contains("peerName: callManager.remoteUsername"))
+        XCTAssertFalse(source.contains("isMenuRevealed"), "#19696 — plus de mini-menu")
     }
 
     func test_caption_glassIsTheSharedNameplate_andReadsTheHeaderNamesUnderTheClock() throws {
@@ -344,5 +346,72 @@ final class CallReducedWiringTests: XCTestCase {
         XCTAssertTrue(source.contains("if CallBubbleGestureResolver.shouldCollapse("))
         XCTAssertTrue(source.contains("CallReturnPoint.mayCollapseToBubble(isSharing: callManager.screenShare.isSharing)"))
         XCTAssertFalse(source.contains("allowsCollapse"), "Une seule règle de repli : CallReturnPoint.mayCollapseToBubble")
+    }
+
+    // MARK: - #24195 · #24184 — l'indicateur « point · nom · durée » en haut à gauche
+
+    func test_indicator_sitsAboveTheButtons_whenMyTileIsNotTopLeading() {
+        for corner in [CallSelfTileCorner.topTrailing, .bottomLeading, .bottomTrailing] {
+            XCTAssertEqual(CallHeaderIndicatorPlacement.resolve(selfTileCorner: corner, isSelfTileShown: true), .aboveButtons, "\(corner)")
+        }
+    }
+
+    func test_indicator_goesUnderTheButtons_whenMyTileIsTopLeading() {
+        XCTAssertEqual(CallHeaderIndicatorPlacement.resolve(selfTileCorner: .topLeading, isSelfTileShown: true), .belowButtons)
+    }
+
+    func test_indicator_staysAbove_whenNoTileIsShown() {
+        XCTAssertEqual(CallHeaderIndicatorPlacement.resolve(selfTileCorner: .topLeading, isSelfTileShown: false), .aboveButtons)
+    }
+
+    func test_indicatorAndButtons_neverOverlap() {
+        for placement in [CallHeaderIndicatorPlacement.aboveButtons, .belowButtons] {
+            XCTAssertGreaterThanOrEqual(abs(placement.indicatorOffset - placement.buttonsOffset), CallHeaderIndicatorPlacement.rowHeight, "\(placement)")
+        }
+        XCTAssertEqual(CallHeaderIndicatorPlacement.aboveButtons.indicatorOffset, 0)
+        XCTAssertEqual(CallHeaderIndicatorPlacement.belowButtons.buttonsOffset, 0)
+    }
+
+    private let row = CallHeaderIndicatorPlacement.rowHeight + CallHeaderIndicatorPlacement.gap
+
+    /// #24256 — en haut à gauche, ma vignette passe sous Réduire · Conversation ET sous l'indicateur.
+    func test_selfTileTop_topLeading_clearsTheWholeHeaderColumn() {
+        let top = CallHeaderIndicatorPlacement.selfTileTop(base: 60, corner: .topLeading, chromeTopInset: 70, isIndicatorShown: true, bannerStackBottom: nil)
+        XCTAssertEqual(top, 70 + 2 * row)
+        XCTAssertEqual(CallHeaderIndicatorPlacement.selfTileTop(base: 60, corner: .topLeading, chromeTopInset: 70, isIndicatorShown: false, bannerStackBottom: nil), 70 + row)
+    }
+
+    /// À droite, rien au-dessus : ma vignette garde sa marge.
+    func test_selfTileTop_topTrailing_keepsItsMarginWithoutBanners() {
+        XCTAssertEqual(CallHeaderIndicatorPlacement.selfTileTop(base: 60, corner: .topTrailing, chromeTopInset: 70, isIndicatorShown: true, bannerStackBottom: nil), 60)
+    }
+
+    /// #24227 — sous une capsule du haut, ma vignette descend sous le BAS de la pile, quel que soit son coin.
+    func test_selfTileTop_belowTheBannerStackBottom_inBothTopCorners() {
+        let stack = CallTopBannerStack.bottom(chromeTopInset: 70 + row, clearance: 52)
+        XCTAssertEqual(stack, 70 + row + CallTopBannerStack.headerRowClearance + 52)
+        for corner in [CallSelfTileCorner.topTrailing, .topLeading] {
+            XCTAssertEqual(CallHeaderIndicatorPlacement.selfTileTop(base: 60, corner: corner, chromeTopInset: 70, isIndicatorShown: true, bannerStackBottom: stack), stack)
+        }
+        XCTAssertNil(CallTopBannerStack.bottom(chromeTopInset: 70, clearance: 0))
+    }
+
+    func test_selfTile_placesItsTopByTheSharedRule() throws {
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+SelfView.swift"))
+        XCTAssertTrue(source.contains("CallHeaderIndicatorPlacement.selfTileTop(base: safeArea.top + QualityThresholds.pipTopClearance"))
+        XCTAssertTrue(source.contains("bannerStackBottom: CallTopBannerStack.bottom(chromeTopInset: Self.chromeTopInset + headerIndicatorRowClearance"))
+    }
+
+    /// Toujours visible : l'indicateur ne se range pas avec les boutons, et passe d'une place à l'autre en glissant.
+    func test_header_indicatorIsOutsideTheStowedButtons_andSlides() throws {
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Header.swift"))
+        let chrome = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallTopChrome.swift"))
+        XCTAssertTrue(source.contains("CallHeaderIndicatorPlacement.resolve("))
+        XCTAssertTrue(chrome.contains(".offset(y: placement.indicatorOffset)"))
+        XCTAssertTrue(chrome.contains(".meeshyMotion(.morph, value: placement)"))
+        let stowed = try XCTUnwrap(chrome.range(of: ".callChromeVisibility(isChromeVisible)"))
+        XCTAssertTrue(chrome[stowed.upperBound...].contains("indicator"), "l'indicateur est posé APRÈS le rangement des boutons, hors de lui")
+        let row = try XCTUnwrap(source.range(of: "var headerButtonsRow: some View"))
+        XCTAssertFalse(source[row.upperBound...].prefix(900).contains("durationChip"), "la pastille ne vit plus dans la rangée des boutons")
     }
 }

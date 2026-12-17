@@ -79,8 +79,11 @@ final class AnswerWithoutVideoSourceGuardTests: XCTestCase {
         guard let fn = slice(Self.withholding, from: "func withholdLocalVideoIfDeclined(", to: "\n    }\n}") else { return }
         XCTAssertTrue(fn.contains("guard !call.isVideoEnabled"), "Sans effet quand la vidéo est voulue.")
         XCTAssertTrue(fn.contains("call.webRTCService.downgradeFromVideo()"))
-        XCTAssertTrue(fn.contains("emitCallToggleVideo(callId: callId, enabled: false)"), "Le pair affiche notre avatar.")
         XCTAssertTrue(fn.contains("update.hasVideo = false"), "CallKit range l'appel en audio.")
+        guard let withholdOnly = slice(Self.withholding, from: "func withholdLocalVideoIfDeclined(", to: "func announceCameraOffIfNeeded(") else { return }
+        XCTAssertFalse(withholdOnly.contains("emitCallToggleVideo"), "Avant la réponse, l'appelé n'est pas participant : la passerelle refuserait (#24292).")
+        guard let announce = slice(Self.withholding, from: "func announceCameraOffIfNeeded(", to: "nonisolated static func") else { return }
+        XCTAssertTrue(announce.contains("emitCallToggleVideo(callId: callId, enabled: false)"), "Le pair affiche notre avatar, une fois la réponse relayée.")
     }
 
     func test_answerWithoutVideo_dropsTheIntentThenAnswers() {
@@ -135,7 +138,7 @@ final class AnswerWithoutVideoSourceGuardTests: XCTestCase {
     func test_incomingView_wiresThePreAnswerBar_andMyColor() {
         XCTAssertTrue(Self.view.contains("IncomingPreAnswerBar("))
         XCTAssertTrue(Self.view.contains("cameraChosen: preAnswer.cameraOn"), "Caméra coupée ⇒ ma vignette s'efface.")
-        XCTAssertTrue(Self.view.contains("CallSelfTileStroke.color(forKey: IncomingCallChoices.selfColorKey(userId: AuthManager.shared.currentUser?.id))"), "Le liseré de ma vignette porte MA couleur (loi 4).")
+        XCTAssertFalse(Self.view.contains(".stroke(selfTileStroke"), "#24304 — ma vignette n'a aucun contour.")
         XCTAssertTrue(Self.view.contains("CallTileNameplate(title:"), "La plaque « Vous » est celle de la tuile de groupe.")
     }
 

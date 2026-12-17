@@ -375,11 +375,8 @@ describe('ThreadHeader — la flamme sous l’avatar replié', () => {
         otherUnread={0}
         expanded={options.expanded ?? false}
         onToggleExpanded={() => undefined}
-        currentRowTitle=""
-        isAuto
         readingMenuRows={[]}
         onSelectReadingMode={() => undefined}
-        onResetReadingModeToAuto={() => undefined}
         flameDismissed={options.dismissed ?? false}
         onDismissFlame={() => undefined}
         {...(options.preview === true ? { preview: true } : {})}
@@ -425,11 +422,8 @@ describe('l’aperçu d’un groupe — les plus actifs, chacun avec son point',
         otherUnread={0}
         expanded={false}
         onToggleExpanded={() => undefined}
-        currentRowTitle=""
-        isAuto
         readingMenuRows={[]}
         onSelectReadingMode={() => undefined}
-        onResetReadingModeToAuto={() => undefined}
         {...(preview ? { preview: true } : {})}
       />,
     );

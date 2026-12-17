@@ -291,22 +291,37 @@ public struct PackShopView: View {
         row.price != nil && row.owned
     }
 
-    /// Le titre du bouton d'une rangée : acheter d'abord, installer ensuite.
-    static func buttonTitle(for row: PackRow) -> String {
+    /// Le titre du bouton d'une rangée : acheter d'abord, installer ensuite — ou, dans les boutiques
+    /// d'un créateur (#24017), télécharger et supprimer.
+    static func buttonTitle(for row: PackRow, wording: PackButtonWording = .install) -> String {
         if let price = row.price, row.needsPurchase {
             return String(format: String(localized: "shop.buy.price", defaultValue: "Acheter · %lld", bundle: .module), price)
         }
-        return row.installed
-            ? String(localized: "sticker.shop.remove", defaultValue: "Retirer", bundle: .module)
-            : String(localized: "sticker.shop.install", defaultValue: "Installer", bundle: .module)
+        switch (wording, row.installed) {
+        case (.install, true):
+            return String(localized: "sticker.shop.remove", defaultValue: "Retirer", bundle: .module)
+        case (.install, false):
+            return String(localized: "sticker.shop.install", defaultValue: "Installer", bundle: .module)
+        case (.download, true):
+            return String(localized: "shop.pack.delete", defaultValue: "Supprimer", bundle: .module)
+        case (.download, false):
+            return String(localized: "shop.pack.download", defaultValue: "Télécharger", bundle: .module)
+        }
     }
 
     /// Ce que VoiceOver lit : le geste, le pack et, pour un achat, son prix EN MEESHES.
-    static func voiceOverLabel(for row: PackRow) -> String {
-        guard let price = row.price, row.needsPurchase else { return "\(buttonTitle(for: row)) \(row.name)" }
+    static func voiceOverLabel(for row: PackRow, wording: PackButtonWording = .install) -> String {
+        guard let price = row.price, row.needsPurchase else { return "\(buttonTitle(for: row, wording: wording)) \(row.name)" }
         return String(format: String(localized: "shop.buy.a11y", defaultValue: "Acheter %1$@ pour %2$lld Meeshes",
                                      bundle: .module), row.name, price)
     }
+}
+
+/// Les mots du bouton d'un pack : la vitrine unique installe et retire ; les boutiques d'un
+/// créateur téléchargent et suppriment (#24017).
+enum PackButtonWording: Sendable {
+    case install
+    case download
 }
 
 /// L'illustration d'un pack, selon ce qui la porte.

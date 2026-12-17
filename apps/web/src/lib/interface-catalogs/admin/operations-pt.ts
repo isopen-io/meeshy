@@ -116,6 +116,15 @@ const f = {
   'admin.ops.container.finishedAt': 'Parado',
   'admin.ops.container.restarts': 'Reinícios',
   'admin.ops.container.exitCode': 'Código de saída',
+  'admin.ops.rateLimits.title': 'Limites de taxa',
+  'admin.ops.rateLimits.hint': 'Todos os contadores de taxa da aplicação: entradas, links, envios, chamadas, por conta e por endereço IP.',
+  'admin.ops.rateLimits.button': 'Zerar todos os limites',
+  'admin.ops.rateLimits.sheetTitle': 'Zerar todos os limites?',
+  'admin.ops.rateLimits.body': 'Todos os contadores de taxa da aplicação voltam a zero, para todas as contas e todos os endereços. As proteções contra abuso voltam a contar de imediato.',
+  'admin.ops.rateLimits.done': 'Todos os limites foram zerados',
+  'admin.ops.rateLimits.report': '{count} contadores zerados',
+  'admin.ops.rateLimits.reportNone': 'Nenhum contador em curso: nada a zerar.',
+  'admin.ops.rateLimits.truncated': 'Varredura parada no seu limite: execute de novo para terminar.',
 } satisfies AdminCatalogFragment<typeof fr>;
 
 export default f;

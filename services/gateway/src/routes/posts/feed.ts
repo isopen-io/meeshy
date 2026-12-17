@@ -898,7 +898,7 @@ export function registerFeedRoutes(
           }
           const resultat = await chargerPostsProches(
             prisma,
-            { lat: q.lat, lng: q.lng, radiusKm: q.radiusKm, cursor: q.cursor, limit: q.limit, viewerUserId: viewerId },
+            { lat: q.lat, lng: q.lng, radiusKm: q.radiusKm, cursor: q.cursor, limit: q.limit, q: q.q, viewerUserId: viewerId },
             reader,
           );
           const page = rankedListingPage(resultat, 'nearby');

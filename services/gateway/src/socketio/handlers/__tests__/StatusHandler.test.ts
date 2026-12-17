@@ -58,6 +58,18 @@ import {
   makeSocket,
   makeStatusService,
 } from './status-handler-fixtures';
+import type { TypingAnnounceThrottle } from '../typingAnnounceThrottle';
+
+/**
+ * L'étranglement de l'annonce, extrait en unité (#23991). Les témoins qui
+ * sondaient `(handler as any).typingThrottleMap` lisent désormais sa surface
+ * NOMMÉE : un champ sondé par `as any` ne rougit pas quand il change de nom, il
+ * rend `undefined` — et tout ce qui s'appuyait dessus passe au vert pour la
+ * mauvaise raison.
+ */
+const throttleOf = (handler: unknown): TypingAnnounceThrottle =>
+  (handler as { throttle: TypingAnnounceThrottle }).throttle;
+
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
@@ -381,19 +393,20 @@ describe('StatusHandler', () => {
       const socket = makeSocket();
       const handler = makeHandler({ prisma });
 
-      // Force 10_001 entries via different throttle keys (userId+convId combos)
-      // We achieve this by manipulating the private map directly
-      const throttleMap = (handler as any).typingThrottleMap as Map<string, number>;
-      for (let i = 0; i < 10_001; i++) {
-        throttleMap.set(`stale-user-${i}:conv-1`, baseTime - 100_000); // stale
-      }
+      // Les fenêtres s'arment par le CHEMIN RÉEL, sous horloge contrôlée, et non
+      // par un `set` sur la carte privée : une clé écrite à la main vise à côté
+      // de celle que l'unité compose (leçon du cycle 304, #23983).
+      const throttle = throttleOf(handler);
+      jest.setSystemTime(baseTime - 100_000);
+      for (let i = 0; i < 10_001; i++) throttle.admits(`stale-user-${i}`, 'conv-1');
+      expect(throttle.armedKeys()).toHaveLength(10_001);
 
       // Now trigger the cleanup by sending a typing event
       jest.setSystemTime(baseTime + 3_000);
       await handler.handleTypingStart(socket, { conversationId: CONV_ID });
 
       // All stale entries should have been pruned
-      expect(throttleMap.size).toBeLessThan(10_001);
+      expect(throttle.armedKeys().length).toBeLessThan(10_001);
     });
 
     it('uses cached identity on second call within TTL', async () => {
@@ -405,8 +418,7 @@ describe('StatusHandler', () => {
 
       await handler.handleTypingStart(socket, { conversationId: CONV_ID });
       // Move past throttle but within cache TTL
-      const throttleMap = (handler as any).typingThrottleMap as Map<string, number>;
-      throttleMap.clear();
+      throttleOf(handler).forgetAll();
       await handler.handleTypingStart(socket, { conversationId: CONV_ID });
 
       // DB called only once (second call uses cache)
@@ -445,8 +457,7 @@ describe('StatusHandler', () => {
       await handler.handleTypingStart(socket, { conversationId: CONV_ID });
       // Advance past TTL (60s)
       jest.setSystemTime(1_000_000 + 61_000);
-      const throttleMap = (handler as any).typingThrottleMap as Map<string, number>;
-      throttleMap.clear();
+      throttleOf(handler).forgetAll();
       await handler.handleTypingStart(socket, { conversationId: CONV_ID });
 
       expect(findUnique).toHaveBeenCalledTimes(2);
@@ -988,8 +999,7 @@ describe('StatusHandler', () => {
 
       await handler.handleTypingStart(socket, { conversationId: CONV_ID });
       mockValidateSocketEvent.mockReturnValue({ success: true, data: { conversationId: CONV_ID_2 } });
-      const throttleMap = (handler as any).typingThrottleMap as Map<string, number>;
-      throttleMap.clear();
+      throttleOf(handler).forgetAll();
       await handler.handleTypingStart(socket, { conversationId: CONV_ID_2 });
 
       const broadcastFn = jest.fn();
@@ -1053,7 +1063,6 @@ describe('StatusHandler', () => {
 
       await handler.handleTypingStart(socket, { conversationId: CONV_ID });
       const activeTypers = (handler as any).activeTypers as Map<string, unknown[]>;
-      const throttleMap = (handler as any).typingThrottleMap as Map<string, number>;
       expect(activeTypers.has(SOCKET_ID)).toBe(true);
 
       const broadcastFn = jest.fn();
@@ -1062,7 +1071,7 @@ describe('StatusHandler', () => {
       ).resolves.not.toThrow();
 
       expect(activeTypers.has(SOCKET_ID)).toBe(false);
-      expect([...throttleMap.keys()].some(k => k.startsWith(`${USER_ID}:`))).toBe(false);
+      expect(throttleOf(handler).armedKeys().some(k => k.startsWith(`${USER_ID}:`))).toBe(false);
     });
 
     it('still broadcasts typing:stop for healthy conversations when one conversation lookup rejects', async () => {
@@ -1088,7 +1097,7 @@ describe('StatusHandler', () => {
         .mockResolvedValueOnce(CONV_ID_2);
       await handler.handleTypingStart(socket, { conversationId: CONV_ID });
       mockValidateSocketEvent.mockReturnValue({ success: true, data: { conversationId: CONV_ID_2 } });
-      ((handler as any).typingThrottleMap as Map<string, number>).clear();
+      throttleOf(handler).forgetAll();
       await handler.handleTypingStart(socket, { conversationId: CONV_ID_2 });
 
       const broadcastFn = jest.fn();
@@ -1120,8 +1129,7 @@ describe('StatusHandler', () => {
 
       // Both sockets are typing in the same conversation
       await handler.handleTypingStart(socket1, { conversationId: CONV_ID });
-      const throttleMap = (handler as any).typingThrottleMap as Map<string, number>;
-      throttleMap.clear();
+      throttleOf(handler).forgetAll();
       await handler.handleTypingStart(socket2, { conversationId: CONV_ID });
 
       // socket1 disconnects — socket2 is still typing in that conversation
@@ -1229,27 +1237,27 @@ describe('StatusHandler', () => {
   // ── clearTypingThrottle ─────────────────────────────────────────────────────
 
   describe('clearTypingThrottle', () => {
-    it('clears all throttle entries for the given userId', async () => {
+    it('clears all throttle entries for the given userId', () => {
       const handler = makeHandler();
-      const throttleMap = (handler as any).typingThrottleMap as Map<string, number>;
-      throttleMap.set(`${USER_ID}:conv-1`, Date.now());
-      throttleMap.set(`${USER_ID}:conv-2`, Date.now());
-      throttleMap.set('other-user:conv-1', Date.now());
+      const throttle = throttleOf(handler);
+      throttle.admits(USER_ID, 'conv-1');
+      throttle.admits(USER_ID, 'conv-2');
+      throttle.admits('other-user', 'conv-1');
 
       handler.clearTypingThrottle(USER_ID);
 
-      expect(throttleMap.has(`${USER_ID}:conv-1`)).toBe(false);
-      expect(throttleMap.has(`${USER_ID}:conv-2`)).toBe(false);
-      expect(throttleMap.has('other-user:conv-1')).toBe(true);
+      expect(throttle.armedAt(USER_ID, 'conv-1')).toBeUndefined();
+      expect(throttle.armedAt(USER_ID, 'conv-2')).toBeUndefined();
+      expect(throttle.armedAt('other-user', 'conv-1')).toBeDefined();
     });
 
     it('is a no-op when userId has no throttle entries', () => {
       const handler = makeHandler();
-      const throttleMap = (handler as any).typingThrottleMap as Map<string, number>;
-      throttleMap.set('other:conv', Date.now());
+      const throttle = throttleOf(handler);
+      throttle.admits('other', 'conv');
 
       expect(() => handler.clearTypingThrottle('unknown-user')).not.toThrow();
-      expect(throttleMap.size).toBe(1);
+      expect(throttle.armedKeys()).toHaveLength(1);
     });
   });
 
@@ -1263,30 +1271,9 @@ describe('StatusHandler', () => {
     });
   });
 
-  describe('_evictStaleThrottleEntries (via size-triggered cleanup)', () => {
-    it('removes entries older than TTL when map exceeds cleanup threshold', async () => {
-      jest.useFakeTimers();
-      const CLEANUP_SIZE = (StatusHandler as any).TYPING_THROTTLE_CLEANUP_SIZE as number;
-      const TTL_MS = (StatusHandler as any).TYPING_THROTTLE_TTL_MS as number;
-
-      const handler = makeHandler();
-      const throttleMap = (handler as any).typingThrottleMap as Map<string, number>;
-
-      const now = Date.now();
-      const staleTs = now - TTL_MS - 1_000;
-
-      // Fill past the cleanup threshold with stale entries
-      for (let i = 0; i < CLEANUP_SIZE + 1; i++) {
-        throttleMap.set(`user-${i}:conv`, staleTs);
-      }
-
-      // Trigger the cleanup by calling handleTypingStart which sets a fresh entry
-      // and then invokes _evictStaleThrottleEntries if size > threshold.
-      // Call it directly to avoid full async chain:
-      (handler as any)._evictStaleThrottleEntries();
-
-      // All stale entries should be gone
-      expect(throttleMap.size).toBe(0);
-    });
-  });
+  // L'ÉVICTION PAR TAILLE a déménagé avec l'unité qu'elle gouverne (#23991) :
+  // `__tests__/typingAnnounceThrottle-23991.test.ts`. Son attente n'a pas changé
+  // — seulement l'endroit où elle est posée, qui est désormais celui où la règle
+  // vit. Ce qui reste ici est ce que le HANDLER en fait : la délégation, et la
+  // réouverture de la fenêtre à la rétractation.
 });

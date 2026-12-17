@@ -5,6 +5,7 @@ import type { Transport } from '../net/transport';
 import { anySignal, timeoutSignal } from './abort';
 import { accountOfIdentityKey, deletedAccountOf, ownDeletedAccount } from './account-deleted';
 import { guestAccessEndOf, type GuestAccessEnd } from './guest-access-end';
+import type { RenewalOutcome } from './session-renewal';
 
 /**
  * LE CLIENT HTTP RÉEL (#5605, T2) — le transport que `apiConfig`/`session.ts`
@@ -255,11 +256,27 @@ export type HttpTransportOptions = {
    * fini (#10442, `guest-access-end.ts`) : lien expiré ou invité retiré. Ni un
    * compte ni un appel au crédential forcé ne le déclenchent. */
   readonly onGuestAccessEnded?: (reason: GuestAccessEnd) => void;
+  /**
+   * LE RENOUVELLEMENT DU JETON (#23996, `session-renewal.ts`). Avec lui, un
+   * 401 sur le jeton du compte courant vaut UN renouvellement puis UN rejeu ;
+   * `onUnauthorized` n'est plus appelé que si le rejeu est refusé à son tour.
+   * Un renouvellement refusé ferme lui-même la session ; un renouvellement
+   * sans réponse la laisse ouverte.
+   */
+  readonly renewal?: HttpRenewal;
   readonly fetchImpl?: typeof fetch;
   /** Délai de garde en ms, `DEFAULT_TIMEOUT_MS` par défaut. `0` ou négatif
    * DÉSACTIVE le délai (utile à un témoin qui veut isoler un autre
    * comportement) — jamais le défaut d'une passerelle réelle. */
   readonly timeoutMs?: number;
+};
+
+export type HttpRenewal = {
+  /** Lu AVANT chaque requête du compte, sans rien attendre : seul un jeton dû
+   * fait patienter la requête. */
+  isDue(): boolean;
+  ensureFresh(): Promise<void>;
+  renewAfterRefusal(presentedToken: string, owner?: string | null, replayed?: boolean): Promise<RenewalOutcome | null>;
 };
 
 /** Ce que dit un 401 — lu dans son corps, pour que la fin de session sache pourquoi. */
@@ -427,14 +444,23 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
   const fetchImpl = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-  async function request<T>(req: HttpRequest): Promise<ApiResult<T>> {
+  async function request<T>(req: HttpRequest, tries = 0): Promise<ApiResult<T>> {
     const url = `${options.base}${req.path}`;
     const locale = options.deviceLocale?.() ?? null;
     const forced = req.credential !== undefined;
-    const credential = forced ? (req.credential ?? null) : (options.credential?.() ?? null);
-    const presentsIdentity = !forced && (credential !== null || namesAnIdentity(req.headers));
+    /* Seul un appel qui présente le crédential de la SESSION se renouvelle :
+       ni un crédential forcé, ni une identité nommée par l'appelant. */
+    const renewal = forced || namesAnIdentity(req.headers) ? undefined : options.renewal;
+    /* L'identité se lit AVANT le renouvellement (#23996) : lue après, une
+       requête écrite par A partait sous le jeton de B arrivé pendant l'attente. */
     const issuedUnder = options.identity?.() ?? null;
     const identityChanged = (): boolean => !forced && options.identity !== undefined && options.identity() !== issuedUnder;
+    if (renewal?.isDue() === true) {
+      await renewal.ensureFresh();
+      if (identityChanged()) return NEVER;
+    }
+    const credential = forced ? (req.credential ?? null) : (options.credential?.() ?? null);
+    const presentsIdentity = !forced && (credential !== null || namesAnIdentity(req.headers));
     /** La charge d'une identité quittée — seulement quand CE transport a
      * présenté le crédential de session : une requête publique ne porte
      * rien de personnel. */
@@ -499,7 +525,13 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
     /* Un 401 ne dit rien de l'identité COURANTE si elle n'est plus celle qui
        a demandé : la déconnexion d'A, rejouée sur ses en-têtes explicites, ne
        ferme jamais la session de B ouverte entre-temps. */
-    if (unauthorized && presentsIdentity && !identityChanged()) options.onUnauthorized?.(refusalOf(envelope));
+    if (unauthorized && presentsIdentity && !identityChanged()) {
+      const renewable = renewal !== undefined && tries < 2 && credential?.kind === 'registered' && deletedAccount === null;
+      const outcome = renewable ? await renewal.renewAfterRefusal(credential.token, tokenOwner, tries > 0) : null;
+      if (outcome === 'renewed') return identityChanged() ? NEVER : request<T>(req, tries + 1);
+      if (outcome === 'abandoned') return NEVER;
+      if (outcome === null) options.onUnauthorized?.(refusalOf(envelope));
+    }
     if (deletedAccount !== null) options.onAccountDeleted?.(deletedAccount);
 
     if (envelope.success === true) {
@@ -547,7 +579,7 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
   }
 
   return Object.assign((({ method, path, body }) => request({ method, path, body })) as Transport, {
-    request,
+    request: <T>(req: HttpRequest) => request<T>(req),
     ...(options.identity === undefined ? {} : { identity: options.identity }),
   }) as HttpTransport;
 }

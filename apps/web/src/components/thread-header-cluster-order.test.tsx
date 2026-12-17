@@ -86,23 +86,18 @@ const header = () => (
     otherUnread={3}
     expanded={false}
     onToggleExpanded={() => {}}
-    currentRowTitle=""
-    isAuto
     readingMenuRows={[]}
     onSelectReadingMode={() => {}}
-    onResetReadingModeToAuto={() => {}}
   />
 );
 
 describe('la grappe d’actions de l’en-tête suit l’ordre d’iOS', () => {
-  test('appel puis loupe, et la puce du mode de lecture EN DERNIER', () => {
+  test('la loupe ferme la grappe, et le mode de lecture n’y est plus : il se règle avec le fond (#24154)', () => {
     asAccount();
     const el = mount(header());
-    const chip = el.querySelector('[data-chip-source]');
     const search = el.querySelector('[data-thread-search-toggle]');
-    expect(chip).not.toBeNull();
     expect(search).not.toBeNull();
-    expect(chip?.closest('.thread-header-actions')).toBe(search?.closest('.thread-header-actions') ?? null);
-    expect((search?.compareDocumentPosition(chip as Node) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(el.querySelector('[data-chip-source]')).toBeNull();
+    expect(search?.closest('.thread-header-actions')?.lastElementChild).toBe(search);
   });
 });

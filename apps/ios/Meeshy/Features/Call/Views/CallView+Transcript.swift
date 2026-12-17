@@ -52,19 +52,20 @@ extension CallView {
     /// Les sous-titres : les deux dernières phrases, puis leur pied. Ils vivent dans
     /// la pilule (`hasOwnGlass: false`, #17343), rangée ou non (le même verre se resserre,
     /// #17532) ; seuls ceux d'un mode (Effets, Montage) ont un verre à eux.
-    func captionsBand(hasOwnGlass: Bool, opensJournal: Bool = true) -> some View {
+    func captionsBand(hasOwnGlass: Bool, opensJournal: Bool = true, showsFooter: Bool = true) -> some View {
         let band = journal(on: .band)
         return CallCaptionsBand(
             lines: band.items.suffix(2).map(band.line),
             hasOwnGlass: hasOwnGlass,
             onToggleOriginal: { toggleOriginal(of: $0, on: .band) },
-            onOpenJournal: opensJournal ? { togglePanel(.journal) } : nil
+            onOpenJournal: opensJournal ? { togglePanel(.journal) } : nil,
+            showsFooter: showsFooter
         )
     }
 
     /// #17343 — ce que la pilule porte de texte au-dessus de sa rangée de base.
     var pillText: CallPillText {
-        CallPillText.resolve(isCaptionsEnabled: showTranscript, layer: layer, isChromeRevealed: isChromeVisible)
+        CallPillText.resolve(isCaptionsEnabled: showTranscript, layer: layer, isChromeRevealed: isChromeVisible, hasCaptionLines: !transcriptionService.displayedSegments.isEmpty)
     }
 
     /// #17343 — le journal s'ouvre DANS la pilule, à la place des sous-titres, et y
@@ -74,7 +75,7 @@ extension CallView {
         return CallJournalPanel(
             items: composed.items, line: composed.line,
             showsOriginal: $journalShowsOriginal,
-            height: CallJournalSizing.listHeight(isGroup: isGroupStage, windowHeight: DeviceLayout.windowSize.height, topClearance: CallTopBannerStack.topInset(chromeTopInset: Self.chromeTopInset), bottomInset: Self.chromeBottomInset),
+            height: CallJournalSizing.listHeight(isGroup: isGroupStage, windowHeight: DeviceLayout.windowSize.height, topClearance: CallTopBannerStack.topInset(chromeTopInset: Self.chromeTopInset + headerIndicatorRowClearance), bottomInset: Self.chromeBottomInset),
             onToggleOriginal: { toggleOriginal(of: $0, on: .journal) },
             onClose: closePanel
         )

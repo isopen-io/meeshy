@@ -17,6 +17,15 @@ enum CommentSheetRules {
         }
     }
 
+    /// Asks the transcription of a comment's voice (#24200) — the one send
+    /// site for every comment host. The text and its translated tracks come
+    /// back through `comment:media-updated`.
+    static func requestVoiceTranscription(postId: String, commentId: String) {
+        Task {
+            try? await PostService.shared.requestCommentVoiceTranscription(postId: postId, commentId: commentId)
+        }
+    }
+
     /// Variante pour les commentaires domaine déjà mappés (`FeedComment`). C'est
     /// celle réellement branchée dans la sheet : elle sème `likedIds` à partir de
     /// `post.comments` (et des réponses chargées) qui portent désormais

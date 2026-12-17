@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import java.time.ZoneId
 import java.util.Locale
 import me.meeshy.app.chat.appearance.ConversationAppearanceSheet
+import me.meeshy.app.chat.appearance.SignatureBackground
 import me.meeshy.app.chat.export.CardDiscussion
 import me.meeshy.app.chat.export.CardExportSheet
 import me.meeshy.app.chat.export.DiscussionCardExportSheet
@@ -378,6 +379,8 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             conversationId = state.conversationId,
             computedAccentHex = state.accentColorHex,
             onDismiss = { sheets.appearance = false },
+            readingMode = host.readingMode,
+            signatureOf = { accentHex -> SignatureBackground.of(state.isGroup, state.encryptionMode, state.memberCount, emptyList(), accentHex) },
         )
     }
 

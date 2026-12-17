@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { sessionStore } from '@/lib/api/session';
-import { LoginDoors } from '@/routes/login';
+import { LoginForm } from '@/routes/login';
 import SignupScreen from '@/routes/signup';
 import { typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -16,7 +16,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 beforeAll(() => {
-  ensureHappyDomRegistered({ url: 'http://localhost/login?methode=password' });
+  ensureHappyDomRegistered({ url: 'http://localhost/login' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
 });
 
@@ -34,7 +34,7 @@ afterEach(() => {
     sessionStore.getState().clearSession();
   });
   container.remove();
-  window.history.replaceState({}, '', '/login?methode=password');
+  window.history.replaceState({}, '', '/login');
 });
 
 function render(node: ReactNode): HTMLDivElement {
@@ -66,7 +66,7 @@ const PENDING_USER = {
 
 describe('/login — l’identifiant échappe au correcteur', () => {
   test('le champ identifiant porte spellcheck="false"', () => {
-    const el = render(<LoginDoors method="password" />);
+    const el = render(<LoginForm />);
     expect(el.querySelector('#login-username')?.getAttribute('spellcheck')).toBe('false');
   });
 });
@@ -76,7 +76,7 @@ describe('/login — le code de second facteur est borné à six chiffres', () =
     act(() => {
       sessionStore.getState().beginTwoFactor({ user: PENDING_USER, twoFactorToken: 'tok' });
     });
-    const el = render(<LoginDoors method="password" />);
+    const el = render(<LoginForm />);
     const code = el.querySelector<HTMLInputElement>('#login-2fa-code');
     if (code === null) throw new Error('champ du code absent');
     return code;

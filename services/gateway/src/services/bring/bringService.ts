@@ -154,6 +154,7 @@ const NOT_ALLOWED = refuse(403, BRING_ERROR_CODES.NOT_ALLOWED, 'Bring indisponib
 const QUOTA = refuse(429, BRING_ERROR_CODES.QUOTA_EXCEEDED, "Plus de Bring aujourd'hui vers cette personne");
 const UNAVAILABLE = refuse(503, BRING_ERROR_CODES.UNAVAILABLE, 'Bring momentanément indisponible');
 const NOT_FOUND = refuse(404, BRING_ERROR_CODES.NOT_FOUND, 'Bring introuvable');
+const CANCELLED = refuse(404, BRING_ERROR_CODES.CANCELLED, 'Bring annulé avant de sonner');
 const DISABLED = refuse(403, BRING_ERROR_CODES.DISABLED, 'Bring indisponible');
 
 const USER_SELECT = {
@@ -387,6 +388,18 @@ async function withdraw(deps: BringDeps, state: BringState, counted: boolean): P
 }
 
 /**
+ * La phase que l'avance n'a pas pu marquer porte-t-elle « arrêté » (#23953) ? Seul un arrêt l'y pose : l'envoi se dit
+ * alors annulé, et l'expéditeur ne voit aucun échec. Évincée ou illisible ⇒ non — « introuvable », comme avant.
+ */
+async function stoppedBeforeRinging(deps: BringDeps, bringId: string): Promise<boolean> {
+  try {
+    return (await deps.cache.getStrict(phaseKey(bringId))) === PHASE_STOPPED;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Envoyer. L'ordre est la garantie :
  *
  * 1. juger, puis écrire la phase « en attente » (#23346) — un magasin partagé muet refuse ;
@@ -463,8 +476,9 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     throw error;
   }
   if (!rung) {
+    const stopped = await stoppedBeforeRinging(deps, state.bringId);
     await withdraw(deps, state, true);
-    return NOT_FOUND;
+    return stopped ? CANCELLED : NOT_FOUND;
   }
   const mine = await pairStillMine(deps, state);
   if (mine !== true) {

@@ -53,7 +53,7 @@ extension CallManager {
             uptime: liveClock.monotonicNow,
             context: CallAnalyticsContext(
                 callDuration: callDuration,
-                filtersEnabledNow: webRTCService.videoFilters.config.isEnabled,
+                filtersEnabledNow: webRTCService.videoFiltersEnabledNow,
                 transcriptionUsed: transcriptionService.isTranscribing,
                 deviceModel: UIDevice.current.model,
                 isVideo: isVideoEnabled,

@@ -79,3 +79,38 @@ struct StickerInstalledShelfTests {
         #expect(try Self.shelf(["chats-mignons"], language: "ar").item(identity: "chats-mignons/miaou")?.title == "Miaou")
     }
 }
+
+/// **Un favori d'avant le découpage thématique reste un favori (#23999)** — l'étagère le relit par la table d'alias.
+@Suite("StickerInstalledShelf — les alias d'un favori d'hier")
+struct StickerInstalledShelfAliasTests {
+
+    static func aliases(_ packs: [String: (dir: String, successors: [String])], _ items: [String: String]) -> StickerPackAliases? {
+        StickerPackAliases(json: .object([
+            "version": .number(1),
+            "publisher": .string("meeshy"),
+            "packs": .object(packs.mapValues { .object(["dir": .string($0.dir), "successors": .array($0.successors.map(StickerJSONValue.string))]) }),
+            "items": .object(items.mapValues(StickerJSONValue.string)),
+        ]))
+    }
+
+    @Test("une identité nommée sous un ancien pack retrouve son item sous son nouveau nom")
+    func legacyIdentityFindsTheItem() throws {
+        let revisions = try StickerInstalledShelfTests.revisions(["chats-mignons"])
+        let aliases = try #require(Self.aliases(["chats-d-hier": ("chats", ["chats-mignons"])], ["chats.vieux-miaou": "chats-mignons/miaou"]))
+        let shelf = StickerInstalledShelf(revisions: revisions, language: "fr", lexicons: [], aliases: aliases)
+        #expect(shelf.item(identity: "chats-d-hier/vieux-miaou")?.ref.key == "miaou")
+        #expect(shelf.item(identity: "chats-mignons/miaou")?.ref.key == "miaou")
+        #expect(shelf.item(identity: "chats-d-hier/inconnu") == nil)
+    }
+
+    @Test("sans table, une identité d'hier ne se devine pas")
+    func noTableNoGuess() throws {
+        let shelf = try StickerInstalledShelfTests.shelf(["chats-mignons"])
+        #expect(shelf.item(identity: "chats-d-hier/vieux-miaou") == nil)
+    }
+
+    @Test("les émotions et les moments de Mee et de Meo sont des packs de personnage (#24015)")
+    func meeshyCharacterPacksAfterTheSplit() {
+        #expect(StickerInstalledShelf.meePacks.isSuperset(of: ["mee-emotions", "mee-moments", "meo-emotions", "meo-moments", "mee-et-meo"]))
+    }
+}

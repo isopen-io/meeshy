@@ -28,15 +28,16 @@ extension CallView {
         } label: {
             VStack(spacing: MeeshySpacing.xsPlus) {
                 Image(systemName: "camera.filters")
-                    // Doctrine 86i : glyphe de contrôle dans un cercle glass fixe (diameter 64) → figé.
+                    // Doctrine 86i : glyphe de contrôle dans un cercle glass fixe → figé.
                     .font(MeeshyFont.fixedGlyph(24, weight: .medium))
                     .foregroundStyle(hasActiveEffects ? MeeshyColors.indigo500 : Color.white.opacity(MeeshyOpacity.intense))
-                    .callControlGlass(diameter: 64, isActive: hasActiveEffects, tint: MeeshyColors.indigo500)
+                    .callControlGlass(diameter: CallRingingButtonMetrics.diameter, isActive: hasActiveEffects, tint: MeeshyColors.indigo500)
 
                 Text(CallControlsCopy.effectsCaption)
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(MeeshyColors.mediaChromeTertiary)
             }
+            .frame(width: CallRingingButtonMetrics.column)
         }
         .buttonStyle(CallPressButtonStyle())
         .accessibilityLabel(CallControlsCopy.effects)
@@ -49,10 +50,10 @@ extension CallView {
         } label: {
             VStack(spacing: MeeshySpacing.xsPlus) {
                 Image(systemName: "phone.down.fill")
-                    // Doctrine 86i : glyphe de fin d'appel dans un cercle glass fixe (diameter 56) → figé.
+                    // Doctrine 86i : glyphe de fin d'appel dans un cercle glass fixe → figé.
                     .font(MeeshyFont.fixedGlyph(24, weight: .medium))
                     .foregroundStyle(Color.white)
-                    .endCallGlass(diameter: 56)
+                    .endCallGlass(diameter: CallRingingButtonMetrics.diameter)
 
                 Text(String(localized: "call.end.caption", defaultValue: "Raccrocher", bundle: .main))
                     .font(.caption2.weight(.medium))
@@ -60,10 +61,16 @@ extension CallView {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            .frame(width: 68)
+            .frame(width: CallRingingButtonMetrics.column)
         }
         .buttonStyle(CallPressButtonStyle())
         .accessibilityLabel(String(localized: "call.end", defaultValue: "Raccrocher", bundle: .main))
         .accessibilityHint(String(localized: "call.end.hint", defaultValue: "Termine l'appel en cours", bundle: .main))
     }
+}
+
+/// La rangée d'avant le décroché (Micro, Caméra, Effets, Raccrocher) : un cercle et une colonne pour tous.
+enum CallRingingButtonMetrics {
+    static let diameter: CGFloat = 64
+    static let column: CGFloat = 72
 }

@@ -29,8 +29,8 @@ nonisolated struct UnifiedMapNotices: Equatable, Sendable {
     }
 }
 
-/// CE QUE L'ÉCRAN MONTE (#21420 : aucun état vide). Le rail seulement s'il a quelqu'un à montrer (une personne
-/// localisée, ou un partage fini dont la position a été connue) ; la liste seulement s'il y a une zone ou une
+/// CE QUE L'ÉCRAN MONTE (#21420 : aucun état vide). Le rail toujours, mon profil en tête : le toucher ouvre ma fiche,
+/// même sur une carte sans personne (#24115) ; la liste seulement s'il y a une zone ou une
 /// publication proche à y lire ; la rangée de fiches seulement avec une personne choisie ET localisée. MA carte de
 /// configuration est ouverte d'office, même sur une carte vide et même sans ma position (#22199) : elle passe devant la
 /// liste, cède à une personne choisie, et repliée elle laisse une poignée qui la rouvre. Le mode liste se retient d'une
@@ -48,9 +48,11 @@ nonisolated struct UnifiedMapStage: Equatable, Sendable {
     /// Les épingles d'amis s'atténuent côté publications (#22640) ; la mienne jamais.
     let peopleOpacity: Double
 
+    /// Ma fiche et celles des personnes sont les pages d'une même rangée (#24116) : l'une ou l'autre la monte.
+    var showsCardRow: Bool { showsCards || showsSelfCard }
+
     static func make(mode: UnifiedMapPublicationMode, focus: UnifiedMapFocus, selectedPersonId: String?, rail: [String],
-                     railEntryCount: Int, zoneCount: Int, publicationCount: Int = 0,
-                     selfPanel: UnifiedMapSelfPanel) -> UnifiedMapStage {
+                     zoneCount: Int, publicationCount: Int = 0, selfPanel: UnifiedMapSelfPanel) -> UnifiedMapStage {
         let isLocated = selectedPersonId.map { rail.contains($0) } ?? false
         let personHoldsTheBottom = focus == .friends && isLocated
         let hasSomethingToList = zoneCount > 0 || publicationCount > 0
@@ -58,7 +60,7 @@ nonisolated struct UnifiedMapStage: Equatable, Sendable {
         let showsCards = isLocated && !showsZoneList
         let bottomIsFree = !showsCards && !showsZoneList
         return UnifiedMapStage(
-            showsRail: railEntryCount > 0,
+            showsRail: true,
             showsZoneList: showsZoneList,
             showsCards: showsCards,
             showsSelfCard: bottomIsFree && selfPanel == .open,
@@ -110,9 +112,10 @@ nonisolated enum UnifiedMapZonePlacement: Equatable, Sendable {
     case sheet, panel
 }
 
-/// « N personnes voient ta position » : la capsule ne paraît que si quelqu'un la voit.
+/// « N personnes voient ta position » : la capsule ne paraît que si quelqu'un la voit, et jamais en fantôme, qui me
+/// masque à tous, Sang compris (#24113).
 nonisolated enum UnifiedMapViewers {
-    static func count(recipients: Int) -> Int? {
-        recipients > 0 ? recipients : nil
+    static func count(recipients: Int, isGhost: Bool) -> Int? {
+        recipients > 0 && !isGhost ? recipients : nil
     }
 }

@@ -15,6 +15,7 @@ import {
 } from '@meeshy/shared/types/sticker-pack';
 import * as stickerPacksEndpoints from '@meeshy/shared/api/endpoints/sticker-packs';
 import { isStickerPackAssetRef } from '@meeshy/shared/types/sticker-pack-asset';
+import { parseStickerPackAliases, type StickerPackAliases } from '@meeshy/shared/types/sticker-pack-aliases';
 
 import type { ConversationsDeps } from './conversations';
 import type { ApiResult } from './http';
@@ -227,6 +228,16 @@ export async function loadSubmissionRules(deps: Deps): Promise<StickerPackSubmis
   if (!result.ok) return CLOSED_STICKER_PACK_SUBMISSION_RULES;
   const parsed = WireSubmissionRules.safeParse(result.data);
   return parsed.success ? parsed.data : CLOSED_STICKER_PACK_SUBMISSION_RULES;
+}
+
+/**
+ * La table d'alias des stickers (#23999) : un ancien pack → ses successeurs, un ancien id → `<pack>/<clé>`. Une
+ * passerelle d'avant le découpage, un réseau absent ou une réponse illisible rendent `null` : rien ne se traduit.
+ */
+export async function loadStickerAliases(deps: Deps): Promise<StickerPackAliases | null> {
+  if (__FIXTURES__ && deps.source === 'fixtures') return null;
+  const result = await deps.transport.request<unknown>({ method: 'GET', path: stickerPacksEndpoints.aliases, ...signalOf(deps) });
+  return result.ok ? parseStickerPackAliases(result.data) : null;
 }
 
 /** Une proposition pèse ses images : on laisse au réseau le temps de les monter. */

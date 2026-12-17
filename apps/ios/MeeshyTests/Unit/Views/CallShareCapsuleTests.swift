@@ -93,8 +93,8 @@ final class CallShareCapsuleTests: XCTestCase {
         XCTAssertEqual(motion.scale(at: 0.5), 0.55, accuracy: 0.0001)
     }
 
-    /// P18.8 — transformation et opacité seulement : plus de rayon de coins animé ; la
-    /// découpe est une découpe droite, constante, posée AVANT l'échelle.
+    /// P18.8 — la découpe droite est posée AVANT la forme. #24303 (porteur, 2026-12-17) — avec une
+    /// forme d'arrivée, le rayon se redresse AVEC le cadre : c'est la loi `CallFormMorph`.
     func test_callView_morphsByTransformAndOpacityOnly_towardTheRecordedPoint() throws {
         let view = try source("Meeshy/Features/Call/Views/CallView.swift")
         XCTAssertFalse(view.contains("cornerRadius: pipMorphProgress"), "aucun rayon de coins animé")
@@ -102,23 +102,24 @@ final class CallShareCapsuleTests: XCTestCase {
         XCTAssertTrue(view.contains("CallPipMorph.playExpansion(from: callManager.consumePendingPipExpansion(), reduceMotion: reduceMotion, target: $pipMorphTarget, progress: $pipMorphProgress)"))
         let morph = try source("Meeshy/Features/Call/Models/CallPipMorph.swift")
         let effect = try XCTUnwrap(DeclarationBodyScanner.body(containing: "func body(content: Content)", in: morph))
-        XCTAssertTrue(effect.contains(".clipped()\n            .scaleEffect(target.scale(at: progress), anchor: target.anchor)\n            .opacity(1 - 0.55 * Double(progress))"))
-        XCTAssertFalse(effect.contains("clipShape"), "une découpe droite et constante, jamais un rayon qui s'anime")
+        XCTAssertTrue(effect.contains(".clipped()\n            .modifier(CallFormMorphShaping(target: target, progress: progress))"))
         let play = try XCTUnwrap(DeclarationBodyScanner.body(containing: "static func playExpansion(", in: morph))
         XCTAssertTrue(play.contains("guard let origin, !reduceMotion else { return }"))
         XCTAssertTrue(play.contains("target.wrappedValue = origin"))
+        XCTAssertTrue(play.contains("Task { @MainActor in"), "#24303 — la fenêtre neuve rend d'abord la forme de départ, le ressort part au tour suivant : lancé dans la même passe, il sautait au plein écran")
         let header = try source("Meeshy/Features/Call/Views/CallView+Header.swift")
         let collapse = try XCTUnwrap(DeclarationBodyScanner.body(containing: "func collapseIntoPip()", in: header))
-        XCTAssertTrue(collapse.contains("pipMorphTarget = CallShareCapsuleMotion.window(reduceMotion: reduceMotion, capsuleLive: true)"))
+        XCTAssertTrue(collapse.contains("CallReducedForm.reducedMode(isVideo: callManager.isVideoUIActive)"), "#24156 — vidéo ⇒ vignette, audio ⇒ bandeau")
+        XCTAssertTrue(collapse.contains("pipMorphTarget = CallShareCapsuleMotion.window("))
     }
 
     /// P18.4 — la bannière et la bulle rouvrent l'appel par LE MÊME déploiement, chacune depuis sa place.
     func test_banner_andBubble_expandFromWhereTheyFloat() throws {
         let pill = try source("Meeshy/Features/Call/Views/FloatingCallPillView.swift")
-        XCTAssertTrue(pill.contains("CallPipMorph.expand(callManager, from: CallShareCapsuleMotion.window(reduceMotion: reduceMotion, capsuleLive: true), reduceMotion: reduceMotion)"))
+        XCTAssertTrue(pill.contains("CallPipMorph.expand(callManager, from: CallShareCapsuleMotion.window(reduceMotion: reduceMotion, from: band), reduceMotion: reduceMotion)"))
         let bubble = try source("Meeshy/Features/Call/Views/CallBubbleView.swift")
-        XCTAssertTrue(bubble.contains("CallShareCapsuleMotion.window(reduceMotion: reduceMotion, bubbleCenter: center, in: geometry.size)"))
-        XCTAssertTrue(bubble.contains("CallPipMorph.expand(callManager, from: origin, reduceMotion: reduceMotion)"))
+        XCTAssertTrue(bubble.contains("cornerRadius: CallBubbleGestureResolver.rectangleCornerRadius"), "#24303 — la vignette elle-même s'agrandit, rayon compris")
+        XCTAssertTrue(bubble.contains("CallPipMorph.expand(callManager, from: CallShareCapsuleMotion.window(reduceMotion: reduceMotion, from: form), reduceMotion: reduceMotion)"))
         XCTAssertFalse(bubble.contains("callManager.displayMode = .fullScreen"), "plus de bascule sans déploiement, toucher comme VoiceOver")
         let morph = try source("Meeshy/Features/Call/Models/CallPipMorph.swift")
         let expand = try XCTUnwrap(DeclarationBodyScanner.body(containing: "static func expand(", in: morph))
@@ -146,13 +147,22 @@ final class CallShareCapsuleTests: XCTestCase {
 
     func test_presenter_neverShowsNorHidesTheCallWindowWithoutAFade() throws {
         let presenter = try source("Meeshy/Features/Main/Views/RootLayers/CallWindowPresenter.swift")
-        XCTAssertTrue(presenter.contains("CallShareCapsuleMotion.windowFade(reduceMotion: UIAccessibility.isReduceMotionEnabled, appearing: true)"))
+        XCTAssertTrue(presenter.contains("CallShareCapsuleMotion.windowFade(reduceMotion: UIAccessibility.isReduceMotionEnabled, appearing: true, fromForm: CallPipMorph.consumeFormHandoff())"))
         XCTAssertTrue(presenter.contains("CallShareCapsuleMotion.windowFade(reduceMotion: UIAccessibility.isReduceMotionEnabled, appearing: false)"))
         XCTAssertFalse(
             presenter.contains("guard !UIAccessibility.isReduceMotionEnabled else { return finish() }"),
             "Retirer la fenêtre d'un coup sous Réduire les animations : un fondu court, pas une disparition."
         )
         XCTAssertFalse(presenter.contains("overlay.alpha = animated ? 0 : 1"))
+    }
+
+    /// #24303 — la bannière (fenêtre passe-plat) reste à l'écran le temps que la fenêtre d'appel se monte :
+    /// retirée dans la même passe, elle laissait un trou d'un tiers de seconde avant le morph.
+    func test_returnPointWindow_staysUntilTheCallWindowIsUp() throws {
+        let presenter = try source("Meeshy/Features/Main/Views/RootLayers/CallWindowPresenter.swift")
+        let host = try XCTUnwrap(DeclarationBodyScanner.body(containing: "final class CallReturnPointWindowHost", in: presenter))
+        let hide = try XCTUnwrap(DeclarationBodyScanner.body(containing: "func hide()", in: host))
+        XCTAssertTrue(hide.contains("Task { @MainActor in"))
     }
 
     // MARK: - S1.7 — le lancement du partage CONTRACTE l'appel vers la capsule
@@ -187,7 +197,15 @@ final class CallShareCapsuleTests: XCTestCase {
         XCTAssertTrue(button.contains("Capsule().fill(Color.white)"))
         XCTAssertTrue(button.contains("MeeshyColors.errorInk"))
         XCTAssertTrue(try source("Meeshy/Features/Call/Views/FloatingCallPillView.swift").contains("CallShareStopButton {"))
-        XCTAssertTrue(try source("Meeshy/Features/Call/Views/CallBubbleView.swift").contains("CallShareStopButton {"))
+        // #24128 — sur la vignette, « Arrêter le partage » n'est plus posé d'office : l'icône du
+        // partage le propose, avec le même blanc sur verre et la même action d'arrêt.
+        let bubble = try source("Meeshy/Features/Call/Views/CallBubbleView.swift")
+        XCTAssertTrue(bubble.contains("CallReducedStopShareButton {"))
+        XCTAssertTrue(bubble.contains("callManager.screenShare.stopSharing()"))
+        let reduced = try source("Meeshy/Features/Call/Views/CallReducedFrameBadges.swift")
+        let stop = try XCTUnwrap(DeclarationBodyScanner.body(containing: "struct CallReducedStopShareButton", in: reduced))
+        XCTAssertTrue(stop.contains("Capsule().fill(Color.white)"))
+        XCTAssertTrue(stop.contains("MeeshyColors.errorInk"))
     }
 
     // MARK: - S1.8 / P18.10 — pendant MON partage, l'appel réduit reste la capsule (comme le web, #17760)
@@ -248,7 +266,19 @@ final class CallShareCapsuleTests: XCTestCase {
         )
     }
 
-    // MARK: - S2.3 — « Arrêter » du bandeau « Vous partagez votre écran » : la capsule blanche à encre rouge
+    // MARK: - #24123 — le bandeau dit l'écran en moins de mots
+
+    /// « Écran de Karim » : la même étiquette que l'écran mis à la une, jamais une phrase à part.
+    func test_remoteBanner_namedSharer_isTheSpotlightLabel() {
+        XCTAssertEqual(CallScreenShareCopy.remoteBanner(name: "Karim"), CallScreenShareCopy.screenOf(name: "Karim"))
+    }
+
+    /// Sans nom, le pair et moi lisons le même mot court : « Écran partagé ».
+    func test_remoteBanner_withoutName_isTheLocalBanner() {
+        XCTAssertEqual(CallScreenShareCopy.remoteBanner(name: ""), CallScreenShareCopy.localBanner)
+    }
+
+    // MARK: - S2.3 — « Arrêter » du bandeau « Écran partagé » : la capsule blanche à encre rouge
 
     func test_shareBanner_stopIsTheSharedWhiteCapsuleWithRedInk_notBareText() throws {
         let controls = try source("Meeshy/Features/Call/Views/CallScreenShareControls.swift")

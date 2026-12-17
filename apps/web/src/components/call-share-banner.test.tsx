@@ -72,11 +72,11 @@ const mount = (sharing: boolean, hidden = false) => {
 };
 
 describe('le bandeau de partage', () => {
-  test('un verre teinté de rouge : l’icône d’écran, « Vous partagez votre écran », et Arrêter en bouton de 44 px au moins', () => {
+  test('un verre teinté de rouge : l’icône d’écran, « Écran partagé », et Arrêter en bouton de 44 px au moins', () => {
     const view = mount(true);
     const banner = view.find('[data-call-screen-share-banner] [role="status"]');
     expect(banner?.className.split(' ')).toContain('glass-call-danger');
-    expect(banner?.textContent).toBe('Vous partagez votre écranArrêter');
+    expect(banner?.textContent).toBe('Écran partagéArrêter');
     expect(banner?.querySelector('svg')).not.toBeNull();
     const stop = view.find('[data-call-screen-share-stop]');
     expect(stop?.getAttribute('aria-label')).toBe('Arrêter le partage d’écran');
@@ -289,7 +289,7 @@ describe('la capsule de capture et la case de la carte d’accord', () => {
     expect(view.host.querySelector('[data-call-capture-slot]')).toBeNull();
     await view.render(true);
     const slot = view.host.querySelector('[data-call-capture-slot]');
-    expect(slot?.textContent).toContain('Karim capture l’écran de l’appel');
+    expect(slot?.textContent).toContain('Karim enregistre l’écran');
     expect(motion.played.find((move) => move.element === slot)?.frames).toEqual([
       { opacity: 0, transform: 'translateY(-100%)' },
       { opacity: 1, transform: 'translateY(0)' },

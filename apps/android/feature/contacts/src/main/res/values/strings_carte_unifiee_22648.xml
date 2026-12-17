@@ -11,6 +11,4 @@
     <string name="map_zone_tab_blood">My blood</string>
     <string name="map_zone_from_zone">%1$s from the area</string>
     <string name="map_zone_from_zone_about">about %1$s from the area</string>
-    <string name="map_zone_from_me">%1$s from me</string>
-    <string name="map_zone_from_me_about">about %1$s from me</string>
 </resources>

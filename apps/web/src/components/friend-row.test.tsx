@@ -78,16 +78,26 @@ describe('la ligne d’un ami (A1–A9)', () => {
     expect(texteVisible(html).toLowerCase()).not.toContain('en ligne');
   });
 
-  test('A6 : le cercle au détail et en bas à gauche de l’avatar ; la distance seulement pour un Sang', () => {
-    const distance = { text: 'à 3,2 km', spoken: 'à 3,2 kilomètres' };
+  test('A6 : le cercle se lit sur l’avatar et se dit, il ne s’écrit pas à côté (#24048) ; la distance seulement pour un Sang', () => {
+    const distance = { text: 'à 3,2 km', spoken: 'à 3,2 kilomètres', figure: '3,2 km' };
     const ami = dessiner({ level: 'FRIEND', distance });
-    expect(ami).toContain('data-friend-detail="circle"');
     expect(ami).toContain('data-avatar-circle="FRIEND"');
+    expect(ami).not.toContain('data-friend-detail="circle"');
+    expect(ami).not.toContain('friend-row__detail');
+    expect(texteVisible(ami)).not.toContain('Ami');
+    expect(nomAccessible(ami)).toContain('cercle Ami');
     expect(ami).not.toContain('data-friend-detail="distance"');
     const sang = dessiner({ level: 'BLOOD', distance });
     expect(sang).toContain('data-friend-detail="distance"');
-    expect(texteVisible(sang)).toContain('à 3,2 km');
+    expect(texteVisible(sang)).toContain('3,2 km');
+    expect(texteVisible(sang)).not.toContain('à 3,2 km');
+    expect(texteVisible(sang)).not.toContain('Sang');
     expect(nomAccessible(sang)).toContain('à 3,2 kilomètres');
+  });
+
+  test('« tout près » n’a pas de chiffre : la distance s’écrit telle quelle', () => {
+    const sang = dessiner({ level: 'BLOOD', distance: { text: 'tout près', spoken: 'Inès est tout près', figure: null } });
+    expect(texteVisible(sang)).toContain('tout près');
   });
 
   test('sans cercle servi : ni pastille de cercle, ni ligne de détail vide', () => {

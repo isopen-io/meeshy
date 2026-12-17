@@ -385,11 +385,8 @@ describe('ThreadHeader — les portes vers les détails (#7829)', () => {
           expanded={options.expanded}
           onToggleExpanded={() => ouvertures.push('bascule')}
           onOpenDetails={() => ouvertures.push('details')}
-          currentRowTitle=""
-          isAuto
           readingMenuRows={[]}
           onSelectReadingMode={() => {}}
-          onResetReadingModeToAuto={() => {}}
         />,
       );
     });

@@ -120,9 +120,9 @@ describe('la recherche par le sens', () => {
   });
 
   it('les packs non installés ne sortent pas', () => {
-    const results = searchStickers(indexFor('fr'), 'coeur', { packs: new Set(['meeshy-instants-sport']) });
+    const results = searchStickers(indexFor('fr'), 'coeur', { packs: new Set(['instants-sport']) });
     expect(results.length).toBeGreaterThan(0);
-    expect(results.every((match) => match.entry.f === 'meeshy-instants-sport')).toBe(true);
+    expect(results.every((match) => match.entry.f === 'instants-sport')).toBe(true);
   });
 });
 
@@ -157,7 +157,7 @@ describe('la suggestion d’après le message', () => {
 describe('la sémantique d’un sticker dans une langue', () => {
   it('rend son titre, son humeur et ses mots-clés traduits', () => {
     const index = indexFor('fr', 'en');
-    const id = core.stickers.find((entry) => entry.f === 'meeshy-instants-heure')!.id;
+    const id = core.stickers.find((entry) => entry.f === 'instants-heure')!.id;
     const en = stickerSemanticsIn(index, id, 'en')!;
     const fr = stickerSemanticsIn(index, id, 'fr')!;
     expect(en.keywords.length).toBeGreaterThan(0);
@@ -226,15 +226,15 @@ describe('un sticker à texte se lit dans la langue du lecteur (#22995)', () => 
 
 describe('les Instants typés, les duos et l’humour entrés le 2026-12-09 (#23123)', () => {
   const lot = [
-    'meeshy-calendrier',
-    'meeshy-meteo-fetes',
-    'meeshy-lieux',
-    'meeshy-monuments',
-    'meeshy-duos',
-    'meeshy-kawaii',
-    'meeshy-droles',
-    'meeshy-culture',
-    'meeshy-geek',
+    'calendrier',
+    'meteo-fetes',
+    'lieux',
+    'monuments',
+    'duos',
+    'kawaii',
+    'droles',
+    'culture',
+    'geek',
   ] as const;
   const entriesOf = (slug: string) => core.stickers.filter((entry) => entry.f === slug);
   const entered = lot.flatMap(entriesOf);
@@ -257,8 +257,9 @@ describe('les Instants typés, les duos et l’humour entrés le 2026-12-09 (#23
     );
   });
 
+  /** Le socle du pack (#24038 : texte, heure, position, trajet) n'est ni une moitié ni une fusion : il écrit sa donnée. */
   it('douze duos de plus : chaque sticker du pack est une moitié ou une fusion', () => {
-    const duos = entriesOf('meeshy-duos');
+    const duos = entriesOf('duos').filter((entry) => !entry.id.startsWith('duos.socle-'));
     expect(new Set(duos.map((entry) => entry.u?.key)).size).toBe(12);
     expect(duos.every((entry) => entry.u !== undefined)).toBe(true);
   });

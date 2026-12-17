@@ -12,9 +12,6 @@ import me.meeshy.sdk.model.relation.RelationLink
 
 /** Un élément de la ligne de détail d'un ami (vue Amis v2, A6), dans l'ordre où il se lit. */
 public sealed interface FriendRowDetailPart {
-    /** Le type de lien : glyphe et nom du niveau (Sang, Proche, Ami, Connaissance). */
-    public data class Link(val level: RelationLevel) : FriendRowDetailPart
-
     /** La distance que la passerelle sert pour un Sang qui la partage (« à 3,2 km »). */
     public data object Distance : FriendRowDetailPart
 
@@ -27,13 +24,11 @@ public sealed interface FriendRowDetailPart {
  * QUE si sa donnée est servie : donnée absente, élément absent, jamais deviné.
  *
  * - Plus de texte « En ligne » (A7) : le point vert le dit ; la phrase TalkBack le garde.
- * - Ligne de détail (A6) : type de lien · distance (un Sang qui la partage) · « Vu il y a … » hors ligne. « Hors ligne »
- *   se lit ici « pas en ligne » (pas de point vert) : un ami absent (point orange) dit depuis quand, comme la maquette.
+ * - Ligne de détail (A6) : distance (un Sang qui la partage) · « il y a … » hors ligne. « Hors ligne » se lit ici « pas
+ *   en ligne » (pas de point vert) : un ami absent (point orange) dit depuis quand, comme la maquette.
+ * - Le cercle ne s'y écrit pas (#24050) : la pastille de l'avatar le porte, la phrase TalkBack le dit.
  */
 public object FriendRowLaw {
-
-    /** Le niveau qui se nomme sur la ligne : de Connaissance à Sang. En deçà (Communauté, Public), rien. */
-    public fun shownLink(level: RelationLevel?): RelationLevel? = level?.takeIf { it >= RelationLevel.ACQUAINTANCE }
 
     /**
      * La distance s'écrit quand elle est servie, pour un Sang : la passerelle ne la sert qu'à lui ; un niveau CONNU qui
@@ -49,7 +44,7 @@ public object FriendRowLaw {
         return PresenceLabels.lastSeen(at, nowMillis).takeUnless { it == PresenceLastSeen.Online }
     }
 
-    /** La ligne de détail, dans l'ordre : lien · distance · vu il y a. Vide quand rien n'est servi. */
+    /** La ligne de détail, dans l'ordre : distance · vu il y a. Vide quand rien n'est servi. */
     public fun detail(
         level: RelationLevel?,
         hasServedDistance: Boolean,
@@ -57,7 +52,6 @@ public object FriendRowLaw {
         lastActiveAt: String?,
         nowMillis: Long,
     ): List<FriendRowDetailPart> = listOfNotNull(
-        shownLink(level)?.let(FriendRowDetailPart::Link),
         FriendRowDetailPart.Distance.takeIf { showsDistance(hasServedDistance, level) },
         lastSeen(presence, lastActiveAt, nowMillis)?.let(FriendRowDetailPart::LastSeen),
     )

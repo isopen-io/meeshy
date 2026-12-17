@@ -29,9 +29,21 @@ const audioPieceOf = (media: FeedMedia) => ({
   ...(typeof media.alt === 'string' ? { alt: media.alt } : {}),
 });
 
+/**
+ * LE VOCAL D'UN COMMENTAIRE, SERVI (#24125) — sa transcription dans la langue
+ * élue par le prisme de la rangée, ET la piste qui parle cette langue : une
+ * seule descente pour les deux, comme la bulle d'un message.
+ */
+export function servedCommentVoice(params: { readonly media: FeedMedia; readonly prism: readonly string[]; readonly fallbackLanguage: string }): {
+  readonly described: Served;
+  readonly track: ServedTrack;
+} {
+  return electServedAudio({ preferredLanguages: params.prism, attachment: audioPieceOf(params.media), fallbackLanguage: params.fallbackLanguage });
+}
+
 /** La piste d'un vocal de commentaire, dans la langue de sa transcription servie. */
 export function servedCommentAudio(params: { readonly media: FeedMedia; readonly prism: readonly string[]; readonly fallbackLanguage: string }): ServedTrack {
-  return electServedAudio({ preferredLanguages: params.prism, attachment: audioPieceOf(params.media), fallbackLanguage: params.fallbackLanguage }).track;
+  return servedCommentVoice(params).track;
 }
 
 /** Les langues dans lesquelles ce commentaire EXISTE traduit — son texte et ses vocaux. */

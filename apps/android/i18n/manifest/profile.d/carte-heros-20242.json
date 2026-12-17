@@ -6,7 +6,7 @@
       "entries": [
         {
           "catalog": "app",
-          "iosKey": "profile.where.hero.lastKnown",
+          "iosKey": "locationMap.lastKnown",
           "androidName": "profile_where_hero_last_known",
           "status": "adopted"
         },

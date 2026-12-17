@@ -179,3 +179,13 @@ extension Router {
         }
     }
 }
+
+extension Router {
+    /// La racine referme ce qui est présenté avant d'ouvrir un lien (#10543) — sauf un lien de post, que
+    /// `push(.postDetail)` ouvre en dégageant lui-même ce qui doit l'être : refermer la feuille d'un post avant
+    /// lui faisait attendre son départ (≈ 630 ms mesurés) au lieu de la remplacer sur place (#24213).
+    static func rootClearsSurfaces(before link: DeepLink) -> Bool {
+        guard case .postDetail = link else { return true }
+        return false
+    }
+}

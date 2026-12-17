@@ -692,7 +692,6 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Focal/Preferences/MessageAccessibilityLabelComposer.swift",  // 20
         "apps/ios/Meeshy/Features/Main/Components/AddParticipantSheet.swift",  // 11
         "apps/ios/Meeshy/Features/Main/Components/SyncPill.swift",  // 4
-        "apps/ios/Meeshy/Features/Focal/Lens/ReadingModeChip.swift",  // 4
         // 270i — the first two sources OUTSIDE the app target ever pinned. They
         // needed no work: both already passed BOTH rules against the widget
         // catalog. What was missing was the map entry telling this suite which

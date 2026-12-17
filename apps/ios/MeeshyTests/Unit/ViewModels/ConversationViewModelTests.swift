@@ -2862,12 +2862,13 @@ final class ConversationViewModelTests: XCTestCase {
         XCTAssertEqual(matching.first?.content, "hello")
     }
 
-    // MARK: - hydratePersistedTranslations (grdb-07)
+    // MARK: - Traductions persistées à l'ouverture (grdb-07)
 
     /// Un message "own" vit en GRDB sous localId=cid mais ses traductions sont
     /// persistées sous l'id SERVEUR : filtrer les TranslationRecord sur le seul
     /// localId ne matchait rien — la traduction disparaissait au cold start.
-    func test_hydratePersistedTranslations_ownMessageKeyedByCid_populatesDictUnderServerId() async throws {
+    /// L'ouverture (`loadMessages`, #24171) est le seul chemin qui les relit.
+    func test_loadMessages_ownMessageKeyedByCid_hydratesTranslationUnderServerId() async throws {
         let pool = try makeInMemoryPool()
         let persistence = MessagePersistenceActor(dbWriter: pool)
 
@@ -2915,7 +2916,8 @@ final class ConversationViewModelTests: XCTestCase {
         mockAuthManager.simulateLoggedIn(user: MeeshyUser(
             id: testUserId, username: "testuser", systemLanguage: "fr"
         ))
-        await viewModel.hydratePersistedTranslations()
+        await viewModel.loadMessages()
+        await awaitOpeningRevalidation(of: viewModel)
 
         XCTAssertNotNil(viewModel.messageTranslations["srv1"],
                         "la traduction persistée sous l'id serveur doit être réhydratée pour un message own keyé par cid")
@@ -2923,7 +2925,7 @@ final class ConversationViewModelTests: XCTestCase {
     }
 
     /// Non-régression : un message reçu (localId == serverId) reste hydraté.
-    func test_hydratePersistedTranslations_receivedMessage_stillHydrated() async throws {
+    func test_loadMessages_receivedMessage_hydratesTranslation() async throws {
         let pool = try makeInMemoryPool()
         let persistence = MessagePersistenceActor(dbWriter: pool)
 
@@ -2971,9 +2973,21 @@ final class ConversationViewModelTests: XCTestCase {
         mockAuthManager.simulateLoggedIn(user: MeeshyUser(
             id: testUserId, username: "testuser", systemLanguage: "fr"
         ))
-        await viewModel.hydratePersistedTranslations()
+        await viewModel.loadMessages()
+        await awaitOpeningRevalidation(of: viewModel)
 
         XCTAssertEqual(viewModel.messageTranslations["srv2"]?.first?.translatedContent, "Salut")
+    }
+
+    /// Une fenêtre GRDB déjà peinte revalide en TÂCHE DE FOND, qui écrit dans le cache PARTAGÉ
+    /// (`CacheCoordinator.shared.messages`) sous `testConversationId`. Non attendue, elle survit au
+    /// test et repeuple ce cache APRÈS le `setUp` du suivant : celui-ci le lit « frais », saute le
+    /// réseau et ouvre une fenêtre vide.
+    private func awaitOpeningRevalidation(of viewModel: ConversationViewModel) async {
+        let settled = await MessageStoreObservationHelper.awaitCondition(timeout: 2.0) {
+            !viewModel.isRevalidating
+        }
+        XCTAssertTrue(settled, "la revalidation de fond de l'ouverture doit se terminer avant la fin du test")
     }
 
     // MARK: - withSendTimeout (S1 — send-clock latency cap)

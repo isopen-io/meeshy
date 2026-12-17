@@ -18,7 +18,7 @@ import { useUnifiedMapPull } from './use-unified-map-pull';
  */
 
 const SETTLE_CALM_MS = 150;
-const MIN_CARD_HEIGHT = 196;
+const MIN_CARD_HEIGHT = 160;
 
 export function UnifiedMapCardRow({
   rail,

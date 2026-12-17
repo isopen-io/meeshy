@@ -1114,6 +1114,56 @@ jobs:
             echo "::error title=XCTest échec (suite)::${line}"
           done
 
+      # Les captures jointes par AuthScreensPhotoTests (`XCTAttachment`) sortent du `.xcresult` vers
+      # `shard-summary/photos` et partent avec l'artefact de la tranche — seulement quand l'entrée `only_testing`
+      # nomme cette suite : une passe normale ne grossit ni ses artefacts ni son journal. Jamais bloquant.
+      - name: Exporter les captures jointes aux témoins
+        if: ${{ always() && contains(inputs.only_testing, 'PhotoTests') }}
+        run: |
+          [ -d TestResults.xcresult ] || exit 0
+          mkdir -p shard-summary/photos
+          xcrun xcresulttool export attachments --path TestResults.xcresult --output-path shard-summary/photos || true
+          ls -l shard-summary/photos || true
+
+      # Un conteneur de session ne peut pas télécharger un artefact : il ne lit que le JOURNAL du job. Chaque
+      # capture y est imprimée en base64 (lignes de 1 000 caractères) entre `PHOTO-BEGIN <fichier>` et
+      # `PHOTO-END <fichier>`, réduite en JPEG par `sips`, brute sinon. Le nom vient de `manifest.json`.
+      - name: Imprimer les captures dans le journal
+        if: ${{ always() && contains(inputs.only_testing, 'PhotoTests') }}
+        run: |
+          dir=shard-summary/photos
+          [ -d "$dir" ] || exit 0
+          list="$RUNNER_TEMP/photos.tsv"
+          jq -r '.[] | .attachments[]? | [.exportedFileName, (.suggestedHumanReadableName // .exportedFileName)] | @tsv' \
+            "$dir/manifest.json" > "$list" 2> /dev/null || true
+          if [ ! -s "$list" ]; then
+            for f in "$dir"/*.png "$dir"/*.jpg "$dir"/*.jpeg "$dir"/*.heic; do
+              [ -f "$f" ] && printf '%s\t%s\n' "$(basename "$f")" "$(basename "$f")"
+            done > "$list" || true
+          fi
+          index=0
+          while IFS="$(printf '\t')" read -r file label; do
+            src="$dir/$file"
+            [ -f "$src" ] || continue
+            case "$file" in *.png|*.jpg|*.jpeg|*.heic) ;; *) continue ;; esac
+            index=$((index + 1))
+            stem="$(printf '%s' "$label" | sed -E 's/\.[A-Za-z]+$//; s/_[0-9]+_[0-9A-Fa-f-]{36}$//; s/[^A-Za-z0-9._-]/-/g')"
+            [ -n "$stem" ] || stem="photo-$index"
+            out="$RUNNER_TEMP/$stem.jpg"
+            if sips -Z 1300 -s format jpeg -s formatOptions 80 "$src" --out "$out" > /dev/null 2>&1 && [ -s "$out" ]; then
+              name="$stem.jpg"
+            else
+              out="$src"
+              name="$stem.${file##*.}"
+            fi
+            echo "::group::photo $name ($(wc -c < "$out" | tr -d ' ') octets)"
+            echo "PHOTO-BEGIN $name"
+            base64 -b 1000 -i "$out"
+            echo "PHOTO-END $name"
+            echo "::endgroup::"
+          done < "$list"
+          [ "$index" -gt 0 ] || echo "::warning::aucune capture exportée dans $dir"
+
       - name: Publish shard summary
         if: always()
         uses: actions/upload-artifact@v7

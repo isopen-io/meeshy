@@ -37,26 +37,31 @@ extension ConversationViewModel {
         socketHandler?.armSocketSubscriptions()
     }
 
-    /// L'OUVERTURE — le seul point d'entrée du `.task` de la vue. Cache-first : GRDB peint d'abord,
-    /// le réseau revalide ensuite. La garde ne verrouille que le SUCCÈS : une ouverture stérile
-    /// (GRDB froid + réseau KO) reste rejouable.
+    /// L'OUVERTURE — le seul point d'entrée du `.task` de la vue. Cache-first : GRDB peint d'abord, le réseau revalide
+    /// ensuite ; squelette et fraîcheur du cache ne servent qu'à une fenêtre locale vide (#24171). La garde ne verrouille
+    /// que le SUCCÈS : une ouverture stérile (GRDB froid + réseau KO) reste rejouable.
     func loadMessages() async {
-        guard !isLoadingInitial else { return }
+        guard !isOpening else { return }
         guard !hasLoadedInitialMessages else {
             armOnReopen()
             return
         }
-        isLoadingInitial = true
-        error = nil
+        isOpening = true
+        defer { isOpening = false }
+        if error != nil { error = nil }
 
-        await historyLoader.reconcileBeforeOpening()
-        let cacheWasFresh = await openingCacheIsFresh()
+        await historyLoader.drainPendingBeforeOpening()
         await paintFromLocalStore()
+        async let sendStatesReconciled: Void = historyLoader.reconcileSendStatesAfterOpening()
+        let windowIsEmpty = messageStore.messages.isEmpty
+        if windowIsEmpty { isLoadingInitial = true }
+        let cacheWasFresh = windowIsEmpty ? await openingCacheIsFresh() : false
         await revalidateOpening(cacheWasFresh: cacheWasFresh)
+        await sendStatesReconciled
 
         // Accès retiré par la revalidation : la vue se ferme, ni socket, ni accusé, ni préchargement.
         guard !accessRevoked else {
-            isLoadingInitial = false
+            if isLoadingInitial { isLoadingInitial = false }
             return
         }
         freezeFirstUnreadBoundary()
@@ -65,7 +70,7 @@ extension ConversationViewModel {
         markAsReceived()
         prefetchRecentMedia()
         hasLoadedInitialMessages = !messageStore.messages.isEmpty
-        isLoadingInitial = false
+        if isLoadingInitial { isLoadingInitial = false }
     }
 
     private func openingCacheIsFresh() async -> Bool {
@@ -74,13 +79,15 @@ extension ConversationViewModel {
         return true
     }
 
-    /// Les traductions persistées et l'instantané se lisent en parallèle, et AUCUN `await` ne sépare
-    /// la pose des messages de celle de leurs métadonnées : pas de bulle audio sans karaoké.
+    /// Traductions résolues comme au toucher (#24171, une fenêtre préparée relue ne republie rien) et instantané se lisent en
+    /// parallèle ; AUCUN `await` ne sépare la pose des messages de celle de leurs métadonnées : pas d'audio sans karaoké.
     private func paintFromLocalStore() async {
-        async let translationsHydrated: Void = hydratePersistedTranslations()
+        async let recent = translationSource.recentPersisted(conversationId: conversationId, limit: ConversationOpeningTranslations.recentLimit)
         let snapshot = await messageStore.loadInitialSnapshot()
-        await translationsHydrated
-        await hydrateTranslationsFromCache(messageIds: snapshot.map(\.localId))
+        async let domain = MessageDomainPreparation.prepare(snapshot, currentUserId: currentUserId)
+        let prism = MessageTranslationMerge.prism(of: preferredLanguages)
+        absorbTranslations(await ConversationOpeningTranslations.resolve(messageIds: snapshot.map(\.localId), recent: await recent, source: translationSource, prism: prism).map { ($0.key, $0.value) }, prism: prism)
+        messageStore.prime(await domain)
         messageStore.apply(records: snapshot)
         hydrateMetadataFromGRDB(from: snapshot)
     }
@@ -176,7 +183,7 @@ extension ConversationViewModel {
     /// sans quoi une remontée unique téléchargerait tout l'historique.
     func loadOlderMessages(anticipated: Bool) async {
         if isProgrammaticScroll { isProgrammaticScroll = false }
-        guard hasOlderMessages, !isLoadingOlder, !isLoadingInitial else { return }
+        guard hasOlderMessages, !isLoadingOlder, !isLoadingInitial, !isOpening else { return }
         guard let oldestMsg = messages.first else { return }
         let now = Date()
         guard now.timeIntervalSince(lastOlderPaginationTime) >= Self.paginationDebounceInterval else { return }

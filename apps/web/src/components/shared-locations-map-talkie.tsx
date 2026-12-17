@@ -36,6 +36,8 @@ export function useSharedLocationsMapTalkie({
   readonly talkie: SharedLocationsMapTalkie | undefined;
   /** Le bandeau : « Réveil de X… » tant que la voix réveille X, sinon l'issue du dernier appui. */
   readonly banner: (nameOf: (userId: string) => string) => ReactNode;
+  /** À qui je parle à l'instant (#24075) : sa fiche porte le spectre de ma voix. */
+  readonly talkingTo: string | null;
 } {
   const [encodes, setEncodes] = useState(false);
   const [refused, setRefused] = useState<ReadonlySet<string>>(() => new Set());
@@ -64,6 +66,8 @@ export function useSharedLocationsMapTalkie({
   const sender = useTalkieSender({ watch, capture: captureRef.current, onOutcome, language, ...(copier === undefined ? {} : { copier }) });
   const waking = useStore(sender.store, (state) => (state.phase.kind === 'talking' && state.phase.delivery === 'waking' ? state.phase.toUserId : null));
 
+  const talkingTo = useStore(sender.store, (state) => (state.phase.kind === 'idle' ? null : state.phase.toUserId));
+
   const talkie: SharedLocationsMapTalkie | undefined = encodes
     ? {
         press: (userId, mode) => {
@@ -78,5 +82,5 @@ export function useSharedLocationsMapTalkie({
     const text = waking !== null ? translateCircles(language, 'talkie.send.waking', { name: nameOf(waking) }) : notice;
     return text === null ? null : <ThreadHeaderNotice text={text} marker="map-talkie" />;
   };
-  return { talkie, banner };
+  return { talkie, banner, talkingTo };
 }

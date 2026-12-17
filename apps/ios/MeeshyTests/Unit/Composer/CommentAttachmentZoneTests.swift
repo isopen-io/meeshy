@@ -628,6 +628,20 @@ final class CommentCameraDoorMountingGuardTests: XCTestCase {
         }
     }
 
+    /// UN chemin d'envoi d'un sticker en commentaire, le même sur les trois surfaces (#23744) : la zone d'envoi.
+    /// Aucun hôte ne branche un envoi immédiat à part.
+    func test_everyCommentHost_postsItsStickerThroughTheZone_only() throws {
+        for host in ["Views/FeedCommentsSheet+Composer.swift",
+                     "Views/PostDetailView+CommentComposer.swift",
+                     "../Stories/Views/StoryViewerView+CanvasComposerBar.swift"] {
+            let text = try source(host)
+            XCTAssertFalse(text.contains("onReference:"), "\(host) envoie un sticker hors de la zone.")
+            XCTAssertFalse(text.contains("sendStickerComment("), "\(host) envoie un sticker hors de la zone.")
+        }
+        XCTAssertFalse(try source("Components/CommentCameraDoor.swift").contains("onReference:"),
+                       "La porte des commentaires ne reçoit plus d'envoi immédiat.")
+    }
+
     func test_theStory_keepsItsSinglePieceCeiling_forACapture() throws {
         XCTAssertTrue(try source("../Stories/Views/StoryViewerView+CanvasComposerBar.swift")
             .contains(".commentMediaDoors(attachments: $commentAttachments, limit: Self.mediaLimit"))

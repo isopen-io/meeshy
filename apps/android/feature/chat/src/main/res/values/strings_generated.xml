@@ -212,8 +212,12 @@
     <string name="conversation_appearance_photo_empty">No photo sent in this conversation</string>
     <string name="conversation_appearance_photo_label">Photo from %1$s</string>
     <string name="conversation_appearance_photo_veil">Veil</string>
+    <string name="conversation_appearance_preview_a11y">Conversation preview</string>
+    <string name="conversation_appearance_preview_incoming">Hi! Did you see the new background?</string>
+    <string name="conversation_appearance_preview_outgoing">Yes, it\'s perfect 😍</string>
     <string name="conversation_appearance_reset">Restore Signature</string>
     <string name="conversation_appearance_section_accent">My accent</string>
+    <string name="conversation_appearance_section_display">Message display</string>
     <string name="conversation_appearance_section_models">Designs</string>
     <string name="conversation_appearance_section_photo">Conversation photo</string>
     <string name="conversation_appearance_section_solid">Solid color</string>

@@ -175,6 +175,9 @@ struct CommentMediaView: View {
 
     @State private var showFullscreen = false
     @State private var audioFullscreen: AudioFullscreenSource?
+    /// La langue CHOISIE pour la voix de ce commentaire (#24125) — vide tant
+    /// que l'utilisateur n'a touché aucun drapeau, et alors le Prisme élit.
+    @State private var chosenAudioLanguages: [String: String] = [:]
     /// Les médias des AUTRES commentaires du même objet, pour que le plein écran
     /// se feuillette au lieu de montrer une page unique. Boîte de référence :
     /// lue au TAP, jamais pendant le rendu de la ligne (cf.
@@ -282,22 +285,21 @@ struct CommentMediaView: View {
 
     private var audioView: some View {
         let attachment = media.toMessageAttachment()
+        // La transcription, la piste jouée et le drapeau sortent d'UNE valeur :
+        // le texte et la voix ne peuvent plus diverger (#24125).
+        let voice = SocialVoiceSelection(
+            media: media,
+            carrierOriginalLanguage: carrierOriginalLanguage,
+            choices: $chosenAudioLanguages
+        )
         return AudioAvailabilityResolver(attachment: attachment, autoDownload: true) { availability, onDownload in
             CoordinatedAudioPlayer(
                 attachmentId: attachment.id,
                 nowPlayingName: authorName,
                 nowPlayingArtworkURL: authorAvatarURL,
                 makeQueuedAudio: {
-                    QueuedAudio(
-                        attachmentId: attachment.id,
-                        messageId: commentId,
-                        conversationId: commentId,
-                        fileUrl: attachment.fileUrl,
-                        durationMs: attachment.duration ?? 0,
-                        senderName: authorName,
-                        senderAvatarURL: authorAvatarURL,
-                        receivedAt: sentAt
-                    )
+                    voice.queued(entityId: commentId, senderName: authorName,
+                                 senderAvatarURL: authorAvatarURL, receivedAt: sentAt)
                 }
             ) { external, onPlay in
                 AudioPlayerView(
@@ -306,27 +308,10 @@ struct CommentMediaView: View {
                     accentColor: accentColor,
                     transcription: media.transcription,
                     translatedAudios: media.translatedAudios,
-                    // Prisme AUDIO (#4926). `carrier` vient du commentaire
-                    // porteur, quand l'hôte le sert — la transcription prime de
-                    // toute façon, et c'est elle qui existe dans le cas nominal
-                    // d'un commentaire vocal.
-                    initialTranscriptionLanguage: SocialAudioTrack.servedLanguage(
-                        originalLanguage: SocialAudioTrack.originalLanguage(
-                            transcription: media.transcription,
-                            carrier: carrierOriginalLanguage
-                        ),
-                        translatedAudios: media.translatedAudios
-                    ),
-                    onFullscreen: {
-                        audioFullscreen = .fromFeed(
-                            media: media, author: author,
-                            originalLanguage: nil, caption: "", createdAt: sentAt,
-                            // Même id que `makeQueuedAudio` ci-dessus (F2) :
-                            // le plein écran de CE commentaire doit être vu
-                            // comme la même session coordinator.
-                            conversationId: commentId
-                        )
-                    },
+                    initialTranscriptionLanguage: voice.servedLanguage,
+                    onFullscreen: { openAudioFullscreen() },
+                    onRequestTranscription: transcribeVoice,
+                    externalLanguage: voice.language,
                     availability: availability,
                     onDownload: onDownload,
                     externalPlayer: external,
@@ -336,6 +321,31 @@ struct CommentMediaView: View {
         }
         .frame(maxWidth: 320)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md))
+    }
+
+    /// « Transcrire » sur une voix pas encore transcrite (#24200). Le post est
+    /// lu au TAP dans la galerie de l'hôte, jamais pendant le rendu.
+    private var transcribeVoice: (() -> Void)? {
+        guard CommentVoiceTranscribeOffer.isOffered(
+            transcription: media.transcription, hostDeclaresThread: gallery != nil
+        ), let gallery else { return nil }
+        let commentId = commentId
+        return {
+            guard let postId = gallery.voiceTranscriptionPostId else { return }
+            CommentSheetRules.requestVoiceTranscription(postId: postId, commentId: commentId)
+        }
+    }
+
+    private func openAudioFullscreen() {
+        audioFullscreen = .fromFeed(
+            media: media, author: author,
+            // La langue et le texte du commentaire porteur : le plein écran
+            // offre ses drapeaux et sa légende comme la ligne (#24125).
+            originalLanguage: carrierOriginalLanguage, caption: carrierText ?? "", createdAt: sentAt,
+            // Même id que la file inline (F2) : le plein écran de CE
+            // commentaire doit être vu comme la même session coordinator.
+            conversationId: commentId
+        )
     }
 
     // MARK: - Fullscreen

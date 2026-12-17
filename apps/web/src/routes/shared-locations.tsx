@@ -45,6 +45,7 @@ export default function SharedLocationsScreen() {
   const search = useOptionalRoute()?.search ?? new URLSearchParams();
   const opening = mapOpeningOf(search);
   const person = entrySelectedPersonId(opening.entry);
+  const sought = search.get('q');
   return (
     <main className="relative h-dvh w-full overflow-hidden" style={{ backgroundColor: 'var(--color-bg-sunken)' }}>
       <SharedLocationsMap
@@ -55,6 +56,7 @@ export default function SharedLocationsScreen() {
         at={opening.at}
         back={<SharedLocationsHeader title={ready ? translateCircles(language, 'positions.title') : ''} />}
         {...(person === null ? {} : { focusUserId: person })}
+        {...(sought === null ? {} : { initialSearch: sought })}
       />
     </main>
   );

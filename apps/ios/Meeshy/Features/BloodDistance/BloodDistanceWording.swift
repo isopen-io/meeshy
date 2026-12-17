@@ -49,12 +49,19 @@ enum BloodDistanceWording {
 
     static let iconName = "location.fill"
 
-    /// La ligne visible : « à 3,2 km », « à 400 m », « tout près ».
+    /// La phrase dite : « à 3,2 km », « à 400 m », « tout près ». À l'écran, le glyphe remplace « à » (`figure`).
     static func line(_ value: BloodDistanceValue, locale: Locale = .current) -> String {
         guard let figure = BloodDistanceDisplay.figure(of: value, spelledOut: false, locale: locale) else {
             return String(localized: "bloodDistance.near", defaultValue: "tout près", bundle: .main)
         }
         return String(format: String(localized: "bloodDistance.away", defaultValue: "à %@", bundle: .main), locale: locale, figure)
+    }
+
+    /// Ce qui s'ÉCRIT derrière le glyphe (#24049) : « 3,2 km », « 400 m », « tout près ». Le glyphe dit « à » ; la
+    /// phrase entière reste à VoiceOver (`line`, `accessibilityLabel`).
+    static func figure(_ value: BloodDistanceValue, locale: Locale = .current) -> String {
+        BloodDistanceDisplay.figure(of: value, spelledOut: false, locale: locale)
+            ?? String(localized: "bloodDistance.near", defaultValue: "tout près", bundle: .main)
     }
 
     /// Le libellé VoiceOver complet : « Awa est à 3,2 kilomètres », « Awa est tout près ».

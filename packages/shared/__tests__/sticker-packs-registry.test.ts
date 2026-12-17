@@ -1,7 +1,7 @@
 /**
- * Les packs de stickers de l'éditeur Meeshy (#23144, lot C2b) : Mee, Meo, Mee & Meo et les vingt-neuf
- * packs des dossiers du catalogue (les Instants en treize, #23748), publiés en versions immuables par
- * `generate:sticker-packs`.
+ * Les packs de stickers de l'éditeur Meeshy (#23144, lot C2b) : depuis le découpage thématique (#23999,
+ * #24015), soixante et onze packs d'un style sur un thème — les émotions et les moments de Mee et de Meo,
+ * Mee & Meo, puis les packs du catalogue —, publiés en versions immuables par `generate:sticker-packs`.
  *
  *   packages/shared/design/sticker-packs/packs.json     la version courante de chaque pack
  *   packages/shared/design/sticker-packs/retained.json  ses versions quittées, toujours servies
@@ -22,7 +22,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { PACK_LANGUAGES, type PackAssetRef } from '../types/content-pack';
 import { parsePackIndex, parseStickerPackRetained, type PackIndexEntry } from '../types/content-pack-index';
-import { STICKER_CATALOGUE_PACKS, type StickerCatalogueEntry } from '../types/sticker-catalogue';
+import { STICKER_CATALOGUE_PACKS, stickerCatalogueKeyOf, type StickerCatalogueEntry } from '../types/sticker-catalogue';
 import { fitStickerText } from '../types/sticker-pack';
 import { stickerZoneWritten } from '../types/sticker-zone-pieces';
 import { STICKER_PACK_REVISION_LIMITS, readStickerPackRevision, stickerAssetFile, type StickerPackItem, type StickerPackRevision } from '../types/sticker-pack-revision';
@@ -69,6 +69,8 @@ const manifestOf = (ref: PackAssetRef): StickerPackRevision => {
 const current = new Map(entries.map((entry) => [entry.slug, manifestOf(entry.contract)] as const));
 const stickersOf = (slug: string): readonly StickerCatalogueEntry[] => sources.core.filter((sticker) => sticker.f === slug);
 const itemsOf = (slug: string): readonly StickerPackItem[] => current.get(slug)?.items ?? [];
+/** Les clés du socle d'un pack (#24016) : `texte`, `heure`, `position` et son direct. */
+const SOCLE_KEYS: ReadonlySet<string> = new Set(['texte', 'heure', 'position', 'rebours', 'trajet']);
 
 describe('les packs Meeshy sont FRAIS (generate:sticker-packs)', () => {
   it('régénéré en mémoire, le registre égale celui du dépôt, champs calculés compris', () => {
@@ -118,10 +120,112 @@ describe('les packs Meeshy sont FRAIS (generate:sticker-packs)', () => {
  * passerelle des manifestes que personne ne cite, relus à chaque chargement de l'index.
  */
 const BUMPED: Readonly<Record<string, number>> = {
-  'meeshy-fait-main': 4,
+  /** Mee & Meo garde son slug ; ses items déclarent leur sorte (#23999), puis ses films tiennent dans leur scène (#24022),
+   * puis le pack reçoit son socle — texte, heure, position et un compte à rebours, joués par les deux (#24039). */
+  'mee-et-meo': 4,
+  /** Les films qui dessinaient hors de leur toile sont recadrés, et ceux de Mee et de Meo avec eux (#24022) ; puis les
+   * packs reçoivent leur socle — texte, heure, position et un direct, dessinés par le colibri même du pack (#24039) ;
+   * les moments de Mee et de Meo y gagnent leur direct (#24024). */
+  'mee-emotions': 3,
+  'mee-moments': 3,
+  'meo-emotions': 3,
+  'meo-moments': 3,
+  'langage-jeune': 3,
+  'amour': 3,
+  'couple': 3,
+  'travail': 3,
+  'metiers': 3,
+  'metiers-route': 3,
+  'ecole': 3,
+  'ras-le-bol': 3,
+  'bouderie': 3,
+  'defis': 3,
+  'mots-doux': 3,
+  'actu': 3,
+  'main-heure': 3,
+  'main-lieux': 3,
+  'main-fetes': 3,
+  'main-calendrier': 3,
+  'instants-heure': 4,
+  'instants-routines': 4,
+  'instants-mobile': 4,
+  'instants-lien': 4,
+  'instants-pratique': 4,
+  'instants-fetes': 4,
+  /** Les huit packs du monde réel reçoivent leur socle — texte, heure, position et un direct, dans leur manière (#24036). */
+  'monde-aplat': 2,
+  'monde-trait': 2,
+  'monde-papier': 2,
+  'monde-bombe': 2,
+  'monde-craie': 3,
+  'monde-neon': 3,
+  'animaux': 2,
+  'situations': 3,
+  /** « Animés » et le nouveau trait de Mee et de Meo reçoivent leur socle — texte, heure, position, et un direct
+   * pour chacun des deux oiseaux (#24040). */
+  'animes': 2,
+  'trait-mee': 3,
+  'trait-meo': 3,
+  /** Les dix packs moqueurs et les moqueurs dessinés reçoivent leur socle — texte, heure, position et un direct, dans
+   * leurs manières (#24037). */
+  mdr: 2,
+  ptdr: 2,
+  moqueries: 2,
+  cheh: 2,
+  'tu-deranges': 2,
+  'je-denonce': 2,
+  'non-merci': 2,
+  ghoste: 2,
+  'ca-chauffe': 2,
+  'il-fait-froid': 2,
+  'moqueurs-dessines': 2,
+  'archive-v1': 2,
+  'instants-jours': 3,
+  'instants-meteo': 3,
+  'instants-route': 3,
+  'instants-voyage': 3,
+  'instants-sport': 3,
+  'instants-ecrans': 3,
+  'instants-jeux': 3,
+  'amis': 2,
+  'famille': 2,
+  'aie': 2,
+  'humour': 2,
+  'main-meteo': 2,
+  /** Les neuf packs de l'atelier V6 reçoivent leur socle — texte, heure, position et un direct, leurs personnages
+   * reposés dans la manière de l'atelier (#24038). */
+  calendrier: 2,
+  'meteo-fetes': 2,
+  lieux: 2,
+  monuments: 2,
+  duos: 2,
+  kawaii: 2,
+  droles: 2,
+  culture: 2,
+  geek: 2,
+};
+
+/** Les trente-deux packs d'avant le découpage thématique (#23999) et la dernière version de chacun : tous retenus. */
+const BEFORE_SPLIT: Readonly<Record<string, number>> = {
+  mee: 1,
+  meo: 1,
   'meeshy-animes': 3,
-  'meeshy-v1': 3,
+  'meeshy-moqueurs': 1,
+  'meeshy-moqueurs-dessins': 1,
+  'meeshy-fait-main': 4,
   ...Object.fromEntries(['heure', 'jours', 'meteo', 'route', 'voyage', 'sport', 'routines', 'mobile', 'ecrans', 'lien', 'pratique', 'fetes', 'jeux'].map((theme) => [`meeshy-instants-${theme}`, 3])),
+  'meeshy-monde-reel': 1,
+  'mee-meo-nouveau-trait': 1,
+  'meeshy-calendrier': 1,
+  'meeshy-meteo-fetes': 1,
+  'meeshy-lieux': 1,
+  'meeshy-monuments': 1,
+  'meeshy-duos': 1,
+  'meeshy-kawaii': 1,
+  'meeshy-droles': 1,
+  'meeshy-culture': 1,
+  'meeshy-geek': 1,
+  'meeshy-v1': 3,
 };
 
 /**
@@ -129,13 +233,13 @@ const BUMPED: Readonly<Record<string, number>> = {
  * portait les zones de ses Instants qui écrivent, #22816) s'est rangé en treize packs de trente (#23748). Ses
  * versions restent retenues : la passerelle les sert encore aux messages qui les citent.
  */
-const DEPARTED: Readonly<Record<string, number>> = { 'meeshy-instants': 2 };
+const DEPARTED: Readonly<Record<string, number>> = { 'meeshy-instants': 2, ...BEFORE_SPLIT };
 
 const INSTANT_PACKS = ['heure', 'jours', 'meteo', 'route', 'voyage', 'sport', 'routines', 'mobile', 'ecrans', 'lien', 'pratique', 'fetes', 'jeux'].map(
-  (theme) => `meeshy-instants-${theme}`,
+  (theme) => `instants-${theme}`,
 );
 
-describe('le registre publie les trente-deux packs de l’éditeur Meeshy, en version 1 sauf ceux qui ont changé depuis', () => {
+describe('le registre publie les soixante et onze packs thématiques de l’éditeur Meeshy, en version 1 sauf ceux qui ont changé depuis', () => {
   it('chaque entrée se lit sans refus, dans l’ordre du catalogue d’aujourd’hui', () => {
     expect(rejected).toBe(0);
     expect(entries.map((entry) => entry.slug)).toEqual(STICKER_CATALOGUE_PACKS.map((pack) => pack.slug));
@@ -151,14 +255,14 @@ describe('le registre publie les trente-deux packs de l’éditeur Meeshy, en ve
     expect(retained.revisions.map((revision) => `${revision.slug}@${revision.rev}`).sort()).toEqual(expected.sort());
   });
 
-  it('Mee, Meo et Mee & Meo sont embarqués : installés par défaut, jamais retirés', () => {
+  it('les émotions et les moments de Mee et de Meo, et Mee & Meo, sont embarqués : installés par défaut, jamais retirés', () => {
     const builtin = entries.filter((entry) => entry.origin === 'builtin').map(({ slug, installedByDefault, removable, hidden }) => ({ slug, installedByDefault, removable, hidden }));
-    expect(builtin).toEqual(['mee', 'meo', 'mee-et-meo'].map((slug) => ({ slug, installedByDefault: true, removable: false, hidden: false })));
+    expect(builtin).toEqual(['mee-emotions', 'mee-moments', 'meo-emotions', 'meo-moments', 'mee-et-meo'].map((slug) => ({ slug, installedByDefault: true, removable: false, hidden: false })));
   });
 
   it('les dossiers du catalogue ne s’installent qu’au geste de l’utilisateur (#23735) : retirables ; l’archive est masquée de la boutique', () => {
     const official = entries.filter((entry) => entry.origin === 'official');
-    expect(official).toHaveLength(29);
+    expect(official).toHaveLength(66);
     const stageOf = (slug: string) => STICKER_CATALOGUE_PACKS.find((pack) => pack.slug === slug)?.stage;
     for (const entry of official) {
       expect({ slug: entry.slug, installedByDefault: entry.installedByDefault, removable: entry.removable, hidden: entry.hidden }).toEqual({
@@ -198,12 +302,39 @@ describe('chaque manifeste passe le lecteur que rejouent les clients', () => {
     }
   });
 
-  it('chaque pack compte autant d’items que le catalogue d’aujourd’hui, dans son ordre et sous la clé de son ancien nom', () => {
+  it('chaque pack compte autant d’items que le catalogue d’aujourd’hui, dans son ordre et sous la clé que le découpage lui donne', () => {
     for (const pack of STICKER_CATALOGUE_PACKS) {
-      const expected = stickersOf(pack.slug).map((sticker) => sticker.id.slice(sticker.id.indexOf('.') + 1));
+      const expected = stickersOf(pack.slug).map(stickerCatalogueKeyOf);
       expect({ pack: pack.slug, keys: itemsOf(pack.slug).map((item) => item.key) }).toEqual({ pack: pack.slug, keys: expected });
     }
-    expect(Object.fromEntries(MEESHY_STICKER_PACKS.map((pack) => [pack.slug, itemsOf(pack.slug).length]))).toEqual({
+    expect(MEESHY_STICKER_PACKS.reduce((sum, pack) => sum + itemsOf(pack.slug).length, 0)).toBe(sources.core.length);
+  });
+
+  it('chaque item déclare la sorte que le catalogue lui donne (#23999)', () => {
+    for (const pack of STICKER_CATALOGUE_PACKS) {
+      const sorts = itemsOf(pack.slug).map((item) => item.sort);
+      expect({ pack: pack.slug, sorts }).toEqual({ pack: pack.slug, sorts: stickersOf(pack.slug).map((sticker) => sticker.o) });
+    }
+  });
+
+  it('les tailles d’avant le découpage (#23144) se retrouvent, réparties entre leurs successeurs', () => {
+    /** Le socle de chaque pack (#24016) s'ajoute à ces tailles sans en rien retirer : il n'en fait pas partie. */
+    const bySlug = (slugs: readonly string[]) => slugs.reduce((sum, slug) => sum + itemsOf(slug).filter((item) => !SOCLE_KEYS.has(item.key)).length, 0);
+    expect(bySlug(['mee-emotions', 'mee-moments'])).toBe(100);
+    expect(bySlug(['meo-emotions', 'meo-moments'])).toBe(100);
+    expect(bySlug(STICKER_CATALOGUE_PACKS.filter((pack) => pack.dir === 'fait-main').map((pack) => pack.slug))).toBe(985);
+    expect(bySlug(STICKER_CATALOGUE_PACKS.filter((pack) => pack.dir === 'moqueurs').map((pack) => pack.slug))).toBe(478);
+    expect(bySlug(STICKER_CATALOGUE_PACKS.filter((pack) => pack.dir === 'monde-reel').map((pack) => pack.slug))).toBe(402);
+    expect(bySlug(['trait-mee', 'trait-meo'])).toBe(83);
+  });
+
+  it('les packs d’avant le découpage restent servis, chacun avec tous ses items, à sa dernière version', () => {
+    const lastOf = (slug: string) => retained.revisions.find((revision) => revision.slug === slug && revision.rev === (slug === 'mee-et-meo' ? 1 : BEFORE_SPLIT[slug]));
+    const served = Object.fromEntries([...Object.keys(BEFORE_SPLIT), 'mee-et-meo'].map((slug) => {
+      const ref = lastOf(slug);
+      return [slug, ref === undefined ? 0 : manifestOf(ref.manifest).items.length];
+    }));
+    expect(served).toEqual({
       mee: 100,
       meo: 100,
       'mee-et-meo': 64,
@@ -239,8 +370,8 @@ describe('chaque manifeste passe le lecteur que rejouent les clients', () => {
     });
   });
 
-  it('« fait main » tient sous le plafond d’items d’un pack', () => {
-    expect(itemsOf('meeshy-fait-main').length).toBeLessThanOrEqual(STICKER_PACK_REVISION_LIMITS.maxItems);
+  it('l’archive, le plus gros pack, tient sous le plafond d’items d’un pack', () => {
+    expect(itemsOf('archive-v1').length).toBeLessThanOrEqual(STICKER_PACK_REVISION_LIMITS.maxItems);
   });
 
   it('chaque item porte le titre de chacune des sept langues, son emoji de repli et le sens du catalogue', () => {
@@ -275,8 +406,9 @@ describe('chaque manifeste passe le lecteur que rejouent les clients', () => {
 describe('les variantes : une pour toutes les langues, et une par langue pour un pack écrit', () => {
   const written: readonly string[] = STICKER_CATALOGUE_PACKS.filter((pack) => 'drawnIn' in pack).map((pack) => pack.slug);
 
-  it('Moqueurs et Calendrier servent les sept langues, et leur variante « * » est le dessin français', () => {
-    expect(written).toEqual(['meeshy-moqueurs', 'meeshy-calendrier']);
+  it('les packs Moqueurs et Calendrier servent les sept langues, et leur variante « * » est le dessin français', () => {
+    expect(written).toEqual(STICKER_CATALOGUE_PACKS.filter((pack) => pack.dir === 'moqueurs' || pack.dir === 'calendrier').map((pack) => pack.slug));
+    expect(written).toHaveLength(11);
     for (const slug of written) {
       for (const item of itemsOf(slug)) {
         expect({ key: item.key, langs: item.variants.map((variant) => variant.lang) }).toEqual({ key: item.key, langs: [...PACK_LANGUAGES, '*'] });
@@ -339,7 +471,9 @@ describe('chaque actif passe le juge de son format', () => {
 });
 
 describe('les 390 Instants se rangent en treize packs de trente, sans rien perdre de leur capacité (#23748)', () => {
-  const instants = sources.core.filter((sticker) => sticker.id.startsWith('instants.'));
+  /** Les 390 Instants d'hier ; le SOCLE de chaque pack (#24016, `instants.socle-…`) s'y ajoute sans rien en retirer. */
+  const isSocle = (key: string): boolean => SOCLE_KEYS.has(key);
+  const instants = sources.core.filter((sticker) => sticker.id.startsWith('instants.') && !sticker.id.startsWith('instants.socle-'));
   const themeOf = (sticker: StickerCatalogueEntry): string => sticker.id.slice('instants.'.length).split('-')[0] ?? '';
   const departedManifest = (): StickerPackRevision => {
     const ref = retained.revisions.find((revision) => revision.slug === 'meeshy-instants' && revision.rev === 2);
@@ -350,7 +484,7 @@ describe('les 390 Instants se rangent en treize packs de trente, sans rien perdr
   it('chaque Instant du dossier « instants » est dans l’un des treize packs, chacun de trente items', () => {
     expect(instants).toHaveLength(390);
     expect([...new Set(instants.map((sticker) => sticker.f))].sort()).toEqual([...INSTANT_PACKS].sort());
-    expect(INSTANT_PACKS.map((slug) => itemsOf(slug).length)).toEqual(INSTANT_PACKS.map(() => 30));
+    expect(INSTANT_PACKS.map((slug) => itemsOf(slug).filter((item) => !isSocle(item.key)).length)).toEqual(INSTANT_PACKS.map(() => 30));
   });
 
   it('un thème ne se coupe jamais entre deux packs : ses six variantes voyagent ensemble', () => {
@@ -359,14 +493,15 @@ describe('les 390 Instants se rangent en treize packs de trente, sans rien perdr
     expect(packsOfTheme.size).toBe(65);
   });
 
-  it('chaque item garde la clé, les titres et le sens qu’il avait dans « Instants » v2 ; celui qui n’écrivait ni n’écrit par zones garde tout', () => {
+  it('chaque item garde la clé, les titres et le sens qu’il avait dans « Instants » v2 ; celui qui n’écrivait ni n’écrit par zones garde tout, sa sorte déclarée en plus (#23999)', () => {
     const before = new Map(departedManifest().items.map((item) => [item.key, item] as const));
-    const after = INSTANT_PACKS.flatMap((slug) => itemsOf(slug));
+    const after = INSTANT_PACKS.flatMap((slug) => itemsOf(slug)).filter((item) => !isSocle(item.key));
     expect(after.map((item) => item.key).sort()).toEqual([...before.keys()].sort());
     const meaning = (item: StickerPackItem | undefined) => (item === undefined ? null : { key: item.key, titles: item.titles, alt: item.alt, meaning: item.meaning });
     expect(after.filter((item) => JSON.stringify(meaning(item)) !== JSON.stringify(meaning(before.get(item.key)))).map((item) => item.key)).toEqual([]);
     const untouched = after.filter((item) => item.zones.length === 0 && (before.get(item.key)?.zones.length ?? 0) === 0);
-    expect(untouched.filter((item) => JSON.stringify(item) !== JSON.stringify(before.get(item.key))).map((item) => item.key)).toEqual([]);
+    const withoutSort = ({ sort: _sort, ...rest }: StickerPackItem) => rest;
+    expect(untouched.filter((item) => JSON.stringify(withoutSort(item)) !== JSON.stringify(before.get(item.key))).map((item) => item.key)).toEqual([]);
   });
 
   it('chaque ancienne identité d’un Instant mène à son nouveau pack, sous la même clé, et sa recette d’Instant tient toujours', () => {
@@ -387,11 +522,11 @@ describe('les capacités : zones des Instants de Mee, combinaisons des seuls sti
     const writing = sources.core.filter((sticker) => sticker.r !== 'mee' && sources.catalogueInstants.has(sticker.id));
     expect(writing.length).toBeGreaterThanOrEqual(500);
     const zoned = [...current.entries()].flatMap(([slug, manifest]) => manifest.items.filter((item) => item.zones.length > 0).map((item) => `${slug}/${item.key}`));
-    expect(zoned.sort()).toEqual([...meeInstants, ...writing].map((sticker) => `${sticker.f}/${sticker.id.slice(sticker.id.indexOf('.') + 1)}`).sort());
+    expect(zoned.sort()).toEqual([...meeInstants, ...writing].map((sticker) => `${sticker.f}/${stickerCatalogueKeyOf(sticker)}`).sort());
   });
 
   it('la zone d’un Instant du catalogue est celle que la loi tire de sa ligne du relevé (#23796)', () => {
-    const item = current.get('meeshy-instants-meteo')?.items.find((candidate) => candidate.key === 'meteo-widget');
+    const item = current.get('instants-meteo')?.items.find((candidate) => candidate.key === 'meteo-widget');
     const instant = catalogueIndex.items['instants.meteo-widget'];
     expect(instant).toBeDefined();
     expect(item?.zones).toEqual(catalogueInstantZones(instant as NonNullable<typeof instant>, catalogueIndex));
@@ -402,7 +537,7 @@ describe('les capacités : zones des Instants de Mee, combinaisons des seuls sti
     const gauged = [...current.entries()].flatMap(([slug, manifest]) => manifest.items.filter((item) => (item.gauges ?? []).length > 0).map((item) => ({ slug, item })));
     expect(gauged.length).toBeGreaterThanOrEqual(40);
     for (const { slug, item } of gauged) {
-      const sticker = sources.core.find((candidate) => candidate.f === slug && candidate.id.endsWith(`.${item.key}`));
+      const sticker = sources.core.find((candidate) => candidate.f === slug && stickerCatalogueKeyOf(candidate) === item.key);
       const instant = sticker === undefined ? undefined : catalogueIndex.items[sticker.id];
       expect(instant?.gauge, `${slug}/${item.key}`).toBeDefined();
       expect(item.gauges).toEqual(catalogueInstantGauges(instant as NonNullable<typeof instant>, catalogueIndex, item.zones.map((zone) => zone.slot)));
@@ -427,11 +562,11 @@ describe('les capacités : zones des Instants de Mee, combinaisons des seuls sti
     const instant = catalogueIndex.items['instants.meteo-widget'] as NonNullable<(typeof catalogueIndex.items)[string]>;
     const moved = { ...catalogueIndex, items: { ...catalogueIndex.items, 'instants.meteo-widget': { ...instant, lines: instant.lines.map((line) => (line.slot === 'ligne.1' ? { ...line, x: line.x - 6 } : line)) } } };
     const regenerated = buildStickerPacks({ ...sources, catalogueInstants: zonedCatalogueInstants({ index: moved, films: catalogueFilms, blank: blankFilms }) });
-    const entry = regenerated.registry.find((candidate) => candidate['slug'] === 'meeshy-instants-meteo') as StickerRegistryEntry;
+    const entry = regenerated.registry.find((candidate) => candidate['slug'] === 'instants-meteo') as StickerRegistryEntry;
     const manifest = JSON.parse(regenerated.files.get(entry.contract?.src ?? '') ?? '{}') as { readonly items: readonly StickerPackItem[] };
     const zones = manifest.items.find((candidate) => candidate.key === 'meteo-widget')?.zones ?? [];
     expect(zones).toEqual(catalogueInstantZones(moved.items['instants.meteo-widget'], moved));
-    expect(zones[0]?.box.x).toBeLessThan(itemsOf('meeshy-instants-meteo').find((candidate) => candidate.key === 'meteo-widget')?.zones[0]?.box.x ?? 0);
+    expect(zones[0]?.box.x).toBeLessThan(itemsOf('instants-meteo').find((candidate) => candidate.key === 'meteo-widget')?.zones[0]?.box.x ?? 0);
   });
 
   it('un Instant à zones n’a pour variante que son film SANS donnée : la zone n’écrit jamais par-dessus l’exemple', () => {
@@ -459,11 +594,11 @@ describe('les capacités : zones des Instants de Mee, combinaisons des seuls sti
 
   it('seuls Animés et Duos se combinent : chaque rôle est un sticker marqué `u` de ce rôle, et chaque sticker marqué entre dans une combinaison', () => {
     const combining = [...current.entries()].filter(([, manifest]) => manifest.combinations.length > 0).map(([slug]) => slug);
-    expect(combining).toEqual(['meeshy-animes', 'meeshy-duos']);
+    expect(combining).toEqual(['animes', 'duos']);
     for (const slug of combining) {
       const marked = stickersOf(slug).filter((sticker) => sticker.u !== undefined);
       const roles = (current.get(slug)?.combinations ?? []).flatMap((combination) => (['a', 'b', 'fusion'] as const).map((role) => `${combination[role]}:${role}`));
-      expect({ slug, roles: [...roles].sort() }).toEqual({ slug, roles: marked.map((sticker) => `${sticker.id.slice(sticker.id.indexOf('.') + 1)}:${sticker.u?.role}`).sort() });
+      expect({ slug, roles: [...roles].sort() }).toEqual({ slug, roles: marked.map((sticker) => `${stickerCatalogueKeyOf(sticker)}:${sticker.u?.role}`).sort() });
     }
   });
 
@@ -472,7 +607,7 @@ describe('les capacités : zones des Instants de Mee, combinaisons des seuls sti
   });
 });
 
-describe('la couverture de chaque pack est un WebP fixe de son premier item', () => {
+describe('la couverture de chaque pack est un WebP fixe de son premier item, ou de celui que ses règles désignent', () => {
   const covers = readJson(COVERS_FILE) as { readonly size: number; readonly covers: Readonly<Record<string, { readonly key: string; readonly source: string; readonly cover: PackAssetRef }>> };
 
   it('fixe, carrée, sous le plafond d’une image fixe, aux octets que le registre grave', () => {
@@ -488,11 +623,13 @@ describe('la couverture de chaque pack est un WebP fixe de son premier item', ()
     }
   });
 
-  it('elle vient du premier item du pack qui n’écrit pas par zones (sinon du premier), de l’actif qu’il sert aujourd’hui à toutes les langues (#23796)', () => {
+  it('elle vient de l’item que ses règles désignent, sinon du premier qui n’écrit pas par zones (sinon du premier), de l’actif qu’il sert aujourd’hui à toutes les langues (#23796, #23999)', () => {
     for (const entry of entries) {
       const items = itemsOf(entry.slug);
-      const writes = (item: StickerPackItem): boolean => sources.catalogueInstants.has(`${STICKER_CATALOGUE_PACKS.find((pack) => pack.slug === entry.slug)?.dir}.${item.key}`);
-      const first = items.find((item) => !writes(item)) ?? items[0];
+      const pack = STICKER_CATALOGUE_PACKS.find((candidate) => candidate.slug === entry.slug);
+      const writes = (item: StickerPackItem): boolean => sources.core.some((sticker) => sticker.f === entry.slug && stickerCatalogueKeyOf(sticker) === item.key && sources.catalogueInstants.has(sticker.id));
+      const chosen = pack !== undefined && 'cover' in pack ? items.find((item) => item.key === pack.cover) : undefined;
+      const first = chosen ?? items.find((item) => !writes(item)) ?? items[0];
       const any = first?.variants.find((variant) => variant.lang === '*');
       expect({ slug: entry.slug, cover: covers.covers[entry.slug] }).toEqual({ slug: entry.slug, cover: { key: first?.key, source: any?.sha256, cover: entry.cover } });
     }
@@ -552,10 +689,10 @@ describe('la table des anciennes identités (passerelle seulement)', () => {
   });
 
   it('une identité de Mee s’écrit `mee.<nom>`, une du catalogue `cat.<dossier>.<nom>`', () => {
-    expect(table['mee.meo-salut']).toEqual({ pack: 'meo', key: 'meo-salut' });
+    expect(table['mee.meo-salut']).toEqual({ pack: 'meo-emotions', key: 'salut' });
     expect(table['mee.duo-mee-bisou']).toEqual({ pack: 'mee-et-meo', key: 'duo-mee-bisou' });
-    expect(table['mee.instant-canicule']).toEqual({ pack: 'meo', key: 'instant-canicule' });
-    expect(table['cat.animes.duo-calin-a']).toEqual({ pack: 'meeshy-animes', key: 'duo-calin-a' });
+    expect(table['mee.instant-canicule']).toEqual({ pack: 'meo-moments', key: 'instant-canicule' });
+    expect(table['cat.animes.duo-calin-a']).toEqual({ pack: 'animes', key: 'duo-calin-a' });
   });
 });
 
@@ -568,16 +705,27 @@ describe('une version ne change jamais : un manifeste qui change monte d’un cr
   it('un titre changé fait la version 2 du seul pack touché, et retient la version 1 avec son manifeste', () => {
     const regenerated = buildStickerPacks(retitled(sources));
     const versionOf = (slug: string) => regenerated.registry.find((entry) => entry['slug'] === slug)?.['version'];
-    const before = entries.find((entry) => entry.slug === 'mee') as PackIndexEntry;
-    expect(versionOf('mee')).toBe(2);
-    expect(versionOf('meo')).toBe(1);
-    expect(regenerated.retained).toEqual({ ...sources.retained, 'mee@1': before.contract });
+    const before = entries.find((entry) => entry.slug === 'mee-emotions') as PackIndexEntry;
+    const current = (slug: string) => BUMPED[slug] ?? 1;
+    expect(versionOf('mee-emotions')).toBe(current('mee-emotions') + 1);
+    expect(versionOf('meo-emotions')).toBe(current('meo-emotions'));
+    expect(regenerated.retained).toEqual({ ...sources.retained, [`mee-emotions@${current('mee-emotions')}`]: before.contract });
+  });
+
+  it('une couverture qui change garde l’ancienne servie, sous la version que le registre publiait (#24022)', () => {
+    const slug = 'trait-meo';
+    const published = entries.find((entry) => entry.slug === slug) as PackIndexEntry;
+    const before = { ...published, cover: { ...published.cover, src: 'abcdefabcdefabcd.webp' } };
+    const registry = sources.registry.map((entry) => (entry['slug'] === slug ? before : entry));
+    const regenerated = buildStickerPacks({ ...sources, registry });
+    expect(regenerated.retainedCovers[`sticker/${slug}@${before.version}`]).toEqual(['abcdefabcdefabcd.webp']);
+    expect(buildStickerPacks(sources).retainedCovers[`sticker/${slug}@${published.version}`]).toBeUndefined();
   });
 
   it('régénérée depuis la BASE, une version déjà montée y repart de celle de la base', () => {
-    const base = versioned.map((entry) => (entry['slug'] === 'mee' ? { ...entry, version: 3 } : entry));
+    const base = versioned.map((entry) => (entry['slug'] === 'mee-emotions' ? { ...entry, version: 3 } : entry));
     const regenerated = buildStickerPacks({ ...retitled(sources), baseline: base });
-    expect(regenerated.registry.find((entry) => entry['slug'] === 'mee')?.['version']).toBe(4);
+    expect(regenerated.registry.find((entry) => entry['slug'] === 'mee-emotions')?.['version']).toBe(4);
   });
 
   it('un pack qui quitte le catalogue garde sa version publiée : elle entre dans retained, depuis le registre comme depuis la base', () => {
@@ -590,8 +738,8 @@ describe('une version ne change jamais : un manifeste qui change monte d’un cr
   });
 
   it('la version courante passe toujours au-dessus d’une version retenue', () => {
-    const regenerated = buildStickerPacks({ ...sources, retained: { 'meo@4': (entries[0] as PackIndexEntry).contract } });
-    expect(regenerated.registry.find((entry) => entry['slug'] === 'meo')?.['version']).toBe(5);
+    const regenerated = buildStickerPacks({ ...sources, retained: { 'meo-emotions@4': (entries[0] as PackIndexEntry).contract } });
+    expect(regenerated.registry.find((entry) => entry['slug'] === 'meo-emotions')?.['version']).toBe(5);
   });
 });
 

@@ -20,7 +20,7 @@
     <string name="fiche_links_copy">انسخ الرابط</string>
     <string name="fiche_links_qr">رمز QR</string>
     <string name="fiche_links_send">أرسل إلى صديق</string>
-    <string name="fiche_links_empty">لا يوجد رابط لمشاركته لهذا الشخص.</string>
+    <string name="fiche_links_empty">لا يوجد رابط للمشاركة</string>
     <string name="fiche_circle_title">%1$s وأنت</string>
     <string name="fiche_circle_common">مستواكما المشترك هو الأدنى بين المستويين.</string>
     <string name="fiche_circle_they_grant">%1$s يمنحك</string>

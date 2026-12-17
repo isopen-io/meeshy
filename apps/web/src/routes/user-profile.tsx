@@ -309,7 +309,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
               }
             />
             {relation.kind === 'blocked' ? (
-              <ProfileBlockedCard language={language} name={name} username={person.username} online={online} busy={busy} pending={pending} onAction={onAction} onCopied={announce}>
+              <ProfileBlockedCard language={language} username={person.username} online={online} busy={busy} pending={pending} onAction={onAction} onCopied={announce}>
                 {(shared.data?.length ?? 0) > 0 ? (
                   <ProfileConversationsSection
                     language={language}

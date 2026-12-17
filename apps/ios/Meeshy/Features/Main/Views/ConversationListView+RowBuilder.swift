@@ -29,6 +29,7 @@ extension ConversationListView {
 
         var row = ConversationRowItem(
             conversation: conversation,
+            renderFingerprint: conversation.renderFingerprint,
             community: community,
             rowWidth: rowWidth,
             isDragging: draggingConversationId == conversation.id,
@@ -52,17 +53,14 @@ extension ConversationListView {
             onViewProfile: { handleProfileView(conversation) },
             onViewConversationInfo: { presentInfo(of: conversation) },
             onMoodBadgeTap: { anchor in handleMoodBadgeTap(conversation, at: anchor) },
-            onCreateShareLink: canCreateShareLink(for: conversation) ? {
-                sheetTargets.inviteSheet = conversation
-            } : nil,
+            onCreateShareLink: canCreateShareLink(for: conversation) ? { sheetTargets.inviteSheet = conversation } : nil,
             onTap: { openConversation(conversation) },
             onLoadPreview: { await conversationViewModel.loadPreviewMessages(for: conversation.id, intent: $0) },
             enableAutoPreviewLoad: passContext.autoPreviewIds.contains(conversation.id),
             onLongPress: { sourceFrame in
                 Task { await conversationViewModel.loadPreviewMessages(for: conversation.id, refresh: true) }
                 // Montage au REPOS invisible (progression 1, opacité 0), puis
-                // `runContextMenuEmergence` pose la carte SUR la ligne pressée
-                // et l'étend jusqu'à sa place.
+                // `runContextMenuEmergence` pose la carte SUR la ligne pressée et l'étend jusqu'à sa place.
                 // Annule une purge de fermeture encore en vol, sinon elle
                 // effacerait ce menu fraîchement ouvert (~0.26 s plus tard).
                 contextMenuDismissSettle.cancel()

@@ -23,6 +23,9 @@ import { mergeTranslationEntries } from '../message-translation/translatedTrackS
 import { postTrackUrls, supersededPostTrackUrls } from '../attachments/postTranslatedTrack';
 import { MediaService } from '../MediaService';
 import type { PostMediaByteRemover } from './reclaimPostMediaBytes';
+import { postAudioDiskPath } from './postAudioDiskPath';
+import { zmqMobileTranscriptionOf } from './mobile-transcription';
+import type { MobileTranscription } from '../../routes/posts/types';
 
 const log = enhancedLogger.child({ module: 'PostAudioService' });
 
@@ -39,6 +42,10 @@ type ProcessPostAudioParams = {
   authorId: string;
   /** When true, triggers full translation pipeline (transcription + TTS for platform languages) */
   translateToAllLanguages?: boolean;
+  /** `PostMedia.duration`, en millisecondes. */
+  durationMs?: number | null;
+  /** La transcription faite sur l'appareil : Whisper est sauté, la traduction et le TTS tournent quand même (#24125). */
+  mobileTranscription?: MobileTranscription;
 };
 
 type HandleTranscriptionReadyParams = {
@@ -129,14 +136,8 @@ export class PostAudioService {
       return;
     }
 
-    // Resolve the absolute file path from the URL.
-    const uploadsBase = process.env.UPLOADS_DIR ?? '/opt/meeshy/uploads';
-    const urlPath = params.fileUrl.startsWith('http')
-      ? new URL(params.fileUrl).pathname
-      : params.fileUrl;
-    const audioPath = urlPath.startsWith('/uploads/')
-      ? `${uploadsBase}${urlPath.slice('/uploads'.length)}`
-      : urlPath;
+    // #24125 — la clé relative de TUS se lit sous le volume des dépôts, comme celle d'un message.
+    const audioPath = postAudioDiskPath(params.fileUrl, process.env.UPLOAD_PATH || '/app/uploads');
 
     const enableTranslation = params.translateToAllLanguages !== false;
     const targetLanguages = enableTranslation ? this.getPlatformTargetLanguages() : [];
@@ -159,7 +160,8 @@ export class PostAudioService {
         conversationId: `post_${params.postId}`,
         senderId: params.authorId,
         audioPath,
-        audioDurationMs: 0,
+        audioDurationMs: params.durationMs ?? 0,
+        ...(params.mobileTranscription ? { mobileTranscription: zmqMobileTranscriptionOf(params.mobileTranscription) } : {}),
         targetLanguages,
         generateVoiceClone,
         modelType: 'medium',

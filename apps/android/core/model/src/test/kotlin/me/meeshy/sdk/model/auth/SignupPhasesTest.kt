@@ -80,4 +80,22 @@ class SignupPhasesTest {
         assertThat(SignupPhases.passwordRevealed(alreadyRevealed = false, identityDefined = true)).isTrue()
         assertThat(SignupPhases.passwordRevealed(alreadyRevealed = true, identityDefined = false)).isTrue()
     }
+
+    @Test
+    fun `l'edition de l'identite est repliee au repos`() {
+        assertThat(SignupPhases.identityEditorOpen(alreadyOpen = false, needsAttention = false)).isFalse()
+    }
+
+    @Test
+    fun `un refus a corriger ouvre l'edition de l'identite, qui ne se referme pas seule`() {
+        assertThat(SignupPhases.identityEditorOpen(alreadyOpen = false, needsAttention = true)).isTrue()
+        assertThat(SignupPhases.identityEditorOpen(alreadyOpen = true, needsAttention = false)).isTrue()
+    }
+
+    @Test
+    fun `un toucher de la puce ouvre puis replie l'edition, jamais sur un refus a corriger`() {
+        assertThat(SignupPhases.identityEditorAfterTap(open = false, needsAttention = false)).isTrue()
+        assertThat(SignupPhases.identityEditorAfterTap(open = true, needsAttention = false)).isFalse()
+        assertThat(SignupPhases.identityEditorAfterTap(open = true, needsAttention = true)).isTrue()
+    }
 }

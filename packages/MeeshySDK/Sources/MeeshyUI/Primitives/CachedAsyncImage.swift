@@ -307,8 +307,7 @@ public struct CachedAvatarImage: View {
 
         let cachedFull: UIImage?
         if let urlString, !urlString.isEmpty {
-            let resolved = MeeshyConfig.resolveMediaURL(urlString)?.absoluteString ?? urlString
-            cachedFull = WarmImageProbe.warmedImage(for: resolved, maxPixelSize: DecodeBudget.maxPixelWidth(for: .fitting(CGSize(width: size, height: size))))
+            cachedFull = WarmImageProbe.warmedImage(for: AvatarImageWarmup.cacheKey(for: urlString), maxPixelSize: AvatarImageWarmup.maxPixelSize(forAvatarOf: size))
         } else {
             cachedFull = nil
         }
@@ -332,8 +331,7 @@ public struct CachedAvatarImage: View {
                 thumbHashImage = nil
                 return
             }
-            let resolved = MeeshyConfig.resolveMediaURL(newUrl)?.absoluteString ?? newUrl
-            image = WarmImageProbe.warmedImage(for: resolved, maxPixelSize: DecodeBudget.maxPixelWidth(for: .fitting(CGSize(width: size, height: size))))
+            image = WarmImageProbe.warmedImage(for: AvatarImageWarmup.cacheKey(for: newUrl), maxPixelSize: AvatarImageWarmup.maxPixelSize(forAvatarOf: size))
             thumbHashImage = image == nil ? Self.waitingBlur(urlString: newUrl, thumbHash: thumbHash) : nil
         }
     }
@@ -361,11 +359,11 @@ public struct CachedAvatarImage: View {
 
     private func loadAvatar(for currentUrlString: String?) async {
         guard let currentUrlString, !currentUrlString.isEmpty else { return }
-        let resolved = MeeshyConfig.resolveMediaURL(currentUrlString)?.absoluteString ?? currentUrlString
+        let resolved = AvatarImageWarmup.cacheKey(for: currentUrlString)
+        let maxPixel = AvatarImageWarmup.maxPixelSize(forAvatarOf: size)
         if image != nil,
-           DiskCacheStore.cachedImage(for: resolved, maxPixelSize: DecodeBudget.maxPixelWidth(for: .fitting(CGSize(width: size, height: size)))) != nil
+           DiskCacheStore.cachedImage(for: resolved, maxPixelSize: maxPixel) != nil
             || DiskCacheStore.cachedImage(for: resolved) != nil { return }
-        let maxPixel = DecodeBudget.maxPixelWidth(for: .fitting(CGSize(width: size, height: size)))
         if let loaded = await imageLoader.image(for: resolved, maxPixelSize: maxPixel) {
             if self.urlString == currentUrlString {
                 withAnimation(.easeIn(duration: 0.15)) { self.image = loaded }

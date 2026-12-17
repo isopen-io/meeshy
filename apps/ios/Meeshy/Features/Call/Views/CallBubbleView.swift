@@ -10,8 +10,11 @@ import MeeshyUI
 /// small → medium → large, morphing continu — spec
 /// 2026-08-03-call-bubble-pip-resize-morph-design.md), tap → plein écran
 /// déployé depuis l'endroit où elle flotte (P18.4). #19696 — réduit, l'appel
-/// ne porte AUCUN bouton d'appel : la personne (sa vidéo, sinon son avatar) et
-/// la durée ; toutes les commandes vivent en plein écran. Montée dans la fenêtre
+/// ne porte AUCUN bouton d'appel ; toutes les commandes vivent en plein écran.
+/// #24128 — elle ne montre que des IMAGES : l'autre (sa vidéo, sinon son
+/// avatar), ma caméra en incrustation quand elle est allumée, et une icône
+/// seulement pour un état anormal ou pour mon partage d'écran, dont le toucher
+/// propose de l'arrêter (`CallReducedFrame`). Ni nom ni durée. Montée dans la fenêtre
 /// passe-plat du point de retour (`CallReturnPointWindowHost`, #8739), au-dessus
 /// de tout plein écran ; elle se montre selon `CallReturnPoint.showsBubble` —
 /// en mode bulle, et en mode pastille quand un plein écran recouvre la pastille.
@@ -30,9 +33,17 @@ struct CallBubbleView: View {
     var isInCallConversation: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// #24156 — les marges de la FENÊTRE : sous `.ignoresSafeArea()`, `GeometryProxy.safeAreaInsets` vaut zéro et la
+    /// vignette se posait sous l'îlot dynamique. Même source que le bandeau (`TopChromeTint`).
+    @Environment(\.sceneSafeAreaInsets) private var sceneSafeAreaInsets
+    private var windowInsets: WindowInsets { WindowInsets(published: sceneSafeAreaInsets) }
+
     @State private var dragTranslation: CGSize = .zero
+    /// #24156 — 0 loin du bord haut, 1 contre lui : la vignette s'étire vers le bandeau.
+    @State private var dockProgress: CGFloat = 0
     @State private var pinchScale: CGFloat = 1.0
     @State private var pinchLastSample: (time: Date, progress: CGFloat)?
+    @State private var isProposingShareStop = false
 
     private let shareStopGap: CGFloat = 8
 
@@ -71,21 +82,40 @@ struct CallBubbleView: View {
         )
     }
 
-    // MARK: - Cluster (la personne et la durée, « Arrêter » pendant un partage)
+    // MARK: - Cluster (la personne, ma caméra, « Arrêter le partage » sur demande)
+
+    private var reducedFrame: CallReducedFrame {
+        CallReducedFrame.resolve(
+            isLocalVideoEnabled: callManager.isVideoEnabled,
+            hasLocalVideoTrack: callManager.hasLocalVideoTrack,
+            isLocalVideoSuspended: callManager.isVideoSuspended,
+            isSharingScreen: callManager.screenShare.isSharing,
+            isReconnecting: isReconnecting,
+            isNetworkLost: signalStrength == .lost,
+            isSignalingDegraded: callManager.isSignalingDegraded,
+            isPeerMuted: !callManager.isRemoteAudioEnabled
+        )
+    }
+
+    private var isReconnecting: Bool {
+        if case .reconnecting = callManager.callState { return true }
+        return false
+    }
 
     @ViewBuilder
     private func bubbleCluster(in geometry: GeometryProxy) -> some View {
         let progress = currentProgress
         let size = CallBubbleGestureResolver.interpolatedSize(progress: progress)
         let cornerRadius = CallBubbleGestureResolver.rectangleCornerRadius
+        let shown = reducedFrame
 
         ZStack {
             shareStopSlot(size: size)
 
-            participantVisual(size: size, cornerRadius: cornerRadius)
+            participantVisual(size: size, cornerRadius: cornerRadius, frame: shown)
         }
         // Le cadre touchable de la fenêtre passe-plat, mesuré AVANT les
-        // décalages pour les suivre : élargi au glyphe de signal et à « Arrêter ».
+        // décalages pour les suivre : élargi aux icônes et à « Arrêter le partage ».
         .background {
             GeometryReader { proxy in
                 Color.clear.preference(
@@ -94,15 +124,19 @@ struct CallBubbleView: View {
                 )
             }
         }
+        .scaleEffect(x: 1 + 0.35 * dockProgress, y: 1 - 0.18 * dockProgress, anchor: .top)
         .offset(dragTranslation)
         .simultaneousGesture(dragGesture(in: geometry))
         .simultaneousGesture(pinchGesture)
         .onTapGesture { expandToFullScreen(in: geometry) }
+        .adaptiveOnChange(of: shown.showsShareBadge) { _, isSharing in
+            if !isSharing { isProposingShareStop = false }
+        }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(
-            String(localized: "call.bubble.ongoing", defaultValue: "Appel en cours")
-            + (callManager.remoteUsername.map { " — \($0)" } ?? "")
-        )
+        .accessibilityLabel(shown.accessibilityLabel(
+            callState: String(localized: "call.bubble.ongoing", defaultValue: "Appel en cours"),
+            peerName: callManager.remoteUsername
+        ))
         .accessibilityValue(accessibilityTierLabel(for: callManager.bubbleSizeTier))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: String(localized: "a11y.call.bubble.expand", defaultValue: "Revenir au plein écran", bundle: .main)) {
@@ -113,13 +147,31 @@ struct CallBubbleView: View {
         }
     }
 
-    /// La vignette : la vidéo de l'autre, sinon son avatar (`CallParticipantVisual`), son badge
-    /// de réseau et l'étiquette « nom · durée » ; aucun bouton (#19696), aucun disque (#19701).
-    private func participantVisual(size: CGSize, cornerRadius: CGFloat) -> some View {
+    /// La vignette : la vidéo de l'autre, sinon son avatar (`CallParticipantVisual`) ; ma caméra
+    /// en incrustation quand elle est allumée ; une icône d'état anormal ; l'icône de mon partage.
+    /// Aucun bouton d'appel (#19696), aucun disque (#19701), ni nom ni durée (#24128).
+    private func participantVisual(size: CGSize, cornerRadius: CGFloat, frame shown: CallReducedFrame) -> some View {
         CallParticipantVisual(width: size.width, height: size.height, cornerRadius: cornerRadius, callManager: callManager)
-            .shadow(color: Color.black.opacity(MeeshyOpacity.medium), radius: 8, y: 4)
-            .overlay(alignment: .topTrailing) { signalBadge }
-            .overlay(alignment: .bottom) { nameplate(frameWidth: size.width) }
+            .overlay(alignment: .bottomTrailing) {
+                if shown.showsSelfInset {
+                    CallReducedSelfInset(track: callManager.localVideoTrack, intendedFront: callManager.isUsingFrontCamera, frameWidth: size.width)
+                }
+            }
+            .modifier(CallFrameEdgeShadow())
+            .overlay(alignment: .topTrailing) {
+                if let abnormal = shown.abnormal {
+                    CallReducedStateBadge(icon: abnormal).offset(x: 12, y: -12)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if shown.showsShareBadge {
+                    CallReducedShareBadge(isProposingStop: isProposingShareStop) {
+                        isProposingShareStop.toggle()
+                        HapticFeedback.light()
+                    }
+                    .offset(x: -12, y: -12)
+                }
+            }
     }
 
     private func adjustTier(_ direction: AccessibilityAdjustmentDirection) {
@@ -136,37 +188,22 @@ struct CallBubbleView: View {
         HapticFeedback.light()
     }
 
-    private var signalBadge: some View {
-        TransientCallSignalGlyph(strength: signalStrength)
-            .padding(MeeshySpacing.xsPlus)
-            .background(Circle().fill(Color.black.opacity(MeeshyOpacity.strong)))
-            .offset(x: 16, y: -16)
-    }
-
-    /// P18.5 — l'étiquette de verre « nom · durée », en bas à gauche du cadre, resserrée à sa
-    /// largeur. Elle ne prend aucun toucher.
-    private func nameplate(frameWidth: CGFloat) -> some View {
-        CallReducedCaption(callManager: callManager, style: .glass)
-            .minimumScaleFactor(0.75)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(width: max(frameWidth - 2 * MeeshySpacing.sm, 0), alignment: .leading)
-            .padding(.bottom, MeeshySpacing.sm)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-
-
     private var touchReach: CGFloat {
         max(16, shareStopReach)
     }
 
-    // MARK: - « Arrêter » au-dessus d'un plein écran (#17763)
+    // MARK: - « Arrêter le partage », proposé par l'icône du partage (#17763, #24128)
 
     private let shareStopHeight: CGFloat = 44
 
-    /// Le cadre touchable de la fenêtre passe-plat s'étend jusqu'à la capsule.
+    private var showsShareStop: Bool {
+        isProposingShareStop && CallReturnPoint.showsShareStop(isSharing: callManager.screenShare.isSharing)
+    }
+
+    /// Le cadre touchable de la fenêtre passe-plat s'étend jusqu'à « Arrêter le partage » :
+    /// une feuille ou un menu système tomberait hors de lui, donc hors d'atteinte du doigt.
     private var shareStopReach: CGFloat {
-        guard CallReturnPoint.showsShareStop(isSharing: callManager.screenShare.isSharing) else { return 0 }
+        guard showsShareStop else { return 0 }
         return shareStopGap + shareStopHeight + MeeshySpacing.sm
     }
 
@@ -178,28 +215,18 @@ struct CallBubbleView: View {
     @ViewBuilder
     private func shareStopSlot(size: CGSize) -> some View {
         Group {
-            if CallReturnPoint.showsShareStop(isSharing: callManager.screenShare.isSharing) {
-                shareStopCapsule
-                    .frame(width: size.width, alignment: callManager.bubbleEdge == .trailing ? .trailing : .leading)
-                    .offset(y: size.height / 2 + shareStopGap + shareStopHeight / 2)
-                    .transition(CallShareCapsuleMotion.swapTransition(reduceMotion: reduceMotion))
+            if showsShareStop {
+                CallReducedStopShareButton {
+                    isProposingShareStop = false
+                    callManager.screenShare.stopSharing()
+                }
+                .environment(\.colorScheme, .dark)
+                .frame(width: size.width, alignment: callManager.bubbleEdge == .trailing ? .trailing : .leading)
+                .offset(y: size.height / 2 + shareStopGap + shareStopHeight / 2)
+                .transition(CallShareCapsuleMotion.swapTransition(reduceMotion: reduceMotion))
             }
         }
-        .animation(CallShareCapsuleMotion.swapAnimation(reduceMotion: reduceMotion), value: callManager.screenShare.isSharing)
-    }
-
-    private var shareStopCapsule: some View {
-        HStack(spacing: MeeshySpacing.xs) {
-            Image(systemName: "rectangle.on.rectangle")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.white)
-                .accessibilityHidden(true)
-            CallShareStopButton { callManager.screenShare.stopSharing() }
-        }
-        .padding(.leading, MeeshySpacing.sm)
-        .meeshyGlass(in: Capsule(), tint: MeeshyColors.error)
-        .fixedSize()
-        .environment(\.colorScheme, .dark)
+        .animation(CallShareCapsuleMotion.swapAnimation(reduceMotion: reduceMotion), value: showsShareStop)
     }
 
     private func accessibilityTierLabel(for tier: CallBubbleSizeTier) -> String {
@@ -216,28 +243,24 @@ struct CallBubbleView: View {
 
     // MARK: - P18.4 — l'appel se redéploie depuis l'endroit où la bulle flotte
 
+    /// #24303 — l'écran part de la vignette elle-même, cadre et rayon : elle s'agrandit jusqu'au plein écran.
     private func expandToFullScreen(in geometry: GeometryProxy) {
         HapticFeedback.medium()
-        let center = bubbleCenter(in: geometry, size: CallBubbleGestureResolver.interpolatedSize(progress: currentProgress))
-        let origin = CallShareCapsuleMotion.window(reduceMotion: reduceMotion, bubbleCenter: center, in: geometry.size)
-        CallPipMorph.expand(callManager, from: origin, reduceMotion: reduceMotion)
+        let size = CallBubbleGestureResolver.interpolatedSize(progress: currentProgress)
+        let center = bubbleCenter(in: geometry, size: size)
+        let origin = geometry.frame(in: .global).origin
+        let rect = CGRect(x: origin.x + center.x - size.width / 2, y: origin.y + center.y - size.height / 2, width: size.width, height: size.height)
+        let form = CallForm(rect: rect, cornerRadius: CallBubbleGestureResolver.rectangleCornerRadius, container: DeviceLayout.windowSize)
+        CallPipMorph.expand(callManager, from: CallShareCapsuleMotion.window(reduceMotion: reduceMotion, from: form), reduceMotion: reduceMotion)
     }
 
     // MARK: - Positioning
 
     private func bubbleCenter(in geometry: GeometryProxy, size: CGSize) -> CGPoint {
-        let margin = CallBubbleGestureResolver.bubbleEdgeMargin
-        let halfWidth = size.width / 2
-        let safeArea = geometry.safeAreaInsets
-        let x = callManager.bubbleEdge == .trailing
-            ? geometry.size.width - safeArea.trailing - margin - halfWidth
-            : safeArea.leading + margin + halfWidth
-        let availableHeight = geometry.size.height - safeArea.top - safeArea.bottom
-        let rawY = callManager.bubbleVerticalFraction * availableHeight
-        let clampedY = CallBubbleGestureResolver.clampedVerticalPosition(
-            rawY, availableHeight: availableHeight, bubbleRadius: size.height / 2
+        CallBubbleGestureResolver.center(
+            container: geometry.size, safeTop: windowInsets.top, safeBottom: windowInsets.bottom,
+            edge: callManager.bubbleEdge, verticalFraction: callManager.bubbleVerticalFraction, size: size
         )
-        return CGPoint(x: x, y: safeArea.top + clampedY)
     }
 
     // MARK: - Reposition drag
@@ -250,9 +273,23 @@ struct CallBubbleView: View {
         // own full-screen expansion.
         DragGesture(minimumDistance: 10)
             .onChanged { value in
-                dragTranslation = value.translation
+                let room = topEdge(in: geometry)
+                let height = CallReducedForm.elasticVerticalTranslation(value.translation.height, room: room)
+                dragTranslation = CGSize(width: value.translation.width, height: height)
+                let progress = CallReducedForm.dockProgress(topEdge: room + height)
+                if (progress >= 1) != (dockProgress >= 1) { HapticFeedback.light() }
+                dockProgress = progress
             }
             .onEnded { value in
+                let room = topEdge(in: geometry)
+                // #24156 — contre le bord haut, la vignette devient le bandeau.
+                if CallReducedForm.vignetteRelease(
+                    topEdge: room + value.translation.height,
+                    predictedTopEdge: room + value.predictedEndTranslation.height
+                ) == .dock {
+                    dock()
+                    return
+                }
                 let size = CallBubbleGestureResolver.interpolatedSize(progress: currentProgress)
                 let center = bubbleCenter(in: geometry, size: size)
                 // #19701 — l'élan du geste emporte la vignette au-delà du point de lâcher.
@@ -263,10 +300,10 @@ struct CallBubbleView: View {
                 let releasedY = center.y + glided.height
                 let edge = CallBubbleGestureResolver.snappedEdge(centerX: releasedX, screenWidth: geometry.size.width)
 
-                let safeArea = geometry.safeAreaInsets
-                let availableHeight = geometry.size.height - safeArea.top - safeArea.bottom
+                let insets = windowInsets
+                let availableHeight = geometry.size.height - insets.top - insets.bottom
                 let clampedY = CallBubbleGestureResolver.clampedVerticalPosition(
-                    releasedY - safeArea.top, availableHeight: availableHeight, bubbleRadius: size.height / 2
+                    releasedY - insets.top, availableHeight: availableHeight, bubbleRadius: size.height / 2
                 )
 
                 let glide = Animation.spring(
@@ -275,11 +312,29 @@ struct CallBubbleView: View {
                 )
                 withAnimation(reduceMotion ? nil : glide) {
                     dragTranslation = .zero
+                    dockProgress = 0
                     callManager.bubbleEdge = edge
                     callManager.bubbleVerticalFraction = availableHeight > 0 ? clampedY / availableHeight : 0
                 }
                 HapticFeedback.light()
             }
+    }
+
+    /// Le haut de la vignette, mesuré depuis le haut de la zone sûre.
+    private func topEdge(in geometry: GeometryProxy) -> CGFloat {
+        let size = CallBubbleGestureResolver.interpolatedSize(progress: currentProgress)
+        return bubbleCenter(in: geometry, size: size).y - size.height / 2 - windowInsets.top
+    }
+
+    /// #24156 — la vignette se fond dans le bandeau du haut, d'un ressort qui rebondit : le
+    /// bandeau descend du bord, la vidéo de l'autre à la place de son avatar.
+    private func dock() {
+        HapticFeedback.success()
+        withAnimation(reduceMotion ? nil : CallReducedFormMotion.dockSpring) {
+            callManager.displayMode = .pip
+            dragTranslation = .zero
+            dockProgress = 0
+        }
     }
 
     // MARK: - Pinch resize

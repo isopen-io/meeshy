@@ -4,7 +4,7 @@ import UIKit
 import MeeshyUI
 
 // #8063 — ce que l'écran d'appel montre du partage d'écran : le lanceur du
-// sélecteur système de diffusion, la bannière « vous partagez / X partage »,
+// sélecteur système de diffusion, la bannière « Écran partagé / Écran de X »,
 // et leurs libellés. Hors de `CallView.swift`, qui est hors budget de taille.
 
 enum CallScreenShareCopy {
@@ -26,15 +26,17 @@ enum CallScreenShareCopy {
         String(localized: "call.screenShare.hint", defaultValue: "Montre votre écran au correspondant pendant l'appel", bundle: .main)
     }
 
+    /// #24123 — moins de mots : « Écran partagé », le bouton Arrêter dit le reste.
     static var localBanner: String {
-        String(localized: "call.screenShare.local.banner", defaultValue: "Vous partagez votre écran", bundle: .main)
+        String(localized: "call.screenShare.local.banner", defaultValue: "Écran partagé", bundle: .main)
     }
 
+    /// #24123 — « Écran de Karim », la même étiquette que l'écran mis à la une.
     static func remoteBanner(name: String) -> String {
         guard !name.isEmpty else {
-            return String(localized: "call.screenShare.remote.banner.generic", defaultValue: "Votre correspondant partage son écran", bundle: .main)
+            return String(localized: "call.screenShare.remote.banner.generic", defaultValue: "Écran partagé", bundle: .main)
         }
-        return String(format: String(localized: "call.screenShare.remote.banner", defaultValue: "%@ partage son écran", bundle: .main), name)
+        return screenOf(name: name)
     }
 
     /// #8395 — l'étiquette d'un écran partagé mis à la une.
@@ -45,6 +47,42 @@ enum CallScreenShareCopy {
 
     static var stopCaption: String {
         String(localized: "call.screenShare.stop.caption", defaultValue: "Arrêter", bundle: .main)
+    }
+}
+
+/// #24193 — le partage d'écran se demande, se règle et dit son échec dans LA PLAQUE de la barre du bas.
+extension CallPlaque {
+    static func screenShareConfirm() -> CallPlaque {
+        CallPlaque(
+            id: "screenShare.confirm",
+            text: String(localized: "call.screenShare.confirm", defaultValue: "Valider ici partage votre écran", bundle: .main),
+            symbol: "rectangle.on.rectangle",
+            kind: .request(
+                accept: String(localized: "call.screenShare.confirm.accept", defaultValue: "Partager", bundle: .main),
+                decline: String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main)
+            )
+        )
+    }
+
+    static func screenShareRunning() -> CallPlaque {
+        CallPlaque(
+            id: "screenShare.running",
+            text: String(localized: "call.screenShare.running", defaultValue: "Votre écran est partagé", bundle: .main),
+            symbol: "rectangle.on.rectangle",
+            kind: .request(
+                accept: String(localized: "call.screenShare.running.continue", defaultValue: "Continuer", bundle: .main),
+                decline: CallScreenShareCopy.stopCaption
+            )
+        )
+    }
+
+    static func screenShareFailure() -> CallPlaque {
+        CallPlaque(
+            id: "screenShare.failure",
+            text: String(localized: "call.screenShare.error", defaultValue: "Impossible de partager l'écran", bundle: .main),
+            symbol: "exclamationmark.triangle",
+            kind: .announcement
+        )
     }
 }
 
@@ -67,17 +105,33 @@ final class ScreenSharePickerLauncher {
     /// Arrête le partage en cours, sinon ouvre la feuille — après avoir mis
     /// l'app en écoute : l'extension lancée sans app pour la recevoir
     /// s'arrêterait aussitôt.
-    func toggle(controller: CallScreenShareController) {
+    /// Rend `false` quand la diffusion ne peut pas démarrer (#24187) : l'appelant le dit dans la plaque.
+    @discardableResult
+    func toggle(controller: CallScreenShareController) -> Bool {
         guard !controller.isSharing else {
+            controller.stopSharing()
+            return true
+        }
+        guard controller.prepareBroadcast(),
+              let button = picker.subviews.compactMap({ $0 as? UIButton }).first else { return false }
+        HapticFeedback.light()
+        button.sendActions(for: .touchUpInside)
+        return true
+    }
+
+    /// #24193 — « Écran » ne lance plus la feuille système d'un toucher : la plaque demande d'abord, et
+    /// seule la réponse « Partager » ouvre la diffusion. Pendant un partage, le même bouton l'arrête.
+    func ask(controller: CallScreenShareController, controls: CallControlsController) {
+        guard !controller.isSharing else {
+            HapticFeedback.light()
             controller.stopSharing()
             return
         }
-        guard controller.prepareBroadcast() else { return }
-        HapticFeedback.light()
-        picker.subviews
-            .compactMap { $0 as? UIButton }
-            .first?
-            .sendActions(for: .touchUpInside)
+        controls.post(.screenShareConfirm()) { [weak self, weak controller, weak controls] accepted in
+            guard accepted, let self, let controller else { return }
+            guard !self.toggle(controller: controller) else { return }
+            controls?.post(.screenShareFailure())
+        }
     }
 
     var host: some View { ScreenSharePickerHost(picker: picker) }

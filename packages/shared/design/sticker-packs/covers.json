@@ -2,22 +2,40 @@
   "generated": "GÉNÉRÉ par `bun run compose:sticker-pack-covers` (#23144) — ne pas éditer. La couverture de chaque pack : l’image de repos de l’actif « * » de son premier item.",
   "size": 256,
   "covers": {
-    "mee": {
-      "key": "mee-coucou",
+    "mee-emotions": {
+      "key": "coucou",
       "source": "5f0059095167db8496bd8ca25ebad1adea3e462f767708d56d801bb4c38c18c4",
       "cover": {
-        "src": "f8177ec0a0e589c2.webp",
-        "bytes": 12176,
-        "sha256": "f8177ec0a0e589c221ad3dc12586c5b08f87c7aecd6de3f19d98f1afb5a55060"
+        "src": "12d4ff0771d09893.webp",
+        "bytes": 12188,
+        "sha256": "12d4ff0771d0989379c8c87b7014089764587ad47e448b7e39df47a21b49883f"
       }
     },
-    "meo": {
-      "key": "meo-salut",
+    "mee-moments": {
+      "key": "instant-soleil",
+      "source": "c2c1fae84630d22e742de4c919d5e77951a22ccd3d1f526264facc8ac9258e50",
+      "cover": {
+        "src": "04c1bcfcf49dff27.webp",
+        "bytes": 10546,
+        "sha256": "04c1bcfcf49dff271060c7e74767830cdf870095ba4532f22009103826137c71"
+      }
+    },
+    "meo-emotions": {
+      "key": "salut",
       "source": "58e47cb9aae19224c417ef005beb3873ca3e28dfc27779e4f4ee16e427a79b91",
       "cover": {
-        "src": "80e9869850509d74.webp",
-        "bytes": 9822,
-        "sha256": "80e9869850509d74af010331ce71048990fde7bc46d92098b2a0be04dc2fa7f3"
+        "src": "ec3c140a73de3a89.webp",
+        "bytes": 9852,
+        "sha256": "ec3c140a73de3a89b98d317b27b5444dc8bfb2106cdf15ac2e27aa1c39147874"
+      }
+    },
+    "meo-moments": {
+      "key": "instant-canicule",
+      "source": "1bf45d2b81398bdca5269f32258c2d373ac51a798e2d3378625f516538a9ca86",
+      "cover": {
+        "src": "c2b3ca3d09f14a5e.webp",
+        "bytes": 12470,
+        "sha256": "c2b3ca3d09f14a5e52a5515317e18b50324fb962de6c142f4667ec02bf3d0255"
       }
     },
     "mee-et-meo": {
@@ -29,43 +47,205 @@
         "sha256": "61e975422fe3b81361cb90cdce44fc7653688e70ba90b8534d7ef4d4f98aeb32"
       }
     },
-    "meeshy-animes": {
+    "animes": {
       "key": "calin",
       "source": "b6d208d3aac1a9f3366e66dbe92ff686e0b31d3d9c7a252339230d7cdbe798e4",
       "cover": {
-        "src": "6388394ccb7f9d17.webp",
-        "bytes": 13658,
-        "sha256": "6388394ccb7f9d176c7691648a4bfacca0735d6bdb2a965e359d0b15761fbeff"
+        "src": "3b06e731cca8e433.webp",
+        "bytes": 13676,
+        "sha256": "3b06e731cca8e433494deb4cddee4ef2d36c684c91e27386747cf446096a98dc"
       }
     },
-    "meeshy-moqueurs": {
-      "key": "mdr-bd",
-      "source": "1855a0ca78d1e50b929f7f5767f5a9945f40735c8983dae688d1e711693a3ed2",
-      "cover": {
-        "src": "33a60cd1edb9039d.webp",
-        "bytes": 10406,
-        "sha256": "33a60cd1edb9039d1ed2e664be9a86c5617b0fbacb515f959ede3454290c442b"
-      }
-    },
-    "meeshy-moqueurs-dessins": {
-      "key": "visage-mdr",
-      "source": "a33273e48802b44a04633467870c724e3032f4d54cc1e7d9ab9eca113e0ed59c",
-      "cover": {
-        "src": "5d0f7e8abb088766.webp",
-        "bytes": 9278,
-        "sha256": "5d0f7e8abb088766c329e8ce42da835658fe37e3afb9253b18da97bd6be05eb1"
-      }
-    },
-    "meeshy-fait-main": {
+    "langage-jeune": {
       "key": "jeune-tkt",
       "source": "8895406e39c5dff3a68f590d4d6789d35a6da7b66179547607d4ad5bd6a1a336",
       "cover": {
-        "src": "230e107ee5c75221.webp",
-        "bytes": 14758,
-        "sha256": "230e107ee5c752218ebec717973551b4b8b9a6e61143b8dbddfa17a701a955f4"
+        "src": "566be88d9070347d.webp",
+        "bytes": 15188,
+        "sha256": "566be88d9070347d95adb42e4826c5e6657e8bcb6045256b67be55af9646eace"
       }
     },
-    "meeshy-instants-heure": {
+    "amis": {
+      "key": "fratrie-t-inquiete-je-gere",
+      "source": "03a6ca246c449f6da45131e782f55d806a59eb48fec8c4033db953c5cd7dd9ef",
+      "cover": {
+        "src": "7d484a86fca31e2c.webp",
+        "bytes": 16866,
+        "sha256": "7d484a86fca31e2c9666eb1a926d3198f7e4de91b9aa8e35da4f203e187c5f32"
+      }
+    },
+    "amour": {
+      "key": "amour-je-t-aime",
+      "source": "b791426e2b49347927bdbd6c5a4548ae2fa16cffdc45e906e9365874a666d79b",
+      "cover": {
+        "src": "b64df64c84a2d872.webp",
+        "bytes": 9636,
+        "sha256": "b64df64c84a2d872b190d6d0ef5770cfa691589492bdf485ce9cf57032eca00c"
+      }
+    },
+    "couple": {
+      "key": "couple-bien-rentre-e",
+      "source": "fb683ed827472aafc753e3424b7019b0d3ea569ef3e01a3adc43b4c4cda26bb1",
+      "cover": {
+        "src": "2a4e58fb551ee576.webp",
+        "bytes": 8190,
+        "sha256": "2a4e58fb551ee576452b4881f2ef7d33b60a0397d5a53d1c794a454821a9db3e"
+      }
+    },
+    "famille": {
+      "key": "parent-a-table",
+      "source": "4abdcfd7d5f6164f8da8dbb4dbcf575559bcef614732e5cc9522c956fdb644a9",
+      "cover": {
+        "src": "c67aa6c0f0f6c1f4.webp",
+        "bytes": 7750,
+        "sha256": "c67aa6c0f0f6c1f403447184cd3329d053ad79530165a330b5c9b836ea45e089"
+      }
+    },
+    "travail": {
+      "key": "travail-en-reunion",
+      "source": "9b47a2a60b337e373bd1bd57084caec4a0fef54ebc938662148c11134d5237d7",
+      "cover": {
+        "src": "48bb2272dea045c5.webp",
+        "bytes": 6982,
+        "sha256": "48bb2272dea045c542e8fe04ba534188ce8ce5450d17162955c7c383651462a8"
+      }
+    },
+    "metiers": {
+      "key": "ingenieur-ca-compile",
+      "source": "ed8718321293ffa239bbde573dc7c0e89438716764e71b7f9190f98e956afe88",
+      "cover": {
+        "src": "11b2afc14d718fa4.webp",
+        "bytes": 9430,
+        "sha256": "11b2afc14d718fa407a84eb2da8295e4ad9093d42922125648642d747770f6b6"
+      }
+    },
+    "metiers-route": {
+      "key": "conducteur-road-trip",
+      "source": "b5418ba9c4e113d073b8eb3604095bd137a05155da74606204280e5e45fc27aa",
+      "cover": {
+        "src": "9a572af2ac146c07.webp",
+        "bytes": 10240,
+        "sha256": "9a572af2ac146c07a1621e0d7bcc5fa9a42deca8b685611013365096aa42ac06"
+      }
+    },
+    "ecole": {
+      "key": "eleve-devoirs",
+      "source": "074d17e9545cc53d6df3ea4a5e3885d22fba8efe5a9e3d68b848a4b0eaa5b74f",
+      "cover": {
+        "src": "3a434063decb4cd1.webp",
+        "bytes": 10526,
+        "sha256": "3a434063decb4cd1a1cd504842f3355869d7c2137143d8c178465de3f2033f7d"
+      }
+    },
+    "ras-le-bol": {
+      "key": "agacement-ca-m-enerve",
+      "source": "2f10870c0b1bf3c62d79e08864bbe7725015027da787da4d27b9b808c220545d",
+      "cover": {
+        "src": "6754215635afbb93.webp",
+        "bytes": 11896,
+        "sha256": "6754215635afbb939b54c13efd76a23df419d0541242078d86a21f7996c59e6c"
+      }
+    },
+    "bouderie": {
+      "key": "boude-je-boude",
+      "source": "a452d74a3d0d7789d255c42919cb7cff2a7f096628cb43aabc32b01813e8de7e",
+      "cover": {
+        "src": "f57305f94c4b9d75.webp",
+        "bytes": 11644,
+        "sha256": "f57305f94c4b9d75e5339ced3474007e6bfecc65d079712572c877800a425856"
+      }
+    },
+    "aie": {
+      "key": "douleur-aie-aie-aie",
+      "source": "9ed7d9c3a80d1d222d067dffc4c9f5920f15e615f6bb0ade16d930056f3fed42",
+      "cover": {
+        "src": "c22442d8112cf293.webp",
+        "bytes": 8930,
+        "sha256": "c22442d8112cf2938f3c9928e54a82b2c775caeb0918bed539f2bb0e724b8f58"
+      }
+    },
+    "defis": {
+      "key": "defi-on-y-va",
+      "source": "a4e98b3603c240535a6b5222904e9110c2b65537b34135527c77aecb4b1de012",
+      "cover": {
+        "src": "96db58d0b0ac5bf5.webp",
+        "bytes": 14718,
+        "sha256": "96db58d0b0ac5bf5db50670bb745fcda997052a40edc5cfe173580ef50fe4d69"
+      }
+    },
+    "humour": {
+      "key": "combo-postale-10",
+      "source": "596060c4208afa10d650878ac53026386e57357d1180cd50bf8203171caaaac2",
+      "cover": {
+        "src": "90aa572578d1d5b1.webp",
+        "bytes": 10642,
+        "sha256": "90aa572578d1d5b17362ff0a1048a86946c5321e11ac7ffa45d976e7ad54c8ed"
+      }
+    },
+    "mots-doux": {
+      "key": "croquis-etoile",
+      "source": "83a6d0a3ee0c0cd861694cf70d3df09dc0a5b95fe06c5191b77e54b7180c5b93",
+      "cover": {
+        "src": "6d0584f174e1c253.webp",
+        "bytes": 8238,
+        "sha256": "6d0584f174e1c253af9cf165bd763d321459efb3a70b686f0d51ffb262f4cbfe"
+      }
+    },
+    "actu": {
+      "key": "politique-votez",
+      "source": "2dae3a6a812423cfbf24d4e5488f926da4c805a574925b172f8b4fea363b1107",
+      "cover": {
+        "src": "c9bc839b24b207e6.webp",
+        "bytes": 18914,
+        "sha256": "c9bc839b24b207e60c39f12db08bfb59d65e9535bfd8de93178edf5ab82a3e59"
+      }
+    },
+    "main-heure": {
+      "key": "heure-cadran-0",
+      "source": "7c5073837f84005038964178efb223e4367bfe5a9edb81b3c29594273ac2591c",
+      "cover": {
+        "src": "58ee2122c5ce3bb6.webp",
+        "bytes": 10124,
+        "sha256": "58ee2122c5ce3bb646163d85aff186cd685e3b9cc82c7d269baceb85f1f9dc4f"
+      }
+    },
+    "main-lieux": {
+      "key": "lieu-tampon-9",
+      "source": "8faa12cb39a91fc6ad4e0c2bca8c63f4eda90a538610b4671e052812cc1d0633",
+      "cover": {
+        "src": "24d36efe4f7ed3ae.webp",
+        "bytes": 15950,
+        "sha256": "24d36efe4f7ed3aefb47f62c3fce45598dff97875aaa391bbbe363ecc1297dcb"
+      }
+    },
+    "main-meteo": {
+      "key": "meteo-chalk-12",
+      "source": "4e043cb9c3be24922fa79e34dc58ff2d3ff3c899e752c4a4b152950f9f859dd3",
+      "cover": {
+        "src": "1e41861e422f0b89.webp",
+        "bytes": 11014,
+        "sha256": "1e41861e422f0b896c988869782b483025a82d44941a11e18af7e2b3bc57c29a"
+      }
+    },
+    "main-fetes": {
+      "key": "fetes-bonne-annee",
+      "source": "841a2598901f10a9e2728481c5feaf62748a4f4b04fd78f809f9dfff74ec5981",
+      "cover": {
+        "src": "25ca17e46ddbac1e.webp",
+        "bytes": 16326,
+        "sha256": "25ca17e46ddbac1e2c56ab9420cda26176bba259d940a0cc13b34acea088f6a1"
+      }
+    },
+    "main-calendrier": {
+      "key": "journee-petit-matin",
+      "source": "6c62a17938b431f6d3b844c783d4b6a0584910adc4c025377be12e36f7cabfea",
+      "cover": {
+        "src": "e1a4c2bfecc88922.webp",
+        "bytes": 12060,
+        "sha256": "e1a4c2bfecc889226ae00f082ddd52f57db5eb15e139325fbd0a96b3eaa200d3"
+      }
+    },
+    "instants-heure": {
       "key": "heure-cadran",
       "source": "01f06651d1a11347c132484572b3891644575260c98a708951ec1accc6fae573",
       "cover": {
@@ -74,7 +254,7 @@
         "sha256": "677bc960e9b5ca781d7c65a0a367d56830be0f11ef546814d279d374c3727381"
       }
     },
-    "meeshy-instants-jours": {
+    "instants-jours": {
       "key": "date-tampon",
       "source": "d306e4a08856b91a1c0f1dbd75fc5fa3cd6a1bc4b4bfdbf658442bbd69d1a4b4",
       "cover": {
@@ -83,7 +263,7 @@
         "sha256": "596e20d28a7191eaef95daae7c971b1b5497c80b63722c40d59e12560a43fbd8"
       }
     },
-    "meeshy-instants-meteo": {
+    "instants-meteo": {
       "key": "meteo-papier",
       "source": "87d726bbce8c1c2a50fd9eec604bbf51ad4033107fb2d2aa3b970fd1470b9dfc",
       "cover": {
@@ -92,7 +272,7 @@
         "sha256": "4aa2d10933b748034a3d5550bf1da617361234487666076329e00cefaab8ebd6"
       }
     },
-    "meeshy-instants-route": {
+    "instants-route": {
       "key": "arrivee-carte",
       "source": "c456ec35eb95ebac9c4db1f1bb5654162c381a67519f4a3301e2182face3345d",
       "cover": {
@@ -101,7 +281,7 @@
         "sha256": "67cd7a4e53eb261a2b3999adecb1f16f0c53b552c58f6d0f58d7c664aecf9e62"
       }
     },
-    "meeshy-instants-voyage": {
+    "instants-voyage": {
       "key": "metro-volets",
       "source": "024d4ce7ae724703293eb0fb20024e9476544b5e3479f8223bf87ad822141c6e",
       "cover": {
@@ -110,7 +290,7 @@
         "sha256": "1e7b3df9ffce8ab01a04e8ead2f336fb3f48567f2119948a54e70817f597fc2d"
       }
     },
-    "meeshy-instants-sport": {
+    "instants-sport": {
       "key": "course-carte",
       "source": "cc1d1564be7411578023bf6b9af2534d3baf30678e377d9f5c045eeda1f3f80e",
       "cover": {
@@ -119,7 +299,7 @@
         "sha256": "801aaf74a55c86417962edb830d06e226960e1d70162c837ae256dd6da0ea291"
       }
     },
-    "meeshy-instants-routines": {
+    "instants-routines": {
       "key": "sommeil-papier",
       "source": "76fa67815effeb8d0cd183d8bcaa5ba1e0ed115b9686559bfbb275afd0ed976b",
       "cover": {
@@ -128,7 +308,7 @@
         "sha256": "b490fd936c6c0b4c3e44135ac2789e1f26f82b4390fcb6017e54b5b1bfc60045"
       }
     },
-    "meeshy-instants-mobile": {
+    "instants-mobile": {
       "key": "batterie-pile",
       "source": "c1d9aea04f30f0e5ba1a8b7a4e98e66145abfc31586902791338a01962362d6b",
       "cover": {
@@ -137,7 +317,7 @@
         "sha256": "52d0851c0a2346e3c01c9fa47e75d90a4302089142b5b4f9fe609ef553e5f50c"
       }
     },
-    "meeshy-instants-ecrans": {
+    "instants-ecrans": {
       "key": "musique-polaroid",
       "source": "ab9d09abee47c6293e2edbdb60370a2b5654e0789aa7424c5b60df507d76a8ea",
       "cover": {
@@ -146,7 +326,7 @@
         "sha256": "e0a6bfc17c75beac23cf7f9bfd36ae3dce049a0a70a83d75beaca5573ac8ac08"
       }
     },
-    "meeshy-instants-lien": {
+    "instants-lien": {
       "key": "langues-tampon",
       "source": "484547d97ec95d60dfabebe464d73042a88fc4f2866bcc37a2a25fec826da020",
       "cover": {
@@ -155,7 +335,7 @@
         "sha256": "66001f121330eb655a2923774cb7e08a97164d98320d48c8ab0f0527f882104a"
       }
     },
-    "meeshy-instants-pratique": {
+    "instants-pratique": {
       "key": "colis-carte",
       "source": "e6846ede2ccb814331725b2b80815aec8bd4e0afc495615704122cc3c0b7c34e",
       "cover": {
@@ -164,7 +344,7 @@
         "sha256": "41c2d1d6f48665abf4582f34992f51b3e4f49f5c80974084a2b677c8257bafcb"
       }
     },
-    "meeshy-instants-fetes": {
+    "instants-fetes": {
       "key": "fetes-papier",
       "source": "3dd6d0efcf3d4a5868a7492b7d7aa7274f0b2175c030cd507574d9aef409fabf",
       "cover": {
@@ -173,7 +353,7 @@
         "sha256": "07781420ef64f028971e48a95f6db1100fbc1ab13d4d6b4596a198cb480aa6b6"
       }
     },
-    "meeshy-instants-jeux": {
+    "instants-jeux": {
       "key": "match-led",
       "source": "8327cca5e38f0b9eeb500ad3efcebc2550dbc6d54c51a90f28d2085a87580c4a",
       "cover": {
@@ -182,112 +362,283 @@
         "sha256": "dd648cac6399b316213699e2c3b78d460d41daad6f56ddf0bfde565c63094401"
       }
     },
-    "meeshy-monde-reel": {
+    "monde-aplat": {
       "key": "nuage-aplat",
       "source": "ae2963c5d6d94f0114fda7d427b5d389fb954b6d914702f9c4615279965bcfe1",
       "cover": {
-        "src": "3e1a11c03b105ecf.webp",
-        "bytes": 4204,
-        "sha256": "3e1a11c03b105ecfd009a9ad136307a8aaa5330dedb00416a9ad6d32fcadc15a"
+        "src": "3703c9e215e17f40.webp",
+        "bytes": 4384,
+        "sha256": "3703c9e215e17f408a4e773404740187f7d57645d22d2e3b893c380de874334e"
       }
     },
-    "mee-meo-nouveau-trait": {
-      "key": "oeil-beurre-noir-meo",
-      "source": "4dee7b1724e29deb025e5528497f0ca3c5c5db2c25e6b0ffb784c393fe70c3e8",
+    "monde-trait": {
+      "key": "nuage-trait",
+      "source": "06af6c9455fdb44383bd115d1e8a28f39914d055c02e29ca76a7e6d629ec8ab8",
       "cover": {
-        "src": "7807ebc448939623.webp",
-        "bytes": 17908,
-        "sha256": "7807ebc448939623469dad052f13da41194273afbc04ee7f37816fe1fffb2681"
+        "src": "0312b5866346cadb.webp",
+        "bytes": 5852,
+        "sha256": "0312b5866346cadbd449a23ff2b74fe1a6fe8a14339097b4d945c9dec983cf1d"
       }
     },
-    "meeshy-calendrier": {
+    "monde-papier": {
+      "key": "nuage-papier",
+      "source": "0fb0d10e6d49a6f98d695febde555d094d2b9a29c5247c52ef13043c44414af9",
+      "cover": {
+        "src": "328a2e41dace4c9d.webp",
+        "bytes": 4318,
+        "sha256": "328a2e41dace4c9d299858c9ec845e9c7aa120a17101adb25aeb59105ee5b2d6"
+      }
+    },
+    "monde-bombe": {
+      "key": "nuage-bombe",
+      "source": "112586fab4e8e2cf7e5e1f332a0143a1458df5455cff393d83527b4de05b698d",
+      "cover": {
+        "src": "b9bf049c5fc3ff2d.webp",
+        "bytes": 9302,
+        "sha256": "b9bf049c5fc3ff2d1f2390526d9bb77c3caa346de74c756ae619ecd221653930"
+      }
+    },
+    "monde-craie": {
+      "key": "nuage-craie",
+      "source": "868fc37f88b5a33ada3e610d2840db52c57a0caede84aac8050376363c45d680",
+      "cover": {
+        "src": "65ba3d42806036c9.webp",
+        "bytes": 7256,
+        "sha256": "65ba3d42806036c9300cbf453cce0aebd230263ee1719dc83142b841888c9d9d"
+      }
+    },
+    "monde-neon": {
+      "key": "nuage-neon",
+      "source": "aceefd7c46e07965d2fa3bc67787d97839081e72014d953afa9087ad68f4ede0",
+      "cover": {
+        "src": "c0e6f0668b146c9d.webp",
+        "bytes": 7380,
+        "sha256": "c0e6f0668b146c9db43229ba1e302df8351a839e1f053021b21e6e5fa18879b4"
+      }
+    },
+    "animaux": {
+      "key": "chat-joie",
+      "source": "9fb45013d5c2135aa2d2fd0738e29dc6c6f4890eed4bc2c2421930f3cbc9f80e",
+      "cover": {
+        "src": "0a66adac1281779d.webp",
+        "bytes": 12608,
+        "sha256": "0a66adac1281779de266e5d352a71987cee872e829e81c38e3be801fb891263e"
+      }
+    },
+    "situations": {
+      "key": "situation-jarrive",
+      "source": "f27f770c69a566bde337412f4712444a6462b22bba7bb3ddf2756c072d87dd6b",
+      "cover": {
+        "src": "e50020ff263374fa.webp",
+        "bytes": 14118,
+        "sha256": "e50020ff263374fad1fbfff7bf240443177b4bcd8b6c1302bcf6bcb00aa54a6b"
+      }
+    },
+    "trait-mee": {
+      "key": "oeil-beurre-noir-mee",
+      "source": "c875c585773f0bc09efaee1d8b00726192d00087f3e09b6aeee2f9c2acd85a4d",
+      "cover": {
+        "src": "927effb55e9d57e8.webp",
+        "bytes": 12444,
+        "sha256": "927effb55e9d57e84e609e7463cbbc085ff8e82695c6cb5e87b080ee4ead0d97"
+      }
+    },
+    "trait-meo": {
+      "key": "oeil-beurre-noir-meo",
+      "source": "e0662dc9162ae77020ea87035dc2fd920bc881b268d5c887a6b993c6746ab6ef",
+      "cover": {
+        "src": "341f3894ced107c5.webp",
+        "bytes": 17934,
+        "sha256": "341f3894ced107c58e910ebb34401063c00be67f191da756733f54abdc143794"
+      }
+    },
+    "mdr": {
+      "key": "mdr-bd",
+      "source": "1855a0ca78d1e50b929f7f5767f5a9945f40735c8983dae688d1e711693a3ed2",
+      "cover": {
+        "src": "807f96605a63f132.webp",
+        "bytes": 10492,
+        "sha256": "807f96605a63f132278dd06e3b5c714d12e8629c5a0f69356e48ea12ccd0aece"
+      }
+    },
+    "ptdr": {
+      "key": "ptdr-peinture",
+      "source": "6e02e66cfe466bbf428e0856a763eacf1b2f049873ba2125add237ab177ecf76",
+      "cover": {
+        "src": "5607fd2772909b8b.webp",
+        "bytes": 9146,
+        "sha256": "5607fd2772909b8b284ea76a9aae57ed3e93dd83ed21a2717c0ef5bf328db9cb"
+      }
+    },
+    "moqueries": {
+      "key": "cheh-bonhomme",
+      "source": "fae1a64188ba28d4099835db56a4ae5a37b9d87ac330a43f817ba77d5c7e6a41",
+      "cover": {
+        "src": "e616037647df9238.webp",
+        "bytes": 10976,
+        "sha256": "e616037647df9238dd4dc33742e257e90a3185d044a37a51827bff75e9962d4e"
+      }
+    },
+    "cheh": {
+      "key": "bien-fait-peinture",
+      "source": "b61f97752a67aedbcf397615b4f6987565070000cd69d1005ae7bf26f9bca446",
+      "cover": {
+        "src": "5357551f05837a87.webp",
+        "bytes": 10312,
+        "sha256": "5357551f05837a87c3e0b425ad954f3e93cd533db5863dd1d6fab581f844ea29"
+      }
+    },
+    "tu-deranges": {
+      "key": "toc-toc-bd",
+      "source": "68a5ad4e654e44e3bb95d6a8cc96e62da9fb2cc3f7f295a7ebd08b5a73fef8c7",
+      "cover": {
+        "src": "dd3b4fb495cf1b3f.webp",
+        "bytes": 10488,
+        "sha256": "dd3b4fb495cf1b3f94e692880f741d6a91f51dcbf122056d27e01a8d37d7606b"
+      }
+    },
+    "je-denonce": {
+      "key": "c-est-lui-griffon",
+      "source": "4742cbfce2caf1ca76114f1caebe3139261c8097b1e4307409611a316a1972bc",
+      "cover": {
+        "src": "68368951f9bdbc0a.webp",
+        "bytes": 9440,
+        "sha256": "68368951f9bdbc0a605bfb050df6188756b91bd5cd297206019f90dd38c5b451"
+      }
+    },
+    "non-merci": {
+      "key": "non-point-sel",
+      "source": "44a2fde9f500cb3331117eed3a219c2ad0b86380aea22d279d3b38405956d188",
+      "cover": {
+        "src": "7c15622bac03c070.webp",
+        "bytes": 3876,
+        "sha256": "7c15622bac03c070f50579a7ef4c9897a06e0fea95cdf3be6068088134f47b6d"
+      }
+    },
+    "ghoste": {
+      "key": "laisse-en-vu-glitch",
+      "source": "042f5f1c23db31aa244670475c9c91ead61fd3f6117f86f1471d75b41dac0705",
+      "cover": {
+        "src": "bb953ecbd72b0711.webp",
+        "bytes": 5722,
+        "sha256": "bb953ecbd72b0711cc35b9937c789c25ff07bc85af5a6ad03b4805f809c4a98f"
+      }
+    },
+    "ca-chauffe": {
+      "key": "trop-chaud-flammes",
+      "source": "c239ff1f67e77827efb4b3017583b563af5fc05b7839e010873d359f31ca998d",
+      "cover": {
+        "src": "65d4b363884fd47f.webp",
+        "bytes": 11770,
+        "sha256": "65d4b363884fd47f87f60a603b8bcfd0f59f6ba9a75d8e059bd3c495df1ff2b3"
+      }
+    },
+    "il-fait-froid": {
+      "key": "brrr-glace",
+      "source": "c8bfff2e1641847fbc746608e66f7582820bacc907be11c54fafb6b265fb8320",
+      "cover": {
+        "src": "262062d02a05b20f.webp",
+        "bytes": 8730,
+        "sha256": "262062d02a05b20facbea64303220a05291b9507d9f4c764ccbca9c1d3ba0d73"
+      }
+    },
+    "moqueurs-dessines": {
+      "key": "visage-mdr",
+      "source": "a33273e48802b44a04633467870c724e3032f4d54cc1e7d9ab9eca113e0ed59c",
+      "cover": {
+        "src": "14d3ec5566dc3309.webp",
+        "bytes": 9416,
+        "sha256": "14d3ec5566dc33094ffe962c5a74de527c377406aa12050c980f9f6e152c2d17"
+      }
+    },
+    "calendrier": {
       "key": "jour-mardi",
       "source": "2fb440e4baffff9b4f197df09ab138ba3947f3ab3de8e75b66e569bb2384b4db",
       "cover": {
-        "src": "ee3f97380474869e.webp",
-        "bytes": 8992,
-        "sha256": "ee3f97380474869ef61335aa6ad78e9726f543713dfcaa62e178428206945ece"
+        "src": "52ab353b4dbc65ff.webp",
+        "bytes": 9314,
+        "sha256": "52ab353b4dbc65ffd62e1d8713958dd29788d9593d6e559010a4bcf1cd70e36c"
       }
     },
-    "meeshy-meteo-fetes": {
+    "meteo-fetes": {
       "key": "meteo-soleil",
       "source": "2fa2c19e045b51e68524f8f5d6e3953a8fa20c7f4aba4f848278f14811980422",
       "cover": {
-        "src": "14dadd20dc672371.webp",
-        "bytes": 9982,
-        "sha256": "14dadd20dc672371456e9864dd9855224ea57ec3fe24d3b31a838d5816a150b9"
+        "src": "30bdab8a96a6238c.webp",
+        "bytes": 10068,
+        "sha256": "30bdab8a96a6238c713bb83b34eccfef0280643d5b8e2363fc6a0fa4120a443e"
       }
     },
-    "meeshy-lieux": {
+    "lieux": {
       "key": "lieu-plaque",
       "source": "4f45087cc348c048dc295dd4b5cf8d28e04e6f214923a7e7cbf37ddf72c3b073",
       "cover": {
-        "src": "1898bb3261823b24.webp",
-        "bytes": 8794,
-        "sha256": "1898bb3261823b24f1583cb1a2a6f754d88805fade446bab028e8e2561269a5a"
+        "src": "8154ac7295e64cae.webp",
+        "bytes": 8826,
+        "sha256": "8154ac7295e64cae47a50672f85e2076832bb71a4dab9671eab6072d4bcb45e1"
       }
     },
-    "meeshy-monuments": {
+    "monuments": {
       "key": "monument-tour-eiffel",
       "source": "5d7850a95a839660b324cddd2d5b164edc9e290961839daf4ef084335c65d5b0",
       "cover": {
-        "src": "cbc5023249b6b495.webp",
-        "bytes": 8646,
-        "sha256": "cbc5023249b6b495efd0602814944b033e8d87224345d9b6f2897475d252842b"
+        "src": "e33ecada769f17df.webp",
+        "bytes": 8886,
+        "sha256": "e33ecada769f17dff000e44b0c52dc6ded7c438ac9bcc2282446b046a23a33ad"
       }
     },
-    "meeshy-duos": {
+    "duos": {
       "key": "duo-decalage-a",
       "source": "1e9f382141ea3bf0a66fe49bba003ade9c8aac0b91784ce200f24d157c9e6afe",
       "cover": {
-        "src": "5ce0994e9ba8be12.webp",
-        "bytes": 13188,
-        "sha256": "5ce0994e9ba8be125b4556df51abca3a96b762a4b411cd76af44308677a04e83"
+        "src": "8ccb085bfd8ec03a.webp",
+        "bytes": 13280,
+        "sha256": "8ccb085bfd8ec03add223d4a0492119d2c8d83414e55758055397a8ff14a3fa7"
       }
     },
-    "meeshy-kawaii": {
+    "kawaii": {
       "key": "kawaii-miam-onigiri-timide",
       "source": "3d238e7e1bd155304382ce1c2616ddbf5706a05236292b3c66cab44b6dee0b1c",
       "cover": {
-        "src": "63576ed0de566458.webp",
-        "bytes": 6518,
-        "sha256": "63576ed0de56645871edbcc61221a32d4a92fae499ae72a18d80cee6354f402a"
+        "src": "860556b0e0b37906.webp",
+        "bytes": 6878,
+        "sha256": "860556b0e0b37906690f77ef7e47e2d48da92c42f8279e0ce5c089c470327bfa"
       }
     },
-    "meeshy-droles": {
+    "droles": {
       "key": "drole-quotidien-tartine",
       "source": "1f092e0aa6c3621b400d07edbd0459cdf9e0d0aa87a87484619b7ef925c396cf",
       "cover": {
-        "src": "bf73f45836472cc1.webp",
-        "bytes": 5588,
-        "sha256": "bf73f45836472cc125ee120c6deba7b4317c72ae6cbda1b9566b86831cd410c4"
+        "src": "93eb1da879b7ad79.webp",
+        "bytes": 5584,
+        "sha256": "93eb1da879b7ad79a4ae0ff3d1beee93f99665ec3eab547b862a979bd2fa4429"
       }
     },
-    "meeshy-culture": {
+    "culture": {
       "key": "culture-art-joconde",
       "source": "12941355a8c5f67c8e810f2fe8c809f59cf85debb92eaddb9f6eb103d6ceba8d",
       "cover": {
-        "src": "d9db876ea40284d0.webp",
-        "bytes": 9394,
-        "sha256": "d9db876ea40284d096c57926727cb194f79640076cac7ba027376ead558ff9cd"
+        "src": "31ac77a03ad3cd2a.webp",
+        "bytes": 9504,
+        "sha256": "31ac77a03ad3cd2ad99f8ebb5ed6d863ef0a81ca87ef868fe6ab25e110874185"
       }
     },
-    "meeshy-geek": {
+    "geek": {
       "key": "nerd-sciences-chat-schrodinger",
       "source": "e80f9e1875613278ddb38b865b23a98e5456bfeb6fb89334ec5383d15cfc5451",
       "cover": {
-        "src": "f99a167eb0886d0d.webp",
-        "bytes": 9420,
-        "sha256": "f99a167eb0886d0d7c52da46a1d0205952598d960bd510a5d1a9317e45b36a10"
+        "src": "4174f5d644496d66.webp",
+        "bytes": 9394,
+        "sha256": "4174f5d644496d66a15358e8b750bf4f69c6cec406274780ebe9e92a81537a2c"
       }
     },
-    "meeshy-v1": {
+    "archive-v1": {
       "key": "pizza-joie",
       "source": "cd49863f86d28247614545158894d562fee4dca362c68eeb8ef3b7b3f4879c4e",
       "cover": {
-        "src": "b9c5537b6d8df0b6.webp",
-        "bytes": 10546,
-        "sha256": "b9c5537b6d8df0b68f23d3a9e4997a3c518a8d9f7ce1f4560034d0e8c1c63b5d"
+        "src": "f10b1d6f79b57665.webp",
+        "bytes": 10852,
+        "sha256": "f10b1d6f79b57665474e702a96f8582147adbc3b6224fd21c94274ac1a11747a"
       }
     }
   }

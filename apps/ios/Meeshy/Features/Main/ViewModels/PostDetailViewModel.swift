@@ -147,7 +147,9 @@ class PostDetailViewModel: ObservableObject {
         // local data instead of a blank state (mirror of
         // `ConversationViewModel.loadMessages` draining NSEPendingMessageConsumer).
         await NSEPendingPostConsumer.shared.consumeAll()
+        ContentOpenTrace.postStage("nseDrained")
         let cacheResult = await CacheCoordinator.shared.feed.load(for: postId)
+        ContentOpenTrace.postStage("cache=\(Self.traceLabel(cacheResult))")
         // Une publication encore dans la file (#14929) n'existe pas côté
         // serveur : sa carte optimiste est servie par l'hôte, et un GET sur son
         // cmid ne rendrait qu'une absence.
@@ -200,10 +202,20 @@ class PostDetailViewModel: ObservableObject {
         )
     }
 
+    private static func traceLabel(_ result: CacheResult<[FeedPost]>) -> String {
+        switch result {
+        case .fresh(let posts, _): posts.isEmpty ? "fresh-empty" : "fresh"
+        case .stale(let posts, _): posts.isEmpty ? "stale-empty" : "stale"
+        case .expired: "expired"
+        case .empty: "empty"
+        }
+    }
+
     private func refreshPost(_ postId: String) async {
         defer { isLoading = false }
         do {
             let apiPost = try await postService.getPost(postId: postId)
+            ContentOpenTrace.postStage("network")
             let feedPost = apiPost.toFeedPost(preferredLanguages: preferredLanguages)
             post = feedPost
             await bestEffort("postDetailViewModel.feed.savePost", category: .cache) { try await CacheCoordinator.shared.feed.save([feedPost], for: postId) }

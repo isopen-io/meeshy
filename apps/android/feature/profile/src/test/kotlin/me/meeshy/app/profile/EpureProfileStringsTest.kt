@@ -69,6 +69,32 @@ class EpureProfileStringsTest {
     }
 
     @Test
+    fun `a pending request reads in two words behind its icon, the sentence stays for the voice (#24050)`() {
+        assertThat(epure("values-fr")["profile_connection_context_sent_short"]).isEqualTo("Demande envoyée")
+        assertThat(epure("values")["profile_connection_context_sent_short"]).isEqualTo("Request sent")
+        assertThat(epure("values-fr")["profile_connection_context_received_short"]).isEqualTo("Demande reçue")
+        assertThat(epure("values")["profile_connection_context_received_short"]).isEqualTo("Request received")
+        assertThat(all("values-fr")["profile_connection_context_received"]).isEqualTo("%1\$s souhaite entrer en contact avec vous.")
+        folders.forEach { folder ->
+            listOf("sent", "received").forEach { side ->
+                val short = all(folder).getValue("profile_connection_context_${side}_short")
+                assertWithMessage("$folder $side").that(short.trim().split(Regex("\\s+")).size).isAtMost(3)
+            }
+        }
+    }
+
+    @Test
+    fun `a card with no link to share says so in one short line (#24050)`() {
+        assertThat(all("values-fr")["fiche_links_empty"]).isEqualTo("Aucun lien à partager")
+        assertThat(all("values")["fiche_links_empty"]).isEqualTo("No link to share")
+        val fr = all("values-fr").getValue("fiche_links_empty")
+        folders.forEach { assertWithMessage(it).that(all(it).getValue("fiche_links_empty").length).isAtMost(32) }
+        folders.filter { it != "values-fr" }.forEach {
+            assertWithMessage("traduit, jamais copié du français : $it").that(all(it)["fiche_links_empty"]).isNotEqualTo(fr)
+        }
+    }
+
+    @Test
     fun `the voice card says what the sample is, in a sentence readable at rest`() {
         assertThat(epure("values-fr")["profile_voice_what"]).isEqualTo("Sa voix clonée lit ses vocaux traduits dans votre langue.")
         assertThat(epure("values")["profile_voice_what"]).isEqualTo("Their cloned voice reads their voice messages translated into your language.")

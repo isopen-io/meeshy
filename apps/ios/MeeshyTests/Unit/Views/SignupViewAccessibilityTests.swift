@@ -147,9 +147,14 @@ final class SignupViewAccessibilityTests: XCTestCase {
     /// une parce que ses deux voisins d'usage en ont une : ouvrir le sélecteur
     /// de pays et ouvrir la feuille de langue. Un contrôle qui RÉVÈLE quelque
     /// chose se sent, sur cet écran, depuis #5555.
-    func test_signupView_keepsItsFifteenHaptics_andTheInfoHintCarriesItsOwn() throws {
+    ///
+    /// **TREIZE depuis #23998.** « Valider mon compte maintenant » quitte
+    /// l'écran avec sa réussite et son échec (moins deux), et la puce
+    /// d'identité, qui RÉVÈLE l'éditeur, se sent comme ses deux voisines de
+    /// révélation (plus un).
+    func test_signupView_keepsItsThirteenHaptics_andTheInfoHintCarriesItsOwn() throws {
         let body = try signupViewCode()
-        XCTAssertEqual(occurrences(of: "HapticFeedback.", in: body), 14)
+        XCTAssertEqual(occurrences(of: "HapticFeedback.", in: body), 13)
         XCTAssertEqual(occurrences(of: "HapticFeedback.", in: try code(Self.infoHint)), 1,
                        "déplier un (i) se sent — et UNE fois, dans le composant partagé")
         XCTAssertTrue(body.contains("HapticFeedback.success()"),
@@ -301,13 +306,19 @@ final class SignupViewAccessibilityTests: XCTestCase {
     ///
     /// Sans ce témoin, la note disparaîtrait au premier remaniement d'écran
     /// sans que rien ne rougisse — un champ muet n'échoue jamais.
-    func test_phoneField_statesWhatTheNumberUnlocks() throws {
+    ///
+    /// **Retourné par #23998** (directive porteur du 2026-12-15 : « éviter trop
+    /// d'information, les détails dans le contrat d'utilisation »). La phrase
+    /// d'utilité quitte l'écran. Ce témoin garde désormais l'autre moitié : la
+    /// phrase ne revient ni sous le champ ni en `accessibilityHint`, et le
+    /// champ garde son nom accessible et son refus.
+    func test_phoneField_carriesNoPermanentBenefit_andKeepsItsNameAndItsRefusal() throws {
         let body = try signupViewCode()
-        XCTAssertTrue(body.contains("auth.signup.phone.benefit"),
-                      "l'écran DOIT dire ce que le numéro ouvre")
+        XCTAssertFalse(body.contains("phoneBenefit"), "plus de phrase permanente sous le numéro")
+        XCTAssertFalse(body.contains("auth.signup.phone.benefit"))
         let phone = try fieldBody("phoneField", in: body)
-        XCTAssertTrue(phone.contains("Text(phoneBenefit)"),
-                      "et le champ téléphone DOIT l'AFFICHER (#8842) — un texte défini mais jamais monté n'informe personne")
+        XCTAssertTrue(phone.contains("errorRow(for: .phoneNumber)"), "le refus du numéro reste dit sous le champ")
+        XCTAssertTrue(phone.contains(".accessibilityLabel("), "le champ garde son nom accessible")
     }
 
     // MARK: - Un détail REPLIÉ n'est pas un détail PERDU
@@ -324,26 +335,24 @@ final class SignupViewAccessibilityTests: XCTestCase {
     /// La cible tactile compte double ici : le (i) vit DANS le cadre du champ,
     /// une rangée de 48 pt — `meeshyTapTarget()` y tient ses 44 pt sans ajouter
     /// la moindre hauteur, ce qui est exactement la raison de l'avoir mis là.
-    func test_fieldNotes_areReadAtRest_andTheFieldAnnouncesThemToo() throws {
+    ///
+    /// **Retourné par #23998** : plus AUCUNE note permanente sous un champ.
+    /// `fieldBlock` n'a plus de paramètre de note, donc aucun champ ne peut en
+    /// reposer une par habitude ; le bloc libelle toujours son champ, et le
+    /// refus reste la seule chose qui se pose sous lui.
+    func test_fieldBlock_carriesNoPermanentNote_onlyTheLabelAndTheRefusal() throws {
         let body = try signupViewCode()
 
-        // #17671 (règle 7) : la phrase d'un champ propre à Meeshy se lit sous lui,
-        // elle n'est plus rangée derrière un (i). Le CHAMP la porte aussi en
-        // `accessibilityHint` : VoiceOver l'énonce en posant le doigt dessus.
-        XCTAssertTrue(body.contains("FieldBlockAccessibility(label: label, hint: note ?? \"\", applies: labelsContent)"),
-                      "le CHAMP porte la phrase : VoiceOver l'énonce sans la chercher")
-        XCTAssertTrue(body.contains("content.accessibilityLabel(label).accessibilityHint(hint)"),
-                      "le modificateur du bloc POSE la phrase sur le champ")
-        XCTAssertFalse(body.contains("AuthInfoHintButton"), "plus aucun (i) dans l'inscription")
+        XCTAssertTrue(body.contains("FieldBlockAccessibility(label: label, applies: labelsContent)"),
+                      "le CHAMP porte son nom : VoiceOver l'énonce")
+        XCTAssertTrue(body.contains("content.accessibilityLabel(label)"))
+        XCTAssertFalse(body.contains("AuthInfoHintButton"), "aucun (i) dans l'inscription")
         XCTAssertFalse(body.contains("AuthInfoHintText"))
         let callSites = body.components(separatedBy: "fieldBlock(").dropFirst()
             .map { $0.components(separatedBy: ") {").first ?? "" }
-        XCTAssertTrue(callSites.contains { $0.contains("note:") },
-                      "au moins un champ du bloc porte sa phrase — sinon ce témoin ne mesure rien")
-        for call in callSites where call.contains("note:") {
-            XCTAssertFalse(call.contains("labelsContent: false"),
-                           "un champ qui porte une phrase ne peut pas se libeller seul : elle ne serait plus énoncée")
-        }
+        XCTAssertGreaterThanOrEqual(callSites.count, 2, "le balayage ne voit plus les champs — il serait vert par omission")
+        XCTAssertFalse(callSites.contains { $0.contains("note:") }, "aucun champ ne pose de note permanente sous lui")
+        XCTAssertTrue(body.contains("errorRow(for: field)"), "le refus d'un champ reste dit sous lui")
     }
 
     /// Le composant (i) partagé vit encore dans MeeshyUI (le mot de passe oublié
@@ -366,16 +375,21 @@ final class SignupViewAccessibilityTests: XCTestCase {
     /// mettre un mot de passe maintenant ? » qui se déplie ». Le libellé ne
     /// se dit plus « facultatif » (#6582, comme le web) : le bouton actif
     /// sans lui le prouve.
-    func test_passwordField_explainsItsConsequence_atRest() throws {
+    ///
+    /// **Retourné par #23998** : la conséquence se lit dans le contrat, plus
+    /// sous le champ. Le champ reste un choix (jamais dit « facultatif »),
+    /// rangé dans l'éditeur d'identité que la puce ouvre.
+    func test_passwordField_carriesNoPermanentNote_andLivesInTheIdentityEditor() throws {
         let body = try signupViewCode()
         let password = try fieldBody("passwordField", in: body)
 
         XCTAssertFalse(password.lowercased().contains("facultatif"))
-        XCTAssertTrue(body.contains("auth.signup.password.why.detail"),
-                      "la conséquence de son absence DOIT être dite : la porte devient l'e-mail")
-        XCTAssertTrue(password.contains("Text(passwordWhyDetail)"),
-                      "et elle se LIT sous le champ, sans dépliement (#17671, règle 7)")
+        XCTAssertFalse(body.contains("auth.signup.password.why"), "ni question à déplier, ni phrase sous le champ")
+        XCTAssertFalse(body.contains("passwordWhyDetail"))
         XCTAssertFalse(password.contains("isPasswordWhyExpanded"), "plus de question à déplier")
+        let editor = try fieldBody("identityEditor", in: body)
+        XCTAssertTrue(editor.contains("passwordField"), "le mot de passe se saisit dans l'éditeur d'identité")
+        XCTAssertTrue(editor.contains("derivedIdentityBlock"), "avec le nom affiché et le pseudo")
     }
 
     // MARK: - Le nom affiché aussi : facultatif, et sa conséquence dite
@@ -414,6 +428,10 @@ final class SignupViewAccessibilityTests: XCTestCase {
 
     /// Aucun geste intermédiaire : ni état « en édition », ni bouton crayon,
     /// ni prénom / nom (ils se changent depuis l'espace de compte).
+    ///
+    /// **#23998** : au repos, l'identité est une PUCE (`@pseudo`) ; la toucher
+    /// ouvre l'éditeur sur place. Ce n'est pas le retour du crayon : il n'y a
+    /// toujours ni état « en édition » par champ, ni prénom / nom.
     func test_derivedIdentity_hasNoEditButton_andNoCivilNames() throws {
         let body = try signupViewCode()
         XCTAssertFalse(body.contains("isEditingIdentity"), "plus de bloc replié derrière « Modifier »")
@@ -422,12 +440,33 @@ final class SignupViewAccessibilityTests: XCTestCase {
         XCTAssertFalse(bloc.contains("firstName"), "le prénom n'est pas saisi à l'inscription")
     }
 
+    /// Au repos : deux puces et rien d'autre (#23998). La puce d'identité dit le
+    /// pseudo qui partira et ouvre l'éditeur ; un refus (pseudo pris, nom ou mot
+    /// de passe invalide) l'ouvre de lui-même, sinon le refus serait caché.
+    func test_identityChip_opensTheEditor_andARefusalOpensItByItself() throws {
+        let body = try signupViewCode()
+        let chip = try fieldBody("identityChip", in: body)
+        XCTAssertTrue(chip.contains("Text(verbatim: identityChipTitle)"), "la puce dit le PSEUDO qui partira")
+        XCTAssertTrue(body.contains("let pseudo = viewModel.form.effectiveUsername"), "celui que l'envoi portera")
+        XCTAssertTrue(chip.contains("isIdentityEditorOpen.toggle()"), "la toucher ouvre et referme l'éditeur")
+        XCTAssertTrue(chip.contains("minHeight: MeeshyControlSize.tapTarget"), "cible de 44 pt")
+        XCTAssertTrue(chip.contains(".accessibilityLabel("), "VoiceOver la nomme")
+        XCTAssertTrue(chip.contains("auth.signup.identity.chip.hint"), "et dit ce que le toucher ouvre")
+        XCTAssertTrue(body.contains("isIdentityEditorOpen || viewModel.identityNeedsAttention"),
+                      "un refus d'identité ouvre l'éditeur sans geste")
+        XCTAssertFalse(body.contains("validateNowButton"), "« Valider mon compte maintenant » a quitté l'écran")
+        XCTAssertFalse(body.contains("auth.signup.card.validateNow"))
+    }
+
     /// Le mot de passe paraît quand l'identité est DÉFINIE, avec sa conséquence
     /// lisible au repos (#7897, #17671).
-    func test_passwordField_waitsForTheIdentity_andExplainsItself() throws {
+    /// **Retourné par #23998** : le mot de passe ne paraît plus tout seul quand
+    /// l'identité est définie ; il vit dans l'éditeur, qui ne se montre que si
+    /// on l'ouvre ou si un refus l'exige. Plus d'état de révélation à part.
+    func test_passwordField_showsWithTheIdentityEditor_notByItself() throws {
         let body = try signupViewCode()
-        XCTAssertTrue(body.contains("isIdentityDefined"))
-        XCTAssertTrue(body.contains("auth.signup.password.why.detail"))
+        XCTAssertFalse(body.contains("isPasswordRevealed"), "plus de révélation séparée du mot de passe")
+        XCTAssertTrue(body.contains("if showsIdentityEditor"), "l'éditeur ne se monte que demandé ou exigé")
     }
 
     /// L'AVERTISSEMENT DE VALIDATION passe derrière un (i) (#6626).
@@ -440,18 +479,17 @@ final class SignupViewAccessibilityTests: XCTestCase {
     ///
     /// Ce qui ne doit pas se perdre, c'est son TEXTE — d'où la seconde moitié :
     /// le (i) du champ e-mail déplie toujours la note de validation.
-    func test_emailField_showsTheVerificationNoticeAtRest() throws {
+    ///
+    /// **Retourné par #23998** : ni note ni (i). Le champ e-mail ne porte que
+    /// son nom et son refus ; « adresse déjà prise » garde son bloc.
+    func test_emailField_carriesNoNotice_theTakenAddressBlockStays() throws {
         let body = try signupViewCode()
         let email = try fieldBody("emailField", in: body)
-        XCTAssertTrue(email.contains("note: emailNote"), "le champ e-mail pose sa phrase sous lui")
-
-        let start = try XCTUnwrap(body.range(of: "private var emailNote: String {"),
-                                  "la phrase du champ e-mail est introuvable")
-        let rest = body[start.upperBound...]
-        let note = rest[..<(rest.range(of: "\n    private var ")?.lowerBound ?? rest.endIndex)]
-        XCTAssertTrue(note.contains("auth.signup.email.verificationNotice"),
-                      "la phrase reste, son texte ne change pas de clé")
-        XCTAssertFalse(body.contains("auth.signup.email.hintLabel"), "la question « Pourquoi un lien » est retirée")
+        XCTAssertFalse(email.contains("note:"), "le champ e-mail ne pose plus de phrase sous lui")
+        XCTAssertFalse(body.contains("emailNote"))
+        XCTAssertFalse(body.contains("auth.signup.email.verificationNotice"))
+        XCTAssertFalse(body.contains("auth.signup.email.hintLabel"), "la question « Pourquoi un lien » reste retirée")
+        XCTAssertTrue(body.contains("emailTakenActions"), "« Est-ce vous ? » reste proposé sous une adresse déjà prise")
     }
 
     /// Les `defaultValue:` du fichier — la copie que l'utilisateur lit.

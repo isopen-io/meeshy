@@ -6,7 +6,8 @@
  * pour KLIPY. Ce module les traduit en `StickerRef`, à la version COURANTE du pack :
  *  - `mee.<id>` et `cat.<dossier>.<nom>` par la table générée (`legacy-sticker-identities.json`, C2b ;
  *    C3 y ajoutera les gabarits) — elle ne quitte JAMAIS la passerelle ;
- *  - `pack.<slug>.<clé>` par le manifeste courant de ce pack ;
+ *  - `pack.<slug>.<clé>` par le manifeste courant de ce pack — celui de son successeur pour un pack d'avant le
+ *    découpage thématique (#23999, table d'alias) ;
  *  - un glyphe par sa clé d'emoji ;
  *  - un sticker de bibliothèque par son `publicId`, pour son PROPRIÉTAIRE seulement : la ligne d'un autre
  *    compte rend `null`, exactement comme une ligne inconnue — aucune existence révélée.
@@ -29,7 +30,9 @@ import {
   type PackStickerRef,
   type StickerRef,
 } from '@meeshy/shared/types/sticker-ref';
+import { resolveStickerIdentity, type StickerPackAliases } from '@meeshy/shared/types/sticker-pack-aliases';
 import legacyTable from './legacy-sticker-identities.json';
+import { startupStickerPackAliases } from './stickerPackAliases';
 import type { OwnedStickerIdentity } from './StickerLibrary';
 import type { StickerPackRevisionFile, StickerPackRevisions } from './StickerPackRevisions';
 
@@ -58,6 +61,8 @@ export type LegacyStickerIdentityDeps = {
   readonly findOwnedStickers: (ownerId: string, rowIds: readonly string[]) => Promise<ReadonlyMap<string, OwnedStickerIdentity>>;
   /** La table des anciennes identités ; la table générée par défaut. */
   readonly table?: ReadonlyMap<string, PackItemAddress>;
+  /** La table d'alias du découpage thématique (#23999), qui traduit `pack.<ancien slug>.<clé>` ; celle du dépôt par défaut. */
+  readonly aliases?: StickerPackAliases;
 };
 
 type PackItemAddress = { readonly pack: string; readonly key: string };
@@ -123,8 +128,16 @@ const thirdPartyAddress = (templateId: string): PackItemAddress | null => {
   return { pack: rest.slice(0, dot), key: rest.slice(dot + 1) };
 };
 
-const templateAddress = (table: ReadonlyMap<string, PackItemAddress>, templateId: string): PackItemAddress | null =>
-  table.get(templateId) ?? (templateId.startsWith('pack.') ? thirdPartyAddress(templateId) : null);
+/** `pack.<slug>.<clé>` d'un pack d'avant le découpage thématique (#23999) se lit à sa place d'aujourd'hui. */
+const packAddress = (aliases: StickerPackAliases, address: PackItemAddress): PackItemAddress | null =>
+  resolveStickerIdentity(aliases, `${address.pack}/${address.key}`);
+
+const templateAddress = (table: ReadonlyMap<string, PackItemAddress>, aliases: StickerPackAliases, templateId: string): PackItemAddress | null => {
+  const tabled = table.get(templateId);
+  if (tabled !== undefined) return tabled;
+  const address = templateId.startsWith('pack.') ? thirdPartyAddress(templateId) : null;
+  return address === null ? null : packAddress(aliases, address);
+};
 
 type OwnedStickers = ReadonlyMap<string, OwnedStickerIdentity>;
 
@@ -149,7 +162,7 @@ async function translateWith(
       return key === null ? null : { kind: 'emoji', key };
     }
     case 'template': {
-      const address = templateAddress(deps.table ?? GENERATED_TABLE, identity.templateId);
+      const address = templateAddress(deps.table ?? GENERATED_TABLE, deps.aliases ?? startupStickerPackAliases().table, identity.templateId);
       return address === null ? null : packRefAt(current, address);
     }
     case 'library':

@@ -151,7 +151,9 @@ export function generateSessionToken(): string {
  * - Android App: "Meeshy-Android/1.0.0" (future)
  * - Web App: Standard browser User-Agent (Safari, Chrome, etc.)
  */
-function getSessionExpiryDays(deviceInfo: RequestContext['deviceInfo']): number {
+function getSessionExpiryDays(
+  deviceInfo: { readonly rawUserAgent?: string | null; readonly type?: string | null } | null | undefined
+): number {
   const userAgent = deviceInfo?.rawUserAgent || '';
 
   // Check if it's a native mobile app (iOS/Android)
@@ -169,6 +171,23 @@ function getSessionExpiryDays(deviceInfo: RequestContext['deviceInfo']): number 
   // Default for desktop/browser
   logger.debug('Desktop/browser session', { expiryDays: SESSION_EXPIRY_DESKTOP_DAYS });
   return SESSION_EXPIRY_DESKTOP_DAYS;
+}
+
+/**
+ * #23996 — la durée de la CLASSE d'une session déjà ouverte, lue sur sa ligne :
+ * confiance, sinon la loi de naissance (`getSessionExpiryDays`) rejouée sur le
+ * `userAgent` et le `deviceType` que la ligne a gardés. Jamais sur la requête
+ * en cours : la classe est celle de l'ouverture.
+ */
+export type SessionClassRow = {
+  readonly isTrusted?: boolean | null;
+  readonly userAgent?: string | null;
+  readonly deviceType?: string | null;
+};
+
+export function sessionLifetimeDays(session: SessionClassRow): number {
+  if (session.isTrusted === true) return SESSION_EXPIRY_TRUSTED_DAYS;
+  return getSessionExpiryDays({ rawUserAgent: session.userAgent, type: session.deviceType });
 }
 
 /**
@@ -349,7 +368,8 @@ export async function invalidateSession(
     });
     if (count > 0) await retireEncryptedDevices(db, { sessionId });
     return count > 0;
-  } catch {
+  } catch (error: unknown) {
+    logger.error('session not invalidated', { sessionId, reason, error });
     return false;
   }
 }

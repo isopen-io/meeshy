@@ -535,8 +535,8 @@
     <string name="sticker_sheet_instants_lieu">Lugares</string>
     <string name="sticker_sheet_instants_message">Mensajes</string>
     <string name="sticker_sheet_instants_meteo">Tiempo</string>
-    <string name="sticker_sheet_instants_moment">Momentos</string>
-    <string name="sticker_sheet_instants_title">Instantes</string>
+    <string name="sticker_sheet_instants_moment">Momentos del día</string>
+    <string name="sticker_sheet_instants_title">Momentos</string>
     <string name="sticker_sheet_intent_amour_hint">Para una palabra dulce, un beso, un abrazo o una declaración</string>
     <string name="sticker_sheet_intent_amour_title">Decir te quiero</string>
     <string name="sticker_sheet_intent_bonjour_title">Hola, gracias</string>

@@ -18,26 +18,45 @@ struct ConversationHeaderCallCluster: View {
     let secondaryColor: String
     let engagementConversationId: String?
 
+    /// L'instantané d'appel, lu sans réveiller la pile (#7955) : la
+    /// conversation qui héberge l'appel en cours n'offre plus ni appel, ni
+    /// Bring, ni talkie (#24155) : seulement le compteur, qui ramène à l'appel
+    /// (#24156).
+    @State private var callSnapshot = CallHeaderSnapshotStore.shared.snapshot
+
     var body: some View {
         HStack(spacing: 0) {
-            if case .peer(let userId)? = entry?.callee {
-                ConversationHeaderBringButton(userId: userId, peerName: peerName)
-                    .id(userId)
+            switch callSnapshot.headerOffer(in: conversationId) {
+            case .allActions: callActions
+            case .counterOnly: callSlot
             }
-            if let peer = talkiePeer {
-                ConversationHeaderTalkieButton(userId: peer, peerName: peerName, accentColor: accentColor, secondaryColor: secondaryColor)
-                    .id(peer)
-                    .zIndex(-1)
-            }
-            ConversationHeaderCallSlot(
-                entry: entry,
-                conversationId: conversationId,
-                calleeName: calleeName,
-                accentColor: accentColor,
-                secondaryColor: secondaryColor,
-                engagementConversationId: engagementConversationId
-            )
         }
+        .onReceive(CallHeaderSnapshotStore.shared.$snapshot) { callSnapshot = $0 }
+    }
+
+    @ViewBuilder
+    private var callActions: some View {
+        if case .peer(let userId)? = entry?.callee {
+            ConversationHeaderBringButton(userId: userId, peerName: peerName)
+                .id(userId)
+        }
+        if let peer = talkiePeer {
+            ConversationHeaderTalkieButton(userId: peer, peerName: peerName, accentColor: accentColor, secondaryColor: secondaryColor)
+                .id(peer)
+                .zIndex(-1)
+        }
+        callSlot
+    }
+
+    private var callSlot: some View {
+        ConversationHeaderCallSlot(
+            entry: entry,
+            conversationId: conversationId,
+            calleeName: calleeName,
+            accentColor: accentColor,
+            secondaryColor: secondaryColor,
+            engagementConversationId: engagementConversationId
+        )
     }
 
     private var talkiePeer: String? {

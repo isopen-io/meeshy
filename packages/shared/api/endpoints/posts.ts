@@ -36,6 +36,9 @@ export const byPostIdCommentsByCommentIdLike = (postId: string, commentId: strin
 /** GET /api/v1/posts/:postId/comments/:commentId/replies */
 export const byPostIdCommentsByCommentIdReplies = (postId: string, commentId: string): string => `/api/v1/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}/replies`;
 
+/** POST /api/v1/posts/:postId/comments/:commentId/transcribe */
+export const byPostIdCommentsByCommentIdTranscribe = (postId: string, commentId: string): string => `/api/v1/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}/transcribe`;
+
 /** POST /api/v1/posts/:postId/comments/:commentId/translate */
 export const byPostIdCommentsByCommentIdTranslate = (postId: string, commentId: string): string => `/api/v1/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}/translate`;
 

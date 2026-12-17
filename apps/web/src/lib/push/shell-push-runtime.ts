@@ -49,7 +49,7 @@ export function shellPushUrl(target: PushTapTarget): string {
     case 'discover':
       return href('discover', undefined, target.search);
     case 'userProfile':
-      return href('userProfile', target.params);
+      return href('userProfile', target.params, target.search);
     /* #18052 — « vous avez été ajouté à la communauté » ouvre son détail, comme `sw-push.js`. */
     case 'community':
       return href('community', target.params);

@@ -48,6 +48,6 @@ public enum StickerPackRevisionLimits {
 
     /// Les slugs qu'aucun pack de stickers ne prend : les segments d'adresse de l'API des packs et les onglets
     /// fixes des boutiques, puis les noms que prend la référence.
-    public static let reservedSlugs = ["submissions", "pending", "installed", "mine", "favorites", "shop"]
+    public static let reservedSlugs = ["submissions", "pending", "installed", "mine", "favorites", "shop", "aliases"]
         + StickerRefLimits.referenceNamespaces
 }

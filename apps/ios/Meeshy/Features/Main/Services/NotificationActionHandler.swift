@@ -73,6 +73,8 @@ final class NotificationActionHandler: NotificationActionHandling {
     /// « Tu es où ? » (#23175) : le toucher présente la feuille, « Non » répond par REST, « Oui » (app ouverte) lit la
     /// position au premier plan.
     private let handleLocationAsk: @MainActor (LocationAskNotificationGesture, [AnyHashable: Any]) async -> Void
+    /// #24226 — Accepter / Refuser l'enregistrement d'un appel depuis la notification locale.
+    private let answerCallRecording: @MainActor (String, [AnyHashable: Any]) async -> Void
     private let markReadThroughStore: @MainActor (String) async -> Bool
     let recordPendingRevocations: @MainActor ([String]) -> Void
     /// L'unique consommation du SDK, injectée pour que les tests l'observent :
@@ -210,6 +212,11 @@ final class NotificationActionHandler: NotificationActionHandling {
         handleLocationAsk: @escaping @MainActor (LocationAskNotificationGesture, [AnyHashable: Any]) async -> Void = {
             await LocationAskCenter.live.handle($0, userInfo: $1)
         },
+        answerCallRecording: @escaping @MainActor (String, [AnyHashable: Any]) async -> Void = { action, userInfo in
+            guard let recording = CallManagerHost.shared.manager?.recording,
+                  let accepted = CallRecordingConsentNotification.answer(action: action, userInfo: userInfo, phase: recording.phase) else { return }
+            _ = recording.answer(accepted: accepted)
+        },
         markReadThroughStore: @escaping @MainActor (String) async -> Bool = {
             await ConversationStore.shared.markReadDurably($0)
         },
@@ -225,6 +232,7 @@ final class NotificationActionHandler: NotificationActionHandling {
         self.answerBatteryAsk = answerBatteryAsk
         self.presentBatteryAsk = presentBatteryAsk
         self.handleLocationAsk = handleLocationAsk
+        self.answerCallRecording = answerCallRecording
         self.repliesAwaitingRegime = repliesAwaitingRegime
         self.awaitingReplyRules = awaitingReplyRules
         self.destinationGuard = destinationGuard
@@ -285,8 +293,7 @@ final class NotificationActionHandler: NotificationActionHandling {
         case UNNotificationDefaultActionIdentifier:
             await handleDefaultTap(payload, userInfo: userInfo)
 
-        case UNNotificationDismissActionIdentifier:
-            break
+        case UNNotificationDismissActionIdentifier: break
 
         case MeeshyNotificationAction.markRead.rawValue:
             await handleMarkRead(payload)
@@ -331,6 +338,7 @@ final class NotificationActionHandler: NotificationActionHandling {
         case MeeshyNotificationAction.batteryAskYes.rawValue, MeeshyNotificationAction.batteryAskNo.rawValue,
              MeeshyNotificationAction.locationAskYes.rawValue, MeeshyNotificationAction.locationAskNo.rawValue:
             await handleAskAnswer(actionIdentifier, payload: payload, userInfo: userInfo)
+        case MeeshyNotificationAction.callRecordingAccept.rawValue, MeeshyNotificationAction.callRecordingRefuse.rawValue: await answerCallRecording(actionIdentifier, userInfo)
 
         case MeeshyNotificationAction.declineCall.rawValue:
             // Silent decline — no navigation. The VoIP layer handles the
@@ -356,6 +364,7 @@ final class NotificationActionHandler: NotificationActionHandling {
             await consumeTapped(payload)
             return
         }
+        if userInfo["type"] as? String == CallRecordingConsentNotification.type { return }
         if userInfo["type"] as? String == LocationAskContract.notificationType, isAddressedToActiveAccount(userInfo) {
             await handleLocationAsk(.tap, userInfo)
             await consumeTapped(payload)

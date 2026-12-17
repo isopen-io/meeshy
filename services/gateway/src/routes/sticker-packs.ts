@@ -13,7 +13,8 @@
  *   - `POST   /sticker-packs/:slug/review`       le publier ou le refuser (`canModerateContent`) ; approuver
  *                                                 publie la version suivante du slug (#23143) ;
  *   - `GET    /sticker-packs/:slug/revisions/:rev` le manifeste IMMUABLE d'une version (#23143), public ;
- *   - `GET    /sticker-packs/installed/revisions` les paires (slug, version) des packs installés (#23143).
+ *   - `GET    /sticker-packs/installed/revisions` les paires (slug, version) des packs installés (#23143) ;
+ *   - `GET    /sticker-packs/aliases`            la table d'alias des stickers (#23999), publique.
  *
  * Le format et sa validation vivent dans `packages/shared/types/sticker-pack.ts`,
  * la loi dans `services/stickers/StickerPacks.ts` ; cette route n'en fait que la
@@ -51,6 +52,7 @@ import {
   type StickerPackRevisions,
 } from '../services/stickers/StickerPackRevisions';
 import { STICKER_PACK_SUBMISSION_BUDGET } from '../services/stickers/stickerPackBudget';
+import { startupStickerPackAliases, type ServedStickerPackAliases } from '../services/stickers/stickerPackAliases';
 import { computeETag, ifNoneMatchMatches, sendWithValidator } from '../utils/etag';
 import { logError } from '../utils/logger';
 import {
@@ -280,7 +282,12 @@ export type StickerPacksRoutesOptions = {
   /** Le registre des packs officiels (#23143) ; avec `revisions`, qui en sert les versions. Ceux du démarrage par défaut. */
   readonly index?: PackIndex;
   readonly revisions?: StickerPackRevisions;
+  /** La table d'alias des stickers (#23999) ; celle du dépôt par défaut. */
+  readonly aliases?: ServedStickerPackAliases;
 };
+
+/** La table d'alias change avec un déploiement : une heure en cache, revalidée par son empreinte. */
+export const STICKER_PACK_ALIASES_CACHE_CONTROL = 'public, max-age=3600';
 
 /** Une version ne change jamais : un an en cache, partagé, sans jamais revalider. */
 export const STICKER_PACK_REVISIONS_CACHE_CONTROL = 'public, max-age=31536000, immutable';
@@ -369,6 +376,49 @@ function registerInstalledRevisionsRoute(
       if (sendWithValidator(request, reply, computeETag(served)) === 'not-modified') return reply;
       return sendSuccess(reply, served);
     }),
+  );
+}
+
+const aliasesJsonSchema = {
+  type: 'object',
+  properties: {
+    version: { type: 'integer' },
+    publisher: { type: 'string' },
+    packs: {
+      type: 'object',
+      description: 'Un ancien slug → son dossier et les packs qui l’ont remplacé, dans l’ordre de l’étagère',
+      additionalProperties: { type: 'object', properties: { dir: { type: 'string' }, successors: { type: 'array', items: { type: 'string' } } } },
+    },
+    items: { type: 'object', description: 'Un ancien id de catalogue (`<dossier>.<nom>`) → `<pack>/<clé>`', additionalProperties: { type: 'string' } },
+  },
+} as const;
+
+function registerAliasesRoute(fastify: FastifyInstance, aliases: () => ServedStickerPackAliases) {
+  fastify.get(
+    '/aliases',
+    {
+      config: { rateLimit: revisionRateLimit },
+      schema: {
+        description:
+          'La table d’alias des stickers (#23999) : le découpage thématique du 2026-12-15 a renommé les packs et les ' +
+          'clés du catalogue (`créateur.pack.clé`). `packs` : un ancien slug → son dossier et les packs qui l’ont ' +
+          'remplacé ; `items` : un ancien id de catalogue (`<dossier>.<nom>`) → `<pack>/<clé>`. Les clients y résolvent un ' +
+          'favori, un récent ou un gabarit d’hier ; une version de manifeste reste immuable et servie, l’alias ne sert qu’à ' +
+          'ce qui désigne un sticker sans version. Publique, la même pour tous ; ETag fort égal au SHA-256 du fichier du ' +
+          'dépôt, 304 sans corps à qui le présente dans `If-None-Match`.',
+        tags: ['stickers'],
+        summary: 'Get the sticker alias table',
+        response: { 200: envelope(aliasesJsonSchema), 304: notModifiedJsonSchema, 429: errorResponseSchema, 500: errorResponseSchema },
+      },
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const served = aliases();
+      const etag = `"${served.sha256}"`;
+      reply.header('ETag', etag);
+      reply.header('Cache-Control', STICKER_PACK_ALIASES_CACHE_CONTROL);
+      if (ifNoneMatchMatches(request.headers['if-none-match'], etag)) return reply.code(304).send();
+      return sendSuccess(reply, served.table);
+    },
   );
 }
 
@@ -647,6 +697,7 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
   );
 
   registerInstalledRevisionsRoute(fastify, { packs, guarded, sources });
+  registerAliasesRoute(fastify, () => options.aliases ?? startupStickerPackAliases());
   registerRevisionManifestRoute(fastify, sources);
 
   fastify.get(

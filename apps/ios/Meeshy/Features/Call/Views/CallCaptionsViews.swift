@@ -113,13 +113,18 @@ struct CallCaptionRow: View {
     /// #16665 — « Karim · a capturé l'écran · 12:40 » : le pseudo à sa
     /// couleur, la phrase et l'heure en encre secondaire, jamais colorées.
     private var eventLine: some View {
-        CallCaptureSentence.text(
-            name: line.speakerName,
-            nameColor: speakerColor,
-            tail: [line.text, line.timeLabel ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
-            tailColor: MeeshyColors.mediaChromeTertiary
-        )
-        .multilineTextAlignment(.leading)
+        HStack(alignment: .firstTextBaseline, spacing: MeeshySpacing.xsPlus) {
+            if let symbol = line.eventSymbol {
+                CallJournalLineIcon(symbol: symbol, color: MeeshyColors.mediaChromeTertiary)
+            }
+            CallCaptureSentence.text(
+                name: line.speakerName,
+                nameColor: speakerColor,
+                tail: [line.text, line.timeLabel ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
+                tailColor: MeeshyColors.mediaChromeTertiary
+            )
+            .multilineTextAlignment(.leading)
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(line.announcement ?? line.text)
@@ -249,6 +254,8 @@ struct CallCaptionsBand: View {
     let hasOwnGlass: Bool
     let onToggleOriginal: (UUID) -> Void
     let onOpenJournal: (() -> Void)?
+    /// #24255 — une plaque prend la ligne des informations secondaires : la note et « Journal » s'effacent.
+    var showsFooter = true
 
     @State private var now = CallMonotonicClock.seconds()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -314,7 +321,7 @@ struct CallCaptionsBand: View {
     @ViewBuilder
     private var footer: some View {
         let note = CallCaptionsCopy.footer(CallCaptionsFooter.resolve(lines: settledLines))
-        if note != nil || onOpenJournal != nil {
+        if showsFooter, note != nil || onOpenJournal != nil {
             HStack(spacing: MeeshySpacing.sm) {
                 if let note {
                     Text(note)
@@ -347,6 +354,13 @@ struct CallCaptionsBand: View {
 /// journal ; journal ouvert dans la pilule, à la même place, un disque blanc plein à icône et
 /// texte sombres qui le referme (P6, P9b — comme la colonne du grand écran, #17932). Une seule
 /// pièce pour les deux états : VoiceOver y lit une bascule.
+/// #24197 — le disque « Journal » visible, réduit de deux cinquièmes ; sa cible tactile garde
+/// 44 pt par une marge invisible.
+nonisolated enum CallJournalButtonMetrics {
+    static let visualHeight: CGFloat = 26
+    static let touchOutset: CGFloat = 9
+}
+
 struct CallJournalButton: View {
     let isOpen: Bool
     let action: () -> Void
@@ -358,17 +372,18 @@ struct CallJournalButton: View {
             HStack(spacing: MeeshySpacing.xsPlus) {
                 if isOpen {
                     Image(systemName: "list.bullet.rectangle")
-                        .font(.footnote.weight(.semibold))
+                        .font(.caption2.weight(.semibold))
                         .accessibilityHidden(true)
                 }
                 Text(CallCaptionsCopy.journal)
-                    .font(.footnote.weight(.semibold))
+                    .font(.caption2.weight(.semibold))
             }
             .foregroundStyle(ink)
-            .padding(.horizontal, MeeshySpacing.mdPlus)
-            .frame(minHeight: 44)
+            .padding(.horizontal, MeeshySpacing.sm)
+            .frame(height: CallJournalButtonMetrics.visualHeight)
             .callChipGlass(isActive: isOpen, tint: .white)
-            .contentShape(Capsule())
+            .padding(.vertical, CallJournalButtonMetrics.touchOutset)
+            .contentShape(Rectangle())
         }
         .buttonStyle(CallPressButtonStyle(glassPressesItself: true))
         .optionalAccessibilityHint(isOpen ? nil : CallCaptionsCopy.journalHint)

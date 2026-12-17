@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Ma carte de configuration et ma poignée, iso iOS #22230 (#22199) : clés reprises de Localizable.xcstrings. -->
 <resources>
-    <string name="map_self_status_nobody">Niemand kann dich sehen</string>
+    <string name="map_self_status_nobody">Niemand</string>
     <string name="map_self_locating">Dein Standort wird gesucht…</string>
     <string name="map_self_askable">Aktiviere deinen Standort, um dich auf der Karte zu sehen</string>
     <string name="map_self_refused">Standort nicht erlaubt · aktiviere ihn in den Einstellungen</string>

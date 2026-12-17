@@ -204,6 +204,8 @@
     "POST /api/v1/admin/ops/:operation",
     "POST /api/v1/admin/posts/:postId/gestures",
     "POST /api/v1/admin/posts/gestures",
+    "POST /api/v1/admin/rate-limits/reset",
+    "POST /api/v1/admin/rate-limits/users/:userId/reset",
     "POST /api/v1/admin/reports",
     "POST /api/v1/admin/reports/:id/assign",
     "POST /api/v1/admin/reports/:reportId/act",
@@ -263,6 +265,14 @@
    "reason": "Jeton d'activité en direct d'Apple (Live Activity, #19463) : seul iOS en enregistre un ; Android suit le partage de position par sa notification en cours.",
    "routes": [
     "POST /api/v1/me/live-activity-tokens"
+   ]
+  },
+  {
+   "status": "hors-perimetre-mobile",
+   "reason": "Webhook de WhatsApp Cloud API (#24088) : la vérification de l'abonnement et la remise du message qui prouve la détention d'un numéro. Seuls les serveurs de Meta l'appellent, jamais une app.",
+   "routes": [
+    "GET /api/v1/webhooks/whatsapp",
+    "POST /api/v1/webhooks/whatsapp"
    ]
   },
   {
@@ -336,7 +346,6 @@
     "GET /api/v1/packs/lens/:slug/document",
     "GET /api/v1/packs/wallpaper/:slug/contract",
     "GET /api/v1/publishers/:slug",
-    "GET /api/v1/publishers/:slug/page",
     "GET /api/v1/publishers/me",
     "GET /api/v1/posts/:postId/media/:mediaId/export",
     "GET /api/v1/posts/:postId/objects/:objectId/responses",
@@ -506,6 +515,21 @@
    "routes": [
     "DELETE /api/v1/relations/:userId/location/known",
     "POST /api/v1/relations/location/asks/:askId/answer"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "Vérifier son numéro en envoyant un message WhatsApp (#24088) : la passerelle ouvre le défi et dit s'il est relevé. Elle les sert avant ses clients ; iOS les déclare (AuthEndpoint) et Android les portera avec son geste de vérification (#24092).",
+   "routes": [
+    "GET /api/v1/auth/phone/whatsapp-challenge/:challengeId",
+    "POST /api/v1/auth/phone/whatsapp-challenge"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "Transcrire la voix d'un commentaire (#24200) : la passerelle sert la transcription à la demande d'un vocal de commentaire, et iOS offre « Transcrire » sur les posts, les réels et les stories. Android la portera avec son propre geste « Transcrire » (#24205).",
+   "routes": [
+    "POST /api/v1/posts/:postId/comments/:commentId/transcribe"
    ]
   },
   {

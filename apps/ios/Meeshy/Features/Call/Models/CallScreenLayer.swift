@@ -83,6 +83,15 @@ enum CallScreenLayer: Equatable, Sendable {
         pillPanel == nil
     }
 
+    /// #24197 — le bouton Sous-titres vit dans le (…) : au repos comme (…) ouvert, même par-dessus un
+    /// journal rangé, la pilule garde la zone des sous-titres. Une option dessinée dans la pilule la remplace.
+    var keepsCaptionsInThePill: Bool {
+        switch self {
+        case .idle, .menu, .menuOverJournal: return true
+        case .panel, .mode: return false
+        }
+    }
+
     var showsFamilyRows: Bool {
         switch self {
         case .menu, .menuOverJournal: return true

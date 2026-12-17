@@ -9,7 +9,6 @@ import { AvatarMenuTrigger } from './avatar-menu';
 import { PersonName } from './person-name';
 import { ChromeActionDisc, CHROME_ACTION_HIT_CLASS } from './chrome-action';
 import { Glyph } from './glyph';
-import { ReadingModeChip } from './reading-mode-chip';
 import { ThreadCallButton } from './thread-call-button';
 import { ThreadFallLine } from './thread-fall-line';
 import { ThreadInactivityLine } from './thread-inactivity-line';
@@ -29,7 +28,7 @@ import { usePhoneUnreachableBadge } from '@/lib/phone-reachability/use-phone-rea
 import type { ListConversation } from '@/lib/api/list-preview';
 import type { Conversation } from '@/lib/api/types';
 import type { MenuRow } from '@/lib/reading-mode/catalog';
-import { apiConfig } from '@/lib/api/config';
+import { callStore, liveCallIn } from '@/lib/calls/call-store';
 import { sessionStore } from '@/lib/api/session';
 import { callsAvailable } from '@/lib/calls/calls-availability';
 import { avatarOf, initialsOf, peerOf, presenceKeyOf } from '@/lib/view/conversation';
@@ -96,11 +95,8 @@ export function ThreadHeader({
   expanded,
   onToggleExpanded,
   onOpenDetails,
-  currentRowTitle,
-  isAuto,
   readingMenuRows,
   onSelectReadingMode,
-  onResetReadingModeToAuto,
   preview = false,
   flameDismissed = false,
   onDismissFlame,
@@ -162,11 +158,10 @@ export function ThreadHeader({
    * dans les deux cas — le menu d'avatar (#7828). Absent, rien ne les promet.
    */
   readonly onOpenDetails?: (() => void) | undefined;
-  readonly currentRowTitle: string;
-  readonly isAuto: boolean;
+  /** Les modes du fil : la recherche y lit le mode courant pour savoir où atterrir. Le CHOIX du mode, lui, n'est plus
+   * dans l'en-tête : il se règle avec le fond, dans « Fond et couleur » (#24154). */
   readonly readingMenuRows: readonly MenuRow[];
   readonly onSelectReadingMode: (mode: ConversationReadingMode) => void;
-  readonly onResetReadingModeToAuto: () => void;
 }) {
   /* DÉRIVÉ ICI, comme la présence du pair plus bas (#6975) : cette
      coquille ne porte aucune RÈGLE, mais elle descend déjà les deux lois de
@@ -292,9 +287,12 @@ export function ThreadHeader({
      Proche, jamais chiffré ni en aperçu. Une voix qui part ou arrive prend
      toute la barre : le reste s'efface sans libérer sa place, et le pointeur
      qui tient le bouton reste dessous. */
-  const talkiePeer = threadHeaderTalkiePeer({ group, preview, guest: sessionIsGuest, encryptionMode: conversation.encryptionMode, peerId: peerKey });
+  /* PENDANT UN APPEL ICI (#24155), l'en-tête ne garde que retour, recherche et avatar : ni appel, ni Bring, ni
+     talkie. La pastille flottante de l'appel reste le chemin de retour ; un appel tenu AILLEURS ne retire rien. */
+  const callHere = useStore(callStore, (state) => liveCallIn(state, conversation.id) !== null);
+  const talkiePeer = callHere ? null : threadHeaderTalkiePeer({ group, preview, guest: sessionIsGuest, encryptionMode: conversation.encryptionMode, peerId: peerKey });
   const [talkieLive, setTalkieLive] = useState<HeaderTalkieLive>(TALKIE_AT_REST);
-  const bringPeer = group || preview || sessionIsGuest ? null : (peerKey ?? null);
+  const bringPeer = group || preview || sessionIsGuest || callHere ? null : (peerKey ?? null);
   const talkieSpans = talkiePeer !== null && headerTalkieChrome(talkieLive.voice).talkieSpansBar;
   const talkieSecondary = accentPaletteOf(conversation).secondary;
   const pickSearchHit = (messageId: string) => {
@@ -518,7 +516,7 @@ export function ThreadHeader({
                 <ThreadHeaderTalkie key={talkiePeer} language={interfaceLanguage} peerId={talkiePeer} peerName={title} secondary={talkieSecondary} onLive={setTalkieLive} />
               </Suspense>
             )}
-            {callOffer === 'none' || !callsAvailable() ? null : (
+            {callHere || callOffer === 'none' || !callsAvailable() ? null : (
               <ThreadCallButton conversationId={conversation.id} title={title} avatar={photo ?? null} group={group} peerKey={group ? null : (peerKey ?? null)} liveCallHint={(conversation as ListConversation).activeCall ?? null} mayStart={callOffer === 'start'} />
             )}
             {/* EN APERÇU, « AGRANDIR » PREND LA PLACE DE LA LOUPE (#9031) :
@@ -551,24 +549,6 @@ export function ThreadHeader({
                 </ChromeActionDisc>
               </button>
             )}
-            {/* LE CHIP DE MODE — SOUS DRAPEAU UNIQUEMENT (D-20, miroir
-                `ConversationView.swift:2391-2430`) : `apiConfig.readingModesEnabled`
-                est un paramètre de CONSTRUCTION, figé au déploiement — quand il
-                est faux, `readingDecision.mode` vaut toujours `bubbles`
-                (`resolveThreadMode`), donc ce chip n'aurait jamais rien d'autre
-                à proposer que le mode déjà affiché. Clic ouvre le menu
-                (§1.7 : écart assumé vs iOS, voir `reading-mode-chip.tsx`).
-                Dans la grappe d'action (#5566), EN DERNIER comme
-                `ConversationHeaderActionsCluster`. */}
-            {apiConfig.readingModesEnabled ? (
-              <ReadingModeChip
-                label={currentRowTitle}
-                isAuto={isAuto}
-                rows={readingMenuRows}
-                onSelect={onSelectReadingMode}
-                onAuto={onResetReadingModeToAuto}
-              />
-            ) : null}
           </div>
         ) : null}
 

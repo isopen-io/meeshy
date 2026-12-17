@@ -287,6 +287,9 @@ const PUBLIC_ROUTES: Array<{ method: string; url: string; why: string }> = [
   { method: 'POST', url: '/api/v1/auth/resend-verification', why: "renvoi d'email de vérification, pré-session" },
   { method: 'POST', url: '/api/v1/auth/verification/status', why: "état pending/proven d'une attente de preuve d'adresse, pré-session, par jeton opaque (#8083)" },
   { method: 'POST', url: '/api/v1/auth/send-phone-code', why: 'envoi de code SMS, pré-session (flux de vérification tél.)' },
+  { method: 'GET', url: '/api/v1/auth/phone/whatsapp-challenge/:challengeId', why: 'état du défi WhatsApp, pré-session ; identifiant aléatoire de 128 bits (#24088)' },
+  { method: 'GET', url: '/api/v1/webhooks/whatsapp', why: 'poignée de main d’abonnement de Meta, gardée par hub.verify_token (#24088)' },
+  { method: 'POST', url: '/api/v1/webhooks/whatsapp', why: 'webhook de Meta, gardé par la signature X-Hub-Signature-256 du corps brut (#24088)' },
   { method: 'POST', url: '/api/v1/auth/verify-phone', why: 'vérification de code SMS, pré-session' },
   { method: 'POST', url: '/api/v1/auth/phone-transfer/check', why: 'flux de transfert de numéro, pré-session (rate-limité)' },
   { method: 'POST', url: '/api/v1/auth/phone-transfer/initiate', why: 'idem' },
@@ -367,6 +370,9 @@ const PUBLIC_ROUTES: Array<{ method: string; url: string; why: string }> = [
   // chiffrée de bout en bout n'en dit rien au serveur), et un cache partagé le
   // sert à tous. Seau de débit propre, aucune lecture de base.
   { method: 'GET', url: '/api/v1/sticker-packs/:slug/revisions/:rev', why: "manifeste immuable d'une version de pack de stickers officiel, liste du registre, aucune identité lue ni servie" },
+  // #23999 — la table d'alias des stickers (ancien id de pack ou de sticker → `créateur.pack.clé`) : un fichier du
+  // dépôt, le même pour tous, servi à l'octet. Aucune identité lue ni servie.
+  { method: 'GET', url: '/api/v1/sticker-packs/aliases', why: "table d'alias des stickers du dépôt, la même pour tous, aucune identité lue ni servie" },
   // #4167 — porte CANONIQUE de jointure par lien (S1 invité, S2 inscrit) et ses
   // deux jumelles de session invitée : mêmes raisons que les quatre `anonymous/*`
   // ci-dessus, sous les nouveaux noms cibles (`docs/product/api-simplification/conversations.md`).

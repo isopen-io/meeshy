@@ -143,7 +143,7 @@ export type UnifiedAuthRequest = FastifyRequest & {
 export async function findTrustedSession(
   prisma: Pick<PrismaClient, 'userSession'>,
   params: { userId: string; sessionToken: string }
-): Promise<{ id: string } | null> {
+): Promise<{ id: string; expiresAt: Date; isTrusted: boolean; userAgent: string | null; deviceType: string | null } | null> {
   const hashedSessionToken = hashSessionToken(params.sessionToken);
   return prisma.userSession.findFirst({
     where: {

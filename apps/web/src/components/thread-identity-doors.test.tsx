@@ -198,11 +198,8 @@ describe('En direct, le titre déplié de l’en-tête est la porte du pair', ()
         otherUnread={0}
         expanded
         onToggleExpanded={() => {}}
-        currentRowTitle=""
-        isAuto
         readingMenuRows={[]}
         onSelectReadingMode={() => {}}
-        onResetReadingModeToAuto={() => {}}
       />,
     );
 

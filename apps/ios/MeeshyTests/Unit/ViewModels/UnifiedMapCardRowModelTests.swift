@@ -142,4 +142,41 @@ final class UnifiedMapCardRowModelTests: XCTestCase {
         XCTAssertEqual(UnifiedMapPull.progress(offset: 0), 0)
         XCTAssertEqual(UnifiedMapPull.progress(offset: UnifiedMapPull.travel * 3), 1)
     }
+
+    // MARK: - Ma fiche en tête de la rangée (#24116)
+
+    private let me = UnifiedMapRailModel.meId
+
+    func test_pages_myCardLeads_thenThePeopleInRailOrder() {
+        XCTAssertEqual(UnifiedMapCardPages.ids(people: ["awa", "lina"]), [me, "awa", "lina"])
+    }
+
+    func test_pages_nobodyLocated_myCardAlone() {
+        XCTAssertEqual(UnifiedMapCardPages.ids(people: []), [me])
+    }
+
+    func test_centered_isTheChosenPerson_elseMyCard() {
+        let pages = UnifiedMapCardPages.ids(people: ["awa"])
+
+        XCTAssertEqual(UnifiedMapCardPages.centered(selected: "awa", in: pages), "awa")
+        XCTAssertEqual(UnifiedMapCardPages.centered(selected: nil, in: pages), me)
+        XCTAssertEqual(UnifiedMapCardPages.centered(selected: "gone", in: pages), me, "une personne sans fiche")
+    }
+
+    func test_settled_onMyCard_opensIt_onAPerson_choosesHer() {
+        XCTAssertEqual(UnifiedMapCardPages.settled(on: me), .me)
+        XCTAssertEqual(UnifiedMapCardPages.settled(on: "awa"), .person("awa"))
+    }
+
+    /// Balayer tout à gauche, au-delà du premier ami : il n'y a plus personne, ma fiche s'affiche.
+    func test_swipingPastTheFirstFriend_landsOnMyCard() {
+        let pages = UnifiedMapCardPages.ids(people: ["awa", "lina"])
+
+        XCTAssertEqual(UnifiedMapCardRow.settledId(scrolled: -60, metrics: metrics, rail: pages), me)
+        XCTAssertEqual(UnifiedMapCardRow.settledId(scrolled: stride, metrics: metrics, rail: pages), "awa")
+    }
+
+    func test_followedPeople_areTheMountedPersonPages_neverMyCard() {
+        XCTAssertEqual(UnifiedMapCardPages.people(in: [me, "awa", "lina"]), ["awa", "lina"])
+    }
 }

@@ -128,6 +128,7 @@ import { packsRegistryAdminRoutes } from './admin/packs-registry';
 import { routeUsageAdminRoutes } from './admin/route-usage';
 import { adminOversightRoutes } from './admin/oversight';
 import { adminOpsRoutes } from './admin/ops';
+import { adminRateLimitRoutes } from './admin/rate-limits';
 import { userRoutes } from './users';
 import meRoutes from './me';
 import { mePermissionsRoutes } from './me/permissions';
@@ -146,6 +147,7 @@ import { meStickersRoutes } from './me/stickers';
 import { stickersRoutes } from './stickers';
 import { gifsRoutes } from './gifs';
 import { clientIntegrationRoutes } from './integrations';
+import { whatsappVerificationRoutes } from './whatsapp-verification';
 import { stickerPacksRoutes } from './sticker-packs';
 import { stickerCombinationsRoutes } from './sticker-combinations';
 import { gloryFramePacksRoutes } from './packs-glory-frame';
@@ -309,6 +311,7 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   { name: 'admin-rankings', prefix: `${API_PREFIX}/admin`, module: systemRankingsRoutes },
   { name: 'admin-broadcasts', prefix: `${API_PREFIX}/admin/broadcasts`, module: broadcastRoutes },
   { name: 'admin-ops', prefix: `${API_PREFIX}/admin/ops`, module: adminOpsRoutes },
+  { name: 'admin-rate-limits', prefix: `${API_PREFIX}/admin/rate-limits`, module: adminRateLimitRoutes },
   { name: 'admin-posts', prefix: `${API_PREFIX}/admin`, module: adminPostRoutes },
   // Les gestes de publication depuis la liste (#10392) : hors ligne, remise en ligne, audience.
   { name: 'admin-post-gestures', prefix: `${API_PREFIX}/admin`, module: adminPostGestureRoutes },
@@ -385,6 +388,11 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   // La configuration des services tiers que le CLIENT emploie lui-même (#22989) :
   // la passerelle DISTRIBUE une clé par plateforme, elle ne relaie rien.
   { name: 'client-integrations', prefix: API_PREFIX, module: clientIntegrationRoutes },
+  // Vérifier son numéro en écrivant au numéro WhatsApp de Meeshy (#24088) : le
+  // défi sous `/auth/phone`, et le webhook de Meta sous `/webhooks/whatsapp`.
+  // Montage AUTONOME : le webhook remplace le parseur JSON pour garder le corps
+  // brut que la signature couvre, et l'encapsulation borne ce remplacement ici.
+  { name: 'whatsapp-verification', prefix: API_PREFIX, module: whatsappVerificationRoutes },
   // Les packs de stickers (#9141) — boutique, installation, proposition par
   // des tiers et modération. Montage AUTONOME, même patron que `me-stickers`.
   { name: 'sticker-packs', prefix: `${API_PREFIX}/sticker-packs`, module: stickerPacksRoutes },

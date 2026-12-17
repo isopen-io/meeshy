@@ -74,21 +74,25 @@ export async function stopBring(deps: BringDeps, bringId: string): Promise<ApiRe
  * Ce que l'écran fait d'un envoi : `gone` fait DISPARAÎTRE le bouton sans dire
  * pourquoi (blocage, niveau, service coupé — indistincts, comme le serveur les
  * veut), `quota` dit « plus de Bring aujourd'hui », `retry` et `offline` gardent
- * le bouton.
+ * le bouton. `cancelled` ne dit RIEN (#23953) : un arrêt a devancé la sonnerie,
+ * l'expéditeur vient d'annuler, aucun échec n'a eu lieu.
  */
 export type BringSendOutcome =
   | { readonly kind: 'sent'; readonly sent: BringSent }
   | { readonly kind: 'quota' }
   | { readonly kind: 'gone' }
   | { readonly kind: 'retry' }
+  | { readonly kind: 'cancelled' }
   | { readonly kind: 'offline' };
 
 const GONE: readonly BringErrorCode[] = ['BRING_BLOCKED', 'BRING_NOT_ALLOWED', 'BRING_DISABLED'];
 const QUOTA: BringErrorCode = 'BRING_QUOTA_EXCEEDED';
+const CANCELLED: BringErrorCode = 'BRING_CANCELLED';
 
 export function bringSendOutcomeOf(result: ApiResult<BringSent | null>): BringSendOutcome {
   if (result.ok) return result.data === null ? { kind: 'retry' } : { kind: 'sent', sent: result.data };
   if (result.code === QUOTA) return { kind: 'quota' };
+  if (result.code === CANCELLED) return { kind: 'cancelled' };
   if (GONE.some((code) => code === result.code)) return { kind: 'gone' };
   return result.status === 0 ? { kind: 'offline' } : { kind: 'retry' };
 }

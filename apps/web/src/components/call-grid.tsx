@@ -352,7 +352,7 @@ function SpotlightCapsule({ kit, language, screen, level, leaving, stowed, onBut
 function ShareAnnounce({ sharer, language }: { readonly sharer: CallMember | null; readonly language: InterfaceLanguage }) {
   return (
     <span role="status" className="sr-only" data-call-share-announce="">
-      {sharer === null ? '' : translate(language, 'call.screen.peerSharing', { name: sharer.name })}
+      {sharer === null ? '' : translate(language, 'call.screen.peerSharingAnnounce', { name: sharer.name })}
     </span>
   );
 }

@@ -7,7 +7,7 @@ import type { RegisterBody, RegisterResponseData } from '@/lib/api/auth';
 import type { ApiResult } from '@/lib/api/http';
 import { sessionStore } from '@/lib/api/session';
 import ForgotPasswordScreen from '@/routes/forgot-password';
-import { LoginDoors } from '@/routes/login';
+import { LoginForm } from '@/routes/login';
 import SignupScreen from '@/routes/signup';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -130,7 +130,7 @@ describe('EMAIL_TAKEN — l’écran dit ce qui se passe et offre le lien', () =
       await Promise.resolve();
     });
 
-    expect(calls).toEqual([{ email: EMAIL }]);
+    expect(calls).toEqual([{ email: EMAIL, rememberDevice: true }]);
     expect(text(el)).toContain('E-mail envoyé');
     expect(text(el)).toContain(EMAIL);
   });
@@ -141,7 +141,7 @@ describe('EMAIL_TAKEN — l’écran dit ce qui se passe et offre le lien', () =
       button(el, 'Recevoir un lien de connexion')?.click();
       await Promise.resolve();
     });
-    expect(calls).toEqual([{ email: EMAIL, returnUrl: '/chat/mshy_equipe' }]);
+    expect(calls).toEqual([{ email: EMAIL, rememberDevice: true, returnUrl: '/chat/mshy_equipe' }]);
   });
 
   test('« Annuler » l’attente rend le formulaire, adresse intacte', async () => {
@@ -223,7 +223,7 @@ describe('EMAIL_TAKEN avec son détenteur masqué', () => {
       button(el, 'C’est moi — récupérer mon compte')?.click();
       await Promise.resolve();
     });
-    expect(calls).toEqual([{ email: EMAIL }]);
+    expect(calls).toEqual([{ email: EMAIL, rememberDevice: true }]);
     expect(text(el)).toContain('E-mail envoyé');
   });
 
@@ -232,7 +232,7 @@ describe('EMAIL_TAKEN avec son détenteur masqué', () => {
     expect(anchor(el, 'Mot de passe oublié ?')?.getAttribute('href')).toBe('/forgot-password?email=ada%40meeshy.example');
   });
 
-  test('« Ce n’est pas moi » renvoie la MÊME inscription avec claimEmail, puis le code DANS la carte (#8288)', async () => {
+  test('« Ce n’est pas moi » renvoie la MÊME inscription avec claimEmail, puis va saisir le code sur son écran (#23998)', async () => {
     const { el, sent } = await refusedWithOwner();
     expect(text(el)).toContain('Le code envoyé à cette adresse sera demandé pour l’obtenir.');
     await act(async () => {
@@ -240,8 +240,9 @@ describe('EMAIL_TAKEN avec son détenteur masqué', () => {
     });
     expect(sent.length).toBe(2);
     expect(sent[1]).toEqual({ ...sent[0], claimEmail: true } as RegisterBody);
-    expect(window.location.pathname).toBe('/signup');
-    expect(el.querySelector('[data-signup-card] #verify-email-code')).not.toBeNull();
+    expect(window.location.pathname).toBe('/auth/verify-email');
+    expect(new URLSearchParams(window.location.search).get('email')).toBe(EMAIL);
+    expect(el.querySelector('#verify-email-code')).toBeNull();
   });
 
   test('« Ce n’est pas moi » hérite de la règle : numéro effacé ⇒ rien ne part, le refus se dit sous le champ (#9343)', async () => {
@@ -263,11 +264,11 @@ describe('EMAIL_TAKEN avec son détenteur masqué', () => {
 });
 
 describe('l’adresse est PRÉREMPLIE partout où l’inscription bascule vers la connexion', () => {
-  test('« Déjà un compte ? Se connecter » emporte l’adresse saisie', () => {
+  test('« J’ai déjà un compte » emporte l’adresse saisie', () => {
     window.history.replaceState({}, '', '/signup');
     const el = render(<SignupScreen register={async () => EMAIL_TAKEN} />);
     type(el, '#signup-email', EMAIL);
-    const login = [...el.querySelectorAll('a')].find((a) => text(a).startsWith('Déjà un compte'));
+    const login = [...el.querySelectorAll('a')].find((a) => text(a).startsWith('J’ai déjà un compte'));
     expect(login?.getAttribute('href')).toBe('/login?email=ada%40meeshy.example');
   });
 
@@ -275,19 +276,13 @@ describe('l’adresse est PRÉREMPLIE partout où l’inscription bascule vers l
     window.history.replaceState({}, '', '/signup');
     const el = render(<SignupScreen register={async () => EMAIL_TAKEN} />);
     type(el, '#signup-email', 'ada@');
-    const login = [...el.querySelectorAll('a')].find((a) => text(a).startsWith('Déjà un compte'));
+    const login = [...el.querySelectorAll('a')].find((a) => text(a).startsWith('J’ai déjà un compte'));
     expect(login?.getAttribute('href')).toBe('/login');
   });
 
-  test('la connexion par e-mail reçoit l’adresse', () => {
+  test('la connexion reçoit l’adresse comme identifiant', () => {
     window.history.replaceState({}, '', '/login');
-    const el = render(<LoginDoors method="lien" email={EMAIL} />);
-    expect((el.querySelector('#magic-link-email') as HTMLInputElement | null)?.value).toBe(EMAIL);
-  });
-
-  test('la porte du mot de passe reçoit l’adresse comme identifiant', () => {
-    window.history.replaceState({}, '', '/login?methode=password');
-    const el = render(<LoginDoors method="password" email={EMAIL} />);
+    const el = render(<LoginForm email={EMAIL} />);
     expect((el.querySelector('#login-username') as HTMLInputElement | null)?.value).toBe(EMAIL);
   });
 

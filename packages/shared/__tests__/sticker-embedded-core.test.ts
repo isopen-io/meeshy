@@ -10,7 +10,7 @@ import {
 } from '../utils/sticker-embedded-core';
 
 const entry = (overrides: Partial<StickerCatalogueEntry> & Pick<StickerCatalogueEntry, 'id'>): StickerCatalogueEntry => ({
-  f: 'meeshy-fait-main',
+  f: 'langage-jeune',
   t: 'titre',
   m: 'joie',
   c: 'categorie',

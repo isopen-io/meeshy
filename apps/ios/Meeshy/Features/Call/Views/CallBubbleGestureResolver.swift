@@ -36,11 +36,23 @@ enum CallBubbleGestureResolver {
 
     /// Clampe une position Y candidate (pt, relative au haut de la zone sûre)
     /// dans les bornes valides pour le centre de la bulle : jamais dans la
-    /// zone du FAB principal en bas, jamais hors zone sûre en haut.
+    /// zone du FAB principal en bas, jamais dans la bande du haut — l'en-tête de l'écran, où la vignette se fond dans
+    /// le bandeau (#24296).
     static func clampedVerticalPosition(_ y: CGFloat, availableHeight: CGFloat, bubbleRadius: CGFloat) -> CGFloat {
-        let minY = bubbleRadius
+        let minY = CallReducedForm.dockZone + bubbleRadius
         let maxY = max(availableHeight - fabExclusionZoneHeight - bubbleRadius, minY)
         return min(max(y, minY), maxY)
+    }
+
+    /// Le centre de la vignette dans sa fenêtre : à `bubbleEdgeMargin` de son bord, à sa fraction de la hauteur sûre,
+    /// bornée. Lu par la vignette pour se poser, et par l'écran d'appel pour s'y contracter (#24303).
+    static func center(container: CGSize, safeTop: CGFloat, safeBottom: CGFloat, edge: BubbleHorizontalEdge,
+                       verticalFraction: CGFloat, size: CGSize) -> CGPoint {
+        let halfWidth = size.width / 2
+        let x = edge == .trailing ? container.width - bubbleEdgeMargin - halfWidth : bubbleEdgeMargin + halfWidth
+        let availableHeight = container.height - safeTop - safeBottom
+        let y = clampedVerticalPosition(verticalFraction * availableHeight, availableHeight: availableHeight, bubbleRadius: size.height / 2)
+        return CGPoint(x: x, y: safeTop + y)
     }
 
     /// Rayon de coin (pt) de la vignette, le même aux trois paliers (#19701 : plus de cercle).

@@ -62,8 +62,6 @@ final class EntryScreensEpureTests: XCTestCase {
         "auth.login.two_factor.description": "Entrez le code à 6 chiffres de votre application d'authentification.",
         "auth.magiclink.email.subtitle": "Pas de mot de passe : nous envoyons un lien par e-mail.",
         "auth.magiclink.sent.heading": "Code et lien envoyés",
-        "auth.signup.email.verificationNotice": "Nous envoyons un lien à cette adresse : ouvrez-le pour confirmer.",
-        "auth.signup.password.why.detail": "Sans mot de passe, vous vous connectez toujours par un lien reçu par e-mail.",
         "auth.signup.error.phoneOwned": "Numéro déjà rattaché à un compte : saisissez-en un autre ou connectez-vous.",
         "emailVerification.subtitle.accountCreated": "Compte créé. Code et lien envoyés à **%@**.",
         "emailVerification.subtitle.activationRequired": "Activez votre compte : un code a été envoyé à **%@** pour prouver cette adresse.",
@@ -110,7 +108,8 @@ final class EntryScreensEpureTests: XCTestCase {
         "auth.login.two_factor.placeholder": "Code de vérification",
         "auth.login.two_factor.label": "Code de vérification",
         "emailProof.secondFactorRequired": "Compte protégé par l'authentification à deux facteurs : connectez-vous avec votre mot de passe et votre code.",
-        "auth.username.placeholder": "Pseudo",
+        "auth.login.identifier.placeholder": "E-mail, téléphone ou pseudo",
+        "auth.login.door.needsPasswordOrEmail": "Saisissez votre mot de passe, ou votre e-mail pour recevoir un code.",
         "activation.gate.title": "Confirmez votre adresse e-mail",
         "onboarding.email.title": "Confirme ton adresse e-mail",
         "activation.email.done": "Adresse confirmée ✓",
@@ -195,6 +194,7 @@ final class EntryScreensEpureTests: XCTestCase {
             "auth.signup.subtitle", "emailVerification.nav.title", "emailVerification.noCode",
             "sessionClosed.signedOut.message", "sessionClosed.expired.message",
             "emailVerification.provenElsewhere.title", "auth.signup.email.hintLabel", "auth.signup.password.why",
+            "auth.signup.email.verificationNotice", "auth.signup.password.why.detail", "auth.username.placeholder",
         ]
         let kept = unread.filter { app[$0] != nil }
         XCTAssertTrue(kept.isEmpty, "clés sans aucun lecteur, à retirer de toutes les langues : \(kept.joined(separator: ", "))")
@@ -209,7 +209,7 @@ final class EntryScreensEpureTests: XCTestCase {
     /// langues, sinon la génération des chaînes Android échoue.
     func test_catalog_keysAndroidStillReads_keepTheirSevenLanguages() throws {
         let app = try Self.catalog(Self.appCatalogPath)
-        for key in ["onboarding.friends.badge", "auth.password.change.current.section", "auth.password.change.new.section"] {
+        for key in ["onboarding.friends.badge", "auth.password.change.current.section", "auth.password.change.new.section", "auth.signup.signIn"] {
             let values = try XCTUnwrap(app[key], key)
             XCTAssertEqual(Set(values.keys), Set(["fr"] + Self.otherLanguages), key)
         }
@@ -221,6 +221,64 @@ final class EntryScreensEpureTests: XCTestCase {
         let view = try appCode("Meeshy/Features/Auth/Views/LoginView.swift")
         XCTAssertFalse(view.contains("auth.login.create_account.hint"))
         XCTAssertTrue(view.contains("auth.login.create_account"), "le bouton reste")
+    }
+
+    // MARK: - Les boutons d'entrée disent ce qu'ils font, comme le site (#24060)
+
+    private static let explicitEntryLabels: [String: [String: String]] = [
+        "auth.login.continue": [
+            "fr": "Me connecter", "en": "Sign me in", "es": "Entrar en mi cuenta", "pt-BR": "Entrar na minha conta",
+            "de": "Mich anmelden", "it": "Accedere al mio account", "ar": "تسجيل دخولي",
+        ],
+        "auth.login.create_account": [
+            "fr": "Je veux créer un compte !", "en": "I want to create an account!", "es": "¡Quiero crear una cuenta!",
+            "pt-BR": "Quero criar uma conta!", "de": "Ich möchte ein Konto erstellen!", "it": "Voglio creare un account!",
+            "ar": "أريد إنشاء حساب!",
+        ],
+        "auth.signup.submit": [
+            "fr": "Créer mon compte", "en": "Create my account", "es": "Crear mi cuenta", "pt-BR": "Criar a minha conta",
+            "de": "Mein Konto erstellen", "it": "Creare il mio account", "ar": "إنشاء حسابي",
+        ],
+        "auth.signup.haveAccount": [
+            "fr": "J’ai déjà un compte", "en": "I already have an account", "es": "Ya tengo una cuenta",
+            "pt-BR": "Já tenho uma conta", "de": "Ich habe schon ein Konto", "it": "Ho già un account",
+            "ar": "لديّ حساب بالفعل",
+        ],
+    ]
+
+    func test_catalog_entryButtons_sayWhatTheyDo_inTheSevenLanguages() throws {
+        let app = try Self.catalog(Self.appCatalogPath)
+        for (key, expected) in Self.explicitEntryLabels {
+            let values = try XCTUnwrap(app[key], key)
+            XCTAssertEqual(values, expected, key)
+        }
+    }
+
+    func test_login_signupLink_isOneLabel_withoutAQuestionBeforeIt() throws {
+        let view = try appCode("Meeshy/Features/Auth/Views/LoginView.swift")
+        XCTAssertFalse(view.contains("auth.login.no_account"), "« Pas de compte ? » quitte l'écran")
+        XCTAssertTrue(view.contains("\"auth.login.continue\""), "le bouton principal garde sa clé")
+        let app = try Self.catalog(Self.appCatalogPath)
+        XCTAssertNil(app["auth.login.no_account"], "la clé sans lecteur quitte les sept langues")
+    }
+
+    func test_signup_signInLink_isOneLabel_withoutAQuestionBeforeIt() throws {
+        let view = try appCode("Meeshy/Features/Auth/Signup/SignupView.swift")
+        XCTAssertTrue(view.contains("\"auth.signup.haveAccount\""), "le lien unique dit « J’ai déjà un compte »")
+        XCTAssertFalse(view.contains("auth.signup.signIn"), "« Se connecter » ne double plus le lien")
+        let app = try Self.catalog(Self.appCatalogPath)
+        XCTAssertNil(app["auth.signup.legal"], "la phrase légale entière n'a plus de lecteur : seule la phrase à liens reste")
+    }
+
+    func test_login_brand_isOneLine_theLogoBeforeTheName() throws {
+        let view = try appCode("Meeshy/Features/Auth/Views/LoginView.swift")
+        let header = try XCTUnwrap(view.range(of: "var brandHeader: some View {"), "l'en-tête de marque a son bloc")
+        let row = try XCTUnwrap(view.range(of: "HStack(", range: header.upperBound..<view.endIndex))
+        let logo = try XCTUnwrap(view.range(of: "AnimatedLogoView(", range: row.upperBound..<view.endIndex))
+        let name = try XCTUnwrap(view.range(of: "Text(verbatim: \"Meeshy\")", range: logo.upperBound..<view.endIndex))
+        let oneLine = try XCTUnwrap(view.range(of: ".lineLimit(1)", range: name.upperBound..<view.endIndex))
+        XCTAssertLessThan(view.distance(from: header.upperBound, to: oneLine.lowerBound), 1_400, "logo et nom vivent dans la même rangée")
+        XCTAssertEqual(view.components(separatedBy: "AnimatedLogoView(").count - 1, 1, "un seul logo, dans la rangée")
     }
 
     // MARK: - Lien par e-mail : la phrase propre à Meeshy se lit au repos (règle 7)
@@ -252,11 +310,15 @@ final class EntryScreensEpureTests: XCTestCase {
         XCTAssertTrue(view.contains("auth.signup.title"))
     }
 
-    func test_signup_passwordConsequence_isReadAtRest_noQuestionToUnfold() throws {
+    /// #23998 : aucune note permanente sous un champ de l'inscription. La
+    /// conséquence d'un mot de passe absent se lit dans le contrat, plus sous
+    /// le champ ; rien n'est replié non plus derrière une question.
+    func test_signup_passwordField_hasNoPermanentNote_norQuestionToUnfold() throws {
         let view = try appCode("Meeshy/Features/Auth/Signup/SignupView+Card.swift")
-        XCTAssertFalse(view.contains("auth.signup.password.why\""), "la question repliée est retirée")
+        XCTAssertFalse(view.contains("auth.signup.password.why"), "ni question repliée, ni phrase sous le champ")
         XCTAssertFalse(view.contains("isPasswordWhyExpanded"), "rien à déplier")
-        XCTAssertTrue(view.contains("Text(passwordWhyDetail)"), "la phrase se lit au repos sous le champ")
+        XCTAssertFalse(view.contains("passwordWhyDetail"), "plus de phrase permanente sous le mot de passe")
+        XCTAssertTrue(view.contains("var passwordField: some View"), "le champ, lui, reste")
     }
 
     // MARK: - Vérification de l'e-mail
@@ -389,10 +451,14 @@ final class EntryScreensEpureTests: XCTestCase {
 
     // MARK: - Épure 1/3, passe 2 (#17671) : les repères restent visibles, un mot pour une idée
 
-    func test_signup_emailNote_isReadAtRest_neverBehindAnInfoButton() throws {
+    /// #23998 : le champ e-mail ne porte plus de note permanente, et rien ne
+    /// revient derrière un (i) pour autant. Les erreurs de champ restent.
+    func test_signup_emailField_hasNoPermanentNote_andNoInfoButtonEither() throws {
         let view = try appCode("Meeshy/Features/Auth/Signup/SignupView.swift")
-        XCTAssertTrue(view.contains("note: emailNote"), "le champ e-mail pose sa phrase sous lui")
-        XCTAssertTrue(view.contains("auth.signup.email.verificationNotice"))
+        XCTAssertFalse(view.contains("emailNote"), "plus de phrase permanente sous l'e-mail")
+        XCTAssertFalse(view.contains("note:"), "aucun champ ne pose de note sous lui")
+        XCTAssertFalse(view.contains("auth.signup.email.verificationNotice"))
+        XCTAssertTrue(view.contains("errorRow(for: field)"), "le refus du champ reste dit sous lui")
         XCTAssertFalse(view.contains("AuthInfoHint"), "plus de (i) dans l'inscription : la phrase est visible")
         XCTAssertFalse(view.contains("auth.signup.email.hintLabel"))
     }
@@ -439,7 +505,7 @@ final class EntryScreensEpureTests: XCTestCase {
 
     func test_catalog_theAddressIsConfirmed_theAccountIsValidated() throws {
         let app = try Self.catalog(Self.appCatalogPath)
-        for key in ["activation.gate.title", "onboarding.email.title", "activation.email.done", "activation.phone.done", "auth.signup.email.verificationNotice"] {
+        for key in ["activation.gate.title", "onboarding.email.title", "activation.email.done", "activation.phone.done"] {
             let french = try XCTUnwrap(app[key]?["fr"], key).lowercased()
             XCTAssertFalse(french.contains("valid"), "l'adresse et le numéro se CONFIRMENT : \(key)")
             XCTAssertFalse(french.contains("vérifié"), key)
@@ -462,8 +528,11 @@ final class EntryScreensEpureTests: XCTestCase {
         let app = try Self.catalog(Self.appCatalogPath)
         let sdk = try Self.catalog(Self.sdkCatalogPath)
         for language in ["fr"] + Self.otherLanguages {
-            XCTAssertEqual(app["auth.username.placeholder"]?[language], app["auth.signup.identity.username"]?[language], "même mot que l'inscription : \(language)")
+            let username = try XCTUnwrap(app["auth.signup.identity.username"]?[language], language)
+            let identifier = try XCTUnwrap(app["auth.login.identifier.placeholder"]?[language], language)
+            XCTAssertTrue(identifier.lowercased().contains(username.lowercased()), "même mot que l'inscription : \(language)")
         }
+        XCTAssertNil(app["auth.username.placeholder"], "le champ de connexion a un seul libellé, celui des trois identifiants")
         XCTAssertFalse(sdk["auth.forgotPassword.fullUsername"]?["fr"]?.contains("utilisateur") ?? true)
     }
 

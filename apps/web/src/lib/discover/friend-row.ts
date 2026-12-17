@@ -83,7 +83,7 @@ const CIRCLES: readonly RelationLevel[] = ['COMMUNITY', 'ACQUAINTANCE', 'FRIEND'
 
 export type FriendDetail = {
   readonly circle: RelationLevel | null;
-  /** « à 3,2 km », déjà écrite — seulement pour un Sang qui la partage. */
+  /** « 3,2 km » derrière son glyphe, ou « tout près », déjà écrite — seulement pour un Sang qui la partage. */
   readonly distance: string | null;
   /** « Vu il y a 12 min », déjà écrit — seulement hors ligne, quand la passerelle sert le dernier passage. */
   readonly seen: string | null;
@@ -103,8 +103,8 @@ export function friendDetailOf(params: {
   };
 }
 
-/** Le détail a-t-il quelque chose à montrer ? Sans rien, la ligne n'a pas de troisième ligne. */
-export const hasFriendDetail = (detail: FriendDetail): boolean => detail.circle !== null || detail.distance !== null || detail.seen !== null;
+/** Le détail a-t-il quelque chose à ÉCRIRE ? Le cercle seul n'écrit rien : l'avatar le porte (#24048). */
+export const hasFriendDetail = (detail: FriendDetail): boolean => detail.distance !== null || detail.seen !== null;
 
 /** Le mot de présence que la phrase lue porte : en ligne, absent ; hors ligne, aucun (le dernier passage le dit). */
 export type FriendPresenceWord = 'online' | 'away';

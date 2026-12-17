@@ -109,11 +109,11 @@ enum LiveLocationShareCopy {
     }
 
     static func duration(minutes: Int, locale: Locale = .current) -> String {
-        Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated).locale(locale))
+        MediaFormat.duration(minutes * 60, style: .approximateAbbreviated, locale: locale)
     }
 
     static func durationAccessibility(minutes: Int, locale: Locale = .current) -> String {
-        Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide).locale(locale))
+        MediaFormat.duration(minutes * 60, style: .approximate, locale: locale)
     }
 
     static func started(durationMinutes: Int, locale: Locale = .current) -> String {

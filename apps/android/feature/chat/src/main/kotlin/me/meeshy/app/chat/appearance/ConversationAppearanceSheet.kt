@@ -76,6 +76,9 @@ import me.meeshy.sdk.model.appearance.ConversationBackgroundPhotoVerdict
 import me.meeshy.sdk.model.appearance.ConversationBackgroundResolution
 import me.meeshy.sdk.model.mediahub.ConversationMediaKind
 import me.meeshy.sdk.model.mediahub.MediaHubItem
+import me.meeshy.sdk.model.reading.mode.ConversationReadingMode
+import me.meeshy.sdk.model.reading.mode.ReadingModeChoice
+import me.meeshy.ui.component.reading.ReadingModeMenuItem
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.appearance.AppearanceDesignView
 import me.meeshy.ui.appearance.LocalPackShopOpener
@@ -103,6 +106,8 @@ internal fun ConversationAppearanceSheet(
     conversationId: String,
     computedAccentHex: String?,
     onDismiss: () -> Unit,
+    readingMode: me.meeshy.app.chat.ChatReadingModeBinding? = null,
+    signatureOf: (accentHex: String) -> SignatureBackground? = { null },
     viewModel: ConversationAppearanceViewModel = hiltViewModel(),
     photos: ConversationMediaHubViewModel = hiltViewModel(key = "appearance-photos"),
 ) {
@@ -127,6 +132,14 @@ internal fun ConversationAppearanceSheet(
     val candidates = remember(media.items) {
         media.items.filter { item -> item.attachment?.let { !it.isVideo && ConversationBackgroundPhotoVerdict.mayBeOffered(it.isEncrypted, isViewOnce = null, isBlurred = null) } == true }
     }
+    val photo = appearance.background as? ConversationBackground.Photo
+    var veilDraft by remember(photo?.attachmentId, photo?.veil) { mutableFloatStateOf(photo?.veil?.toFloat() ?: 0f) }
+    var blurDraft by remember(photo?.attachmentId, photo?.blur) { mutableFloatStateOf(photo?.blur?.toFloat() ?: 0f) }
+    val previewHost = remember(appearance, catalog, effectiveHex, isDark) {
+        ConversationAppearanceHost(effectiveHex, appearance, catalog, viewModel::photoSource, viewModel::photoHeaders, isDark)
+            .withSignature(signatureOf(effectiveHex))
+    }
+    val previewResolution = previewHost.resolution.previewing(veilDraft.toDouble(), blurDraft)
     val gridState = rememberLazyGridState()
     val nearEnd by remember(gridState) {
         derivedStateOf { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
@@ -140,72 +153,125 @@ internal fun ConversationAppearanceSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MeeshyTheme.tokens.backgroundPrimary,
     ) {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(TILE_WIDTH + MeeshySpacing.md),
-            state = gridState,
-            modifier = Modifier.fillMaxSize().navigationBarsPadding(),
-            contentPadding = PaddingValues(horizontal = MeeshySpacing.xl, vertical = MeeshySpacing.sm),
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
-            verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
-        ) {
-            header("title") {
+        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            Column(Modifier.padding(horizontal = MeeshySpacing.xl), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
                 SheetTitleRow(stringResource(R.string.conversation_appearance_sheet_title), stringResource(R.string.common_done), onDismiss, accent)
-            }
-            section("models", R.string.conversation_appearance_section_models)
-            item(key = "signature") {
-                Tile(
-                    label = stringResource(R.string.conversation_appearance_signature),
-                    selected = appearance.background == ConversationBackground.Signature,
+                // L'aperçu reste au-dessus des réglages : chaque choix, et chaque pas du voile ou du flou, s'y voit aussitôt (#24154).
+                ConversationAppearancePreview(
+                    resolution = previewResolution,
+                    host = previewHost,
                     accent = accent,
-                    onClick = { haptics.light(); viewModel.selectSignature() },
-                ) {
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.25f), MeeshyTheme.tokens.backgroundPrimary))))
-                }
+                    readingMode = readingMode?.state?.mode ?: ConversationReadingMode.BUBBLES,
+                )
             }
-            if (catalog != null) {
-                ui.packs.forEach { pack ->
-                    items(pack.designs, key = { "design-${pack.slug}-${it.key}" }) { design ->
-                        Tile(
-                            label = catalog.designName(design.key, language) ?: design.key,
-                            selected = appearance.background == ConversationBackground.Design(pack.slug, design.key),
-                            accent = accent,
-                            onClick = { haptics.light(); viewModel.selectDesign(pack.slug, design.key) },
-                        ) {
-                            AppearanceDesignView(design, isDark, effectiveHex, Modifier.fillMaxSize())
-                            PackLottieLayer(design.lottie, Modifier.fillMaxSize(), animates = !LocalReduceMotion.current, contentScale = ContentScale.Crop)
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(TILE_WIDTH + MeeshySpacing.md),
+                state = gridState,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentPadding = PaddingValues(horizontal = MeeshySpacing.xl, vertical = MeeshySpacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+                verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+            ) {
+                readingMode?.takeIf { it.state.showsChip }?.let { reading ->
+                    section("display", R.string.conversation_appearance_section_display)
+                    header("display-modes") { ReadingModeSection(reading, accent, haptics::light) }
+                }
+                section("models", R.string.conversation_appearance_section_models)
+                item(key = "signature") {
+                    Tile(
+                        label = stringResource(R.string.conversation_appearance_signature),
+                        selected = appearance.background == ConversationBackground.Signature,
+                        accent = accent,
+                        onClick = { haptics.light(); viewModel.selectSignature() },
+                    ) {
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.25f), MeeshyTheme.tokens.backgroundPrimary))))
+                    }
+                }
+                if (catalog != null) {
+                    ui.packs.forEach { pack ->
+                        items(pack.designs, key = { "design-${pack.slug}-${it.key}" }) { design ->
+                            Tile(
+                                label = catalog.designName(design.key, language) ?: design.key,
+                                selected = appearance.background == ConversationBackground.Design(pack.slug, design.key),
+                                accent = accent,
+                                onClick = { haptics.light(); viewModel.selectDesign(pack.slug, design.key) },
+                            ) {
+                                AppearanceDesignView(design, isDark, effectiveHex, Modifier.fillMaxSize())
+                                PackLottieLayer(design.lottie, Modifier.fillMaxSize(), animates = !LocalReduceMotion.current, contentScale = ContentScale.Crop)
+                            }
                         }
                     }
-                }
-                section("solid", R.string.conversation_appearance_section_solid)
-                items(catalog.gamut.entries, key = { "solid-${it.key}" }) { entry ->
-                    Tile(
-                        label = catalog.gamutName(entry.key, language) ?: entry.name,
-                        selected = appearance.background == ConversationBackground.Solid(entry.key),
-                        accent = accent,
-                        onClick = { haptics.light(); viewModel.selectSolid(entry.key) },
-                    ) { Box(Modifier.fillMaxSize().background(hexColor(entry.shade(scheme).surface))) }
-                }
-            }
-            photoSection(candidates, media, appearance, accent, viewModel, haptics::light)
-            accentSection(catalog, scheme, language, appearance, effectiveHex, computedAccentHex, accent, viewModel, haptics::light)
-            shopOpener?.let { opener ->
-                header("shop") { ShopLink(accent) { haptics.light(); opener.open(AppearancePackDomain.WALLPAPER) } }
-            }
-            header("reset") {
-                Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-                    if (ui.saveFailed) {
-                        Text(stringResource(R.string.conversation_appearance_error), color = MeeshyTheme.tokens.error, fontSize = MeeshyFontSize.subhead)
+                    section("solid", R.string.conversation_appearance_section_solid)
+                    items(catalog.gamut.entries, key = { "solid-${it.key}" }) { entry ->
+                        Tile(
+                            label = catalog.gamutName(entry.key, language) ?: entry.name,
+                            selected = appearance.background == ConversationBackground.Solid(entry.key),
+                            accent = accent,
+                            onClick = { haptics.light(); viewModel.selectSolid(entry.key) },
+                        ) { Box(Modifier.fillMaxSize().background(hexColor(entry.shade(scheme).surface))) }
                     }
-                    OutlinedButton(
-                        onClick = { haptics.medium(); viewModel.reset() },
-                        enabled = !appearance.isDefault,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) { Text(stringResource(R.string.conversation_appearance_reset), color = if (appearance.isDefault) MeeshyTheme.tokens.textMuted else MeeshyTheme.tokens.error) }
+                }
+                photoSection(
+                    candidates, media, appearance, accent, viewModel, haptics::light,
+                    drafts = PhotoDrafts(veilDraft, blurDraft, onVeil = { veilDraft = it }, onBlur = { blurDraft = it }),
+                )
+                accentSection(catalog, scheme, language, appearance, effectiveHex, computedAccentHex, accent, viewModel, haptics::light)
+                shopOpener?.let { opener ->
+                    header("shop") { ShopLink(accent) { haptics.light(); opener.open(AppearancePackDomain.WALLPAPER) } }
+                }
+                header("reset") {
+                    Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
+                        if (ui.saveFailed) {
+                            Text(stringResource(R.string.conversation_appearance_error), color = MeeshyTheme.tokens.error, fontSize = MeeshyFontSize.subhead)
+                        }
+                        OutlinedButton(
+                            onClick = { haptics.medium(); viewModel.reset() },
+                            enabled = !appearance.isDefault,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) { Text(stringResource(R.string.conversation_appearance_reset), color = if (appearance.isDefault) MeeshyTheme.tokens.textMuted else MeeshyTheme.tokens.error) }
+                    }
                 }
             }
         }
     }
 }
+
+/**
+ * « Affichage des messages » (#24154) : le mode du fil se choisit ici, avec le fond, et plus dans l'en-tête. Le MÊME
+ * catalogue que le sous-menu de la liste ([ReadingModeMenuItem]) : Automatique d'abord, la coche sur le choix courant,
+ * une vue indisponible grisée avec sa raison.
+ */
+@Composable
+private fun ReadingModeSection(reading: me.meeshy.app.chat.ChatReadingModeBinding, accent: Color, haptic: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MeeshyRadius.md))
+            .background(MeeshyTheme.tokens.backgroundSecondary),
+    ) {
+        reading.state.menuEntries.forEach { entry ->
+            ReadingModeMenuItem(
+                entry = entry,
+                accentColor = accent,
+                onClick = {
+                    haptic()
+                    when (val choice = entry.choice) {
+                        ReadingModeChoice.Auto -> reading.resetToAuto()
+                        is ReadingModeChoice.Mode -> reading.select(choice.mode)
+                    }
+                },
+            )
+        }
+    }
+}
+
+/** Le voile et le flou pendant le glissement : l'aperçu les suit, l'écriture ne part qu'au lâcher. */
+private class PhotoDrafts(
+    val veil: Float,
+    val blur: Float,
+    val onVeil: (Float) -> Unit,
+    val onBlur: (Float) -> Unit,
+)
 
 /** « Plus dans la boutique » (iOS `shopLink`) : la vitrine filtrée sur les fonds, 48 dp au moins, un bouton nommé pour TalkBack. */
 @Composable
@@ -255,6 +321,7 @@ private fun LazyGridScope.photoSection(
     accent: Color,
     viewModel: ConversationAppearanceViewModel,
     haptic: () -> Unit,
+    drafts: PhotoDrafts,
 ) {
     header("photo-title") { PhotoTitle() }
     if (candidates.isEmpty()) {
@@ -280,7 +347,7 @@ private fun LazyGridScope.photoSection(
             }
         }
     }
-    if (appearance.background is ConversationBackground.Photo) header("photo-sliders") { PhotoSliders(appearance, accent, viewModel) }
+    if (appearance.background is ConversationBackground.Photo) header("photo-sliders") { PhotoSliders(appearance, accent, viewModel, drafts) }
 }
 
 @Composable
@@ -305,19 +372,17 @@ private fun PhotoEmpty(state: me.meeshy.app.chat.mediahub.MediaHubUiState) {
 }
 
 @Composable
-private fun PhotoSliders(appearance: ConversationAppearance, accent: Color, viewModel: ConversationAppearanceViewModel) {
-    val photo = appearance.background as? ConversationBackground.Photo ?: return
-    var veil by remember(photo.veil) { mutableFloatStateOf(photo.veil.toFloat()) }
-    var blur by remember(photo.blur) { mutableFloatStateOf(photo.blur.toFloat()) }
+private fun PhotoSliders(appearance: ConversationAppearance, accent: Color, viewModel: ConversationAppearanceViewModel, drafts: PhotoDrafts) {
+    if (appearance.background !is ConversationBackground.Photo) return
     val veilLabel = stringResource(R.string.conversation_appearance_photo_veil)
     val blurLabel = stringResource(R.string.conversation_appearance_photo_blur)
     val colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent)
     Column {
         Text(veilLabel, color = MeeshyTheme.tokens.textPrimary, fontSize = MeeshyFontSize.subhead, fontWeight = FontWeight.SemiBold)
         Slider(
-            value = veil,
-            onValueChange = { veil = it },
-            onValueChangeFinished = { viewModel.setPhotoVeil(veil.toDouble()) },
+            value = drafts.veil,
+            onValueChange = drafts.onVeil,
+            onValueChangeFinished = { viewModel.setPhotoVeil(drafts.veil.toDouble()) },
             valueRange = 0f..ConversationBackground.PHOTO_VEIL_MAX.toFloat(),
             steps = (ConversationBackground.PHOTO_VEIL_MAX / ConversationBackground.PHOTO_VEIL_STEP).toInt() - 1,
             colors = colors,
@@ -325,9 +390,9 @@ private fun PhotoSliders(appearance: ConversationAppearance, accent: Color, view
         )
         Text(blurLabel, color = MeeshyTheme.tokens.textPrimary, fontSize = MeeshyFontSize.subhead, fontWeight = FontWeight.SemiBold)
         Slider(
-            value = blur,
-            onValueChange = { blur = it },
-            onValueChangeFinished = { viewModel.setPhotoBlur(blur.toInt()) },
+            value = drafts.blur,
+            onValueChange = drafts.onBlur,
+            onValueChangeFinished = { viewModel.setPhotoBlur(Math.round(drafts.blur)) },
             valueRange = 0f..ConversationBackground.PHOTO_BLUR_MAX.toFloat(),
             steps = ConversationBackground.PHOTO_BLUR_MAX - 1,
             colors = colors,

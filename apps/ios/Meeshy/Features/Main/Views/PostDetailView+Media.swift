@@ -155,22 +155,20 @@ extension PostDetailView {
             // rien fourni (défensif — les deux call sites actuels passent
             // toujours un `owner`).
             let resolvedOwner = owner ?? displayPost.map(DetailMediaAuthor.init(post:))
+            // Prisme AUDIO (#4926, #24125) — même valeur qu'en carte : le même
+            // vocal ne peut pas se jouer dans deux langues selon l'écran.
+            let voice = SocialVoiceSelection(media: media, carrierOriginalLanguage: resolvedOwner?.originalLanguage,
+                                             choices: $chosenAudioLanguages)
             AudioAvailabilityResolver(attachment: audioAttachment, autoDownload: true) { availability, onDownload in
                 CoordinatedAudioPlayer(
                     attachmentId: audioAttachment.id,
                     nowPlayingName: resolvedOwner?.author ?? "",
                     nowPlayingArtworkURL: resolvedOwner?.authorAvatarURL,
                     makeQueuedAudio: {
-                        QueuedAudio(
-                            attachmentId: audioAttachment.id,
-                            messageId: resolvedOwner?.id ?? audioAttachment.id,
-                            conversationId: resolvedOwner?.id ?? audioAttachment.id,
-                            fileUrl: audioAttachment.fileUrl,
-                            durationMs: audioAttachment.duration ?? 0,
-                            senderName: resolvedOwner?.author ?? "",
-                            senderAvatarURL: resolvedOwner?.authorAvatarURL,
-                            receivedAt: resolvedOwner?.timestamp ?? audioAttachment.createdAt
-                        )
+                        voice.queued(entityId: resolvedOwner?.id ?? audioAttachment.id,
+                                     senderName: resolvedOwner?.author ?? "",
+                                     senderAvatarURL: resolvedOwner?.authorAvatarURL,
+                                     receivedAt: resolvedOwner?.timestamp ?? audioAttachment.createdAt)
                     }
                 ) { external, onPlay in
                     AudioPlayerView(
@@ -179,16 +177,7 @@ extension PostDetailView {
                         accentColor: media.thumbnailColor,
                         transcription: media.transcription,
                         translatedAudios: media.translatedAudios,
-                        // Prisme AUDIO (#4926) — même élection que la carte du
-                        // fil : le même vocal ne peut pas se jouer dans deux
-                        // langues selon l'écran par lequel on l'ouvre.
-                        initialTranscriptionLanguage: SocialAudioTrack.servedLanguage(
-                            originalLanguage: SocialAudioTrack.originalLanguage(
-                                transcription: media.transcription,
-                                carrier: resolvedOwner?.originalLanguage
-                            ),
-                            translatedAudios: media.translatedAudios
-                        ),
+                        initialTranscriptionLanguage: voice.servedLanguage,
                         onFullscreen: {
                             guard let post = displayPost else { return }
                             audioFullscreen = .fromFeed(
@@ -204,6 +193,7 @@ extension PostDetailView {
                                 conversationId: resolvedOwner?.id ?? audioAttachment.id
                             )
                         },
+                        externalLanguage: voice.language,
                         availability: availability,
                         onDownload: onDownload,
                         externalPlayer: external,

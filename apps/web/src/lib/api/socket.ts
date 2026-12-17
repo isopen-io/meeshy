@@ -374,10 +374,12 @@ export type RealtimeDeps = {
    * appelant qui figerait cette valeur romprait le filtre « jamais soi-même »
    * sans qu'aucun test ne le voie). */
   readonly viewerId: () => string;
-  /** Le MÊME geste qu'un 401 HTTP (`api/client.ts` § `onUnauthorized`) —
-   * `auth:token-expired`/`auth:session-revoked` en sont l'équivalent socket
-   * (§ 1.1/3.1 de la spécification : pas de rafraîchissement ce lot, D-26). */
+  /** `auth:session-revoked` ferme la session, comme `auth:token-expired` quand
+   * `onTokenExpired` est absent (l'invité d'un lien). */
   readonly onClearSession: (reason?: AuthSessionRevokedEventData['reason']) => void;
+  /** `auth:token-expired` d'un COMPTE (#23996, D-250) : le jeton se renouvelle,
+   * la session reste ; la connexion repart quand le magasin tient le jeton neuf. */
+  readonly onTokenExpired?: () => void;
   /** `error { code: SHARE_LINK_EXPIRED }` (#10442) — l'accès de l'invité est
    * fini : la connexion se ferme d'elle-même et ne se rouvre plus. */
   readonly onGuestAccessEnded?: (reason: GuestAccessEnd) => void;
@@ -938,9 +940,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
     void deps.queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true });
   };
 
-  /** Le MÊME geste qu'un 401 HTTP (§ doc-comment de `RealtimeDeps`) — les
-   * DEUX motifs ferment la session, aucun ne tente de rafraîchir (D-26). */
-  const onTokenExpired = (_payload: AuthTokenExpiredEventData): void => deps.onClearSession();
+  const onTokenExpired = (_payload: AuthTokenExpiredEventData): void => (deps.onTokenExpired ?? deps.onClearSession)();
   /* Le MOTIF voyage (#9613) : l'écran de connexion dit pourquoi la session s'est fermée. */
   const onSessionRevoked = (payload: AuthSessionRevokedEventData): void => {
     deps.onClearSession(payload?.reason);

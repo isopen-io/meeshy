@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 import MeeshySDK
 import MeeshyUI
@@ -11,26 +12,49 @@ struct UnifiedMapScreen: View {
     /// dépendent.
     let isPresented: Bool
     let entryReach: UnifiedMapEntryReach?
-    let onStaffTool: (() -> Void)?
     /// Le contour de story de chaque personne, là où l'hôte le sert.
     let storyState: (String) -> StoryRingState
 
     @StateObject private var model: UnifiedMapViewModel
+    /// L'outil staff « Découvrir » ouvert à la place de la carte (#24112) : l'écran le porte lui-même, donc le Feed,
+    /// Chats et la fiche d'une personne ouvrent la même carte.
+    @State private var showsStaffTool = false
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.routerCommands) private var router
 
     init(opening: UnifiedMapOpening, isPresented: Bool, entryReach: UnifiedMapEntryReach? = nil,
-         onStaffTool: (() -> Void)? = nil, storyState: @escaping (String) -> StoryRingState = { _ in .none }) {
+         storyState: @escaping (String) -> StoryRingState = { _ in .none }) {
         self.opening = opening
         self.isPresented = isPresented
         self.entryReach = entryReach
-        self.onStaffTool = onStaffTool
         self.storyState = storyState
         _model = StateObject(wrappedValue: UnifiedMapViewModel(entry: opening.entry))
     }
 
     var body: some View {
-        UnifiedMapStageView(opening: opening, isPresented: isPresented, entryReach: entryReach,
-                            onStaffTool: onStaffTool, storyState: storyState, model: model, people: model.people,
-                            sharing: SharedLocationSharingHolder.center(), asks: SharedLocationAskHolder.center())
+        if showsStaffTool {
+            NearbyDiscoveryView(initialCoordinate: discoveryCenter, onBack: { showsStaffTool = false },
+                                onOpenPost: openPost)
+        } else {
+            UnifiedMapStageView(opening: opening, isPresented: isPresented, entryReach: entryReach,
+                                onStaffTool: staffTool, storyState: storyState, model: model, people: model.people,
+                                sharing: SharedLocationSharingHolder.center(), asks: SharedLocationAskHolder.center())
+        }
+    }
+
+    private var staffTool: (() -> Void)? {
+        guard UnifiedMapStaffTool.isOffered(role: AuthManager.shared.currentUser?.role) else { return nil }
+        return { showsStaffTool = true }
+    }
+
+    private var discoveryCenter: CLLocationCoordinate2D? {
+        opening.center.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+    }
+
+    /// Sur une carte présentée, la publication s'ouvre sous la carte : la carte part d'abord.
+    private func openPost(_ post: FeedPost) {
+        let open = { router.openPostDetail(post, from: .nearby) }
+        (UnifiedMapLeaving.wrap(open, isPresented: isPresented, leave: { dismiss() }) ?? open)()
     }
 }
 
@@ -60,10 +84,15 @@ struct UnifiedMapStageView: View {
     @StateObject private var places = LocationPlaceNamer()
     @StateObject private var actions = UnifiedMapScreenActions()
     @State private var viewport = UnifiedMapViewportHolder()
+    /// Le geste sur la carte et le titre de lieu : seuls leurs lecteurs les observent, l'écran ne se redessine pas.
+    @State private var motion = UnifiedMapMotionHolder()
+    @State private var placeTitler = UnifiedMapPlaceTitler()
     @State private var camera = UnifiedMapCamera()
     @StateObject private var battery = UnifiedMapSelfBatteryMonitor()
     /// Un seul talkie pour la carte : l'épingle maintenue et la fiche (#21408).
     @StateObject private var talkie = TalkieSender()
+    /// Le fantôme de ma position (#24113) : le même que celui de mon profil, réglé depuis ma fiche.
+    @StateObject private var ghost = LocationGhostModel()
     @State private var selfPanel = UnifiedMapSelfPanel.atOpening
     @State private var viewerPeople: [String: CirclePerson] = [:]
     @State private var circleLinks: [RelationLink] = []
@@ -84,7 +113,7 @@ struct UnifiedMapStageView: View {
     @State private var zonePlacement = UnifiedMapZonePlacement.sheet
 
     static let zoneListMaximumHeight: CGFloat = 280
-    static let railVisibleEntries = 7
+    static let railVisibleEntries = 6
 
     var body: some View {
         GeometryReader { proxy in
@@ -131,12 +160,34 @@ struct UnifiedMapStageView: View {
     private func stage(_ layout: UnifiedMapLayout) -> some View {
         Color.clear
             .background { map.ignoresSafeArea() }
-            .overlay(alignment: .top) { topChrome.meeshyGlassTone(.onLight) }
-            .overlay(alignment: .leading) {
-                if layout == .compact, mounted.showsRail { railSide }
+            .overlay(alignment: .top) {
+                UnifiedMapMotionReader(motion: motion) { isMoving in
+                    topChrome(isMoving: isMoving).meeshyGlassTone(.onLight)
+                }
             }
-            .overlay(alignment: .trailing) { buttons.meeshyGlassTone(.onLight) }
+            .overlay(alignment: .leading) {
+                if layout == .compact, mounted.showsRail {
+                    UnifiedMapMotionReader(motion: motion) { isMoving in
+                        railSide.modifier(UnifiedMapChromePresenceModifier(presence: presence(.rail, isMoving: isMoving)))
+                    }
+                }
+            }
+            .overlay(alignment: .trailing) {
+                UnifiedMapMotionReader(motion: motion) { isMoving in
+                    buttons(isMoving: isMoving).meeshyGlassTone(.onLight)
+                }
+            }
             .overlay(alignment: .bottom) { bottom }
+    }
+
+    /// Ce que la carte sert à l'instant, et ce que la loi du chrome en déduit pour chaque pièce.
+    private var situation: UnifiedMapSituation {
+        UnifiedMapSituation.resolve(showsCards: mounted.showsCards, showsSelfCard: mounted.showsSelfCard,
+                                    zoneIsOpen: model.zone != nil)
+    }
+
+    private func presence(_ part: UnifiedMapChromePart, isMoving: Bool) -> UnifiedMapChromePresence {
+        UnifiedMapChrome.presence(of: part, in: situation, isMoving: isMoving)
     }
 
     private var map: some View {
@@ -145,9 +196,10 @@ struct UnifiedMapStageView: View {
                              densityOpacity: mounted.densityOpacity, pins: model.publicationPins,
                              zonePins: model.zonePins,
                              style: model.style, focus: camera.focus, onViewport: { viewport.publish($0) },
-                             onFrameSettled: { model.frameChanged($0) }, onTouch: { touched($0) })
+                             onFrameSettled: { frameSettled($0) }, onTouch: { touched($0) },
+                             onMotion: { motion.publish($0) })
             UnifiedMapKnownPins(holder: viewport, live: SharedLocationsLiveHolder.live(),
-                                people: CirclePeopleDirectory.shared, opacity: mounted.peopleOpacity)
+                                people: UnifiedMapConfiguredPeople.live, opacity: mounted.peopleOpacity)
             UnifiedMapPeoplePins(
                 holder: viewport, pins: people.pins, selectedId: model.selectedPersonId, me: myFix,
                 meShare: LocationMapOwnShare.resolve(recipientIds: recipientIds, focusedUserId: model.selectedPersonId),
@@ -160,105 +212,163 @@ struct UnifiedMapStageView: View {
         }
     }
 
-    private var topChrome: some View {
+    /// La tête de la carte : la sortie, le titre de lieu imprimé au centre, « qui me voit » ; dessous, les puces de
+    /// type et les bannières. Le titre ne se pose dans aucun bloc et ne déplace rien.
+    private func topChrome(isMoving: Bool) -> some View {
         VStack(spacing: MeeshySpacing.sm) {
             HStack(spacing: MeeshySpacing.sm) {
                 MeeshyGlassButton(systemImage: isPresented ? "chevron.down" : "chevron.backward",
-                                  label: isPresented ? LocationMapCopy.close : LocationMapCopy.back, size: .s44,
-                                  action: { dismiss() })
+                                  label: isPresented ? LocationMapCopy.close : LocationMapCopy.back,
+                                  size: UnifiedMapSizing.chromeButton, action: { dismiss() })
                     .accessibilityIdentifier("unifiedMap.close")
                 Spacer(minLength: 0)
-                if let count = UnifiedMapViewers.count(recipients: recipientIds.count) {
+                if let count = UnifiedMapViewers.count(recipients: recipientIds.count, isGhost: ghost.isGhost) {
                     UnifiedMapViewersCapsule(count: count, onOpen: { openSharing() })
+                        .modifier(UnifiedMapChromePresenceModifier(presence: presence(.viewersCapsule, isMoving: isMoving)))
                 }
             }
+            .frame(minHeight: UnifiedMapSizing.target)
+            .overlay {
+                UnifiedMapPlaceTitleHost(titler: placeTitler, isOverImagery: model.style == .satellite)
+                    .padding(.horizontal, Self.placeTitleInset)
+            }
             UnifiedMapKindChips(enabled: model.enabledKinds, onToggle: { model.toggle($0) })
+                .modifier(UnifiedMapChromePresenceModifier(presence: presence(.kindChips, isMoving: isMoving)))
             UnifiedMapNoticeStack(banners: notices.banners, onRetry: { layer in Task { await model.retry(layer) } })
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.top, MeeshySpacing.sm)
     }
 
+    /// La place que le titre laisse, de chaque côté, à la sortie et à « qui me voit ».
+    static let placeTitleInset: CGFloat = 64
+
+    /// Le cadre s'est posé : la densité et les publications se rechargent, le titre de lieu se renomme.
+    private func frameSettled(_ frame: UnifiedMapFrame) {
+        model.frameChanged(frame)
+        placeTitler.moved(frame)
+    }
+
+    /// Ma pastille est choisie quand ma fiche est ouverte (#24115).
     private var railEntries: [UnifiedMapRailEntry] {
-        UnifiedMapRailModel.entries(rail: model.rail, ended: people.ended.map(\.id), selected: model.selectedPersonId)
+        let selected = model.selectedPersonId ?? (mounted.showsSelfCard ? UnifiedMapRailModel.meId : nil)
+        return UnifiedMapRailModel.entries(rail: model.rail, ended: people.ended.map(\.id), selected: selected)
     }
 
     private var railSide: some View {
         let entries = railEntries
         return UnifiedMapPeopleRail(isExpanded: model.focus.expandsRail, entries: entries, faces: faces, me: myFace,
+                                    myBattery: battery.battery,
                                     onMe: { openSelf() }, onPerson: { choose($0, by: .rail) },
                                     onEnded: { actions.ask($0, kind: .reask) }, onExpand: { model.touched(.rail) })
             .frame(height: model.focus.expandsRail ? Self.railHeight(entries: entries.count) : nil)
             .padding(.leading, MeeshySpacing.sm)
     }
 
-    private var buttons: some View {
+    private func buttons(isMoving: Bool) -> some View {
         VStack(spacing: MeeshySpacing.sm) {
-            UnifiedMapFloatingButtons(mode: model.publicationMode, style: model.style,
-                                      isLocationRefused: model.isLocationRefused,
-                                      onCycleMode: { cyclePublicationMode() },
-                                      onCycleStyle: { model.cycleStyle() }, onLocate: { locate() })
+            UnifiedMapViewportReader(holder: viewport) { shown in
+                UnifiedMapFloatingButtons(mode: model.publicationMode, style: model.style,
+                                          isLocationRefused: model.isLocationRefused,
+                                          isOnMe: UnifiedMapLocateGlyph.isOnMe(shown, me: model.myPosition),
+                                          onCycleMode: { cyclePublicationMode() },
+                                          onCycleStyle: { model.cycleStyle() }, onLocate: { locate() },
+                                          modePresence: presence(.modeButton, isMoving: isMoving),
+                                          stylePresence: presence(.styleButton, isMoving: isMoving),
+                                          locatePresence: presence(.locateButton, isMoving: isMoving))
+            }
             if let onStaffTool {
                 MeeshyGlassButton(systemImage: "binoculars.fill", label: UnifiedMapScreenCopy.staffDiscover,
-                                  size: .s44, action: onStaffTool)
+                                  size: UnifiedMapSizing.chromeButton, action: onStaffTool)
                     .accessibilityIdentifier("unifiedMap.button.staff")
+                    .modifier(UnifiedMapChromePresenceModifier(presence: presence(.staffButton, isMoving: isMoving)))
             }
         }
         .padding(.trailing, MeeshySpacing.lg)
     }
 
-    // MARK: - Le bas : ma carte de configuration (ouverte d'office), les fiches, la liste des zones, ou ma poignée
+    // MARK: - Le bas : la rangée (ma fiche, puis les personnes), la liste des zones, ou ma poignée
 
     @ViewBuilder
     private var bottom: some View {
-        if mounted.showsSelfCard {
-            selfCard.padding(MeeshySpacing.lg)
-                .background {
-                    GeometryReader { card in
-                        Color.clear.adaptiveOnChange(of: Double(card.size.height), initial: true) { _, height in
-                            selfCardHeight = height
-                        }
-                    }
-                }
-        } else if mounted.showsZoneList {
+        if mounted.showsZoneList {
             zoneList
-        } else if mounted.showsCards {
-            cards
+        } else if mounted.showsCardRow {
+            cardRow
         } else if mounted.showsSelfHandle {
-            UnifiedMapSelfHandle(userId: myId ?? "", face: selfFace, status: selfStatus,
-                                 onOpen: { openSelf() })
-                .padding(MeeshySpacing.lg)
+            UnifiedMapMotionReader(motion: motion) { isMoving in
+                UnifiedMapSelfHandle(userId: myId ?? "", face: selfFace, status: selfHandleStatus,
+                                     onOpen: { openSelf() })
+                    .padding(MeeshySpacing.lg)
+                    .modifier(UnifiedMapChromePresenceModifier(presence: presence(.selfHandle, isMoving: isMoving)))
+            }
         }
     }
 
-    /// Ma carte de configuration : ce que je partage et avec qui, ce qui part avec, les réglages sous le pouce, et
-    /// sans ma position de quoi l'activer (#22199).
+    /// UNE rangée pour ma fiche et celles des personnes (#24116) : ma fiche en tête, balayer au-delà du premier ami
+    /// l'ouvre ; s'arrêter sur une personne la choisit, et la carte vient sur elle en ressort. Sa hauteur, mesurée,
+    /// est la réserve du cadrage (#22231).
+    private var cardRow: some View {
+        UnifiedMapPersonCardRow(
+            cards: railCards, faces: faces, selectedId: centeredPage,
+            onSettle: { settle in settled(settle) },
+            onDismiss: { foldCardRow() },
+            onMounted: { follow($0) }, handlers: { actions.handlers(for: $0) }, talkie: talkie) {
+                selfCard
+            }
+            .padding(.bottom, UnifiedMapSizing.cardPadding)
+            .background {
+                GeometryReader { row in
+                    Color.clear.adaptiveOnChange(of: Double(row.size.height), initial: true) { _, height in
+                        selfCardHeight = height
+                    }
+                }
+            }
+    }
+
+    /// La page au centre : la personne choisie, sinon ma fiche.
+    private var centeredPage: String {
+        UnifiedMapCardPages.centered(selected: mounted.showsCards ? model.selectedPersonId : nil,
+                                     in: UnifiedMapCardPages.ids(people: railCards.map(\.id)))
+    }
+
+    private func settled(_ settle: UnifiedMapCardSettle) {
+        switch settle {
+        case .me: openSelf(springs: true)
+        case .person(let personId): model.swiped(to: personId)
+        }
+    }
+
+    /// Tirer la rangée vers le bas rend la carte : plus personne de choisi, ma fiche repliée en sa poignée.
+    private func foldCardRow() {
+        model.deselect()
+        selfPanel = .folded
+    }
+
+    /// Ma fiche, première page de la rangée : qui me voit (mes Sangs compris) et ce que je montre, ma batterie, et
+    /// sous le pouce partager, le fantôme, une conversation, une story ; sans ma position, de quoi l'activer (#22199,
+    /// #24113).
     private var selfCard: some View {
         LivePresence {
             UnifiedMapSelfCard(
                 model: selfModel, access: model.selfAccess, userId: myId ?? "", face: selfFace,
-                faces: UnifiedMapPersonFace.viewerFaces(
-                    ids: recipientIds, directory: viewerPeople, onMap: faces, storyState: storyRing,
-                    presence: { PresenceManager.shared.knownPresenceState(for: $0) }),
-                handlers: UnifiedMapSelfHandlers(
-                    onManage: { openSharing() },
-                    onViewer: { viewerId in
-                        actions.sheet = .shareMine(viewerRecipients.filter { $0.userId.lowercased() == viewerId.lowercased() })
-                    },
-                    onStopAll: { stopSharingWithEveryone() },
-                    onSettings: { actions.sheet = .settings },
-                    onFold: { selfPanel = .folded },
-                    onEnableLocation: { enableLocation() }))
+                battery: battery.battery, isGhostBusy: ghost.isBusy, handlers: selfHandlers)
         }
     }
 
-    private var cards: some View {
-        UnifiedMapPersonCardRow(
-            cards: railCards,
-            faces: faces, selectedId: model.selectedPersonId,
-            onSettle: { choose($0, by: .rail) }, onDismiss: { model.deselect() },
-            onMounted: { follow($0) }, handlers: { actions.handlers(for: $0) }, talkie: talkie)
-            .padding(.bottom, MeeshySpacing.lg)
+    private var selfHandlers: UnifiedMapSelfHandlers {
+        UnifiedMapSelfHandlers(
+            onManage: { openSharing() },
+            onViewer: { viewerId in
+                actions.sheet = .shareMine(viewerRecipients.filter { $0.userId.lowercased() == viewerId.lowercased() })
+            },
+            onStopAll: { stopSharingWithEveryone() },
+            onSettings: { actions.sheet = .settings },
+            onFold: { foldCardRow() },
+            onEnableLocation: { enableLocation() },
+            onGhost: { toggleGhost() },
+            onNewConversation: actions.leaving({ NotificationCenter.default.post(name: .meeshyOpenNewConversation, object: nil) }),
+            onNewStory: actions.leaving({ NotificationCenter.default.post(name: .openStoryComposer, object: nil) }))
     }
 
     private var zoneList: some View {
@@ -341,7 +451,7 @@ struct UnifiedMapStageView: View {
         let links = (try? await RelationsService.shared.links()) ?? []
         circleLinks = links
         let circle = links.filter { $0.effectiveLevel >= UnifiedMapShareCandidates.floor }.map(\.userId)
-        viewerPeople = await CirclePeopleDirectory.shared.people(for: Array(Set(recipientIds + circle)))
+        viewerPeople = await UnifiedMapConfiguredPeople.live.people(for: Array(Set(recipientIds + circle)))
     }
 
     /// Le lieu de la zone ouverte, à la maille de sa cellule (#22641) : il remplace « Dans cette zone » dès qu'il est connu.
@@ -357,16 +467,25 @@ struct UnifiedMapStageView: View {
                                         circle: { circleLevels.level(for: $0) })
     }
 
-    /// Toucher ma position (épingle, tête du rail, poignée) : ma carte de configuration, et la carte vient sur moi.
-    /// Sans position connue, le toucher la demande d'abord.
-    private func openSelf() {
+    /// Toucher ma position (épingle, tête du rail, poignée) : ma carte de configuration, et la carte vient sur moi —
+    /// en ressort quand on y arrive en balayant les fiches. Sans position connue, le toucher la demande d'abord.
+    private func openSelf(springs: Bool = false) {
         model.deselect()
         selfPanel = .open
         guard let me = model.myPosition else {
             locate()
             return
         }
-        camera.located(me, bottomClearance: selfCardClearance, reduceMotion: reducesMotion)
+        camera.located(me, bottomClearance: selfCardClearance, reduceMotion: reducesMotion, springs: springs)
+    }
+
+    /// Le fantôme, comme dans mon profil : le geste se voit tout de suite, et se défait si la passerelle refuse.
+    private func toggleGhost() {
+        Task {
+            let accepted = await ghost.toggle()
+            guard !accepted else { return }
+            FeedbackToastManager.shared.showError(ProfileActionsCopy.ghostFailed)
+        }
     }
 
     /// « Activer ma position » : l'accès refusé ne se rend que dans les réglages du système ; sinon, la demande.
@@ -481,8 +600,7 @@ struct UnifiedMapStageView: View {
 
     private var mounted: UnifiedMapStage {
         UnifiedMapStage.make(mode: model.publicationMode, focus: model.focus, selectedPersonId: model.selectedPersonId,
-                             rail: model.rail, railEntryCount: railEntries.filter { $0.kind != .me }.count,
-                             zoneCount: model.zones.count, publicationCount: model.listPublications.count,
+                             rail: model.rail, zoneCount: model.zones.count, publicationCount: model.listPublications.count,
                              selfPanel: selfPanel)
     }
 
@@ -519,8 +637,9 @@ struct UnifiedMapStageView: View {
         myFace ?? UnifiedMapPersonFace(name: UnifiedMapSelfCopy.title)
     }
 
-    private var selfStatus: String {
-        UnifiedMapSelfCopy.access(model.selfAccess) ?? UnifiedMapSelfCopy.status(selfModel, locale: locale)
+    /// Ce que ma poignée dit : rien quand « qui me voit » le dit déjà en tête de carte.
+    private var selfHandleStatus: UnifiedMapSelfStatus? {
+        UnifiedMapSelfCopy.handleStatus(selfModel, given: model.selfAccess, locale: locale)
     }
 
     private var myId: String? { AuthManager.shared.currentUser?.id }
@@ -542,7 +661,12 @@ struct UnifiedMapStageView: View {
         }
         return UnifiedMapSelfCardModel.make(shares: shares, known: viewerRecipients, someone: LocationMapCopy.someone,
                                             sharesBattery: roster.sharesBattery, isFixedPoint: roster.isFixedPoint,
-                                            now: Date())
+                                            bloods: bloodIds, isGhost: ghost.isGhost, now: Date())
+    }
+
+    /// Mes Sangs : ils me voient en direct par défaut, sauf en fantôme (#24113).
+    private var bloodIds: [String] {
+        circleLinks.filter { $0.effectiveLevel == .blood }.map(\.userId)
     }
 
     private var faces: [String: UnifiedMapPersonFace] {
@@ -586,6 +710,6 @@ struct UnifiedMapStageView: View {
 
     private static func railHeight(entries: Int) -> CGFloat {
         let shown = CGFloat(min(entries, railVisibleEntries))
-        return shown * (MeeshyControlSize.tapTarget + MeeshySpacing.xsPlus) + MeeshySpacing.sm * 2
+        return shown * (UnifiedMapPeopleRail.entryHeight + MeeshySpacing.xsPlus) + MeeshySpacing.sm * 2
     }
 }

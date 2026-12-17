@@ -18,6 +18,12 @@ data class CallScreenCaptureLedger(
     val capturerId: String get() = screenshotBy ?: recorders.lastOrNull().orEmpty()
 
     /**
+     * #24123 — ce que la capsule dit de [capturerId] : une capture d'écran ponctuelle tant que sa fenêtre court, sinon
+     * un enregistrement d'écran. Les deux phrases ne se confondent dans aucune langue.
+     */
+    val shownKind: CallCaptureKind get() = if (screenshotBy != null) CallCaptureKind.SCREENSHOT else CallCaptureKind.RECORDING
+
+    /**
      * Un début de capture entre au registre, la fin d'un ENREGISTREMENT en sort. La fin d'une capture ponctuelle, que la
      * passerelle relaie pour les clients d'avant, ne touche pas un enregistrement en cours.
      */

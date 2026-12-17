@@ -57,7 +57,7 @@ struct PersonWhereContent: Equatable {
         return PersonWhereMotionLine(text: LocationMotionGlyph.label(for: motion), systemImage: symbol)
     }
 
-    /// VoiceOver : « Léo, À pied depuis 3 min, Alfama, Dernière position · il y a 3 min » — le nom une seule fois
+    /// VoiceOver : « Léo, À pied depuis 3 min, Alfama, dernière position connue · il y a 3 min » — le nom une seule fois
     /// quand aucun lieu n'est nommé.
     static func spokenLabel(name: String?, title: String, caption: String, motion: PersonWhereMotionLine?) -> String {
         [name.flatMap { $0 == title || $0.isEmpty ? nil : $0 }, motion?.text, title, caption]

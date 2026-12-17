@@ -7,7 +7,7 @@
  * @jest-environment node
  */
 
-import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
+import { describe, it, expect, jest, beforeAll, beforeEach, afterEach } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   duoAbandonResponseSchema,
@@ -65,6 +65,16 @@ const player = (db: FakeGameDb, id: string, fields: Record<string, unknown> = {}
 
 const befriend = (db: FakeGameDb) =>
   db.friendRequest.rows.push({ id: 'f', status: 'accepted', senderId: USER, receiverId: OTHER, updatedAt: new Date() });
+
+/**
+ * La PREMIÈRE application montée paie le démarrage à froid des routes du jeu (près de cinq secondes, une fois par
+ * fichier ; les suivantes se montent en moins de cent millisecondes). On le paie ici, sous le délai d'un crochet, pour
+ * que le délai de chaque témoin ne mesure que lui-même — un runner chargé le dépassait sur le premier témoin.
+ */
+beforeAll(async () => {
+  const warm = await buildApp(fakeGameDb());
+  await warm.close();
+}, 60_000);
 
 beforeEach(() => {
   creditGamePoints.mockClear();
