@@ -746,7 +746,8 @@ enum ConversationScreenOwners {
             closedAt: conversation?.closedAt,
             anonymousSession: anonymousSession
         )
-        ConversationOpeningSeed.seed(conversation, into: vm)
+        ConversationOpenTrace.shared.noteSeed(ConversationOpeningSeed.seed(conversation, into: vm),
+                                              conversationId: vm.conversationId, phase: "init")
         return ConversationMentionScope.applying(conversation, anonymousSession: anonymousSession, to: vm)
     }
 
