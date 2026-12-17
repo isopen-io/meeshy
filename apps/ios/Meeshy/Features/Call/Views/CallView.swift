@@ -324,14 +324,15 @@ struct CallView: View {
 
     @ViewBuilder
     private var surfaceBackdropBody: some View {
-        if shouldShowSelfPreviewBackground {
-            // §7.7 — self-preview background mirrors only the front camera.
-            LocalCameraVideoView(track: callManager.localVideoTrack, intendedFront: callManager.isUsingFrontCamera, contentMode: .scaleAspectFill)
-                .ignoresSafeArea()
-            Color.black.opacity(MeeshyOpacity.medium)
-                .ignoresSafeArea()
-        } else {
+        ZStack {
             callBackground
+            if shouldShowSelfPreviewBackground {
+                // §7.7 — self-preview background mirrors only the front camera.
+                LocalCameraVideoView(track: callManager.localVideoTrack, intendedFront: callManager.isUsingFrontCamera, contentMode: .scaleAspectFill)
+                    .ignoresSafeArea()
+                Color.black.opacity(MeeshyOpacity.medium)
+                    .ignoresSafeArea()
+            }
         }
     }
 

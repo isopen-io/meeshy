@@ -114,6 +114,7 @@ enum CallPipMorph {
         guard origin.form != nil else { return }
         manager.requestPipExpansionMorph(from: origin)
         isFormHandoffPending = true
+        CallFormHandoff.shared.begin()
     }
 
     /// La fenêtre d'appel qui se monte prend-elle le relais d'une forme à l'écran ? Lu une fois, à la montée.
@@ -128,13 +129,17 @@ enum CallPipMorph {
     /// l'appel réduit, là où il flottait (`origin`, l'indice consommé), puis
     /// s'étire en plein écran. Sans indice, ou sous Réduire les animations, rien.
     static func playExpansion(from origin: CallWindowMotion?, reduceMotion: Bool, target: Binding<CallWindowMotion>, progress: Binding<CGFloat>) {
-        guard let origin, !reduceMotion else { return }
+        guard let origin, !reduceMotion else {
+            CallFormHandoff.shared.end()
+            return
+        }
         target.wrappedValue = origin
         progress.wrappedValue = 1
         Task { @MainActor in
             withAnimation(expansionSpring) {
                 progress.wrappedValue = 0
             }
+            CallFormHandoff.shared.end()
         }
     }
 }

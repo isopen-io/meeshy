@@ -283,8 +283,8 @@ final class CallOverlayWindowHost: CallWindowHosting {
 /// devient jamais fenêtre clé, et la pastille couverte se replie en bulle.
 enum CallReturnPoint {
     /// La fenêtre existe tant qu'un appel vivant est réduit.
-    static func isWindowNeeded(callState: CallState, displayMode: CallDisplayMode) -> Bool {
-        callState.isActive && displayMode != .fullScreen
+    static func isWindowNeeded(callState: CallState, displayMode: CallDisplayMode, isHandingOff: Bool = false) -> Bool {
+        callState.isActive && (displayMode != .fullScreen || isHandingOff)
     }
 
     /// La bulle se montre en mode bulle, et en mode pastille quand un plein
@@ -522,8 +522,10 @@ final class CallReturnPointPresenter {
             .map { manager -> AnyPublisher<(CallManager, Bool)?, Never> in
                 guard let manager else { return Just(nil).eraseToAnyPublisher() }
                 return manager.$callState
-                    .combineLatest(manager.$displayMode)
-                    .map { (manager, CallReturnPoint.isWindowNeeded(callState: $0, displayMode: $1)) }
+                    .combineLatest(manager.$displayMode, CallFormHandoff.shared.$isHandingOff)
+                    .map { state, mode, handingOff in
+                        (manager, CallReturnPoint.isWindowNeeded(callState: state, displayMode: mode, isHandingOff: handingOff))
+                    }
                     .eraseToAnyPublisher()
             }
             .switchToLatest()

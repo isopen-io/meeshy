@@ -21,6 +21,7 @@ import MeeshyUI
 struct ConversationPreviewLine: View {
     let conversation: Conversation
     @Environment(\.activeCallIdentity) private var activeCallIdentity
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let preferredLanguages: [String]
     let accent: Color
     let isDark: Bool
@@ -278,7 +279,7 @@ struct ConversationPreviewLine: View {
                     messageId: conversation.lastMessageId,
                     entrance: preview.effect?.entrance
                 ))
-            if preview.offersJoin, let onJoin, joinPresence != .ringingHere {
+            if preview.offersJoin, let onJoin, joinPresence.showsListChip {
                 Spacer(minLength: MeeshySpacing.xsPlus)
                 Button(action: onJoin) {
                     Text(joinPresence == .inTheCall ? LiveCallSelfCopy.inTheCallShort : LiveCallSelfCopy.enter)
@@ -296,8 +297,10 @@ struct ConversationPreviewLine: View {
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
                 .anchorPreference(key: LiveCallJoinBoundsKey.self, value: .bounds) { $0 }
+                .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .trailing)))
             }
         }
+        .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: joinPresence)
     }
 
     /// Le corps selon l'effet appliqué (#16975) : voilé, fini figé, ou nu.
