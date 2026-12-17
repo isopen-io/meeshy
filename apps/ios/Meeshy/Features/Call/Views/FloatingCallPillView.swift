@@ -113,6 +113,7 @@ struct FloatingCallPillView: View {
     // slide-in/-out spring animation is the primary animation concern here;
     // when reduce motion is on, collapse it to a simple cross-fade.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.sceneSafeAreaInsets) private var sceneSafeAreaInsets
 
     /// Suit le drag horizontal en direct pour l'offset + fondu visuels ; ne
     /// persiste rien (contrairement à `bubbleEdge`/`bubbleVerticalFraction`
@@ -233,7 +234,10 @@ struct FloatingCallPillView: View {
             }
         }
         .offset(x: pillDragOffset, y: pillPullOffset)
-        .scaleEffect(x: 1 - pillPullOffset / 900, y: 1 + pillPullOffset / 600, anchor: .top)
+        .opacity(CallDockMorph.bandFaceOpacity(progress: 1 - pullProgress))
+        .background(alignment: .topLeading) {
+            if pullProgress > 0 { pullMorphFace }
+        }
         .opacity(pillDragOpacity)
         .simultaneousGesture(collapseDragGesture, including: mayCollapseToBubble ? .all : .subviews)
         .contentShape(Rectangle())
@@ -471,6 +475,33 @@ struct FloatingCallPillView: View {
         CallReturnPoint.mayCollapseToBubble(isSharing: callManager.screenShare.isSharing)
     }
 
+    /// #24309 — tiré vers le bas, le bandeau devient la vignette sous le doigt : son visage s'efface sur l'image
+    /// de l'autre, et la forme va du bandeau au cadre où la vignette se posera au lâcher.
+    private var pullProgress: CGFloat {
+        CallDockMorph.pullProgress(offset: pillPullOffset)
+    }
+
+    private var pullMorphFace: some View {
+        let insets = WindowInsets(published: sceneSafeAreaInsets)
+        let container = DeviceLayout.windowSize
+        let band = CallFormMorph.pillForm(container: container, top: topInset, height: pillHeight).rect
+        let vignette = CallFormMorph.bubbleForm(
+            container: container, safeTop: insets.top, safeBottom: insets.bottom, edge: callManager.bubbleEdge,
+            verticalFraction: CallReducedForm.undockedVerticalFraction,
+            size: CallBubbleGestureResolver.interpolatedSize(progress: CallBubbleGestureResolver.progress(startingTier: callManager.bubbleSizeTier, scale: 1))
+        )
+        let docked = 1 - pullProgress
+        let frame = CallDockMorph.frame(from: vignette.rect, to: band, progress: docked)
+        return CallDockMorphFace(
+            size: frame.size,
+            cornerRadius: CallDockMorph.cornerRadius(from: vignette.cornerRadius, to: 0, progress: docked),
+            progress: docked,
+            callManager: callManager
+        )
+        .frame(width: frame.width, height: frame.height)
+        .offset(x: frame.minX - band.minX, y: frame.minY - band.minY)
+    }
+
     private var pillDragOpacity: Double {
         let progress = min(abs(pillDragOffset) / 300, 1.0)
         return 1.0 - Double(progress) * 0.6
@@ -514,10 +545,14 @@ struct FloatingCallPillView: View {
             return
         }
         HapticFeedback.success()
-        withAnimation(reduceMotion ? nil : CallReducedFormMotion.undockSpring) {
-            callManager.bubbleVerticalFraction = CallReducedForm.undockedVerticalFraction
-            callManager.displayMode = .bubble
-            pillPullOffset = 0
+        var instant = Transaction()
+        instant.disablesAnimations = pullProgress >= 1
+        withTransaction(instant) {
+            withAnimation(reduceMotion || pullProgress >= 1 ? nil : CallReducedFormMotion.undockSpring) {
+                callManager.bubbleVerticalFraction = CallReducedForm.undockedVerticalFraction
+                callManager.displayMode = .bubble
+                pillPullOffset = 0
+            }
         }
     }
 

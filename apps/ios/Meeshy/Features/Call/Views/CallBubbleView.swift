@@ -108,13 +108,14 @@ struct CallBubbleView: View {
     private func bubbleCluster(in geometry: GeometryProxy) -> some View {
         let progress = currentProgress
         let size = CallBubbleGestureResolver.interpolatedSize(progress: progress)
-        let cornerRadius = CallBubbleGestureResolver.rectangleCornerRadius
+        let morph = dockMorphFrame(in: geometry, size: size)
+        let cornerRadius = CallDockMorph.cornerRadius(from: CallBubbleGestureResolver.rectangleCornerRadius, to: 0, progress: dockProgress)
         let shown = reducedFrame
 
         ZStack {
             shareStopSlot(size: size)
 
-            participantVisual(size: size, cornerRadius: cornerRadius, frame: shown)
+            participantVisual(size: morph.size, cornerRadius: cornerRadius, frame: shown)
         }
         // Le cadre touchable de la fenêtre passe-plat, mesuré AVANT les
         // décalages pour les suivre : élargi aux icônes et à « Arrêter le partage ».
@@ -126,8 +127,7 @@ struct CallBubbleView: View {
                 )
             }
         }
-        .scaleEffect(x: 1 + 0.35 * dockProgress, y: 1 - 0.18 * dockProgress, anchor: .top)
-        .offset(dragTranslation)
+        .offset(dockMorphOffset(morph, in: geometry, size: size))
         .simultaneousGesture(dragGesture(in: geometry))
         .simultaneousGesture(pinchGesture)
         .onTapGesture { expandToFullScreen(in: geometry) }
@@ -153,9 +153,9 @@ struct CallBubbleView: View {
     /// en incrustation quand elle est allumée ; une icône d'état anormal ; l'icône de mon partage.
     /// Aucun bouton d'appel (#19696), aucun disque (#19701), ni nom ni durée (#24128).
     private func participantVisual(size: CGSize, cornerRadius: CGFloat, frame shown: CallReducedFrame) -> some View {
-        CallParticipantVisual(width: size.width, height: size.height, cornerRadius: cornerRadius, callManager: callManager)
+        CallDockMorphFace(size: size, cornerRadius: cornerRadius, progress: dockProgress, callManager: callManager)
             .overlay(alignment: .bottomTrailing) {
-                if shown.showsSelfInset {
+                if shown.showsSelfInset, dockProgress == 0 {
                     CallReducedSelfInset(track: callManager.localVideoTrack, intendedFront: callManager.isUsingFrontCamera, frameWidth: size.width)
                 }
             }
@@ -255,6 +255,21 @@ struct CallBubbleView: View {
 
     // MARK: - Positioning
 
+    /// #24309 — la vignette, là où le doigt l'a menée, devient le bandeau à mesure qu'elle approche du haut.
+    private func dockMorphFrame(in geometry: GeometryProxy, size: CGSize) -> CGRect {
+        let center = bubbleCenter(in: geometry, size: size)
+        let vignette = CGRect(x: center.x + dragTranslation.width - size.width / 2,
+                              y: center.y + dragTranslation.height - size.height / 2,
+                              width: size.width, height: size.height)
+        let band = CallFormMorph.pillForm(container: geometry.size, top: windowInsets.top, height: FloatingCallPillView.bandHeight).rect
+        return CallDockMorph.frame(from: vignette, to: band, progress: dockProgress)
+    }
+
+    private func dockMorphOffset(_ morph: CGRect, in geometry: GeometryProxy, size: CGSize) -> CGSize {
+        let center = bubbleCenter(in: geometry, size: size)
+        return CGSize(width: morph.midX - center.x, height: morph.midY - center.y)
+    }
+
     private func bubbleCenter(in geometry: GeometryProxy, size: CGSize) -> CGPoint {
         CallBubbleGestureResolver.center(
             container: geometry.size, safeTop: windowInsets.top, safeBottom: windowInsets.bottom,
@@ -270,7 +285,7 @@ struct CallBubbleView: View {
         // co-fires with `.onTapGesture` on ordinary finger jitter during a
         // tap, causing a redundant edge-snap + haptic alongside the tap's
         // own full-screen expansion.
-        DragGesture(minimumDistance: 10)
+        DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .onChanged { value in
                 let room = topEdge(in: geometry)
                 let height = CallReducedForm.elasticVerticalTranslation(value.translation.height, room: room)
@@ -329,6 +344,16 @@ struct CallBubbleView: View {
     /// bandeau descend du bord, la vidéo de l'autre à la place de son avatar.
     private func dock() {
         HapticFeedback.success()
+        guard dockProgress < 1 else {
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) {
+                callManager.displayMode = .pip
+                dragTranslation = .zero
+                dockProgress = 0
+            }
+            return
+        }
         withAnimation(reduceMotion ? nil : CallReducedFormMotion.dockSpring) {
             callManager.displayMode = .pip
             dragTranslation = .zero
