@@ -61,13 +61,13 @@ public enum ConversationPreviewComposer {
     // MARK: - Priorités 1 à 4
 
     /// #24305, #24312 — logo d'appel + ce qu'il est (« En appel vidéo ») + durée ; au-delà de deux
-    /// participants, le compteur s'ajoute : « En appel vidéo (3 👥) ». La pastille « Joindre » / « Dedans » dit le reste.
+    /// participants, le compteur s'ajoute : « En appel vidéo 3 👥 ». La pastille « Joindre » / « Dedans » dit le reste.
     private static func activeCallLine(
         _ call: ConversationActiveCall, now: Date, _ strings: ConversationPreviewStrings
     ) -> ConversationPreview {
         let count = max(0, call.participantCount)
         let named = strings(call.kind == "video" ? .callLiveVideo : .callLiveAudio)
-        let what = count > 2 ? "\(named) (\(count) 👥)" : named
+        let what = count > 2 ? "\(named) \(count) 👥" : named
         let elapsed = ConversationPreviewStrings.clock(seconds: now.timeIntervalSince(call.startedAt))
         return ConversationPreview(
             kind: .activeCall,

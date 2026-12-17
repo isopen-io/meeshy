@@ -4469,7 +4469,7 @@
     },
     {
       "id": "active-call",
-      "matrix": "Priorité 1 — appel à plus de deux : « En appel audio (N 👥) · durée » (#24305, #24312)",
+      "matrix": "Priorité 1 — appel à plus de deux : « En appel audio N 👥 · durée » (#24305, #24312)",
       "input": {
         "viewerId": "u-me",
         "language": "fr",
@@ -4505,7 +4505,7 @@
         "segments": [
           {
             "kind": "label",
-            "text": "En appel audio (3 👥)"
+            "text": "En appel audio 3 👥"
           },
           {
             "kind": "label",
@@ -4514,7 +4514,7 @@
         ],
         "action": "join"
       },
-      "text": "📞 En appel audio (3 👥) · 2:00"
+      "text": "📞 En appel audio 3 👥 · 2:00"
     },
     {
       "id": "typing-one",

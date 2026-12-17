@@ -331,12 +331,12 @@ describe('cas limites du composeur', () => {
       text(baseInput({ activeCall: { id: 'c-1', kind, participantCount, startedAt: '2026-09-23T09:58:00.000Z' } }));
     expect(call('audio', 2)).toBe('📞 En appel audio · 2:00');
     expect(call('video', 2)).toBe('📹 En appel vidéo · 2:00');
-    expect(call('video', 3)).toBe('📹 En appel vidéo (3 👥) · 2:00');
+    expect(call('video', 3)).toBe('📹 En appel vidéo 3 👥 · 2:00');
   });
 
   it('un appel commencé il y a plus d’une heure dit ses heures', () => {
     expect(text(baseInput({ activeCall: { id: 'c-1', kind: 'video', participantCount: 4, startedAt: '2026-09-23T08:54:30.000Z' } })))
-      .toBe('📹 En appel vidéo (4 👥) · 1:05:30');
+      .toBe('📹 En appel vidéo 4 👥 · 1:05:30');
   });
 
   it('une frappe ignore les noms vides', () => {
