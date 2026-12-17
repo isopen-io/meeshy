@@ -104,7 +104,7 @@ final class CallShareCapsuleTests: XCTestCase {
         let effect = try XCTUnwrap(DeclarationBodyScanner.body(containing: "func body(content: Content)", in: morph))
         XCTAssertTrue(effect.contains(".clipped()\n            .modifier(CallFormMorphShaping(target: target, progress: progress))"))
         let play = try XCTUnwrap(DeclarationBodyScanner.body(containing: "static func playExpansion(", in: morph))
-        XCTAssertTrue(play.contains("guard let origin, !reduceMotion else { return }"))
+        XCTAssertTrue(play.contains("guard let origin, !reduceMotion else {"))
         XCTAssertTrue(play.contains("target.wrappedValue = origin"))
         XCTAssertTrue(play.contains("Task { @MainActor in"), "#24303 — la fenêtre neuve rend d'abord la forme de départ, le ressort part au tour suivant : lancé dans la même passe, il sautait au plein écran")
         let header = try source("Meeshy/Features/Call/Views/CallView+Header.swift")
@@ -163,6 +163,25 @@ final class CallShareCapsuleTests: XCTestCase {
         let host = try XCTUnwrap(DeclarationBodyScanner.body(containing: "final class CallReturnPointWindowHost", in: presenter))
         let hide = try XCTUnwrap(DeclarationBodyScanner.body(containing: "func hide()", in: host))
         XCTAssertTrue(hide.contains("Task { @MainActor in"))
+    }
+
+    /// #24303 — le relais : la bannière tient (fenêtre, carte et phase figées) jusqu'à ce que l'écran d'appel se
+    /// soit dessiné sur son cadre, et cet écran est opaque dès sa première image (fond sous l'aperçu caméra).
+    func test_formHandoff_holdsTheBannerUntilTheCallScreenIsDrawn_overAnOpaqueScreen() throws {
+        let morph = try source("Meeshy/Features/Call/Models/CallPipMorph.swift")
+        let handOff = try XCTUnwrap(DeclarationBodyScanner.body(containing: "static func handOff(", in: morph))
+        XCTAssertTrue(handOff.contains("CallFormHandoff.shared.begin()"))
+        let play = try XCTUnwrap(DeclarationBodyScanner.body(containing: "static func playExpansion(", in: morph))
+        XCTAssertTrue(play.contains("CallFormHandoff.shared.end()"))
+        let presenter = try source("Meeshy/Features/Main/Views/RootLayers/CallWindowPresenter.swift")
+        XCTAssertTrue(presenter.contains("isHandingOff: handingOff"))
+        let banner = try source("Meeshy/Features/Call/Views/CallInAppBannerView.swift")
+        XCTAssertTrue(banner.contains("handoffPhase ?? phase"), "la carte garde sa phase pendant le relais")
+        let view = try source("Meeshy/Features/Call/Views/CallView.swift")
+        let backdrop = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private var surfaceBackdropBody", in: view))
+        let background = try XCTUnwrap(backdrop.range(of: "callBackground"))
+        let preview = try XCTUnwrap(backdrop.range(of: "LocalCameraVideoView("))
+        XCTAssertTrue(background.lowerBound < preview.lowerBound, "le fond opaque est posé SOUS l'aperçu, qui peut n'avoir encore aucune image")
     }
 
     // MARK: - S1.7 — le lancement du partage CONTRACTE l'appel vers la capsule

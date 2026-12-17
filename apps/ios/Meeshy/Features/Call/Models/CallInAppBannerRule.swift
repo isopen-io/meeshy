@@ -45,9 +45,13 @@ enum CallInAppBannerRule {
 
     /// La bannière se montre pour un appel vivant en mode bannière ; le PiP système, qui est
     /// lui-même le point de retour, la tait.
-    static func isShowing(displayMode: CallDisplayMode, callState: CallState, isSystemPiPActive: Bool) -> Bool {
-        guard callState.isActive, !isSystemPiPActive, case .banner = displayMode else { return false }
-        return true
+    static func isShowing(displayMode: CallDisplayMode, callState: CallState, isSystemPiPActive: Bool, isHandingOff: Bool = false) -> Bool {
+        guard callState.isActive, !isSystemPiPActive else { return false }
+        switch displayMode {
+        case .banner: return true
+        case .fullScreen: return isHandingOff
+        default: return false
+        }
     }
 
     /// Toucher l'appel réduit : tant qu'un appel entrant sonne, la bannière revient (on décroche

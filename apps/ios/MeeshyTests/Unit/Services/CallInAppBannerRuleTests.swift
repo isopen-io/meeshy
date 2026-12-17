@@ -42,6 +42,14 @@ final class CallInAppBannerRuleTests: XCTestCase {
         XCTAssertFalse(CallInAppBannerRule.isShowing(displayMode: .banner, callState: .connected, isSystemPiPActive: true))
     }
 
+    /// #24303 — décroché en tirant, la carte reste sous l'écran d'appel le temps qu'il se monte sur elle.
+    func test_isShowing_fullScreenWhileHandingOff_keepsTheCard() {
+        XCTAssertTrue(CallInAppBannerRule.isShowing(displayMode: .fullScreen, callState: .connecting, isSystemPiPActive: false, isHandingOff: true))
+        XCTAssertFalse(CallInAppBannerRule.isShowing(displayMode: .fullScreen, callState: .connecting, isSystemPiPActive: false, isHandingOff: false))
+        XCTAssertFalse(CallInAppBannerRule.isShowing(displayMode: .pip, callState: .connected, isSystemPiPActive: false, isHandingOff: true))
+        XCTAssertFalse(CallInAppBannerRule.isShowing(displayMode: .fullScreen, callState: .ended(reason: .local), isSystemPiPActive: false, isHandingOff: true))
+    }
+
     func test_returnPointWindow_bannerMode_isNeeded() {
         XCTAssertTrue(CallReturnPoint.isWindowNeeded(callState: .ringing(isOutgoing: false), displayMode: .banner))
     }
