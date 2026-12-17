@@ -1030,7 +1030,8 @@ export class CallService {
       await this.releaseActiveCallClaim(call.conversationId, callId);
     }
 
-    if (newStatus === CallStatus.active && !call.answeredAt) noteAnsweredCall(this.prisma, { callId });
+    // #24185 — le décroché change le compte de la pastille « appel en cours » de la liste.
+    if (newStatus === CallStatus.active && !call.answeredAt) { noteAnsweredCall(this.prisma, { callId }); this.activeCallClaim.notifyChanged(call.conversationId, callId); }
 
     logger.info('Call status updated', { callId, from: call.status, to: newStatus, endReason });
 
