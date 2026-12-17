@@ -64,10 +64,10 @@ struct PostDetailHeaderIdentity: View {
             .accessibilityLabel(String(format: String(localized: "a11y.post.author_profile", defaultValue: "Profil de %@", bundle: .main), author))
             .accessibilityHint(String(localized: "a11y.post.author_profile.hint", defaultValue: "Ouvre le profil de l'auteur", bundle: .main))
             if isPending {
-                Text("·").font(.caption).foregroundStyle(mutedColor).accessibilityHidden(true)
+                MetaSeparator().font(.caption).foregroundStyle(mutedColor)
                 PendingSendClock(color: mutedColor)
             } else if let age {
-                Text("·").font(.caption).foregroundStyle(mutedColor).accessibilityHidden(true)
+                MetaSeparator().font(.caption).foregroundStyle(mutedColor)
                 Button(action: onAge) {
                     Text(age)
                         .font(.caption)

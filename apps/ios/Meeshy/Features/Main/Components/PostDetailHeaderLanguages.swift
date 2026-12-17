@@ -1,4 +1,5 @@
 import Foundation
+import MeeshySDK
 
 /// **Les langues vers lesquelles l'en-tête du détail d'un post permet de
 /// basculer** (#24315).
@@ -38,14 +39,6 @@ nonisolated struct PostDetailHeaderLanguages: Equatable, Sendable {
 /// une minute : « 0 min » ne décrit rien.
 nonisolated enum PostDetailHeaderAge {
     static func label(since date: Date, now: Date = Date(), locale: Locale = .current) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.locale = locale
-        let formatter = DateComponentsFormatter()
-        formatter.calendar = calendar
-        formatter.unitsStyle = .abbreviated
-        formatter.maximumUnitCount = 1
-        formatter.allowedUnits = [.year, .month, .weekOfMonth, .day, .hour, .minute]
-        let elapsed = max(60, now.timeIntervalSince(date))
-        return formatter.string(from: elapsed) ?? ""
+        MediaFormat.duration(max(60, now.timeIntervalSince(date)), style: .elapsedAbbreviated, locale: locale)
     }
 }
