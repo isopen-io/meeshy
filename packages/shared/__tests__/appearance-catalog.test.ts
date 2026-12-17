@@ -35,10 +35,10 @@ const frames = beforeCollections(allFrames);
 
 const wallpaperDesigns = wallpapers.packs.flatMap((pack) => pack.designs ?? []);
 
-describe('le catalogue des 27 modèles de fond (#10632, #10638, #13950, § 6 ; les dix fonds signature d’Essentiels, #24350)', () => {
-  it('compte cinq packs builtin et 27 modèles que le contrat lit tous', () => {
+describe('le catalogue des 28 modèles de fond (#10632, #10638, #13950, § 6 ; les onze fonds signature d’Essentiels, #24350)', () => {
+  it('compte cinq packs builtin et 28 modèles que le contrat lit tous', () => {
     expect(wallpapers.packs.map((pack) => pack.slug)).toEqual(['essentiels', 'heritages', 'nature-et-ciel', 'illustrations', 'animes']);
-    expect(wallpaperDesigns).toHaveLength(27);
+    expect(wallpaperDesigns).toHaveLength(28);
     wallpapers.packs.forEach((pack) => {
       const contract = parseAppearancePackContract({ domain: 'wallpaper', designs: pack.designs });
       expect(contract?.designs).toHaveLength(pack.designs?.length ?? -1);
@@ -47,7 +47,7 @@ describe('le catalogue des 27 modèles de fond (#10632, #10638, #13950, § 6 ; l
 
   it('ne réutilise aucune clé, ni dans un pack, ni entre les packs de fonds', () => {
     const keys = wallpaperDesigns.map((design) => (design as { key: string }).key);
-    expect(new Set(keys).size).toBe(27);
+    expect(new Set(keys).size).toBe(28);
   });
 
   it('installe « Essentiels » d’office et le garde ; les quatre autres se retirent', () => {
@@ -67,7 +67,7 @@ describe('le catalogue des 27 modèles de fond (#10632, #10638, #13950, § 6 ; l
 
   it('tient le plafond d’opacité : tout motif reste discret (12 % d’encre)', () => {
     const patterns = wallpaperDesigns.map((design) => parseAppearanceDesign(design)).filter((design) => design?.style === 'pattern');
-    expect(patterns).toHaveLength(19);
+    expect(patterns).toHaveLength(20);
     patterns.forEach((design) => expect(isDiscreetPattern(design!)).toBe(true));
     expect(Math.max(...patterns.map((design) => patternInkOpacity(design!)))).toBeLessThanOrEqual(0.12);
   });

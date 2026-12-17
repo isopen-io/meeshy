@@ -1,14 +1,16 @@
-# Fonds signature des conversations — brouillon de design
+# Fonds signature des conversations — sources de design
 
-Dix fonds d'écran pour le fil de conversation, chacun en `clair/` et `sombre/`, du plus dense au plus épuré.
+Onze fonds d'écran pour le fil de conversation, chacun en `clair/` et `sombre/`, du plus dense au plus épuré.
 
 | densité | fonds |
 |---|---|
 | dense | `alphabets`, `facettes`, `prisme` |
-| moyen | `bulles`, `voix`, `trame`, `constellation` |
+| moyen | `bulles`, `voix`, `diffusion`, `trame`, `constellation` |
 | léger | `plume`, `routes`, `aurore` |
 
-Ce dossier est un brouillon de design. Aucun de ces fonds n'est encore dans le catalogue (`packages/shared/design/appearance/wallpapers/designs.json`). Leur intégration se pilote par une issue.
+Ces fonds sont livrés dans le pack Essentiels (#24350), installé d'office et non supprimable. `generateur/catalogue.py` les convertit au contrat `AppearanceDesign` (`packages/shared/scripts/signature-wallpapers/designs.json`), puis `packages/shared/scripts/compose-signature-wallpapers.ts` les pose dans le catalogue.
+
+Fond par défaut de chaque type de conversation (`CONVERSATION_DEFAULT_WALLPAPERS`) : privée → Prisme, groupe → Bulles, publique → Constellation, globale → Routes, diffusion → Diffusion.
 
 ## Les calques
 

@@ -73,14 +73,14 @@ describe('registres d’apparence générés', () => {
     expect(wallpapers.every((pack) => pack.origin === 'builtin' && pack.price === undefined)).toBe(true);
   });
 
-  it('porte 27 modèles de fonds (dont les dix signature d’Essentiels, #24350), 9 bannières, 59 contours et 14 cadres de bannière, clés lues dans les contrats vérifiés', () => {
+  it('porte 28 modèles de fonds (dont les onze signature d’Essentiels, #24350), 9 bannières, 59 contours et 14 cadres de bannière, clés lues dans les contrats vérifiés', () => {
     const count = (domain: 'wallpaper' | 'banner' | 'avatar-ring' | 'banner-frame') => beforeCollections(index.entries(domain)).reduce((sum, pack) => sum + index.itemKeys(pack).length, 0);
 
-    expect(count('wallpaper')).toBe(27);
+    expect(count('wallpaper')).toBe(28);
     expect(count('banner')).toBe(9);
     expect(count('avatar-ring')).toBe(59);
     expect(count('banner-frame')).toBe(14);
-    expect(index.itemKeys(index.entries('wallpaper')[0])).toEqual(['monogramme', 'chevrons', 'aurore', 'maille', 'signature-prisme', 'signature-alphabets', 'signature-facettes', 'signature-bulles', 'signature-voix', 'signature-trame', 'signature-constellation', 'signature-plume', 'signature-routes', 'signature-aurore']);
+    expect(index.itemKeys(index.entries('wallpaper')[0])).toEqual(['monogramme', 'chevrons', 'aurore', 'maille', 'signature-prisme', 'signature-alphabets', 'signature-facettes', 'signature-bulles', 'signature-voix', 'signature-diffusion', 'signature-trame', 'signature-constellation', 'signature-plume', 'signature-routes', 'signature-aurore']);
   });
 
   it('deux cadres de bannière sont installés d’office, un fixe et un animé chacun (#11165) : le sélecteur n’est jamais vide', () => {

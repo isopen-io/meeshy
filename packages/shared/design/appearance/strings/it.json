@@ -2,7 +2,7 @@
   "packs": {
     "essentiels": {
       "name": "Essenziali",
-      "description": "I motivi e le sfumature di base, e i dieci sfondi firma di Meeshy."
+      "description": "I motivi e le sfumature di base, e gli undici sfondi firma di Meeshy."
     },
     "heritages": {
       "name": "Eredità",
@@ -341,7 +341,8 @@
     "signature-constellation": "Costellazione",
     "signature-plume": "Piuma",
     "signature-routes": "Rotte",
-    "signature-aurore": "Alba"
+    "signature-aurore": "Alba",
+    "signature-diffusion": "Diffusione"
   },
   "rings": {
     "filet": "Filetto",

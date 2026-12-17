@@ -2,7 +2,7 @@
   "packs": {
     "essentiels": {
       "name": "Essenciais",
-      "description": "Os padrões e gradientes de base, e os dez fundos assinatura da Meeshy."
+      "description": "Os padrões e gradientes de base, e os onze fundos assinatura da Meeshy."
     },
     "heritages": {
       "name": "Heranças",
@@ -341,7 +341,8 @@
     "signature-constellation": "Constelação",
     "signature-plume": "Pena",
     "signature-routes": "Rotas",
-    "signature-aurore": "Alvorada"
+    "signature-aurore": "Alvorada",
+    "signature-diffusion": "Transmissão"
   },
   "rings": {
     "filet": "Filete",

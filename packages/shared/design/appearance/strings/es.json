@@ -2,7 +2,7 @@
   "packs": {
     "essentiels": {
       "name": "Esenciales",
-      "description": "Los motivos y degradados básicos, y los diez fondos de firma de Meeshy."
+      "description": "Los motivos y degradados básicos, y los once fondos de firma de Meeshy."
     },
     "heritages": {
       "name": "Herencias",
@@ -341,7 +341,8 @@
     "signature-constellation": "Constelación",
     "signature-plume": "Pluma",
     "signature-routes": "Rutas",
-    "signature-aurore": "Alba"
+    "signature-aurore": "Alba",
+    "signature-diffusion": "Difusión"
   },
   "rings": {
     "filet": "Filete",

@@ -12,15 +12,15 @@ const packs = (JSON.parse(readFileSync(join(DIR, 'wallpapers/designs.json'), 'ut
 const essentiels = packs.find((pack) => pack.slug === SIGNATURE_WALLPAPER_PACK);
 const strings = (language: string) => JSON.parse(readFileSync(join(DIR, `strings/${language}.json`), 'utf8')) as { designs: Record<string, string> };
 
-describe('les dix fonds signature vivent dans le pack Essentiels, que personne ne retire (#24350)', () => {
+describe('les onze fonds signature vivent dans le pack Essentiels, que personne ne retire (#24350)', () => {
   it('Essentiels est installé d’office et ne se retire pas', () => {
     expect(essentiels?.installedByDefault).toBe(true);
     expect(essentiels?.removable).toBe(false);
   });
 
-  it('porte les dix fonds signature, du plus dense au plus épuré, après les quatre modèles d’origine', () => {
+  it('porte les onze fonds signature, du plus dense au plus épuré, après les quatre modèles d’origine', () => {
     expect(SIGNATURE_WALLPAPER_KEYS).toEqual([
-      'signature-prisme', 'signature-alphabets', 'signature-facettes', 'signature-bulles', 'signature-voix',
+      'signature-prisme', 'signature-alphabets', 'signature-facettes', 'signature-bulles', 'signature-voix', 'signature-diffusion',
       'signature-trame', 'signature-constellation', 'signature-plume', 'signature-routes', 'signature-aurore',
     ]);
     expect(essentiels?.designs.map((design) => design.key)).toEqual(['monogramme', 'chevrons', 'aurore', 'maille', ...SIGNATURE_WALLPAPER_KEYS]);
@@ -28,7 +28,7 @@ describe('les dix fonds signature vivent dans le pack Essentiels, que personne n
 
   it('chaque fond passe le contrat d’un fond, et le pack entier passe celui d’un pack de fonds', () => {
     essentiels?.designs.forEach((design) => expect(parseAppearanceDesign(design, 'wallpaper'), design.key).not.toBeNull());
-    expect(parseAppearancePackContract({ domain: 'wallpaper', designs: essentiels?.designs })?.designs).toHaveLength(14);
+    expect(parseAppearancePackContract({ domain: 'wallpaper', designs: essentiels?.designs })?.designs).toHaveLength(15);
   });
 
   it('chaque fond porte un nom dans les sept langues, et aucun ne reprend celui d’un voisin du pack', () => {
@@ -41,15 +41,15 @@ describe('les dix fonds signature vivent dans le pack Essentiels, que personne n
 });
 
 describe('chaque type de conversation s’ouvre sur son fond par défaut (#24350)', () => {
-  it('privée → Prisme, groupe → Bulles, publique → Constellation, globale → Routes', () => {
+  it('privée → Prisme, groupe → Bulles, publique → Constellation, globale → Routes, diffusion → Diffusion', () => {
     expect(defaultWallpaperFor('direct')).toEqual({ pack: 'essentiels', design: 'signature-prisme' });
     expect(defaultWallpaperFor('group')).toEqual({ pack: 'essentiels', design: 'signature-bulles' });
     expect(defaultWallpaperFor('public')).toEqual({ pack: 'essentiels', design: 'signature-constellation' });
     expect(defaultWallpaperFor('global')).toEqual({ pack: 'essentiels', design: 'signature-routes' });
+    expect(defaultWallpaperFor('broadcast')).toEqual({ pack: 'essentiels', design: 'signature-diffusion' });
   });
 
-  it('une diffusion se lit comme une conversation publique, un type inconnu comme une conversation privée', () => {
-    expect(defaultWallpaperFor('broadcast')).toEqual(defaultWallpaperFor('public'));
+  it('un type inconnu se lit comme une conversation privée', () => {
     expect(defaultWallpaperFor('un-type-a-venir')).toEqual(defaultWallpaperFor('direct'));
     expect(defaultWallpaperFor(undefined)).toEqual(defaultWallpaperFor('direct'));
   });

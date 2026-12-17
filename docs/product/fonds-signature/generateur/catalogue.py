@@ -32,6 +32,7 @@ WALLPAPERS = {
     'facettes':      {'palettes': {'light': ('#F2F1F9', '#3730A3', '#E6E5F3'), 'dark': ('#0C0B18', '#C7D2FE', '#161527')}},
     'bulles':        {'palettes': {'light': ('#F4F3FD', '#3730A3', '#E8E6F8'), 'dark': ('#0D0C19', '#C7D2FE', '#171629')}},
     'voix':          {'palettes': {'light': ('#F1F3FA', '#3730A3', '#E4E7F4'), 'dark': ('#090B16', '#C7D2FE', '#131627')}},
+    'diffusion':     {'palettes': {'light': ('#F3F2FB', '#3730A3', '#E7E5F6'), 'dark': ('#0A0918', '#C7D2FE', '#15142A')}},
     'trame':         {'palettes': {'light': ('#F7F5EF', '#3730A3', '#ECE9E0'), 'dark': ('#0E0C10', '#C7D2FE', '#18161B')}, 'keep_dots': True},
     'constellation': {'palettes': {'light': ('#F1F0FA', '#3730A3', '#E4E2F5'), 'dark': ('#090817', '#C7D2FE', '#141327')}, 'layers': ('loin', 'pres'), 'first': 'loin'},
     'plume':         {'palettes': {'light': ('#F5F4F6', '#3730A3', '#EAE8EE'), 'dark': ('#0B0A15', '#C7D2FE', '#151422')}},

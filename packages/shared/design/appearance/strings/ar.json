@@ -2,7 +2,7 @@
   "packs": {
     "essentiels": {
       "name": "الأساسيات",
-      "description": "الأنماط والتدرجات الأساسية، والخلفيات العشر المميّزة من Meeshy."
+      "description": "الأنماط والتدرجات الأساسية، والخلفيات الإحدى عشرة المميّزة من Meeshy."
     },
     "heritages": {
       "name": "الإرث",
@@ -341,7 +341,8 @@
     "signature-constellation": "كوكبة",
     "signature-plume": "ريشة",
     "signature-routes": "طرق",
-    "signature-aurore": "فجر"
+    "signature-aurore": "فجر",
+    "signature-diffusion": "بث"
   },
   "rings": {
     "filet": "خط رفيع",

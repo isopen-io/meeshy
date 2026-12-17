@@ -91,7 +91,7 @@ export const CONVERSATION_DEFAULT_WALLPAPERS = {
   group: 'signature-bulles',
   public: 'signature-constellation',
   global: 'signature-routes',
-  broadcast: 'signature-constellation',
+  broadcast: 'signature-diffusion',
 } as const satisfies Readonly<Record<string, string>>;
 
 const isDefaultedType = (type: string): type is keyof typeof CONVERSATION_DEFAULT_WALLPAPERS => Object.prototype.hasOwnProperty.call(CONVERSATION_DEFAULT_WALLPAPERS, type);

@@ -10,8 +10,8 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import { ConversationBackdrop } from './conversation-backdrop';
 
-const conversation = (appearance?: unknown): Conversation =>
-  ({ id: 'c1', type: 'group', title: 'Équipe', status: 'active', visibility: 'private', isActive: true, memberCount: 3, participants: [], createdAt: new Date(), updatedAt: new Date(), ...(appearance === undefined ? {} : { userPreferences: [{ appearance }] }) }) as Conversation;
+const conversation = (appearance?: unknown, type = 'group'): Conversation =>
+  ({ id: 'c1', type, title: 'Équipe', status: 'active', visibility: 'private', isActive: true, memberCount: 3, participants: [], createdAt: new Date(), updatedAt: new Date(), ...(appearance === undefined ? {} : { userPreferences: [{ appearance }] }) }) as Conversation;
 
 const chosen = (background: unknown) => ({ v: 1, background, accent: null, animate: true });
 
@@ -45,7 +45,7 @@ async function show(c: Conversation, deps: ConversationsDeps = offline): Promise
       </QueryClientProvider>,
     );
   });
-  for (let i = 0; i < 20 && host.querySelector('[data-appearance]') === null && c.userPreferences !== undefined; i += 1) {
+  for (let i = 0; i < 20 && host.querySelector('[data-appearance]') === null; i += 1) {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 25));
     });
@@ -54,9 +54,21 @@ async function show(c: Conversation, deps: ConversationsDeps = offline): Promise
 }
 
 describe('le fond du fil', () => {
-  test('sans apparence, il rend Signature à l’identique : la couche d’origine, sans style en ligne', async () => {
-    const backdrop = await show(conversation());
-    expect(backdrop.outerHTML).toBe('<div class="thread-backdrop" aria-hidden="true"></div>');
+  test('sans apparence, il peint le fond signature du TYPE de la conversation, depuis le catalogue embarqué (#24350)', async () => {
+    const group = await show(conversation());
+    expect(group.dataset['appearance']).toBe('design');
+    expect(group.dataset['wallpaper']).toBe('essentiels/signature-bulles');
+    expect(group.style.backgroundImage).toContain('data:image/svg+xml');
+    const cases = [['direct', 'signature-prisme'], ['public', 'signature-constellation'], ['global', 'signature-routes'], ['broadcast', 'signature-diffusion']] as const;
+    for (const [type, design] of cases) {
+      const backdrop = await show(conversation(undefined, type));
+      expect(backdrop.dataset['wallpaper']).toBe(`essentiels/${design}`);
+    }
+  });
+
+  test('un fond choisi ne porte pas la marque du fond signature', async () => {
+    const backdrop = await show(conversation(chosen({ kind: 'design', pack: 'essentiels', design: 'chevrons' })));
+    expect(backdrop.dataset['wallpaper']).toBeUndefined();
   });
 
   test('une couleur unie change le fond au rendu, sans réseau', async () => {
@@ -76,14 +88,14 @@ describe('le fond du fil', () => {
     expect(backdrop.hasAttribute('data-flip-rtl')).toBe(true);
   });
 
-  test('un modèle inconnu garde Signature', async () => {
+  test('un modèle inconnu retombe sur le fond signature du type', async () => {
     const backdrop = await show(conversation(chosen({ kind: 'design', pack: 'inconnu', design: 'x' })));
-    expect(backdrop.dataset['appearance']).toBeUndefined();
+    expect(backdrop.dataset['wallpaper']).toBe('essentiels/signature-bulles');
   });
 
-  test('une photo introuvable garde Signature, sans erreur', async () => {
+  test('une photo introuvable retombe sur le fond signature du type, sans erreur', async () => {
     const backdrop = await show(conversation(chosen({ kind: 'photo', attachmentId: 'a'.repeat(24), veil: 0.3, blur: 4 })));
-    expect(backdrop.dataset['appearance']).toBeUndefined();
+    expect(backdrop.dataset['wallpaper']).toBe('essentiels/signature-bulles');
   });
 
   test('une photo choisie sur un autre appareil (galerie absente) se lit par les métadonnées de la pièce, jamais par la route authentifiée', async () => {

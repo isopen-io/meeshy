@@ -77,6 +77,37 @@ def voix_tile(scheme, w=430, h=414):
     return svg(w, h, f'<g color="{INK[scheme]}">{"".join(rows)}</g>')
 
 
+def diffusion_tile(scheme, size=460):
+    """Diffusion — l'émetteur (( • )) de la diffusion : un point d'accent, trois ondes de chaque côté, et l'égaliseur de Voix entre eux."""
+    rng = random.Random(71)
+    op = OP[scheme]
+    pts = poisson(size, size, 132, rng)
+    parts = []
+
+    def arc(cx, cy, r, mid, span):
+        a0, a1 = math.radians(mid - span / 2), math.radians(mid + span / 2)
+        x0, y0, x1, y1 = cx + r * math.cos(a0), cy + r * math.sin(a0), cx + r * math.cos(a1), cy + r * math.sin(a1)
+        return f'M{x0:.1f} {y0:.1f}A{r} {r} 0 0 1 {x1:.1f} {y1:.1f}'
+
+    for x, y in pts:
+        tilt = rng.uniform(-22, 22)
+        sc = rng.uniform(1.15, 1.6)
+        for wx, wy in wrapped(x, y, size, size, 30 * sc):
+            waves = ''.join(
+                f'<path d="{arc(wx, wy, r * sc, side + tilt, 84)}" opacity="{op * k:.3f}"/>'
+                for side in (0, 180) for r, k in ((9, 1.5), (15, 1.2), (21, 0.9)))
+            parts.append(f'<g fill="none" stroke="currentColor" stroke-width="{1.4 * sc:.2f}">{waves}</g>')
+            parts.append(f'<circle cx="{wx:.1f}" cy="{wy:.1f}" r="{2.6 * sc:.2f}" fill="#6366F1" opacity="{min(0.12, op * 1.5):.3f}"/>')
+    fp = poisson(size, size, 40, rng, tries=8, seed_pts=pts)
+    keep = [q for q in fp if min(math.dist(q, c) for c in pts) > 62][:14]
+    for x, y in keep:
+        hs = [rng.choice([2, 3, 4, 5, 6]) for _ in range(5)]
+        for wx, wy in wrapped(x, y, size, size, 16):
+            bars = ''.join(f'<line x1="{wx + (j - 2) * 5:.1f}" y1="{wy - h:.1f}" x2="{wx + (j - 2) * 5:.1f}" y2="{wy + h:.1f}"/>' for j, h in enumerate(hs))
+            parts.append(f'<g stroke="currentColor" stroke-width="1.8" opacity="{op * 1.1:.3f}">{bars}</g>')
+    return svg(size, size, f'<g color="{INK[scheme]}">{"".join(parts)}</g>')
+
+
 def routes_tile(scheme, w=430, h=932):
     rng = random.Random(5)
     op = OP[scheme] * 1.9
@@ -188,6 +219,9 @@ for scheme in ('clair', 'sombre'):
     # 5 Voix — moyen
     write(d.format('voix', 'base'), base(scheme, A('#F4F6FB', '#0B0E1B'), A('#EEEFF8', '#060710'), [(0.9, 0.0, 0.75, A('#BAE6FD', '#1E3A8A'), A(.45, .35))]))
     write(d.format('voix', 'pres'), voix_tile(scheme))
+    # 5 bis Diffusion — moyen : le fond des diffusions (broadcast)
+    write(d.format('diffusion', 'base'), base(scheme, A('#F5F5FC', '#0C0B1A'), A('#EDECF8', '#060610'), [(0.5, 0.0, 0.8, VIOLET, A(.4, .3)), (0.9, 0.85, 0.6, LIGHT, A(.3, .25))]))
+    write(d.format('diffusion', 'pres'), diffusion_tile(scheme))
     # 6 Trame — moyen
     write(d.format('trame', 'base'), base(scheme, A('#FBF9F4', '#121014'), A('#F3F1EA', '#09080B'), [(0.8, 0.95, 0.7, LIGHT, A(.3, .3))]))
     write(d.format('trame', 'pres'), trame_tile(scheme))

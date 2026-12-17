@@ -2,7 +2,7 @@
   "packs": {
     "essentiels": {
       "name": "Essentiels",
-      "description": "Les motifs et dégradés de base, et les dix fonds signature de Meeshy."
+      "description": "Les motifs et dégradés de base, et les onze fonds signature de Meeshy."
     },
     "heritages": {
       "name": "Héritages",
@@ -341,7 +341,8 @@
     "signature-constellation": "Constellation",
     "signature-plume": "Plume",
     "signature-routes": "Routes",
-    "signature-aurore": "Aube"
+    "signature-aurore": "Aube",
+    "signature-diffusion": "Diffusion"
   },
   "rings": {
     "filet": "Filet",

@@ -29,6 +29,7 @@ export const SIGNATURE_WALLPAPER_NAMES: Readonly<Record<string, Named>> = {
   'signature-facettes': n('Facettes', 'Facets', 'Facetas', 'Facetas', 'Facetten', 'Sfaccettature', 'أوجه'),
   'signature-bulles': n('Bulles', 'Bubbles', 'Burbujas', 'Balões', 'Blasen', 'Bolle', 'فقاعات'),
   'signature-voix': n('Voix', 'Voices', 'Voces', 'Vozes', 'Stimmen', 'Voci', 'أصوات'),
+  'signature-diffusion': n('Diffusion', 'Broadcast', 'Difusión', 'Transmissão', 'Sendung', 'Diffusione', 'بث'),
   'signature-trame': n('Trame', 'Weave', 'Trama', 'Trama', 'Raster', 'Trama', 'نسيج'),
   'signature-constellation': n('Constellation', 'Constellation', 'Constelación', 'Constelação', 'Sternbild', 'Costellazione', 'كوكبة'),
   'signature-plume': n('Plume', 'Feather', 'Pluma', 'Pena', 'Feder', 'Piuma', 'ريشة'),
@@ -39,18 +40,18 @@ export const SIGNATURE_WALLPAPER_NAMES: Readonly<Record<string, Named>> = {
 export const SIGNATURE_WALLPAPER_KEYS: readonly string[] = Object.keys(SIGNATURE_WALLPAPER_NAMES);
 
 const PACK_TEXT: Readonly<Record<Language, { readonly name: string; readonly description: string }>> = {
-  fr: { name: 'Essentiels', description: 'Les motifs et dégradés de base, et les dix fonds signature de Meeshy.' },
-  en: { name: 'Essentials', description: 'The basic patterns and gradients, and Meeshy’s ten signature wallpapers.' },
-  es: { name: 'Esenciales', description: 'Los motivos y degradados básicos, y los diez fondos de firma de Meeshy.' },
-  pt: { name: 'Essenciais', description: 'Os padrões e gradientes de base, e os dez fundos assinatura da Meeshy.' },
-  de: { name: 'Essentials', description: 'Die Grundmuster und Verläufe und die zehn Signatur-Hintergründe von Meeshy.' },
-  it: { name: 'Essenziali', description: 'I motivi e le sfumature di base, e i dieci sfondi firma di Meeshy.' },
-  ar: { name: 'الأساسيات', description: 'الأنماط والتدرجات الأساسية، والخلفيات العشر المميّزة من Meeshy.' },
+  fr: { name: 'Essentiels', description: 'Les motifs et dégradés de base, et les onze fonds signature de Meeshy.' },
+  en: { name: 'Essentials', description: 'The basic patterns and gradients, and Meeshy’s eleven signature wallpapers.' },
+  es: { name: 'Esenciales', description: 'Los motivos y degradados básicos, y los once fondos de firma de Meeshy.' },
+  pt: { name: 'Essenciais', description: 'Os padrões e gradientes de base, e os onze fundos assinatura da Meeshy.' },
+  de: { name: 'Essentials', description: 'Die Grundmuster und Verläufe und die elf Signatur-Hintergründe von Meeshy.' },
+  it: { name: 'Essenziali', description: 'I motivi e le sfumature di base, e gli undici sfondi firma di Meeshy.' },
+  ar: { name: 'الأساسيات', description: 'الأنماط والتدرجات الأساسية، والخلفيات الإحدى عشرة المميّزة من Meeshy.' },
 };
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/** Les dix fonds, chacun lu par le contrat d'un FOND ; un seul refus arrête tout. */
+/** Les onze fonds, chacun lu par le contrat d'un FOND ; un seul refus arrête tout. */
 export function signatureWallpapers(source: string = join(HERE, 'signature-wallpapers/designs.json')): readonly AppearanceDesign[] {
   const { designs } = JSON.parse(readFileSync(source, 'utf8')) as { readonly designs: readonly unknown[] };
   const parsed = designs.map((design) => {
@@ -65,7 +66,7 @@ export function signatureWallpapers(source: string = join(HERE, 'signature-wallp
 
 type SourcePack = { readonly slug: string; readonly designs: readonly { readonly key: string }[] };
 
-/** Le pack, ses modèles d'origine d'abord, puis les dix fonds — qu'il ait déjà été composé ou non. */
+/** Le pack, ses modèles d'origine d'abord, puis les onze fonds — qu'il ait déjà été composé ou non. */
 export function withSignatureWallpapers<Pack extends SourcePack>(pack: Pack, signature: readonly AppearanceDesign[]): Pack {
   return { ...pack, designs: [...pack.designs.filter((design) => !SIGNATURE_WALLPAPER_KEYS.includes(design.key)), ...signature] };
 }

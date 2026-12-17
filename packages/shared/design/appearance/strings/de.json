@@ -2,7 +2,7 @@
   "packs": {
     "essentiels": {
       "name": "Essentials",
-      "description": "Die Grundmuster und Verläufe und die zehn Signatur-Hintergründe von Meeshy."
+      "description": "Die Grundmuster und Verläufe und die elf Signatur-Hintergründe von Meeshy."
     },
     "heritages": {
       "name": "Erbe",
@@ -341,7 +341,8 @@
     "signature-constellation": "Sternbild",
     "signature-plume": "Feder",
     "signature-routes": "Routen",
-    "signature-aurore": "Morgengrauen"
+    "signature-aurore": "Morgengrauen",
+    "signature-diffusion": "Sendung"
   },
   "rings": {
     "filet": "Haarlinie",
