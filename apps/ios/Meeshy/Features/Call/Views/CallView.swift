@@ -21,6 +21,7 @@ struct CallView: View {
     // this check, the continuous pulse/ring animations ran indefinitely
     // even for motion-sensitive users (and burned battery).
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Namespace var stageNamespace
     // Instance du CallManager (et non un `@StateObject` local) : les segments
     // distants (DataChannel) et `toggleTranscription` opèrent sur CELLE-CI —
     // l'ancienne instance locale orpheline ne transcrivait jamais rien et
@@ -197,11 +198,9 @@ struct CallView: View {
             // again. Hence: self-preview background only when NOT connected.
             surfaceBackdrop
             surfaceContent
+                .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: CallStageMorph.phase(callManager.callState))
 
-            // §4.3 / §4.4 — la reconnexion et la dégradation réseau (`call:quality-alert`,
-            // `isSignalingDegraded`) ne sont portées par aucun bandeau plein écran : les
-            // pills de statut (audioCallLayout) et le glyphe du badge durée (videoCallLayout)
-            // les montrent, et VoiceOver est notifié par les annonces des onChange plus bas.
+            // §4.3 / §4.4 — reconnexion et réseau dégradé : pas de bandeau, les pills, le badge durée et VoiceOver le disent.
 
             // OPUS-4 — le mode « Effets de ma caméra » avant la connexion ;
             // l'appel établi le monte dans `connectedView`.
@@ -214,7 +213,7 @@ struct CallView: View {
             // top-leading chevron covers both modes and is reachable with one
             // hand on any device size.
             if callManager.callState.isActive {
-                AnyView(topChrome)
+                AnyView(topChrome).transition(CallStageMorph.fade(reduce: reduceMotion))
             }
         }
         // BORD À BORD sur les quatre côtés. La découpe du morph PiP (plus
@@ -365,13 +364,7 @@ struct CallView: View {
                     IncomingCallView(callManager: callManager, peerProfile: remoteProfile)
                 }
             case .offering:
-                // `.offering` = SDP offer émis, en attente de l'answer du
-                // peer = en attente que l'appelé tape "Accepter" sur CallKit.
-                // L'utilisateur attend toujours une réponse humaine — afficher
-                // l'UI de "Sonnerie" (outgoingRingingView), pas "Connexion".
-                // La transition vers connectingView ne se fait qu'après que
-                // handleRemoteAnswer ait reçu l'answer SDP = preuve formelle
-                // que le peer a accepté.
+                // Offre émise, l'appelé n'a pas encore décroché : c'est encore la sonnerie.
                 outgoingRingingView
             case .connecting:
                 connectingView

@@ -204,7 +204,7 @@ struct CallPreviewOutgoingControls: View {
                     .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .medium))
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .foregroundStyle(isOn ? MeeshyColors.indigo500 : Color.white.opacity(MeeshyOpacity.intense))
-                    .callControlGlass(diameter: 64, isActive: isOn, tint: MeeshyColors.indigo500)
+                    .callControlGlass(diameter: CallRingingButtonMetrics.diameter, isActive: isOn, tint: MeeshyColors.indigo500)
 
                 Text(caption)
                     .font(.caption2.weight(.medium))
@@ -212,6 +212,7 @@ struct CallPreviewOutgoingControls: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
+            .frame(width: CallRingingButtonMetrics.column)
         }
         .buttonStyle(CallPressButtonStyle())
         .accessibilityLabel(label)

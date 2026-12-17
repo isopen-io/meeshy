@@ -69,7 +69,15 @@ final class P2PWebRTCClient: NSObject, WebRTCClientProviding, @unchecked Sendabl
     /// Paresseux (#7955) : une requête Vision de segmentation et un
     /// `CIContext(mtlDevice:)` naissent ici — au premier appel vidéo filtré.
     /// OPUS-15 — avec le réglage de peau gardé, partagé avec le viseur.
-    private(set) lazy var videoFilterPipeline = SkinRetouchSettingStore.seeded(VideoFilterPipeline())
+    private var builtVideoFilterPipeline: VideoFilterPipeline?
+    /// Créé au premier besoin (un `CIContext` Metal, ~90 ms) : un appel audio n'en a jamais.
+    var videoFilterPipeline: VideoFilterPipeline {
+        if let pipeline = builtVideoFilterPipeline { return pipeline }
+        let pipeline = SkinRetouchSettingStore.seeded(VideoFilterPipeline())
+        builtVideoFilterPipeline = pipeline
+        return pipeline
+    }
+    var videoFiltersEnabledNow: Bool { builtVideoFilterPipeline?.config.isEnabled ?? false }
     var transcriptionDataChannel: RTCDataChannel?
     var dataChannelPingTask: Task<Void, Never>?
     var toggleVideoTask: Task<Void, Never>?
@@ -353,8 +361,8 @@ final class P2PWebRTCClient: NSObject, WebRTCClientProviding, @unchecked Sendabl
         #endif
     }
 
-    func applyAudioCodecPreferences(audioTransceiver: RTCRtpTransceiver) {
-        WebRTCCodecPreferences.applyAudio(to: audioTransceiver, factory: factory)
+    func applyAudioCodecPreferences(audioTransceiver: RTCRtpTransceiver, includeBitrate: Bool = true) {
+        WebRTCCodecPreferences.applyAudio(to: audioTransceiver, factory: factory, includeBitrate: includeBitrate)
     }
 
     func applyVideoCodecPreferences(videoTransceiver: RTCRtpTransceiver) {

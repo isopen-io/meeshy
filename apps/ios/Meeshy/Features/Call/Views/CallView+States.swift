@@ -15,7 +15,6 @@ extension CallView {
         VStack(spacing: 0) {
             Spacer()
 
-            // Pulsing avatar
             pulsingAvatar
                 .padding(.bottom, MeeshySpacing.xxl)
 
@@ -70,6 +69,7 @@ extension CallView {
             }
             .padding(.bottom, Self.chromeBottomInset)
         }
+        .transition(CallStageMorph.fade(reduce: reduceMotion))
         .task {
             sdpOfferSlow = false
             if await cancellableSleep(for: .seconds(sdpOfferSlowSeconds)), !Task.isCancelled {
@@ -135,6 +135,7 @@ extension CallView {
             Spacer()
 
             avatarCircle(size: 100)
+                .matchedGeometryEffect(id: CallStageMorph.avatar, in: stageNamespace)
                 .opacity(0.6)
                 .accessibilityHidden(true)
 
@@ -192,11 +193,9 @@ extension CallView {
             }
 
             callAvatarPair(size: 100)
+                .matchedGeometryEffect(id: CallStageMorph.avatar, in: stageNamespace)
         }
-        // Decorative: the remote user's name is shown as a Text element directly
-        // below this avatar in every layout that uses pulsingAvatar. VoiceOver
-        // would otherwise read the first-initial letter from avatarCircle and then
-        // the full name from the adjacent Text, producing a double-read.
+        // Décoratif : le nom est lu juste dessous, VoiceOver ne le lit pas deux fois.
         .accessibilityHidden(true)
     }
 

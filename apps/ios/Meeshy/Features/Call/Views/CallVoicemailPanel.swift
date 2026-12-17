@@ -6,8 +6,17 @@ import MeeshyUI
 /// web/Android), et la messagerie après un appel 1:1 resté sans réponse (#21180).
 struct CallEndedActions: View {
     @ObservedObject var callManager: CallManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// L'offre arrive après l'état de fin : la rangée garde sa place et apparaît en fondu, rien ne se recentre (#24274).
     var body: some View {
+        choices
+            .frame(minHeight: CallEndedPill.rowHeight, alignment: .top)
+            .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: callManager.voicemailOffer != nil)
+    }
+
+    @ViewBuilder
+    private var choices: some View {
         if let offer = callManager.voicemailOffer {
             CallVoicemailPanel(
                 offer: offer,
@@ -39,6 +48,8 @@ enum CallEndedCopy {
 
 /// #24212 — UNE pilule de fin d'appel : même gabarit pour « Réessayer · Fermer » et « Laisser un message · Fermer ».
 struct CallEndedPill: View {
+    /// La rangée de pilules, marge haute comprise : la place que l'écran de fin réserve avant qu'elle arrive.
+    static let rowHeight: CGFloat = 44 + MeeshySpacing.sm
     let title: String
     let icon: String
     let tint: Color
