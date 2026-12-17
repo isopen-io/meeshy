@@ -366,7 +366,7 @@ struct StoryViewerView: View {
         // (`refreshPrefetchWindowAndTimer`) : premier arrivé gagne.
         .adaptiveOnChange(of: isContentReady) { _, ready in
             guard ready, let id = currentStory?.id else { return }
-            StoryNavigationTrace.shared?.firstFrame(storyId: id)
+            ContentOpenTrace.storyFirstFrame(storyId: id)
             slideTimer.markContentReady(slideId: id)
             prepareNeighborWindow()
         }

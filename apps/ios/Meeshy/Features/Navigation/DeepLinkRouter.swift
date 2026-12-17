@@ -402,6 +402,8 @@ final class DeepLinkRouter: ObservableObject {
         case .conversation(let id, let draftText):
             stageDraft(draftText, for: id)
             ConversationOpenTrace.shared.noteTap(conversationId: id)
+            // Aucun doigt n'a préparé sa fenêtre : elle se lit pendant la navigation (#24171).
+            ConversationOpeningWindowStore.shared.prepare(conversationId: id, encryptionMode: nil)
             pendingDeepLink = .conversation(id: id)
             return true
         case .referral(let code):
@@ -426,6 +428,11 @@ final class DeepLinkRouter: ObservableObject {
             guard let link = Self.link(for: destination) else { return false }
             if let contentId = Self.contentId(of: link) {
                 entries.mark(contentId, entry: Self.entry(forLaunchURL: url))
+            }
+            switch link {
+            case .postDetail: ContentOpenTrace.shared.noteLink(.post)
+            case .storyDetail: ContentOpenTrace.shared.noteLink(.story)
+            default: break
             }
             pendingDeepLink = link
             return true

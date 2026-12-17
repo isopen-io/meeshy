@@ -141,4 +141,26 @@ final class ConversationOpenTraceTests: XCTestCase {
             "un lien de conversation démarre l'intervalle Conversation.open"
         )
     }
+
+    /// Une conversation ouverte par un lien (une notification touchée, surtout) n'a pas eu de doigt posé
+    /// sur sa ligne : sa fenêtre se prépare à l'arrivée du lien, et le démarrage de l'écran la pose si
+    /// elle est prête après la construction du ViewModel. Mesuré sur iPhone (#24171) : sans elle, les
+    /// bulles n'arrivaient qu'à la peinture, vers +210 ms, et le fil s'appliquait deux fois.
+    func test_aConversationLink_preparesItsOpeningWindow_andTheStartupSeedsALateOne() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let router = try String(contentsOf: root.appendingPathComponent("Meeshy/Features/Navigation/DeepLinkRouter.swift"), encoding: .utf8)
+        let link = try XCTUnwrap(router.range(of: "case .conversation(let id, let draftText):\n            stageDraft"))
+        XCTAssertTrue(
+            router[link.upperBound...].prefix(400).contains("ConversationOpeningWindowStore.shared.prepare(conversationId: id"),
+            "un lien de conversation prépare la fenêtre d'ouverture"
+        )
+
+        let view = try String(contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Views/ConversationView.swift"), encoding: .utf8)
+        let startup = try XCTUnwrap(view.range(of: "private func runConversationStartup() async {"))
+        let body = view[startup.upperBound...].prefix(400)
+        let seed = try XCTUnwrap(body.range(of: "ConversationOpeningSeed.seed(conversation, into: viewModel)"))
+        let load = try XCTUnwrap(body.range(of: "await viewModel.loadMessages()"))
+        XCTAssertLessThan(seed.lowerBound, load.lowerBound, "la fenêtre prête se pose avant la peinture")
+    }
 }

@@ -396,6 +396,7 @@ struct ConversationView: View {
     /// ViewModels jetables que SwiftUI alloue à chaque reconstruction restent
     /// gratuits — voir `ConversationViewModel.start()`.
     private func runConversationStartup() async {
+        ConversationOpeningSeed.seed(conversation, into: viewModel) // fenêtre prête APRÈS la construction : lien profond (#24171)
         restoreHeaderMemory()
         viewModel.start()
         viewModel.observeSync()
@@ -420,9 +421,7 @@ struct ConversationView: View {
         // débouncée 400 ms en milieu de mot) : elle vit sur le modèle isolé, la
         // racine ne se ré-évalue plus à la frappe. La closure capture une copie
         // de la vue mais lit les @State via leur stockage LIVE.
-        composerText.onPersistNeeded = { text in
-            persistDraft(text: text)
-        }
+        composerText.onPersistNeeded = { text in persistDraft(text: text) }
         if let restoration = draftCoordinator.restore(from: composerState, composerText: composerText) {
             composerState = restoration.composerState
             if let media = restoration.media {

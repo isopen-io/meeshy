@@ -53,9 +53,7 @@ extension ConversationListView {
             onViewProfile: { handleProfileView(conversation) },
             onViewConversationInfo: { presentInfo(of: conversation) },
             onMoodBadgeTap: { anchor in handleMoodBadgeTap(conversation, at: anchor) },
-            onCreateShareLink: canCreateShareLink(for: conversation) ? {
-                sheetTargets.inviteSheet = conversation
-            } : nil,
+            onCreateShareLink: canCreateShareLink(for: conversation) ? { sheetTargets.inviteSheet = conversation } : nil,
             onTap: { openConversation(conversation) },
             onLoadPreview: { await conversationViewModel.loadPreviewMessages(for: conversation.id, intent: $0) },
             enableAutoPreviewLoad: passContext.autoPreviewIds.contains(conversation.id),

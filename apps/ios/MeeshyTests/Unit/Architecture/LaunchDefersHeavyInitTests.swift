@@ -41,4 +41,16 @@ final class LaunchDefersHeavyInitTests: XCTestCase {
         XCTAssertTrue(player.contains("private lazy var engine: AVAudioEngine = {"))
         XCTAssertFalse(player[initializer.upperBound...].prefix(400).contains("engine.attach"))
     }
+
+    /// `FriendSuggestionBanner` résout le cadre de sa bannière dès la première image de la liste : un argument
+    /// par défaut `= .shared` s'évalue AVANT le corps, donc même sans cadre équipé, et décodait le catalogue JSON
+    /// des cadres sur le fil principal (~7 ms par démarrage à froid, iPhone, Release).
+    func test_theDecorResolver_readsTheEmbeddedCatalogsOnlyWhenADecorIsEquipped() throws {
+        let resolver = try source("../../packages/MeeshySDK/Sources/MeeshySDK/Appearance/ProfileDecor.swift")
+
+        XCTAssertFalse(resolver.contains("bannerFrame(_ item: ServedProfileDecorItem?, catalog: BannerFrameCatalog = .shared"))
+        XCTAssertFalse(resolver.contains("bannerPaint(photo: String?, decor: ServedProfileDecorItem?, catalog: AppearanceCatalog = .shared"))
+        XCTAssertTrue(resolver.contains("bannerFrame(_ item: ServedProfileDecorItem?, catalog: BannerFrameCatalog? = nil"))
+        XCTAssertTrue(resolver.contains("bannerPaint(photo: String?, decor: ServedProfileDecorItem?, catalog: AppearanceCatalog? = nil"))
+    }
 }
