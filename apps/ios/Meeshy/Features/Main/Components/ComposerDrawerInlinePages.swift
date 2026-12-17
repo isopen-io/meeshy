@@ -14,7 +14,15 @@ import MeeshyUI
 /// l'onglet qu'un hôte ne sert pas encore en ligne. L'hôte les pose par
 /// l'ENVIRONNEMENT, comme la caméra des commentaires : l'appel de la barre
 /// ne change pas.
-struct ComposerDrawerInlinePages {
+///
+/// **Deux valeurs se comparent par ce que leurs pages MONTRENT** (#24328) : l'hôte
+/// les repose à chaque passe, et des fermetures neuves rendaient la valeur toujours
+/// « changée », donc la barre entière invalidée par l'environnement à chaque passe
+/// de la conversation. L'égalité porte sur `served` et `identity` ; un hôte qui la
+/// déclare fait passer ses fermetures par un relais stable
+/// (`ComposerDrawerPagesRelay`), pour qu'une valeur gardée parce qu'égale ne serve
+/// jamais un constructeur périmé.
+struct ComposerDrawerInlinePages: Equatable {
     let page: (ComposerDrawerTab) -> AnyView?
     /// Ce que devient une carte de contact : la section Contacts de Récents
     /// la rejoint sans repasser par l'onglet (#22446). `nil`, pas de section.
@@ -22,6 +30,30 @@ struct ComposerDrawerInlinePages {
     /// Les onglets que l'hôte sert en ligne. L'espace Meeshy et le Kernel
     /// n'existent que servis ici : la feuille « Sources » est retirée (#22456).
     var served: Set<ComposerDrawerTab> = []
+    /// Ce que les pages montrent. Sans déclaration, chaque valeur est unique :
+    /// elle n'est égale qu'à elle-même, comme avant #24328.
+    var identity = Identity.unique()
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.identity == rhs.identity && lhs.served == rhs.served
+    }
+
+    /// Les valeurs qui décident de ce qu'une page montre, et seulement elles.
+    nonisolated struct Identity: Hashable, Sendable {
+        let parts: [String]
+
+        static func unique() -> Identity { Identity(parts: [UUID().uuidString]) }
+
+        /// La conversation : la teinte, la conversation, les actions de l'espace Meeshy offertes,
+        /// les liens et le partage en direct offerts, la langue du sondage, les médias Meeshy déjà joints, dans leur ordre.
+        static func conversation(accentColor: String, conversationId: String, spaceActions: Set<MeeshySpaceAction>,
+                                 offersLinks: Bool, offersLiveShare: Bool, pollLanguage: String,
+                                 attachedSourcePieces: [String]) -> Identity {
+            Identity(parts: ["conversation", accentColor, conversationId,
+                             spaceActions.map(\.rawValue).sorted().joined(separator: ","),
+                             offersLinks ? "liens" : "", offersLiveShare ? "direct" : "", pollLanguage] + attachedSourcePieces)
+        }
+    }
 
     func serves(_ tab: ComposerDrawerTab) -> Bool { served.contains(tab) }
 
@@ -39,7 +71,23 @@ struct ComposerDrawerInlinePages {
         ComposerDrawerInlinePages(page: { tab in
             guard placeTabs.contains(tab) else { return nil }
             return ComposerBarSlot.erase(LocationPickerView(accentColor: accentColor, inline: true, onSelect: onPlace))
-        }, served: placeTabs)
+        }, served: placeTabs, identity: Identity(parts: ["place", accentColor]))
+    }
+}
+
+/// **Le relais des pages d'un hôte qui les repose à chaque passe** (#24328) : tenu en
+/// `@State`, l'hôte y range à chaque passe son dernier constructeur et son dernier
+/// destinataire de contact ; les pages qu'il remet ne font qu'appeler le relais. Une
+/// valeur que SwiftUI garde parce qu'elle est égale à la nouvelle sert donc toujours
+/// ce que l'hôte vient de construire.
+final class ComposerDrawerPagesRelay {
+    var page: (ComposerDrawerTab) -> AnyView? = { _ in nil }
+    var onContact: (CNContact) -> Void = { _ in }
+
+    func pages(served: Set<ComposerDrawerTab>, identity: ComposerDrawerInlinePages.Identity) -> ComposerDrawerInlinePages {
+        ComposerDrawerInlinePages(page: { [weak self] tab in self?.page(tab) ?? nil },
+                                  onContact: { [weak self] contact in self?.onContact(contact) },
+                                  served: served, identity: identity)
     }
 }
 

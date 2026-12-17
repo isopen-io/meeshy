@@ -30,8 +30,8 @@ extension ConversationView {
             animationKeys: composerAnimationKeys,
             bar: { composerBar(textBinding: $0, isRecording: $1, recordingDuration: $2, audioLevels: $3) },
             onReplyRoute: { viewModel.armReplyContagion(quoting: $0) },
-            foldMemoryKey: viewModel.conversationId
-        )
+            foldMemoryKey: viewModel.conversationId, barKey: ConversationComposerBarKey(self)
+        ).equatable()
         .modifier(ConversationComposerPickers(
             composerState: $composerState, accentColor: accentColor, peer: liveConversation, filePicker: router.pendingFilePicker,
             onFileImport: { handleFileImport($0) }, onCapture: { stageCapture($0) },
