@@ -470,15 +470,13 @@ final class CallViewGlassGuardTests: XCTestCase {
         XCTAssertFalse(center.contains("restingCenter"), "La vignette ne réserve plus la place de rangées")
     }
 
-    /// Loi 4 — la vignette du duo établi porte la couleur de qui elle montre,
-    /// comme ma vignette à l'appel entrant : jamais un trait blanc neutre.
-    func test_pipStroke_carriesTheColorOfWhoIsInTheTile() throws {
+    /// #24304 — la vignette du duo établi n'a aucun contour : l'ombre de sa bordure la détache.
+    func test_pipTile_hasNoOutline_onlyTheShadowOfItsBorder() throws {
         let code = try callViewCode()
         let pip = try block("var pipView: some View {", until: "var videoAutoPaused: Bool {", in: code)
-        XCTAssertTrue(pip.contains("CallSelfTileStroke.colorKey(showsLocal: !effectiveSwapStreams"), "La couleur suit le flux montré dans la vignette")
-        XCTAssertTrue(pip.contains("lineWidth: CallSelfTileStroke.lineWidth"))
-        let chrome = try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallTileChrome.swift")
-        XCTAssertTrue(chrome.contains("Color(hex: CallSpeakerColor.hex(for: key))"), "La fonction partagée, jamais une palette locale")
+        XCTAssertTrue(pip.contains(".modifier(CallSelfTileClip(stowFactor: selfTileStowFactor))"))
+        XCTAssertTrue(pip.contains(".modifier(CallFrameEdgeShadow())"))
+        XCTAssertFalse(pip.contains("stroke"))
     }
 
     func test_cameraZoom_followsMyFullScreenImage_neverTheTile() throws {

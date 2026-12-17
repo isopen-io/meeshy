@@ -25,10 +25,7 @@ struct CallReducedSelfInset: View {
         LocalCameraVideoView(track: track, intendedFront: intendedFront, contentMode: .scaleAspectFill)
             .frame(width: size.width, height: size.height)
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: MeeshyRadius.sm, style: .continuous)
-                    .stroke(Color.white.opacity(MeeshyOpacity.heavy), lineWidth: 1)
-            )
+            .modifier(CallFrameEdgeShadow())
             .padding(MeeshySpacing.xsPlus)
             .allowsHitTesting(false)
             .accessibilityHidden(true)

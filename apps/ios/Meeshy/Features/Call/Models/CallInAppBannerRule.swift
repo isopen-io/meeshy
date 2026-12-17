@@ -86,12 +86,40 @@ enum CallInAppBannerRule {
         return .settle
     }
 
-    /// Le glissé est progressif et élastique dans les deux sens : vers le bas la carte résiste
-    /// franchement, vers le haut elle suit davantage le doigt jusqu'à une butée.
+    /// Vers le haut la carte suit le doigt jusqu'à une butée élastique. #24303 — vers le bas elle
+    /// ne se déplace plus : elle s'étire (`CallInAppBannerStretch`).
     static func dragOffset(translation: CGFloat) -> CGFloat {
-        translation >= 0
-            ? CallElastic.rubberBand(translation, dimension: 300, coefficient: 0.5)
-            : -CallElastic.rubberBand(-translation, dimension: 140, coefficient: 1.2)
+        guard translation < 0 else { return 0 }
+        return -CallElastic.rubberBand(-translation, dimension: 140, coefficient: 1.2)
+    }
+}
+
+/// **#24303 — la poignée tirée vers le bas ÉTIRE la bannière vers le plein écran.** Son bas suit le
+/// doigt puis résiste, sans jamais dépasser la place qui reste sous elle (`room`) ; en grandissant
+/// elle prend la forme de l'écran : son rayon se redresse et ses marges s'effacent. Au lâcher qui
+/// décroche, l'écran d'appel part de ce cadre-là.
+enum CallInAppBannerStretch {
+    static func stretch(translation: CGFloat, room: CGFloat) -> CGFloat {
+        guard translation > 0 else { return 0 }
+        return CallElastic.rubberBand(translation, dimension: room, coefficient: 1)
+    }
+
+    static func progress(stretch: CGFloat, room: CGFloat) -> CGFloat {
+        guard room > 0 else { return 0 }
+        return min(max(stretch / room, 0), 1)
+    }
+
+    static func cornerRadius(progress: CGFloat) -> CGFloat {
+        CallInAppBannerMetrics.cornerRadius * marginScale(progress: progress)
+    }
+
+    /// La part des marges de la carte qui reste : 1 au repos, 0 à la forme de l'écran.
+    static func marginScale(progress: CGFloat) -> CGFloat {
+        1 - min(max(progress, 0), 1)
+    }
+
+    static func room(windowHeight: CGFloat, cardBottom: CGFloat) -> CGFloat {
+        max(windowHeight - cardBottom, 0)
     }
 }
 

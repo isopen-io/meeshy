@@ -126,7 +126,9 @@ struct FloatingCallPillView: View {
     /// conversation en cache : l'étiquette dit « Maman · 04:12 », pas le pseudo.
     @State private var names = CallHeaderNames(givenName: nil, groupName: nil)
 
-    private let pillHeight: CGFloat = 64
+    /// La hauteur du bandeau : la forme vers laquelle l'écran d'appel se contracte (#24303).
+    static let bandHeight: CGFloat = 64
+    private var pillHeight: CGFloat { Self.bandHeight }
 
     /// Le prédicat de visibilité de la pilule, sorti du `body` pour que la BANDE
     /// DU HAUT (#6579) se peigne exactement quand la pilule occupe le sommet.
@@ -575,9 +577,10 @@ struct FloatingCallPillView: View {
 
     private func expandToFullScreen() {
         HapticFeedback.medium()
-        // P18.4 — agrandissement depuis la bannière, en haut au centre : le
-        // mouvement inverse de collapseIntoPip, partagé avec la bulle.
-        CallPipMorph.expand(callManager, from: CallShareCapsuleMotion.window(reduceMotion: reduceMotion, capsuleLive: true), reduceMotion: reduceMotion)
+        // #24303 — le bandeau lui-même s'étire jusqu'au plein écran : le
+        // mouvement inverse de collapseIntoPip, partagé avec la vignette.
+        let band = CallFormMorph.pillForm(container: DeviceLayout.windowSize, top: topInset, height: pillHeight)
+        CallPipMorph.expand(callManager, from: CallShareCapsuleMotion.window(reduceMotion: reduceMotion, from: band), reduceMotion: reduceMotion)
     }
 
     // MARK: - Formatting

@@ -47,8 +47,17 @@ final class ActiveCallIdentityTests: XCTestCase {
         let line = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationPreviewLine.swift"))
         XCTAssertTrue(line.contains("Text(joinPresence == .inTheCall ? LiveCallSelfCopy.inTheCallShort : LiveCallSelfCopy.enter)"))
         XCTAssertTrue(line.contains(".background(Capsule().fill(joinPresence == .inTheCall ? MeeshyColors.success : MeeshyColors.brandPrimary))"))
-        XCTAssertTrue(line.contains("TimelineView(.periodic(from: CallDurationTick.origin, by: 1))"), "la durée de la ligne avance à la seconde")
+        XCTAssertFalse(line.contains("CallDurationTick"), "#24312 — la ligne ne dit pas la durée : le bandeau d'appel la porte, la ligne ne se redessine pas à la seconde")
         XCTAssertTrue(line.contains("? LiveCallSelfCopy.inTheCall\n"))
+    }
+
+    /// #24312 — la pastille « Joindre » / « Dedans » se range à DROITE de la ligne, le texte à gauche.
+    func test_theJoinChip_sitsOnTheRightOfTheRow() throws {
+        let line = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationPreviewLine.swift"))
+        let guarded = try XCTUnwrap(line.range(of: "if preview.offersJoin, let onJoin, joinPresence != .ringingHere {"))
+        let chip = try XCTUnwrap(line.range(of: "Button(action: onJoin)", range: guarded.upperBound ..< line.endIndex))
+        let between = line[guarded.upperBound ..< chip.lowerBound]
+        XCTAssertTrue(between.contains("Spacer(minLength:"), "un ressort pousse la pastille au bord droit")
     }
 
     func test_surfacesReadTheIdentity_fromTheRootOnly() throws {

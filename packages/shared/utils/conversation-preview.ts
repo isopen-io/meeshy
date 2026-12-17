@@ -259,7 +259,7 @@ export function composeConversationPreview(input: ConversationPreviewInput): Con
   const str: Str = (key, params) => conversationPreviewString(input.language, key, params);
   const lastMessage = input.lastMessage ?? null;
 
-  if (input.activeCall) return activeCallLine(input.activeCall, msOf(input.now));
+  if (input.activeCall) return activeCallLine(input.activeCall, str);
 
   const typing = (input.typing ?? []).filter(hasText);
   if (typing.length > 0) return typingLine(typing, str);
@@ -283,15 +283,19 @@ export function composeConversationPreview(input: ConversationPreviewInput): Con
   return messageLine(lastMessage, input, str);
 }
 
-/** #24305 — logo d'appel + « N 👥 · durée », sans « Appel en cours » : la pastille « Joindre » / « Dedans » dit le reste. */
-function activeCallLine(call: ConversationActiveCall, now: number): ConversationPreview {
+/**
+ * #24305, #24312 — logo d'appel + ce qu'il est (« En appel vidéo ») ; au-delà de
+ * deux participants, le compteur s'ajoute : « En appel vidéo 3 👥 ». Aucune
+ * durée : le bandeau d'appel la porte. La pastille « Joindre » / « Dedans » dit le reste.
+ */
+function activeCallLine(call: ConversationActiveCall, str: Str): ConversationPreview {
   const count = Math.max(0, Math.floor(call.participantCount));
-  const elapsedSeconds = Math.max(0, (now - msOf(call.startedAt)) / 1000);
+  const named = str(call.kind === 'video' ? 'call.live.video' : 'call.live.audio');
   return preview({
     kind: 'active-call',
     tone: 'success',
     icon: call.kind === 'video' ? 'call-video' : 'call-audio',
-    segments: [...(count > 0 ? [label(`${count} 👥`)] : []), label(formatClock(elapsedSeconds))],
+    segments: [label(count > 2 ? `${named} ${count} 👥` : named)],
     action: 'join',
   });
 }

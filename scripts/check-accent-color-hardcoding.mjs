@@ -481,7 +481,7 @@ const REFERENCE_LITERAL_COLOR_COUNT = 168;
 // `ConversationBackgroundResolution`) — le même appel que `ConversationBackgroundView` porte déjà pour le fil.
 // C'est une couleur de DONNÉE (le fond choisi), pas une teinte d'interface : `accentColor` le trahirait. Les
 // bulles témoins de l'aperçu se teintent, elles, par `accentColor` (admis). Valeur MESURÉE le 2026-12-16.
-const REFERENCE_UNKNOWN_VARIABLE_COLOR_COUNT = 409;
+const REFERENCE_UNKNOWN_VARIABLE_COLOR_COUNT = 408;
 
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
