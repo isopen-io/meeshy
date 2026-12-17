@@ -39,6 +39,15 @@ final class ActiveCallIdentityTests: XCTestCase {
         XCTAssertNotEqual(LiveCallSelfCopy.inTheCall, "call.live.self.in")
     }
 
+    /// La capsule de la ligne de liste tronquait « Appel en cours · 2 participants » : elle dit court.
+    func test_theListRowSaysItShort_andVoiceOverKeepsTheSentence() throws {
+        XCTAssertLessThan(LiveCallSelfCopy.inTheCallShort.count, LiveCallSelfCopy.inTheCall.count)
+        XCTAssertNotEqual(LiveCallSelfCopy.inTheCallShort, "call.live.self.in.short")
+        let line = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationPreviewLine.swift"))
+        XCTAssertTrue(line.contains("? LiveCallSelfCopy.inTheCallShort"))
+        XCTAssertTrue(line.contains("? LiveCallSelfCopy.inTheCall\n"))
+    }
+
     func test_surfacesReadTheIdentity_fromTheRootOnly() throws {
         let layer = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/RootLayers/CallPresentationLayer.swift"))
         XCTAssertTrue(layer.contains(".environment(\\.activeCallIdentity, ActiveCallIdentity(of: callManager))"))
