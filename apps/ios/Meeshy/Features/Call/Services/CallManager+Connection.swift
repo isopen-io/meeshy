@@ -55,6 +55,7 @@ extension CallManager {
             ringbackPlayer.playConnected()
         }
         callState = .connected
+        listenForRecordingRequests()
         // New connection period: re-arms the reliability monitor's half-open
         // detection with a fresh RTP baseline (see HalfOpenMonitorState).
         connectionEpoch += 1
