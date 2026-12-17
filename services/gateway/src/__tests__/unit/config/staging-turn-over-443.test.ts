@@ -1,5 +1,5 @@
 /**
- * LE STAGING A SON RELAIS TURN, ET IL RÉPOND SUR 443 (#11278).
+ * LE STAGING A SON RELAIS TURN, ET IL RÉPOND SUR 443 (#11278, #24188).
  *
  * Un pare-feu d'entreprise ou d'hôtel qui ne laisse sortir que le web coupe
  * 3478 et 5349 : sans relais TLS sur 443, l'appel ne s'établit pas. Le staging
@@ -7,6 +7,19 @@
  * possible SANS toucher à la production qui partage l'hôte (#9232) : aucun
  * port de la production réutilisé, aucun certificat de la production monté,
  * aucun secret dans le dépôt, et un routeur TCP qui ne capte que SON nom.
+ *
+ * Il tourne en réseau HÔTE (#24188) : en bridge, un appel relayé des deux
+ * côtés échouait (coturn ramenait l'adresse publique du pair à son adresse de
+ * conteneur, refusée par denied-peer-ip : 403 sur CreatePermission). Le
+ * témoin garde donc les PORTS qu'il ouvre sur l'hôte, lus dans sa
+ * configuration, et l'adresse à laquelle il se lie.
+ *
+ * Ce que ce témoin NE garde PAS : la DESTINATION des relais. Un relais de
+ * staging peut viser l'adresse publique de l'hôte sur n'importe quel port
+ * (coturn de production, ses relais 49152-65535), et ces paquets passent par
+ * lo, hors d'ufw. Cette protection vit dans deux règles OUTPUT du pare-feu de
+ * l'hôte, HORS du dépôt (#24188, infrastructure/turn-staging.md § pare-feu) :
+ * elle se vérifie sur l'hôte, par la sonde en mode `fuite`, jamais ici.
  *
  * @jest-environment node
  */
@@ -27,14 +40,6 @@ function serviceBlock(compose: string, serviceName: string): string {
 
 type PortRange = { readonly from: number; readonly to: number; readonly protocol: string };
 
-function publishedHostPorts(block: string): readonly PortRange[] {
-  return [...block.matchAll(/^ {6}- "(\d+)(?:-(\d+))?:\d+(?:-\d+)?\/?(udp|tcp)?"$/gm)].map((match) => ({
-    from: Number(match[1]),
-    to: Number(match[2] ?? match[1]),
-    protocol: match[3] ?? 'tcp',
-  }));
-}
-
 function confValue(conf: string, key: string): string | undefined {
   return new RegExp(`^${key}=(.*)$`, 'm').exec(conf)?.[1]?.trim();
 }
@@ -47,45 +52,68 @@ const PRODUCTION_COTURN_HOST_PORTS: readonly PortRange[] = [
   { from: 49152, to: 65535, protocol: 'udp' },
 ];
 
+function hostPortsOpenedBy(conf: string): readonly PortRange[] {
+  const listening = Number(confValue(conf, 'listening-port'));
+  const alternate = /^no-rfc5780$/m.test(conf) ? [] : [listening + 1];
+  const tls = /^no-tls$/m.test(conf) ? [] : [Number(confValue(conf, 'tls-listening-port') ?? 5349)];
+  const signalling = [listening, ...alternate, ...tls];
+  return [
+    ...signalling.flatMap((port) => [
+      { from: port, to: port, protocol: 'udp' },
+      { from: port, to: port, protocol: 'tcp' },
+    ]),
+    { from: Number(confValue(conf, 'min-port')), to: Number(confValue(conf, 'max-port')), protocol: 'udp' },
+  ];
+}
+
 const overlaps = (a: PortRange, b: PortRange): boolean => a.protocol === b.protocol && a.from <= b.to && b.from <= a.to;
 
-describe('le relais TURN de staging (#11278)', () => {
+describe('le relais TURN de staging (#11278, #24188)', () => {
   const coturn = serviceBlock('docker-compose.staging.yml', 'coturn-staging');
+  const edge = serviceBlock('docker-compose.staging.yml', 'turn-tls-staging');
   const conf = fs.readFileSync(path.join(INFRA, 'config', 'turnserver.staging.conf'), 'utf8');
 
-  it('ne partage pas le réseau de l’hôte : les ports de la production lui restent', () => {
-    expect(coturn).not.toMatch(/network_mode:\s*host/);
-    const published = publishedHostPorts(coturn);
-    expect(published.length).toBeGreaterThan(0);
-    expect(published.filter((own) => PRODUCTION_COTURN_HOST_PORTS.some((prod) => overlaps(own, prod)))).toEqual([]);
+  it('tourne en réseau hôte, lié à la seule adresse publique, sans aucun port de la production', () => {
+    expect(coturn).toMatch(/^ {4}network_mode: host$/m);
+    expect(coturn).not.toMatch(/^ {4}ports:/m);
+    expect(confValue(conf, 'listening-ip')).toBe('__TURN_EXTERNAL_IP__');
+    expect(confValue(conf, 'relay-ip')).toBe('__TURN_EXTERNAL_IP__');
+    const opened = hostPortsOpenedBy(conf);
+    expect(opened.filter((own) => PRODUCTION_COTURN_HOST_PORTS.some((prod) => overlaps(own, prod)))).toEqual([]);
   });
 
-  it('publie exactement la plage de relais que sa configuration alloue', () => {
-    const relay = publishedHostPorts(coturn).find((range) => range.to > range.from);
-    expect(relay).toEqual({ from: Number(confValue(conf, 'min-port')), to: Number(confValue(conf, 'max-port')), protocol: 'udp' });
+  it('n’ouvre ni TLS, ni DTLS, ni port alternatif, ni console, ni relais TCP', () => {
+    expect(conf).toMatch(/^no-tcp-relay$/m);
+    expect(conf).toMatch(/^no-tls$/m);
+    expect(conf).toMatch(/^no-dtls$/m);
+    expect(conf).toMatch(/^no-rfc5780$/m);
+    expect(conf).toMatch(/^no-cli$/m);
   });
 
   it('route le 443 par un routeur TCP qui ne capte que turn.staging, TLS terminé par Traefik, vers le TURN en clair', () => {
-    expect(coturn).toContain('- "traefik.enable=true"');
-    expect(coturn).toContain('- "traefik.docker.network=meeshy-staging-edge"');
-    expect(coturn).toContain('traefik.tcp.routers.turn-staging.rule=HostSNI(`turn.staging.${DOMAIN:-meeshy.me}`)');
-    expect(coturn).toContain('traefik.tcp.routers.turn-staging.entrypoints=websecure');
-    expect(coturn).toContain('traefik.tcp.routers.turn-staging.tls.certresolver=letsencrypt');
-    expect(coturn).not.toMatch(/tls\.passthrough=true/);
-    expect(coturn).toContain(`traefik.tcp.services.turn-staging.loadbalancer.server.port=${confValue(conf, 'listening-port')}`);
-    expect(coturn).not.toMatch(/HostSNI\(`\*`\)/);
+    expect(edge).toContain('- "traefik.enable=true"');
+    expect(edge).toContain('- "traefik.docker.network=meeshy-staging-edge"');
+    expect(edge).toContain('traefik.tcp.routers.turn-staging.rule=HostSNI(`turn.staging.${DOMAIN:-meeshy.me}`)');
+    expect(edge).toContain('traefik.tcp.routers.turn-staging.entrypoints=websecure');
+    expect(edge).toContain('traefik.tcp.routers.turn-staging.tls.certresolver=letsencrypt');
+    expect(edge).not.toMatch(/tls\.passthrough=true/);
+    expect(edge).not.toMatch(/HostSNI\(`\*`\)/);
+    expect(edge).toContain(`exec socat -d TCP-LISTEN:3480,fork,reuseaddr,max-children=100 TCP:$$TURN_EXTERNAL_IP:${confValue(conf, 'listening-port')}`);
+    expect(edge).toMatch(/if \[ -z "\$\$TURN_EXTERNAL_IP" \]; then\n\s+echo "\[FATAL\][^\n]*\n\s+exit 1/);
+    expect(edge).toContain('- TURN_EXTERNAL_IP=${TURN_EXTERNAL_IP:-}');
+    expect(edge).toContain('- meeshy-staging-edge');
+    expect(coturn).not.toMatch(/traefik\./);
   });
 
   it('ne lit aucun certificat ni aucune clé : rien de la production ne lui est monté', () => {
     expect(coturn).not.toMatch(/dumped_certs|traefik_certs|\/letsencrypt|\.key\b|\.crt\b|\.pem\b/);
-    expect(conf).toMatch(/^no-tls$/m);
+    expect(edge).not.toMatch(/volumes:/);
     expect(confValue(conf, 'cert')).toBeUndefined();
     expect(confValue(conf, 'pkey')).toBeUndefined();
   });
 
   it('refuse de démarrer sans secret fort ni adresse publique, et ne porte aucun secret dans le dépôt', () => {
     expect(confValue(conf, 'static-auth-secret')).toBe('__TURN_SECRET__');
-    expect(confValue(conf, 'external-ip')).toBe('__TURN_EXTERNAL_IP__');
     expect(coturn).toMatch(/if \[ -z "\$\$TURN_SECRET" \][^\n]*meeshy-turn-secret-CHANGE-IN-PRODUCTION[^\n]*\n\s+echo "\[FATAL\][^\n]*\n\s+exit 1/);
     expect(coturn).toMatch(/if \[ -z "\$\$TURN_EXTERNAL_IP" \]; then\n\s+echo "\[FATAL\][^\n]*\n\s+exit 1/);
     expect(coturn).toContain('- TURN_SECRET=${TURN_SECRET}');
@@ -100,13 +128,12 @@ describe('le relais TURN de staging (#11278)', () => {
   });
 });
 
-describe('la passerelle de staging annonce ce relais (#11278)', () => {
+describe('la passerelle de staging annonce ce relais (#11278, #24188)', () => {
   const gateway = serviceBlock('docker-compose.staging.yml', 'gateway-staging');
-  const coturn = serviceBlock('docker-compose.staging.yml', 'coturn-staging');
+  const conf = fs.readFileSync(path.join(INFRA, 'config', 'turnserver.staging.conf'), 'utf8');
 
-  it('annonce le TURN en clair sur le port que coturn-staging publie', () => {
-    const plainPort = /- "(\d+):3478\/udp"/.exec(coturn)?.[1];
-    expect(gateway).toContain(`- TURN_SERVERS=\${TURN_SERVERS:-turn.staging.\${DOMAIN:-meeshy.me}:${plainPort}}`);
+  it('annonce le TURN en clair sur le port où coturn-staging écoute', () => {
+    expect(gateway).toContain(`- TURN_SERVERS=\${TURN_SERVERS:-turn.staging.\${DOMAIN:-meeshy.me}:${confValue(conf, 'listening-port')}}`);
   });
 
   it('annonce le TLS sur 443 et n’annonce pas un 5349 que le staging n’ouvre pas', () => {
