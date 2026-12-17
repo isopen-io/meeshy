@@ -208,6 +208,7 @@ extension MeeshyApp {
         launchSplash.reach(.conversationList)
         Task { await ClosePeopleWidgetFeed.publishFromCache() }
         ConversationListVMOwner.prewarm(userId: AuthManager.shared.currentUser?.id ?? "")
+        Task(priority: .utility) { await Self.buildStickerRevisionsOffMain() }
         _ = await CacheCoordinator.shared.conversations.load(for: "list")
         // #19365 — le miroir mémoire du fil (`FeedPostIndex`) se remplit en tâche de fond : un post vu dans le fil
         // montre sa carte dès la première image, même si l'onglet du fil n'a pas encore été ouvert.
@@ -221,6 +222,10 @@ extension MeeshyApp {
             await NotificationCoordinator.shared.syncNow()
         }
     }
+
+    /// Hors du fil principal (`nonisolated async`) : la première conversation ouverte construisait ce magasin
+    /// en énumérant les paquets de l'application (#24171).
+    nonisolated static func buildStickerRevisionsOffMain() async { _ = StickerPackRevisionStore.shared }
 
     func finishLaunch() async {
         await launchSplash.markReady()

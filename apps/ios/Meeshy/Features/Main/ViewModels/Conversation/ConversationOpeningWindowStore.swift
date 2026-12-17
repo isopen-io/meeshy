@@ -49,14 +49,22 @@ enum ConversationOpeningTranslations {
 @MainActor
 enum ConversationOpeningSeed {
     /// La conversation de la ligne touchée et, si le toucher l'a préparée, la fenêtre de ses bulles.
+    /// Ce que l'ouverture a fait de sa fenêtre : la trace (`perf:ios.conversation.seed`) dit si les bulles
+    /// étaient dans la première image, et sinon pourquoi.
+    enum Outcome: String, Equatable {
+        case served, noConversation, notPrepared, threadPopulated, emptyWindow, encrypted, otherPrism
+    }
+
+    @discardableResult
     static func seed(
         _ conversation: MeeshyConversation?, into viewModel: ConversationViewModel,
         windows: ConversationOpeningWindowPreparing = ConversationOpeningWindowStore.shared,
         ownerId: String? = AuthManager.shared.currentUser?.id
-    ) {
+    ) -> Outcome {
         seed(conversation: conversation, into: viewModel)
-        guard let conversation, let ownerId, let window = windows.window(for: conversation.id, ownerId: ownerId) else { return }
-        seed(window: window, into: viewModel)
+        guard let conversation, let ownerId else { return .noConversation }
+        guard let window = windows.window(for: conversation.id, ownerId: ownerId) else { return .notPrepared }
+        return seed(window: window, into: viewModel)
     }
 
     /// La conversation connue dès la construction donne à la PREMIÈRE peinture son régime de chiffrement
@@ -71,15 +79,18 @@ enum ConversationOpeningSeed {
     /// Refusée pour un autre prisme (la peinture la remplacerait sous les yeux), pour un fil déjà peuplé
     /// et pour une conversation chiffrée de bout en bout, dont le clair ne naît qu'au déchiffrement.
     /// Bulles, traductions et métadonnées audio se posent dans la même tranche synchrone.
-    static func seed(window: ConversationOpeningWindow, into viewModel: ConversationViewModel) {
-        guard viewModel.messageStore.messages.isEmpty, !window.records.isEmpty,
-              ConversationOpeningWindowStore.prepares(encryptionMode: viewModel.encryptionModeAtOpening),
-              window.prism == viewModel.preferredLanguages else { return }
+    @discardableResult
+    static func seed(window: ConversationOpeningWindow, into viewModel: ConversationViewModel) -> Outcome {
+        guard viewModel.messageStore.messages.isEmpty else { return .threadPopulated }
+        guard !window.records.isEmpty else { return .emptyWindow }
+        guard ConversationOpeningWindowStore.prepares(encryptionMode: viewModel.encryptionModeAtOpening) else { return .encrypted }
+        guard window.prism == viewModel.preferredLanguages else { return .otherPrism }
         viewModel.absorbTranslations(
             window.translations.map { ($0.key, $0.value) }, prism: MessageTranslationMerge.prism(of: window.prism)
         )
         viewModel.messageStore.apply(records: window.records)
         viewModel.hydrateMetadataFromGRDB(from: window.records)
+        return .served
     }
 }
 

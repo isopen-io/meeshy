@@ -61,6 +61,14 @@ final class ConversationOpenTrace {
         )
     }
 
+    /// Ce que l'ouverture a fait de sa fenêtre préparée, et quand : la trace distingue un lien profond sans
+    /// fenêtre d'une fenêtre refusée.
+    func noteSeed(_ outcome: ConversationOpeningSeed.Outcome, conversationId: String) {
+        let opening = pending?.conversationId == conversationId ? pending : nil
+        let elapsed = opening.map { Int(((now() - $0.startedAt) * 1000).rounded()) } ?? -1
+        Logger.ui.notice("perf:ios.conversation.seed outcome=\(outcome.rawValue, privacy: .public) atMs=\(elapsed, privacy: .public)")
+    }
+
     func noteSnapshotApplied(conversationId: String, messageCount: Int) {
         guard messageCount > 0, var opening = pending, opening.conversationId == conversationId, !opening.awaitsFrame else { return }
         opening.awaitsFrame = true

@@ -119,6 +119,18 @@ final class ConversationViewModelOpeningSeedTests: XCTestCase {
         XCTAssertTrue(sut.messageStore.messages.isEmpty, "préparée pour un autre prisme, la fenêtre servirait d'autres traductions")
     }
 
+    /// L'ouverture dit si sa fenêtre a servi, et sinon pourquoi (#24171) : un lien profond ou une bannière
+    /// n'ont pas de doigt posé pour la préparer, et la trace doit le distinguer d'un refus.
+    func test_seedOpeningWindow_saysWhetherItServed_andWhyNot() async throws {
+        let pool = try makePool()
+        let records = try await seedRecords(2, into: pool)
+        let sut = try makeSUT(pool: pool)
+
+        XCTAssertEqual(ConversationOpeningSeed.seed(window: makeWindow(records, prism: ["xx"]), into: sut), .otherPrism)
+        XCTAssertEqual(ConversationOpeningSeed.seed(window: makeWindow(records, prism: sut.preferredLanguages), into: sut), .served)
+        XCTAssertEqual(ConversationOpeningSeed.seed(window: makeWindow(records, prism: sut.preferredLanguages), into: sut), .threadPopulated)
+    }
+
     func test_seedOpeningWindow_endToEndConversation_isIgnored() async throws {
         let pool = try makePool()
         let records = try await seedRecords(2, into: pool)

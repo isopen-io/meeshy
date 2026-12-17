@@ -1,4 +1,5 @@
 import XCTest
+import MeeshyUI
 @testable import Meeshy
 
 /// **Ce qui sert à éditer ne se construit pas au lancement** (#24180).
@@ -52,5 +53,28 @@ final class LaunchDefersHeavyInitTests: XCTestCase {
         XCTAssertFalse(resolver.contains("bannerPaint(photo: String?, decor: ServedProfileDecorItem?, catalog: AppearanceCatalog = .shared"))
         XCTAssertTrue(resolver.contains("bannerFrame(_ item: ServedProfileDecorItem?, catalog: BannerFrameCatalog? = nil"))
         XCTAssertTrue(resolver.contains("bannerPaint(photo: String?, decor: ServedProfileDecorItem?, catalog: AppearanceCatalog? = nil"))
+    }
+
+    /// La racine de l'app porte `meeshyHardwareKeyboardHost()` : l'initialiseur d'un `@State` s'évalue à CHAQUE
+    /// construction du modificateur, et `GCKeyboard.coalesced` monte GameController au premier appel — sous la
+    /// première image du démarrage à froid (iPhone, Release, #24180). En largeur compacte les raccourcis ne
+    /// s'affichent jamais : la sonde n'y a rien à dire.
+    func test_theHardwareKeyboardProbe_neverRunsInTheStateInitializer_norInCompactWidth() throws {
+        let host = try source("../../packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyKeyShortcut.swift")
+
+        XCTAssertFalse(host.contains("@State private var isConnected = MeeshyHardwareKeyboard.isConnected"))
+        XCTAssertTrue(host.contains("@State private var isConnected = false"))
+        XCTAssertTrue(host.contains("guard MeeshyKeyShortcutLaw.probesKeyboard(isCompactWidth: sizeClass == .compact) else { return }"))
+        XCTAssertFalse(MeeshyKeyShortcutLaw.probesKeyboard(isCompactWidth: true))
+        XCTAssertTrue(MeeshyKeyShortcutLaw.probesKeyboard(isCompactWidth: false))
+    }
+
+    /// La première conversation ouverte construisait `StickerPackRevisionStore.shared` sur le fil principal,
+    /// en énumérant les paquets de l'application et en lisant l'index du cache pré-rempli (#24171).
+    func test_theStickerRevisionStore_isBuiltOffTheMainThreadAfterLaunch() throws {
+        let launch = try source("Meeshy/MeeshyApp+LaunchSequence.swift")
+
+        XCTAssertTrue(launch.contains("Task(priority: .utility) { await Self.buildStickerRevisionsOffMain() }"))
+        XCTAssertTrue(launch.contains("nonisolated static func buildStickerRevisionsOffMain() async { _ = StickerPackRevisionStore.shared }"))
     }
 }
