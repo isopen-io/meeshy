@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- La clé de sécurité d'un contact a changé (#18982). -->
+    <string name="chat_security_key_changed">A chave de segurança de %1$s mudou</string>
+    <string name="chat_security_key_changed_anonymous">A chave de segurança do seu contato mudou</string>
+    <string name="chat_security_key_changed_detail">Telefone novo ou aplicativo reinstalado. Em caso de dúvida, pergunte por outro meio.</string>
+    <string name="chat_security_key_changed_read">Entendi</string>
+</resources>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_pairing_explanation">Vos messages chiffrés n’arrivent qu’aux appareils approuvés. Pour en approuver un, lisez son code ici, puis faites l’inverse.</string>
+    <string name="device_pairing_scan">Lire le code d’un appareil</string>
+    <string name="device_pairing_status_approved">Approuvé</string>
+    <string name="device_pairing_status_pending">En attente d’approbation</string>
+    <string name="device_pairing_step_a11y">Étape %1$d : %2$s</string>
+    <string name="device_pairing_read_title">Approuver « %1$s » sur cet appareil</string>
+    <string name="device_pairing_read_text">Sur « %1$s », ouvrez Mes appareils chiffrés › Montrer mon code, puis lisez-le ici.</string>
+    <string name="device_pairing_read_done">C’est fait : cet appareil lui écrit et le lit.</string>
+    <string name="device_pairing_read_action">Lire son code</string>
+    <string name="device_pairing_show_title">Me faire approuver par « %1$s »</string>
+    <string name="device_pairing_show_text">Sur « %1$s », touchez « Lire son code » face à cet appareil et lisez le code ci-dessous.</string>
+    <string name="device_pairing_show_action">Montrer mon code</string>
+    <string name="device_pairing_code_qr_a11y">Code d’appairage de cet appareil, à lire avec votre autre appareil</string>
+    <string name="device_pairing_code_digits_a11y">Chiffres du code : %1$s</string>
+    <string name="device_pairing_code_digits_note">Pour information : seule la lecture du code approuve un appareil.</string>
+    <string name="device_pairing_revoke">Ne plus approuver</string>
+    <string name="device_pairing_revoke_confirm">Ne plus approuver « %1$s » ?</string>
+    <string name="device_pairing_revoke_message">Cet appareil-ci ne lui enverra plus vos messages chiffrés et ne lira plus les siens. Vous pourrez l’approuver de nouveau en lisant son code.</string>
+    <string name="device_pairing_approve">Approuver</string>
+    <string name="device_pairing_approve_title">Approuver « %1$s » (n° %2$d) ?</string>
+    <string name="device_pairing_approve_enrolled">Inscrit le %1$s.</string>
+    <string name="device_pairing_approve_message">N’approuvez qu’un appareil qui est à vous et devant vous, jamais un code reçu par message ou montré par quelqu’un d’autre. Il pourra lire les messages chiffrés que vous écrivez depuis celui-ci.</string>
+    <string name="device_pairing_numbered">Appareil n° %1$d</string>
+    <string name="device_pairing_scanner_instruction">Visez le code montré par votre autre appareil.</string>
+    <string name="device_pairing_scanner_camera_a11y">Caméra, en attente d’un code</string>
+    <string name="device_pairing_scanner_denied">Meeshy n’a pas accès à la caméra. Autorisez-la dans Réglages pour lire le code.</string>
+    <string name="device_pairing_scanner_no_camera">Pas de caméra : lisez le code de cet appareil depuis l’autre.</string>
+    <string name="device_pairing_scanner_emulator">Code (simulateur)</string>
+    <string name="device_pairing_scanner_emulator_submit">Lire</string>
+    <string name="device_pairing_no_match_title">Code non reconnu</string>
+    <string name="device_pairing_no_match_message">Ce code n’est celui d’aucun de vos appareils. Rien n’a été approuvé.</string>
+    <string name="device_pairing_other_device_title">Ce n’est pas cet appareil</string>
+    <string name="device_pairing_other_device_message">C’est le code d’un autre de vos appareils. Rien n’a été approuvé.</string>
+    <string name="device_pairing_approved_title">« %1$s » est approuvé</string>
+    <string name="device_pairing_approved_message">Si ce n’est pas déjà fait, lisez aussi le code de cet appareil depuis l’autre : vos messages chiffrés se liront alors sur les deux.</string>
+    <string name="device_pairing_failed_title">Action impossible</string>
+    <string name="device_pairing_failed_message">Rien n’a changé. Vérifiez votre connexion, puis réessayez.</string>
+</resources>

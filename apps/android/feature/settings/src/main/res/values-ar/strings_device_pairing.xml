@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_pairing_explanation">لا تصل رسائلك المشفّرة إلا إلى الأجهزة المعتمدة. لاعتماد جهاز، امسح رمزه هنا ثم افعل العكس.</string>
+    <string name="device_pairing_scan">قراءة رمز جهاز</string>
+    <string name="device_pairing_status_approved">معتمد</string>
+    <string name="device_pairing_status_pending">بانتظار الاعتماد</string>
+    <string name="device_pairing_step_a11y">الخطوة %1$d: %2$s</string>
+    <string name="device_pairing_read_title">اعتماد «%1$s» على هذا الجهاز</string>
+    <string name="device_pairing_read_text">على «%1$s»، افتح أجهزتي المشفّرة › إظهار رمزي، ثم امسحه هنا.</string>
+    <string name="device_pairing_read_done">تم: هذا الجهاز يراسله ويقرأ رسائله.</string>
+    <string name="device_pairing_read_action">قراءة رمزه</string>
+    <string name="device_pairing_show_title">الحصول على اعتماد «%1$s»</string>
+    <string name="device_pairing_show_text">على «%1$s»، المس «قراءة رمزه» أمام هذا الجهاز واقرأ الرمز أدناه.</string>
+    <string name="device_pairing_show_action">إظهار رمزي</string>
+    <string name="device_pairing_code_qr_a11y">رمز إقران هذا الجهاز، لقراءته بجهازك الآخر</string>
+    <string name="device_pairing_code_digits_a11y">أرقام الرمز: %1$s</string>
+    <string name="device_pairing_code_digits_note">للعلم فقط: مسح الرمز وحده يعتمد الجهاز.</string>
+    <string name="device_pairing_revoke">إلغاء الاعتماد</string>
+    <string name="device_pairing_revoke_confirm">إلغاء اعتماد «%1$s»؟</string>
+    <string name="device_pairing_revoke_message">لن يرسل هذا الجهاز إليه رسائلك المشفّرة بعد الآن ولن يقرأ رسائله. يمكنك اعتماده مجددًا بقراءة رمزه.</string>
+    <string name="device_pairing_approve">اعتماد</string>
+    <string name="device_pairing_approve_title">اعتماد «%1$s» (رقم %2$d)؟</string>
+    <string name="device_pairing_approve_enrolled">مسجّل في %1$s.</string>
+    <string name="device_pairing_approve_message">لا تعتمد إلا جهازًا يخصّك وأمامك، ولا تعتمد أبدًا رمزًا وصلك في رسالة أو عرضه عليك شخص آخر. سيتمكن من قراءة الرسائل المشفّرة التي تكتبها من هذا الجهاز.</string>
+    <string name="device_pairing_numbered">الجهاز رقم %1$d</string>
+    <string name="device_pairing_scanner_instruction">وجّه الكاميرا إلى الرمز الذي يعرضه جهازك الآخر.</string>
+    <string name="device_pairing_scanner_camera_a11y">الكاميرا، بانتظار رمز</string>
+    <string name="device_pairing_scanner_denied">لا يملك Meeshy إذنًا بالوصول إلى الكاميرا. اسمح به في الإعدادات لقراءة الرمز.</string>
+    <string name="device_pairing_scanner_no_camera">لا توجد كاميرا: امسح رمز هذا الجهاز من الجهاز الآخر.</string>
+    <string name="device_pairing_scanner_emulator">الرمز (المحاكي)</string>
+    <string name="device_pairing_scanner_emulator_submit">قراءة</string>
+    <string name="device_pairing_no_match_title">رمز غير معروف</string>
+    <string name="device_pairing_no_match_message">هذا الرمز ليس لأي من أجهزتك. لم تتم الموافقة على شيء.</string>
+    <string name="device_pairing_other_device_title">ليس هذا الجهاز</string>
+    <string name="device_pairing_other_device_message">هذا رمز جهاز آخر من أجهزتك. لم تتم الموافقة على شيء.</string>
+    <string name="device_pairing_approved_title">تم اعتماد «%1$s»</string>
+    <string name="device_pairing_approved_message">إن لم تفعل بعد، اقرأ أيضًا رمز هذا الجهاز من الجهاز الآخر: ستصبح رسائلك المشفّرة مقروءة على الجهازين.</string>
+    <string name="device_pairing_failed_title">تعذّر الإجراء</string>
+    <string name="device_pairing_failed_message">لم يتغير شيء. تحقق من اتصالك ثم أعد المحاولة.</string>
+</resources>

@@ -1,5 +1,7 @@
 package me.meeshy.sdk.e2ee.libsignal
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.Flow
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.conversation.LocalMessage
@@ -38,6 +40,12 @@ public interface EndToEndThreadAccess {
      * le retrait pour moi d'iOS. Sans E2EE, rien à retirer.
      */
     public suspend fun forgetHiddenForMe(messageIds: Collection<String>) {}
+
+    /**
+     * Un geste du fil (#14618) : réagir, épingler, supprimer pour tous, écrire. Il part en signal chiffré, après son effet
+     * local, et se termine même si l'écran se ferme ; `false` ⇒ il n'a pas eu lieu et rien n'en reste à l'écran.
+     */
+    public fun perform(conversationId: String, peerUserId: String, gesture: EndToEndGesture): Deferred<Boolean> = CompletableDeferred(false)
 
     public companion object {
         /** Aucun E2EE : rien ne part, rien ne se projette (témoins, et tout hôte qui ne l'a pas). */

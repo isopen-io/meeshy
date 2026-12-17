@@ -142,6 +142,7 @@ fun ChatScreen(
     val viewerRole by (governance?.viewerRole ?: NO_VIEWER_ROLE).collectAsStateWithLifecycle()
     val unreadAtOpening by viewModel.unreadAtOpening.collectAsStateWithLifecycle()
     val peerWithoutDevice = remember(viewModel) { viewModel.controllers.find<EndToEndPeerWithoutDeviceController>() }
+    val peerSecurityKey = remember(viewModel) { viewModel.controllers.find<PeerSecurityKeyController>() }
     EndToEndPeerWithoutDeviceEffect(peerWithoutDevice, onOpenConversation)
     // « Peut-être au volant » (#18754, ACT-02) : un direct dont le pair roule en voiture fait précéder l'appel d'un second geste.
     val drivingGate = rememberMotionCallGate(
@@ -182,6 +183,7 @@ fun ChatScreen(
         viewerRole = viewerRole,
         unreadAtOpening = unreadAtOpening,
         peerWithoutDevice = peerWithoutDevice,
+        peerSecurityKey = peerSecurityKey,
     )
     val encryptionSwitched = stringResource(R.string.conversation_encryption_switched_enabled)
     EncryptionSwitchAnnouncementEffect(remember(viewModel) { viewModel.controllers.find<EncryptionSwitchAnnouncementController>() }) {
@@ -190,6 +192,12 @@ fun ChatScreen(
     val endToEndNotSent = stringResource(R.string.chat_e2ee_send_not_sent)
     EndToEndSendRefusalEffect(endToEndSendRefusals) {
         host.chrome.announceNearComposer(id = "e2ee-send-refused", message = endToEndNotSent, kind = MeeshyStatusCapsuleKind.Failure)
+    }
+    val gestureRefusals by (remember(viewModel) { viewModel.controllers.find<ChatSealedGesturesController>()?.refusals } ?: NO_REFUSALS)
+        .collectAsStateWithLifecycle()
+    val gestureNotSent = stringResource(R.string.chat_e2ee_gesture_not_sent)
+    EndToEndSendRefusalEffect(gestureRefusals) {
+        host.chrome.announceNearComposer(id = "e2ee-gesture-refused", message = gestureNotSent, kind = MeeshyStatusCapsuleKind.Failure)
     }
 
     val cardsViewModel: ChatContactCardsViewModel = hiltViewModel()
@@ -208,6 +216,7 @@ fun ChatScreen(
     val signalClearance = PlainSignalAdmission.clearanceOf(
         cardsViewModel.clearance(state.conversationId, state.encryptionMode),
         threadShowsEndToEnd = isEndToEnd,
+        sealsSignals = state.endToEndTextOpen,
     )
     CompositionLocalProvider(
         LocalBubbleContactCardAccounts provides contactCards,
@@ -325,6 +334,7 @@ private val NO_CLOSURE: kotlinx.coroutines.flow.StateFlow<me.meeshy.sdk.model.Co
 private val NO_CAPABILITIES: kotlinx.coroutines.flow.StateFlow<me.meeshy.sdk.model.conversationlist.ConversationRowMenuCapabilities?> = kotlinx.coroutines.flow.MutableStateFlow(null)
 private val NO_VIEWER_ROLE: kotlinx.coroutines.flow.StateFlow<String?> = kotlinx.coroutines.flow.MutableStateFlow(null)
 private val NOT_ENDED: kotlinx.coroutines.flow.StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false)
+private val NO_REFUSALS: kotlinx.coroutines.flow.StateFlow<Int> = kotlinx.coroutines.flow.MutableStateFlow(0)
 
 /** Une action qui ne s'exécute qu'une fois : le retour d'un fil qui se ferme (#14645). */
 internal class OnceAction(private val action: () -> Unit) : () -> Unit {

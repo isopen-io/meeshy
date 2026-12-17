@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_pairing_explanation">Your encrypted messages only reach approved devices. To approve one, scan its code here, then do the reverse.</string>
+    <string name="device_pairing_scan">Scan a device’s code</string>
+    <string name="device_pairing_status_approved">Approved</string>
+    <string name="device_pairing_status_pending">Awaiting approval</string>
+    <string name="device_pairing_step_a11y">Step %1$d: %2$s</string>
+    <string name="device_pairing_read_title">Approve “%1$s” on this device</string>
+    <string name="device_pairing_read_text">On “%1$s”, open My encrypted devices › Show my code, then scan it here.</string>
+    <string name="device_pairing_read_done">Done: this device writes to it and reads it.</string>
+    <string name="device_pairing_read_action">Scan its code</string>
+    <string name="device_pairing_show_title">Get approved by “%1$s”</string>
+    <string name="device_pairing_show_text">On “%1$s”, tap “Scan its code” next to this device and scan the code below.</string>
+    <string name="device_pairing_show_action">Show my code</string>
+    <string name="device_pairing_code_qr_a11y">Pairing code of this device, to scan with your other device</string>
+    <string name="device_pairing_code_digits_a11y">Code digits: %1$s</string>
+    <string name="device_pairing_code_digits_note">For information: only scanning the code approves a device.</string>
+    <string name="device_pairing_revoke">Stop approving</string>
+    <string name="device_pairing_revoke_confirm">Stop approving “%1$s”?</string>
+    <string name="device_pairing_revoke_message">This device will no longer send it your encrypted messages or read its own. You can approve it again by scanning its code.</string>
+    <string name="device_pairing_approve">Approve</string>
+    <string name="device_pairing_approve_title">Approve “%1$s” (no. %2$d)?</string>
+    <string name="device_pairing_approve_enrolled">Registered on %1$s.</string>
+    <string name="device_pairing_approve_message">Only approve a device that is yours and in front of you — never a code received in a message or shown by someone else. It will be able to read the encrypted messages you write from this one.</string>
+    <string name="device_pairing_numbered">Device no. %1$d</string>
+    <string name="device_pairing_scanner_instruction">Point at the code shown by your other device.</string>
+    <string name="device_pairing_scanner_camera_a11y">Camera, waiting for a code</string>
+    <string name="device_pairing_scanner_denied">Meeshy has no access to the camera. Allow it in Settings to scan the code.</string>
+    <string name="device_pairing_scanner_no_camera">No camera: scan this device’s code from the other one.</string>
+    <string name="device_pairing_scanner_emulator">Code (simulator)</string>
+    <string name="device_pairing_scanner_emulator_submit">Read</string>
+    <string name="device_pairing_no_match_title">Code not recognized</string>
+    <string name="device_pairing_no_match_message">This code belongs to none of your devices. Nothing was approved.</string>
+    <string name="device_pairing_other_device_title">That’s not this device</string>
+    <string name="device_pairing_other_device_message">That’s the code of another of your devices. Nothing was approved.</string>
+    <string name="device_pairing_approved_title">“%1$s” is approved</string>
+    <string name="device_pairing_approved_message">If you haven’t yet, also scan this device’s code from the other one: your encrypted messages will then be readable on both.</string>
+    <string name="device_pairing_failed_title">Action not possible</string>
+    <string name="device_pairing_failed_message">Nothing changed. Check your connection, then try again.</string>
+</resources>
