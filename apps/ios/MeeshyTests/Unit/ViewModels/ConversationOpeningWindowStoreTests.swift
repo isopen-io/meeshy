@@ -54,6 +54,29 @@ final class ConversationOpeningWindowStoreTests: XCTestCase {
         XCTAssertEqual(window?.records.map(\.localId), ["m-c1"])
     }
 
+    /// Un lien profond prépare sa fenêtre au moment où il est routé, sans doigt posé avant : à l'ouverture,
+    /// la lecture est encore en cours (`outcome=notPrepared atMs=110–170`, iPhone, #24171). L'ouverture
+    /// l'attend au lieu de relire la base de son côté.
+    func test_windowBeingRead_isAwaited_notMissed() async {
+        let (sut, reads) = makeSUT()
+        sut.prepare(conversationId: "c1", encryptionMode: nil)
+        XCTAssertNil(sut.window(for: "c1", ownerId: ownerId), "la lecture n'a pas encore rendu")
+
+        let window = await sut.awaitingWindow(for: "c1", ownerId: ownerId)
+
+        XCTAssertEqual(window?.records.map(\.localId), ["m-c1"])
+        XCTAssertEqual(reads.count["c1"], 1)
+    }
+
+    func test_nothingBeingRead_awaitsNothing() async {
+        let (sut, reads) = makeSUT()
+
+        let window = await sut.awaitingWindow(for: "c1", ownerId: ownerId)
+
+        XCTAssertNil(window)
+        XCTAssertNil(reads.count["c1"], "attendre ne déclenche aucune lecture")
+    }
+
     func test_prepare_twice_readsOnce() async {
         let (sut, reads) = makeSUT()
         _ = await prepared(sut, "c1")
