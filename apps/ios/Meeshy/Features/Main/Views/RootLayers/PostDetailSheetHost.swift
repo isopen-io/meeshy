@@ -26,6 +26,7 @@ struct PostDetailSheetHost: ViewModifier {
                     targetCommentId: post.commentId,
                     targetParentCommentId: post.parentCommentId
                 )
+                .id(post.id)
                 .modifier(MeeshyRouterInjection(router: router))
                 .environmentObject(storyViewModel)
                 .environmentObject(statusViewModel)
