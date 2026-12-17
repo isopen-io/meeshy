@@ -15,7 +15,6 @@ extension CallView {
         VStack(spacing: 0) {
             Spacer()
 
-            // Pulsing avatar
             pulsingAvatar
                 .padding(.bottom, MeeshySpacing.xxl)
 
@@ -70,6 +69,7 @@ extension CallView {
             }
             .padding(.bottom, Self.chromeBottomInset)
         }
+        .transition(CallStageMorph.fade(reduce: reduceMotion))
         .task {
             sdpOfferSlow = false
             if await cancellableSleep(for: .seconds(sdpOfferSlowSeconds)), !Task.isCancelled {

@@ -32,4 +32,12 @@ final class CallStageMorphTests: XCTestCase {
         XCTAssertTrue(actions.contains(".animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: callManager.voicemailOffer != nil)"))
         XCTAssertGreaterThanOrEqual(CallEndedPill.rowHeight, 44)
     }
+
+    /// La barre du haut vit hors de la scène animée : elle disparaissait en une image à la fin d'une sonnerie.
+    func test_ringingChromeAndRingingView_leaveByAFade() throws {
+        let view = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView.swift"))
+        XCTAssertTrue(view.contains("AnyView(topChrome).transition(CallStageMorph.fade(reduce: reduceMotion))"))
+        let states = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+States.swift"))
+        XCTAssertTrue(states.contains(".transition(CallStageMorph.fade(reduce: reduceMotion))"))
+    }
 }
