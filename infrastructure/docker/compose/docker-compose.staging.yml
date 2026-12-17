@@ -237,33 +237,43 @@ services:
   # GATEWAY STAGING - API Service
   # ===========================================================================
   # ===========================================================================
-  # COTURN STAGING — relais TURN/STUN, joignable sur 443 (#11278)
+  # COTURN STAGING — relais TURN/STUN, joignable sur 443 (#11278, #24188)
   # ===========================================================================
-  # La production le tient en réseau HÔTE sur 3478, 3479, 5349 et toute la
-  # plage 49152-65535 du même serveur physique (#9232) : le staging tourne en
-  # bridge et publie ses propres ports — 3480 (UDP/TCP) et le relais
-  # 40000-40099/udp —, avec SON secret (`TURN_SECRET` du .env de staging, celui
-  # que signe gateway-staging).
+  # Réseau HÔTE, comme la production, sur le même serveur physique (#9232) —
+  # mais il n'écoute et ne relaie QUE depuis l'adresse publique
+  # (`TURN_EXTERNAL_IP`) et depuis des ports que la production n'a pas : 3480
+  # (UDP/TCP) et le relais 40000-40099/udp (la production tient 3478, 3479,
+  # 5349, 5350 et 49152-65535). C'est vrai de la SOURCE, pas de la
+  # DESTINATION : un relais peut viser l'adresse de l'hôte sur n'importe quel
+  # port, par lo, hors d'ufw. Deux règles OUTPUT de l'hôte, hors dépôt, coupent
+  # tout flux UDP entre 40000-40099 et le reste de l'hôte (#24188,
+  # infrastructure/turn-staging.md). Son secret est le `TURN_SECRET` du .env de
+  # staging.
+  #
+  # Pourquoi pas le bridge (#24188, mesuré) : un appel dont les DEUX côtés
+  # passent par ce relais (iceTransportPolicy relay, ou deux NAT symétriques)
+  # échouait. coturn ramenait l'adresse publique du pair à son adresse de
+  # conteneur (172.16.x), que denied-peer-ip interdit : 403 sur
+  # CreatePermission. Le retour en épingle de Docker réécrivait en plus la
+  # source des paquets d'un relais à l'autre.
   #
   # Le 443 : un routeur TCP du Traefik partagé, `HostSNI(turn.staging.<domaine>)`
-  # sur `websecure`, TERMINE le TLS (certificat Let's Encrypt de Traefik) et
-  # relaie du TURN-sur-TCP en clair vers le 3478 du conteneur. coturn n'a donc
-  # ni certificat ni clé : aucun secret de la production ne lui est monté. Le
-  # client voit un relais `relayProtocol=tls` sur 443, ce que laisse passer un
-  # pare-feu qui n'ouvre que le web. Les autres routeurs de `websecure` ne sont
-  # pas touchés : un routeur TCP ne capte que SON nom SNI, et Traefik répond
-  # lui-même au défi ACME TLS-ALPN avant tout routage TCP.
+  # sur `websecure`, termine le TLS et relaie du TURN-sur-TCP en clair par
+  # turn-tls-staging (ci-dessous) vers le 3480 de coturn. Traefik ne joint pas
+  # un conteneur en réseau hôte par ses labels : c'est le relais qui les porte.
   #
   # Démarrage à la main, une fois (le déploiement de la CI ne relance que les
-  # services applicatifs) : DNS `turn.staging.<domaine>` → l'hôte, pare-feu de
-  # l'hôte ouvert sur 3480/udp, 3480/tcp et 40000-40099/udp,
-  # `TURN_EXTERNAL_IP` posée dans le .env de staging, puis
-  # `docker compose up -d coturn-staging gateway-staging`.
+  # services applicatifs) : DNS `turn.staging.<domaine>` → l'hôte, ufw ouvert
+  # sur 3480/udp, 3480/tcp et 40000:40099/udp (en réseau hôte, Docker ne
+  # contourne plus ufw), `TURN_EXTERNAL_IP` posée dans le .env de staging, puis
+  # `docker compose up -d coturn-staging turn-tls-staging gateway-staging`.
+  # Runbook : infrastructure/turn-staging.md.
   coturn-staging:
     image: coturn/coturn:4.6
     container_name: meeshy-coturn-staging
     restart: unless-stopped
     logging: *journald-logging
+    network_mode: host
     volumes:
       - ../../config/turnserver.staging.conf:/etc/turnserver.template.conf:ro
     environment:
@@ -279,23 +289,43 @@ services:
           exit 1
         fi
         if [ -z "$$TURN_EXTERNAL_IP" ]; then
-          echo "[FATAL] TURN_EXTERNAL_IP must carry the host's public IP: in bridge mode coturn would otherwise announce its container address as relay." >&2
+          echo "[FATAL] TURN_EXTERNAL_IP must carry the host's public IP: coturn listens and relays on that address only." >&2
           exit 1
         fi
         sed -e "s|__TURN_SECRET__|$$TURN_SECRET|g" -e "s|__TURN_EXTERNAL_IP__|$$TURN_EXTERNAL_IP|g" /etc/turnserver.template.conf > /tmp/turnserver.conf
         exec turnserver -c /tmp/turnserver.conf
-    ports:
-      - "3480:3478/udp"
-      - "3480:3478/tcp"
-      - "40000-40099:40000-40099/udp"
-    networks:
-      - meeshy-staging-edge
     healthcheck:
-      test: ["CMD", "turnutils_stunclient", "-p", "3478", "localhost"]
+      test: ["CMD-SHELL", "turnutils_stunclient -p 3480 $$TURN_EXTERNAL_IP"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
+
+  # Le TURN chiffré sur 443 (#24188) : Traefik termine le TLS de
+  # turn.staging.<domaine> SEULEMENT et relaie le flux en clair ici, qui le
+  # porte au 3480 de coturn-staging. Retour arrière : retirer ce conteneur,
+  # Traefik oublie le routeur à chaud. coturn voit l'adresse de CE conteneur,
+  # jamais celle du client, et max-children=100 borne les connexions comme le
+  # total-quota de coturn.
+  turn-tls-staging:
+    image: alpine/socat:1.8.0.3
+    container_name: meeshy-turn-tls-staging
+    restart: unless-stopped
+    logging: *journald-logging
+    environment:
+      - TURN_EXTERNAL_IP=${TURN_EXTERNAL_IP:-}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        if [ -z "$$TURN_EXTERNAL_IP" ]; then
+          echo "[FATAL] TURN_EXTERNAL_IP must carry the host's public IP, where coturn-staging listens." >&2
+          exit 1
+        fi
+        exec socat -d TCP-LISTEN:3480,fork,reuseaddr,max-children=100 TCP:$$TURN_EXTERNAL_IP:3480
+    networks:
+      - meeshy-staging-edge
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=meeshy-staging-edge"
@@ -304,7 +334,7 @@ services:
       - "traefik.tcp.routers.turn-staging.tls=true"
       - "traefik.tcp.routers.turn-staging.tls.certresolver=letsencrypt"
       - "traefik.tcp.routers.turn-staging.service=turn-staging"
-      - "traefik.tcp.services.turn-staging.loadbalancer.server.port=3478"
+      - "traefik.tcp.services.turn-staging.loadbalancer.server.port=3480"
 
   gateway-staging:
     image: ${GATEWAY_IMAGE:-isopen/meeshy-gateway:staging}
@@ -381,8 +411,8 @@ services:
       - BRING_ENABLED=true
       - PUBLIC_URL=https://gate.staging.${DOMAIN:-meeshy.me}
       - TURN_SECRET=${TURN_SECRET}
-      # #11278 — le relais de coturn-staging : TURN en clair sur 3480, TLS sur
-      # 443 par le routeur TCP de Traefik ; aucun 5349 au staging.
+      # #11278, #24188 — le relais de coturn-staging : TURN en clair sur 3480,
+      # TLS sur 443 par le routeur TCP de Traefik ; aucun 5349 au staging.
       - TURN_SERVERS=${TURN_SERVERS:-turn.staging.${DOMAIN:-meeshy.me}:3480}
       - TURN_TLS_SERVERS=${TURN_TLS_SERVERS:-turn.staging.${DOMAIN:-meeshy.me}:443}
       - TURN_TLS_PORT=${TURN_TLS_PORT:-0}

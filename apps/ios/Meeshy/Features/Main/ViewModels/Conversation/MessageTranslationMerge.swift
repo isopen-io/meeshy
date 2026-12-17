@@ -1,7 +1,7 @@
 import Foundation
 import MeeshySDK
 
-enum MessageTranslationMerge {
+nonisolated enum MessageTranslationMerge {
 
     static func prism(of preferredLanguages: [String]) -> Set<String> {
         Set(preferredLanguages.map { $0.lowercased() })
