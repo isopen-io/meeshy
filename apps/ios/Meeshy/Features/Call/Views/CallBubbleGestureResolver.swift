@@ -44,6 +44,17 @@ enum CallBubbleGestureResolver {
         return min(max(y, minY), maxY)
     }
 
+    /// Le centre de la vignette dans sa fenêtre : à `bubbleEdgeMargin` de son bord, à sa fraction de la hauteur sûre,
+    /// bornée. Lu par la vignette pour se poser, et par l'écran d'appel pour s'y contracter (#24303).
+    static func center(container: CGSize, safeTop: CGFloat, safeBottom: CGFloat, edge: BubbleHorizontalEdge,
+                       verticalFraction: CGFloat, size: CGSize) -> CGPoint {
+        let halfWidth = size.width / 2
+        let x = edge == .trailing ? container.width - bubbleEdgeMargin - halfWidth : bubbleEdgeMargin + halfWidth
+        let availableHeight = container.height - safeTop - safeBottom
+        let y = clampedVerticalPosition(verticalFraction * availableHeight, availableHeight: availableHeight, bubbleRadius: size.height / 2)
+        return CGPoint(x: x, y: safeTop + y)
+    }
+
     /// Rayon de coin (pt) de la vignette, le même aux trois paliers (#19701 : plus de cercle).
     static let rectangleCornerRadius: CGFloat = 20
     /// Sensibilité du mapping pinch → progression : un delta d'échelle de 0.25

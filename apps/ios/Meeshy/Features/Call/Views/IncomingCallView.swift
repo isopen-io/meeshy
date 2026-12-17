@@ -334,15 +334,10 @@ struct IncomingCallView: View {
                 )
                 .frame(width: size.width, height: size.height)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                // Loi 4 — le liseré de MA vignette porte MA couleur, la même
-                // que ma tuile de groupe et mes sous-titres ; la plaque dit
-                // « Vous » comme ma tuile de groupe.
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(selfTileStroke, lineWidth: CallSelfTileStroke.lineWidth)
-                )
+                // #24304 — aucun contour : l'ombre de sa bordure la détache ; la
+                // plaque dit « Vous » comme ma tuile de groupe.
                 .overlay(alignment: .bottom) { selfTileNameplate }
-                .shadow(color: Color.black.opacity(0.35), radius: 10, y: 4)
+                .modifier(CallFrameEdgeShadow())
                 .padding(.trailing, MeeshySpacing.md)
                 .accessibilityElement()
                 .accessibilityLabel(String(localized: "call.incoming.selfPreview.label", defaultValue: "Votre caméra, non envoyée avant de décrocher", bundle: .main))
@@ -350,10 +345,6 @@ struct IncomingCallView: View {
             }
         }
         .animation(.easeInOut(duration: IncomingCallChoices.selfPreviewFadeDuration(reduceMotion: reduceMotion)), value: shows)
-    }
-
-    private var selfTileStroke: Color {
-        CallSelfTileStroke.color(forKey: IncomingCallChoices.selfColorKey(userId: AuthManager.shared.currentUser?.id))
     }
 
     private var selfTileNameplate: some View {

@@ -274,12 +274,11 @@ final class CallReducedWiringTests: XCTestCase {
         XCTAssertTrue(source.contains("CallReducedRule.colorKey(peerId: callManager.remoteUserId, peerName: callManager.remoteUsername)"))
         XCTAssertTrue(source.contains("CallPeerSpeech.colorHex(forPeer: colorKey)"))
         XCTAssertTrue(source.contains("accentColor: peerColorHex"))
-        XCTAssertTrue(source.contains("CallSelfTileStroke.color(forKey: colorKey)"), "le liseré des vignettes, pas une teinte de plus")
-        XCTAssertTrue(source.contains("lineWidth: colorKey == nil ? 1 : CallSelfTileStroke.lineWidth"))
+        XCTAssertFalse(source.contains(".stroke("), "#24304 — l'appel réduit n'a aucun contour")
         XCTAssertFalse(source.contains("ringsInPeerColor"), "une seule couleur pour l'appel réduit, bannière comme bulle")
         XCTAssertFalse(source.contains("MeeshyColors.brandPrimaryHex"), "jamais l'indigo de marque à la place de la couleur de l'autre")
         let avatar = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private var avatarView", in: source))
-        XCTAssertTrue(avatar.contains(".overlay { ring }"), "l'avatar porte le liseré, comme la vidéo")
+        XCTAssertFalse(avatar.contains(".overlay"), "#24304 — ni l'avatar ni la vidéo ne portent de liseré")
     }
 
     func test_banner_andBubble_drawTheSameVisual() throws {

@@ -321,14 +321,22 @@ describe('cas limites du composeur', () => {
     expect(text(baseInput({ now: '2026-09-23T10:00:00.000Z', lastMessage: message({ content: 'Bonjour' }) }))).toBe('Alice : Bonjour');
   });
 
-  it('un appel en cours sans participant compté ne dit que sa durée', () => {
+  it('un appel en cours sans participant compté dit ce qu’il est', () => {
     expect(text(baseInput({ activeCall: { id: 'c-1', kind: 'audio', participantCount: 0, startedAt: '2026-09-23T09:58:00.000Z' } })))
-      .toBe('📞 2:00');
+      .toBe('📞 En appel audio');
   });
 
-  it('un appel commencé il y a plus d’une heure dit ses heures', () => {
+  it('un appel à deux dit ce qu’il est, sans compteur ; au-delà de deux, le compteur s’ajoute au libellé (#24312)', () => {
+    const call = (kind: 'audio' | 'video', participantCount: number) =>
+      text(baseInput({ activeCall: { id: 'c-1', kind, participantCount, startedAt: '2026-09-23T09:58:00.000Z' } }));
+    expect(call('audio', 2)).toBe('📞 En appel audio');
+    expect(call('video', 2)).toBe('📹 En appel vidéo');
+    expect(call('video', 3)).toBe('📹 En appel vidéo 3 👥');
+  });
+
+  it('la ligne d’un appel ne dit jamais sa durée, même longue : le bandeau d’appel la porte (#24312)', () => {
     expect(text(baseInput({ activeCall: { id: 'c-1', kind: 'video', participantCount: 4, startedAt: '2026-09-23T08:54:30.000Z' } })))
-      .toBe('📹 4 👥 · 1:05:30');
+      .toBe('📹 En appel vidéo 4 👥');
   });
 
   it('une frappe ignore les noms vides', () => {

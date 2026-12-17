@@ -1,5 +1,6 @@
 import SwiftUI
 import XCTest
+import MeeshyUI
 @testable import Meeshy
 
 /// #8577 — pincer MA vignette la fait changer de taille par paliers x1 · x2 ·
@@ -209,11 +210,11 @@ final class CallSelfTileTests: XCTestCase {
         XCTAssertEqual(CallSelfTileScale.anchor(of: CGPoint(x: 60, y: 700), in: screen), .bottomLeading)
     }
 
-    /// Loi 4 · 11 — rangée par une échelle, ma vignette garde le liseré, les coins et le badge
-    /// d'une petite vignette : ce qui ne doit pas rapetisser est contre-mis à l'échelle.
+    /// Loi 11 — rangée par une échelle, ma vignette garde les coins et le badge d'une petite
+    /// vignette : ce qui ne doit pas rapetisser est contre-mis à l'échelle.
     func test_counterScaled_keepsTheDrawnLength_onceTheTileIsScaled() {
         let factor = CallSelfTileScale.restingFactor(.x3, isChromeVisible: false)
-        XCTAssertEqual(CallSelfTileScale.counterScaled(CallSelfTileStroke.lineWidth, by: factor) * factor, CallSelfTileStroke.lineWidth, accuracy: 0.0001)
+        XCTAssertEqual(CallSelfTileScale.counterScaled(2, by: factor) * factor, 2, accuracy: 0.0001)
         XCTAssertEqual(CallSelfTileScale.counterScaled(12, by: 1), 12, accuracy: 0.0001)
     }
 
@@ -222,23 +223,12 @@ final class CallSelfTileTests: XCTestCase {
         XCTAssertEqual(CallSelfTileScale.counterScaled(2, by: .nan), 2)
     }
 
-    // MARK: - Loi 4 — le liseré porte la couleur de qui est DANS la vignette
+    // MARK: - #24304 — aucun contour, l'ombre de la bordure
 
-    func test_strokeKey_myImageInTheTile_isMyId() {
-        XCTAssertEqual(CallSelfTileStroke.colorKey(showsLocal: true, myId: "me0000000000000000000001", peerId: "pe0000000000000000000002"), "me0000000000000000000001")
-    }
-
-    func test_strokeKey_streamsSwapped_isThePeerId() {
-        XCTAssertEqual(CallSelfTileStroke.colorKey(showsLocal: false, myId: "me0000000000000000000001", peerId: "pe0000000000000000000002"), "pe0000000000000000000002")
-    }
-
-    func test_strokeKey_withoutAnId_inventsNoColor() {
-        XCTAssertNil(CallSelfTileStroke.colorKey(showsLocal: true, myId: nil, peerId: "pe0000000000000000000002"))
-        XCTAssertNil(CallSelfTileStroke.colorKey(showsLocal: false, myId: "me0000000000000000000001", peerId: ""))
-    }
-
-    func test_strokeWidth_isTheTwoPointsOfThePlanche() {
-        XCTAssertEqual(CallSelfTileStroke.lineWidth, 2)
+    func test_frameEdge_isAShadowOfTheBorder_theSameForEverySmallFrame() {
+        XCTAssertEqual(CallFrameEdge.shadowOpacity, MeeshyOpacity.medium)
+        XCTAssertGreaterThan(CallFrameEdge.shadowRadius, 0)
+        XCTAssertGreaterThan(CallFrameEdge.shadowY, 0, "l'ombre tombe sous le cadre")
     }
 }
 
@@ -259,11 +249,7 @@ final class CallSelfTilePlateTests: XCTestCase {
         XCTAssertEqual(CallSelfTilePlate.title(showsLocal: false, you: "Vous", peer: "Awa"), "Awa")
     }
 
-    // MARK: - La plaque ne recouvre ni le liseré ni le badge, rangée comme dépliée
-
-    func test_plateInset_clearsTheStroke() {
-        XCTAssertGreaterThan(CallSelfTilePlate.sideInset, CallSelfTileStroke.lineWidth)
-    }
+    // MARK: - La plaque ne recouvre pas le badge, rangée comme dépliée
 
     func test_plateMaxWidth_standardTile_isTheTileLessItsInsets() {
         XCTAssertEqual(CallSelfTilePlate.maxWidth(tileWidth: 100, stowFactor: 1, reservesBadge: false), 100 - 2 * CallSelfTilePlate.sideInset, accuracy: 0.0001)

@@ -64,22 +64,20 @@ final class CallReducedFormTests: XCTestCase {
 
     // MARK: - La contraction vise la forme d'arrivée
 
+    /// #24303 — la contraction porte en plus la FORME d'arrivée (`CallFormMorphTests`) ; le pivot reste.
     func test_contraction_towardTheVignette_anchorsAtItsEdgeAndHeight() {
-        XCTAssertEqual(
-            CallShareCapsuleMotion.window(reduceMotion: false, reducingTo: .bubble, bubbleEdge: .trailing, verticalFraction: 0.3),
-            CallWindowMotion(scale: CallWindowMotion.contractedScale, pivotX: 0.85, pivotY: 0.3)
-        )
-        XCTAssertEqual(
-            CallShareCapsuleMotion.window(reduceMotion: false, reducingTo: .bubble, bubbleEdge: .leading, verticalFraction: 2),
-            CallWindowMotion(scale: CallWindowMotion.contractedScale, pivotX: 0.15, pivotY: 1)
-        )
+        let trailing = CallShareCapsuleMotion.window(reduceMotion: false, reducingTo: .bubble, bubbleEdge: .trailing, verticalFraction: 0.3)
+        XCTAssertEqual([trailing.scale, trailing.pivotX, trailing.pivotY], [CallWindowMotion.contractedScale, 0.85, 0.3])
+        XCTAssertNotNil(trailing.form)
+        let leading = CallShareCapsuleMotion.window(reduceMotion: false, reducingTo: .bubble, bubbleEdge: .leading, verticalFraction: 2)
+        XCTAssertEqual([leading.scale, leading.pivotX, leading.pivotY], [CallWindowMotion.contractedScale, 0.15, 1])
     }
 
     func test_contraction_towardThePill_orUnderReduceMotion_keepsTheBannerMotion() {
-        XCTAssertEqual(
-            CallShareCapsuleMotion.window(reduceMotion: false, reducingTo: .pip, bubbleEdge: .trailing, verticalFraction: 0.3),
-            CallShareCapsuleMotion.window(reduceMotion: false, capsuleLive: true)
-        )
+        let band = CallShareCapsuleMotion.window(reduceMotion: false, reducingTo: .pip, bubbleEdge: .trailing, verticalFraction: 0.3)
+        let banner = CallShareCapsuleMotion.window(reduceMotion: false, capsuleLive: true)
+        XCTAssertEqual([band.scale, band.pivotX, band.pivotY], [banner.scale, banner.pivotX, banner.pivotY])
+        XCTAssertNotNil(band.form, "#24303 — l'écran devient le bandeau, cadre compris")
         XCTAssertEqual(
             CallShareCapsuleMotion.window(reduceMotion: true, reducingTo: .bubble, bubbleEdge: .trailing, verticalFraction: 0.3),
             CallShareCapsuleMotion.window(reduceMotion: true, capsuleLive: true)

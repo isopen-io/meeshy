@@ -59,23 +59,12 @@ struct CallParticipantVisual: View {
         CallPeerSpeech.colorHex(forPeer: colorKey)
     }
 
-    /// Le liseré des vignettes, à la couleur de l'autre ; sans rien pour la fonder,
-    /// le trait neutre et fin des vignettes (aucune couleur inventée).
-    private var ring: some View {
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .stroke(
-                CallSelfTileStroke.color(forKey: colorKey),
-                lineWidth: colorKey == nil ? 1 : CallSelfTileStroke.lineWidth
-            )
-    }
-
     var body: some View {
         Group {
             if callManager.hasRemoteVideoTrack && callManager.isRemoteVideoEnabled {
                 CallVideoView(track: callManager.remoteVideoTrack, contentMode: .scaleAspectFill)
                     .frame(width: width, height: height)
                     .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                    .overlay(ring)
                     .accessibilityHidden(true)
             } else {
                 avatarView
@@ -108,7 +97,6 @@ struct CallParticipantVisual: View {
             )
         }
         .frame(width: width, height: height)
-        .overlay { ring }
         .accessibilityHidden(true)
     }
 
