@@ -1,4 +1,5 @@
 import Foundation
+import MeeshyUI
 import QuartzCore
 import os
 
@@ -76,27 +77,17 @@ final class ConversationOpenTrace {
     }
 }
 
-/// Un rappel unique à la prochaine vsync de l'écran principal. Le `CADisplayLink` retient sa cible jusqu'à
-/// son invalidation, faite au premier tic : rien ne survit à ce tic.
+/// Un rappel unique à la prochaine vsync de l'écran principal, par la fabrique des liens d'affichage. Le lien ne
+/// retient que son relais, invalidé au premier tic : rien ne survit à ce tic. La plage `.gesture` suit l'écran
+/// jusqu'à 120 Hz, comme le lien sans plage d'avant : la mesure ferme sur l'image réellement montrée.
 @MainActor
-final class OneShotFrame: NSObject {
-    private var action: (@MainActor () -> Void)?
-    private var link: CADisplayLink?
-
+enum OneShotFrame {
     static func run(_ action: @escaping @MainActor () -> Void) {
-        let frame = OneShotFrame()
-        frame.action = action
-        let link = CADisplayLink(target: frame, selector: #selector(tick))
-        frame.link = link
+        let link = WeakDisplayLinkTarget.makeLink(frameRateRange: .gesture) { link in
+            link.invalidate()
+            action()
+        }
         link.add(to: .main, forMode: .common)
-    }
-
-    @objc private func tick() {
-        link?.invalidate()
-        link = nil
-        let action = self.action
-        self.action = nil
-        action?()
     }
 }
 
