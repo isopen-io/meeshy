@@ -100,16 +100,8 @@ struct CallBubbleView: View {
             hasLocalVideoTrack: callManager.hasLocalVideoTrack,
             isLocalVideoSuspended: callManager.isVideoSuspended,
             isSharingScreen: callManager.screenShare.isSharing,
-            isReconnecting: isReconnecting,
-            isNetworkLost: signalStrength == .lost,
-            isSignalingDegraded: callManager.isSignalingDegraded,
             isPeerMuted: !callManager.isRemoteAudioEnabled
         )
-    }
-
-    private var isReconnecting: Bool {
-        if case .reconnecting = callManager.callState { return true }
-        return false
     }
 
     @ViewBuilder
@@ -245,10 +237,6 @@ struct CallBubbleView: View {
         case .medium: return String(localized: "call.bubble.size.medium", defaultValue: "Moyen", bundle: .main)
         case .large: return String(localized: "call.bubble.size.large", defaultValue: "Grand", bundle: .main)
         }
-    }
-
-    private var signalStrength: CallSignalStrength {
-        CallSignalStrength.from(level: callManager.liveVideoQualityLevel, connection: callManager.connectionQuality)
     }
 
     // MARK: - P18.4 — l'appel se redéploie depuis l'endroit où la bulle flotte
