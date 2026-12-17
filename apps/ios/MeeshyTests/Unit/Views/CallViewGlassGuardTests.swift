@@ -519,7 +519,7 @@ final class CallViewGlassGuardTests: XCTestCase {
         XCTAssertTrue(launch.contains("callManager.recording.request(kind: kind)"), "Un choix lance aussitôt la demande d'accord")
         XCTAssertTrue(launch.contains("closePanel()"))
         let controls = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallRecordingControls.swift"))
-        let panel = try block("struct CallRecordingPanel: View {", until: "/// La couche d'enregistrement", in: try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallRecordingControls.swift"))
+        let panel = try block("struct CallRecordingPanel: View {", until: "enum CallRecordingBannerStage", in: try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallRecordingControls.swift"))
         XCTAssertFalse(panel.contains("CallPillRow"), "Deux puces larges côte à côte, pas une rangée défilante de 68 pt")
         XCTAssertFalse(panel.contains("CallPillChip"))
         XCTAssertTrue(panel.contains("CallRecordingCopy.consent"), "Tout le monde doit accepter : la phrase est écrite")
@@ -635,21 +635,14 @@ final class CallViewGlassGuardTests: XCTestCase {
         XCTAssertTrue(glass.contains("CallGlassVeil(shape: shape"))
         XCTAssertTrue(glass.contains(".meeshyGlass(in: shape, tone: .theme)"), "la recette d'adaptiveLiquidGlass, par l'entrée du kit")
         let overlay = try XCTUnwrap(DeclarationBodyScanner.body(containing: "struct CallRecordingOverlay: View, Equatable", in: controls))
-        XCTAssertEqual(overlay.components(separatedBy: ".modifier(CallBannerGlass(shape:").count - 1, 3, "carte, capsule et avis")
+        XCTAssertEqual(overlay.components(separatedBy: ".modifier(CallBannerGlass(shape:").count - 1, 1, "la capsule ; la carte et l'avis vivent dans la plaque (#24194)")
     }
 
-    /// R2.2 — la planche dessine la question puis les deux boutons : aucune phrase d'appoint.
-    func test_consentCard_isTheQuestionThenTwoGlassAndWhiteButtons_withoutAnExtraLine() throws {
+    /// R2.2 → #24194 — la question puis les deux réponses, sans phrase d'appoint : dans la plaque désormais.
+    func test_consentQuestion_isTheQuestionThenRefuseAndAccept_withoutAnExtraLine() throws {
         let controls = try recordingControls()
         XCTAssertFalse(controls.contains("askDetail"), "aucun extra entre la question et les boutons")
-        let card = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private var consentCard: some View", in: controls))
-        XCTAssertTrue(card.contains("answerButton(CallRecordingCopy.refuse, accepted: false)"))
-        XCTAssertTrue(card.contains("answerButton(CallRecordingCopy.accept, accepted: true)"))
-        let button = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private func answerButton(", in: controls))
-        XCTAssertTrue(button.contains(".callChipGlass(isActive: false, tint: .white)"), "Refuser est un verre")
-        XCTAssertTrue(button.contains("Color.white, in: Capsule()"), "Accepter est un blanc plein")
-        XCTAssertFalse(button.contains("indigo500"))
-        XCTAssertTrue(button.contains("minHeight: 44"))
+        XCTAssertTrue(controls.contains("kind: .request(accept: CallRecordingCopy.accept, decline: CallRecordingCopy.refuse)"))
     }
 
     /// R3.3 — « Arrêter » est un bouton qui porte le mot : blanc plein, texte rouge.

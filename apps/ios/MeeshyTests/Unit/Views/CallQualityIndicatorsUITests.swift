@@ -91,7 +91,7 @@ final class CallQualityIndicatorsUITests: XCTestCase {
     /// déjà sa pill sous l'avatar, la capsule ne la répète ni à l'œil ni à VoiceOver.
     func test_audioCapsule_doesNotRepeatTheReconnectingPill() throws {
         let view = AppSourceGuard.stripComments(try callViewSource())
-        XCTAssertTrue(view.contains("if capsule.showsDuration && isReconnecting {"))
+        XCTAssertTrue(view.contains("if capsule.showsDuration {\n                Text(Self.trailingText(duration: callManager.formattedDuration, isReconnecting: isReconnecting))"), "#24190 — le mot « Reconnexion… » ne vit que là où la durée vit : jamais en audio")
         XCTAssertTrue(view.contains("reconnecting: reconnecting && capsule?.showsDuration != false"))
     }
 

@@ -209,7 +209,7 @@ final class CallTopBannerStackTests: XCTestCase {
         )
         XCTAssertTrue(selfView.contains("var selfTileTopBannerClearance: CGFloat"))
         XCTAssertTrue(selfView.contains("CallTopBannerStack.selfTileClearance(counted: counted, heights: topBannerHeights)"))
-        XCTAssertTrue(selfView.contains("isRecordingShown: callManager.recording.phase != .idle || callManager.recording.notice != nil"))
+        XCTAssertTrue(selfView.contains("isRecordingShown: callManager.recording.phase.showsTopCapsule"))
         XCTAssertFalse(selfView.contains("CallCaptureAlertClearance"), "la capsule entre dans la loi de la pile")
     }
 

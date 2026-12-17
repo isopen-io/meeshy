@@ -64,10 +64,11 @@ struct CallHeaderCapsuleChip: View {
             leadingGlyph
             chipIdentity
             if capsule.showsDuration {
-                Text(callManager.formattedDuration)
+                Text(Self.trailingText(duration: callManager.formattedDuration, isReconnecting: isReconnecting))
                     .font(.caption2.weight(.medium).monospacedDigit())
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(isReconnecting ? MeeshyColors.warning : Color.white)
                     .fixedSize()
+                    .contentTransition(.opacity)
             }
             if capsule.isReceivedScreen && capsule.showsNetwork {
                 CallSignalGlyph(strength: signalStrength)
@@ -130,7 +131,7 @@ struct CallHeaderCapsuleChip: View {
         }
     }
 
-    /// En audio, la reconnexion a déjà sa pill sous l'avatar : la capsule ne la répète pas.
+    /// En audio, la reconnexion a déjà sa pill sous l'avatar ; en vidéo, la capsule la dit en mots (#24190).
     @ViewBuilder
     private var chipWarnings: some View {
         if capsule.showsNetwork && isRemoteQualityDegraded {
@@ -138,12 +139,15 @@ struct CallHeaderCapsuleChip: View {
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(MeeshyColors.warning)
         }
-        if capsule.showsDuration && isReconnecting {
-            Image(systemName: "arrow.triangle.2.circlepath")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(MeeshyColors.warning)
-                .accessibilityHidden(true)
-        }
+    }
+
+    /// #24190 — pendant une coupure, le mot remplace la durée, qui continue de compter et revient seule.
+    static var reconnectingWord: String {
+        String(localized: "call.reconnecting", defaultValue: "Reconnexion…", bundle: .main)
+    }
+
+    static func trailingText(duration: String, isReconnecting: Bool) -> String {
+        isReconnecting ? reconnectingWord : duration
     }
 
     private var chipSeparator: some View {

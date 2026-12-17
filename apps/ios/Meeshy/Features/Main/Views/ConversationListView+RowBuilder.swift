@@ -60,8 +60,7 @@ extension ConversationListView {
             onLongPress: { sourceFrame in
                 Task { await conversationViewModel.loadPreviewMessages(for: conversation.id, refresh: true) }
                 // Montage au REPOS invisible (progression 1, opacité 0), puis
-                // `runContextMenuEmergence` pose la carte SUR la ligne pressée
-                // et l'étend jusqu'à sa place.
+                // `runContextMenuEmergence` pose la carte SUR la ligne pressée et l'étend jusqu'à sa place.
                 // Annule une purge de fermeture encore en vol, sinon elle
                 // effacerait ce menu fraîchement ouvert (~0.26 s plus tard).
                 contextMenuDismissSettle.cancel()

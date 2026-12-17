@@ -39,7 +39,7 @@ extension CallView {
     /// #17791 · #18227 — la place de la pile de bannières sous l'en-tête (partage local, enregistrement, capture, pastilles de service), à sa hauteur mesurée.
     var selfTileTopBannerClearance: CGFloat {
         guard !CallTopBannerStack.span(window: DeviceLayout.windowSize, safeHorizontal: Self.railsSafeHorizontal, selfTile: selfTileBannerNeighbor).keepsSelfTileBeside else { return 0 }
-        let counted = CallTopBannerStack.countedForSelfTile(isLocalScreenShareShown: callManager.screenShare.isSharing, isRecordingShown: callManager.recording.phase != .idle || callManager.recording.notice != nil, isCaptureAlertShown: transcriptionService.captureJournal.alert != nil, service: servicePills.banners)
+        let counted = CallTopBannerStack.countedForSelfTile(isLocalScreenShareShown: callManager.screenShare.isSharing, isRecordingShown: callManager.recording.phase.showsTopCapsule, isCaptureAlertShown: transcriptionService.captureJournal.alert != nil, service: servicePills.banners)
         return CallTopBannerStack.selfTileClearance(counted: counted, heights: topBannerHeights)
     }
 

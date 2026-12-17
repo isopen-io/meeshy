@@ -1,10 +1,11 @@
 import XCTest
 @testable import Meeshy
 
-/// **Dans la conversation de l'appel, le compteur d'en-tête suffit** (#18457,
-/// #24156, directive porteur du 2026-12-16) : ni bandeau ni vignette, en audio
-/// comme en vidéo. Ailleurs, une seule forme à la fois ; le plein écran et le
-/// PiP système gardent la main.
+/// **Dans la conversation de l'appel, un AUDIO se réduit au compteur d'en-tête ; une VIDÉO
+/// garde sa vignette en plus** (#18457, #24156, puis #24191 — directive porteur : « dans la
+/// conversation de son interlocuteur pendant un appel vidéo, le PiP doit toujours être
+/// disponible »). Ailleurs, une seule forme à la fois ; le plein écran et le PiP système
+/// gardent la main.
 @MainActor
 final class CallReducedPresenceTests: XCTestCase {
 
@@ -33,7 +34,7 @@ final class CallReducedPresenceTests: XCTestCase {
         XCTAssertEqual(presence(.fullScreen), .none)
         XCTAssertEqual(presence(.pip, systemPiP: true), .none, "le PiP système est lui-même le point de retour")
         XCTAssertEqual(presence(.bubble, isActive: false), .none)
-        XCTAssertEqual(presence(.pip, isActive: true, inConversation: true, video: true), .headerOnly)
+        XCTAssertEqual(presence(.pip, isActive: true, inConversation: true, video: true), .pill)
         XCTAssertEqual(presence(.pip, systemPiP: true, inConversation: true, video: true), .none)
     }
 
@@ -44,9 +45,9 @@ final class CallReducedPresenceTests: XCTestCase {
         XCTAssertEqual(presence(.bubble, inConversation: true), .headerOnly, "la bulle se tait aussi : la puce est déjà là")
     }
 
-    func test_inTheCallConversation_videoAlsoLeavesOnlyTheHeaderCounter() {
-        XCTAssertEqual(presence(.pip, inConversation: true, video: true), .headerOnly)
-        XCTAssertEqual(presence(.bubble, inConversation: true, video: true), .headerOnly, "#24156 — la vignette n'a rien à y ajouter au compteur")
+    func test_inTheCallConversation_videoKeepsItsFloatingVignette() {
+        XCTAssertEqual(presence(.pip, inConversation: true, video: true), .pill, "#24191 — on écrit en voyant l'appel")
+        XCTAssertEqual(presence(.bubble, inConversation: true, video: true), .bubble, "#24191 — la vignette reste là où on l'a posée")
     }
 
     // MARK: - Qui est « la conversation de l'appel »
@@ -66,25 +67,25 @@ final class CallReducedPresenceTests: XCTestCase {
 
     // MARK: - Les deux portes passent par la loi
 
-    func test_thePill_isSilentInTheCallConversation_unlessNothingChanged() {
+    func test_thePill_isSilentInTheCallConversation_inAudioOnly() {
         XCTAssertTrue(FloatingCallPillView.isShowingPill(displayMode: .pip, callState: .connected, isSystemPiPActive: false))
         XCTAssertFalse(FloatingCallPillView.isShowingPill(
             displayMode: .pip, callState: .connected, isSystemPiPActive: false, isInCallConversation: true
         ))
-        XCTAssertFalse(FloatingCallPillView.isShowingPill(
+        XCTAssertTrue(FloatingCallPillView.isShowingPill(
             displayMode: .pip, callState: .connected, isSystemPiPActive: false, isInCallConversation: true, isVideo: true
-        ), "en vidéo non plus : le compteur d'en-tête suffit")
+        ), "#24191 — en vidéo, la vignette reste : on écrit en voyant l'appel")
     }
 
-    func test_theBubble_hidesInTheCallConversation_audioAndVideo() {
+    func test_theBubble_hidesInTheCallConversation_inAudioOnly() {
         XCTAssertFalse(CallReturnPoint.showsBubble(
             displayMode: .bubble, callState: .connected, isSystemPiPActive: false, isMainScreenCovered: false,
             isInCallConversation: true
         ))
-        XCTAssertFalse(CallReturnPoint.showsBubble(
+        XCTAssertTrue(CallReturnPoint.showsBubble(
             displayMode: .bubble, callState: .connected, isSystemPiPActive: false, isMainScreenCovered: false,
             isInCallConversation: true, isVideo: true
-        ), "#24156 — dans sa conversation, l'appel n'est plus que le compteur d'en-tête")
+        ), "#24191 — en vidéo, la vignette reste là où on l'a posée")
         XCTAssertTrue(CallReturnPoint.showsBubble(
             displayMode: .bubble, callState: .connected, isSystemPiPActive: false, isMainScreenCovered: false
         ), "ailleurs, la bulle reste la bulle")
