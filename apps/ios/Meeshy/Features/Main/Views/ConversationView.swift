@@ -396,7 +396,7 @@ struct ConversationView: View {
     /// ViewModels jetables que SwiftUI alloue à chaque reconstruction restent
     /// gratuits — voir `ConversationViewModel.start()`.
     private func runConversationStartup() async {
-        ConversationOpenTrace.shared.noteSeed(ConversationOpeningSeed.seed(conversation, into: viewModel), conversationId: viewModel.conversationId)
+        ConversationOpenTrace.shared.noteSeed(await ConversationOpeningSeed.seedAwaitingPreparation(conversation, into: viewModel), conversationId: viewModel.conversationId)
         restoreHeaderMemory()
         viewModel.start()
         viewModel.observeSync()

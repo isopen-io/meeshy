@@ -29,7 +29,7 @@ import os
 
 // MARK: - Real-time Translation Type (text translations, not in SDK)
 
-struct MessageTranslation: Identifiable, Equatable {
+nonisolated struct MessageTranslation: Identifiable, Equatable, Sendable {
     let id: String
     let messageId: String
     let sourceLanguage: String
