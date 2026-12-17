@@ -106,7 +106,7 @@ enum CallRecordingCopy {
     }
 }
 
-/// G3.2 — un choix de l'option Enregistrer : une puce large de verre, qui lance aussitôt la demande.
+/// G3.2 · #24255 — un choix de l'option Enregistrer : une puce de verre à la taille du bouton Journal, qui lance aussitôt la demande.
 struct CallRecordingChoiceChip: View {
     let title: String
     let hint: String
@@ -115,12 +115,14 @@ struct CallRecordingChoiceChip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.subheadline.weight(.bold))
+                .font(.caption2.weight(.semibold))
                 .foregroundStyle(Color.white)
                 .lineLimit(1)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .contentShape(Capsule())
+                .padding(.horizontal, MeeshySpacing.md)
+                .frame(height: CallJournalButtonMetrics.visualHeight)
                 .callChipGlass(isActive: false, tint: .white)
+                .padding(.vertical, CallJournalButtonMetrics.touchOutset)
+                .contentShape(Rectangle())
         }
         .buttonStyle(CallPressButtonStyle(glassPressesItself: true))
         .accessibilityLabel(title)
@@ -176,12 +178,11 @@ enum CallRecordingBannerStage: Equatable, Sendable {
 }
 
 extension CallRecordingPhase {
-    /// #24194 — la capsule du haut dit l'état durable ; tant qu'on doit répondre, la question est dans la plaque.
+    /// #24194 · #24255 — la capsule du haut ne dit que l'enregistrement en cours : la question et l'attente vivent
+    /// dans la plaque.
     var showsTopCapsule: Bool {
-        switch self {
-        case .idle, .pending(_, _, _, _, true): return false
-        case .asking, .pending, .recording: return true
-        }
+        if case .recording = self { return true }
+        return false
     }
 }
 
@@ -189,6 +190,17 @@ extension CallRecordingPhase {
 enum CallRecordingPlaques {
     static let consentId = "recording.consent"
     static let noticeId = "recording.notice"
+    static let waitingId = "recording.waiting"
+
+    /// #24255 — l'attente de l'accord de tous, chez qui n'a plus à répondre : une plaque qu'on ne peut qu'annuler.
+    static func waiting(phase: CallRecordingPhase) -> CallPlaque? {
+        switch phase {
+        case .asking, .pending(_, _, _, _, false):
+            return CallPlaque(id: waitingId, text: CallRecordingCopy.waiting, symbol: "record.circle", kind: .waiting(cancel: CallRecordingCopy.cancel))
+        case .idle, .pending, .recording:
+            return nil
+        }
+    }
 
     static func consent(phase: CallRecordingPhase, kind: CallRecordingKind, requesterName: String) -> CallPlaque? {
         guard case .pending(_, _, _, _, true) = phase else { return nil }
@@ -210,13 +222,19 @@ enum CallRecordingPlaques {
 /// fois avant que le contrôleur ne l'oublie.
 struct CallRecordingPlaqueBridge: ViewModifier {
     let consent: CallPlaque?
+    let waiting: CallPlaque?
     let notice: CallRecordingNotice?
     let controls: CallControlsController
     let onAnswer: (Bool) -> Void
     let onNoticeShown: () -> Void
+    let onCancel: () -> Void
 
     func body(content: Content) -> some View {
         content
+            .adaptiveOnChange(of: waiting, initial: true) { _, plaque in
+                guard let plaque else { return controls.dismissPlaque(id: CallRecordingPlaques.waitingId) }
+                controls.post(plaque) { _ in onCancel() }
+            }
             .adaptiveOnChange(of: consent, initial: true) { _, plaque in
                 guard let plaque else { return controls.dismissPlaque(id: CallRecordingPlaques.consentId) }
                 controls.post(plaque, onAnswer: onAnswer)
@@ -259,9 +277,9 @@ struct CallRecordingOverlay: View, Equatable {
     @ViewBuilder
     private var content: some View {
         switch phase {
-        case .pending(_, _, _, _, true), .idle:
+        case .idle, .asking, .pending:
             EmptyView()
-        case .asking, .pending, .recording:
+        case .recording:
             stowable(statusPill(isRecording: phase.isRecording))
                 .animation(CallChromeStow.animation(reduceMotion: reduceMotion), value: phase.isRecording)
                 .transition(presence)

@@ -254,7 +254,7 @@ final class CallPillTextTests: XCTestCase {
         XCTAssertTrue(body.contains("band.items.suffix(2)"), "Deux phrases, en duo comme en groupe")
         XCTAssertFalse(body.contains("isGroupStage"), "Aucune bande propre au groupe")
         let pill = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Pill.swift"))
-        XCTAssertTrue(pill.contains("captionsBand(hasOwnGlass: false)"), "À même le verre de la pilule, sans carte intérieure")
+        XCTAssertTrue(pill.contains("captionsBand(hasOwnGlass: false, showsFooter:"), "À même le verre de la pilule, sans carte intérieure")
         XCTAssertTrue(pill.contains("if text.hasBaseRow { pillHairline }"), "Un filet sépare la bande de la rangée")
     }
 

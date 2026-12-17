@@ -725,7 +725,7 @@ final class CallViewGlassGuardTests: XCTestCase {
         let views = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallCaptionsViews.swift"))
         let footer = try block("private var footer: some View {", until: "private var fade: Animation {", in: views)
         XCTAssertTrue(footer.contains("CallCaptionsFooter.resolve(lines: settledLines)"), "le pied se compose sans le bouton")
-        XCTAssertTrue(footer.contains("if note != nil || onOpenJournal != nil {"))
+        XCTAssertTrue(footer.contains("if showsFooter, note != nil || onOpenJournal != nil {"), "#24255 — une plaque prend cette ligne")
         XCTAssertTrue(footer.contains("if let onOpenJournal {"), "« Journal » n'est posé que si un journal peut s'ouvrir")
     }
 
