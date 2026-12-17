@@ -34,7 +34,7 @@ extension CallManager {
         Logger.calls.warning("[CALL_SETUP] video unavailable (\(String(describing: fallback), privacy: .public)) — continuing audio-only")
         guard currentCallId == callId else { return }
         isVideoEnabled = false
-        MessageSocketManager.shared.emitCallToggleVideo(callId: callId, enabled: false)
+        if callState != .ringing(isOutgoing: false) { MessageSocketManager.shared.emitCallToggleVideo(callId: callId, enabled: false) }
         do {
             try await startLocalMediaKeepingMute(isVideo: false, callId: callId)
         } catch {
