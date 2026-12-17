@@ -27,6 +27,7 @@ import { spawnSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { publishedTurnSecrets } from '../../helpers/published-turn-secrets';
 
 const INFRA = path.resolve(__dirname, '..', '..', '..', '..', '..', '..', 'infrastructure');
 const COMPOSE_DIR = path.join(INFRA, 'docker', 'compose');
@@ -177,14 +178,28 @@ function startCoturn(env: { TURN_SECRET?: string; TURN_EXTERNAL_IP?: string }): 
 
 describe('coturn-staging refuse de démarrer sur un secret publié ou faible (#24188)', () => {
   const ip = '203.0.113.7';
-  const strong = 'c'.repeat(64);
+  const strong = '0123456789abcdef'.repeat(4);
+
+  it('refuse chaque valeur de TURN_SECRET que le dépôt publie (dérivées des fichiers suivis par git)', () => {
+    const published = publishedTurnSecrets();
+    expect(published.map((entry) => entry.file)).toEqual(
+      expect.arrayContaining(['infrastructure/docker/compose/.env.staging.template', 'services/gateway/.env.example']),
+    );
+    const started = published.filter((entry) => startCoturn({ TURN_SECRET: entry.value, TURN_EXTERNAL_IP: ip }).started);
+    expect(started.map((entry) => `${entry.file}:${entry.line}`)).toEqual([]);
+  });
 
   it.each([
     ['le marqueur du gabarit .env.staging.template', templateValue('TURN_SECRET')],
-    ['un marqueur CHANGE_ME de 40 caractères', `${'x'.repeat(31)}CHANGE_ME`],
-    ['un marqueur change-me en minuscules', `change-me-${'y'.repeat(30)}`],
+    ['la phrase de services/gateway/.env.example', 'your-turn-secret-key-here-change-in-production'],
+    ['un marqueur CHANGEME collé', `CHANGEME${'0'.repeat(56)}`],
     ['le défaut public du code', 'meeshy-turn-secret-CHANGE-IN-PRODUCTION'],
-    ['un secret de 31 caractères', 'd'.repeat(31)],
+    ['32 caractères hexadécimaux', 'ab'.repeat(16)],
+    ['63 caractères hexadécimaux', 'a'.repeat(63)],
+    ['65 caractères hexadécimaux', 'a'.repeat(65)],
+    ['64 hexadécimaux en majuscules', 'AB'.repeat(32)],
+    ['64 espaces', ' '.repeat(64)],
+    ['une esperluette, que sed réécrirait', `${'ab'.repeat(31)}a&`],
     ['un secret vide', ''],
   ])('%s', (_cas, secret) => {
     const run = startCoturn({ TURN_SECRET: secret, TURN_EXTERNAL_IP: ip });
@@ -193,13 +208,27 @@ describe('coturn-staging refuse de démarrer sur un secret publié ou faible (#2
     expect(run.rendered).toBe('');
   });
 
-  it('refuse sans adresse publique', () => {
-    const run = startCoturn({ TURN_SECRET: strong });
+  it.each([
+    ['absente', undefined],
+    ['vide', ''],
+    ['0.0.0.0', '0.0.0.0'],
+    ['IPv6', '2001:db8::1'],
+    ['un nom', 'turn.staging.meeshy.me'],
+    ['trois octets', '203.0.113'],
+    ['cinq octets', '203.0.113.7.1'],
+    ['un point final', '203.0.113.7.'],
+    ['un octet vide', '203..113.7'],
+    ['un octet au-delà de 255', '203.0.113.256'],
+    ['un octet démesuré', '203.0.113.99999999999999999999'],
+    ['une injection sed', '203.0.113.7|g;s|a'],
+  ])('refuse une adresse publique %s', (_cas, address) => {
+    const run = startCoturn({ TURN_SECRET: strong, ...(address === undefined ? {} : { TURN_EXTERNAL_IP: address }) });
     expect(run.started).toBe(false);
     expect(run.stderr).toContain('[FATAL] TURN_EXTERNAL_IP');
+    expect(run.rendered).toBe('');
   });
 
-  it('témoin positif : démarre avec un secret fort, substitué dans la configuration', () => {
+  it('témoin positif : démarre avec la sortie de openssl rand -hex 32, substituée dans la configuration', () => {
     const run = startCoturn({ TURN_SECRET: strong, TURN_EXTERNAL_IP: ip });
     expect(run.stderr).toBe('');
     expect(run.started).toBe(true);

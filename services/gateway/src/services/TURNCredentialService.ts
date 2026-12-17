@@ -23,10 +23,12 @@ export interface TURNServerConfig {
 
 const DEFAULT_INSECURE_TURN_SECRET = 'meeshy-turn-secret-CHANGE-IN-PRODUCTION';
 
-// The repository's env templates mark unprovisioned values with CHANGE_ME
-// (`.env.staging.template` ships `***CHANGE_ME_STAGING_TURN_SECRET***`, 35
-// characters): such a value is published, whatever its length (#24188).
-const TEMPLATE_MARKER = /CHANGE[_-]ME/i;
+// In production and staging the secret has ONE accepted form, the output of
+// `openssl rand -hex 32`. Refusing known markers was a list, and the repository
+// kept publishing values that slipped past it (`.env.example`, the CHANGE_ME
+// template marker, #24188). A format admits no such value, and the same form
+// is required by coturn-staging's startup, whose sed would rewrite a `&`.
+const PRODUCTION_TURN_SECRET = /^[0-9a-f]{64}$/;
 
 export class TURNCredentialService {
   private readonly turnSecret: string;
@@ -49,25 +51,13 @@ export class TURNCredentialService {
     const isProductionOrStaging = normalizedNodeEnv === 'production' || normalizedNodeEnv === 'staging';
 
     if (isProductionOrStaging) {
-      // In production / staging the default secret is committed to the repo —
-      // anyone with read access can forge HMAC credentials and abuse the TURN
+      // The default secret and the template markers are committed to the repo:
+      // anyone with read access could forge HMAC credentials and abuse the TURN
       // relay (bandwidth theft, amplification, internal-network pivot via
       // host-mode networking). Refuse to start instead of warning silently.
-      if (!envSecret || envSecret === DEFAULT_INSECURE_TURN_SECRET || TEMPLATE_MARKER.test(envSecret)) {
+      if (envSecret === undefined || !PRODUCTION_TURN_SECRET.test(envSecret)) {
         throw new Error(
-          '[SECURITY] TURN_SECRET environment variable must be set to a strong, ' +
-          'non-default value in production/staging. The committed default secret ' +
-          'and the CHANGE_ME template markers cannot be used because they are public.'
-        );
-      }
-      // A short secret provides insufficient entropy for HMAC-SHA1 credential
-      // generation: a ≤16-char secret can be brute-forced offline from a single
-      // captured TURN allocation request, allowing an attacker to forge credentials
-      // and abuse the relay (bandwidth theft, internal-network pivot).
-      if (envSecret.length < 32) {
-        throw new Error(
-          '[SECURITY] TURN_SECRET must be at least 32 characters in production/staging ' +
-          'to provide adequate key entropy for HMAC-SHA1 credential generation. ' +
+          '[SECURITY] TURN_SECRET must be 64 lowercase hex characters in production/staging. ' +
           'Generate with: openssl rand -hex 32'
         );
       }

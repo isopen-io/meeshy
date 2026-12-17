@@ -29,19 +29,28 @@ chemin (§ « Pare-feu de l'hôte »), et aucune garde du dépôt ne peut le voi
 Gardes : `services/gateway/src/__tests__/unit/config/staging-turn-over-443.test.ts`
 (ports disjoints de la production, adresse publique seule, ni TLS, ni DTLS, ni port
 alternatif, ni relais TCP, routeur `HostSNI` étroit, et le script de démarrage JOUÉ
-par `/bin/sh` : il refuse un secret vide, plus court que 32 caractères, égal au
-défaut du code ou marqué `CHANGE_ME`)
+par `/bin/sh` : il refuse tout secret qui n'est pas 64 caractères hexadécimaux
+minuscules, et toute adresse qui n'est pas une IPv4 hors 0.0.0.0)
 et `prod-data-network-isolated.test.ts`. Ce dernier n'admet le réseau hôte que pour
 `coturn-staging`, et seulement sous sa **forme canonique** : le service entier,
 comparé ligne à ligne (commentaires et lignes vides exceptés) à une copie tenue dans
 le témoin. Une ligne de plus, en moins ou changée (`volumes_from`, `uts`, `privileged`,
 une commande glissée avant `exec`, un `sed` qui retire `denied-peer-ip`) fait tomber
 l'exception. Changer ce service oblige donc à changer la copie, et à la faire relire.
+Un autre service qui emprunte sa pile réseau (`network_mode: service:coturn-staging`,
+dans le compose ou dans une surcouche) hérite de l'hôte sans hériter de l'exception :
+il est refusé comme `host`. `service:<x>` n'est admis que si `<x>`, au bout de la
+chaîne, n'a pas de `network_mode` ou est en `none` / `bridge`.
 
-Le secret : `TURNCredentialService` (passerelle) et le démarrage de coturn-staging
-refusent tous deux, en staging comme en production, un `TURN_SECRET` vide, de moins de
-32 caractères, égal au défaut du code, ou portant le marqueur `CHANGE_ME` du gabarit
-`.env.staging.template` (35 caractères, publié dans le dépôt).
+Le secret : `TURNCredentialService` (passerelle, en staging comme en production) et le
+démarrage de coturn-staging n'acceptent qu'UNE forme, 64 caractères hexadécimaux
+minuscules, la sortie de `openssl rand -hex 32`. Une liste de marqueurs refusés laissait
+passer ce que le dépôt publiait (`your-turn-secret-key-here-change-in-production` dans
+`services/gateway/.env.example`, `CHANGEME` collé) ; un format n'en laisse passer aucun,
+et ne contient pas de `&` que le `sed` du démarrage réécrirait. Un témoin relit toutes
+les valeurs `TURN_SECRET=` des fichiers suivis par git et vérifie qu'aucune ne passe les
+deux gardes. Les secrets de production et de staging en place ont cette forme (vérifié
+sans les afficher, `grep -cE '^TURN_SECRET=[0-9a-f]{64}$'`).
 Les plages réservées absentes de `denied-peer-ip` (100.64/10, 198.18/15, 192.0.0/24,
 240/4), en production comme en staging, sont l'objet de #24258.
 
@@ -67,9 +76,10 @@ s'applique au démon entier, donc aussi à la production.
 2. Vérifier que les ports sont libres, en particulier ceux de la production :
    `ss -lntup | grep -E ':(3480|3481|400[0-9][0-9]) '`.
 3. Copier le gabarit dans `/opt/meeshy/staging/config/turnserver.staging.conf`.
-4. Dans le `.env` de staging, poser `TURN_EXTERNAL_IP=<IP publique de l'hôte>` (ce
-   n'est pas un secret). `TURN_SECRET` y est déjà : il doit différer de celui de la
-   production (les comparer sans les afficher, `[ "$a" = "$b" ]`).
+4. Dans le `.env` de staging, poser `TURN_EXTERNAL_IP=<IPv4 publique de l'hôte>` (ce
+   n'est pas un secret). `TURN_SECRET` y est déjà : 64 caractères hexadécimaux
+   (`openssl rand -hex 32`), différent de celui de la production (les comparer sans
+   les afficher, `[ "$a" = "$b" ]`).
 5. Pare-feu, entrée : en réseau hôte, Docker ne contourne plus ufw :
    `ufw allow 3480/udp`, `ufw allow 3480/tcp`, `ufw allow 40000:40099/udp`.
    Pare-feu, sortie : les deux règles du § « Pare-feu de l'hôte », posées **avant**

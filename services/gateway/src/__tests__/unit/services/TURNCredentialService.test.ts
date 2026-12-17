@@ -35,8 +35,7 @@ import { TURNCredentialService } from '../../../services/TURNCredentialService';
 import { CallCleanupService } from '../../../services/CallCleanupService';
 import { logger } from '../../../utils/logger';
 import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
+import { publishedTurnSecrets } from '../../helpers/published-turn-secrets';
 
 type MockFn = jest.Mock<any>;
 const warnMock = logger.warn as MockFn;
@@ -48,7 +47,7 @@ const errorMock = logger.error as MockFn;
 const MAX_ACTIVE_CALL_SECONDS = CallCleanupService.MAX_ACTIVE_MS / 1000;
 
 const DEFAULT_INSECURE_SECRET = 'meeshy-turn-secret-CHANGE-IN-PRODUCTION';
-const STRONG_SECRET = 'a9f2c3e4b5d6a7f8c9e0b1d2a3f4c5e6';
+const STRONG_SECRET = 'a9f2c3e4b5d6a7f8c9e0b1d2a3f4c5e60b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e';
 const TEST_USER_ID = 'user-abc-123';
 
 const ENV_KEYS = ['TURN_CREDENTIAL_TTL', 'TURN_SERVERS', 'TURN_SECRET', 'TURN_TLS_PORT', 'NODE_ENV'] as const;
@@ -108,7 +107,7 @@ describe('TURNCredentialService — production security guard', () => {
   it('throws when NODE_ENV=production and TURN_SECRET is set but shorter than 32 characters', () => {
     withEnv({ NODE_ENV: 'production', TURN_SECRET: 'short_custom_secret' }, () => {
       expect(() => new TURNCredentialService()).toThrow('[SECURITY]');
-      expect(() => new TURNCredentialService()).toThrow('32 characters');
+      expect(() => new TURNCredentialService()).toThrow('openssl rand -hex 32');
     });
   });
 
@@ -163,49 +162,57 @@ describe('TURNCredentialService — production security guard', () => {
 });
 
 // ---------------------------------------------------------------------------
-// A template placeholder is not a secret (#24188, second audit)
+// The secret has ONE accepted form: the output of `openssl rand -hex 32` (#24188)
 // ---------------------------------------------------------------------------
 //
-// `.env.staging.template` ships TURN_SECRET as a CHANGE_ME marker of 35
-// characters: long enough for the 32-character floor, published in the repo.
-// A host provisioned from the template would have minted relay credentials
-// with it. The value is read from the template itself, so the witness follows
-// whatever marker the template carries.
+// Refusing known markers was a list, and lists leak: `.env.example` shipped a
+// 46-character `your-turn-secret-key-here-change-in-production` that passed
+// both the length floor and the CHANGE_ME rule (third audit of #24266). In
+// production and staging the secret must be 64 lowercase hex characters, and
+// every value the repository publishes is checked against the rule, derived
+// from the tracked files.
 
-const STAGING_TEMPLATE = path.resolve(
-  __dirname, '..', '..', '..', '..', '..', '..', 'infrastructure', 'docker', 'compose', '.env.staging.template',
-);
+describe('TURNCredentialService — the secret is 64 hex characters in staging and production (#24188)', () => {
+  it('refuses every TURN_SECRET value the repository publishes, in staging and production', () => {
+    const published = publishedTurnSecrets();
+    const files = published.map((entry) => entry.file);
+    expect(files).toEqual(expect.arrayContaining(['infrastructure/docker/compose/.env.staging.template', 'services/gateway/.env.example']));
+    const accepted = published.filter((entry) =>
+      ['staging', 'production'].some((NODE_ENV) =>
+        withEnv({ NODE_ENV, TURN_SECRET: entry.value }, () => {
+          try {
+            new TURNCredentialService();
+            return true;
+          } catch {
+            return false;
+          }
+        }),
+      ),
+    );
+    expect(accepted.map((entry) => `${entry.file}:${entry.line}`)).toEqual([]);
+  });
 
-const templateValue = (name: string): string => {
-  const line = fs.readFileSync(STAGING_TEMPLATE, 'utf8').split('\n').find((l) => l.startsWith(`${name}=`));
-  if (line === undefined) throw new Error(`${name} absent de .env.staging.template`);
-  return line.slice(name.length + 1);
-};
-
-describe('TURNCredentialService — a template marker is refused like the default (#24188)', () => {
-  it('refuses, in staging and production, the TURN_SECRET the staging template ships', () => {
-    const marker = templateValue('TURN_SECRET');
-    expect(marker.length).toBeGreaterThanOrEqual(32);
+  it.each([
+    ['the .env.example sentence', 'your-turn-secret-key-here-change-in-production'],
+    ['a CHANGEME marker without separator', `CHANGEME${'0'.repeat(56)}`],
+    ['the staging template marker', '***CHANGE_ME_STAGING_TURN_SECRET***'],
+    ['32 hex characters', 'ab'.repeat(16)],
+    ['63 hex characters', 'a'.repeat(63)],
+    ['65 hex characters', 'a'.repeat(65)],
+    ['64 upper-case hex characters', 'AB'.repeat(32)],
+    ['64 hex characters and a trailing space', `${'ab'.repeat(32)} `],
+    ['64 spaces', ' '.repeat(64)],
+    ['an ampersand, which sed would rewrite in coturn', `${'ab'.repeat(31)}a&`],
+  ])('refuses %s', (_name, secret) => {
     for (const NODE_ENV of ['staging', 'production']) {
-      withEnv({ NODE_ENV, TURN_SECRET: marker }, () => {
-        expect(() => new TURNCredentialService()).toThrow('[SECURITY]');
+      withEnv({ NODE_ENV, TURN_SECRET: secret }, () => {
+        expect(() => new TURNCredentialService()).toThrow('openssl rand -hex 32');
       });
     }
   });
 
-  it.each([
-    ['CHANGE_ME', 'x'.repeat(24) + 'CHANGE_ME' + 'x'.repeat(8)],
-    ['change_me in lower case', 'change_me-' + 'a'.repeat(30)],
-    ['CHANGE-ME', 'CHANGE-ME-' + 'b'.repeat(30)],
-  ])('refuses a %s marker even when it is 32 characters or more', (_name, secret) => {
-    expect(secret.length).toBeGreaterThanOrEqual(32);
-    withEnv({ NODE_ENV: 'staging', TURN_SECRET: secret }, () => {
-      expect(() => new TURNCredentialService()).toThrow('[SECURITY]');
-    });
-  });
-
-  it('still accepts a strong secret', () => {
-    withEnv({ NODE_ENV: 'staging', TURN_SECRET: crypto.randomBytes(32).toString('hex') }, () => {
+  it('accepts the output of openssl rand -hex 32', () => {
+    withEnv({ NODE_ENV: 'production', TURN_SECRET: crypto.randomBytes(32).toString('hex') }, () => {
       expect(() => new TURNCredentialService()).not.toThrow();
     });
   });

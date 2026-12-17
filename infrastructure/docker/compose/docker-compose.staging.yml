@@ -286,20 +286,29 @@ services:
       - -c
       - |
         set -e
+        refuse_secret() {
+          echo "[FATAL] TURN_SECRET must be 64 lowercase hex characters, the staging gateway's own secret: generate with openssl rand -hex 32." >&2
+          exit 1
+        }
+        refuse_address() {
+          echo "[FATAL] TURN_EXTERNAL_IP must carry the host's public IPv4 address: coturn listens and relays on that address only." >&2
+          exit 1
+        }
         case "$$TURN_SECRET" in
-          ""|__TURN_SECRET__|meeshy-turn-secret-CHANGE-IN-PRODUCTION|*[Cc][Hh][Aa][Nn][Gg][Ee][_-][Mm][Ee]*)
-            echo "[FATAL] TURN_SECRET is empty, a template marker or the public default: set the staging gateway's own secret (openssl rand -hex 32)." >&2
-            exit 1
-            ;;
+          *[!0123456789abcdef]*) refuse_secret ;;
         esac
-        if [ "$${#TURN_SECRET}" -lt 32 ]; then
-          echo "[FATAL] TURN_SECRET must be at least 32 characters, as the gateway requires (openssl rand -hex 32)." >&2
-          exit 1
-        fi
-        if [ -z "$$TURN_EXTERNAL_IP" ]; then
-          echo "[FATAL] TURN_EXTERNAL_IP must carry the host's public IP: coturn listens and relays on that address only." >&2
-          exit 1
-        fi
+        [ "$${#TURN_SECRET}" -eq 64 ] || refuse_secret
+        case "$$TURN_EXTERNAL_IP" in
+          ""|0.0.0.0|.*|*.|*..*|*[!0123456789.]*|*[0123456789][0123456789][0123456789][0123456789]*) refuse_address ;;
+        esac
+        set -f
+        IFS=.
+        set -- $$TURN_EXTERNAL_IP
+        unset IFS
+        [ "$$#" -eq 4 ] || refuse_address
+        for octet in "$$@"; do
+          [ "$$octet" -le 255 ] || refuse_address
+        done
         sed -e "s|__TURN_SECRET__|$$TURN_SECRET|g" -e "s|__TURN_EXTERNAL_IP__|$$TURN_EXTERNAL_IP|g" /etc/turnserver.template.conf > /tmp/turnserver.conf
         exec turnserver -c /tmp/turnserver.conf
     healthcheck:
