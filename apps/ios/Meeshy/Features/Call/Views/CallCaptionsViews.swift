@@ -352,6 +352,13 @@ struct CallCaptionsBand: View {
 /// journal ; journal ouvert dans la pilule, à la même place, un disque blanc plein à icône et
 /// texte sombres qui le referme (P6, P9b — comme la colonne du grand écran, #17932). Une seule
 /// pièce pour les deux états : VoiceOver y lit une bascule.
+/// #24197 — le disque « Journal » visible, réduit de deux cinquièmes ; sa cible tactile garde
+/// 44 pt par une marge invisible.
+nonisolated enum CallJournalButtonMetrics {
+    static let visualHeight: CGFloat = 26
+    static let touchOutset: CGFloat = 9
+}
+
 struct CallJournalButton: View {
     let isOpen: Bool
     let action: () -> Void
@@ -363,17 +370,18 @@ struct CallJournalButton: View {
             HStack(spacing: MeeshySpacing.xsPlus) {
                 if isOpen {
                     Image(systemName: "list.bullet.rectangle")
-                        .font(.footnote.weight(.semibold))
+                        .font(.caption2.weight(.semibold))
                         .accessibilityHidden(true)
                 }
                 Text(CallCaptionsCopy.journal)
-                    .font(.footnote.weight(.semibold))
+                    .font(.caption2.weight(.semibold))
             }
             .foregroundStyle(ink)
-            .padding(.horizontal, MeeshySpacing.mdPlus)
-            .frame(minHeight: 44)
+            .padding(.horizontal, MeeshySpacing.sm)
+            .frame(height: CallJournalButtonMetrics.visualHeight)
             .callChipGlass(isActive: isOpen, tint: .white)
-            .contentShape(Capsule())
+            .padding(.vertical, CallJournalButtonMetrics.touchOutset)
+            .contentShape(Rectangle())
         }
         .buttonStyle(CallPressButtonStyle(glassPressesItself: true))
         .optionalAccessibilityHint(isOpen ? nil : CallCaptionsCopy.journalHint)

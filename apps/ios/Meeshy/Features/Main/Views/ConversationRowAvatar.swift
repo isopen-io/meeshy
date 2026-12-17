@@ -102,7 +102,7 @@ struct ConversationRowAvatar: View {
                 context: style.context,
                 accentColor: palette.primary,
                 secondaryColor: palette.secondary,
-                avatarURL: isDirect ? conversation.participantAvatarURL : conversation.avatar,
+                avatarURL: ConversationListAvatarWarmup.avatarURL(of: conversation),
                 storyState: storyRingState,
                 moodEmoji: moodStatus?.moodEmoji,
                 // behaviour-matrix:L10 — la règle « un seul coin, mood gagne, présence

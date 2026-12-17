@@ -195,7 +195,7 @@ struct CallPresentationLayer: ViewModifier {
                 topInset: topInset
             )
             gameBands(pillShowing: pillShowing, callLive: callManager.map { $0.callState != .idle } ?? false)
-            content
+            content.environment(\.activeCallIdentity, ActiveCallIdentity(of: callManager))
         }
             // L'encart haut, MESURÉ : le haut de la pile en coordonnées de la
             // fenêtre. Le lire sur la fenêtre pendant le rendu (`DeviceLayout`)

@@ -23,6 +23,18 @@ enum MessageTranslationMerge {
             }
     }
 
+    /// Fusionne un LOT de traductions, message par message, dans un dictionnaire : la seule forme de fusion
+    /// que l'ouverture préparée et le ViewModel emploient, pour qu'elles rendent le même résultat (#24171).
+    static func absorbing(
+        _ batch: [(messageId: String, translations: [MessageTranslation])],
+        into current: [String: [MessageTranslation]],
+        prism: Set<String>
+    ) -> [String: [MessageTranslation]] {
+        batch.reduce(into: current) { merged, entry in
+            merged[entry.messageId] = merging(entry.translations, into: merged[entry.messageId] ?? [], prism: prism)
+        }
+    }
+
     static func translations(from api: [APITextTranslation], originalLanguage: String?) -> [MessageTranslation] {
         api.map {
             MessageTranslation(

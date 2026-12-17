@@ -371,7 +371,8 @@ final class ConversationPreviewMorphTests: XCTestCase {
         let pressScale = try XCTUnwrap(rows.range(of: ".scaleEffect(isPressing ? pressedScale : 1.0)"))
         XCTAssertLessThan(pressScale.lowerBound, measure.lowerBound,
                           "le cadre se mesure HORS de l'échelle d'appui : la carte revient sur la ligne à sa taille, sans saut au retrait")
-        XCTAssertTrue(rows.contains("RowPressBounceModifier(onTap: onTap, onTrigger: onLongPress, conversationId: conversation.id)"), "la rangée pressée dit qui elle est")
+        let press = try XCTUnwrap(rows.range(of: "RowPressBounceModifier(onTap: onTap, onTrigger: onLongPress,"), "la rangée pressée se monte")
+        XCTAssertTrue(rows[press.upperBound...].prefix(200).contains("conversationId: conversation.id)"), "la rangée pressée dit qui elle est")
         XCTAssertTrue(rows.contains(".modifier(ConcealedWhilePreviewed(conversationId: conversationId"), "la rangée source se vide par opacité")
         XCTAssertTrue(overlays.contains("ConversationPreviewSourceRow.shared.conceal(nil)"), "elle revient au retrait")
     }

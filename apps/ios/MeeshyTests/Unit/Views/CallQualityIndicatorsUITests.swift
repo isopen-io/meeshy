@@ -91,7 +91,7 @@ final class CallQualityIndicatorsUITests: XCTestCase {
     /// déjà sa pill sous l'avatar, la capsule ne la répète ni à l'œil ni à VoiceOver.
     func test_audioCapsule_doesNotRepeatTheReconnectingPill() throws {
         let view = AppSourceGuard.stripComments(try callViewSource())
-        XCTAssertTrue(view.contains("if capsule.showsDuration && isReconnecting {"))
+        XCTAssertTrue(view.contains("if capsule.showsDuration {\n                Text(Self.trailingText(duration: callManager.formattedDuration, isReconnecting: isReconnecting))"), "#24190 — le mot « Reconnexion… » ne vit que là où la durée vit : jamais en audio")
         XCTAssertTrue(view.contains("reconnecting: reconnecting && capsule?.showsDuration != false"))
     }
 
@@ -99,7 +99,7 @@ final class CallQualityIndicatorsUITests: XCTestCase {
     /// bord, en fondu seul sous « Réduire les animations ».
     func test_headerCapsule_arrivesAndLeavesInMotion() throws {
         let view = AppSourceGuard.stripComments(try callViewSource())
-        XCTAssertTrue(view.contains(".transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.8, anchor: .trailing)))"))
-        XCTAssertTrue(view.contains(".animation(disclosureAnimation, value: headerCapsule != nil)"))
+        XCTAssertTrue(view.contains(".transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.8, anchor: .leading)))"), "#24195 — l'indicateur naît de son bord, à gauche")
+        XCTAssertTrue(view.contains(".animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: showsIndicator)"))
     }
 }

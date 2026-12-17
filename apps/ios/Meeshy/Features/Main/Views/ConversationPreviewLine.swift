@@ -20,6 +20,7 @@ import MeeshyUI
 /// horloge.
 struct ConversationPreviewLine: View {
     let conversation: Conversation
+    @Environment(\.activeCallIdentity) private var activeCallIdentity
     let preferredLanguages: [String]
     let accent: Color
     let isDark: Bool
@@ -252,6 +253,12 @@ struct ConversationPreviewLine: View {
         return parts.compactMap { Int($0) }.reduce(0) { $0 * 60 + $1 }
     }
 
+
+    /// #24185 — l'appareil est-il déjà dans l'appel que la ligne annonce ?
+    private var joinPresence: ActiveCallIdentity.Presence {
+        activeCallIdentity.presence(conversationId: conversation.id)
+    }
+
     // MARK: - Rendu
 
     @ViewBuilder
@@ -271,9 +278,11 @@ struct ConversationPreviewLine: View {
                     messageId: conversation.lastMessageId,
                     entrance: preview.effect?.entrance
                 ))
-            if preview.offersJoin, let onJoin {
+            if preview.offersJoin, let onJoin, joinPresence != .ringingHere {
                 Button(action: onJoin) {
-                    Text(String(localized: "call.header.rejoin", defaultValue: "Rejoindre", bundle: .main))
+                    Text(joinPresence == .inTheCall
+                         ? LiveCallSelfCopy.inTheCall
+                         : String(localized: "call.header.rejoin", defaultValue: "Rejoindre", bundle: .main))
                         .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
                         .foregroundColor(.white)
                         .padding(.horizontal, MeeshySpacing.smPlus)
@@ -281,7 +290,10 @@ struct ConversationPreviewLine: View {
                         .background(Capsule().fill(MeeshyColors.success))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "call.header.rejoin.a11y", defaultValue: "Appel en cours, toucher pour rejoindre", bundle: .main))
+                .accessibilityLabel(joinPresence == .inTheCall
+                    ? LiveCallSelfCopy.inTheCall
+                    : String(localized: "call.header.rejoin.a11y", defaultValue: "Appel en cours, toucher pour rejoindre", bundle: .main))
+                .accessibilityHint(joinPresence == .inTheCall ? LiveCallSelfCopy.backHint : "")
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
                 .anchorPreference(key: LiveCallJoinBoundsKey.self, value: .bounds) { $0 }

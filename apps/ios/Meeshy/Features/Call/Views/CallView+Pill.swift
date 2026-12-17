@@ -150,6 +150,13 @@ extension CallView {
         let text = pillText
         let unfoldsAbove = text.hasBaseRow && disposition.unfoldsPill(for: layer)
         return VStack(spacing: 0) {
+            if let plaque = callControls.plaques.current, text.hasBaseRow {
+                VStack(spacing: 0) {
+                    CallPlaqueRow(plaque: plaque, onAnswer: { callControls.answerPlaque(id: plaque.id, accepted: $0) }, onDismiss: { callControls.dismissPlaque(id: plaque.id) }).equatable()
+                    pillHairline
+                }
+                .transition(AnyTransition.opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)))
+            }
             if unfoldsAbove {
                 VStack(spacing: 0) {
                     if layer.pillPanel == .journal {
@@ -184,8 +191,10 @@ extension CallView {
             Color.clear.callControlsGlass(in: Self.pillShape)
         })
         .frame(maxWidth: CallPillWidth.maxWidth(for: text, unfoldsAbove: unfoldsAbove))
+        .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: text.hasBaseRow)
         .animation(nil, value: layer)
         .animation(nil, value: text)
+        .meeshyMotion(.morph, value: callControls.plaques.current?.id)
     }
 
     var pillHairline: some View {
@@ -215,7 +224,7 @@ extension CallView {
     /// Les mêmes quatre boutons partout, légendés dès que les rangées
     /// légendées sont déployées au-dessus d'eux.
     private var baseRow: some View {
-        let captioned = controlsDisposition.unfoldsPill(for: layer) && layer.captionsBaseRow
+        let captioned = controlsDisposition.captionsBaseRow(for: layer)
         return AdaptiveGlassContainer(spacing: CallControlGlassMetrics.containerSpacing) {
             HStack(alignment: .top, spacing: 0) {
                 moreButton(captioned: captioned)
@@ -322,8 +331,9 @@ extension CallView {
         actionButtonBody(action, captioned: true)
     }
 
+    /// #24186 — légendé comme dans les rangées : sur le rail aussi, chaque action se nomme.
     func railActionButton(_ action: CallAction) -> some View {
-        actionButtonBody(action, captioned: false)
+        actionButtonBody(action, captioned: true).frame(width: CallRailsLayout.cellWidth)
     }
 
     @ViewBuilder
@@ -367,8 +377,7 @@ extension CallView {
                 toggleState: callManager.screenShare.isSharing,
                 diameter: diameter
             ) {
-                if callManager.screenShare.isSharing { HapticFeedback.light() }
-                screenSharePicker.toggle(controller: callManager.screenShare)
+                screenSharePicker.ask(controller: callManager.screenShare, controls: callControls)
             }
         case .captions:
             captionsActionButton(captioned: captioned, diameter: diameter)

@@ -409,4 +409,61 @@ final class CommentMediaGalleryWiringGuardTests: XCTestCase {
         XCTAssertTrue(text.contains("caption = try c.decodeIfPresent(String.self, forKey: .caption)"))
         XCTAssertTrue(text.contains("caption: caption,"))
     }
+
+    // MARK: - « Transcrire » sur la voix d'un commentaire (#24200)
+
+    /// La route `POST /posts/:postId/comments/:commentId/transcribe` exige le
+    /// post : l'hôte qui détient le fil le déclare, et c'est lui qui fait
+    /// paraître le bouton. Une story déclare son id, un post le sien.
+    @MainActor
+    func test_voiceTranscriptionPostId_prefersTheDeclaredId_thenThePost() {
+        let post = FeedPost(id: "p1", author: "Aïssa", authorId: "u1", content: "")
+
+        let fromPost = CommentMediaGalleryContext(post: post).voiceTranscriptionPostId
+        let declared = CommentMediaGalleryContext(postId: "s1").voiceTranscriptionPostId
+        let both = CommentMediaGalleryContext(post: post, postId: "s1").voiceTranscriptionPostId
+        let none = CommentMediaGalleryContext().voiceTranscriptionPostId
+        XCTAssertEqual(fromPost, "p1")
+        XCTAssertEqual(declared, "s1")
+        XCTAssertEqual(both, "s1")
+        XCTAssertNil(none)
+    }
+
+    @MainActor
+    func test_voiceTranscriptionPostId_followsTheHostUpdate() {
+        let context = CommentMediaGalleryContext()
+        context.update(topLevel: [], replies: [:], postId: "s2")
+        let served = context.voiceTranscriptionPostId
+        XCTAssertEqual(served, "s2")
+    }
+
+    func test_transcribeOffer_onlyForAnUntranscribedVoice_underAHostThatNamesItsPost() {
+        let transcription = MessageTranscription(
+            attachmentId: "m1", text: "bonjour", language: "fr", confidence: nil, segments: []
+        )
+        XCTAssertTrue(CommentVoiceTranscribeOffer.isOffered(transcription: nil, hostDeclaresThread: true))
+        XCTAssertFalse(CommentVoiceTranscribeOffer.isOffered(transcription: transcription, hostDeclaresThread: true))
+        XCTAssertFalse(CommentVoiceTranscribeOffer.isOffered(transcription: nil, hostDeclaresThread: false))
+    }
+
+    /// Chaque hôte de commentaires nomme son post, sans quoi la voix d'un
+    /// commentaire n'offre pas « Transcrire » (#24200).
+    func test_everyCommentHost_namesThePostOfItsThread() throws {
+        let hosts = [
+            "Meeshy/Features/Main/Views/FeedCommentsSheet.swift",
+            "Meeshy/Features/Main/Views/FeedPostCard.swift",
+            "Meeshy/Features/Main/Views/PostDetailView+Presentations.swift",
+            "Meeshy/Features/Stories/Views/StoryCommentsOverlayView.swift",
+        ]
+        for host in hosts {
+            let text = try source(host)
+            XCTAssertTrue(
+                text.range(of: #"\.commentMediaGallery\([^\n]*(post: |postId: )"#, options: .regularExpression) != nil,
+                "\(host) : la galerie ne nomme pas le post du fil — « Transcrire » ne peut pas partir."
+            )
+        }
+        let row = try source("Meeshy/Features/Main/Views/CommentMediaView.swift")
+        XCTAssertTrue(row.contains("onRequestTranscription:"),
+                      "La voix d'un commentaire ne reçoit pas « Transcrire ».")
+    }
 }

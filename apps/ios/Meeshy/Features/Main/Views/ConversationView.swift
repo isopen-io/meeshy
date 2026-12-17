@@ -277,50 +277,10 @@ struct ConversationView: View {
         self.showsOwnConnectionBanner = showsOwnConnectionBanner
         self.onOpenFullConversation = onOpenFullConversation
         self.forcedReadingMode = forcedReadingMode
-        let vm = ConversationViewModel(
-            conversationId: conversation?.id ?? "",
-            unreadCount: conversation?.userState.unreadCount ?? 0,
-            isDirect: conversation?.type == .direct,
-            participantUserId: conversation?.participantUserId, encryptionMode: conversation?.encryptionMode,
-            memberJoinedAt: conversation?.currentUserJoinedAt,
-            // Frontière de lecture (#7198/#7222) — reprise SYNCHRONE de la
-            // ligne de liste qui ouvre ce fil, même idiome que
-            // `memberJoinedAt` juste au-dessus (voir le doc-comment de ces
-            // trois champs sur `ConversationViewModel`).
-            lastReadMessageId: conversation?.userState.lastReadMessageId,
-            lastReadAt: conversation?.userState.lastReadAt,
-            lastReadMessageCreatedAt: conversation?.userState.lastReadMessageCreatedAt,
-            closedAt: conversation?.closedAt,
-            anonymousSession: anonymousSession
-        )
-        _viewModel = StateObject(wrappedValue: ConversationMentionScope.applying(conversation, anonymousSession: anonymousSession, to: vm))
-
-        // WS-7 (F-086, A6) — décision de l'orchestrateur, ICI, UNE SEULE
-        // FOIS. `identity`/`capabilities`/`isFlagEnabled` sont les mêmes
-        // entrées que celles déjà lues plus haut pour `vm` — aucune seconde
-        // résolution invité/inscrit (§5.1 : `ConversationViewerIdentityResolver`
-        // est l'UNIQUE point de branchement).
-        let identity = ConversationViewerIdentityResolver.resolve(
-            authManager: AuthManager.shared,
-            anonymousSession: anonymousSession
-        )
-        let isFlagEnabled = MeeshyFeatureFlags.isReadingModesEnabled
-        let capabilities = ReadingModeOrchestrator.resolveCapabilities(.init(
-            identity: identity.readingModeIdentity,
-            isFlagEnabled: isFlagEnabled,
-            // Rivière iOS, lot 1 (2026-08-21) : le drapeau `riviere_mode` rend
-            // `.river` sélectionnable à l'ouverture du fil (`ConversationRiverLayer`).
-            isRiverFlagEnabled: LentilleFeatureFlag.isRiviereModeEnabled,
-            conversationType: ConversationViewRules.readingModeConversationType(for: conversation?.type),
-            activeParticipantCount: conversation?.memberCount ?? 0
-        ))
-        _readingModeController = StateObject(wrappedValue: ReadingModeController(
-            conversationId: conversation?.id ?? "",
-            scope: identity.scope,
-            unreadCount: conversation?.userState.unreadCount ?? 0,
-            capabilities: capabilities,
-            isFlagEnabled: isFlagEnabled,
-            forcedMode: forcedReadingMode, landsOnMessage: landsOnMessage
+        _viewModel = StateObject(wrappedValue: ConversationScreenOwners.makeViewModel(conversation: conversation, anonymousSession: anonymousSession))
+        _readingModeController = StateObject(wrappedValue: ConversationScreenOwners.makeReadingModeOwner(
+            conversation: conversation, anonymousSession: anonymousSession,
+            forcedReadingMode: forcedReadingMode, landsOnMessage: landsOnMessage
         ))
         // #24154 — le choix du mode a quitté l'en-tête pour la feuille de fond
         // (`ConversationReadingModeSection`), qui lit les MÊMES capacités par
@@ -436,6 +396,7 @@ struct ConversationView: View {
     /// ViewModels jetables que SwiftUI alloue à chaque reconstruction restent
     /// gratuits — voir `ConversationViewModel.start()`.
     private func runConversationStartup() async {
+        ConversationOpenTrace.shared.noteSeed(ConversationOpeningSeed.seed(conversation, into: viewModel), conversationId: viewModel.conversationId)
         restoreHeaderMemory()
         viewModel.start()
         viewModel.observeSync()
@@ -460,9 +421,7 @@ struct ConversationView: View {
         // débouncée 400 ms en milieu de mot) : elle vit sur le modèle isolé, la
         // racine ne se ré-évalue plus à la frappe. La closure capture une copie
         // de la vue mais lit les @State via leur stockage LIVE.
-        composerText.onPersistNeeded = { text in
-            persistDraft(text: text)
-        }
+        composerText.onPersistNeeded = { text in persistDraft(text: text) }
         if let restoration = draftCoordinator.restore(from: composerState, composerText: composerText) {
             composerState = restoration.composerState
             if let media = restoration.media {
@@ -753,5 +712,75 @@ struct ConversationView: View {
 
     private var expandedHeaderBackground: ConversationHeaderGlass {
         ConversationHeaderGlass(shape: headerLayout.glassShape, accentColor: accentColor, secondaryColor: secondaryColor)
+    }
+}
+
+/// Ce que l'écran de conversation installe, construit dans les autoclosures de `@StateObject` (#24171) :
+/// SwiftUI reconstruit `ConversationView` à chaque réévaluation de son parent, et seule l'instance que
+/// l'écran installe doit naître. Le ViewModel naît avec sa conversation et, si le toucher l'a préparée,
+/// avec la fenêtre de ses bulles.
+@MainActor
+enum ConversationScreenOwners {
+    #if DEBUG
+    static var viewModelsMadeForTesting = 0
+    static var readingModeOwnersMadeForTesting = 0
+    #endif
+
+    static func makeViewModel(conversation: Conversation?, anonymousSession: AnonymousSessionContext?) -> ConversationViewModel {
+        #if DEBUG
+        viewModelsMadeForTesting += 1
+        #endif
+        let vm = ConversationViewModel(
+            conversationId: conversation?.id ?? "",
+            unreadCount: conversation?.userState.unreadCount ?? 0,
+            isDirect: conversation?.type == .direct,
+            participantUserId: conversation?.participantUserId, encryptionMode: conversation?.encryptionMode,
+            memberJoinedAt: conversation?.currentUserJoinedAt,
+            // Frontière de lecture (#7198/#7222) — reprise SYNCHRONE de la
+            // ligne de liste qui ouvre ce fil, même idiome que
+            // `memberJoinedAt` juste au-dessus (voir le doc-comment de ces
+            // trois champs sur `ConversationViewModel`).
+            lastReadMessageId: conversation?.userState.lastReadMessageId,
+            lastReadAt: conversation?.userState.lastReadAt,
+            lastReadMessageCreatedAt: conversation?.userState.lastReadMessageCreatedAt,
+            closedAt: conversation?.closedAt,
+            anonymousSession: anonymousSession
+        )
+        ConversationOpeningSeed.seed(conversation, into: vm)
+        return ConversationMentionScope.applying(conversation, anonymousSession: anonymousSession, to: vm)
+    }
+
+    /// WS-7 (F-086, A6) — décision de l'orchestrateur, UNE SEULE FOIS, à l'installation de l'écran.
+    /// `identity`/`capabilities`/`isFlagEnabled` sont les mêmes entrées que celles du ViewModel ;
+    /// `ConversationViewerIdentityResolver` reste l'UNIQUE point de branchement invité/inscrit (§5.1).
+    static func makeReadingModeOwner(
+        conversation: Conversation?, anonymousSession: AnonymousSessionContext?,
+        forcedReadingMode: ReadingModeOrchestrator.ConversationReadingMode?, landsOnMessage: Bool
+    ) -> ReadingModeController {
+        #if DEBUG
+        readingModeOwnersMadeForTesting += 1
+        #endif
+        let identity = ConversationViewerIdentityResolver.resolve(
+            authManager: AuthManager.shared,
+            anonymousSession: anonymousSession
+        )
+        let isFlagEnabled = MeeshyFeatureFlags.isReadingModesEnabled
+        let capabilities = ReadingModeOrchestrator.resolveCapabilities(.init(
+            identity: identity.readingModeIdentity,
+            isFlagEnabled: isFlagEnabled,
+            // Rivière iOS, lot 1 (2026-08-21) : le drapeau `riviere_mode` rend
+            // `.river` sélectionnable à l'ouverture du fil (`ConversationRiverLayer`).
+            isRiverFlagEnabled: LentilleFeatureFlag.isRiviereModeEnabled,
+            conversationType: ConversationViewRules.readingModeConversationType(for: conversation?.type),
+            activeParticipantCount: conversation?.memberCount ?? 0
+        ))
+        return ReadingModeController(
+            conversationId: conversation?.id ?? "",
+            scope: identity.scope,
+            unreadCount: conversation?.userState.unreadCount ?? 0,
+            capabilities: capabilities,
+            isFlagEnabled: isFlagEnabled,
+            forcedMode: forcedReadingMode, landsOnMessage: landsOnMessage
+        )
     }
 }

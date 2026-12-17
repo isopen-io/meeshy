@@ -35,11 +35,16 @@ private struct MeeshyPointerHoverModifier<S: InsettableShape>: ViewModifier {
 
     @State private var isHovered = false
 
+    @ViewBuilder
     func body(content: Content) -> some View {
-        content
-            .meeshyPointerLift(in: shape, tint: tint, isHovered: isHovered)
-            .meeshyPointerMagnet(in: shape)
-            .onHover { hovering in isHovered = hovering }
+        if MeeshyPointerCapability.current {
+            content
+                .meeshyPointerLift(in: shape, tint: tint, isHovered: isHovered)
+                .meeshyPointerMagnet(in: shape)
+                .onHover { hovering in isHovered = hovering }
+        } else {
+            content
+        }
     }
 }
 
@@ -109,13 +114,17 @@ private struct MeeshyPointerMagnetModifier<S: Shape>: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        let shaped = content
-            .contentShape(.hoverEffect, shape)
-            .hoverEffect(.highlight)
-        if #available(iOS 17.0, *) {
-            shaped.hoverEffectDisabled(!magnetizes)
+        if MeeshyPointerCapability.current {
+            let shaped = content
+                .contentShape(.hoverEffect, shape)
+                .hoverEffect(.highlight)
+            if #available(iOS 17.0, *) {
+                shaped.hoverEffectDisabled(!magnetizes)
+            } else {
+                shaped
+            }
         } else {
-            shaped
+            content
         }
     }
 

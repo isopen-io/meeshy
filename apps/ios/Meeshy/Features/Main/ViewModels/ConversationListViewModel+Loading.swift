@@ -81,8 +81,9 @@ extension ConversationListViewModel {
         let cached = await CacheCoordinator.shared.conversations.load(for: "list")
         switch cached {
         case .fresh(let data, _), .stale(let data, _):
-            // Frais ou périmé, le cache peint et le delta revalide (#7631) : un
-            // cache de moins de 5 min ignore la réaction ou l'appel survenus app fermée.
+            // Frais ou périmé, le cache peint (avatars décodés avant, hors du fil principal, #24180)
+            // et le delta revalide (#7631) : un cache de moins de 5 min ignore ce qui a eu lieu app fermée.
+            await ConversationListAvatarWarmup.decode(data)
             setConversations(data)
             loadFailed = false
             if case .fresh = cached { loadState = .cachedFresh } else { loadState = .cachedStale }
@@ -92,17 +93,13 @@ extension ConversationListViewModel {
                 self?.loadState = .loaded
             }
         case .expired:
-            // `load()` intentionally returns a data-less `.expired` once an
-            // entry crosses the policy's expiry threshold — it signals
-            // "don't trust this, go resync" — but the payload still EXISTS
-            // on disk. Recover it and paint it immediately: a resync that
-            // then fails offline must never leave the screen emptier than
-            // what's actually on disk (Offline Graceful Degradation).
-            // `syncAndReconcileList` below overwrites it with fresh data on
-            // success, same as any other cold path.
+            // `load()` returns a data-less `.expired` past the expiry threshold ("go resync"), but the
+            // payload is still on disk: paint it now, so a resync failing offline never leaves the screen
+            // emptier than the disk (Offline Graceful Degradation). `syncAndReconcileList` overwrites it.
             let recovered = await CacheCoordinator.shared.conversations.loadIgnoringExpiry(for: "list")
             let hadRecoveredData = !(recovered?.items.isEmpty ?? true)
             if hadRecoveredData, let recovered {
+                await ConversationListAvatarWarmup.decode(recovered.items)
                 setConversations(recovered.items)
                 isLoading = false
                 loadFailed = false

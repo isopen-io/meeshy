@@ -2986,6 +2986,29 @@ describe('CallService - updateCallStatus', () => {
     );
   });
 
+  it('#24185 — the first answer tells the conversation list, whose live-call count now includes the callee', async () => {
+    const ringingCall = createMockCallSession({
+      status: CallStatus.ringing,
+      answeredAt: null,
+      participants: [createMockParticipant({ user: createMockUser() })],
+      initiator: createMockUser(),
+      conversation: createMockConversation()
+    });
+    mockPrisma.callSession.findUnique
+      .mockResolvedValueOnce(ringingCall)
+      .mockResolvedValueOnce({ ...ringingCall, status: CallStatus.active, answeredAt: new Date() })
+      .mockResolvedValueOnce({ ...ringingCall, status: CallStatus.active, answeredAt: new Date() })
+      .mockResolvedValueOnce({ ...ringingCall, status: CallStatus.active, answeredAt: new Date() });
+    mockPrisma.callSession.updateMany.mockResolvedValue({ count: 1 });
+    const changed: Array<[string, string]> = [];
+    callService.setActiveCallChangedListener((conversationId, callId) => changed.push([conversationId, callId]));
+
+    await callService.updateCallStatus('call-123', CallStatus.active);
+    await callService.updateCallStatus('call-123', CallStatus.active);
+
+    expect(changed).toEqual([[ringingCall.conversationId, 'call-123']]);
+  });
+
   it('sets endedAt and duration when transitioning to terminal status', async () => {
     const startedAt = new Date(Date.now() - 30_000);
     const activeCall = createMockCallSession({

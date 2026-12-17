@@ -47,8 +47,8 @@ struct RootRouteDestination: View {
             .id(conv.id)
             .navigationBarHidden(true)
             .onAppear {
-                router.pendingReplyContext = nil
-                router.pendingForcedReadingMode = nil
+                if router.pendingReplyContext != nil { router.pendingReplyContext = nil } // #24171 : une écriture à vide réévalue toute la racine
+                if router.pendingForcedReadingMode != nil { router.pendingForcedReadingMode = nil }
             }
         case .settings:
             SettingsView()

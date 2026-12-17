@@ -37,6 +37,8 @@ import MeeshyUI
 struct RowPressBounceModifier: ViewModifier {
     let onTap: () -> Void
     let onTrigger: (CGRect) -> Void
+    /// Le doigt se pose : l'ouverture se prépare pendant qu'il est encore là (#24171).
+    var onPressBegan: () -> Void = {}
     /// La rangée se vide le temps de l'aperçu qui naît d'elle (#18722) :
     /// opacité seule, aucun relayout (`ConcealedWhilePreviewed`).
     let conversationId: String
@@ -73,15 +75,11 @@ struct RowPressBounceModifier: ViewModifier {
             // lit au déclenchement : le cadre d'où l'aperçu naît et où il
             // revient. Mesurée HORS de l'échelle d'appui : la carte rejoint la
             // ligne à sa vraie taille, et la rangée revient sans saut.
-            .background(
-                GeometryReader { geo in
-                    Color.clear
-                        .onAppear { frameBox.rect = geo.frame(in: .global) }
-                        .adaptiveOnChange(of: geo.frame(in: .global)) { _, frame in
-                            frameBox.rect = frame
-                        }
-                }
-            )
+            // Un seul modificateur, sans vue de fond ni `onChange` (#24180) : le
+            // `GeometryReader` en posait trois par ligne, mesurés au démarrage.
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                frameBox.rect = frame
+            }
             // Appui : réduction nette, atteinte vers ~0.2 s (léger delay pour
             // que les débuts de scroll/swipe ne fassent pas flasher la ligne).
             // Relâchement : rebond visible UNIQUEMENT si le menu s'est ouvert ;
@@ -120,7 +118,7 @@ struct RowPressBounceModifier: ViewModifier {
                             maximumDistance: 10,
                             perform: {},
                             onPressingChanged: { pressing in
-                                if pressing { triggered = false }
+                                if pressing { triggered = false; onPressBegan() }
                                 _ = press.handle(pressing ? .began : .released)
                                 isPressing = pressing
                             }

@@ -76,7 +76,11 @@ nonisolated final class ComposerLookPainterAdapter: StoryMediaLookPainting {
     private let person = OSAllocatedUnfairLock(
         initialState: ComposerPhotoLookPerson.author(id: nil, displayName: nil, username: nil))
     private let scenes = OSAllocatedUnfairLock(initialState: [String: CallLiveFrameScene]())
-    private let stillFaces = ComposerFaceEffects.export()
+    /// Construit au PREMIER look peint, jamais au lancement (#24180) : `install()` pose l'adaptateur
+    /// dans `main`, et ces effets montent un `CIContext` et une sonde Vision, mesurés sur iPhone dans
+    /// la première seconde du démarrage à froid. Une `static let` est paresseuse et sûre entre fils.
+    private static let stillFaceEffects = ComposerFaceEffects.export()
+    private var stillFaces: ComposerFaceEffects { Self.stillFaceEffects }
 
     /// Pose le peintre au démarrage du processus : avant lui, un look se lit neutre.
     static func install() {

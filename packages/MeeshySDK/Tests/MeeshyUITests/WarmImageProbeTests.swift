@@ -179,7 +179,10 @@ struct WarmImageProbeTests {
     func sized_components_probe_at_their_displayed_size() throws {
         let source = try sdkSource("Sources/MeeshyUI/Primitives/CachedAsyncImage.swift")
         let unsized = source.components(separatedBy: "WarmImageProbe.warmedImage(for: resolved)").count - 1
-        let sized = source.components(separatedBy: "WarmImageProbe.warmedImage(for: resolved, maxPixelSize:").count - 1
+        let sized = source.components(separatedBy: "WarmImageProbe.warmedImage(for: ")
+            .dropFirst()
+            .filter { call in call.prefix(while: { $0 != "\n" }).contains(", maxPixelSize:") }
+            .count
 
         #expect(unsized <= 1, "seule la miniature de `ProgressiveCachedImage`, sans taille, sonde au plafond d'écran")
         #expect(sized >= 6, "avatar (×2), bannière (×2), image dimensionnée et progressive dimensionnée sondent au palier affiché")

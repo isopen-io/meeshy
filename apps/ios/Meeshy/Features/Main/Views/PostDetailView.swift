@@ -411,11 +411,9 @@ struct PostDetailView: View {
                         // Par `onGeometryChange` : une préférence ne délivrait ici que `.zero` (#6708).
                         .onGeometryChange(for: CGSize.self) { $0.size } action: { sceneMeasures = sceneMeasures.recordingViewport($0, composerIsFocused: composerIsFocused) }
                         .onAppear {
-                            if showComments {
-                                delayed.run(after: .milliseconds(500)) {
-                                    attemptScrollToTargetComment(using: scrollProxy)
-                                }
-                            }
+                            ContentOpenTrace.shared.noteShown(.post)
+                            guard showComments else { return }
+                            delayed.run(after: .milliseconds(500)) { attemptScrollToTargetComment(using: scrollProxy) }
                         }
                         // Comments load asynchronously (and paginate), so the
                         // target may not exist at first render. Retry the scroll

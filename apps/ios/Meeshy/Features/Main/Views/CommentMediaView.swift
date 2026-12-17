@@ -310,6 +310,7 @@ struct CommentMediaView: View {
                     translatedAudios: media.translatedAudios,
                     initialTranscriptionLanguage: voice.servedLanguage,
                     onFullscreen: { openAudioFullscreen() },
+                    onRequestTranscription: transcribeVoice,
                     externalLanguage: voice.language,
                     availability: availability,
                     onDownload: onDownload,
@@ -320,6 +321,19 @@ struct CommentMediaView: View {
         }
         .frame(maxWidth: 320)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md))
+    }
+
+    /// « Transcrire » sur une voix pas encore transcrite (#24200). Le post est
+    /// lu au TAP dans la galerie de l'hôte, jamais pendant le rendu.
+    private var transcribeVoice: (() -> Void)? {
+        guard CommentVoiceTranscribeOffer.isOffered(
+            transcription: media.transcription, hostDeclaresThread: gallery != nil
+        ), let gallery else { return nil }
+        let commentId = commentId
+        return {
+            guard let postId = gallery.voiceTranscriptionPostId else { return }
+            CommentSheetRules.requestVoiceTranscription(postId: postId, commentId: commentId)
+        }
     }
 
     private func openAudioFullscreen() {

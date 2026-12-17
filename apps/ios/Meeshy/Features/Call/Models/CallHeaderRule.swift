@@ -108,3 +108,30 @@ struct CallHeaderNames: Equatable, Sendable {
         return CallHeaderNames(givenName: nil, groupName: groupName)
     }
 }
+
+/// #24195 · #24184 — l'indicateur « point · nom · durée » vit en haut à gauche, au-dessus de Réduire et
+/// Conversation ; quand ma vignette est en haut à gauche, il passe dessous et la vignette descend d'autant.
+/// Il ne se range jamais avec les boutons, et change de place en glissant (ressort), jamais d'un saut.
+nonisolated enum CallHeaderIndicatorPlacement: Equatable, Sendable {
+    case aboveButtons
+    case belowButtons
+
+    static let rowHeight: CGFloat = 44
+    static let gap: CGFloat = 4
+
+    static func resolve(selfTileCorner: CallSelfTileCorner, isSelfTileShown: Bool) -> CallHeaderIndicatorPlacement {
+        isSelfTileShown && selfTileCorner == .topLeading ? .belowButtons : .aboveButtons
+    }
+
+    var indicatorOffset: CGFloat {
+        self == .aboveButtons ? 0 : Self.rowHeight + Self.gap
+    }
+
+    var buttonsOffset: CGFloat {
+        self == .aboveButtons ? Self.rowHeight + Self.gap : 0
+    }
+
+    static func selfTileTopClearance(corner: CallSelfTileCorner, isIndicatorShown: Bool) -> CGFloat {
+        corner == .topLeading && isIndicatorShown ? rowHeight + gap : 0
+    }
+}

@@ -30,6 +30,10 @@ import MeeshyUI
 ///   `conversationContextMenu(for:)` (+Overlays) via `nativeContextMenu`.
 struct ConversationRowItem: View {
     let conversation: Conversation
+    /// L'empreinte de rendu, calculée UNE fois à la construction de la ligne (#24180) : `==` la
+    /// recalculait des deux côtés à chaque passe de la liste — hachage des traductions triées compris —,
+    /// et chaque ouverture de conversation republie la liste derrière elle.
+    let renderFingerprint: Int
     let community: MeeshyCommunity?
     let rowWidth: CGFloat
     let isDragging: Bool
@@ -220,7 +224,7 @@ struct ConversationRowItem: View {
                     // accessible via « Déplacer vers » dans le menu.
                     // AUCUN DragGesture custom ici — jamais (régression ff5d5649 : il figeait le scroll ; le
                     // LongPressGesture, distance max 10 pt, s'annule dès que le scroll démarre).
-                    .modifier(RowPressBounceModifier(onTap: onTap, onTrigger: onLongPress, conversationId: conversation.id))
+                    .modifier(RowPressBounceModifier(onTap: onTap, onTrigger: onLongPress, onPressBegan: ConversationOpeningWindowStore.preparing(conversation), conversationId: conversation.id))
                     // « Rejoindre » passe AU-DESSUS de la couche de gestes (#21692).
                     .overlayPreferenceValue(LiveCallJoinBoundsKey.self) { LiveCallJoinHitTarget(anchor: $0, join: joinLiveCall) }
                     .task {
@@ -479,7 +483,7 @@ enum ConversationRowMetrics {
 extension ConversationRowItem: @MainActor Equatable {
     static func == (lhs: ConversationRowItem, rhs: ConversationRowItem) -> Bool {
         lhs.conversation.id == rhs.conversation.id &&
-        lhs.conversation.renderFingerprint == rhs.conversation.renderFingerprint &&
+        lhs.renderFingerprint == rhs.renderFingerprint &&
         lhs.community?.id == rhs.community?.id &&
         lhs.rowWidth == rhs.rowWidth &&
         lhs.isDragging == rhs.isDragging &&

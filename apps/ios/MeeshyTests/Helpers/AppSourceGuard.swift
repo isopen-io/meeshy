@@ -416,6 +416,7 @@ enum AppSourceGuard {
     static let callViewCompanions = [
         "Meeshy/Features/Call/Views/CallDeviceControls.swift",
         "Meeshy/Features/Call/Views/CallCaptionsViews.swift",
+        "Meeshy/Features/Call/Views/CallTopChrome.swift",
     ]
 
     static func callViewSource() throws -> String {

@@ -68,9 +68,9 @@ extension MessageListViewController {
         PerfSignpost.signposter.endInterval("snapshot.build", _buildState)
         // ROULEAU: aucune animation d'insertion ni de suppression; seule l'entrée du dernier arrivé se joue sur SA cellule (#11223).
         noteDeletionCompensation(removing: previousItems.subtracting(Set(items)))
-        let _applyState = PerfSignpost.signposter.beginInterval("snapshot.apply", id: PerfSignpost.signposter.makeSignpostID())
+        let probe = SnapshotApplyProbe(conversationId: store.conversationId, messageCount: messageItems.count)
         applyToDataSource(snapshot) { [weak self] in
-            PerfSignpost.signposter.endInterval("snapshot.apply", _applyState)
+            probe.end()
             self?.finishSnapshotApply(shouldAutoScroll: shouldAutoScroll)
         }
     }

@@ -20,6 +20,7 @@ import { conversationQuery, conversationsQuery, refreshConversations } from './c
 import type { PendingAttachment } from '@/lib/send/attachments';
 
 import { apiDeps } from './deps';
+import { requestCommentVoiceTranscription } from './comment-voice-transcription';
 import { sendTransfer } from '@/lib/send/send-transfer-instance';
 import { feedQuery, refreshFeed } from './feed';
 import { performPostGesture, type PostGestureResult } from './feed-gestures';
@@ -258,6 +259,11 @@ export function reportPostAction(postId: string, reason: ReportReason): Promise<
 /** Le « Signaler » du menu « … » d'un commentaire (#8734). */
 export function reportCommentAction(commentId: string, reason: ReportReason): Promise<ReportOutcome> {
   return reportComment({ commentId, reason, deps: apiDeps });
+}
+
+/** `transcribeCommentVoiceAction` (#24200) — vrai quand la passerelle a accepté de transcrire le vocal du commentaire. */
+export function transcribeCommentVoiceAction(postId: string, commentId: string): Promise<boolean> {
+  return requestCommentVoiceTranscription({ ...apiDeps, postId, commentId }).then((result) => result.ok);
 }
 
 /** `recordShareAction` (#6278) — RÉFÉRENCE DE MODULE STABLE : compter un

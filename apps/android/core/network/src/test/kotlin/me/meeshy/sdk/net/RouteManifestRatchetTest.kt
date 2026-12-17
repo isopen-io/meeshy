@@ -214,8 +214,10 @@ class RouteManifestRatchetTest {
          * 191 : plus `POST /auth/phone/whatsapp-challenge` et `GET /auth/phone/whatsapp-challenge/:challengeId` (#24088 :
          * vérifier son numéro en envoyant un message WhatsApp), servies par la passerelle avant ses clients ; #24092 les
          * portera.
+         * 192 : plus `POST /posts/:postId/comments/:commentId/transcribe` (#24200 : la voix d'un commentaire se fait
+         * transcrire à la demande), servie par la passerelle et appelée par iOS ; #24205 la portera.
          */
-        const val TO_PORT_CEILING = 191
+        const val TO_PORT_CEILING = 192
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

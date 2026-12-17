@@ -54,6 +54,7 @@ export function CommentMedia({
   carrier,
   prism,
   fallbackLanguage = '',
+  onTranscribeVoice,
 }: {
   readonly media: readonly FeedMedia[];
   readonly commentId: string;
@@ -66,6 +67,8 @@ export function CommentMedia({
   readonly prism?: readonly string[] | undefined;
   /** La langue du commentaire, quand la transcription ne dit pas la sienne. */
   readonly fallbackLanguage?: string;
+  /** Demande la transcription d'un vocal resté sans (#24200) ; absent (visiteur) ⇒ aucune zone. */
+  readonly onTranscribeVoice?: (() => Promise<boolean>) | undefined;
 }) {
   const [opened, setOpened] = useState<number | null>(null);
   const shown = media.filter((piece) => (isImage(piece) || isVideo(piece) || isAudio(piece)) && piece.fileUrl !== '');
@@ -78,7 +81,7 @@ export function CommentMedia({
     <div data-comment-media="" className="flex flex-wrap gap-1.5 py-1">
       {shown.map((piece) =>
         isAudio(piece) ? (
-          <CommentVoice key={piece.id} piece={piece} prism={prism} fallbackLanguage={fallbackLanguage} language={language} onExpand={open(piece)} />
+          <CommentVoice key={piece.id} piece={piece} prism={prism} fallbackLanguage={fallbackLanguage} language={language} onExpand={open(piece)} onTranscribe={onTranscribeVoice} />
         ) : isVideo(piece) ? (
           <div key={piece.id} data-comment-video={piece.id} className="max-w-full" style={{ width: videoWidth(piece), ['--accent' as string]: 'var(--color-ios-brand)' }}>
             <VideoTile attachment={commentMediaAttachment(piece, commentId)} solo onExpand={open(piece)} />

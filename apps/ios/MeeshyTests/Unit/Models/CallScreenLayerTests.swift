@@ -312,7 +312,8 @@ final class CallScreenLayerTests: XCTestCase {
         XCTAssertTrue(chipBody.contains(".callChipGlass(isActive: isOpen, tint: .white)"), "ouvert, un disque blanc plein")
         XCTAssertTrue(chipBody.contains("MeeshyColors.indigo950"), "icône et texte sombres sur le blanc")
         XCTAssertTrue(chipBody.contains(".toggleStateAccessibility(isToggle: true, isActive: isOpen)"), "VoiceOver dit son état")
-        XCTAssertTrue(chipBody.contains("minHeight: 44"))
+        XCTAssertTrue(chipBody.contains(".frame(height: CallJournalButtonMetrics.visualHeight)"), "#24197 — disque réduit de deux cinquièmes")
+        XCTAssertTrue(chipBody.contains(".padding(.vertical, CallJournalButtonMetrics.touchOutset)"), "cible tactile gardée à 44 pt")
     }
 
     /// #19670 — la porte du journal est le pied des sous-titres, et couper les sous-titres le referme.

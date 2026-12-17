@@ -204,6 +204,8 @@
     "POST /api/v1/admin/ops/:operation",
     "POST /api/v1/admin/posts/:postId/gestures",
     "POST /api/v1/admin/posts/gestures",
+    "POST /api/v1/admin/rate-limits/reset",
+    "POST /api/v1/admin/rate-limits/users/:userId/reset",
     "POST /api/v1/admin/reports",
     "POST /api/v1/admin/reports/:id/assign",
     "POST /api/v1/admin/reports/:reportId/act",
@@ -521,6 +523,13 @@
    "routes": [
     "GET /api/v1/auth/phone/whatsapp-challenge/:challengeId",
     "POST /api/v1/auth/phone/whatsapp-challenge"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "Transcrire la voix d'un commentaire (#24200) : la passerelle sert la transcription à la demande d'un vocal de commentaire, et iOS offre « Transcrire » sur les posts, les réels et les stories. Android la portera avec son propre geste « Transcrire » (#24205).",
+   "routes": [
+    "POST /api/v1/posts/:postId/comments/:commentId/transcribe"
    ]
   },
   {

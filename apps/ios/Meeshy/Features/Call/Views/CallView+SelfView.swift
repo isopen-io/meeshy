@@ -22,7 +22,7 @@ extension CallView {
     func pipCenter(_ corner: PiPCorner, in container: CGSize, size: CGSize = CallSelfTileScale.standard.size, safeArea: EdgeInsets = .init()) -> CGPoint {
         let yields = selfTileYieldsToRails(in: container)
         let edge = { (inset: CGFloat) in CallRailsLayout.selfTileEdgeDistance(ownInset: inset + Self.pipMargin, safeHorizontal: Self.railsSafeHorizontal, yieldsToRails: yields) }
-        return corner.center(of: size, in: container, insets: EdgeInsets(top: safeArea.top + QualityThresholds.pipTopClearance + selfTileTopBannerClearance, leading: edge(safeArea.leading), bottom: safeArea.bottom + QualityThresholds.pipBottomClearance, trailing: edge(safeArea.trailing)))
+        return corner.center(of: size, in: container, insets: EdgeInsets(top: safeArea.top + QualityThresholds.pipTopClearance + selfTileTopBannerClearance + CallHeaderIndicatorPlacement.selfTileTopClearance(corner: corner, isIndicatorShown: headerCapsule != nil), leading: edge(safeArea.leading), bottom: safeArea.bottom + QualityThresholds.pipBottomClearance, trailing: edge(safeArea.trailing)))
     }
 
     /// #17965 — (…) ouvert en paysage, ma vignette cède le coin au rail (L2.8) ; la pile des bannières la laisse à côté (L1.8).
@@ -39,7 +39,7 @@ extension CallView {
     /// #17791 · #18227 — la place de la pile de bannières sous l'en-tête (partage local, enregistrement, capture, pastilles de service), à sa hauteur mesurée.
     var selfTileTopBannerClearance: CGFloat {
         guard !CallTopBannerStack.span(window: DeviceLayout.windowSize, safeHorizontal: Self.railsSafeHorizontal, selfTile: selfTileBannerNeighbor).keepsSelfTileBeside else { return 0 }
-        let counted = CallTopBannerStack.countedForSelfTile(isLocalScreenShareShown: callManager.screenShare.isSharing, isRecordingShown: callManager.recording.phase != .idle || callManager.recording.notice != nil, isCaptureAlertShown: transcriptionService.captureJournal.alert != nil, service: servicePills.banners)
+        let counted = CallTopBannerStack.countedForSelfTile(isLocalScreenShareShown: callManager.screenShare.isSharing, isRecordingShown: callManager.recording.phase.showsTopCapsule, isCaptureAlertShown: transcriptionService.captureJournal.alert != nil, service: servicePills.banners)
         return CallTopBannerStack.selfTileClearance(counted: counted, heights: topBannerHeights)
     }
 

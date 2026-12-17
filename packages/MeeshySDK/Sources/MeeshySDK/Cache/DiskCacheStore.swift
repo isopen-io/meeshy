@@ -599,8 +599,9 @@ public actor DiskCacheStore: ReadableCacheStore {
     /// du palier, pas celui d'un écran.
     nonisolated public func warmedImage(for urlString: String, maxPixelSize: CGFloat) -> UIImage? {
         let bucket = DecodedBitmapStore.bucket(for: maxPixelSize)
-        let cacheKey = DecodedBitmapStore.cacheKey(fileKey: Self.fileKey(for: urlString), bucket: bucket)
-        if let cached = DecodedBitmapStore.image(forKey: cacheKey) { return cached }
+        let fileKey = Self.fileKey(for: urlString)
+        if let cached = DecodedBitmapStore.image(fileKey: fileKey, atLeast: bucket) { return cached }
+        let cacheKey = DecodedBitmapStore.cacheKey(fileKey: fileKey, bucket: bucket)
         guard let fileURL = cachedFileURL(for: urlString),
               let image = DecodedBitmapStore.downsampledImage(fileURL: fileURL,
                                                                maxPixelSize: Self.warmedDecodeSize(for: maxPixelSize),
@@ -640,7 +641,7 @@ public actor DiskCacheStore: ReadableCacheStore {
     public static let fullFormatPixelCap: CGFloat = 1200
 
     nonisolated public static func cachedImage(for urlString: String, maxPixelSize: CGFloat) -> UIImage? {
-        DecodedBitmapStore.image(forKey: DecodedBitmapStore.cacheKey(fileKey: fileKey(for: urlString), bucket: DecodedBitmapStore.bucket(for: maxPixelSize)))
+        DecodedBitmapStore.image(fileKey: fileKey(for: urlString), atLeast: DecodedBitmapStore.bucket(for: maxPixelSize))
     }
 
     nonisolated public static func hasAnyCachedImageVariant(for urlString: String) -> Bool {
@@ -656,7 +657,7 @@ public actor DiskCacheStore: ReadableCacheStore {
         // cap 1200 la rendrait visiblement plus douce qu'avant ce changement.
         let decodePixelSize = bucket ?? maxPixelSize
 
-        if let cached = DecodedBitmapStore.image(forKey: cacheKey) {
+        if let cached = DecodedBitmapStore.image(fileKey: fileKey, atLeast: bucket) {
             return cached
         }
 
