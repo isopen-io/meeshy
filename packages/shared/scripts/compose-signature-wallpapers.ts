@@ -3,7 +3,7 @@
  * Meeshy en peint un par défaut sous chaque type de conversation (`CONVERSATION_DEFAULT_WALLPAPERS`), donc chaque
  * client les embarque.
  *
- *   cd docs/product/fonds-signature/generateur && python3 catalogue.py .. ../../../../packages/shared/scripts/signature-wallpapers/designs.json
+ *   cd docs/product/fonds-signature/generateur && python3 catalogue.py .. ../../../../packages/shared/design/appearance/wallpapers/signature
  *   cd packages/shared && bun scripts/compose-signature-wallpapers.ts
  *
  * Le dessin vient des fonds de `docs/product/fonds-signature/`, traduits au contrat par `catalogue.py` ; ce script
@@ -51,9 +51,15 @@ const PACK_TEXT: Readonly<Record<Language, { readonly name: string; readonly des
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/** Les onze fonds, chacun lu par le contrat d'un FOND ; un seul refus arrête tout. */
-export function signatureWallpapers(source: string = join(HERE, 'signature-wallpapers/designs.json')): readonly AppearanceDesign[] {
-  const { designs } = JSON.parse(readFileSync(source, 'utf8')) as { readonly designs: readonly unknown[] };
+/**
+ * Les onze fonds, un fichier chacun (`design/appearance/wallpapers/signature/<clé>.json`) : le fil web ne charge que
+ * celui du type de sa conversation, jamais le catalogue entier (#24363). Chacun est lu par le contrat d'un FOND ; un seul
+ * refus arrête tout.
+ */
+export const SIGNATURE_WALLPAPER_SOURCE = join(HERE, '../design/appearance/wallpapers/signature');
+
+export function signatureWallpapers(source: string = SIGNATURE_WALLPAPER_SOURCE): readonly AppearanceDesign[] {
+  const designs = SIGNATURE_WALLPAPER_KEYS.map((key) => JSON.parse(readFileSync(join(source, `${key}.json`), 'utf8')) as unknown);
   const parsed = designs.map((design) => {
     const checked = parseAppearanceDesign(design, 'wallpaper');
     if (checked === null) throw new Error(`${(design as { key?: string }).key} : refusé par le contrat d'un fond`);

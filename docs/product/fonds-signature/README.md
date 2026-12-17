@@ -8,7 +8,7 @@ Onze fonds d'écran pour le fil de conversation, chacun en `clair/` et `sombre/`
 | moyen | `bulles`, `voix`, `diffusion`, `trame`, `constellation` |
 | léger | `plume`, `routes`, `aurore` |
 
-Ces fonds sont livrés dans le pack Essentiels (#24350), installé d'office et non supprimable. `generateur/catalogue.py` les convertit au contrat `AppearanceDesign` (`packages/shared/scripts/signature-wallpapers/designs.json`), puis `packages/shared/scripts/compose-signature-wallpapers.ts` les pose dans le catalogue.
+Ces fonds sont livrés dans le pack Essentiels (#24350), installé d'office et non supprimable. `generateur/catalogue.py` les convertit au contrat `AppearanceDesign` (un fichier par fond, `packages/shared/design/appearance/wallpapers/signature/<clé>.json` ; le fil web ne charge que celui de son type), puis `packages/shared/scripts/compose-signature-wallpapers.ts` les pose dans le catalogue.
 
 Fond par défaut de chaque type de conversation (`CONVERSATION_DEFAULT_WALLPAPERS`) : privée → Prisme, groupe → Bulles, publique → Constellation, globale → Routes, diffusion → Diffusion.
 

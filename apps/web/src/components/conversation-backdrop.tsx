@@ -6,7 +6,7 @@ import { apiDeps } from '@/lib/api/deps';
 import type { Conversation } from '@/lib/api/types';
 import { backdropViewOf } from '@/lib/appearance/backdrop-view';
 import { appearanceOf } from '@/lib/appearance/read';
-import { useBackdropPhoto, useMediaFlag, useScheme, useWallpaperDesign } from '@/lib/appearance/use-backdrop';
+import { useBackdropPhoto, useMediaFlag, useScheme, useSignatureWallpaper, useWallpaperDesign } from '@/lib/appearance/use-backdrop';
 
 import { PackLottieLayer } from './pack-lottie-layer';
 
@@ -43,7 +43,7 @@ export function ConversationBackdrop({
   const reducedTransparency = useMediaFlag('(prefers-reduced-transparency: reduce)');
   const design = useWallpaperDesign(background.kind === 'design' ? { pack: background.pack, design: background.design } : null);
   const signatureRef = defaultWallpaperFor(conversation.type);
-  const signature = useWallpaperDesign(signatureRef);
+  const signature = useSignatureWallpaper(signatureRef.design);
   const photoSrc = useBackdropPhoto({ conversationId: conversation.id, attachmentId: background.kind === 'photo' ? background.attachmentId : null, deps });
 
   const view = backdropViewOf({ appearance, scheme, accent, design, photoSrc, reducedTransparency, signature });
@@ -61,8 +61,9 @@ export function ConversationBackdrop({
           data-appearance="design"
           {...(paintsSignature ? { 'data-wallpaper': `${signatureRef.pack}/${signatureRef.design}` } : {})}
           {...(view.flipInRtl ? { 'data-flip-rtl': '' } : {})}
+          {...(view.driftPeriod === undefined ? {} : { 'data-drift': '' })}
           aria-hidden
-          style={{ backgroundImage: 'none', ...view.style }}
+          style={{ backgroundImage: 'none', ...view.style, ...(view.driftPeriod === undefined ? {} : { '--drift-period': `${view.driftPeriod}px` }) } as CSSProperties}
         >
           {appearance.animate && !paintsSignature ? <PackLottieLayer lottie={design?.lottie} /> : null}
         </div>

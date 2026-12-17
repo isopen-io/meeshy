@@ -25,7 +25,8 @@ export type BackdropStyle = {
 export type BackdropView =
   | { readonly kind: 'signature' }
   | { readonly kind: 'solid'; readonly style: BackdropStyle }
-  | { readonly kind: 'design'; readonly style: BackdropStyle; readonly flipInRtl: boolean }
+  /** `driftPeriod` : la hauteur d'une tuile droite, en px CSS ; la couche dérive sous le fil d'une période toutes les quatre défilées (#24363). */
+  | { readonly kind: 'design'; readonly style: BackdropStyle; readonly flipInRtl: boolean; readonly driftPeriod?: number }
   | { readonly kind: 'photo'; readonly src: string; readonly blur: number; readonly veil: number; readonly veilColor: string };
 
 const SCENE_WIDTH = 360;
@@ -79,6 +80,12 @@ export function designStyle(args: { readonly pack: string; readonly design: Appe
 
 export const designStyleCacheSize = (): number => cache.size;
 
+function designView(args: { readonly pack: string; readonly design: AppearanceDesign; readonly scheme: AppearanceScheme; readonly accent: string }): BackdropView {
+  const { design } = args;
+  const view = { kind: 'design', style: designStyle(args), flipInRtl: design.scene?.anchor === 'bottom-end' } as const;
+  return design.tile !== undefined && design.tile.rotation === 0 ? { ...view, driftPeriod: design.tile.height * design.tile.scale } : view;
+}
+
 export function backdropViewOf(args: {
   readonly appearance: ConversationAppearance;
   readonly scheme: AppearanceScheme;
@@ -96,7 +103,7 @@ export function backdropViewOf(args: {
   const signature: BackdropView =
     args.signature === undefined
       ? { kind: 'signature' }
-      : { kind: 'design', style: designStyle({ pack: SIGNATURE_WALLPAPER_PACK, design: args.signature, scheme, accent }), flipInRtl: args.signature.scene?.anchor === 'bottom-end' };
+      : designView({ pack: SIGNATURE_WALLPAPER_PACK, design: args.signature, scheme, accent });
   switch (background.kind) {
     case 'signature':
       return signature;
@@ -105,7 +112,7 @@ export function backdropViewOf(args: {
     case 'design':
       return design === undefined
         ? signature
-        : { kind: 'design', style: designStyle({ pack: background.pack, design, scheme, accent }), flipInRtl: design.scene?.anchor === 'bottom-end' };
+        : designView({ pack: background.pack, design, scheme, accent });
     case 'photo':
       return photoSrc === undefined
         ? signature

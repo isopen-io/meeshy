@@ -10,7 +10,7 @@ commandes M L H V C S Q A Z (les lecteurs iOS et Android ne lisent rien d'autre)
 opacité, et l'éclaircit jusqu'au budget en retirant des MOTIFS entiers — un motif et ses copies de
 raccord partagent leur position modulo la tuile, donc la tuile reste raccordée.
 """
-import hashlib, json, math, re, sys
+import hashlib, json, math, os, re, sys
 import xml.etree.ElementTree as ET
 from svgelements import Arc, Close, CubicBezier, Line, Matrix, Move, Path, QuadraticBezier, Circle, Ellipse, Polygon, Polyline, SimpleLine
 
@@ -239,7 +239,10 @@ def pack(name, kept, size, scale, spec):
 
 
 if __name__ == '__main__':
+    # Un fichier par fond : le fil ne charge que celui de son type (#24363).
     folder, out = sys.argv[1], sys.argv[2]
-    designs = [build(name, folder, spec) for name, spec in WALLPAPERS.items()]
-    with open(out, 'w') as f:
-        f.write(json.dumps({'designs': designs}, indent=2, ensure_ascii=False) + '\n')
+    os.makedirs(out, exist_ok=True)
+    for name, spec in WALLPAPERS.items():
+        design = build(name, folder, spec)
+        with open(os.path.join(out, design['key'] + '.json'), 'w') as f:
+            f.write(json.dumps(design, indent=2, ensure_ascii=False) + '\n')

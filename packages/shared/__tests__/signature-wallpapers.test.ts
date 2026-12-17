@@ -26,6 +26,13 @@ describe('les onze fonds signature vivent dans le pack Essentiels, que personne 
     expect(essentiels?.designs.map((design) => design.key)).toEqual(['monogramme', 'chevrons', 'aurore', 'maille', ...SIGNATURE_WALLPAPER_KEYS]);
   });
 
+  it('chaque fond a son fichier, identique à l’entrée du catalogue : le fil web le charge seul, sans le catalogue (#24363)', () => {
+    SIGNATURE_WALLPAPER_KEYS.forEach((key) => {
+      const file = JSON.parse(readFileSync(join(DIR, `wallpapers/signature/${key}.json`), 'utf8')) as unknown;
+      expect(file, key).toEqual(essentiels?.designs.find((design) => design.key === key));
+    });
+  });
+
   it('chaque fond passe le contrat d’un fond, et le pack entier passe celui d’un pack de fonds', () => {
     essentiels?.designs.forEach((design) => expect(parseAppearanceDesign(design, 'wallpaper'), design.key).not.toBeNull());
     expect(parseAppearancePackContract({ domain: 'wallpaper', designs: essentiels?.designs })?.designs).toHaveLength(15);

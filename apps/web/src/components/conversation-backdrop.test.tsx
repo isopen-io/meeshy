@@ -36,7 +36,7 @@ afterEach(() => {
 
 const offline: ConversationsDeps = { source: 'fixtures', transport: undefined } as unknown as ConversationsDeps;
 
-async function show(c: Conversation, deps: ConversationsDeps = offline): Promise<HTMLElement> {
+async function show(c: Conversation, deps: ConversationsDeps = offline, appearance?: string): Promise<HTMLElement> {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () => {
     root.render(
@@ -45,7 +45,7 @@ async function show(c: Conversation, deps: ConversationsDeps = offline): Promise
       </QueryClientProvider>,
     );
   });
-  for (let i = 0; i < 20 && host.querySelector('[data-appearance]') === null; i += 1) {
+  for (let i = 0; i < 20 && host.querySelector(appearance === undefined ? '[data-appearance]' : `[data-appearance='${appearance}']`) === null; i += 1) {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 25));
     });
@@ -64,6 +64,14 @@ describe('le fond du fil', () => {
       const backdrop = await show(conversation(undefined, type));
       expect(backdrop.dataset['wallpaper']).toBe(`essentiels/${design}`);
     }
+  });
+
+  test('un motif en tuile droite déclare sa période de dérive : le CSS le fait défiler à ×0,25 sous le fil (#24363)', async () => {
+    const backdrop = await show(conversation());
+    expect(backdrop.hasAttribute('data-drift')).toBe(true);
+    expect(backdrop.style.getPropertyValue('--drift-period')).toMatch(/^\d+(\.\d+)?px$/);
+    const scene = await show(conversation(chosen({ kind: 'design', pack: 'illustrations', design: 'baobab' })));
+    expect(scene.hasAttribute('data-drift')).toBe(false);
   });
 
   test('un fond choisi ne porte pas la marque du fond signature', async () => {
@@ -115,7 +123,7 @@ describe('le fond du fil', () => {
     }
     (globalThis as { Image: unknown }).Image = LoadingImage;
     try {
-      const backdrop = await show(conversation(chosen({ kind: 'photo', attachmentId: 'b'.repeat(24), veil: 0.3, blur: 4 })), deps);
+      const backdrop = await show(conversation(chosen({ kind: 'photo', attachmentId: 'b'.repeat(24), veil: 0.3, blur: 4 })), deps, 'photo');
       expect(backdrop.dataset['appearance']).toBe('photo');
       expect(backdrop.innerHTML).toContain('cdn.x/p.jpg');
       expect(calls.map((call) => call.path)).toEqual([`/api/v1/attachments/${'b'.repeat(24)}/metadata`]);
@@ -138,7 +146,7 @@ describe('le fond du fil', () => {
     }
     (globalThis as { Image: unknown }).Image = CachedFullImage;
     try {
-      const backdrop = await show(conversation(chosen({ kind: 'photo', attachmentId: id, veil: 0.3, blur: 4 })), deps);
+      const backdrop = await show(conversation(chosen({ kind: 'photo', attachmentId: id, veil: 0.3, blur: 4 })), deps, 'photo');
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 120));
       });
