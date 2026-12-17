@@ -54,6 +54,8 @@ final class CallRecordingConsentNotifierTests: XCTestCase {
         XCTAssertEqual(category.identifier, MeeshyNotificationCategory.callRecordingConsent.rawValue)
         XCTAssertEqual(category.actions.map(\.identifier), [MeeshyNotificationAction.callRecordingRefuse.rawValue, MeeshyNotificationAction.callRecordingAccept.rawValue])
         XCTAssertEqual(category.actions.map(\.title), [CallRecordingCopy.refuse, CallRecordingCopy.accept])
+        XCTAssertTrue(category.actions[1].options.contains(.authenticationRequired), "accepter d'être enregistré exige un appareil déverrouillé")
+        XCTAssertFalse(category.actions[0].options.contains(.authenticationRequired), "refuser reste possible verrouillé : c'est l'issue sûre")
     }
 
     func test_anAction_answersOnlyTheQuestionInProgress() {

@@ -18,7 +18,7 @@ enum CallRecordingConsentNotification {
 
     static func category(bundle: Bundle) -> UNNotificationCategory {
         let refuse = UNNotificationAction(identifier: MeeshyNotificationAction.callRecordingRefuse.rawValue, title: CallRecordingCopy.refuse, options: [])
-        let accept = UNNotificationAction(identifier: MeeshyNotificationAction.callRecordingAccept.rawValue, title: CallRecordingCopy.accept, options: [])
+        let accept = UNNotificationAction(identifier: MeeshyNotificationAction.callRecordingAccept.rawValue, title: CallRecordingCopy.accept, options: [.authenticationRequired])
         return UNNotificationCategory(identifier: MeeshyNotificationCategory.callRecordingConsent.rawValue, actions: [refuse, accept], intentIdentifiers: [], options: [])
     }
 
