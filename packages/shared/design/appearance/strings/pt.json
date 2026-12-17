@@ -2,7 +2,7 @@
   "packs": {
     "essentiels": {
       "name": "Essenciais",
-      "description": "Os padrões e gradientes de base."
+      "description": "Os padrões e gradientes de base, e os dez fundos assinatura da Meeshy."
     },
     "heritages": {
       "name": "Heranças",
@@ -331,7 +331,17 @@
     "fond-artifice-vif": "Explosões ao longe",
     "fond-confettis-vif": "Confetes a cair",
     "fond-minuit-vif": "Meia-noite estrelada",
-    "fond-champagne-vif": "Bolhas a subir"
+    "fond-champagne-vif": "Bolhas a subir",
+    "signature-prisme": "Prisma",
+    "signature-alphabets": "Alfabetos",
+    "signature-facettes": "Facetas",
+    "signature-bulles": "Balões",
+    "signature-voix": "Vozes",
+    "signature-trame": "Trama",
+    "signature-constellation": "Constelação",
+    "signature-plume": "Pena",
+    "signature-routes": "Rotas",
+    "signature-aurore": "Alvorada"
   },
   "rings": {
     "filet": "Filete",

@@ -2,7 +2,7 @@
   "packs": {
     "essentiels": {
       "name": "Esenciales",
-      "description": "Los motivos y degradados básicos."
+      "description": "Los motivos y degradados básicos, y los diez fondos de firma de Meeshy."
     },
     "heritages": {
       "name": "Herencias",
@@ -331,7 +331,17 @@
     "fond-artifice-vif": "Destellos lejanos",
     "fond-confettis-vif": "Confeti que cae",
     "fond-minuit-vif": "Medianoche estrellada",
-    "fond-champagne-vif": "Burbujas que suben"
+    "fond-champagne-vif": "Burbujas que suben",
+    "signature-prisme": "Prisma",
+    "signature-alphabets": "Alfabetos",
+    "signature-facettes": "Facetas",
+    "signature-bulles": "Burbujas",
+    "signature-voix": "Voces",
+    "signature-trame": "Trama",
+    "signature-constellation": "Constelación",
+    "signature-plume": "Pluma",
+    "signature-routes": "Rutas",
+    "signature-aurore": "Alba"
   },
   "rings": {
     "filet": "Filete",

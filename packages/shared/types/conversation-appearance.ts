@@ -77,6 +77,31 @@ export const DEFAULT_APPEARANCE: ConversationAppearance = {
   animate: true,
 };
 
+/**
+ * LE FOND PAR DÉFAUT DE CHAQUE TYPE DE CONVERSATION (#24350) — ce que peint `signature`, le fond de « rien de choisi ».
+ * Des modèles du pack `essentiels`, installé d'office et que personne ne retire : chaque client les embarque, donc le
+ * premier rendu du fil a déjà son fond, sans réseau. Le catalogue embarqué par iOS et Android porte cette table
+ * (`conversationDefaults`), aucun client ne la recopie. Rien de stocké ne change : `{ kind: 'signature' }` reste la
+ * valeur « rien de choisi », et un ancien client continue d'y peindre son dégradé.
+ */
+export const SIGNATURE_WALLPAPER_PACK = 'essentiels';
+
+export const CONVERSATION_DEFAULT_WALLPAPERS = {
+  direct: 'signature-prisme',
+  group: 'signature-bulles',
+  public: 'signature-constellation',
+  global: 'signature-routes',
+  broadcast: 'signature-constellation',
+} as const satisfies Readonly<Record<string, string>>;
+
+const isDefaultedType = (type: string): type is keyof typeof CONVERSATION_DEFAULT_WALLPAPERS => Object.prototype.hasOwnProperty.call(CONVERSATION_DEFAULT_WALLPAPERS, type);
+
+/** Le fond par défaut d'un type ; un type inconnu (d'une passerelle plus récente) se lit comme une conversation privée. */
+export function defaultWallpaperFor(type: string | null | undefined): { readonly pack: string; readonly design: string } {
+  const key = typeof type === 'string' && isDefaultedType(type) ? type : 'direct';
+  return { pack: SIGNATURE_WALLPAPER_PACK, design: CONVERSATION_DEFAULT_WALLPAPERS[key] };
+}
+
 /** STRICT : la passerelle, à l'écriture. `null` ⇒ 400 `INVALID_APPEARANCE`. */
 export const parseConversationAppearance = (input: unknown): ConversationAppearance | null => {
   const parsed = ConversationAppearanceSchema.safeParse(input);

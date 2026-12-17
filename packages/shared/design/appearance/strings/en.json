@@ -2,7 +2,7 @@
   "packs": {
     "essentiels": {
       "name": "Essentials",
-      "description": "The basic patterns and gradients."
+      "description": "The basic patterns and gradients, and Meeshy’s ten signature wallpapers."
     },
     "heritages": {
       "name": "Heritage",
@@ -331,7 +331,17 @@
     "fond-artifice-vif": "Distant bursts",
     "fond-confettis-vif": "Falling confetti",
     "fond-minuit-vif": "Starry midnight",
-    "fond-champagne-vif": "Rising bubbles"
+    "fond-champagne-vif": "Rising bubbles",
+    "signature-prisme": "Prism",
+    "signature-alphabets": "Alphabets",
+    "signature-facettes": "Facets",
+    "signature-bulles": "Bubbles",
+    "signature-voix": "Voices",
+    "signature-trame": "Weave",
+    "signature-constellation": "Constellation",
+    "signature-plume": "Feather",
+    "signature-routes": "Routes",
+    "signature-aurore": "Dawn"
   },
   "rings": {
     "filet": "Hairline",
