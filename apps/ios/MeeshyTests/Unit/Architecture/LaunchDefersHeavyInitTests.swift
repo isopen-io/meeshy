@@ -70,11 +70,22 @@ final class LaunchDefersHeavyInitTests: XCTestCase {
     }
 
     /// La première conversation ouverte construisait `StickerPackRevisionStore.shared` sur le fil principal,
-    /// en énumérant les paquets de l'application et en lisant l'index du cache pré-rempli (#24171).
+    /// en énumérant les paquets de l'application et en lisant l'index du cache pré-rempli (#24171). Sans
+    /// `@concurrent`, une fonction `nonisolated async` hérite ici de l'acteur appelant (SE-0461) : la tâche
+    /// lancée depuis le MainActor y restait.
     func test_theStickerRevisionStore_isBuiltOffTheMainThreadAfterLaunch() throws {
         let launch = try source("Meeshy/MeeshyApp+LaunchSequence.swift")
 
         XCTAssertTrue(launch.contains("Task(priority: .utility) { await Self.buildStickerRevisionsOffMain() }"))
-        XCTAssertTrue(launch.contains("nonisolated static func buildStickerRevisionsOffMain() async { _ = StickerPackRevisionStore.shared }"))
+        XCTAssertTrue(launch.contains("@concurrent nonisolated static func buildStickerRevisionsOffMain() async { _ = StickerPackRevisionStore.shared }"))
+    }
+
+    /// Le premier post ou la première story ouverts créaient le contexte Core Image partagé (Metal, ≈ 20 ms)
+    /// sur le fil principal, au milieu de leur première image (iPhone, Release, #24213).
+    func test_theStoryRenderingContext_isBuiltOffTheMainThreadAfterLaunch() throws {
+        let launch = try source("Meeshy/MeeshyApp+LaunchSequence.swift")
+
+        XCTAssertTrue(launch.contains("Task(priority: .utility) { await Self.buildStoryRenderingOffMain() }"))
+        XCTAssertTrue(launch.contains("@concurrent nonisolated static func buildStoryRenderingOffMain() async { _ = StoryRenderingContext.shared }"))
     }
 }
