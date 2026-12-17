@@ -69,6 +69,7 @@ final class ConversationViewModelOpeningSeedTests: XCTestCase {
     // MARK: - La fenêtre préparée au toucher
 
     private func seedRecords(_ count: Int, into pool: DatabaseQueue) async throws -> [MessageRecord] {
+        let conversationId = conversationId
         let base = Date().addingTimeInterval(-3_600)
         let records: [MessageRecord] = (0..<count).map { i in
             var record = MessageStoreObservationHelper.makeRecord(
@@ -80,7 +81,6 @@ final class ConversationViewModelOpeningSeedTests: XCTestCase {
             return record
         }
         try await pool.write { db in for record in records { try record.insert(db) } }
-        let conversationId = conversationId
         return try await pool.read { db in
             try MessageRecord.filter(Column("conversationId") == conversationId).order(Column("createdAt")).fetchAll(db)
         }
