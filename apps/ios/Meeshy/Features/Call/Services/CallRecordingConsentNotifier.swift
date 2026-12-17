@@ -52,6 +52,8 @@ final class CallRecordingConsentNotifier {
         self.isAppActive = isAppActive
     }
 
+    nonisolated deinit {}
+
     func attach(to controller: CallRecordingController, participantName: @escaping (String) -> String) {
         subscription = controller.$phase
             .combineLatest(controller.$kind)
