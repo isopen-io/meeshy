@@ -60,7 +60,7 @@ public enum ConversationPreviewComposer {
 
     // MARK: - Priorités 1 à 4
 
-    /// #24305 — « N 👥 · durée » : ni logo ni « Appel en cours », la pastille « Entrer » / « Dedans » dit le reste.
+    /// #24305 — logo d'appel + « N 👥 · durée », sans « Appel en cours » : la pastille « Joindre » / « Dedans » dit le reste.
     private static func activeCallLine(_ call: ConversationActiveCall, now: Date) -> ConversationPreview {
         let count = max(0, call.participantCount)
         let people: [ConversationPreviewSegment] = count > 0 ? [.label("\(count) 👥")] : []
@@ -68,6 +68,7 @@ public enum ConversationPreviewComposer {
         return ConversationPreview(
             kind: .activeCall,
             tone: .success,
+            icon: call.kind == "video" ? .callVideo : .callAudio,
             segments: people + [.label(elapsed)],
             offersJoin: true
         )

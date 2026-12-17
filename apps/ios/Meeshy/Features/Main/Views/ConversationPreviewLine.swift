@@ -290,7 +290,7 @@ struct ConversationPreviewLine: View {
                         .foregroundColor(.white)
                         .padding(.horizontal, MeeshySpacing.smPlus)
                         .padding(.vertical, MeeshySpacing.xs)
-                        .background(Capsule().fill(MeeshyColors.brandPrimary))
+                        .background(Capsule().fill(joinPresence == .inTheCall ? MeeshyColors.success : MeeshyColors.brandPrimary))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(joinPresence == .inTheCall

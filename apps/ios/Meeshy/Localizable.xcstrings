@@ -25,25 +25,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entrar"
+            "value": "Unirse"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entrer"
+            "value": "Joindre"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entra"
+            "value": "Unisciti"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entrar"
+            "value": "Participar"
           }
         }
       }

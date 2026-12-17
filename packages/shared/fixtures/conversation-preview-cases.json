@@ -4139,7 +4139,7 @@
     },
     {
       "id": "active-call-one-video",
-      "matrix": "Priorité 1 — appel vidéo à un participant : « N 👥 · durée », sans logo (#24305)",
+      "matrix": "Priorité 1 — appel vidéo à un participant : « N 👥 · durée », logo gardé (#24305)",
       "input": {
         "viewerId": "u-me",
         "language": "fr",
@@ -4157,7 +4157,7 @@
       },
       "expected": {
         "tone": "success",
-        "icon": null,
+        "icon": "call-video",
         "author": null,
         "kind": "active-call",
         "segments": [
@@ -4172,7 +4172,7 @@
         ],
         "action": "join"
       },
-      "text": "1 👥 · 0:05"
+      "text": "📹 1 👥 · 0:05"
     },
     {
       "id": "system-legacy-without-key",
@@ -4469,7 +4469,7 @@
     },
     {
       "id": "active-call",
-      "matrix": "Priorité 1 — appel en cours : « N 👥 · durée », sans logo (#24305)",
+      "matrix": "Priorité 1 — appel en cours : « N 👥 · durée », logo gardé (#24305)",
       "input": {
         "viewerId": "u-me",
         "language": "fr",
@@ -4499,7 +4499,7 @@
       },
       "expected": {
         "tone": "success",
-        "icon": null,
+        "icon": "call-audio",
         "author": null,
         "kind": "active-call",
         "segments": [
@@ -4514,7 +4514,7 @@
         ],
         "action": "join"
       },
-      "text": "3 👥 · 2:00"
+      "text": "📞 3 👥 · 2:00"
     },
     {
       "id": "typing-one",

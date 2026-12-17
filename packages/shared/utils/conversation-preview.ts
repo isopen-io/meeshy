@@ -283,13 +283,14 @@ export function composeConversationPreview(input: ConversationPreviewInput): Con
   return messageLine(lastMessage, input, str);
 }
 
-/** #24305 — « N 👥 · durée » : ni logo ni « Appel en cours », la pastille « Entrer » / « Dedans » dit le reste. */
+/** #24305 — logo d'appel + « N 👥 · durée », sans « Appel en cours » : la pastille « Joindre » / « Dedans » dit le reste. */
 function activeCallLine(call: ConversationActiveCall, now: number): ConversationPreview {
   const count = Math.max(0, Math.floor(call.participantCount));
   const elapsedSeconds = Math.max(0, (now - msOf(call.startedAt)) / 1000);
   return preview({
     kind: 'active-call',
     tone: 'success',
+    icon: call.kind === 'video' ? 'call-video' : 'call-audio',
     segments: [...(count > 0 ? [label(`${count} 👥`)] : []), label(formatClock(elapsedSeconds))],
     action: 'join',
   });
