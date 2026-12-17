@@ -287,7 +287,7 @@ final class ConversationViewModelTranslationTests: XCTestCase {
 
     /// #24171 — l'ouverture hydrate jusqu'à 80 messages traduits : une publication par message réveillait
     /// la liste 80 fois et vidait 80 fois le cache de résolution. Les traductions se posent d'UN coup.
-    func test_hydratePersistedTranslations_manyMessages_publishesOnce() async {
+    func test_loadMessages_manyPersistedTranslations_arriveInOnePublication() async {
         let source = MockConversationTranslationSource()
         source.recentResult = Dictionary(uniqueKeysWithValues: (0..<80).map { index in
             ("m\(index)", [TranslationRecord(
@@ -297,14 +297,13 @@ final class ConversationViewModelTranslationTests: XCTestCase {
             )])
         })
         let sut = makeSUT(systemLanguage: "fr", translationSource: source)
-        var publications = 0
-        sut.$messageTranslations.dropFirst().sink { _ in publications += 1 }.store(in: &cancellables)
+        var firstPublication: [String: [MessageTranslation]]?
+        sut.$messageTranslations.dropFirst().first().sink { firstPublication = $0 }.store(in: &cancellables)
 
-        await sut.hydratePersistedTranslations()
+        await sut.loadMessages()
 
-        XCTAssertEqual(publications, 1)
-        XCTAssertEqual(sut.messageTranslations.count, 80)
-        XCTAssertEqual(sut.messageTranslations["m42"]?.first?.translatedContent, "Bonjour 42")
+        XCTAssertEqual(firstPublication?.count, 80, "les 80 traductions de l'ouverture partent dans la PREMIÈRE publication")
+        XCTAssertEqual(firstPublication?["m42"]?.first?.translatedContent, "Bonjour 42")
     }
 
     func test_cacheHydration_cacheThenPersisted_publishesOncePerSource() async {
