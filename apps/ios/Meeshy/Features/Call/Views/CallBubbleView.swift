@@ -339,7 +339,7 @@ struct CallBubbleView: View {
                 let room = topEdge(in: geometry)
                 let height = CallReducedForm.elasticVerticalTranslation(value.translation.height, room: room)
                 dragTranslation = CGSize(width: value.translation.width, height: height)
-                let progress = CallReducedForm.dockProgress(topEdge: room + height)
+                let progress = CallReducedForm.dockProgress(topEdge: room + value.translation.height)
                 if (progress >= 1) != (dockProgress >= 1) { HapticFeedback.light() }
                 dockProgress = progress
                 edgeTravel = progress > 0 ? 0 : CallEdgePill.pushProgress(overshoot: vignetteOvershoot(in: geometry).amount)

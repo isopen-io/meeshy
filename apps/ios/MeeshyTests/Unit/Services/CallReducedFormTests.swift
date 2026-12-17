@@ -17,12 +17,19 @@ final class CallReducedFormTests: XCTestCase {
 
     // MARK: - La vignette contre le bord haut
 
-    func test_dockProgress_isZeroFarFromTheTop_andOneAgainstIt() {
+    /// #24365 — rien ne change tant que la vignette n'a pas touché le bord : elle y glisse en restant vignette.
+    func test_dockProgress_staysZero_untilTheVignetteTouchesTheTop() {
         XCTAssertEqual(CallReducedForm.dockProgress(topEdge: 300), 0)
-        XCTAssertEqual(CallReducedForm.dockProgress(topEdge: 0), 1)
-        XCTAssertEqual(CallReducedForm.dockProgress(topEdge: -40), 1)
-        let half = CallReducedForm.dockProgress(topEdge: CallDockMorph.zone / 2)
-        XCTAssertEqual(half, 0.5, accuracy: 0.001)
+        XCTAssertEqual(CallReducedForm.dockProgress(topEdge: 20), 0)
+        XCTAssertEqual(CallReducedForm.dockProgress(topEdge: 0), 0, "au contact, c'est encore la vignette")
+    }
+
+    /// #24365 — au contact, c'est la poussée qui continue (la sur-course du doigt) qui fait le morphe.
+    func test_dockProgress_isTheForcedPushPastTheTop() {
+        XCTAssertEqual(CallReducedForm.dockProgress(topEdge: -CallDockMorph.dockCourse / 2), 0.5, accuracy: 0.001)
+        XCTAssertEqual(CallReducedForm.dockProgress(topEdge: -CallDockMorph.dockCourse), 1)
+        XCTAssertEqual(CallReducedForm.dockProgress(topEdge: -200), 1)
+        XCTAssertEqual(CallDockMorph.dockCourse, 48, "une poussée forcée nette, comme la pilule de bord")
     }
 
     // MARK: - #24309 — la vignette DEVIENT le bandeau sous le doigt
@@ -30,8 +37,15 @@ final class CallReducedFormTests: XCTestCase {
     private let vignette = CGRect(x: 280, y: 300, width: 96, height: 160)
     private let band = CGRect(x: 0, y: 59, width: 402, height: 64)
 
-    func test_dockMorph_zone_isWiderThanTheReleaseZone() {
-        XCTAssertGreaterThanOrEqual(CallDockMorph.zone, 3 * CallReducedForm.dockZone, "on voit la forme changer bien avant le bord")
+    func test_vignette_measuresThePushFromTheFinger_notFromItsElasticPosition() throws {
+        let bubble = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallBubbleView.swift"))
+        XCTAssertTrue(bubble.contains("CallReducedForm.dockProgress(topEdge: room + value.translation.height)"))
+    }
+
+    func test_dockMorph_frameFollowsTheFinger_beforeTheRelease() {
+        let pushed = CallReducedForm.dockProgress(topEdge: -CallDockMorph.dockCourse * 0.4)
+        XCTAssertGreaterThan(pushed, 0)
+        XCTAssertLessThan(pushed, 1, "la forme suit la poussée ; le lâcher ne fait que finir")
     }
 
     func test_dockMorph_frame_isTheVignetteAtZero_theBandAtOne_andBetweenInTheMiddle() {
@@ -130,14 +144,15 @@ final class CallReducedFormTests: XCTestCase {
         XCTAssertTrue(pill.contains("CallDockMorphFace("))
     }
 
-    func test_vignetteRelease_reachingTheTopEdge_docksIntoThePill() {
-        XCTAssertEqual(CallReducedForm.vignetteRelease(topEdge: 4, predictedTopEdge: 4), .dock)
-        XCTAssertEqual(CallReducedForm.vignetteRelease(topEdge: 120, predictedTopEdge: -60), .dock, "un jet franc vers le haut suffit")
+    func test_vignetteRelease_aForcedPushPastTheTop_docksIntoTheBand() {
+        XCTAssertEqual(CallReducedForm.vignetteRelease(topEdge: -CallDockMorph.dockCourse, predictedTopEdge: -CallDockMorph.dockCourse), .dock)
+        XCTAssertEqual(CallReducedForm.vignetteRelease(topEdge: 120, predictedTopEdge: -CallDockMorph.flickCourse), .dock, "un jet franc vers le haut suffit")
     }
 
-    func test_vignetteRelease_elsewhere_staysAVignette() {
+    func test_vignetteRelease_touchingOrLightlyPushing_restsUnderTheTop() {
         XCTAssertEqual(CallReducedForm.vignetteRelease(topEdge: 200, predictedTopEdge: 180), .stay)
-        XCTAssertEqual(CallReducedForm.vignetteRelease(topEdge: CallReducedForm.dockZone + 1, predictedTopEdge: CallReducedForm.dockZone + 1), .stay)
+        XCTAssertEqual(CallReducedForm.vignetteRelease(topEdge: 0, predictedTopEdge: 0), .stay, "toucher le bord ne suffit pas")
+        XCTAssertEqual(CallReducedForm.vignetteRelease(topEdge: -20, predictedTopEdge: -60), .stay, "une poussée légère se relâche")
     }
 
     func test_vignetteOffset_pastTheTopEdge_resistsElastically() {
@@ -149,16 +164,19 @@ final class CallReducedFormTests: XCTestCase {
 
     // MARK: - Le bandeau tiré vers le bas
 
-    func test_pillPull_followsTheFingerWithResistance() {
+    func test_pillPull_followsTheFingerWithAStrongResistance() {
         XCTAssertEqual(CallReducedForm.pillPullOffset(-30), 0, "vers le haut, rien")
         let pulled = CallReducedForm.pillPullOffset(100)
-        XCTAssertGreaterThan(pulled, 30)
-        XCTAssertLessThan(pulled, 100)
+        XCTAssertGreaterThan(pulled, 20)
+        XCTAssertLessThan(pulled, 40, "#24365 — la barre résiste fort")
     }
 
-    func test_pillPull_pastTheCourse_undocksIntoTheVignette() {
+    /// #24365 — il faut tirer avec force : un détachement nettement plus loin qu'avant (90 pt), ou un jet franc.
+    func test_pillPull_onlyAForcedPullOrAFlick_undocksIntoTheVignette() {
+        XCTAssertGreaterThanOrEqual(CallReducedForm.undockCourse, 150)
         XCTAssertEqual(CallReducedForm.pillRelease(translation: CallReducedForm.undockCourse + 1, predicted: 0), .undock)
         XCTAssertEqual(CallReducedForm.pillRelease(translation: 20, predicted: CallReducedForm.undockCourse * 2), .undock)
+        XCTAssertEqual(CallReducedForm.pillRelease(translation: 90, predicted: 120), .settle, "le tirage d'hier ne suffit plus")
         XCTAssertEqual(CallReducedForm.pillRelease(translation: 20, predicted: 40), .settle)
         XCTAssertEqual(CallReducedForm.pillRelease(translation: -80, predicted: -200), .settle)
     }

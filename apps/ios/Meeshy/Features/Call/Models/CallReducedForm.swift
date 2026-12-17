@@ -21,21 +21,22 @@ nonisolated enum CallReducedForm {
 
     // MARK: - La vignette contre le bord haut
 
-    /// La bande, sous le haut de la zone sûre, où la vignette commence à se
-    /// fondre dans le bandeau.
+    /// La bande, sous le haut de la zone sûre, que la vignette au repos laisse
+    /// libre : elle s'y repose quand la poussée vers le bandeau n'a pas suffi.
     static let dockZone: CGFloat = 56
 
-    /// 0 loin du bord, 1 contre lui : ce que la vignette montre de sa
-    /// transformation en bandeau pendant le glissé. `topEdge` est le haut de la
-    /// vignette mesuré depuis le haut de la zone sûre.
+    /// 0 tant que la vignette n'a pas touché le bord, puis la poussée qui continue :
+    /// ce que la vignette montre de sa transformation en bandeau pendant le glissé.
+    /// `topEdge` est le haut de la vignette sous le doigt, mesuré depuis le haut de la
+    /// zone sûre, négatif au-delà du bord.
     static func dockProgress(topEdge: CGFloat) -> CGFloat {
         CallDockMorph.progress(topEdge: topEdge)
     }
 
-    /// Au lâcher : la vignette qui touche le bord, ou qu'un jet y emmène,
-    /// devient le bandeau.
+    /// Au lâcher (#24365) : la vignette forcée au-delà du bord, ou qu'un jet franc y
+    /// emmène, devient le bandeau ; toucher le bord ou le pousser à peine la repose dessous.
     static func vignetteRelease(topEdge: CGFloat, predictedTopEdge: CGFloat) -> CallVignetteRelease {
-        min(topEdge, predictedTopEdge) <= dockZone * 0.25 ? .dock : .stay
+        -topEdge >= CallDockMorph.dockCourse || -predictedTopEdge >= CallDockMorph.flickCourse ? .dock : .stay
     }
 
     /// Le glissé vertical de la vignette : le doigt la mène jusqu'au bord haut
@@ -48,14 +49,14 @@ nonisolated enum CallReducedForm {
 
     // MARK: - Le bandeau tiré vers le bas
 
-    /// La course du doigt qui détache le bandeau en vignette.
-    static let undockCourse: CGFloat = 90
+    /// La course du doigt qui détache le bandeau en vignette : il faut tirer avec force (#24365).
+    static let undockCourse: CGFloat = 160
 
     /// Le bandeau suit le doigt vers le bas avec résistance ; vers le haut, il
     /// ne bouge pas (il est déjà contre le bord).
     static func pillPullOffset(_ translation: CGFloat) -> CGFloat {
         guard translation > 0 else { return 0 }
-        return CallElastic.rubberBand(translation, dimension: 160)
+        return CallElastic.rubberBand(translation, dimension: 80)
     }
 
     static func pillRelease(translation: CGFloat, predicted: CGFloat) -> CallPillRelease {
@@ -73,11 +74,13 @@ nonisolated enum CallReducedForm {
 /// Une progression (0 = la vignette, 1 = le bandeau) donne le cadre, le rayon et la part du visage du bandeau ;
 /// les deux gestes la lisent, dans un sens puis dans l'autre. Avant le lâcher, on voit déjà la forme qu'on aura.
 nonisolated enum CallDockMorph {
-    /// La hauteur, sous le haut de la zone sûre, sur laquelle la vignette se fond dans le bandeau.
-    static let zone: CGFloat = 200
+    /// #24365 — la poussée au-delà du bord haut, une fois la vignette à son contact, qui en fait le bandeau.
+    static let dockCourse: CGFloat = 48
+    /// La sur-course qu'un jet franc vers le haut promet au lâcher.
+    static let flickCourse: CGFloat = 160
 
     static func progress(topEdge: CGFloat) -> CGFloat {
-        clamped(1 - topEdge / zone)
+        clamped(-topEdge / dockCourse)
     }
 
     static func frame(from vignette: CGRect, to band: CGRect, progress: CGFloat) -> CGRect {
