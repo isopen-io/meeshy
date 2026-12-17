@@ -124,4 +124,21 @@ final class ConversationOpenTraceTests: XCTestCase {
 
         XCTAssertTrue(reports.durations.isEmpty)
     }
+
+    /// Une conversation ouverte par un lien (notification, lien profond, raccourci) se mesure comme une
+    /// conversation touchée dans la liste : l'horloge part à l'arrivée du lien (#24171).
+    func test_aConversationLink_startsTheOpeningClock() throws {
+        let router = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Meeshy/Features/Navigation/DeepLinkRouter.swift"),
+            encoding: .utf8
+        )
+        let link = try XCTUnwrap(router.range(of: "case .conversation(let id, let draftText):\n            stageDraft"))
+
+        XCTAssertTrue(
+            router[link.upperBound...].prefix(240).contains("ConversationOpenTrace.shared.noteTap(conversationId: id)"),
+            "un lien de conversation démarre l'intervalle Conversation.open"
+        )
+    }
 }

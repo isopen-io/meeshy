@@ -401,6 +401,7 @@ final class DeepLinkRouter: ObservableObject {
             return true
         case .conversation(let id, let draftText):
             stageDraft(draftText, for: id)
+            ConversationOpenTrace.shared.noteTap(conversationId: id)
             pendingDeepLink = .conversation(id: id)
             return true
         case .referral(let code):

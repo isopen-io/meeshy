@@ -29,6 +29,7 @@ extension ConversationListView {
 
         var row = ConversationRowItem(
             conversation: conversation,
+            renderFingerprint: conversation.renderFingerprint,
             community: community,
             rowWidth: rowWidth,
             isDragging: draggingConversationId == conversation.id,

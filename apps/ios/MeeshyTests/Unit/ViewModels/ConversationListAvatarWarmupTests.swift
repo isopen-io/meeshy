@@ -80,4 +80,20 @@ final class ConversationListAvatarWarmupTests: XCTestCase {
             "le cache frais ou périmé décode ses avatars avant de peindre la liste"
         )
     }
+
+    /// La liste republie toutes ses lignes à chaque ouverture de conversation (non-lus remis à zéro) :
+    /// mesuré sur iPhone, `ConversationRowItem.==` et `renderFingerprint` pesaient 7 % du fil principal
+    /// de l'ouverture. L'empreinte se calcule une fois, à la construction de la ligne.
+    func test_theRowEquality_readsTheFingerprintComputedOnceAtConstruction() throws {
+        let views = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Main/Views")
+        let rows = try String(contentsOf: views.appendingPathComponent("ConversationListView+Rows.swift"), encoding: .utf8)
+        let builder = try String(contentsOf: views.appendingPathComponent("ConversationListView+RowBuilder.swift"), encoding: .utf8)
+        let equality = try XCTUnwrap(rows.range(of: "static func == (lhs: ConversationRowItem, rhs: ConversationRowItem) -> Bool {"))
+
+        XCTAssertFalse(rows[equality.upperBound...].prefix(1500).contains("conversation.renderFingerprint"))
+        XCTAssertTrue(rows[equality.upperBound...].prefix(400).contains("lhs.renderFingerprint == rhs.renderFingerprint"))
+        XCTAssertTrue(builder.contains("renderFingerprint: conversation.renderFingerprint"))
+    }
 }
