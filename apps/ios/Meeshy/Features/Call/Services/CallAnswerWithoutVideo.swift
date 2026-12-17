@@ -38,12 +38,25 @@ struct CallAnswerWithoutVideo {
         guard call.currentCallId == callId else { return }
         call.hasLocalVideoTrack = call.webRTCService.hasLocalVideoTrack
         call.audio.updateAudioSessionModeForCurrentVideoState()
-        MessageSocketManager.shared.emitCallToggleVideo(callId: callId, enabled: false)
         if let uuid = call.activeCallUUID, call.callUsesCallKit {
             let update = CXCallUpdate()
             update.hasVideo = false
             call.callProvider.reportCall(with: uuid, updated: update)
         }
         Self.logger.info("[CALL] local video withheld before answer: \(callId)")
+    }
+
+    /// Une offre vidéo décrochée sans piste vidéo (caméra déclinée, refusée, absente) : le pair l'apprend une fois la
+    /// réponse relayée. Avant, l'appelé n'est pas participant et la passerelle refuse l'annonce (#24292).
+    func announceCameraOffIfNeeded(callId: String, offer: SessionDescription) {
+        guard call.currentCallId == callId,
+              Self.peerShouldSeeCameraOff(offerSDP: offer.sdp, hasLocalVideoTrack: call.webRTCService.hasLocalVideoTrack)
+        else { return }
+        MessageSocketManager.shared.emitCallToggleVideo(callId: callId, enabled: false)
+        Self.logger.info("[CALL] camera-off announced after answer: \(callId)")
+    }
+
+    nonisolated static func peerShouldSeeCameraOff(offerSDP: String, hasLocalVideoTrack: Bool) -> Bool {
+        !hasLocalVideoTrack && offerSDP.components(separatedBy: "\r\n").contains { $0.hasPrefix("m=video ") }
     }
 }
