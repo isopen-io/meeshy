@@ -39,6 +39,18 @@ const STAGING_PROJECT = 'staging';
 const STAGING_EDGE = 'meeshy-staging-edge';
 const PROD_DATA_SERVICES = ['database', 'redis', 'translator', 'agent'] as const;
 
+// UNE exception au réseau hôte, nommée et motivée (#24188) : le relais TURN de
+// staging. En bridge, un appel relayé des deux côtés échouait (coturn ramenait
+// l'adresse publique du pair à son adresse de conteneur, refusée par
+// denied-peer-ip : 403 sur CreatePermission). En réseau hôte il ne rejoint
+// AUCUN réseau Docker, donc aucun réseau de données ; ce qu'il écoute est gardé
+// par staging-turn-over-443.test.ts (adresse publique seule, ports disjoints de
+// ceux de la production, aucun relais vers une plage interne). Tout autre
+// service du staging en réseau hôte reste un refus.
+const STAGING_HOST_NETWORK_EXCEPTIONS: ReadonlyMap<string, string> = new Map([
+  ['coturn-staging', '#24188 — relais TURN, lié à la seule adresse publique (staging-turn-over-443.test.ts)'],
+]);
+
 class FormeInconnue extends Error {}
 
 type Attachment = { networks: string[]; networkMode: string | null };
@@ -238,7 +250,11 @@ function isolationViolations(prod: Compose, stagingFiles: Compose[]): string[] {
     const mode = service.networkMode;
     if (mode !== null) {
       const sibling = /^service:(.+)$/.exec(mode)?.[1];
-      const allowed = mode === 'none' || mode === 'bridge' || (sibling !== undefined && merged.services.has(sibling));
+      const allowed =
+        mode === 'none' ||
+        mode === 'bridge' ||
+        (sibling !== undefined && merged.services.has(sibling)) ||
+        (mode === 'host' && STAGING_HOST_NETWORK_EXCEPTIONS.has(name));
       if (!allowed) out.push(`${name} → network_mode ${mode}`);
     }
     for (const real of realNetworksOf(service, merged, name)) {
@@ -382,6 +398,20 @@ describe('le témoin tombe sur chaque contournement connu (audit de #12705)', ()
     const parsed = parseCompose(staging('    networks:\n      prod-data:\n        aliases:\n          - x', '  prod-data:\n    name: meeshy_meeshy-data'), STAGING_PROJECT);
     expect(parsed.services.get('gateway-staging')).toEqual({ networks: ['prod-data'], networkMode: null });
     expect(parsed.networks.get('prod-data')?.realName).toBe('meeshy_meeshy-data');
+  });
+
+  it('le réseau hôte n’est admis que pour le relais TURN nommé (#24188), jamais pour un autre service', () => {
+    const coturnOnHost = [
+      'services:',
+      '  coturn-staging:',
+      '    image: coturn/coturn:4.6',
+      '    network_mode: host',
+    ].join('\n');
+    expect(verdict(coturnOnHost)).toBe('accepté');
+    expect(verdict(staging('    network_mode: host'))).toMatch(/^violation: gateway-staging → network_mode host/);
+    expect([...STAGING_HOST_NETWORK_EXCEPTIONS.keys()]).toEqual(['coturn-staging']);
+    const stagingCompose = parseCompose(read('docker-compose.staging.yml'), STAGING_PROJECT);
+    expect(stagingCompose.services.get('coturn-staging')).toEqual({ networks: [], networkMode: 'host' });
   });
 
   it('témoin positif : un staging propre est accepté', () => {
