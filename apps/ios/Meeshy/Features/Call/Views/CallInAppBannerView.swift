@@ -121,6 +121,7 @@ struct CallInAppBannerView: View {
             CallParticipantVisual(width: size.width, height: size.height, cornerRadius: MeeshyRadius.lg, callManager: callManager)
         }
         .frame(width: size.width, height: size.height)
+        .modifier(CallFrameEdgeShadow())
     }
 
     // MARK: - Contrôles

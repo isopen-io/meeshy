@@ -157,7 +157,7 @@ struct CallBubbleView: View {
                     CallReducedSelfInset(track: callManager.localVideoTrack, intendedFront: callManager.isUsingFrontCamera, frameWidth: size.width)
                 }
             }
-            .shadow(color: Color.black.opacity(MeeshyOpacity.medium), radius: 8, y: 4)
+            .modifier(CallFrameEdgeShadow())
             .overlay(alignment: .topTrailing) {
                 if let abnormal = shown.abnormal {
                     CallReducedStateBadge(icon: abnormal).offset(x: 12, y: -12)

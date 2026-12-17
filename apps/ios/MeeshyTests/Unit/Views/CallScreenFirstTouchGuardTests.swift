@@ -302,14 +302,14 @@ final class CallScreenFirstTouchGuardTests: XCTestCase {
         XCTAssertEqual(tile.components(separatedBy: ".modifier(CallSelfTileStow(factor: selfTileStowFactor, anchor: CallSelfTileScale.anchor(of: base, in: geo.size)").count - 1, 2,
                        "La vignette vivante ET la tuile « vidéo en pause » se rangent de même")
         XCTAssertEqual(tile.components(separatedBy: "stowFactor: selfTileStowFactor))").count - 1, 2,
-                       "Rangées, les deux tuiles gardent les coins et le liseré d'une petite vignette (loi 4)")
-        XCTAssertFalse(tile.contains("RoundedRectangle(cornerRadius:"), "La découpe et le liseré ont un seul site")
-        let outline = try block("struct CallSelfTileOutline: ViewModifier {", until: "\n}", in: try view("CallTileChrome.swift"))
-        XCTAssertTrue(outline.contains("RoundedRectangle(cornerRadius: CallSelfTileScale.counterScaled(MeeshyRadius.smPlus, by: stowFactor))"))
-        XCTAssertTrue(outline.contains("lineWidth: CallSelfTileScale.counterScaled(lineWidth, by: stowFactor)"))
-        let outlineSite = try XCTUnwrap(tile.range(of: ".modifier(CallSelfTileOutline("))
+                       "Rangées, les deux tuiles gardent les coins d'une petite vignette")
+        XCTAssertFalse(tile.contains("RoundedRectangle(cornerRadius:"), "La découpe a un seul site")
+        let clip = try block("struct CallSelfTileClip: ViewModifier {", until: "\n}", in: try view("CallTileChrome.swift"))
+        XCTAssertTrue(clip.contains("RoundedRectangle(cornerRadius: CallSelfTileScale.counterScaled(MeeshyRadius.smPlus, by: stowFactor))"))
+        XCTAssertFalse(clip.contains("stroke"), "#24304 — aucun contour")
+        let clipSite = try XCTUnwrap(tile.range(of: ".modifier(CallSelfTileClip("))
         let stowSite = try XCTUnwrap(tile.range(of: ".modifier(CallSelfTileStow("))
-        XCTAssertLessThan(outlineSite.lowerBound, stowSite.lowerBound, "Le liseré est dessiné AVANT l'échelle qui le contre-balance")
+        XCTAssertLessThan(clipSite.lowerBound, stowSite.lowerBound, "La découpe est posée AVANT l'échelle qui la contre-balance")
         XCTAssertTrue(tile.contains("CallPeerMutedBadge(compact: true).padding(MeeshySpacing.xs).scaleEffect(CallSelfTileScale.counterScaled(1, by: selfTileStowFactor), anchor: .bottomLeading)"),
                       "Le badge micro coupé reste lisible dans la vignette rangée")
         let glass = try view("CallControlGlass.swift")

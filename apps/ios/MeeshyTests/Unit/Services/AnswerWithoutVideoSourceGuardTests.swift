@@ -138,7 +138,7 @@ final class AnswerWithoutVideoSourceGuardTests: XCTestCase {
     func test_incomingView_wiresThePreAnswerBar_andMyColor() {
         XCTAssertTrue(Self.view.contains("IncomingPreAnswerBar("))
         XCTAssertTrue(Self.view.contains("cameraChosen: preAnswer.cameraOn"), "Caméra coupée ⇒ ma vignette s'efface.")
-        XCTAssertTrue(Self.view.contains("CallSelfTileStroke.color(forKey: IncomingCallChoices.selfColorKey(userId: AuthManager.shared.currentUser?.id))"), "Le liseré de ma vignette porte MA couleur (loi 4).")
+        XCTAssertFalse(Self.view.contains(".stroke(selfTileStroke"), "#24304 — ma vignette n'a aucun contour.")
         XCTAssertTrue(Self.view.contains("CallTileNameplate(title:"), "La plaque « Vous » est celle de la tuile de groupe.")
     }
 
