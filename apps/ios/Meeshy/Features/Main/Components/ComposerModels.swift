@@ -215,6 +215,11 @@ class KeyboardObserver: ObservableObject {
     nonisolated deinit {}
     @Published var height: CGFloat = 0
     @Published var isVisible = false
+    /// Le clavier à l'écran est celui des emojis : Retour n'y envoie pas, Envoyer paraît (#24353, A5, C2).
+    @Published var isEmojiKeyboard = false
+
+    /// Le mode de saisie système des emojis s'annonce par cette langue primaire.
+    nonisolated static func isEmoji(primaryLanguage: String?) -> Bool { primaryLanguage == "emoji" }
 
     /// Hauteur servie tant qu'aucun clavier n'a été mesuré.
     static let fallbackHeight: CGFloat = 280
@@ -272,6 +277,15 @@ class KeyboardObserver: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.publish(0, duration: 0)
+            }
+            .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: UITextInputMode.currentInputModeDidChangeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] notification in
+                let emoji = Self.isEmoji(primaryLanguage: (notification.object as? UITextInputMode)?.primaryLanguage)
+                guard let self, self.isEmojiKeyboard != emoji else { return }
+                self.isEmojiKeyboard = emoji
             }
             .store(in: &cancellables)
     }
