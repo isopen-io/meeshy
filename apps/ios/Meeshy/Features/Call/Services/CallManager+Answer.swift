@@ -182,9 +182,8 @@ extension CallManager {
     func answerBufferedOffer(
         _ remoteOffer: SessionDescription, callId: String, userId: String, path: OfferAnswerPath
     ) async -> Bool {
-        // Phase 2 fix — Bug 2: wait for local media transceivers before createAnswer
-        // (emitCallJoin is decoupled from startLocalMedia); CallKit allows 10s+ for
-        // CXAnswerCallAction, so awaiting camera/mic warmup is safe there too.
+        // Bug 2 : attendre les transceivers locaux avant createAnswer (emitCallJoin est découplé de
+        // startLocalMedia) ; CallKit laisse 10 s+ à CXAnswerCallAction pour le préchauffage.
         await self.localMediaTask?.value
         await CallAnswerWithoutVideo(call: self).withholdLocalVideoIfDeclined(callId: callId)
         guard let answer = await self.webRTCService.createAnswer(from: remoteOffer) else {
@@ -205,6 +204,7 @@ extension CallManager {
             return false
         }
         await self.emitCallAnswer(callId: callId, toUserId: userId, sdp: answer)
+        CallAnswerWithoutVideo(call: self).announceCameraOffIfNeeded(callId: callId, offer: remoteOffer)
         return true
     }
 }
