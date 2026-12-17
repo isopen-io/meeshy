@@ -213,7 +213,7 @@ struct CallView: View {
             // top-leading chevron covers both modes and is reachable with one
             // hand on any device size.
             if callManager.callState.isActive {
-                AnyView(topChrome)
+                AnyView(topChrome).transition(CallStageMorph.fade(reduce: reduceMotion))
             }
         }
         // BORD À BORD sur les quatre côtés. La découpe du morph PiP (plus
