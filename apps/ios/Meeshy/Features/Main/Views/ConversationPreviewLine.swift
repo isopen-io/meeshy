@@ -281,7 +281,7 @@ struct ConversationPreviewLine: View {
             if preview.offersJoin, let onJoin, joinPresence != .ringingHere {
                 Button(action: onJoin) {
                     Text(joinPresence == .inTheCall
-                         ? LiveCallSelfCopy.inTheCall
+                         ? LiveCallSelfCopy.inTheCallShort
                          : String(localized: "call.header.rejoin", defaultValue: "Rejoindre", bundle: .main))
                         .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
                         .foregroundColor(.white)

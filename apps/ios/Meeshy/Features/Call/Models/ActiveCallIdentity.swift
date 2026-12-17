@@ -64,6 +64,12 @@ enum LiveCallSelfCopy {
         String(localized: "call.live.self.in", defaultValue: "Vous êtes dans l'appel", bundle: .main)
     }
 
+    /// La forme courte de la ligne de liste : la capsule y côtoie « Appel en cours · 2 participants »,
+    /// qu'une phrase entière tronquait. VoiceOver garde la phrase (`inTheCall`).
+    static var inTheCallShort: String {
+        String(localized: "call.live.self.in.short", defaultValue: "Dans l'appel", bundle: .main)
+    }
+
     static var backHint: String {
         String(localized: "call.live.self.back.a11y", defaultValue: "Touchez deux fois pour revenir à l'appel", bundle: .main)
     }
