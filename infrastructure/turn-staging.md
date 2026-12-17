@@ -7,7 +7,7 @@ production (`meeshy-coturn`), qui tourne sur le même hôte (#9232).
 |---|---|---|
 | conteneur | `meeshy-coturn`, réseau hôte | `meeshy-coturn-staging`, réseau hôte |
 | écoute | `*` : 3478, 3479, 5349, 5350 (UDP/TCP) | `157.230.15.51` seule : 3480 (UDP/TCP) |
-| destinations des relais | tout sauf les plages internes | idem, **et rien sur l'hôte hors 40000-40099** (pare-feu, ci-dessous) |
+| destinations des relais | tout sauf les plages internes | idem ; sur l'adresse publique de l'hôte, en UDP, **les seuls ports 40000-40099**, réservés aux relais de staging par le noyau (pare-feu et plage réservée, ci-dessous) |
 | plage de relais | 49152-65535/udp | 40000-40099/udp |
 | relais TCP (RFC 6062) | permis | refusé (`no-tcp-relay`) |
 | secret | `TURN_SECRET` du `.env` de production | `TURN_SECRET` du `.env` de staging (distinct, 64 caractères) |
@@ -28,10 +28,20 @@ chemin (§ « Pare-feu de l'hôte »), et aucune garde du dépôt ne peut le voi
 
 Gardes : `services/gateway/src/__tests__/unit/config/staging-turn-over-443.test.ts`
 (ports disjoints de la production, adresse publique seule, ni TLS, ni DTLS, ni port
-alternatif, ni relais TCP, routeur `HostSNI` étroit)
+alternatif, ni relais TCP, routeur `HostSNI` étroit, et le script de démarrage JOUÉ
+par `/bin/sh` : il refuse un secret vide, plus court que 32 caractères, égal au
+défaut du code ou marqué `CHANGE_ME`)
 et `prod-data-network-isolated.test.ts`. Ce dernier n'admet le réseau hôte que pour
-`coturn-staging`, et seulement sous sa forme : image `coturn/coturn`, unique montage
-du gabarit, commande `turnserver`, et ni `privileged`, ni `cap_add`, ni `pid`, ni `ipc`.
+`coturn-staging`, et seulement sous sa **forme canonique** : le service entier,
+comparé ligne à ligne (commentaires et lignes vides exceptés) à une copie tenue dans
+le témoin. Une ligne de plus, en moins ou changée (`volumes_from`, `uts`, `privileged`,
+une commande glissée avant `exec`, un `sed` qui retire `denied-peer-ip`) fait tomber
+l'exception. Changer ce service oblige donc à changer la copie, et à la faire relire.
+
+Le secret : `TURNCredentialService` (passerelle) et le démarrage de coturn-staging
+refusent tous deux, en staging comme en production, un `TURN_SECRET` vide, de moins de
+32 caractères, égal au défaut du code, ou portant le marqueur `CHANGE_ME` du gabarit
+`.env.staging.template` (35 caractères, publié dans le dépôt).
 Les plages réservées absentes de `denied-peer-ip` (100.64/10, 198.18/15, 192.0.0/24,
 240/4), en production comme en staging, sont l'objet de #24258.
 
@@ -63,7 +73,8 @@ s'applique au démon entier, donc aussi à la production.
 5. Pare-feu, entrée : en réseau hôte, Docker ne contourne plus ufw :
    `ufw allow 3480/udp`, `ufw allow 3480/tcp`, `ufw allow 40000:40099/udp`.
    Pare-feu, sortie : les deux règles du § « Pare-feu de l'hôte », posées **avant**
-   de démarrer coturn-staging.
+   de démarrer coturn-staging. Plage réservée : § « Plage réservée au noyau », posée
+   elle aussi avant.
 6. Compose de l'hôte : ajouter `coturn-staging` (en `network_mode: host`) et
    `turn-tls-staging`. Dans `gateway-staging`, ajouter `TURN_SERVERS`,
    `TURN_TLS_SERVERS=…:443`, `TURN_TLS_PORT=0` et `TURN_CREDENTIAL_TTL`.
@@ -120,6 +131,43 @@ Mise en place, faite le 2026-12-17 :
    `iptables-restore --test --noflush < /etc/ufw/before.rules`.
 5. Refaire la mesure et lancer la sonde en mode `fuite` (§ Preuve).
 
+### Les règles portent l'adresse de l'hôte en dur
+
+`157.230.15.51` est écrite dans les deux règles. Si l'hôte change d'adresse publique
+(migration, IP flottante, nouveau droplet), les règles ne correspondent plus à aucun
+paquet et cessent de protéger, **sans erreur ni alerte**, alors que coturn-staging
+relaie sur la nouvelle adresse (`TURN_EXTERNAL_IP`). Un changement d'adresse impose
+donc, dans le même geste : réécrire les deux règles (à chaud et dans
+`/etc/ufw/before.rules`), mettre à jour `TURN_EXTERNAL_IP`, puis rejouer la sonde en
+mode `fuite` (§ Preuve) avant de rouvrir le relais.
+
+## Plage réservée au noyau
+
+La plage des relais de staging (40000-40099) est **dans** la plage éphémère de Linux
+(`net.ipv4.ip_local_port_range = 32768 60999`). Sans réservation, n'importe quel
+processus de l'hôte qui ouvre une socket sans port (un client DNS, un conteneur en
+réseau hôte, le coturn de production pour ses connexions sortantes) peut recevoir un
+port de 40000-40099. Deux effets :
+
+- coturn-staging ne peut plus allouer ce port (allocation refusée ou décalée) ;
+- et surtout, la règle 1 du pare-feu **laisse passer** les flux entre deux ports de
+  40000-40099 : un relais de staging joindrait ce processus.
+
+La réservation retire la plage du tirage des ports éphémères sans gêner un `bind`
+explicite, celui de coturn. Elle ne touche pas la production, qui relaie sur 49152+.
+
+Mise en place, faite le 2026-12-17 :
+1. Relever la valeur, en lecture : `sysctl net.ipv4.ip_local_reserved_ports`. Si elle
+   n'est pas vide, la **garder** et y ajouter la plage (`<valeur>,40000-40099`). Elle
+   était vide ; la valeur relevée est gardée dans
+   `/opt/meeshy/backups/sysctl-ip_local_reserved_ports.bak-24188-<date>`.
+2. Écrire `/etc/sysctl.d/60-meeshy-staging-turn.conf` :
+   `net.ipv4.ip_local_reserved_ports = 40000-40099`, puis
+   `sysctl -p /etc/sysctl.d/60-meeshy-staging-turn.conf`.
+3. Vérifier : sur 6 000 sockets UDP ouvertes sans port, aucune ne reçoit un port de
+   40000-40099 (mesuré : 0 ; sans réservation on en attend une vingtaine). Les relais
+   de coturn-staging s'allouent toujours dans la plage (sonde `relais`).
+
 ## Limites connues du relais 443
 
 - coturn voit l'adresse du conteneur `turn-tls-staging`, jamais celle du client, pour
@@ -127,6 +175,9 @@ Mise en place, faite le 2026-12-17 :
   pas d'identifier un client TLS.
 - socat accepte au plus 100 connexions simultanées (`max-children=100`, à l'image du
   `total-quota` de coturn). Au-delà, les connexions suivantes attendent.
+- socat ferme une connexion restée muette 600 secondes (`-T 600`). Un client TURN
+  rafraîchit son allocation et ses permissions bien avant (toutes les 5 minutes au
+  plus) : seule une connexion abandonnée est fermée.
 
 ## Preuve
 
@@ -201,6 +252,10 @@ un relais de staging joint de nouveau l'hôte. Retrait à chaud par
 lignes `meeshy-24188` de `/etc/ufw/before.rules` (ou restauration de
 `/opt/meeshy/backups/ufw-before.rules.bak-24188-<date>`), puis
 `iptables-restore --test --noflush < /etc/ufw/before.rules`.
+
+La plage réservée se retire en dernier : `rm /etc/sysctl.d/60-meeshy-staging-turn.conf`
+puis `sysctl -w net.ipv4.ip_local_reserved_ports=<valeur relevée>` (vide le
+2026-12-17, lue dans la sauvegarde).
 
 Retirer `turn-tls-staging` retire seul le routeur 443 : Traefik l'oublie à chaud.
 La production n'est touchée ni par la mise en place, ni par le retour arrière.

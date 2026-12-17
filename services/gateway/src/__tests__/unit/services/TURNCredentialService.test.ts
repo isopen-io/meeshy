@@ -35,6 +35,8 @@ import { TURNCredentialService } from '../../../services/TURNCredentialService';
 import { CallCleanupService } from '../../../services/CallCleanupService';
 import { logger } from '../../../utils/logger';
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
 
 type MockFn = jest.Mock<any>;
 const warnMock = logger.warn as MockFn;
@@ -155,6 +157,55 @@ describe('TURNCredentialService — production security guard', () => {
 
   it('still does NOT throw for an unrelated NODE_ENV value like "ci" even with no TURN_SECRET', () => {
     withEnv({ NODE_ENV: 'ci', TURN_SECRET: undefined }, () => {
+      expect(() => new TURNCredentialService()).not.toThrow();
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A template placeholder is not a secret (#24188, second audit)
+// ---------------------------------------------------------------------------
+//
+// `.env.staging.template` ships TURN_SECRET as a CHANGE_ME marker of 35
+// characters: long enough for the 32-character floor, published in the repo.
+// A host provisioned from the template would have minted relay credentials
+// with it. The value is read from the template itself, so the witness follows
+// whatever marker the template carries.
+
+const STAGING_TEMPLATE = path.resolve(
+  __dirname, '..', '..', '..', '..', '..', '..', 'infrastructure', 'docker', 'compose', '.env.staging.template',
+);
+
+const templateValue = (name: string): string => {
+  const line = fs.readFileSync(STAGING_TEMPLATE, 'utf8').split('\n').find((l) => l.startsWith(`${name}=`));
+  if (line === undefined) throw new Error(`${name} absent de .env.staging.template`);
+  return line.slice(name.length + 1);
+};
+
+describe('TURNCredentialService — a template marker is refused like the default (#24188)', () => {
+  it('refuses, in staging and production, the TURN_SECRET the staging template ships', () => {
+    const marker = templateValue('TURN_SECRET');
+    expect(marker.length).toBeGreaterThanOrEqual(32);
+    for (const NODE_ENV of ['staging', 'production']) {
+      withEnv({ NODE_ENV, TURN_SECRET: marker }, () => {
+        expect(() => new TURNCredentialService()).toThrow('[SECURITY]');
+      });
+    }
+  });
+
+  it.each([
+    ['CHANGE_ME', 'x'.repeat(24) + 'CHANGE_ME' + 'x'.repeat(8)],
+    ['change_me in lower case', 'change_me-' + 'a'.repeat(30)],
+    ['CHANGE-ME', 'CHANGE-ME-' + 'b'.repeat(30)],
+  ])('refuses a %s marker even when it is 32 characters or more', (_name, secret) => {
+    expect(secret.length).toBeGreaterThanOrEqual(32);
+    withEnv({ NODE_ENV: 'staging', TURN_SECRET: secret }, () => {
+      expect(() => new TURNCredentialService()).toThrow('[SECURITY]');
+    });
+  });
+
+  it('still accepts a strong secret', () => {
+    withEnv({ NODE_ENV: 'staging', TURN_SECRET: crypto.randomBytes(32).toString('hex') }, () => {
       expect(() => new TURNCredentialService()).not.toThrow();
     });
   });

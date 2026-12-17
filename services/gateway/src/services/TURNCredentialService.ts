@@ -23,6 +23,11 @@ export interface TURNServerConfig {
 
 const DEFAULT_INSECURE_TURN_SECRET = 'meeshy-turn-secret-CHANGE-IN-PRODUCTION';
 
+// The repository's env templates mark unprovisioned values with CHANGE_ME
+// (`.env.staging.template` ships `***CHANGE_ME_STAGING_TURN_SECRET***`, 35
+// characters): such a value is published, whatever its length (#24188).
+const TEMPLATE_MARKER = /CHANGE[_-]ME/i;
+
 export class TURNCredentialService {
   private readonly turnSecret: string;
   private readonly turnServers: TURNServerConfig[];
@@ -48,11 +53,11 @@ export class TURNCredentialService {
       // anyone with read access can forge HMAC credentials and abuse the TURN
       // relay (bandwidth theft, amplification, internal-network pivot via
       // host-mode networking). Refuse to start instead of warning silently.
-      if (!envSecret || envSecret === DEFAULT_INSECURE_TURN_SECRET) {
+      if (!envSecret || envSecret === DEFAULT_INSECURE_TURN_SECRET || TEMPLATE_MARKER.test(envSecret)) {
         throw new Error(
           '[SECURITY] TURN_SECRET environment variable must be set to a strong, ' +
           'non-default value in production/staging. The committed default secret ' +
-          'cannot be used because it is public.'
+          'and the CHANGE_ME template markers cannot be used because they are public.'
         );
       }
       // A short secret provides insufficient entropy for HMAC-SHA1 credential

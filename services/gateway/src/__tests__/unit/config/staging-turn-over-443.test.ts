@@ -23,7 +23,9 @@
  *
  * @jest-environment node
  */
+import { spawnSync } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 const INFRA = path.resolve(__dirname, '..', '..', '..', '..', '..', '..', 'infrastructure');
@@ -98,7 +100,7 @@ describe('le relais TURN de staging (#11278, #24188)', () => {
     expect(edge).toContain('traefik.tcp.routers.turn-staging.tls.certresolver=letsencrypt');
     expect(edge).not.toMatch(/tls\.passthrough=true/);
     expect(edge).not.toMatch(/HostSNI\(`\*`\)/);
-    expect(edge).toContain(`exec socat -d TCP-LISTEN:3480,fork,reuseaddr,max-children=100 TCP:$$TURN_EXTERNAL_IP:${confValue(conf, 'listening-port')}`);
+    expect(edge).toContain(`exec socat -d -T 600 TCP-LISTEN:3480,fork,reuseaddr,max-children=100 TCP:$$TURN_EXTERNAL_IP:${confValue(conf, 'listening-port')}`);
     expect(edge).toMatch(/if \[ -z "\$\$TURN_EXTERNAL_IP" \]; then\n\s+echo "\[FATAL\][^\n]*\n\s+exit 1/);
     expect(edge).toContain('- TURN_EXTERNAL_IP=${TURN_EXTERNAL_IP:-}');
     expect(edge).toContain('- meeshy-staging-edge');
@@ -112,10 +114,8 @@ describe('le relais TURN de staging (#11278, #24188)', () => {
     expect(confValue(conf, 'pkey')).toBeUndefined();
   });
 
-  it('refuse de démarrer sans secret fort ni adresse publique, et ne porte aucun secret dans le dépôt', () => {
+  it('ne porte aucun secret dans le dépôt', () => {
     expect(confValue(conf, 'static-auth-secret')).toBe('__TURN_SECRET__');
-    expect(coturn).toMatch(/if \[ -z "\$\$TURN_SECRET" \][^\n]*meeshy-turn-secret-CHANGE-IN-PRODUCTION[^\n]*\n\s+echo "\[FATAL\][^\n]*\n\s+exit 1/);
-    expect(coturn).toMatch(/if \[ -z "\$\$TURN_EXTERNAL_IP" \]; then\n\s+echo "\[FATAL\][^\n]*\n\s+exit 1/);
     expect(coturn).toContain('- TURN_SECRET=${TURN_SECRET}');
   });
 
@@ -125,6 +125,87 @@ describe('le relais TURN de staging (#11278, #24188)', () => {
     expect(denied(conf)).toEqual(denied(prod));
     expect(conf).toMatch(/^no-loopback-peers$/m);
     expect(conf).toMatch(/^use-auth-secret$/m);
+  });
+});
+
+function entrypointScript(block: string): string {
+  const lines = block.split('\n');
+  const start = lines.indexOf('      - |');
+  if (start === -1) throw new Error('script de démarrage introuvable');
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => line.trim() !== '' && !line.startsWith('        '));
+  return (end === -1 ? rest : rest.slice(0, end)).map((line) => line.slice(8)).join('\n').replace(/\$\$/g, '$');
+}
+
+const TEMPLATE = fs.readFileSync(path.join(COMPOSE_DIR, '.env.staging.template'), 'utf8');
+const templateValue = (name: string): string => {
+  const line = TEMPLATE.split('\n').find((l) => l.startsWith(`${name}=`));
+  if (line === undefined) throw new Error(`${name} absent de .env.staging.template`);
+  return line.slice(name.length + 1);
+};
+
+/**
+ * Le script de démarrage de coturn-staging, JOUÉ par /bin/sh : `turnserver`
+ * est remplacé par un témoin qui dit qu'il a été lancé, et les deux chemins
+ * du conteneur par un dossier temporaire. Le secret du gabarit (#24188,
+ * seconde relecture) fait 35 caractères : seul un refus du MARQUEUR l'arrête.
+ */
+function startCoturn(env: { TURN_SECRET?: string; TURN_EXTERNAL_IP?: string }): { started: boolean; stderr: string; rendered: string } {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coturn-staging-'));
+  try {
+    const bin = path.join(dir, 'bin');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'turnserver'), '#!/bin/sh\necho STARTED\n', { mode: 0o755 });
+    const rendered = path.join(dir, 'turnserver.conf');
+    const script = entrypointScript(serviceBlock('docker-compose.staging.yml', 'coturn-staging'))
+      .replace('/etc/turnserver.template.conf', path.join(INFRA, 'config', 'turnserver.staging.conf'))
+      .split('/tmp/turnserver.conf')
+      .join(rendered);
+    const run = spawnSync('/bin/sh', ['-c', script], {
+      env: { PATH: `${bin}:/usr/bin:/bin`, ...env },
+      encoding: 'utf8',
+    });
+    return {
+      started: run.status === 0 && run.stdout.includes('STARTED'),
+      stderr: run.stderr,
+      rendered: fs.existsSync(rendered) ? fs.readFileSync(rendered, 'utf8') : '',
+    };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+describe('coturn-staging refuse de démarrer sur un secret publié ou faible (#24188)', () => {
+  const ip = '203.0.113.7';
+  const strong = 'c'.repeat(64);
+
+  it.each([
+    ['le marqueur du gabarit .env.staging.template', templateValue('TURN_SECRET')],
+    ['un marqueur CHANGE_ME de 40 caractères', `${'x'.repeat(31)}CHANGE_ME`],
+    ['un marqueur change-me en minuscules', `change-me-${'y'.repeat(30)}`],
+    ['le défaut public du code', 'meeshy-turn-secret-CHANGE-IN-PRODUCTION'],
+    ['un secret de 31 caractères', 'd'.repeat(31)],
+    ['un secret vide', ''],
+  ])('%s', (_cas, secret) => {
+    const run = startCoturn({ TURN_SECRET: secret, TURN_EXTERNAL_IP: ip });
+    expect(run.started).toBe(false);
+    expect(run.stderr).toContain('[FATAL] TURN_SECRET');
+    expect(run.rendered).toBe('');
+  });
+
+  it('refuse sans adresse publique', () => {
+    const run = startCoturn({ TURN_SECRET: strong });
+    expect(run.started).toBe(false);
+    expect(run.stderr).toContain('[FATAL] TURN_EXTERNAL_IP');
+  });
+
+  it('témoin positif : démarre avec un secret fort, substitué dans la configuration', () => {
+    const run = startCoturn({ TURN_SECRET: strong, TURN_EXTERNAL_IP: ip });
+    expect(run.stderr).toBe('');
+    expect(run.started).toBe(true);
+    expect(confValue(run.rendered, 'static-auth-secret')).toBe(strong);
+    expect(confValue(run.rendered, 'listening-ip')).toBe(ip);
+    expect(confValue(run.rendered, 'relay-ip')).toBe(ip);
   });
 });
 
