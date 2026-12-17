@@ -30,8 +30,34 @@ final class ActiveCallIdentityTests: XCTestCase {
     func test_withoutACall_nothingIsHeld() {
         XCTAssertEqual(ActiveCallIdentity.none.presence(callId: "call1"), .notIn)
         XCTAssertEqual(identity(.idle).presence(conversationId: "conv1"), .notIn)
-        XCTAssertEqual(identity(.ended(reason: .remote)).presence(callId: "call1"), .notIn)
         XCTAssertEqual(identity(.connected, call: nil, conversation: nil).presence(conversationId: "conv1"), .notIn)
+    }
+
+    /// #24323 — l'appel vient de finir SUR cet appareil : la liste garde encore l'appel en cours du
+    /// serveur une fraction de seconde. La surface ne propose alors rien (ni « Joindre » ni « Dedans ») :
+    /// proposer de joindre un appel qui vient de finir est un état faux.
+    func test_rightAfterTheCallEndsHere_theSurfaceOffersNothing() {
+        let id = identity(.ended(reason: .remote))
+        XCTAssertEqual(id.presence(callId: "call1"), .endedHere)
+        XCTAssertEqual(id.presence(conversationId: "conv1"), .endedHere)
+        XCTAssertEqual(id.presence(callId: "other"), .notIn)
+        XCTAssertFalse(ActiveCallIdentity.Presence.endedHere.showsListChip)
+        XCTAssertFalse(ActiveCallIdentity.Presence.ringingHere.showsListChip)
+        XCTAssertTrue(ActiveCallIdentity.Presence.inTheCall.showsListChip)
+        XCTAssertTrue(ActiveCallIdentity.Presence.notIn.showsListChip)
+    }
+
+    /// #24323 — l'identité posée à la racine garde l'appel qui vient de finir pendant son état `.ended`.
+    func test_theRootIdentity_keepsTheCallThatJustEnded() throws {
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Models/ActiveCallIdentity.swift"))
+        XCTAssertTrue(source.contains("guard let manager, manager.callState.isActive || manager.callState.isEnded else {"))
+    }
+
+    /// #24323 — la pastille ne disparaît pas d'un coup : elle se résorbe en fondu, au bord droit.
+    func test_theJoinChip_fadesAway_neverVanishesDry() throws {
+        let line = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationPreviewLine.swift"))
+        XCTAssertTrue(line.contains(".transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .trailing)))"))
+        XCTAssertTrue(line.contains(".animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: joinPresence)"))
     }
 
     func test_theBubbleSaysYouAreInTheCall_andTheWordIsTranslated() {
@@ -54,7 +80,7 @@ final class ActiveCallIdentityTests: XCTestCase {
     /// #24312 — la pastille « Joindre » / « Dedans » se range à DROITE de la ligne, le texte à gauche.
     func test_theJoinChip_sitsOnTheRightOfTheRow() throws {
         let line = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationPreviewLine.swift"))
-        let guarded = try XCTUnwrap(line.range(of: "if preview.offersJoin, let onJoin, joinPresence != .ringingHere {"))
+        let guarded = try XCTUnwrap(line.range(of: "if preview.offersJoin, let onJoin, joinPresence.showsListChip {"))
         let chip = try XCTUnwrap(line.range(of: "Button(action: onJoin)", range: guarded.upperBound ..< line.endIndex))
         let between = line[guarded.upperBound ..< chip.lowerBound]
         XCTAssertTrue(between.contains("Spacer(minLength:"), "un ressort pousse la pastille au bord droit")

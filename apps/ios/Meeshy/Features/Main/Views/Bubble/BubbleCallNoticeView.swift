@@ -388,6 +388,7 @@ struct CallNoticePresentation {
         case .inTheCall: return LiveCallSelfCopy.inTheCall
         case .ringingHere: return String(localized: "call.pill.status.ringing", defaultValue: "Sonnerie…", bundle: .main)
         case .notIn: return String(localized: "bubble.call.join.hint", defaultValue: "Toucher pour rejoindre", bundle: .main)
+        case .endedHere: return nil
         }
     }
 }

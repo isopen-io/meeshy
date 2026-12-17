@@ -422,6 +422,22 @@ final class CallReturnPointTests: XCTestCase {
         XCTAssertFalse(CallReturnPoint.isWindowNeeded(callState: .idle, displayMode: .bubble))
     }
 
+    /// #24303 — la fenêtre de la bannière reste tant que l'écran d'appel ne s'est pas monté sur elle.
+    func test_isWindowNeeded_fullScreenWhileHandingOff_keepsTheBannerWindow() {
+        XCTAssertTrue(CallReturnPoint.isWindowNeeded(callState: .connecting, displayMode: .fullScreen, isHandingOff: true))
+        XCTAssertFalse(CallReturnPoint.isWindowNeeded(callState: .connecting, displayMode: .fullScreen, isHandingOff: false))
+        XCTAssertFalse(CallReturnPoint.isWindowNeeded(callState: .idle, displayMode: .fullScreen, isHandingOff: true))
+    }
+
+    func test_formHandoff_beginsAndEnds() {
+        let handoff = CallFormHandoff()
+        XCTAssertFalse(handoff.isHandingOff)
+        handoff.begin()
+        XCTAssertTrue(handoff.isHandingOff)
+        handoff.end()
+        XCTAssertFalse(handoff.isHandingOff)
+    }
+
     // MARK: - Le recouvrement
 
     func test_isCovered_rootPresentingAFullScreen_coversThePill() {

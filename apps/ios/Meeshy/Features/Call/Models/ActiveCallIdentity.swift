@@ -19,6 +19,12 @@ nonisolated struct ActiveCallIdentity: Equatable, Sendable {
         case inTheCall
         /// L'appareil sonne pour cet appel : le bandeau porte la réponse, la surface ne propose rien.
         case ringingHere
+        /// L'appel vient de finir sur l'appareil (#24323) : la liste garde encore l'appel en cours du serveur une
+        /// fraction de seconde, et proposer de le joindre serait faux. La surface ne propose rien.
+        case endedHere
+
+        /// La ligne de liste montre sa pastille (« Dedans » ou « Joindre ») : ni pendant la sonnerie, ni juste après la fin.
+        var showsListChip: Bool { self == .inTheCall || self == .notIn }
     }
 
     func presence(callId: String) -> Presence {
@@ -30,7 +36,9 @@ nonisolated struct ActiveCallIdentity: Equatable, Sendable {
     }
 
     private func presence(matches: Bool) -> Presence {
-        guard matches, state.isActive else { return .notIn }
+        guard matches else { return .notIn }
+        if state.isEnded { return .endedHere }
+        guard state.isActive else { return .notIn }
         if case .ringing(isOutgoing: false) = state { return .ringingHere }
         return .inTheCall
     }
@@ -39,7 +47,7 @@ nonisolated struct ActiveCallIdentity: Equatable, Sendable {
 extension ActiveCallIdentity {
     @MainActor
     init(of manager: CallManager?) {
-        guard let manager, manager.callState.isActive else {
+        guard let manager, manager.callState.isActive || manager.callState.isEnded else {
             self = .none
             return
         }
