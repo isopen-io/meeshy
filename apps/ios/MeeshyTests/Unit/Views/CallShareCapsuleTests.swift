@@ -170,7 +170,7 @@ final class CallShareCapsuleTests: XCTestCase {
     func test_formHandoff_holdsTheBannerUntilTheCallScreenIsDrawn_overAnOpaqueScreen() throws {
         let morph = try source("Meeshy/Features/Call/Models/CallPipMorph.swift")
         let handOff = try XCTUnwrap(DeclarationBodyScanner.body(containing: "static func handOff(", in: morph))
-        XCTAssertTrue(handOff.contains("CallFormHandoff.shared.begin()"))
+        XCTAssertTrue(handOff.contains("CallFormHandoff.shared.begin(from: .banner)"))
         let play = try XCTUnwrap(DeclarationBodyScanner.body(containing: "static func playExpansion(", in: morph))
         XCTAssertTrue(play.contains("CallFormHandoff.shared.end()"))
         let presenter = try source("Meeshy/Features/Main/Views/RootLayers/CallWindowPresenter.swift")
@@ -182,6 +182,21 @@ final class CallShareCapsuleTests: XCTestCase {
         let background = try XCTUnwrap(backdrop.range(of: "callBackground"))
         let preview = try XCTUnwrap(backdrop.range(of: "LocalCameraVideoView("))
         XCTAssertTrue(background.lowerBound < preview.lowerBound, "le fond opaque est posé SOUS l'aperçu, qui peut n'avoir encore aucune image")
+    }
+
+    /// #24322 — rouvrir depuis la vignette : elle reste à sa place, sous l'écran d'appel qui se monte sur elle
+    /// (mesuré : un demi-seconde de liste nue entre la vignette disparue et l'écran d'appel).
+    func test_vignetteExpansion_holdsTheVignetteUntilTheCallScreenIsDrawn() throws {
+        let morph = try source("Meeshy/Features/Call/Models/CallPipMorph.swift")
+        let expand = try XCTUnwrap(DeclarationBodyScanner.body(containing: "static func expand(", in: morph))
+        XCTAssertTrue(expand.contains("if origin.form != nil { CallFormHandoff.shared.begin(from: .vignette) }"))
+        let bubble = try source("Meeshy/Features/Call/Views/CallBubbleView.swift")
+        XCTAssertTrue(bubble.contains(") || isHandingOff {"), "la vignette tient pendant le relais")
+        XCTAssertTrue(bubble.contains(".onReceive(CallFormHandoff.shared.$holder)"))
+        let open = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private func expandToFullScreen(", in: bubble))
+        XCTAssertTrue(open.contains("isHandingOff = CallFormHandoff.shared.holder == .vignette"), "elle ne tient que si le relais a vraiment commencé")
+        let banner = try source("Meeshy/Features/Call/Views/CallInAppBannerView.swift")
+        XCTAssertTrue(banner.contains("endHandoff(stillHandingOff: $0 == .banner)"), "la carte du bandeau ne tient que pour son propre relais")
     }
 
     // MARK: - S1.7 — le lancement du partage CONTRACTE l'appel vers la capsule
