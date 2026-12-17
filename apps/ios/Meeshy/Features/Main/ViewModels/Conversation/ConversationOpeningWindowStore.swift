@@ -191,6 +191,7 @@ final class ConversationOpeningWindowStore: ConversationOpeningWindowPreparing {
                   (self.epoch, self.invalidations[conversationId, default: 0]) == stamp,
                   !self.isContentLocked(conversationId) else { return }
             self.store(window, for: conversationId)
+            ConversationOpenTrace.shared.noteWindowStored(conversationId: conversationId)
         }
     }
 

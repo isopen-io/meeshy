@@ -1,5 +1,6 @@
 import Foundation
 import MeeshySDK
+import os
 
 /// La lecture d'une fenêtre d'ouverture, d'un bout à l'autre HORS du fil principal (#24171) : la base, le cache
 /// des traductions et la conversion des messages. Chaque retour au fil principal entre deux étapes attendait
@@ -28,6 +29,7 @@ nonisolated enum ConversationOpeningWindowReader {
             ),
             prism: MessageTranslationMerge.prism(of: prism)
         )
+        Logger.ui.notice("perf:ios.conversation.windowRead records=\(records.count, privacy: .public)")
         return ConversationOpeningWindow(
             ownerId: ownerId, prism: prism, records: records, translations: translations, domain: domain
         )
