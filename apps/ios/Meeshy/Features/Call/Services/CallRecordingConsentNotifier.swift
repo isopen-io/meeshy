@@ -43,8 +43,6 @@ final class CallRecordingConsentNotifier {
     private let poster: any CallRecordingConsentNotificationPosting
     private let isAppActive: @MainActor () -> Bool
     private var postedRecordingId: String?
-
-    nonisolated deinit {}
     private var subscription: AnyCancellable?
 
     init(poster: any CallRecordingConsentNotificationPosting, isAppActive: @escaping @MainActor () -> Bool) {
