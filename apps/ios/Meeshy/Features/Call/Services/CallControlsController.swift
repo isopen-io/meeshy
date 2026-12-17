@@ -90,6 +90,8 @@ final class CallControlsController: ObservableObject {
     }
     /// #24192 — LA PLAQUE de la barre du bas : le seul site des annonces et des demandes de l'appel.
     @Published private(set) var plaques = CallPlaqueQueue()
+    /// #24193 — la réponse qu'attend chaque demande posée dans la plaque, par identifiant.
+    private var plaqueAnswers: [String: (Bool) -> Void] = [:]
     @Published private(set) var moderation = CallModerationRule(isActiveInitiator: false, conversationRole: nil)
 
     weak var host: (any CallControlsHosting)?
@@ -238,13 +240,22 @@ final class CallControlsController: ObservableObject {
     }
 
     /// Pose une plaque (annonce ou demande) dans la file de la barre du bas.
-    func post(_ plaque: CallPlaque) {
+    func post(_ plaque: CallPlaque, onAnswer: ((Bool) -> Void)? = nil) {
+        plaqueAnswers[plaque.id] = onAnswer
         plaques = plaques.enqueuing(plaque)
     }
 
     func dismissPlaque(id: String) {
         guard id != CallPlaque.noticeId else { return dismissNotice() }
+        plaqueAnswers[id] = nil
         plaques = plaques.dismissing(id: id)
+    }
+
+    /// Une demande répondue se ferme, puis sa réponse part : une seule fois.
+    func answerPlaque(id: String, accepted: Bool) {
+        let answer = plaqueAnswers[id]
+        dismissPlaque(id: id)
+        answer?(accepted)
     }
 
     func callEnded() {
@@ -252,6 +263,7 @@ final class CallControlsController: ObservableObject {
         reactions = []
         notice = nil
         plaques = CallPlaqueQueue()
+        plaqueAnswers = [:]
         sentReactionTimes = []
         moderation = CallModerationRule(isActiveInitiator: false, conversationRole: nil)
     }

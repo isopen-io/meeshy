@@ -128,7 +128,9 @@ final class CallViewGlassGuardTests: XCTestCase {
         let camera = try block("private func cameraActionButton(captioned: Bool, diameter: CGFloat) -> some View {", until: "private func cameraPickerActionButton", in: code)
         XCTAssertTrue(camera.contains("HapticFeedback.light()\n            callManager.cameraActuator.toggleVideo()"), "Caméra : retour au toucher avant la bascule")
         let screenShare = try block("case .screenShare:", until: "case .captions:", in: code)
-        XCTAssertTrue(screenShare.contains("if callManager.screenShare.isSharing { HapticFeedback.light() }"), "Écran : retour au toucher à l'arrêt du partage")
+        XCTAssertTrue(screenShare.contains("screenSharePicker.ask("), "Écran : le bouton passe par la plaque (#24193)")
+        let launcher = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallScreenShareControls.swift"))
+        XCTAssertTrue(launcher.contains("HapticFeedback.light()\n            controller.stopSharing()"), "Écran : retour au toucher à l'arrêt du partage")
     }
 
     /// Le bloc de verre est un verre RÉEL sous iOS 26 (`adaptiveGlass`, qui

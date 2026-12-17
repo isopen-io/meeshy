@@ -152,7 +152,7 @@ extension CallView {
         return VStack(spacing: 0) {
             if let plaque = callControls.plaques.current, text.hasBaseRow {
                 VStack(spacing: 0) {
-                    CallPlaqueRow(plaque: plaque, onAnswer: { _ in callControls.dismissPlaque(id: plaque.id) }, onDismiss: { callControls.dismissPlaque(id: plaque.id) }).equatable()
+                    CallPlaqueRow(plaque: plaque, onAnswer: { callControls.answerPlaque(id: plaque.id, accepted: $0) }, onDismiss: { callControls.dismissPlaque(id: plaque.id) }).equatable()
                     pillHairline
                 }
                 .transition(AnyTransition.opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)))
@@ -376,8 +376,7 @@ extension CallView {
                 toggleState: callManager.screenShare.isSharing,
                 diameter: diameter
             ) {
-                if callManager.screenShare.isSharing { HapticFeedback.light() }
-                screenSharePicker.toggle(controller: callManager.screenShare)
+                screenSharePicker.ask(controller: callManager.screenShare, controls: callControls)
             }
         case .captions:
             captionsActionButton(captioned: captioned, diameter: diameter)
