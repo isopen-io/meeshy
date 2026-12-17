@@ -155,6 +155,7 @@ extension P2PWebRTCClient {
         try WebRTCSdpRules.validateRemoteSDP(offer.sdp)
         let rtcOffer = RTCSessionDescription(type: .offer, sdp: offer.sdp)
         try await PeerConnectionAsync.setRemoteDescription(rtcOffer, on: pc)
+        try ensureCurrent(pc)
 
         // §5.2 — canonical Unified-Plan answerer path and the REAL fix for
         // one-way media (bug b, build 465). The remote offer was applied above,
@@ -214,10 +215,17 @@ extension P2PWebRTCClient {
 
     /// Phase 2 — RED is negotiated via setCodecPreferences (libwebrtc 141 API); the
     /// legacy addAudioRedundancy SDP munger was removed (9e663039, PT/PT bug). §3.8 + ADR-4.
+    /// #24257 — l'appel a pu finir pendant un `await` : `disconnect()` retire la connexion et la ferme sur la file
+    /// du moteur. Y toucher encore (pistes, description locale) déclenche un RTC_CHECK de libwebrtc.
+    func ensureCurrent(_ pc: RTCPeerConnection) throws {
+        guard peerConnection === pc, pc.signalingState != .closed else { throw WebRTCError.noPeerConnection }
+    }
+
     private func mungeAndSetLocal(_ sdp: RTCSessionDescription, type: SDPType, on pc: RTCPeerConnection) async throws -> SessionDescription {
         var mungedSDP = Self.mungeOpusSDP(sdp.sdp, audio: dataProfile.budget.audio)
         mungedSDP = Self.addTransportCC(mungedSDP)
         mungedSDP = Self.addVideoBitrateHints(mungedSDP)
+        try ensureCurrent(pc)
         try await PeerConnectionAsync.setLocalDescription(RTCSessionDescription(type: sdp.type, sdp: mungedSDP), on: pc)
         Logger.webrtc.info("local \(type.rawValue.uppercased(), privacy: .public) directions: \(Self.sdpDirections(mungedSDP), privacy: .public)")
         Logger.webrtc.info("SDP \(type.rawValue, privacy: .public) created and set as local description (Opus munged)")
