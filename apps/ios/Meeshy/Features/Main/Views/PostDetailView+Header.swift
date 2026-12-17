@@ -48,6 +48,7 @@ extension PostDetailView {
         return PostDetailHeaderIdentity(
             author: post.author,
             age: isPending ? nil : PostDetailHeaderAge.label(since: post.timestamp),
+            isPending: isPending,
             flags: post.isStory ? ([], 0) : headerLanguages.visibleFlags(limit: 3),
             offersTranslations: !post.isStory && post.originalLanguage != nil,
             collapse: collapse,
