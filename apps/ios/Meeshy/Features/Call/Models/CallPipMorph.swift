@@ -100,6 +100,7 @@ enum CallPipMorph {
         }
         manager.requestPipExpansionMorph(from: origin)
         isFormHandoffPending = origin.form != nil
+        if origin.form != nil { CallFormHandoff.shared.begin(from: .vignette) }
         var swap = Transaction()
         swap.disablesAnimations = true
         withTransaction(swap) {
@@ -114,7 +115,7 @@ enum CallPipMorph {
         guard origin.form != nil else { return }
         manager.requestPipExpansionMorph(from: origin)
         isFormHandoffPending = true
-        CallFormHandoff.shared.begin()
+        CallFormHandoff.shared.begin(from: .banner)
     }
 
     /// La fenêtre d'appel qui se monte prend-elle le relais d'une forme à l'écran ? Lu une fois, à la montée.

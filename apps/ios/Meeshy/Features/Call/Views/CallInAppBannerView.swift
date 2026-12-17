@@ -46,7 +46,7 @@ struct CallInAppBannerView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .top)
-        .onReceive(CallFormHandoff.shared.$isHandingOff) { endHandoff(stillHandingOff: $0) }
+        .onReceive(CallFormHandoff.shared.$holder) { endHandoff(stillHandingOff: $0 == .banner) }
         .meeshyAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, value: isShowing)
     }
 
