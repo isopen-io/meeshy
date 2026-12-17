@@ -161,7 +161,8 @@ extension ConversationView {
             pendingEffects: $viewModel.pendingEffects,
             hideEffects: isEditing, hostAttachmentCount: composerState.zonePieceCount,
             focusTrigger: $composerState.focusRequested, attachmentsTrigger: $composerState.attachmentsRequested,
-            mentionSource: ComposerMentionHost.conversation(isPreview: previewMode, isGuest: anonymousSession != nil).source { .conversation(viewModel, text: composerText) }
+            mentionSource: ComposerMentionHost.conversation(isPreview: previewMode, isGuest: anonymousSession != nil).source { .conversation(viewModel, text: composerText) },
+            wandScope: viewModel.conversationId
         )
         return bar
     }

@@ -330,6 +330,8 @@ struct UniversalComposerBar: View {
     var attachmentsTrigger: Binding<Bool> = .constant(false)
     /// Les mentions : le (@) du champ et les chips de la bande (#22484) ; `nil` = aucune.
     var mentionSource: ComposerMentionSource? = nil
+    /// La conversation dont la baguette garde les combinaisons récentes (#24355) ; `nil` = aucune.
+    var wandScope: String? = nil
 
     /// Called when composer content changes (text, attachments, or recording).
     /// True = has pending content that should block story timer.
@@ -382,10 +384,8 @@ struct UniversalComposerBar: View {
 
     @State var isMinimized: Bool = false
 
-    @State var showEphemeralPicker = false
-    /// Le petit panneau des effets du message, ouvert par la baguette (#7967).
-    @State var showEffectsPanel = false
-    @State var showPermanentEffectsPicker = false
+    /// Le palier du texte, le menu de la baguette et la rangée d'emojis demandée (#24353, #24355).
+    @State var oneLine = ComposerOneLineState()
 
     // Text analysis (sentiment + language detection from MessageComposer)
     @StateObject var textAnalyzer = TextAnalyzer()

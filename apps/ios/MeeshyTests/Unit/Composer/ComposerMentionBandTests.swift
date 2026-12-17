@@ -154,7 +154,9 @@ final class ComposerMentionBandTests: XCTestCase {
     /// Un hôte qui n'offre pas les mentions n'a ni (@) ni chips (loi 8).
     func test_leArobase_nExisteQueSiLHoteOffreLesMentions() throws {
         let field = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift")
-        XCTAssertTrue(field.contains("ComposerFieldTrailingDoors(offersMentions: mentionSource != nil"))
+        XCTAssertTrue(field.contains("ComposerFieldTrailingDoors(offersMentions: placement.mention == .field"))
+        let line = try source("Meeshy/Features/Main/Components/UniversalComposerBar+OneLine.swift")
+        XCTAssertTrue(line.contains("mentions: mentionSource != nil"), "la loi de la ligne ne pose (@) que si l'hôte l'offre")
         let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
         XCTAssertTrue(layout.contains("mentions: mentionSource"))
     }
@@ -234,23 +236,21 @@ final class ComposerMentionBandTests: XCTestCase {
         XCTAssertTrue(field.contains("text = ComposerMentionTrigger.opening(text); focusTextField()"))
     }
 
-    /// La bande unique se monte à l'emplacement des options de l'éphémère,
-    /// AU-DESSUS de la rangée d'outils, et plus dans la rangée du champ.
-    func test_laBandeUnique_seMonteAuDessusDeLaRangeeDOutils() throws {
+    /// La bande unique se monte AU-DESSUS de la ligne (#24353, A1 : plus de
+    /// rangée d'outils), et le menu de la baguette passe par elle.
+    func test_laBandeUnique_seMonteAuDessusDeLaLigne() throws {
         let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
         guard let band = layout.range(of: "ComposerFieldBand("),
-              let toolbar = layout.range(of: "                topToolbar\n") else {
-            return XCTFail("La bande ou la rangée d'outils n'est pas montée.")
+              let line = layout.range(of: "            composerRow\n") else {
+            return XCTFail("La bande ou la ligne n'est pas montée.")
         }
-        XCTAssertTrue(band.lowerBound < toolbar.lowerBound, "La bande se pose AU-DESSUS de la rangée d'outils.")
+        XCTAssertTrue(band.lowerBound < line.lowerBound, "La bande se pose AU-DESSUS de la ligne.")
         XCTAssertEqual(layout.components(separatedBy: "ComposerFieldBand(").count, 2, "Une seule bande.")
         let options = try XCTUnwrap(layout.range(of: "var toolOptions: some View {"), "Les options d'outil sont confiées à la bande.")
-        for (opening, label) in [("if showEphemeralPicker {", "l'éphémère"), ("if showEffectsPanel {", "les effets"),
-                                 ("if showPermanentEffectsPicker {", "les effets permanents")] {
-            let sites = layout.ranges(of: opening)
-            XCTAssertEqual(sites.count, 1, "Les options de \(label) ne se montent qu'une fois.")
-            XCTAssertTrue(sites.allSatisfy { $0.lowerBound > options.lowerBound }, "Les options de \(label) passent par la bande.")
-        }
+        let sites = layout.ranges(of: "wandMenu")
+        XCTAssertEqual(sites.count, 1, "Le menu de la baguette ne se monte qu'une fois.")
+        XCTAssertTrue(sites.allSatisfy { $0.lowerBound > options.lowerBound }, "Le menu de la baguette passe par la bande.")
+        XCTAssertFalse(layout.contains("topToolbar"), "Plus de rangée d'outils (A1).")
     }
 
     /// Plus rien à droite du champ que l'envoi (décision 6 du 2026-12-07).

@@ -100,7 +100,7 @@ nonisolated enum ComposerOneLineLayout {
     }
 
     /// Ce qui se pose au-dessus de (+), du haut vers le bas.
-    enum AboveAdd: Equatable, Sendable {
+    enum AboveAdd: Hashable, Sendable {
         case mention
         case wand
     }

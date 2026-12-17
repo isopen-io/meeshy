@@ -120,12 +120,3 @@ nonisolated enum ComposerFoldTap {
 
     static func steps(panelOpen: Bool) -> [Step] { (panelOpen ? [.closePanel] : []) + [.fold] }
 }
-
-/// **Le micro du champ ne vit qu'au REPOS** : clavier levé ou panneau ouvert à sa
-/// place, le champ garde la disposition de la saisie — même retrait, même largeur
-/// de texte — et ne saute pas quand l'un remplace l'autre (écran 10, décision 19).
-nonisolated enum ComposerFieldMic {
-    static func shows(voiceOffered: Bool, fieldFocused: Bool, panelOpen: Bool) -> Bool {
-        voiceOffered && !fieldFocused && !panelOpen
-    }
-}

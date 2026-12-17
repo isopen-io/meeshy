@@ -84,6 +84,7 @@ extension UniversalComposerBar {
         guard !characterBudget.blocksSend else { return HapticFeedback.error() } // #22490 : la frappe continue, rien ne part
         onAnyInteraction?()
         RecentEmojiStore.record(RecentEmojiHistory.emojis(in: text))
+        recordWandCombo()
 
         if let onCustomSend {
             onCustomSend()
@@ -191,7 +192,7 @@ extension UniversalComposerBar {
 
     /// Ce que montre la droite du champ (loi 11, retours porteur 10 et 26) : le sticker, ou l'envoi clavier caché.
     var trailingItems: [ComposerTrailingSlot.Item] {
-        ComposerTrailingSlot.items(isRecording: effectiveIsRecording, hasSticker: shownSticker != nil,
+        ComposerTrailingSlot.items(isRecording: effectiveIsRecording, hasSticker: shownSticker != nil || linePlacement.stickerOnRight,
                                    isEditing: isEditMode && hasText, canSend: hasContent)
     }
 

@@ -94,12 +94,10 @@ final class SharedComponentsMotionWiringTests: XCTestCase {
                       "la barre de la note passe par le fondu de ton de 200 ms")
     }
 
-    // MARK: - Le panneau des effets
+    // MARK: - La baguette
 
-    func test_effectsPicker_usesTheFastSpringToken() throws {
-        let code = try code("EffectsPickerView.swift")
-        assertNoRawMotion(code, "EffectsPickerView")
-        assertAnimates(code, on: "isSelected)", "la capsule d'effet")
-        assertAnimates(code, on: "hasPanelEffect)", "« Tout effacer »")
+    func test_wandControls_useNoRawMotion() throws {
+        assertNoRawMotion(try code("ComposerOneLineControls.swift"), "ComposerOneLineControls")
+        assertNoRawMotion(try code("UniversalComposerBar+OneLine.swift"), "UniversalComposerBar+OneLine")
     }
 }

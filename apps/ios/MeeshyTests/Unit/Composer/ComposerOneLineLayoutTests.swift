@@ -159,4 +159,54 @@ final class ComposerOneLineLayoutTests: XCTestCase {
     func test_placement_longText_noMic() {
         XCTAssertFalse(place(stage: .long).mic, "I12")
     }
+
+    // MARK: - Réduire (D1, D2, D4)
+
+    func test_reduceSwipe_followsTheFinger_andIsBounded() {
+        XCTAssertEqual(ComposerReduceSwipe.progress(translation: 0), 0)
+        XCTAssertEqual(ComposerReduceSwipe.progress(translation: ComposerReduceSwipe.course / 2), 0.5, accuracy: 0.001)
+        XCTAssertEqual(ComposerReduceSwipe.progress(translation: -40), 0, "un glissé vers le haut ne réduit pas")
+        XCTAssertEqual(ComposerReduceSwipe.progress(translation: 400), 1)
+    }
+
+    func test_reduceSwipe_commitsBetween75And90Percent_cancelsBefore() {
+        XCTAssertGreaterThanOrEqual(ComposerReduceSwipe.commitFraction, 0.75, "D2")
+        XCTAssertLessThanOrEqual(ComposerReduceSwipe.commitFraction, 0.9, "D2")
+        XCTAssertFalse(ComposerReduceSwipe.commits(translation: ComposerReduceSwipe.course * 0.7), "relâché avant la fin : annulé")
+        XCTAssertTrue(ComposerReduceSwipe.commits(translation: ComposerReduceSwipe.course * 0.9))
+    }
+
+    func test_reduceSwipe_isPosedOnAddSendAndSticker_neverOnTheText() throws {
+        let layout = try source("UniversalComposerBar+Layout.swift")
+        XCTAssertTrue(layout.contains("attachButton.modifier(reduceSwipe)"), "D1 : depuis (+)")
+        XCTAssertTrue(layout.contains("onSend: sendFromTrailingSlot)\n                            .modifier(reduceSwipe)"),
+                      "D1 : depuis Envoyer et le sticker")
+        let field = try source("UniversalComposerBar+Recording.swift")
+        XCTAssertFalse(field.contains("reduceSwipe"), "D1 : jamais depuis le texte")
+        let controls = try source("ComposerOneLineControls.swift")
+        XCTAssertTrue(controls.contains("\"composer.reduce\""), "D4 : VoiceOver garde « Réduire »")
+    }
+
+    // MARK: - Le sticker de droite (C1, C3)
+
+    func test_stickerOnTheRight_givesWayToSend_withoutKeyboard() {
+        let items = ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: true)
+        XCTAssertEqual(ComposerSendVisibility.visible(items, softwareKeyboardShown: true, hasSticker: true), [.sticker],
+                       "C1 : clavier alphabétique, le sticker garde la place")
+        XCTAssertEqual(ComposerSendVisibility.visible(items, softwareKeyboardShown: false, hasSticker: true), [.send],
+                       "C2 : sans clavier, Envoyer")
+    }
+
+    @MainActor func test_emojiDoorAndStickerDoor_holdOpensTheLargeEmojiPanel() {
+        let opened = ComposerDrawerSelection.emojis(keeping: ComposerDrawerSelection())
+        XCTAssertEqual(opened.tab, .emoji, "C3, F2 : le panneau d'emojis en grand")
+    }
+
+    private func source(_ name: String) throws -> String {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Main/Components/\(name)")
+        return AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+    }
 }

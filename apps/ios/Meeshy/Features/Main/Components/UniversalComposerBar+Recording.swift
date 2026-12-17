@@ -27,13 +27,15 @@ extension UniversalComposerBar {
         let borderFocused: [Color] = protection.map { [$0.tint.opacity(0.8), $0.tint.opacity(0.6)] }
             ?? [accent.opacity(0.55), MeeshyColors.indigo600.opacity(0.45)]
 
-        // Le micro se maintient (#21961), au repos seulement : clavier ou panneau, le champ ne bouge pas.
-        let micShown = ComposerFieldMic.shows(voiceOffered: resolvedShowVoice, fieldFocused: isFocused, panelOpen: showAttachOptions)
+        // La ligne décide (#24353) : micro et baguette au palier court, puis seulement du texte.
+        let placement = linePlacement
+        let micShown = placement.mic
         return HStack(alignment: .bottom, spacing: 0) {
             if micShown {
                 ComposerMicHoldDoor(tint: iconTint, onStart: startRecording)
                     .meeshyPopTransition()
             }
+            if placement.wand == .field { wandButton.meeshyPopTransition() }
 
             // Panneau ouvert, le champ n'a pas le focus : toucher le TEXTE rend le clavier, les portes restent à elles.
             fieldTextArea(micShown: micShown)
@@ -45,11 +47,12 @@ extension UniversalComposerBar {
                     }
                 }
 
-            // (@) puis (FR), en COLONNE du champ (loi 10) : le texte et le placeholder s'arrêtent avant elles.
-            ComposerFieldTrailingDoors(offersMentions: mentionSource != nil, accent: servedAccent,
-                                       onMention: { text = ComposerMentionTrigger.opening(text); focusTextField() }) { languageSelectorPill }
+            // L'emoji, (@) puis la photo ou la langue, en COLONNE du champ (loi 10, A1).
+            if placement.emoji { emojiDoor.meeshyPopTransition() }
+            ComposerFieldTrailingDoors(offersMentions: placement.mention == .field, accent: servedAccent,
+                                       onMention: { text = ComposerMentionTrigger.opening(text); focusTextField() }) { fieldEnd }
         }
-        .meeshyMotion(.rise, value: micShown)
+        .meeshyMotion(.rise, value: placement)
         .frame(minHeight: ComposerBarMetrics.fieldMinHeight)
         .adaptiveLiquidGlass(in: Self.fieldShape, tint: fieldTint)
         .accessibilityElement(children: .contain)
