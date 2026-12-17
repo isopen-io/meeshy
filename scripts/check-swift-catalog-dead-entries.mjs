@@ -646,6 +646,11 @@ const PENDING_CLIENT_ENTRIES = {
   'AuthEndpoint.phoneWhatsappChallenge': { issue: 24088, reason: 'POST /auth/phone/whatsapp-challenge — ouvre le défi, lot client iOS' },
   'AuthEndpoint.phoneWhatsappChallengeByChallengeId': { issue: 24088, reason: 'GET /auth/phone/whatsapp-challenge/:challengeId — l’état du défi, lot client iOS' },
   'WebhooksEndpoint.whatsapp': { issue: 24088, reason: 'GET+POST /webhooks/whatsapp — vérification Meta et remise du message, appelé par Meta seul' },
+  // La remise à zéro des limites de débit par l'administration (#24173, `2a19025b46`) : la console web l'appelle
+  // (`apps/web/src/lib/api/admin-rate-limits.ts`), aucun écran iOS ne l'expose — même régime que les entrées
+  // `AdminEndpoint` de la référence et que `AdminEndpoint.usersByUserIdSessionsRevoke` ci-dessus.
+  'AdminEndpoint.rateLimitsReset': { issue: 24173, reason: 'POST /admin/rate-limits/reset — remettre à zéro les limites de toute l’application, console web seulement' },
+  'AdminEndpoint.rateLimitsUsersByUserIdReset': { issue: 24173, reason: 'POST /admin/rate-limits/users/:userId/reset — remettre à zéro les limites d’un compte, console web seulement' },
 };
 
 // 326 -> 325 (#20649) : `MeEndpoint.gamePhotoMomentsPresented` gagne son appelant iOS (l'accusé d'une invitation
