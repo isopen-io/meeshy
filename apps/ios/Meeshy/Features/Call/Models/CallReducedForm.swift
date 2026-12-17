@@ -105,6 +105,12 @@ nonisolated enum CallDockMorph {
         Double(clamped((progress - 0.5) * 2))
     }
 
+    /// #24352 — le visage de la vignette (l'image ou l'avatar de l'autre) s'efface avant que celui du bandeau monte :
+    /// plein jusqu'au quart, nul à la moitié. Jamais deux avatars empilés.
+    static func vignetteFaceOpacity(progress: CGFloat) -> Double {
+        Double(1 - clamped((progress - 0.25) * 4))
+    }
+
     /// Le bandeau tiré : 1 au seuil où le lâcher le détache, la forme est alors déjà la vignette.
     static func pullProgress(offset: CGFloat) -> CGFloat {
         let undocking = CallReducedForm.pillPullOffset(CallReducedForm.undockCourse)

@@ -59,6 +59,37 @@ final class CallReducedFormTests: XCTestCase {
         XCTAssertEqual(CallDockMorph.bandFaceOpacity(progress: 1), 1)
     }
 
+    func test_dockMorph_vignetteFace_fadesOutBeforeTheBandFaceRises() {
+        XCTAssertEqual(CallDockMorph.vignetteFaceOpacity(progress: 0), 1)
+        XCTAssertEqual(CallDockMorph.vignetteFaceOpacity(progress: 0.25), 1)
+        XCTAssertEqual(CallDockMorph.vignetteFaceOpacity(progress: 0.375), 0.5, accuracy: 0.001)
+        XCTAssertEqual(CallDockMorph.vignetteFaceOpacity(progress: 0.5), 0)
+        XCTAssertEqual(CallDockMorph.vignetteFaceOpacity(progress: 1), 0)
+    }
+
+    /// #24352 — un seul contenu lisible à chaque instant : jamais deux avatars empilés pendant le passage.
+    func test_dockMorph_neverShowsBothFacesAboveHalf() {
+        let overlapping = stride(from: CGFloat(0), through: 1, by: 0.01).filter {
+            CallDockMorph.vignetteFaceOpacity(progress: $0) > 0.5 && CallDockMorph.bandFaceOpacity(progress: $0) > 0.5
+        }
+        XCTAssertTrue(overlapping.isEmpty, "le sortant s'efface avant que l'entrant monte : \(overlapping)")
+        let doubled = stride(from: CGFloat(0), through: 1, by: 0.01).filter {
+            CallDockMorph.vignetteFaceOpacity(progress: $0) > 0 && CallDockMorph.bandFaceOpacity(progress: $0) > 0
+        }
+        XCTAssertTrue(doubled.isEmpty, "aucune image où les deux visages se superposent : \(doubled)")
+    }
+
+    func test_pulledBand_givesWayAtOnce_whenItUndocks() throws {
+        let pill = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/FloatingCallPillView.swift"))
+        let release = try XCTUnwrap(pill.range(of: "private func endPull(").map { String(pill[$0.lowerBound...].prefix(900)) })
+        XCTAssertTrue(release.contains("instant.disablesAnimations = true"), "le bandeau ne remonte pas en s'effaçant pendant que la vignette paraît")
+    }
+
+    func test_dockMorphFace_fadesTheVignetteFace_withTheLaw() throws {
+        let face = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallDockMorphFace.swift"))
+        XCTAssertTrue(face.contains(".opacity(CallDockMorph.vignetteFaceOpacity(progress: progress))"))
+    }
+
     func test_pullProgress_isTheVignetteWhenThePullWouldUndock() {
         XCTAssertEqual(CallDockMorph.pullProgress(offset: 0), 0)
         let undocking = CallReducedForm.pillPullOffset(CallReducedForm.undockCourse)
