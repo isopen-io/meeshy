@@ -28,6 +28,14 @@ struct CallRecordingConsentAwayHost: View {
 
     @State private var dismissedRecordingId: String?
 
+    /// Monté par `CallPresentationLayer` pendant un appel actif.
+    @ViewBuilder
+    static func mounted(for callManager: CallManager?) -> some View {
+        if let callManager, callManager.callState.isActive {
+            CallRecordingConsentAwayHost(recording: callManager.recording, displayMode: callManager.displayMode, participantName: callManager.participantName(for:))
+        }
+    }
+
     private var question: CallRecordingConsentAway.Question? {
         CallRecordingConsentAway.question(phase: recording.phase, kind: recording.kind, requesterName: recording.phase.requesterName(resolvedBy: participantName), displayMode: displayMode, dismissedRecordingId: dismissedRecordingId)
     }

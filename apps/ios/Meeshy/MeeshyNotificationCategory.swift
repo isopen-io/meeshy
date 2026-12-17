@@ -36,6 +36,8 @@ enum MeeshyNotificationCategory: String {
     case batteryAsk = "MEESHY_BATTERY_ASK"
     /// « Tu es où ? » (#23175) : Non répond sans ouvrir l'app, Oui l'ouvre pour lire la position au premier plan.
     case locationAsk = "MEESHY_LOCATION_ASK"
+    /// #24226 — la demande d'enregistrement d'un appel, app en arrière-plan : Refuser / Accepter répondent sur place.
+    case callRecordingConsent = "MEESHY_CALL_RECORDING_CONSENT"
 }
 
 enum MeeshyNotificationAction: String {
@@ -61,4 +63,7 @@ enum MeeshyNotificationAction: String {
     /// « Oui » / « Non » sur « Tu es où ? » (#23175).
     case locationAskYes = "MEESHY_ACTION_LOCATION_ASK_YES"
     case locationAskNo = "MEESHY_ACTION_LOCATION_ASK_NO"
+    /// #24226 — Accepter / Refuser l'enregistrement d'un appel depuis la notification.
+    case callRecordingAccept = "MEESHY_ACTION_CALL_RECORDING_ACCEPT"
+    case callRecordingRefuse = "MEESHY_ACTION_CALL_RECORDING_REFUSE"
 }

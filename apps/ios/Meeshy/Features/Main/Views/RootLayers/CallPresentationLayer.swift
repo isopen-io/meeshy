@@ -259,18 +259,9 @@ struct CallPresentationLayer: ViewModifier {
                         .allowsHitTesting(false)
                 }
             }
-            // #24226 — la demande d'enregistrement arrive aussi quand l'appel n'est pas en grand.
-            .background {
-                if let callManager, callManager.callState.isActive {
-                    CallRecordingConsentAwayHost(recording: callManager.recording, displayMode: callManager.displayMode, participantName: callManager.participantName(for:))
-                }
-            }
-            // §7.6 — call-waiting : un 2e appel entrant pendant un appel actif.
-            // Reject termine le nouvel appel ; "end & answer" raccroche l'appel
-            // courant et accepte le nouveau. L'`.id(pending.callId)` force un
-            // remount (fresh onAppear/timer 15 s) à chaque supersession — sinon
-            // un 3e appelant réutilise l'identité du 2e et se fait auto-rejeter
-            // 5-10 s trop tôt (Audit Vague 27).
+            .background { CallRecordingConsentAwayHost.mounted(for: callManager) }
+            // §7.6 — call-waiting : Reject termine le 2e appel ; "end & answer" raccroche le courant et accepte le nouveau.
+            // `.id(pending.callId)` remonte la vue (timer 15 s neuf) à chaque supersession (Audit Vague 27).
             .overlay(alignment: .top) {
                 ZStack { callWaitingBanner(callManager) }
                     .meeshyAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, value: callManager?.showCallWaitingBanner == true)
