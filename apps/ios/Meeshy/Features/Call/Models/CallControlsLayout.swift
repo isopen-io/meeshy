@@ -172,7 +172,7 @@ enum CallControlsDisposition: Equatable, Sendable {
     }
 }
 
-/// #17327 — la géométrie des rails : des boutons de 44 pt dans une capsule de
+/// #17327 — la géométrie des rails : des boutons légendés de 44 pt dans une capsule de
 /// verre, à `edgeInset` du bord (zone sûre en plus), centrée verticalement.
 enum CallRailsLayout {
     static let buttonSide: CGFloat = 44
@@ -184,7 +184,11 @@ enum CallRailsLayout {
     static let pillHeight: CGFloat = 68
     static let pillGap: CGFloat = 8
 
-    static var railWidth: CGFloat { buttonSide + 2 * padding }
+    /// #24186 — la cellule d'un bouton de rail : son glyphe de 44 pt et, dessous,
+    /// son libellé (« Sous-titres » tient sans réduction excessive).
+    static let cellWidth: CGFloat = 64
+
+    static var railWidth: CGFloat { cellWidth + 2 * padding }
 
     /// Ce que les rails laissent libre au pied de l'écran : rien quand la pilule
     /// tient ENTRE eux (paysage, tablette) — ils se centrent alors sur toute la
