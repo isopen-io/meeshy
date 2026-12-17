@@ -71,7 +71,7 @@ final class CallTopBannerStackTests: XCTestCase {
         for offset in [".padding(.top, 60)", ".padding(.top, 110)", ".padding(.top, 160)"] {
             XCTAssertFalse(connected.contains(offset), "\(offset) : décalage figé qui passe sous le chevron « Réduire »")
         }
-        XCTAssertTrue(connected.contains("CallTopBannerStack.topInset(chromeTopInset: Self.chromeTopInset)"))
+        XCTAssertTrue(connected.contains("CallTopBannerStack.topInset(chromeTopInset: Self.chromeTopInset + headerIndicatorRowClearance)"), "#24195 — la pile laisse la rangée de l'indicateur au-dessus d'elle")
         XCTAssertFalse(connected.contains("CallScreenShareBanner("), "la bannière vit dans la pile")
         XCTAssertFalse(connected.contains("CallRecordingOverlay("), "la bannière vit dans la pile")
         let stack = try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallTopBannerStackView.swift")

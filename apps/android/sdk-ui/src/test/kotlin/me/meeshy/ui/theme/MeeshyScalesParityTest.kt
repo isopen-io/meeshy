@@ -161,6 +161,8 @@ class MeeshyScalesParityTest {
             "messagePreviewPop" to MeeshyMotion.messagePreviewPop<Float>(),
             "previewMorphReturn" to MeeshyMotion.previewMorphReturn<Float>(),
             "peekDetachReturn" to MeeshyMotion.peekDetachReturn<Float>(),
+            "callDock" to MeeshyMotion.callDock<Float>(),
+            "callUndock" to MeeshyMotion.callUndock<Float>(),
         )
         assertThat(kotlin.keys).containsExactlyElementsIn(swiftSprings.keys)
         kotlin.forEach { (name, spec) ->

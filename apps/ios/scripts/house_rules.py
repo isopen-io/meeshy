@@ -85,10 +85,17 @@ RULES = (
     _pattern("nslog", r"\bNSLog\("),
     _pattern("fixed-font", r"\.font\(\.system\(size:"),
     _pattern("anyview", r"\bAnyView\("),
+    # L'idiome ne décide jamais d'une MISE EN PAGE (la classe de taille le fait). Deux sites
+    # posent une question d'APPAREIL et non de place : la classe d'appareil de la télémétrie,
+    # et la présence d'un pointeur qui survole (iPad, Mac, Vision — un iPad compact en Split
+    # View survole encore, ce que la classe de taille ne dit pas ; #24180).
     _pattern(
         "idiom",
         r"\buserInterfaceIdiom\b",
-        ("apps/ios/Meeshy/Features/Main/Services/SocialEventsV2Reporter.swift",),
+        (
+            "apps/ios/Meeshy/Features/Main/Services/SocialEventsV2Reporter.swift",
+            "packages/MeeshySDK/Sources/MeeshyUI/Primitives/PointerInteractive.swift",
+        ),
     ),
     _pattern("plural-s", r'\?\s*"s"\s*:\s*""'),
     _pattern("foreground-color", r"\.foregroundColor\("),

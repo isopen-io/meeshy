@@ -34,7 +34,7 @@ extension CallView {
 
                 // APP-1 — partage, enregistrement, cadre : une pile sous l'en-tête.
                 CallTopBannerStackView(screenShare: callManager.screenShare, recording: callManager.recording, captureJournal: transcriptionService.captureJournal, remoteName: callManager.remoteUsername ?? "", participantName: callManager.participantName(for:), chrome: chromeVisibility, hasLiveFrameStatus: hasLiveFrameStatus,
-                                       topInset: CallTopBannerStack.topInset(chromeTopInset: Self.chromeTopInset), safeHorizontal: Self.railsSafeHorizontal, selfTile: selfTileBannerNeighbor, servicePills: servicePills) { liveFrameStatus }
+                                       topInset: CallTopBannerStack.topInset(chromeTopInset: Self.chromeTopInset + headerIndicatorRowClearance), safeHorizontal: Self.railsSafeHorizontal, selfTile: selfTileBannerNeighbor, servicePills: servicePills) { liveFrameStatus }
 
                 CallCaptureFlash(capture: capture, reduceMotion: reduceMotion)
                 CallCaptureOutcomeAnnouncer(capture: capture)
@@ -118,7 +118,7 @@ extension CallView {
                     // par morphisme d'UN avatar (P9b.15).
                     // Le fond est la scène (loi 11, #17945) : l'avatar reprend 120 pt.
                     // #18488 — la scène cède sa place à la pilule : à hauteur courte, elle prend la forme compacte.
-                    CallAudioStage(isJournalOpen: pillText.compactsAudioLayout, compactTopInset: CallTopBannerStack.topInset(chromeTopInset: Self.chromeTopInset)) { isCompact in
+                    CallAudioStage(isJournalOpen: pillText.compactsAudioLayout, compactTopInset: CallTopBannerStack.topInset(chromeTopInset: Self.chromeTopInset + headerIndicatorRowClearance)) { isCompact in
                         audioAvatarPair(isCompact: isCompact)
                             .accessibilityHidden(true)
                     } compact: { showsStatuses in

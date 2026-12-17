@@ -21,34 +21,37 @@ extension CallView {
         ))
     }
 
-    /// Minimize-to-PiP affordance + image dans l'image + ouverture de la conversation.
+    /// #24195 — l'indicateur au-dessus des boutons, ou dessous quand ma vignette est en haut à gauche.
+    var indicatorPlacement: CallHeaderIndicatorPlacement {
+        CallHeaderIndicatorPlacement.resolve(selfTileCorner: pipCorner, isSelfTileShown: selfTileBannerNeighbor != nil)
+    }
+
+    /// La rangée de l'indicateur, que la pile de bannières et l'en-tête compact laissent au-dessus d'eux.
+    var headerIndicatorRowClearance: CGFloat {
+        headerCapsule != nil ? CallHeaderIndicatorPlacement.rowHeight + CallHeaderIndicatorPlacement.gap : 0
+    }
+
+    /// Minimize-to-PiP affordance + image dans l'image + ouverture de la conversation, et l'indicateur (#24195).
     var topChrome: some View {
-        VStack {
-            AdaptiveGlassContainer(spacing: CallControlGlassMetrics.containerSpacing) {
-                HStack(spacing: MeeshySpacing.sm) {
-                    ForEach(headerActions, id: \.self) { action in
-                        headerButton(action)
-                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.8)))
-                    }
-                    Spacer()
-                    // #8394 — la capsule, à DROITE de la rangée d'en-tête, en duo
-                    // vidéo comme en groupe ; en audio, pour le seul réseau dégradé.
-                    if headerCapsule != nil {
-                        durationChip
-                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.8, anchor: .trailing)))
-                    }
-                }
-                .animation(disclosureAnimation, value: headerActions)
-                .animation(disclosureAnimation, value: headerCapsule != nil)
-            }
-            .modifier(CallEdgeStow(edge: .top, margin: Self.chromeTopInset, isVisible: isChromeVisible, reduceMotion: reduceMotion))
-            Spacer()
+        CallTopChrome(placement: indicatorPlacement, showsIndicator: headerCapsule != nil, isChromeVisible: isChromeVisible, reduceMotion: reduceMotion, topInset: Self.chromeTopInset) {
+            headerButtonsRow
+        } indicator: {
+            durationChip
         }
-        .padding(.horizontal, MeeshySpacing.lg)
-        .padding(.top, Self.chromeTopInset)
-        // §7.3 — l'en-tête se masque avec la pilule et les rails.
-        .callChromeVisibility(isChromeVisible)
         .task(id: callManager.conversationId) { await refreshHeaderNames() }
+    }
+
+    /// Réduire · Image dans l'image · Conversation, en verres voisins (#17323).
+    var headerButtonsRow: some View {
+        AdaptiveGlassContainer(spacing: CallControlGlassMetrics.containerSpacing) {
+            HStack(spacing: MeeshySpacing.sm) {
+                ForEach(headerActions, id: \.self) { action in
+                    headerButton(action)
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.8)))
+                }
+            }
+            .animation(disclosureAnimation, value: headerActions)
+        }
     }
 
     @ViewBuilder
@@ -98,26 +101,8 @@ extension CallView {
         }
     }
 
-    /// Doctrine 82i : cercle de verre de 40 pt, glyphe figé, cible tactile HIG 44×44.
-    private func headerGlassButton(
-        symbol: String,
-        glyphSize: CGFloat,
-        isActive: Bool = false,
-        label: String,
-        hint: String?,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(MeeshyFont.fixedGlyph(glyphSize, weight: .semibold))
-                .foregroundStyle(Color.white)
-                .callControlGlass(diameter: 40, isActive: isActive, tint: .white)
-                .modifier(CallGlassVeil(shape: Circle(), resting: 0))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel(label)
-        .optionalAccessibilityHint(hint)
+    private func headerGlassButton(symbol: String, glyphSize: CGFloat, isActive: Bool = false, label: String, hint: String?, action: @escaping () -> Void) -> some View {
+        CallHeaderGlassButton(symbol: symbol, glyphSize: glyphSize, isActive: isActive, label: label, hint: hint, action: action)
     }
 
     // MARK: - La capsule de droite (#17341)
