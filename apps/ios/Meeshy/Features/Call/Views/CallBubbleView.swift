@@ -45,6 +45,10 @@ struct CallBubbleView: View {
     @State private var pinchLastSample: (time: Date, progress: CGFloat)?
     @State private var isProposingShareStop = false
     @State private var isHandingOff = false
+    /// #24310 — la vignette est devenue la pilule de bord ; `edgeTravel` suit le doigt (poussée vers le bord
+    /// tant qu'elle est vignette, arrachement du bord une fois pilule).
+    @State private var isOnEdge = false
+    @State private var edgeTravel: CGFloat = 0
 
     private let shareStopGap: CGFloat = 8
 
@@ -71,12 +75,26 @@ struct CallBubbleView: View {
                 .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.75), value: callManager.displayMode)
             }
         }
+        .adaptiveOnChange(of: callManager.callState.isActive) { _, isActive in
+            guard !isActive else { return }
+            isOnEdge = false
+            edgeTravel = 0
+        }
         // #24322 — rouverte, la vignette reste sous l'écran d'appel le temps qu'il se pose sur elle.
         .onReceive(CallFormHandoff.shared.$holder) { holder in
             guard holder != .vignette else { return }
             var instant = Transaction()
             instant.disablesAnimations = true
-            withTransaction(instant) { isHandingOff = false }
+            withTransaction(instant) {
+                isHandingOff = false
+                guard holder == nil, !CallReturnPoint.showsBubble(
+                    displayMode: callManager.displayMode, callState: callManager.callState,
+                    isSystemPiPActive: callManager.isSystemPiPActive, isMainScreenCovered: isMainScreenCovered,
+                    isInCallConversation: isInCallConversation, isVideo: isVideo
+                ) else { return }
+                isOnEdge = false
+                edgeTravel = 0
+            }
         }
     }
 
@@ -108,14 +126,25 @@ struct CallBubbleView: View {
     private func bubbleCluster(in geometry: GeometryProxy) -> some View {
         let progress = currentProgress
         let size = CallBubbleGestureResolver.interpolatedSize(progress: progress)
-        let morph = dockMorphFrame(in: geometry, size: size)
-        let cornerRadius = CallDockMorph.cornerRadius(from: CallBubbleGestureResolver.rectangleCornerRadius, to: 0, progress: dockProgress)
+        let docked = dockMorphFrame(in: geometry, size: size)
+        let pillFrame = edgePillFrame(in: geometry, docked: docked)
+        let morph = CallDockMorph.frame(from: docked, to: pillFrame, progress: edgeMorph)
+        let cornerRadius = CallDockMorph.cornerRadius(
+            from: CallDockMorph.cornerRadius(from: CallBubbleGestureResolver.rectangleCornerRadius, to: 0, progress: dockProgress),
+            to: CallEdgePill.cornerRadius, progress: edgeMorph
+        )
         let shown = reducedFrame
 
         ZStack {
             shareStopSlot(size: size)
 
             participantVisual(size: morph.size, cornerRadius: cornerRadius, frame: shown)
+                .opacity(1 - Double(edgeMorph))
+            if edgeMorph > 0 {
+                CallEdgePillView(callManager: callManager)
+                    .frame(width: morph.width, height: morph.height)
+                    .opacity(Double(edgeMorph))
+            }
         }
         // Le cadre touchable de la fenêtre passe-plat, mesuré AVANT les
         // décalages pour les suivre : élargi aux icônes et à « Arrêter le partage ».
@@ -245,10 +274,12 @@ struct CallBubbleView: View {
     private func expandToFullScreen(in geometry: GeometryProxy) {
         HapticFeedback.medium()
         let size = CallBubbleGestureResolver.interpolatedSize(progress: currentProgress)
-        let center = bubbleCenter(in: geometry, size: size)
+        let docked = dockMorphFrame(in: geometry, size: size)
         let origin = geometry.frame(in: .global).origin
-        let rect = CGRect(x: origin.x + center.x - size.width / 2, y: origin.y + center.y - size.height / 2, width: size.width, height: size.height)
-        let form = CallForm(rect: rect, cornerRadius: CallBubbleGestureResolver.rectangleCornerRadius, container: DeviceLayout.windowSize)
+        let rect = CallDockMorph.frame(from: docked, to: edgePillFrame(in: geometry, docked: docked), progress: edgeMorph)
+            .offsetBy(dx: origin.x, dy: origin.y)
+        let radius = CallDockMorph.cornerRadius(from: CallBubbleGestureResolver.rectangleCornerRadius, to: CallEdgePill.cornerRadius, progress: edgeMorph)
+        let form = CallForm(rect: rect, cornerRadius: radius, container: DeviceLayout.windowSize)
         CallPipMorph.expand(callManager, from: CallShareCapsuleMotion.window(reduceMotion: reduceMotion, from: form), reduceMotion: reduceMotion)
         isHandingOff = CallFormHandoff.shared.holder == .vignette
     }
@@ -264,6 +295,18 @@ struct CallBubbleView: View {
         let expected = CallFormMorph.pillForm(container: geometry.size, top: windowInsets.top, height: FloatingCallPillView.bandHeight).rect
         let band = CallDockMorph.band(measured: CallBandGeometry.shared.frame, fallback: expected)
         return CallDockMorph.frame(from: vignette, to: band, progress: dockProgress)
+    }
+
+    /// #24310 — 0 la vignette, 1 la pilule de bord.
+    private var edgeMorph: CGFloat {
+        isOnEdge ? 1 - edgeTravel : edgeTravel
+    }
+
+    /// La pilule, collée au bord que la vignette touche (ou qu'elle occupe déjà), à la hauteur du doigt.
+    private func edgePillFrame(in geometry: GeometryProxy, docked: CGRect) -> CGRect {
+        let edge = isOnEdge ? callManager.bubbleEdge : CallEdgePill.overshoot(of: docked, containerWidth: geometry.size.width).edge
+        return CallEdgePill.frame(edge: edge, centerY: docked.midY, containerSize: geometry.size,
+                                  safeTop: windowInsets.top, safeBottom: windowInsets.bottom)
     }
 
     private func dockMorphOffset(_ morph: CGRect, in geometry: GeometryProxy, size: CGSize) -> CGSize {
@@ -288,14 +331,24 @@ struct CallBubbleView: View {
         // own full-screen expansion.
         DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .onChanged { value in
+                guard !isOnEdge else {
+                    dragTranslation = CGSize(width: value.translation.width, height: value.translation.height)
+                    edgeTravel = CallEdgePill.pullOffProgress(away: CallEdgePill.away(translationX: value.translation.width, edge: callManager.bubbleEdge))
+                    return
+                }
                 let room = topEdge(in: geometry)
                 let height = CallReducedForm.elasticVerticalTranslation(value.translation.height, room: room)
                 dragTranslation = CGSize(width: value.translation.width, height: height)
                 let progress = CallReducedForm.dockProgress(topEdge: room + height)
                 if (progress >= 1) != (dockProgress >= 1) { HapticFeedback.light() }
                 dockProgress = progress
+                edgeTravel = progress > 0 ? 0 : CallEdgePill.pushProgress(overshoot: vignetteOvershoot(in: geometry).amount)
             }
             .onEnded { value in
+                guard !isOnEdge else {
+                    endEdgeDrag(value, in: geometry)
+                    return
+                }
                 let room = topEdge(in: geometry)
                 // #24156 — contre le bord haut, la vignette devient le bandeau.
                 if CallReducedForm.vignetteRelease(
@@ -305,22 +358,15 @@ struct CallBubbleView: View {
                     dock()
                     return
                 }
+                if enterEdgeIfPushed(value, in: geometry) { return }
                 let size = CallBubbleGestureResolver.interpolatedSize(progress: currentProgress)
                 let center = bubbleCenter(in: geometry, size: size)
                 // #19701 — l'élan du geste emporte la vignette au-delà du point de lâcher.
                 let glided = CallBubbleGestureResolver.glidedTranslation(
                     translation: value.translation, predicted: value.predictedEndTranslation
                 )
-                let releasedX = center.x + glided.width
-                let releasedY = center.y + glided.height
-                let edge = CallBubbleGestureResolver.snappedEdge(centerX: releasedX, screenWidth: geometry.size.width)
-
-                let insets = windowInsets
-                let availableHeight = geometry.size.height - insets.top - insets.bottom
-                let clampedY = CallBubbleGestureResolver.clampedVerticalPosition(
-                    releasedY - insets.top, availableHeight: availableHeight, bubbleRadius: size.height / 2
-                )
-
+                let edge = CallBubbleGestureResolver.snappedEdge(centerX: center.x + glided.width, screenWidth: geometry.size.width)
+                let fraction = verticalFraction(centerY: center.y + glided.height, size: size, in: geometry)
                 let glide = Animation.spring(
                     response: CallBubbleGestureResolver.glideResponse,
                     dampingFraction: CallBubbleGestureResolver.glideDamping
@@ -328,11 +374,68 @@ struct CallBubbleView: View {
                 withAnimation(reduceMotion ? nil : glide) {
                     dragTranslation = .zero
                     dockProgress = 0
+                    edgeTravel = 0
                     callManager.bubbleEdge = edge
-                    callManager.bubbleVerticalFraction = availableHeight > 0 ? clampedY / availableHeight : 0
+                    callManager.bubbleVerticalFraction = fraction
                 }
                 HapticFeedback.light()
             }
+    }
+
+    private func verticalFraction(centerY: CGFloat, size: CGSize, in geometry: GeometryProxy) -> CGFloat {
+        let insets = windowInsets
+        let availableHeight = geometry.size.height - insets.top - insets.bottom
+        let clampedY = CallBubbleGestureResolver.clampedVerticalPosition(
+            centerY - insets.top, availableHeight: availableHeight, bubbleRadius: size.height / 2
+        )
+        return availableHeight > 0 ? clampedY / availableHeight : 0
+    }
+
+    // MARK: - #24310 La pilule de bord
+
+    private func vignetteOvershoot(in geometry: GeometryProxy, extraX: CGFloat = 0) -> (edge: BubbleHorizontalEdge, amount: CGFloat) {
+        let size = CallBubbleGestureResolver.interpolatedSize(progress: currentProgress)
+        let frame = dockMorphFrame(in: geometry, size: size).offsetBy(dx: extraX, dy: 0)
+        return CallEdgePill.overshoot(of: frame, containerWidth: geometry.size.width)
+    }
+
+    /// Forcée au-delà d'un bord, ou jetée vers lui, la vignette finit de devenir la pilule collée à ce bord.
+    private func enterEdgeIfPushed(_ value: DragGesture.Value, in geometry: GeometryProxy) -> Bool {
+        let now = vignetteOvershoot(in: geometry)
+        let predicted = vignetteOvershoot(in: geometry, extraX: value.predictedEndTranslation.width - value.translation.width)
+        let edge = now.amount > 0 ? now.edge : predicted.edge
+        guard CallEdgePill.becomesPill(overshoot: now.amount, predictedOvershoot: predicted.edge == edge ? predicted.amount : 0) else {
+            return false
+        }
+        let size = CallBubbleGestureResolver.interpolatedSize(progress: currentProgress)
+        let fraction = verticalFraction(centerY: bubbleCenter(in: geometry, size: size).y + dragTranslation.height, size: size, in: geometry)
+        HapticFeedback.success()
+        withAnimation(reduceMotion ? nil : CallReducedFormMotion.dockSpring) {
+            callManager.bubbleEdge = edge
+            callManager.bubbleVerticalFraction = fraction
+            isOnEdge = true
+            edgeTravel = 0
+            dragTranslation = .zero
+        }
+        return true
+    }
+
+    /// La pilule glisse le long de son bord ; tirée assez loin hors du bord, elle redevient la vignette.
+    private func endEdgeDrag(_ value: DragGesture.Value, in geometry: GeometryProxy) {
+        let edge = callManager.bubbleEdge
+        let leaves = CallEdgePill.leavesEdge(
+            away: CallEdgePill.away(translationX: value.translation.width, edge: edge),
+            predictedAway: CallEdgePill.away(translationX: value.predictedEndTranslation.width, edge: edge)
+        )
+        let size = CallBubbleGestureResolver.interpolatedSize(progress: currentProgress)
+        let fraction = verticalFraction(centerY: bubbleCenter(in: geometry, size: size).y + value.translation.height, size: size, in: geometry)
+        if leaves { HapticFeedback.light() }
+        withAnimation(reduceMotion ? nil : CallReducedFormMotion.undockSpring) {
+            callManager.bubbleVerticalFraction = fraction
+            isOnEdge = !leaves
+            edgeTravel = 0
+            dragTranslation = .zero
+        }
     }
 
     /// Le haut de la vignette, mesuré depuis le haut de la zone sûre.
