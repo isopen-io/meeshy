@@ -84,6 +84,8 @@ final class ComposerDrawerPagesRelay {
     var page: (ComposerDrawerTab) -> AnyView? = { _ in nil }
     var onContact: (CNContact) -> Void = { _ in }
 
+    nonisolated deinit {}
+
     func pages(served: Set<ComposerDrawerTab>, identity: ComposerDrawerInlinePages.Identity) -> ComposerDrawerInlinePages {
         ComposerDrawerInlinePages(page: { [weak self] tab in self?.page(tab) ?? nil },
                                   onContact: { [weak self] contact in self?.onContact(contact) },
