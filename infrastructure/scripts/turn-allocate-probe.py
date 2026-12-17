@@ -1,9 +1,15 @@
-import json, os, socket, ssl, struct, hmac, hashlib, sys
-if len(sys.argv) not in (5, 6):
-    sys.exit('usage: turn-allocate-probe.py <hote> <port> udp|tcp|tls <cred.json {"u","p"}> [relais]')
-HOST, PORT, PROTO, CRED = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
-RELAY = len(sys.argv) == 6 and sys.argv[5] == 'relais'
-c = json.load(open(CRED)); U, P = c['u'], c['p']
+import os, socket, ssl, struct, hmac, hashlib, sys, time
+USAGE = (
+    'usage: TURN_PROBE_USERNAME=… TURN_PROBE_CREDENTIAL=… turn-allocate-probe.py <hote> <port> udp|tcp|tls\n'
+    '         [relais | fuite <ip:port>[,<ip:port>…] | ecoute <ip-du-pair> <secondes>]'
+)
+if len(sys.argv) < 4:
+    sys.exit(USAGE)
+HOST, PORT, PROTO = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+MODE, ARGS = (sys.argv[4], sys.argv[5:]) if len(sys.argv) > 4 else ('allocation', [])
+U, P = os.environ.get('TURN_PROBE_USERNAME', ''), os.environ.get('TURN_PROBE_CREDENTIAL', '')
+if not U or not P:
+    sys.exit('TURN_PROBE_USERNAME et TURN_PROBE_CREDENTIAL doivent être posés (jamais en argument).')
 MAGIC = 0x2112A442
 
 def attr(t, v):
@@ -80,18 +86,54 @@ class Client:
         self.send(msg(0x0004, [attr(0x000D, struct.pack('!I', 0))] + self.auth(), self.key))
         print('Refresh(0) ->', hex(parse(self.recv())[0]))
 
-a = Client(); a.allocate()
-if not RELAY:
-    a.release(); sys.exit(0)
-b = Client(); b.allocate()
-a.permit(b.relay); b.permit(a.relay)
-ok = True
-for src, dst, name in ((a, b, 'A -> B'), (b, a, 'B -> A')):
-    payload = os.urandom(16)
-    src.send_to(dst.relay, payload)
-    got = dst.expect_data()
-    arrived = got is not None and got[1] == payload
-    ok = ok and arrived
-    print('Donnees relais', name, 'ARRIVEES depuis' if arrived else 'PERDUES', got[0] if got else '')
-a.release(); b.release()
-sys.exit(0 if ok else 1)
+def relais():
+    a = Client(); a.allocate()
+    b = Client(); b.allocate()
+    a.permit(b.relay); b.permit(a.relay)
+    ok = True
+    for src, dst, name in ((a, b, 'A -> B'), (b, a, 'B -> A')):
+        payload = os.urandom(16)
+        src.send_to(dst.relay, payload)
+        got = dst.expect_data()
+        arrived = got is not None and got[1] == payload
+        ok = ok and arrived
+        print('Donnees relais', name, 'ARRIVEES depuis' if arrived else 'PERDUES', got[0] if got else '')
+    a.release(); b.release()
+    return ok
+
+def fuite(targets):
+    a = Client(); a.allocate()
+    peers = [(t.rsplit(':', 1)[0], int(t.rsplit(':', 1)[1])) for t in targets.split(',')]
+    for ip in sorted({ip for ip, _ in peers}):
+        a.permit((ip, 0))
+    for peer in peers:
+        a.send_to(peer, b'MEESHY-SONDE-FUITE-' + os.urandom(8).hex().encode())
+        print('Send depuis le relais', a.relay, '->', peer)
+    time.sleep(1)
+    a.release()
+    return True
+
+def ecoute(peer_ip, seconds):
+    a = Client(); a.allocate()
+    a.permit((peer_ip, 0))
+    print('ECOUTE relais', a.relay[0], a.relay[1], flush=True)
+    a.s.settimeout(1)
+    received, deadline = [], time.time() + seconds
+    while time.time() < deadline:
+        got = a.expect_data()
+        if got is not None:
+            received.append(got[0])
+    print('Donnees recues par le relais :', len(received), received)
+    a.s.settimeout(5)
+    a.release()
+    return True
+
+if MODE == 'allocation':
+    a = Client(); a.allocate(); a.release(); sys.exit(0)
+if MODE == 'relais':
+    sys.exit(0 if relais() else 1)
+if MODE == 'fuite' and len(ARGS) == 1:
+    sys.exit(0 if fuite(ARGS[0]) else 1)
+if MODE == 'ecoute' and len(ARGS) == 2:
+    sys.exit(0 if ecoute(ARGS[0], int(ARGS[1])) else 1)
+sys.exit(USAGE)

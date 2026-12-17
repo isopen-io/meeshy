@@ -240,10 +240,15 @@ services:
   # COTURN STAGING — relais TURN/STUN, joignable sur 443 (#11278, #24188)
   # ===========================================================================
   # Réseau HÔTE, comme la production, sur le même serveur physique (#9232) —
-  # mais il n'écoute et ne relaie QUE sur l'adresse publique (`TURN_EXTERNAL_IP`),
-  # sur des ports que la production n'a pas : 3480 (UDP/TCP) et le relais
-  # 40000-40099/udp (la production tient 3478, 3479, 5349, 5350 et
-  # 49152-65535). Son secret est le `TURN_SECRET` du .env de staging.
+  # mais il n'écoute et ne relaie QUE depuis l'adresse publique
+  # (`TURN_EXTERNAL_IP`) et depuis des ports que la production n'a pas : 3480
+  # (UDP/TCP) et le relais 40000-40099/udp (la production tient 3478, 3479,
+  # 5349, 5350 et 49152-65535). C'est vrai de la SOURCE, pas de la
+  # DESTINATION : un relais peut viser l'adresse de l'hôte sur n'importe quel
+  # port, par lo, hors d'ufw. Deux règles OUTPUT de l'hôte, hors dépôt, coupent
+  # tout flux UDP entre 40000-40099 et le reste de l'hôte (#24188,
+  # infrastructure/turn-staging.md). Son secret est le `TURN_SECRET` du .env de
+  # staging.
   #
   # Pourquoi pas le bridge (#24188, mesuré) : un appel dont les DEUX côtés
   # passent par ce relais (iceTransportPolicy relay, ou deux NAT symétriques)
@@ -299,13 +304,26 @@ services:
   # Le TURN chiffré sur 443 (#24188) : Traefik termine le TLS de
   # turn.staging.<domaine> SEULEMENT et relaie le flux en clair ici, qui le
   # porte au 3480 de coturn-staging. Retour arrière : retirer ce conteneur,
-  # Traefik oublie le routeur à chaud.
+  # Traefik oublie le routeur à chaud. coturn voit l'adresse de CE conteneur,
+  # jamais celle du client, et max-children=100 borne les connexions comme le
+  # total-quota de coturn.
   turn-tls-staging:
     image: alpine/socat:1.8.0.3
     container_name: meeshy-turn-tls-staging
     restart: unless-stopped
     logging: *journald-logging
-    command: ["-d", "TCP-LISTEN:3480,fork,reuseaddr", "TCP:${TURN_EXTERNAL_IP:?TURN_EXTERNAL_IP absente}:3480"]
+    environment:
+      - TURN_EXTERNAL_IP=${TURN_EXTERNAL_IP:-}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        if [ -z "$$TURN_EXTERNAL_IP" ]; then
+          echo "[FATAL] TURN_EXTERNAL_IP must carry the host's public IP, where coturn-staging listens." >&2
+          exit 1
+        fi
+        exec socat -d TCP-LISTEN:3480,fork,reuseaddr,max-children=100 TCP:$$TURN_EXTERNAL_IP:3480
     networks:
       - meeshy-staging-edge
     labels:

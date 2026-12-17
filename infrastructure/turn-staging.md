@@ -7,6 +7,7 @@ production (`meeshy-coturn`), qui tourne sur le même hôte (#9232).
 |---|---|---|
 | conteneur | `meeshy-coturn`, réseau hôte | `meeshy-coturn-staging`, réseau hôte |
 | écoute | `*` : 3478, 3479, 5349, 5350 (UDP/TCP) | `157.230.15.51` seule : 3480 (UDP/TCP) |
+| destinations des relais | tout sauf les plages internes | idem, **et rien sur l'hôte hors 40000-40099** (pare-feu, ci-dessous) |
 | plage de relais | 49152-65535/udp | 40000-40099/udp |
 | relais TCP (RFC 6062) | permis | refusé (`no-tcp-relay`) |
 | secret | `TURN_SECRET` du `.env` de production | `TURN_SECRET` du `.env` de staging (distinct, 64 caractères) |
@@ -18,11 +19,21 @@ services `coturn-staging` et `turn-tls-staging` de
 (`/opt/meeshy/staging/docker-compose.yml`) DIVERGE du dépôt : on y recopie ces
 services à la main, car le déploiement de la CI ne les crée pas.
 
+Ce que « ses propres ports » veut dire : coturn-staging écoute et relaie **depuis**
+l'adresse publique et **depuis** des ports que la production n'a pas. Cela vaut de la
+SOURCE, pas de la DESTINATION. Un relais peut viser 157.230.15.51 sur n'importe quel
+port, que ce soit le 3478 du coturn de production ou ses relais 49152-65535. Le
+noyau livre ces paquets par `lo`, hors d'ufw. C'est le pare-feu de l'hôte qui ferme ce
+chemin (§ « Pare-feu de l'hôte »), et aucune garde du dépôt ne peut le voir.
+
 Gardes : `services/gateway/src/__tests__/unit/config/staging-turn-over-443.test.ts`
 (ports disjoints de la production, adresse publique seule, ni TLS, ni DTLS, ni port
-alternatif, ni relais TCP, routeur `HostSNI` étroit) et
-`prod-data-network-isolated.test.ts` (le réseau hôte n'est admis que pour
-`coturn-staging`).
+alternatif, ni relais TCP, routeur `HostSNI` étroit)
+et `prod-data-network-isolated.test.ts`. Ce dernier n'admet le réseau hôte que pour
+`coturn-staging`, et seulement sous sa forme : image `coturn/coturn`, unique montage
+du gabarit, commande `turnserver`, et ni `privileged`, ni `cap_add`, ni `pid`, ni `ipc`.
+Les plages réservées absentes de `denied-peer-ip` (100.64/10, 198.18/15, 192.0.0/24,
+240/4), en production comme en staging, sont l'objet de #24258.
 
 ## Pourquoi le réseau hôte (#24188, mesuré le 2026-12-17)
 
@@ -49,8 +60,10 @@ s'applique au démon entier, donc aussi à la production.
 4. Dans le `.env` de staging, poser `TURN_EXTERNAL_IP=<IP publique de l'hôte>` (ce
    n'est pas un secret). `TURN_SECRET` y est déjà : il doit différer de celui de la
    production (les comparer sans les afficher, `[ "$a" = "$b" ]`).
-5. Pare-feu : en réseau hôte, Docker ne contourne plus ufw :
+5. Pare-feu, entrée : en réseau hôte, Docker ne contourne plus ufw :
    `ufw allow 3480/udp`, `ufw allow 3480/tcp`, `ufw allow 40000:40099/udp`.
+   Pare-feu, sortie : les deux règles du § « Pare-feu de l'hôte », posées **avant**
+   de démarrer coturn-staging.
 6. Compose de l'hôte : ajouter `coturn-staging` (en `network_mode: host`) et
    `turn-tls-staging`. Dans `gateway-staging`, ajouter `TURN_SERVERS`,
    `TURN_TLS_SERVERS=…:443`, `TURN_TLS_PORT=0` et `TURN_CREDENTIAL_TTL`.
@@ -77,6 +90,44 @@ Avant et après la pose, mesurer `gate.meeshy.me/health`, `meeshy.me` et
 `staging.meeshy.me` : 5 requêtes par site, avec le code, le temps et le certificat
 servi (sujet et expiration). Au moindre écart, retirer `turn-tls-staging`.
 
+## Pare-feu de l'hôte : aucun flux entre les relais de staging et le reste de l'hôte
+
+Les deux règles se placent dans `ufw-before-output`, **avant** la ligne
+`-A ufw-before-output -o lo -j ACCEPT`. Sans cela, un paquet vers l'adresse de l'hôte
+lui-même passe par `lo` et serait accepté avant d'atteindre une règle placée plus bas.
+
+```
+-A ufw-before-output -p udp -s 157.230.15.51 --sport 40000:40099 -d 157.230.15.51 ! --dport 40000:40099 -m comment --comment meeshy-24188-relais-staging-vers-hote -j DROP
+-A ufw-before-output -p udp -s 157.230.15.51 --sport 49152:65535 -d 157.230.15.51 --dport 40000:40099 -m comment --comment meeshy-24188-plage-prod-vers-relais-staging -j DROP
+```
+
+- La première coupe un relais de staging qui vise un autre port de l'hôte : le coturn
+  de production (3478, 3479, 5349), ses relais (49152-65535), ou tout autre service UDP.
+- La seconde coupe un relais de production qui vise un relais de staging.
+- Les flux entre deux relais de staging (40000-40099 vers 40000-40099), entre deux relais
+  de production, et tout ce qui ne va pas vers l'adresse de l'hôte ne sont pas touchés.
+  Un appel de production n'est donc pas affecté.
+
+Mise en place, faite le 2026-12-17 :
+1. Sauvegarder : `iptables-save`, `ip6tables-save` et `/etc/ufw/before.rules`, en
+   `/opt/meeshy/backups/*.bak-24188-<date>` (mode 600).
+2. Mesurer gate.meeshy.me, meeshy.me et staging.meeshy.me : 5 requêtes par site,
+   avec le code, le temps et le certificat.
+3. Poser les règles à chaud, sans recharger ufw : `iptables -I ufw-before-output 1 <règle 1>`
+   et `iptables -I ufw-before-output 2 <règle 2>`.
+4. Les rendre persistantes : les écrire dans `/etc/ufw/before.rules`, juste avant
+   `-A ufw-before-output -o lo -j ACCEPT`, puis vérifier le fichier sans recharger :
+   `iptables-restore --test --noflush < /etc/ufw/before.rules`.
+5. Refaire la mesure et lancer la sonde en mode `fuite` (§ Preuve).
+
+## Limites connues du relais 443
+
+- coturn voit l'adresse du conteneur `turn-tls-staging`, jamais celle du client, pour
+  tout ce qui passe par le 443. Ses journaux et `XOR-MAPPED-ADDRESS` ne permettent donc
+  pas d'identifier un client TLS.
+- socat accepte au plus 100 connexions simultanées (`max-children=100`, à l'image du
+  `total-quota` de coturn). Au-delà, les connexions suivantes attendent.
+
 ## Preuve
 
 La passerelle n'expose pas les serveurs ICE par une route HTTP : ils partent par
@@ -94,19 +145,44 @@ Attendu : `turn:turn.staging.meeshy.me:3480`, `turn:…:3480?transport=tcp` et
 `turns:turn.staging.meeshy.me:443?transport=tcp`.
 
 Pour le relais réel, lancer `infrastructure/scripts/turn-allocate-probe.py` depuis une
-machine HORS de l'hôte. La sonde prend un fichier JSON `{"u": <username>,
-"p": <credential>}` (mode 600, jamais affiché). Le mot `relais` lui fait faire deux
-allocations, les permissions croisées, puis un envoi A → B et B → A :
+machine HORS de l'hôte. Les identifiants passent par l'environnement
+(`TURN_PROBE_USERNAME`, `TURN_PROBE_CREDENTIAL`), jamais en argument : un argument se
+lit dans `ps` et dans l'historique. Le mode `relais` fait deux allocations, les
+permissions croisées, puis un envoi A → B et B → A :
 
 ```sh
-python3 -I infrastructure/scripts/turn-allocate-probe.py turn.staging.meeshy.me 3480 udp cred.json relais
-python3 -I infrastructure/scripts/turn-allocate-probe.py turn.staging.meeshy.me 3480 tcp cred.json relais
-python3 -I infrastructure/scripts/turn-allocate-probe.py turn.staging.meeshy.me 443  tls cred.json relais
+export TURN_PROBE_USERNAME=… TURN_PROBE_CREDENTIAL=…   # lus d'un fichier 600, jamais affichés
+python3 -I infrastructure/scripts/turn-allocate-probe.py turn.staging.meeshy.me 3480 udp relais
+python3 -I infrastructure/scripts/turn-allocate-probe.py turn.staging.meeshy.me 3480 tcp relais
+python3 -I infrastructure/scripts/turn-allocate-probe.py turn.staging.meeshy.me 443  tls relais
 ```
 
 Attendu : `Allocate SUCCES` ×2, `CreatePermission … OK` ×2,
 `Donnees relais A -> B ARRIVEES` et `B -> A ARRIVEES`, puis un code de sortie 0. Un mot
 de passe faux doit rendre `401 Unauthorized`.
+
+**Témoin négatif (pare-feu).** Il ne délivre rien au coturn de production.
+- `fuite <ip:port>,…` : un relais de staging fait un Send vers chaque destination.
+  Avec un écouteur UDP temporaire sur un port libre hors des deux plages (ici
+  157.230.15.51:39990), le paquet arrive **sans** les règles et ne doit plus arriver
+  **avec**. Pour 3478 et 49152-65535, on n'écoute pas côté production : on lit le
+  compteur de la règle 1 (`iptables -L ufw-before-output 1 -v -n -x`, remis à zéro par
+  `-Z`), qui doit compter le paquet jeté.
+- `ecoute <ip> <secondes>` : un relais de staging attend des données de l'hôte. Un envoi
+  depuis le port source 61500 (plage de production) ne doit pas arriver : le noyau le
+  refuse dès l'envoi par `EPERM`, et la règle 2 le compte. Un envoi depuis 39991 (hors
+  des plages) doit arriver.
+
+Mesuré le 2026-12-17 :
+
+| | sans les règles | avec les règles |
+|---|---|---|
+| relais staging → 157.230.15.51:39990 | arrivé (écouteur : 1) | jeté (écouteur : 0, règle 1 : 1) |
+| relais staging → :3478 | non tenté (aurait touché la production) | jeté (règle 1 : 1) |
+| relais staging → :61500 | non tenté | jeté (règle 1 : 1) |
+| port source 61500 → relais staging | arrivé (3 sur 3) | refusé, `EPERM` (règle 2 : 1) |
+| port source 39991 → relais staging | arrivé | arrivé (contrôle) |
+| relais staging ↔ relais staging, en UDP, TCP et TLS 443 | arrivé | arrivé |
 
 ## Retour arrière
 
@@ -118,6 +194,13 @@ cp -a config/turnserver.staging.conf.bak-24188-<date> config/turnserver.staging.
 docker compose up -d --no-deps gateway-staging
 ufw delete allow 3480/udp; ufw delete allow 3480/tcp; ufw delete allow 40000:40099/udp
 ```
+
+Les règles OUTPUT ne se retirent **qu'après** l'arrêt de coturn-staging : sans elles,
+un relais de staging joint de nouveau l'hôte. Retrait à chaud par
+`iptables -D ufw-before-output <règle>`, pour chacune des deux, puis suppression des
+lignes `meeshy-24188` de `/etc/ufw/before.rules` (ou restauration de
+`/opt/meeshy/backups/ufw-before.rules.bak-24188-<date>`), puis
+`iptables-restore --test --noflush < /etc/ufw/before.rules`.
 
 Retirer `turn-tls-staging` retire seul le routeur 443 : Traefik l'oublie à chaud.
 La production n'est touchée ni par la mise en place, ni par le retour arrière.

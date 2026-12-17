@@ -51,11 +51,35 @@ const STAGING_HOST_NETWORK_EXCEPTIONS: ReadonlyMap<string, string> = new Map([
   ['coturn-staging', '#24188 — relais TURN, lié à la seule adresse publique (staging-turn-over-443.test.ts)'],
 ]);
 
+// Le NOM seul ne suffit pas : un autre conteneur renommé `coturn-staging`
+// hériterait du réseau hôte. L'exception exige donc la FORME du relais — son
+// image, son unique montage, sa commande — et l'absence de tout ce qui élargit
+// un conteneur au-delà du réseau (privilèges, capacités, espaces de noms).
+// La protection contre l'hôte LUI-MÊME (un relais qui vise 157.230.15.51 sur un
+// port de la production) n'est pas ici : elle vit dans le pare-feu de l'hôte,
+// hors du dépôt (#24188, infrastructure/turn-staging.md).
+function hostNetworkExceptionDefects(serviceSource: string): string[] {
+  const body = serviceSource.split('\n').filter((line) => !line.trim().startsWith('#'));
+  const text = body.join('\n');
+  const defects: string[] = [];
+  if (!/^ {4}image: coturn\/coturn:\S+$/m.test(text)) defects.push('image coturn/coturn absente');
+  const mounts = body.filter((line) => /^ {6}- \S+:\S+/.test(line) && /:\/(etc|var|run|proc|sys|dev|root|home|opt|tmp)\b|:ro$|:rw$/.test(line));
+  const expectedMount = '      - ../../config/turnserver.staging.conf:/etc/turnserver.template.conf:ro';
+  const volumesBlock = /^ {4}volumes:\n((?: {6}- .*\n?)*)/m.exec(text)?.[1]?.trimEnd().split('\n') ?? [];
+  if (volumesBlock.length !== 1 || volumesBlock[0] !== expectedMount) defects.push('montage différent de l’unique gabarit');
+  if (mounts.some((line) => line !== expectedMount)) defects.push('montage supplémentaire');
+  if (!/^\s+exec turnserver -c \/tmp\/turnserver\.conf$/m.test(text)) defects.push('commande turnserver absente');
+  for (const key of ['privileged', 'cap_add', 'pid', 'ipc', 'devices', 'security_opt', 'userns_mode']) {
+    if (new RegExp(`^ {4}${key}:`, 'm').test(text)) defects.push(`${key} présent`);
+  }
+  return defects;
+}
+
 class FormeInconnue extends Error {}
 
 type Attachment = { networks: string[]; networkMode: string | null };
 type NetworkDecl = { realName: string; internal: boolean; external: boolean };
-type Compose = { project: string; services: Map<string, Attachment>; networks: Map<string, NetworkDecl> };
+type Compose = { project: string; services: Map<string, Attachment>; networks: Map<string, NetworkDecl>; source: string };
 
 const TOP_LEVEL_KEYS = new Set(['name', 'services', 'networks', 'volumes', 'secrets', 'configs']);
 // Les seules clés lues dans la déclaration d'un réseau : toute autre est une forme inconnue.
@@ -191,7 +215,7 @@ function parseCompose(source: string, fallbackProject: string): Compose {
       });
     }
   }
-  return { project, services, networks };
+  return { project, services, networks, source };
 }
 
 /** Noms RÉELS des réseaux d'un service ; sans `networks` ni `network_mode`, le réseau `default` du projet. */
@@ -217,7 +241,7 @@ function realNetworksOf(service: Attachment, compose: Compose, where: string): s
  * dans deux fichiers verrait ses champs fusionnés : le témoin refuse de le lire.
  */
 function mergeStaging(files: Compose[]): Compose {
-  const merged: Compose = { project: STAGING_PROJECT, services: new Map(), networks: new Map() };
+  const merged: Compose = { project: STAGING_PROJECT, services: new Map(), networks: new Map(), source: '' };
   for (const file of files) {
     file.networks.forEach((decl, key) => {
       if (merged.networks.has(key)) throw new FormeInconnue(`réseau « ${key} » déclaré dans deux fichiers du staging`);
@@ -232,6 +256,12 @@ function mergeStaging(files: Compose[]): Compose {
     });
   }
   return merged;
+}
+
+function hostNetworkExceptionHolds(stagingFiles: Compose[], name: string): boolean {
+  if (!STAGING_HOST_NETWORK_EXCEPTIONS.has(name)) return false;
+  const declaring = stagingFiles.filter((file) => file.services.has(name));
+  return declaring.length > 0 && declaring.every((file) => hostNetworkExceptionDefects(serviceText(file.source, name)).length === 0);
 }
 
 function isolationViolations(prod: Compose, stagingFiles: Compose[]): string[] {
@@ -254,7 +284,7 @@ function isolationViolations(prod: Compose, stagingFiles: Compose[]): string[] {
         mode === 'none' ||
         mode === 'bridge' ||
         (sibling !== undefined && merged.services.has(sibling)) ||
-        (mode === 'host' && STAGING_HOST_NETWORK_EXCEPTIONS.has(name));
+        (mode === 'host' && hostNetworkExceptionHolds(stagingFiles, name));
       if (!allowed) out.push(`${name} → network_mode ${mode}`);
     }
     for (const real of realNetworksOf(service, merged, name)) {
@@ -407,11 +437,41 @@ describe('le témoin tombe sur chaque contournement connu (audit de #12705)', ()
       '    image: coturn/coturn:4.6',
       '    network_mode: host',
     ].join('\n');
-    expect(verdict(coturnOnHost)).toBe('accepté');
+    expect(verdict(coturnOnHost)).toMatch(/^violation: coturn-staging → network_mode host/);
     expect(verdict(staging('    network_mode: host'))).toMatch(/^violation: gateway-staging → network_mode host/);
     expect([...STAGING_HOST_NETWORK_EXCEPTIONS.keys()]).toEqual(['coturn-staging']);
     const stagingCompose = parseCompose(read('docker-compose.staging.yml'), STAGING_PROJECT);
     expect(stagingCompose.services.get('coturn-staging')).toEqual({ networks: [], networkMode: 'host' });
+  });
+
+  describe('l’exception tient à la FORME du relais, pas à son seul nom', () => {
+    const realSource = read('docker-compose.staging.yml');
+    const real = serviceText(realSource, 'coturn-staging');
+    const asCompose = (body: string): string => ['services:', '  coturn-staging:', body].join('\n');
+
+    it('le relais du dépôt la remplit', () => {
+      expect(hostNetworkExceptionDefects(real)).toEqual([]);
+      expect(verdict(asCompose(real))).toBe('accepté');
+    });
+
+    it.each([
+      ['une autre image', real.replace(/image: coturn\/coturn:\S+/, 'image: alpine:3')],
+      ['un montage différent', real.replace('../../config/turnserver.staging.conf:/etc/turnserver.template.conf:ro', '/:/host:ro')],
+      ['un montage supplémentaire', real.replace('      - ../../config/turnserver.staging.conf:/etc/turnserver.template.conf:ro', '      - ../../config/turnserver.staging.conf:/etc/turnserver.template.conf:ro\n      - /var/run/docker.sock:/var/run/docker.sock')],
+      ['une autre commande', real.replace('exec turnserver -c /tmp/turnserver.conf', 'exec sh')],
+      ['privileged', `${real}\n    privileged: true`],
+      ['cap_add', `${real}\n    cap_add:\n      - NET_ADMIN`],
+      ['pid', `${real}\n    pid: host`],
+      ['ipc', `${real}\n    ipc: host`],
+    ])('%s fait tomber l’exception', (_name, mutated) => {
+      expect(mutated).not.toBe(real);
+      expect(hostNetworkExceptionDefects(mutated)).not.toEqual([]);
+      expect(verdict(asCompose(mutated))).toMatch(/^violation: coturn-staging → network_mode host/);
+    });
+
+    it('une surcouche qui redéclare coturn-staging ne l’hérite pas', () => {
+      expect(verdict(asCompose(real), ['services:', '  coturn-staging:', '    privileged: true'].join('\n'))).toMatch(/^violation: coturn-staging → network_mode host/);
+    });
   });
 
   it('témoin positif : un staging propre est accepté', () => {

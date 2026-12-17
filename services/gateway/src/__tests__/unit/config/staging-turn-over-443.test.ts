@@ -14,6 +14,13 @@
  * témoin garde donc les PORTS qu'il ouvre sur l'hôte, lus dans sa
  * configuration, et l'adresse à laquelle il se lie.
  *
+ * Ce que ce témoin NE garde PAS : la DESTINATION des relais. Un relais de
+ * staging peut viser l'adresse publique de l'hôte sur n'importe quel port
+ * (coturn de production, ses relais 49152-65535), et ces paquets passent par
+ * lo, hors d'ufw. Cette protection vit dans deux règles OUTPUT du pare-feu de
+ * l'hôte, HORS du dépôt (#24188, infrastructure/turn-staging.md § pare-feu) :
+ * elle se vérifie sur l'hôte, par la sonde en mode `fuite`, jamais ici.
+ *
  * @jest-environment node
  */
 import fs from 'fs';
@@ -91,7 +98,9 @@ describe('le relais TURN de staging (#11278, #24188)', () => {
     expect(edge).toContain('traefik.tcp.routers.turn-staging.tls.certresolver=letsencrypt');
     expect(edge).not.toMatch(/tls\.passthrough=true/);
     expect(edge).not.toMatch(/HostSNI\(`\*`\)/);
-    expect(edge).toContain(`TCP:\${TURN_EXTERNAL_IP:?TURN_EXTERNAL_IP absente}:${confValue(conf, 'listening-port')}`);
+    expect(edge).toContain(`exec socat -d TCP-LISTEN:3480,fork,reuseaddr,max-children=100 TCP:$$TURN_EXTERNAL_IP:${confValue(conf, 'listening-port')}`);
+    expect(edge).toMatch(/if \[ -z "\$\$TURN_EXTERNAL_IP" \]; then\n\s+echo "\[FATAL\][^\n]*\n\s+exit 1/);
+    expect(edge).toContain('- TURN_EXTERNAL_IP=${TURN_EXTERNAL_IP:-}');
     expect(edge).toContain('- meeshy-staging-edge');
     expect(coturn).not.toMatch(/traefik\./);
   });
