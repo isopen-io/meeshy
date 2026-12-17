@@ -1,42 +1,6 @@
 import CoreGraphics
 import Foundation
 
-/// Pure formatter for the author "reach line" (`@pseudo · 👁 vues · 📊 impressions`),
-/// shared by the inline author block (`authorReachLine`) and the collapsed header
-/// reveal (`authorRevealView`). Stats are author-only.
-///
-/// "Vues" = `Post.viewCount` (EVERY view — a returning reader counts again, #10483;
-/// distinct people are `uniqueViewCount`) — the SAME metric the
-/// story viewer shows, so Detail / Reel / Story / Feed all report identical numbers for
-/// the same Post. `postOpenCount` stays server-side for analytics
-/// but is no longer the displayed "views" label.
-enum PostReachFormatter {
-
-    /// Ce que la ligne de portée doit AFFICHER — plus les nombres eux-mêmes.
-    ///
-    /// Elle a porté `views` / `impressions` sous forme de chaînes déjà abrégées
-    /// jusqu'à 239i. Depuis que chaque métrique se rend par `ReachMetricLabel`
-    /// — qui doit recevoir le COMPTE, pour pouvoir en dire l'abrégé à l'écran et
-    /// la valeur exacte à VoiceOver — ces deux chaînes n'étaient plus lues que
-    /// pour leur nullité. Les garder aurait laissé un second chemin de formatage
-    /// vivant et non rendu : exactement la branche morte que 238i a trouvée dans
-    /// `StatRing`.
-    ///
-    /// Il reste donc à ce type ce que lui seul décide : le pseudo, et le fait
-    /// que les statistiques soient **réservées à l'auteur**.
-    struct Components: Equatable {
-        let pseudo: String?     // "@marie" or nil
-        let showsStats: Bool    // author-only
-    }
-
-    static func components(username: String?, isAuthor: Bool) -> Components {
-        Components(
-            pseudo: username.flatMap { $0.isEmpty ? nil : "@\($0)" },
-            showsStats: isAuthor
-        )
-    }
-}
-
 /// Pure visibility test for the inline story canvas inside the detail ScrollView.
 /// `canvasFrame` is the canvas frame in the named scroll coordinate space
 /// (`0` = top of the scroll viewport); `viewportHeight` is the ScrollView's own
