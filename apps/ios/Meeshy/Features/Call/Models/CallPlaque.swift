@@ -7,6 +7,8 @@ nonisolated struct CallPlaque: Equatable, Identifiable, Sendable {
     nonisolated enum Kind: Equatable, Sendable {
         case announcement
         case request(accept: String, decline: String)
+        /// #24255 — une attente qu'on peut seulement annuler (« En attente de l'accord de tous… »).
+        case waiting(cancel: String)
     }
 
     static let announcementSeconds: TimeInterval = 4

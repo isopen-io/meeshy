@@ -150,13 +150,6 @@ extension CallView {
         let text = pillText
         let unfoldsAbove = text.hasBaseRow && disposition.unfoldsPill(for: layer)
         return VStack(spacing: 0) {
-            if let plaque = callControls.plaques.current, text.hasBaseRow {
-                VStack(spacing: 0) {
-                    CallPlaqueRow(plaque: plaque, onAnswer: { callControls.answerPlaque(id: plaque.id, accepted: $0) }, onDismiss: { callControls.dismissPlaque(id: plaque.id) }).equatable()
-                    pillHairline
-                }
-                .transition(AnyTransition.opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)))
-            }
             if unfoldsAbove {
                 VStack(spacing: 0) {
                     if layer.pillPanel == .journal {
@@ -176,11 +169,18 @@ extension CallView {
             }
             if text.showsCaptionsBand {
                 VStack(spacing: 0) {
-                    captionsBand(hasOwnGlass: false)
+                    captionsBand(hasOwnGlass: false, showsFooter: callControls.plaques.current == nil)
                         .modifier(CallGlassFollow(reduceMotion: reduceMotion))
                     if text.hasBaseRow { pillHairline }
                 }
                 .transition(AnyTransition.opacity.animation(disclosureAnimation))
+            }
+            if let plaque = callControls.plaques.current, text.hasBaseRow {
+                VStack(spacing: 0) {
+                    CallPlaqueRow(plaque: plaque, onAnswer: { callControls.answerPlaque(id: plaque.id, accepted: $0) }, onDismiss: { callControls.dismissPlaque(id: plaque.id) }).equatable()
+                    pillHairline
+                }
+                .transition(AnyTransition.opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)))
             }
             if text.hasBaseRow {
                 baseRow.transition(unfoldTransition)
