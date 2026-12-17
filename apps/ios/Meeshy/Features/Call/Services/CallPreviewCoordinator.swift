@@ -222,8 +222,10 @@ final class CallPreviewCoordinator: ObservableObject {
 
     /// Le choix retenu pour CE correspondant, lu une fois par appel.
     private func adoptConsentIfNeeded() {
-        guard !state.isGroup, let callId = state.callId, let peer = state.peerUserId, consentCallId != callId else { return }
-        consentCallId = callId
+        guard !state.isGroup, let peer = state.peerUserId else { return }
+        let key = state.callId ?? "pending:\(peer)"
+        guard consentCallId != key else { return }
+        consentCallId = key
         outgoingConsent = consents.consent(localUserId: state.localUserId, peerUserId: peer)
     }
 
