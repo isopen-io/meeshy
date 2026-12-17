@@ -1,5 +1,182 @@
 # @meeshy/shared
 
+## 1.54.0
+
+### Minor Changes
+
+- Changements automatiques détectés :
+
+  - le catalogue perd `call.live.self.in.short`, que la pastille « Dedans » a remplacée
+  - tirer la bannière d'appel l'étire jusqu'au plein écran, sans saut à l'arrivée
+  - les petits cadres d'un appel n'ont plus de contour, seulement l'ombre de leur bordure
+  - la ligne d'un appel en cours ne dit plus la durée — le bandeau d'appel la porte
+  - le compteur suit le libellé sans parenthèses — « En appel vidéo 3 👥 »
+  - au-delà de deux, la ligne garde « En appel vidéo/audio » et y ajoute le compteur « (N 👥) »
+  - une ligne d'appel à deux dit « En appel vidéo/audio », le compteur 👥 ne paraît qu'au-delà de deux, et Joindre/Dedans se range à droite
+  - la ligne d'appel garde son logo ; « Joindre » en primaire, « Dedans » au vert de la ligne
+  - l'ouverture dit quand sa fenêtre est lue, arrive sur le fil principal et se pose (#24171)
+  - la ligne d'un appel en cours dit « N 👥 · durée » et sa pastille Entrer / Dedans
+  - les horloges d'appel tiquent depuis une origine commune
+  - la vignette d'un appel vidéo se pose sous l'en-tête de l'écran, jamais sur ses boutons
+  - l'appelé sans caméra s'annonce une fois sa réponse posée — l'appelant voit « Caméra désactivée » dès la connexion
+  - les deux classes de l'accord d'enregistrement ont une deinit non isolée — xctest ne meurt plus au démontage
+  - les deux classes de la demande d'enregistrement en notification ont une deinit non isolée
+  - l'appelé applique son débit audio et son encodage vidéo une fois sa réponse posée
+  - raccrocher un appel audio ne fabrique plus le pipeline de filtres vidéo
+  - l'envoi et son accusé se lisent dans le journal de l'appareil (#24171)
+  - la barre et la vue de sonnerie s'effacent en fondu à la fin d'un appel
+  - un appel qui finit avant le décroché glisse vers l'écran de fin, rien ne saute
+  - le contexte d'images et les stickers se préparent vraiment hors du fil principal — premier post 244 → 198 ms (#24213, #24171)
+  - le secret TURN a une seule forme, et aucun voisin n emprunte la pile réseau hôte du relais de staging
+  - avant le décroché, une seule mesure pour la rangée et le micro au bon état dès la première image
+  - raccrocher pendant qu'une offre se négocie ne plante plus l'app
+  - un post ouvert depuis la feuille d'un post la remplace sur place — 720 → 131 ms (#24213)
+  - accepter d'être enregistré depuis la notification exige un appareil déverrouillé
+  - les lectures de la fenêtre d'ouverture disent leur isolement (@concurrent) — iOS 16 et 17 ne plantent plus
+  - app en arrière-plan, la demande d'enregistrement d'un appel arrive en notification avec Refuser et Accepter
+  - un lien vers un post, reçu pendant qu'un autre post est ouvert, montre le NOUVEAU post (#24213)
+  - le relais TURN de staging refuse un secret de gabarit, son exception réseau hôte tient à une forme canonique, et sa plage est réservée au noyau
+  - la demande d'enregistrement arrive aussi quand l'appel n'est pas en grand — une feuille sur toute l'app
+  - l'attente de l'accord de tous prend la ligne secondaire au-dessus des boutons, à la place de « Journal », et les actions de la plaque ont la taille de « Journal »
+  - l'ouverture d'un post date ses étapes dans le journal — posts préchargés vidés, cache, réseau (#24213)
+  - l'ouverture attend la fenêtre en cours de lecture au lieu de la manquer, et la lit puis la convertit entièrement hors du fil principal (#24171)
+  - le haut de ma vignette d'appel se mesure dans le repère de l'en-tête — à gauche sous Réduire, Conversation et l'indicateur, partout sous le bas de la pile des capsules
+  - corrections de l'audit adversarial du relais TURN de staging
+  - le relais TURN de staging passe en réseau hôte et répond sur 443
+  - la réconciliation d'un lot met à jour une ligne déjà stockée sous son id serveur, au lieu d'une insertion en conflit qui jetait tout le lot
+  - sur la ligne de liste, la capsule dit « Dans l'appel » pour laisser lire le compte des participants
+  - la sonde du clavier matériel quitte le premier écran, une image résidente plus grande sert une demande plus petite, le magasin des stickers se bâtit hors du fil principal, et l'ouverture dit ce qu'elle a fait de sa fenêtre (#24171, #24180)
+  - en duo, ⋯ ouvert légende aussi la rangée de base de l'appel, et les rails s'arrêtent au-dessus de la pilule légendée
+  - les rails du menu ⋯ d'un appel nomment chaque action sous son bouton
+  - dev repasse au vert — la pré-hydratation des traductions, remplacée par l'ouverture, quitte la surface conversation
+  - dans l'appel, la bulle du fil et la ligne de liste disent « Vous êtes dans l'appel » au lieu de « Rejoindre », et ne proposent rien pendant que l'appareil sonne
+  - les décors de profil ne lisent leurs catalogues qu'équipés, la détection de liens se filtre et se mémorise, un lien de conversation prépare sa fenêtre, et posts et stories ont leur horloge d'ouverture (#24171, #24180, #24213)
+  - l'appelant lit « Appel… », puis « Sonnerie… » dès que l'autre appareil sonne, au lieu d'« Appel en cours… » et d'une attente minutée
+  - pendant un appel vidéo, la vignette reste dans la conversation de l'interlocuteur, à côté du compteur d'en-tête
+  - dev repasse au vert — la vsync de l'ouverture passe par la fabrique des liens d'affichage, la ligne de liste rend sa ligne de cohésion
+  - pendant une coupure, l'indicateur d'appel dit « Reconnexion… » au lieu d'une icône à deviner
+  - la demande d'enregistrement et ses suites passent par la plaque, et un appel réduit ne perd plus la demande
+  - le lecteur du talkie monte son moteur audio à la première voix, plus au lancement (#24180)
+  - les tests iOS recompilent — la copie locale de `conversationId` se déclare avant la fermeture qui la lit
+  - les gardes de texte verrouillent le gain des lots d'appel — foreground-color 514 → 513, CallView 2998 → 2987
+  - l'horloge d'ouverture part dès le lien profond, la ligne de liste compare une empreinte calculée une fois, et le peintre de looks monte ses effets au premier look (#24171, #24180)
+  - partager son écran se demande dans la plaque, son échec s'y dit, et le retour dans l'app propose de continuer ou d'arrêter
+  - dev repasse au vert — les ressorts de l'appel réduit rejoignent MeeshyMotion, trois routes neuves sont classées
+  - sous la barre cachée, la zone des sous-titres ne laisse plus son libellé vide seul à l'écran et suit le départ des boutons par un morphe
+  - le miroir Swift des deux routes de remise à zéro des limites attend la console web (#24173)
+  - l'écran d'appel montre les sous-titres dès l'activation, garde l'indicateur visible en haut à gauche, fait passer ses annonces par la plaque et offre « Fermer » à la fin d'un appel raté
+  - les gardes de texte iOS repassent au vert — survol pointeur admis à l'idiome, trois types rendus à leur plafond
+  - dev recompile, `CallReducedForm.swift` n'est plus masqué par le motif `*/**/models/`
+  - la voix d'un commentaire offre « Transcrire » sur les posts, les réels et les stories (#24200)
+  - le vocal d'un commentaire offre « Transcrire » et rend la main à la vidéo qu'il recouvre (#24200)
+  - la liste ne décode plus ses avatars ni ne pose de survol sur le fil principal au démarrage
+  - la conversation s'ouvre sur sa fenêtre préparée au toucher, en une publication
+  - la passerelle sert les révisions des cinq packs Mee et Meo qui portent leur socle (#24039, #24024)
+  - les cinq packs Mee et Meo reçoivent leur socle et leur live, dessinés dans leur manière (#24039, #24024)
+  - la recette d'appel se lance depuis la racine, sa leçon a un titre de niveau 2, l'indication de la bannière d'appel tient en 80 caractères
+  - le socle de Mee et Meo se dessine avec le colibri même des packs
+  - avant de décrocher, la vidéo de l'appelant habille la bannière, le son s'accepte d'un glyphe discret, et voix comme image se règlent (#24156)
+  - le socle des neuf packs de l'atelier V6 — texte, heure, position et un direct, leurs personnages dans leur manière (#24038)
+  - « Réinitialiser ses limites » sur la fiche d'un membre, « Réinitialiser toutes les limites » dans les opérations
+  - la famille de l'atelier V6 — personnages du pack reposés, contenants dans sa manière (#24038)
+  - la bannière d'appel entrant descend du haut, et sa poignée résiste franchement vers le bas et range au moindre jet vers le haut (#24156)
+  - la vignette d'appel se pose sous l'îlot dynamique, contre les marges de la fenêtre (#24156)
+  - le socle des huit packs du monde réel — texte, heure, position et un direct, dans leur manière (#24036)
+  - le socle d'Animés et du nouveau trait de Mee et de Meo — texte, heure, position et un direct
+  - un refus de lecture du projet dit ce que le jeton doit porter (#24158)
+  - le projet se tient à jour seul depuis les issues, les PR et un dispatch (#24158)
+  - l'appel réduit n'a qu'une forme à la fois et passe de l'une à l'autre par des gestes élastiques
+  - le mode d'affichage quitte l'en-tête et se règle avec le fond, en direct ; l'en-tête d'un appel ne garde que la recherche
+  - le témoin des nouvelles sortes du journal d'appel compile sous Xcode 26
+  - le vocal d'un commentaire fige le post, le réel ou la story qu'il recouvre, puis les rend (#24148)
+  - un vocal lancé par-dessus la story la fige, et sa fin la fait repartir (#24148)
+  - les témoins d'appel lisent les états par TalkBack, et les routes WhatsApp sont classées
+  - les gardes navigateur de l'appel lisent les libellés courts, et le témoin de signalement attend sa feuille
+  - la bulle d'appel réduit compile de nouveau pour iOS 16
+  - la pastille d'état de l'appel réduit passe par le verre du kit
+  - l'aiguillage iPad des notifications de personne retrouve ses gardes (#24138)
+  - la fermeture du carnet de la carte écrit son isolement (#24115)
+  - reduced call frame shows only faces and a share stop, states as icons, call journal with icon and text
+  - call journal follows my intent and journals every real media transition, verified on core/model
+  - every share, recording stop and reaction lands in the call's conversation; mic and camera go to the call journal
+  - un audio de commentaire se lit, se transcrit et change de langue
+  - fewer words in calls, screenshot vs screen recording, call actions posted to the conversation
+  - les deux décisions de la carte ouvrent par un titre `## ` (#24115, #24113)
+  - le miroir Swift des 3 routes WhatsApp attend son lot client (#24088)
+  - ma fiche de carte tient en deux rangées et ouvre la rangée des fiches (#24113, #24116)
+  - le rail de la carte commence toujours par moi et nomme chacun du nom que je lui donne (#24115)
+  - la fiche d'un ami tient en deux rangées, l'itinéraire est un bouton du bas (#24114)
+  - le titre de la carte va du continent ou de l'océan à la rue avec son numéro (#24117)
+  - le bouton « ma position » se vide quand la carte est déjà sur moi (#24118)
+  - la carte porte elle-même l'outil Découvrir, la même depuis le Feed et Chats (#24112)
+  - le pack-alias attend son lot client iOS (#23999)
+  - MapChromePhotoTests nomme self dans la fermeture de ForEach (#24074)
+  - les trois routes WhatsApp attendent leur lot client (#24088)
+  - le plafond du mini-lecteur audio est remesuré à 3,1 Ko (3,01 mesurés après #24074)
+  - relève le plafond de mini_audio_player (bruit de hachage)
+  - le typage reçoit 8 Go de tas — il en demande 4,8 et s'arrêtait en code 134 dans la CI
+  - les tailles de la carte s'appellent UnifiedMapSizing, plus UnifiedMapDensity (#24074)
+  - répondre à une demande de position présélectionne l'exact ; le repli serveur reste la ville (#24087)
+  - la carte dit où l'on est et ne montre que ce qui sert à l'instant ; le talkie se voit, le Bring ne compte qu'au dernier (#24074, #24075, #24076)
+  - le dessin d'attente suit le sticker « On danse » recadré du catalogue (Refs #24022)
+  - le dessin d'attente suit le sticker « On danse » régénéré
+  - stickers.byId et stickerPacks.bySlugRevisionsByRev ont leur appelant web, leurs exceptions partent (Refs #23219, #23145)
+  - la rangée d'un genre de boutique n'ajoute plus d'indice VoiceOver, le cliquet du texte natif repasse au vert (Refs #24017)
+  - le sélecteur de langue ne déborde plus à 320 px, et le lien d'inscription prend la largeur de sa colonne
+  - une scène pose un sticker par sa référence, la cascade d'avant en repli
+  - un sticker s'affiche par sa référence — pack, bibliothèque, emoji, fournisseur
+  - la porte des commentaires tient son budget de cohésion (#23744)
+  - l'étagère embarquée avant la première synchronisation, un seul chemin pour le sticker d'un commentaire
+  - les profils et les amis disent moins, l'avatar porte le cercle et la batterie (#24049)
+  - DirectionsLauncher ne porte plus de deinit isolée au MainActor (#24045)
+  - les profils et les amis remplacent leurs phrases par des icônes et des mots simples (#24050)
+  - la carte trouve les publications, status compris, et une personne n'y sort qu'une fois (#24047)
+  - les exemples filmés se lisent au magasin adressé, les Mee par leur personnage (#24017)
+  - exemples sans icône derrière un sticker transparent, explications rangées, page éditeur portée (#24018)
+  - la fiche d'un créateur ouvre ses boutiques Stickers, Décorations et Achievements, chaque pack avec ses exemples et Télécharger ou Supprimer (#24018)
+  - la fiche de carte se lit par des signaux et sa distance ouvre l'itinéraire (#24044)
+  - la Boutique s'ouvre par le créateur — stickers, décorations, achievements (#24017)
+  - publishers.bySlugShops attend son lot client (#24020)
+  - la fiche de carte se lit par des signaux et sa distance ouvre l'itinéraire (#24046)
+  - la fiche de carte se lit par des signaux et sa distance ouvre l'itinéraire (#24045) [xcodegen]
+  - Android joue les films de Mee recadrés et place le texte des Instants sur le dessin d'aujourd'hui
+  - le socle des vingt et un packs fait main — texte, heure, position et un direct, au pinceau
+  - déclare les types de tools/stickers-generateurs/cadre/index.mjs
+  - le socle des treize packs d'Instants — texte, heure, position et un direct, dans leur style
+  - le socle des treize packs d'Instants (wip)
+  - le cache pré-rempli des stickers suit les versions recadrées de Mee et de Meo
+  - une couverture de pack qui change garde l'ancienne servie, sous la version que le registre publiait
+  - aucun film animé ne sort plus de sa scène, et un témoin le garde
+  - StickerPackStore lit la table d'alias par un appel explicite ; nom de témoin valide sur la JVM
+  - la table d'alias embarquée se lit hors du fil principal
+  - la route des alias n'est l'alias d'aucune route ; n seulement quand la clé change
+  - les trois clients lisent la table d'alias ; un sticker animé ne sort plus de son cadre sur iOS
+  - manifestes des 71 packs thématiques, alias servis et lus par la passerelle
+  - découpage thématique du catalogue en 71 packs, ids meeshy.pack.clé et table d'alias
+  - le renouvellement de session est lié à l'identité, refuse ce qui est refusé et respecte « Rester connecté » (#23996)
+  - la session se renouvelle, la connexion tient en un écran, l'inscription en deux saisies (#23996, #23997, #23998)
+  - la connexion tient en un écran et un bouton, l'inscription en deux saisies (#23997, #23998)
+  - un arrêt de partage en direct émis hors ligne part à la reconnexion (#23950)
+  - une alarme de Bring dont l'arrêt est arrivé avant elle ne sonne pas (#23343)
+  - le partage en direct formate ses durées et l'âge d'un point par les sources uniques du SDK (#23970)
+  - la pastille « appel en cours » ne compte que ceux qui ont pris part — l'appelé qui sonne n'y est plus, et le décroché la met à jour
+  - le vocal d'un commentaire se fait transcrire à la demande (#24200)
+  - la remise à zéro d'un compte ne touche plus les compteurs de connexion des autres, l'adresse est une vraie IP, et chaque espace de noms a son budget de parcours (Refs #24173)
+  - l'administration remet à zéro les limites de débit d'un compte, ou de toute l'application
+  - le canary de route et le témoin admin suivent le lot WhatsApp (#24088)
+  - garde le fichier à sa dette héritée (1136 lignes)
+  - route-manifest-ratchet n'assemble le serveur qu'une fois
+  - la vérification WhatsApp trouve un compte dont phoneVerifiedAt est absent (#24088)
+  - la vérification WhatsApp compare des numéros E.164 et appartient à une session (#24088)
+  - déclarer publiques les quatre routes WhatsApp et fermer le schéma de la poignée de main (#24088)
+  - vérifier son numéro en envoyant un message WhatsApp, le SMS en repli (#24088)
+  - un partage flouté ne retire jamais le point exact dû à un Sang (#24047)
+  - GET /publishers/:slug/shops sert les boutiques d'un créateur avec leurs exemples (#24020)
+  - une session utilisée ne se ferme plus — l'échéance glisse pour la session nommée (#23996)
+  - le module des limites de débit ne tire plus zod dans le web
+  - contrat des boutiques d'un créateur — stickers, décorations, achievements (#24020)
+  - StickerPacksEndpoint.swift régénéré depuis le manifeste après #24025
+
 ## 1.53.1
 
 ### Patch Changes
