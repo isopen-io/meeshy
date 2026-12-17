@@ -259,7 +259,7 @@ export function composeConversationPreview(input: ConversationPreviewInput): Con
   const str: Str = (key, params) => conversationPreviewString(input.language, key, params);
   const lastMessage = input.lastMessage ?? null;
 
-  if (input.activeCall) return activeCallLine(input.activeCall, str);
+  if (input.activeCall) return activeCallLine(input.activeCall, msOf(input.now));
 
   const typing = (input.typing ?? []).filter(hasText);
   if (typing.length > 0) return typingLine(typing, str);
@@ -283,16 +283,14 @@ export function composeConversationPreview(input: ConversationPreviewInput): Con
   return messageLine(lastMessage, input, str);
 }
 
-function activeCallLine(call: ConversationActiveCall, str: Str): ConversationPreview {
+/** #24305 — « N 👥 · durée » : ni logo ni « Appel en cours », la pastille « Entrer » / « Dedans » dit le reste. */
+function activeCallLine(call: ConversationActiveCall, now: number): ConversationPreview {
   const count = Math.max(0, Math.floor(call.participantCount));
+  const elapsedSeconds = Math.max(0, (now - msOf(call.startedAt)) / 1000);
   return preview({
     kind: 'active-call',
     tone: 'success',
-    icon: call.kind === 'video' ? 'call-video' : 'call-audio',
-    segments: [
-      label(str('call.active')),
-      ...(count > 0 ? [label(str(count === 1 ? 'call.participants.one' : 'call.participants.other', { count }))] : []),
-    ],
+    segments: [...(count > 0 ? [label(`${count} 👥`)] : []), label(formatClock(elapsedSeconds))],
     action: 'join',
   });
 }

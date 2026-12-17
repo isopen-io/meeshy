@@ -39,12 +39,15 @@ final class ActiveCallIdentityTests: XCTestCase {
         XCTAssertNotEqual(LiveCallSelfCopy.inTheCall, "call.live.self.in")
     }
 
-    /// La capsule de la ligne de liste tronquait « Appel en cours · 2 participants » : elle dit court.
+    /// #24305 — la pastille de la ligne de liste dit un mot, en couleur primaire : « Dedans » ou « Entrer ».
     func test_theListRowSaysItShort_andVoiceOverKeepsTheSentence() throws {
         XCTAssertLessThan(LiveCallSelfCopy.inTheCallShort.count, LiveCallSelfCopy.inTheCall.count)
-        XCTAssertNotEqual(LiveCallSelfCopy.inTheCallShort, "call.live.self.in.short")
+        XCTAssertNotEqual(LiveCallSelfCopy.inTheCallShort, "call.list.inside")
+        XCTAssertNotEqual(LiveCallSelfCopy.enter, "call.list.enter")
         let line = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationPreviewLine.swift"))
-        XCTAssertTrue(line.contains("? LiveCallSelfCopy.inTheCallShort"))
+        XCTAssertTrue(line.contains("Text(joinPresence == .inTheCall ? LiveCallSelfCopy.inTheCallShort : LiveCallSelfCopy.enter)"))
+        XCTAssertTrue(line.contains(".background(Capsule().fill(MeeshyColors.brandPrimary))"))
+        XCTAssertTrue(line.contains("TimelineView(.periodic(from: CallDurationTick.origin, by: 1))"), "la durée de la ligne avance à la seconde")
         XCTAssertTrue(line.contains("? LiveCallSelfCopy.inTheCall\n"))
     }
 
