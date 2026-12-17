@@ -165,6 +165,19 @@ final class CallControlsDispositionTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(Layout.buttonSide, 44)
     }
 
+    /// #24186 — chaque bouton du rail porte son libellé dessous : la cellule est assez
+    /// large pour « Sous-titres », et le rail l'enveloppe.
+    func test_rails_cellsAreWideEnoughForACaption_andTheRailWrapsThem() {
+        XCTAssertGreaterThanOrEqual(Layout.cellWidth, 64)
+        XCTAssertEqual(Layout.railWidth, Layout.cellWidth + 2 * Layout.padding)
+    }
+
+    func test_rails_everyActionIsCaptioned() throws {
+        let pill = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Pill.swift"))
+        XCTAssertTrue(pill.contains("actionButtonBody(action, captioned: true).frame(width: CallRailsLayout.cellWidth)"))
+        XCTAssertFalse(pill.contains("actionButtonBody(action, captioned: false)"))
+    }
+
     /// Portrait : la pilule occupe presque toute la largeur, les rails s'arrêtent au-dessus d'elle.
     func test_bottomClearance_portrait_railsStopAboveThePill() {
         XCTAssertEqual(Layout.bottomClearance(containerWidth: 393, safeHorizontal: 0), Layout.pillHeight + Layout.pillGap)

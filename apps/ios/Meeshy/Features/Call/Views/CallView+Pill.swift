@@ -331,8 +331,9 @@ extension CallView {
         actionButtonBody(action, captioned: true)
     }
 
+    /// #24186 — légendé comme dans les rangées : sur le rail aussi, chaque action se nomme.
     func railActionButton(_ action: CallAction) -> some View {
-        actionButtonBody(action, captioned: false)
+        actionButtonBody(action, captioned: true).frame(width: CallRailsLayout.cellWidth)
     }
 
     @ViewBuilder

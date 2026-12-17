@@ -335,8 +335,8 @@ final class CallSelfTilePlateTests: XCTestCase {
     }
 
     func test_edgeDistance_yielding_sitsAgainstTheRail_likeTheBoard() {
-        XCTAssertEqual(CallRailsLayout.selfTileEdgeDistance(ownInset: 16, safeHorizontal: 0, yieldsToRails: true), 76)
-        XCTAssertEqual(CallRailsLayout.selfTileEdgeDistance(ownInset: 16, safeHorizontal: 59, yieldsToRails: true), 135)
+        XCTAssertEqual(CallRailsLayout.selfTileEdgeDistance(ownInset: 16, safeHorizontal: 0, yieldsToRails: true), 96)
+        XCTAssertEqual(CallRailsLayout.selfTileEdgeDistance(ownInset: 16, safeHorizontal: 59, yieldsToRails: true), 155)
     }
 
     func test_edgeDistance_notYielding_keepsItsCorner() {
