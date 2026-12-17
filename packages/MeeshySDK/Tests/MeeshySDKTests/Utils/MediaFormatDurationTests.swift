@@ -99,6 +99,26 @@ struct MediaFormatDurationTests {
     }
 
     @Test(arguments: appLanguages)
+    func elapsedAbbreviated_matchesTheFormerPostAgeFormatter(_ identifier: String) {
+        let locale = Locale(identifier: identifier)
+        let former = Self.dateComponents(
+            .abbreviated, units: [.year, .month, .weekOfMonth, .day, .hour, .minute],
+            maximumUnitCount: 1, locale: locale)
+        let spans: [TimeInterval] = [60, 3_600, 6 * 86_400 + 3_600, 20 * 86_400, 400 * 86_400]
+        for seconds in spans {
+            #expect(MediaFormat.duration(seconds, style: .elapsedAbbreviated, locale: locale) == former.string(from: seconds))
+        }
+    }
+
+    @Test func elapsedAbbreviated_andApproximateAbbreviated_doNotShareAFormatter() {
+        let french = Locale(identifier: "fr_FR")
+        let sixDays: TimeInterval = 6 * 86_400 + 3_600
+        _ = MediaFormat.duration(sixDays, style: .approximateAbbreviated, locale: french)
+        #expect(MediaFormat.duration(sixDays, style: .elapsedAbbreviated, locale: french).filter(\.isNumber) == "6")
+        #expect(MediaFormat.duration(sixDays, style: .approximateAbbreviated, locale: french).filter(\.isNumber) == "145")
+    }
+
+    @Test(arguments: appLanguages)
     func milliseconds_keepsTheFractionalPart(_ identifier: String) {
         let locale = Locale(identifier: identifier)
         let expected = Duration.milliseconds(3_482).formatted(
