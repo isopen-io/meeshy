@@ -60,14 +60,13 @@ extension P2PWebRTCClient {
                     forceSendRecv(transceiver)
                 }
                 self.audioTransceiver = transceiver
-                applyAudioCodecPreferences(audioTransceiver: transceiver)
+                applyAudioCodecPreferences(audioTransceiver: transceiver, includeBitrate: false)
             case .video:
                 self.videoTransceiver = transceiver
                 if let video = localVideoTrack_, !localVideoWithheld {
                     transceiver.sender.track = video
                     forceSendRecv(transceiver)
                     applyVideoCodecPreferences(videoTransceiver: transceiver)
-                    applyVideoEncoding()
                 }
                 // else: audio-only answerer to a video offer → leave recvonly
                 // (receive remote video, send none). Mid-call upgrade is P1.
@@ -178,7 +177,15 @@ extension P2PWebRTCClient {
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
 
         let sdp = try await PeerConnectionAsync.localDescription(from: pc, constraints: constraints, asOffer: false)
-        return try await mungeAndSetLocal(sdp, type: .answer, on: pc)
+        let answer = try await mungeAndSetLocal(sdp, type: .answer, on: pc)
+        applyAnswererEncodings()
+        return answer
+    }
+
+    /// Les `encodings` de l'appelé n'existent qu'une fois sa réponse posée : son débit s'applique ici (#24288).
+    func applyAnswererEncodings() {
+        if let sender = audioTransceiver?.sender { WebRTCCodecPreferences.applyAudioBitrateRange(to: sender) }
+        if videoTransceiver?.sender.track != nil { applyVideoEncoding() }
     }
 
     func setRemoteAnswer(_ answer: SessionDescription) async throws {

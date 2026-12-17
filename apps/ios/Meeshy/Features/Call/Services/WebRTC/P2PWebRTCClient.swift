@@ -361,8 +361,8 @@ final class P2PWebRTCClient: NSObject, WebRTCClientProviding, @unchecked Sendabl
         #endif
     }
 
-    func applyAudioCodecPreferences(audioTransceiver: RTCRtpTransceiver) {
-        WebRTCCodecPreferences.applyAudio(to: audioTransceiver, factory: factory)
+    func applyAudioCodecPreferences(audioTransceiver: RTCRtpTransceiver, includeBitrate: Bool = true) {
+        WebRTCCodecPreferences.applyAudio(to: audioTransceiver, factory: factory, includeBitrate: includeBitrate)
     }
 
     func applyVideoCodecPreferences(videoTransceiver: RTCRtpTransceiver) {
