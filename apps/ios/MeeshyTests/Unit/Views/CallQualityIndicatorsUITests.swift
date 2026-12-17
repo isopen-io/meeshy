@@ -99,7 +99,7 @@ final class CallQualityIndicatorsUITests: XCTestCase {
     /// bord, en fondu seul sous « Réduire les animations ».
     func test_headerCapsule_arrivesAndLeavesInMotion() throws {
         let view = AppSourceGuard.stripComments(try callViewSource())
-        XCTAssertTrue(view.contains(".transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.8, anchor: .trailing)))"))
-        XCTAssertTrue(view.contains(".animation(disclosureAnimation, value: headerCapsule != nil)"))
+        XCTAssertTrue(view.contains(".transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.8, anchor: .leading)))"), "#24195 — l'indicateur naît de son bord, à gauche")
+        XCTAssertTrue(view.contains(".animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: showsIndicator)"))
     }
 }

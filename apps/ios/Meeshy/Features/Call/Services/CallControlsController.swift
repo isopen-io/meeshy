@@ -85,7 +85,11 @@ final class CallControlsController: ObservableObject {
 
     @Published private(set) var invites: [CallPendingInvite] = []
     @Published private(set) var reactions: [CallFloatingReaction] = []
-    @Published private(set) var notice: CallControlsNotice?
+    @Published private(set) var notice: CallControlsNotice? {
+        didSet { plaques = notice.map { plaques.enqueuing(.notice($0)) } ?? plaques.dismissing(id: CallPlaque.noticeId) }
+    }
+    /// #24192 — LA PLAQUE de la barre du bas : le seul site des annonces et des demandes de l'appel.
+    @Published private(set) var plaques = CallPlaqueQueue()
     @Published private(set) var moderation = CallModerationRule(isActiveInitiator: false, conversationRole: nil)
 
     weak var host: (any CallControlsHosting)?
@@ -233,10 +237,21 @@ final class CallControlsController: ObservableObject {
         notice = nil
     }
 
+    /// Pose une plaque (annonce ou demande) dans la file de la barre du bas.
+    func post(_ plaque: CallPlaque) {
+        plaques = plaques.enqueuing(plaque)
+    }
+
+    func dismissPlaque(id: String) {
+        guard id != CallPlaque.noticeId else { return dismissNotice() }
+        plaques = plaques.dismissing(id: id)
+    }
+
     func callEnded() {
         invites = []
         reactions = []
         notice = nil
+        plaques = CallPlaqueQueue()
         sentReactionTimes = []
         moderation = CallModerationRule(isActiveInitiator: false, conversationRole: nil)
     }
