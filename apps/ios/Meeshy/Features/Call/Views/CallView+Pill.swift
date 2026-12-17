@@ -191,6 +191,7 @@ extension CallView {
             Color.clear.callControlsGlass(in: Self.pillShape)
         })
         .frame(maxWidth: CallPillWidth.maxWidth(for: text, unfoldsAbove: unfoldsAbove))
+        .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: text.hasBaseRow)
         .animation(nil, value: layer)
         .animation(nil, value: text)
         .meeshyMotion(.morph, value: callControls.plaques.current?.id)

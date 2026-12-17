@@ -64,7 +64,7 @@ extension CallView {
 
     /// #17343 — ce que la pilule porte de texte au-dessus de sa rangée de base.
     var pillText: CallPillText {
-        CallPillText.resolve(isCaptionsEnabled: showTranscript, layer: layer, isChromeRevealed: isChromeVisible)
+        CallPillText.resolve(isCaptionsEnabled: showTranscript, layer: layer, isChromeRevealed: isChromeVisible, hasCaptionLines: !transcriptionService.displayedSegments.isEmpty)
     }
 
     /// #17343 — le journal s'ouvre DANS la pilule, à la place des sous-titres, et y

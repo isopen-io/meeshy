@@ -115,6 +115,22 @@ final class CallPillTextTests: XCTestCase {
         XCTAssertEqual(text(.panel(.journal), revealed: false), .captionsAlone)
     }
 
+    /// #24197 — barre masquée, personne n'a encore parlé : la phrase d'attente ne reste pas seule à l'écran.
+    func test_stowedPill_withNoCaptionYet_leavesNothing() {
+        let stowed = CallPillText.resolve(isCaptionsEnabled: true, layer: .idle, isChromeRevealed: false, hasCaptionLines: false)
+        XCTAssertEqual(stowed, .none)
+        let revealed = CallPillText.resolve(isCaptionsEnabled: true, layer: .idle, isChromeRevealed: true, hasCaptionLines: false)
+        XCTAssertEqual(revealed, .captions, "barre visible, la zone dit qu'elle attend")
+    }
+
+    /// #24197 — la rangée de base se retire par morphe : le verre se resserre, les sous-titres ne sautent pas.
+    func test_pill_morphsWhenItsBaseRowLeaves() throws {
+        let pill = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Pill.swift"))
+        let morph = try XCTUnwrap(pill.range(of: ".animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: text.hasBaseRow)"))
+        let cut = try XCTUnwrap(pill.range(of: ".animation(nil, value: text)"))
+        XCTAssertLessThan(morph.lowerBound, cut.lowerBound, "posé AVANT (plus près de la vue) : il l'emporte quand la rangée part")
+    }
+
     func test_stowedPill_withCaptionsOff_hasNothingToLeave() {
         XCTAssertEqual(text(captions: false, revealed: false), .none)
         XCTAssertEqual(text(captions: false, .panel(.journal), revealed: false), .none)
