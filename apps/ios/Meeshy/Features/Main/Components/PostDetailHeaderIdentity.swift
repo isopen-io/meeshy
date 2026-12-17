@@ -9,7 +9,8 @@ import MeeshyUI
 /// Voir l'original » ont quitté la page pour que le média prenne leur hauteur.
 ///
 /// 1. « Auteur · durée » : le nom ouvre le profil, la durée ouvre le profil
-///    sur la publication.
+///    sur la publication. Une publication encore en envoi montre l'horloge à la
+///    place de la durée, comme sur la carte (#14879).
 /// 2. Les drapeaux des AUTRES langues disponibles (trois, puis « +N »), puis le
 ///    glyphe des traductions. Un drapeau REMPLACE le texte lu ; le glyphe et
 ///    « +N » ouvrent le panneau des traductions, d'où l'on en demande une autre.
@@ -19,6 +20,7 @@ import MeeshyUI
 struct PostDetailHeaderIdentity: View {
     let author: String
     let age: String?
+    let isPending: Bool
     let flags: (codes: [String], overflow: Int)
     let offersTranslations: Bool
     let collapse: CGFloat
@@ -61,8 +63,11 @@ struct PostDetailHeaderIdentity: View {
             .layoutPriority(0)
             .accessibilityLabel(String(format: String(localized: "a11y.post.author_profile", defaultValue: "Profil de %@", bundle: .main), author))
             .accessibilityHint(String(localized: "a11y.post.author_profile.hint", defaultValue: "Ouvre le profil de l'auteur", bundle: .main))
-            if let age {
-                Text("·").font(.caption).foregroundStyle(mutedColor).accessibilityHidden(true)
+            if isPending {
+                MetaSeparator().font(.caption).foregroundStyle(mutedColor)
+                PendingSendClock(color: mutedColor)
+            } else if let age {
+                MetaSeparator().font(.caption).foregroundStyle(mutedColor)
                 Button(action: onAge) {
                     Text(age)
                         .font(.caption)

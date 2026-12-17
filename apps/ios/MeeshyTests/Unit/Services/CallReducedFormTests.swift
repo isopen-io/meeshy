@@ -21,8 +21,82 @@ final class CallReducedFormTests: XCTestCase {
         XCTAssertEqual(CallReducedForm.dockProgress(topEdge: 300), 0)
         XCTAssertEqual(CallReducedForm.dockProgress(topEdge: 0), 1)
         XCTAssertEqual(CallReducedForm.dockProgress(topEdge: -40), 1)
-        let half = CallReducedForm.dockProgress(topEdge: CallReducedForm.dockZone / 2)
+        let half = CallReducedForm.dockProgress(topEdge: CallDockMorph.zone / 2)
         XCTAssertEqual(half, 0.5, accuracy: 0.001)
+    }
+
+    // MARK: - #24309 — la vignette DEVIENT le bandeau sous le doigt
+
+    private let vignette = CGRect(x: 280, y: 300, width: 96, height: 160)
+    private let band = CGRect(x: 0, y: 59, width: 402, height: 64)
+
+    func test_dockMorph_zone_isWiderThanTheReleaseZone() {
+        XCTAssertGreaterThanOrEqual(CallDockMorph.zone, 3 * CallReducedForm.dockZone, "on voit la forme changer bien avant le bord")
+    }
+
+    func test_dockMorph_frame_isTheVignetteAtZero_theBandAtOne_andBetweenInTheMiddle() {
+        XCTAssertEqual(CallDockMorph.frame(from: vignette, to: band, progress: 0), vignette)
+        XCTAssertEqual(CallDockMorph.frame(from: vignette, to: band, progress: 1), band)
+        XCTAssertEqual(CallDockMorph.frame(from: vignette, to: band, progress: -1), vignette, "bornée")
+        XCTAssertEqual(CallDockMorph.frame(from: vignette, to: band, progress: 2), band, "bornée")
+        let middle = CallDockMorph.frame(from: vignette, to: band, progress: 0.5)
+        XCTAssertEqual(middle.minX, 140, accuracy: 0.001)
+        XCTAssertEqual(middle.minY, 179.5, accuracy: 0.001)
+        XCTAssertEqual(middle.width, 249, accuracy: 0.001)
+        XCTAssertEqual(middle.height, 112, accuracy: 0.001, "elle s'aplatit continûment")
+    }
+
+    func test_dockMorph_cornerRadius_straightensFromTheVignetteToTheBand() {
+        XCTAssertEqual(CallDockMorph.cornerRadius(from: 18, to: 0, progress: 0), 18)
+        XCTAssertEqual(CallDockMorph.cornerRadius(from: 18, to: 0, progress: 0.5), 9)
+        XCTAssertEqual(CallDockMorph.cornerRadius(from: 18, to: 0, progress: 1), 0)
+    }
+
+    func test_dockMorph_bandFace_appearsOnTheSecondHalf_andIsWholeAtTheBand() {
+        XCTAssertEqual(CallDockMorph.bandFaceOpacity(progress: 0), 0)
+        XCTAssertEqual(CallDockMorph.bandFaceOpacity(progress: 0.5), 0)
+        XCTAssertEqual(CallDockMorph.bandFaceOpacity(progress: 0.75), 0.5, accuracy: 0.001)
+        XCTAssertEqual(CallDockMorph.bandFaceOpacity(progress: 1), 1)
+    }
+
+    func test_pullProgress_isTheVignetteWhenThePullWouldUndock() {
+        XCTAssertEqual(CallDockMorph.pullProgress(offset: 0), 0)
+        let undocking = CallReducedForm.pillPullOffset(CallReducedForm.undockCourse)
+        XCTAssertEqual(CallDockMorph.pullProgress(offset: undocking), 1, accuracy: 0.001, "au seuil du détachement, la forme est déjà la vignette")
+        XCTAssertEqual(CallDockMorph.pullProgress(offset: undocking / 2), 0.5, accuracy: 0.001)
+        XCTAssertEqual(CallDockMorph.pullProgress(offset: undocking * 3), 1)
+    }
+
+    /// #24309 — à 1, la face A le cadre du vrai bandeau, mesuré : le lâcher n'a plus rien à changer.
+    func test_dockMorph_atOne_isTheMeasuredBand_notAGuess() {
+        let measured = CGRect(x: 0, y: 62, width: 402, height: 71)
+        let guess = CGRect(x: 0, y: 59, width: 402, height: 64)
+        let target = CallDockMorph.band(measured: measured, fallback: guess)
+        XCTAssertEqual(CallDockMorph.frame(from: vignette, to: target, progress: 1), measured)
+        XCTAssertEqual(CallDockMorph.band(measured: nil, fallback: guess), guess, "avant toute mesure, la forme attendue")
+        XCTAssertEqual(CallDockMorph.band(measured: .zero, fallback: guess), guess, "une mesure vide ne compte pas")
+    }
+
+    func test_dockMorph_face_carriesTheRealBandContent_andTheBandItsMeasure() throws {
+        let face = try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallDockMorphFace.swift")
+        XCTAssertTrue(face.contains("FloatingCallPillView(callManager: callManager, isFace: true)"), "avatar, nom · durée, micro, haut-parleur, raccrocher : le vrai contenu")
+        let pill = try AppSourceGuard.unit("Meeshy/Features/Call/Views/FloatingCallPillView.swift")
+        XCTAssertTrue(pill.contains("CallBandGeometry.shared.frame ="), "le bandeau publie son cadre réel")
+        XCTAssertTrue(pill.contains(".offset(x: pillDragOffset)"), "tiré, le bandeau ne glisse plus lui-même : la face porte le mouvement depuis son cadre")
+        XCTAssertFalse(pill.contains("y: pillPullOffset)"))
+        let bubble = try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallBubbleView.swift")
+        XCTAssertTrue(bubble.contains("CallDockMorph.band(measured: CallBandGeometry.shared.frame"))
+    }
+
+    func test_dockMorph_isDrawnOnTheForms_notByAScale() throws {
+        let bubble = try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallBubbleView.swift")
+        XCTAssertFalse(bubble.contains("0.35 * dockProgress"), "plus d'étirement par scaleEffect")
+        XCTAssertTrue(bubble.contains("CallDockMorph.frame(from:"))
+        XCTAssertTrue(bubble.contains("CallDockMorphFace("))
+        let pill = try AppSourceGuard.unit("Meeshy/Features/Call/Views/FloatingCallPillView.swift")
+        XCTAssertFalse(pill.contains("pillPullOffset / 900"), "plus d'étirement par scaleEffect")
+        XCTAssertTrue(pill.contains("CallDockMorph.pullProgress(offset: pillPullOffset)"))
+        XCTAssertTrue(pill.contains("CallDockMorphFace("))
     }
 
     func test_vignetteRelease_reachingTheTopEdge_docksIntoThePill() {

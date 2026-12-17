@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        { "androidName": "chat_e2ee_gesture_not_sent", "status": "android-only" },
+        { "androidName": "chat_security_key_changed", "status": "android-only" },
+        { "androidName": "chat_security_key_changed_anonymous", "status": "android-only" },
+        { "androidName": "chat_security_key_changed_detail", "status": "android-only" },
+        { "androidName": "chat_security_key_changed_read", "status": "android-only" }
+      ]
+    }
+  }
+}

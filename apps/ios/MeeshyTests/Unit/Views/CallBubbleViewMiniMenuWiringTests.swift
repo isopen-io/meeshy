@@ -24,7 +24,8 @@ final class CallBubbleViewMiniMenuWiringTests: XCTestCase {
     /// #24128 — la vignette ne montre que des images : l'autre, et ma caméra quand elle est allumée.
     func test_reducedCall_showsThePerson_withoutNameNorDuration() throws {
         let source = try callBubbleViewSource()
-        XCTAssertTrue(source.contains("CallParticipantVisual(width: size.width, height: size.height, cornerRadius: cornerRadius, callManager: callManager)"),
+        XCTAssertTrue(source.contains("CallDockMorphFace(size: size, cornerRadius: cornerRadius, progress: dockProgress, callManager: callManager)")
+            && faceDrawsTheParticipant(),
                       "la vignette porte la vidéo de l'autre, sinon son avatar (#19701 : plus de disque)")
         XCTAssertFalse(source.contains("CallReducedCaption("), "plus d'étiquette « nom · durée » sur la vignette (#24128)")
         XCTAssertFalse(source.contains("TransientCallSignalGlyph("), "plus de barres de signal quand tout va bien (#24128)")
@@ -115,5 +116,10 @@ final class CallBubbleViewMiniMenuWiringTests: XCTestCase {
         XCTAssertFalse(CallReducedFrame.sharingLabel.hasPrefix("call.reduced"))
         XCTAssertFalse(CallReducedFrame.stopShareLabel.hasPrefix("call.reduced"))
         XCTAssertNotEqual(CallReducedFrame.sharingLabel, CallReducedFrame.stopShareLabel)
+    }
+
+    private func faceDrawsTheParticipant() -> Bool {
+        let face = (try? AppSourceGuard.unit("Meeshy/Features/Call/Views/CallDockMorphFace.swift")) ?? ""
+        return face.contains("CallParticipantVisual(width: size.width, height: size.height, cornerRadius: cornerRadius, callManager: callManager)")
     }
 }

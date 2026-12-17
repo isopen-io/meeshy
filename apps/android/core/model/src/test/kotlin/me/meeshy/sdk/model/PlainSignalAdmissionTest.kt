@@ -24,6 +24,15 @@ class PlainSignalAdmissionTest {
             .isEqualTo(ConversationClearance.END_TO_END)
     }
 
+    /** #14618 — cet appareil scelle les gestes du tête-à-tête : ils redeviennent offerts, et rien ne dit plus qu'ils manquent. */
+    @Test
+    fun `un fil chiffre dont l'appareil scelle les gestes les offre`() {
+        val clearance = PlainSignalAdmission.clearanceOf(ConversationClearance.END_TO_END, threadShowsEndToEnd = true, sealsSignals = true)
+
+        assertThat(PlainSignalAdmission.offers(clearance)).isTrue()
+        assertThat(PlainSignalAdmission.saysWhy(clearance)).isFalse()
+    }
+
     @Test
     fun `un fil sans bout en bout garde ce que l'appareil sait de la conversation`() {
         ConversationClearance.entries.forEach { known ->

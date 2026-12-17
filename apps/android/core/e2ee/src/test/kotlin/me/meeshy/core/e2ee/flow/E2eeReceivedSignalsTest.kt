@@ -81,6 +81,8 @@ class E2eeReceivedSignalsTest {
         b.opener.catchUp()
 
         assertThat(b.plaintexts.entry(target)).isEqualTo(E2eePlaintextEntry.DeletedForEveryone(conversation))
+        b.plaintexts.remove(listOf(target))
+        assertThat(b.plaintexts.entry(target)).isEqualTo(E2eePlaintextEntry.DeletedForEveryone(conversation))
         b.plaintexts.removeConversation(conversation, Long.MAX_VALUE)
         assertThat(b.plaintexts.entry(target)).isNull()
     }

@@ -29,7 +29,7 @@ nonisolated enum CallReducedForm {
     /// transformation en bandeau pendant le glissé. `topEdge` est le haut de la
     /// vignette mesuré depuis le haut de la zone sûre.
     static func dockProgress(topEdge: CGFloat) -> CGFloat {
-        min(max(1 - topEdge / dockZone, 0), 1)
+        CallDockMorph.progress(topEdge: topEdge)
     }
 
     /// Au lâcher : la vignette qui touche le bord, ou qu'un jet y emmène,
@@ -66,6 +66,64 @@ nonisolated enum CallReducedForm {
     /// La vignette détachée du bandeau se pose juste sous le haut, du côté où
     /// elle était (fraction de la hauteur sûre).
     static let undockedVerticalFraction: CGFloat = 0.12
+}
+
+/// **#24309 — la vignette DEVIENT le bandeau sous le doigt, et le bandeau tiré redevient la vignette.**
+///
+/// Une progression (0 = la vignette, 1 = le bandeau) donne le cadre, le rayon et la part du visage du bandeau ;
+/// les deux gestes la lisent, dans un sens puis dans l'autre. Avant le lâcher, on voit déjà la forme qu'on aura.
+nonisolated enum CallDockMorph {
+    /// La hauteur, sous le haut de la zone sûre, sur laquelle la vignette se fond dans le bandeau.
+    static let zone: CGFloat = 200
+
+    static func progress(topEdge: CGFloat) -> CGFloat {
+        clamped(1 - topEdge / zone)
+    }
+
+    static func frame(from vignette: CGRect, to band: CGRect, progress: CGFloat) -> CGRect {
+        let p = clamped(progress)
+        return CGRect(
+            x: vignette.minX + (band.minX - vignette.minX) * p,
+            y: vignette.minY + (band.minY - vignette.minY) * p,
+            width: vignette.width + (band.width - vignette.width) * p,
+            height: vignette.height + (band.height - vignette.height) * p
+        )
+    }
+
+    /// Le cadre du bandeau visé : celui que le vrai bandeau a mesuré, sinon la forme attendue.
+    static func band(measured: CGRect?, fallback: CGRect) -> CGRect {
+        guard let measured, measured.width > 0, measured.height > 0 else { return fallback }
+        return measured
+    }
+
+    static func cornerRadius(from vignette: CGFloat, to band: CGFloat, progress: CGFloat) -> CGFloat {
+        vignette + (band - vignette) * clamped(progress)
+    }
+
+    /// Le visage du bandeau (sa couleur, « nom · durée ») apparaît sur la seconde moitié du passage.
+    static func bandFaceOpacity(progress: CGFloat) -> Double {
+        Double(clamped((progress - 0.5) * 2))
+    }
+
+    /// Le bandeau tiré : 1 au seuil où le lâcher le détache, la forme est alors déjà la vignette.
+    static func pullProgress(offset: CGFloat) -> CGFloat {
+        let undocking = CallReducedForm.pillPullOffset(CallReducedForm.undockCourse)
+        guard undocking > 0 else { return 0 }
+        return clamped(offset / undocking)
+    }
+
+    private static func clamped(_ value: CGFloat) -> CGFloat {
+        min(max(value, 0), 1)
+    }
+}
+
+/// #24309 — le cadre réel du bandeau du haut, dans les coordonnées de la fenêtre, publié par le bandeau
+/// lui-même : la vignette poussée vers le haut vise exactement ce cadre.
+@MainActor
+final class CallBandGeometry {
+    nonisolated deinit {}
+    static let shared = CallBandGeometry()
+    var frame: CGRect?
 }
 
 nonisolated enum CallVignetteRelease: Equatable, Sendable {
