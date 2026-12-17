@@ -259,6 +259,12 @@ struct CallPresentationLayer: ViewModifier {
                         .allowsHitTesting(false)
                 }
             }
+            // #24226 — la demande d'enregistrement arrive aussi quand l'appel n'est pas en grand.
+            .background {
+                if let callManager, callManager.callState.isActive {
+                    CallRecordingConsentAwayHost(recording: callManager.recording, displayMode: callManager.displayMode, participantName: callManager.participantName(for:))
+                }
+            }
             // §7.6 — call-waiting : un 2e appel entrant pendant un appel actif.
             // Reject termine le nouvel appel ; "end & answer" raccroche l'appel
             // courant et accepte le nouveau. L'`.id(pending.callId)` force un

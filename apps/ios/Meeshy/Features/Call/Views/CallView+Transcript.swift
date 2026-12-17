@@ -52,13 +52,14 @@ extension CallView {
     /// Les sous-titres : les deux dernières phrases, puis leur pied. Ils vivent dans
     /// la pilule (`hasOwnGlass: false`, #17343), rangée ou non (le même verre se resserre,
     /// #17532) ; seuls ceux d'un mode (Effets, Montage) ont un verre à eux.
-    func captionsBand(hasOwnGlass: Bool, opensJournal: Bool = true) -> some View {
+    func captionsBand(hasOwnGlass: Bool, opensJournal: Bool = true, showsFooter: Bool = true) -> some View {
         let band = journal(on: .band)
         return CallCaptionsBand(
             lines: band.items.suffix(2).map(band.line),
             hasOwnGlass: hasOwnGlass,
             onToggleOriginal: { toggleOriginal(of: $0, on: .band) },
-            onOpenJournal: opensJournal ? { togglePanel(.journal) } : nil
+            onOpenJournal: opensJournal ? { togglePanel(.journal) } : nil,
+            showsFooter: showsFooter
         )
     }
 

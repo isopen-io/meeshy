@@ -28,10 +28,12 @@ struct CallTopBannerStackView<LiveFrameStatus: View>: View {
     var body: some View {
         stack.modifier(CallRecordingPlaqueBridge(
             consent: CallRecordingPlaques.consent(phase: recording.phase, kind: recording.kind, requesterName: recording.phase.requesterName(resolvedBy: participantName)),
+            waiting: CallRecordingPlaques.waiting(phase: recording.phase),
             notice: recording.notice,
             controls: CallControlsController.shared,
             onAnswer: { _ = recording.answer(accepted: $0) },
-            onNoticeShown: recording.dismissNotice
+            onNoticeShown: recording.dismissNotice,
+            onCancel: { _ = recording.stop() }
         ))
     }
 
