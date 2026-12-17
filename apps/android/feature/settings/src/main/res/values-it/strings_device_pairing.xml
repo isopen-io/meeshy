@@ -1,27 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="device_pairing_explanation">I tuoi messaggi crittografati arrivano solo ai dispositivi approvati. Per approvarne uno, leggi qui il suo codice, poi fai il contrario.</string>
+    <string name="device_pairing_explanation">Solo i dispositivi approvati leggono i tuoi messaggi crittografati. Leggi qui il codice.</string>
     <string name="device_pairing_scan">Leggi il codice di un dispositivo</string>
     <string name="device_pairing_status_approved">Approvato</string>
     <string name="device_pairing_status_pending">In attesa di approvazione</string>
     <string name="device_pairing_step_a11y">Passo %1$d: %2$s</string>
     <string name="device_pairing_read_title">Approva «%1$s» su questo dispositivo</string>
-    <string name="device_pairing_read_text">Su «%1$s», apri I miei dispositivi crittografati › Mostra il mio codice, poi leggilo qui.</string>
+    <string name="device_pairing_read_text">Su «%1$s», apri I miei dispositivi crittografati › Mostra il mio codice e leggilo.</string>
     <string name="device_pairing_read_done">Fatto: questo dispositivo gli scrive e lo legge.</string>
     <string name="device_pairing_read_action">Leggi il suo codice</string>
     <string name="device_pairing_show_title">Fatti approvare da «%1$s»</string>
-    <string name="device_pairing_show_text">Su «%1$s», tocca «Leggi il suo codice» accanto a questo dispositivo e leggi il codice qui sotto.</string>
+    <string name="device_pairing_show_text">Su «%1$s», tocca «Leggi il suo codice» e leggi il codice qui sotto.</string>
     <string name="device_pairing_show_action">Mostra il mio codice</string>
     <string name="device_pairing_code_qr_a11y">Codice di abbinamento di questo dispositivo, da leggere con l’altro dispositivo</string>
     <string name="device_pairing_code_digits_a11y">Cifre del codice: %1$s</string>
     <string name="device_pairing_code_digits_note">Per informazione: solo la lettura del codice approva un dispositivo.</string>
     <string name="device_pairing_revoke">Non approvare più</string>
     <string name="device_pairing_revoke_confirm">Non approvare più «%1$s»?</string>
-    <string name="device_pairing_revoke_message">Questo dispositivo non gli invierà più i tuoi messaggi crittografati e non leggerà più i suoi. Potrai approvarlo di nuovo leggendo il suo codice.</string>
+    <string name="device_pairing_revoke_message">Questo dispositivo non gli invierà più i tuoi messaggi crittografati né leggerà i suoi.</string>
     <string name="device_pairing_approve">Approva</string>
     <string name="device_pairing_approve_title">Approvare «%1$s» (n. %2$d)?</string>
     <string name="device_pairing_approve_enrolled">Registrato il %1$s.</string>
-    <string name="device_pairing_approve_message">Approva solo un dispositivo tuo e davanti a te, mai un codice ricevuto per messaggio o mostrato da altri. Potrà leggere i messaggi crittografati che scrivi da questo.</string>
+    <string name="device_pairing_approve_message">Approva solo un dispositivo tuo e davanti a te, mai un codice ricevuto.</string>
     <string name="device_pairing_numbered">Dispositivo n. %1$d</string>
     <string name="device_pairing_scanner_instruction">Inquadra il codice mostrato dall’altro dispositivo.</string>
     <string name="device_pairing_scanner_camera_a11y">Fotocamera, in attesa di un codice</string>
@@ -34,7 +34,7 @@
     <string name="device_pairing_other_device_title">Non è questo dispositivo</string>
     <string name="device_pairing_other_device_message">È il codice di un altro dei tuoi dispositivi. Nulla è stato approvato.</string>
     <string name="device_pairing_approved_title">«%1$s» è approvato</string>
-    <string name="device_pairing_approved_message">Se non l’hai già fatto, leggi anche il codice di questo dispositivo dall’altro: i tuoi messaggi crittografati saranno leggibili su entrambi.</string>
+    <string name="device_pairing_approved_message">Leggi anche il codice di questo dispositivo dall’altro, per leggere su entrambi.</string>
     <string name="device_pairing_failed_title">Azione impossibile</string>
     <string name="device_pairing_failed_message">Non è cambiato nulla. Controlla la connessione e riprova.</string>
 </resources>

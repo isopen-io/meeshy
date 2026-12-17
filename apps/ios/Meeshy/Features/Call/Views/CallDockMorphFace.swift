@@ -11,7 +11,8 @@ struct CallDockMorphFace: View {
     let callManager: CallManager
 
     var body: some View {
-        CallParticipantVisual(width: size.width, height: size.height, cornerRadius: cornerRadius, callManager: callManager)
+        CallParticipantVisual(width: size.width, height: size.height, cornerRadius: cornerRadius, callManager: callManager,
+                              rendererKey: CallReopenRenderer.key)
             .overlay {
                 bandFace.opacity(CallDockMorph.bandFaceOpacity(progress: progress))
             }
@@ -23,4 +24,10 @@ struct CallDockMorphFace: View {
             .frame(width: size.width, height: size.height, alignment: .top)
             .accessibilityHidden(true)
     }
+}
+
+/// #24336 — le rendu de l'autre que la vignette et l'écran d'appel se passent : rouvrir l'appel ne monte aucune vue
+/// vidéo neuve, vide jusqu'à sa première image ; l'écran qui arrive reprend la vue déjà alimentée.
+enum CallReopenRenderer {
+    static let key = "call.reopen.peer"
 }

@@ -26,6 +26,8 @@ struct CallParticipantVisual: View {
     // reconstructs this struct; a defaulted @ObservedObject would tear down
     // and rebuild its objectWillChange subscription on every such tick.
     @ObservedObject var callManager: CallManager
+    /// #24336 — la vignette montre l'autre par le rendu qu'elle partage avec l'écran d'appel (`CallReopenRenderer`).
+    var rendererKey: String? = nil
     @State private var remoteProfile: MeeshyUser?
 
     /// Initialiseur circulaire — les deux sites d'appel préexistants (avatar
@@ -41,11 +43,12 @@ struct CallParticipantVisual: View {
     /// Initialiseur rectangle — paliers small/medium/large de `CallBubbleView`,
     /// où largeur et hauteur divergent et le rayon de coin ne dérive plus
     /// d'un diamètre unique.
-    init(width: CGFloat, height: CGFloat, cornerRadius: CGFloat, callManager: CallManager) {
+    init(width: CGFloat, height: CGFloat, cornerRadius: CGFloat, callManager: CallManager, rendererKey: String? = nil) {
         self.width = width
         self.height = height
         self.cornerRadius = cornerRadius
         self.callManager = callManager
+        self.rendererKey = rendererKey
     }
 
     /// P18.2 — quelle que soit la forme de l'appel réduit (#17731), bannière ou
@@ -62,7 +65,7 @@ struct CallParticipantVisual: View {
     var body: some View {
         Group {
             if callManager.hasRemoteVideoTrack && callManager.isRemoteVideoEnabled {
-                CallVideoView(track: callManager.remoteVideoTrack, contentMode: .scaleAspectFill)
+                CallVideoView(track: callManager.remoteVideoTrack, contentMode: .scaleAspectFill, rendererKey: rendererKey, takesOver: false)
                     .frame(width: width, height: height)
                     .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                     .accessibilityHidden(true)
