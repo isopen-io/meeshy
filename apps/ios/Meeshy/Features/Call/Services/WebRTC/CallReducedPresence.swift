@@ -4,11 +4,11 @@ import Foundation
 /// #24156, directives porteur).
 ///
 /// Dans la conversation de l'appel, l'en-tête porte le compteur « revenir à
-/// l'appel » : ni bandeau ni vignette n'ont rien à y ajouter, en audio comme en
-/// vidéo (« dans la conversation tout doit quitter pour avoir seulement le
-/// compteur en header »). Ailleurs, UNE forme : bandeau en mode
-/// pastille, vignette en mode bulle. Le PiP système et le plein écran gardent
-/// la main.
+/// l'appel » : un AUDIO n'y ajoute rien. Une VIDÉO y garde sa vignette flottante,
+/// en plus du compteur : on écrit en voyant l'appel (#24191, qui remplace pour la
+/// vidéo la directive « seulement le compteur en header »). Ailleurs, UNE forme :
+/// bandeau en mode pastille, vignette en mode bulle. Le PiP système et le plein
+/// écran gardent la main.
 nonisolated enum CallReducedPresence: Equatable, Sendable {
     /// Le bandeau du haut (`FloatingCallPillView`).
     case pill
@@ -33,7 +33,7 @@ nonisolated enum CallReducedPresence: Equatable, Sendable {
         case .fullScreen, .banner:
             return .none
         case .pip, .bubble:
-            if isInCallConversation { return .headerOnly }
+            if isInCallConversation && !isVideo { return .headerOnly }
             if case .bubble = displayMode { return .bubble }
             return .pill
         }
