@@ -530,7 +530,7 @@ final class CallViewGlassGuardTests: XCTestCase {
         XCTAssertFalse(header.contains("Spacer(minLength: 0)"), "Le titre est centré, il ne suit pas le Retour")
         XCTAssertTrue(header.contains(".frame(maxWidth: .infinity)"))
         let pill = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Pill.swift"))
-        XCTAssertTrue(pill.contains("layer.captionsBaseRow"), "La rangée de base n'est pas légendée sous une option")
+        XCTAssertTrue(pill.contains("controlsDisposition.captionsBaseRow(for: layer)"), "La rangée de base n'est pas légendée sous une option")
     }
 
     // MARK: - U1.7 · U1.10 · U2.9 · U2.10 — la une et le plein écran de groupe
