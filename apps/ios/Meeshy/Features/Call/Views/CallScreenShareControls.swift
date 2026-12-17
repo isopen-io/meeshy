@@ -50,6 +50,42 @@ enum CallScreenShareCopy {
     }
 }
 
+/// #24193 — le partage d'écran se demande, se règle et dit son échec dans LA PLAQUE de la barre du bas.
+extension CallPlaque {
+    static func screenShareConfirm() -> CallPlaque {
+        CallPlaque(
+            id: "screenShare.confirm",
+            text: String(localized: "call.screenShare.confirm", defaultValue: "Valider ici partage votre écran", bundle: .main),
+            symbol: "rectangle.on.rectangle",
+            kind: .request(
+                accept: String(localized: "call.screenShare.confirm.accept", defaultValue: "Partager", bundle: .main),
+                decline: String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main)
+            )
+        )
+    }
+
+    static func screenShareRunning() -> CallPlaque {
+        CallPlaque(
+            id: "screenShare.running",
+            text: String(localized: "call.screenShare.running", defaultValue: "Votre écran est partagé", bundle: .main),
+            symbol: "rectangle.on.rectangle",
+            kind: .request(
+                accept: String(localized: "call.screenShare.running.continue", defaultValue: "Continuer", bundle: .main),
+                decline: CallScreenShareCopy.stopCaption
+            )
+        )
+    }
+
+    static func screenShareFailure() -> CallPlaque {
+        CallPlaque(
+            id: "screenShare.failure",
+            text: String(localized: "call.screenShare.error", defaultValue: "Impossible de partager l'écran", bundle: .main),
+            symbol: "exclamationmark.triangle",
+            kind: .announcement
+        )
+    }
+}
+
 /// Ouvre la feuille système de diffusion, préréglée sur l'extension Meeshy.
 /// `RPSystemBroadcastPickerView` n'a pas d'API d'ouverture : on actionne le
 /// bouton qu'elle porte. La vue vit dans la hiérarchie (`host`) — hors
@@ -69,17 +105,33 @@ final class ScreenSharePickerLauncher {
     /// Arrête le partage en cours, sinon ouvre la feuille — après avoir mis
     /// l'app en écoute : l'extension lancée sans app pour la recevoir
     /// s'arrêterait aussitôt.
-    func toggle(controller: CallScreenShareController) {
+    /// Rend `false` quand la diffusion ne peut pas démarrer (#24187) : l'appelant le dit dans la plaque.
+    @discardableResult
+    func toggle(controller: CallScreenShareController) -> Bool {
         guard !controller.isSharing else {
+            controller.stopSharing()
+            return true
+        }
+        guard controller.prepareBroadcast(),
+              let button = picker.subviews.compactMap({ $0 as? UIButton }).first else { return false }
+        HapticFeedback.light()
+        button.sendActions(for: .touchUpInside)
+        return true
+    }
+
+    /// #24193 — « Écran » ne lance plus la feuille système d'un toucher : la plaque demande d'abord, et
+    /// seule la réponse « Partager » ouvre la diffusion. Pendant un partage, le même bouton l'arrête.
+    func ask(controller: CallScreenShareController, controls: CallControlsController) {
+        guard !controller.isSharing else {
+            HapticFeedback.light()
             controller.stopSharing()
             return
         }
-        guard controller.prepareBroadcast() else { return }
-        HapticFeedback.light()
-        picker.subviews
-            .compactMap { $0 as? UIButton }
-            .first?
-            .sendActions(for: .touchUpInside)
+        controls.post(.screenShareConfirm()) { [weak self, weak controller, weak controls] accepted in
+            guard accepted, let self, let controller else { return }
+            guard !self.toggle(controller: controller) else { return }
+            controls?.post(.screenShareFailure())
+        }
     }
 
     var host: some View { ScreenSharePickerHost(picker: picker) }
