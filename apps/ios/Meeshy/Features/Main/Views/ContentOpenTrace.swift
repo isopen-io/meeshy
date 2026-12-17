@@ -69,6 +69,17 @@ final class ContentOpenTrace {
         nextFrame { [weak self] in self?.closeOnFrame(kind, generation: generation) }
     }
 
+    /// Le temps écoulé depuis le lien de l'ouverture en cours, `nil` sans ouverture suivie.
+    func elapsedMilliseconds(_ kind: Kind) -> Int? {
+        pending[kind].map { Int(((now() - $0.startedAt) * 1000).rounded()) }
+    }
+
+    /// Une étape de l'ouverture en cours, datée depuis son lien, dans le journal (`perf:ios.post.stage`).
+    func noteStage(_ kind: Kind, _ stage: String) {
+        guard let elapsed = elapsedMilliseconds(kind) else { return }
+        Logger.ui.notice("perf:ios.\(kind.rawValue, privacy: .public).stage \(stage, privacy: .public) atMs=\(elapsed, privacy: .public)")
+    }
+
     private func closeOnFrame(_ kind: Kind, generation: Int) {
         guard let opening = pending[kind], opening.generation == generation else { return }
         Self.signposter.endInterval(kind.signpostName, opening.interval)
@@ -78,6 +89,11 @@ final class ContentOpenTrace {
 }
 
 extension ContentOpenTrace {
+    /// Une étape de l'ouverture du post en cours (#24213) : cache, réseau, datés depuis le lien.
+    static func postStage(_ stage: String) {
+        shared.noteStage(.post, stage)
+    }
+
     /// La première image d'une story : la trace de navigation des stories, puis l'horloge d'ouverture (#24213).
     static func storyFirstFrame(storyId: String) {
         StoryNavigationTrace.shared?.firstFrame(storyId: storyId)

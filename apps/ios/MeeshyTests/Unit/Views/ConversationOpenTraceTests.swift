@@ -159,7 +159,7 @@ final class ConversationOpenTraceTests: XCTestCase {
         let view = try String(contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Views/ConversationView.swift"), encoding: .utf8)
         let startup = try XCTUnwrap(view.range(of: "private func runConversationStartup() async {"))
         let body = view[startup.upperBound...].prefix(400)
-        let seed = try XCTUnwrap(body.range(of: "ConversationOpeningSeed.seed(conversation, into: viewModel)"))
+        let seed = try XCTUnwrap(body.range(of: "ConversationOpeningSeed.seedAwaitingPreparation(conversation, into: viewModel)"))
         let load = try XCTUnwrap(body.range(of: "await viewModel.loadMessages()"))
         XCTAssertLessThan(seed.lowerBound, load.lowerBound, "la fenêtre prête se pose avant la peinture")
     }

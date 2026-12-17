@@ -6,38 +6,59 @@ import MeeshySDK
 /// `MessageStore.loadInitialSnapshot` lirait et les traductions que la peinture poserait, pour le compte
 /// et le prisme qui l'ont lue. Posée dans le ViewModel à sa construction, elle met les bulles dans la
 /// PREMIÈRE image de l'ouverture ; la peinture qui suit relit les mêmes lignes et ne republie rien.
-struct ConversationOpeningWindow: Equatable {
+nonisolated struct ConversationOpeningWindow: Equatable, Sendable {
     let ownerId: String
     let prism: [String]
     let records: [MessageRecord]
     let translations: [String: [MessageTranslation]]
+    var domain: [MessageDomainPreparation.Prepared] = []
 }
 
 /// Les traductions qu'une ouverture pose, dans l'ordre de la peinture : les récentes de la base, puis le
 /// cache, puis la base pour ce que le cache ne couvre pas. UNE fonction pour la préparation et la peinture :
 /// deux ordres rendraient deux dictionnaires, et la peinture republierait ce que la préparation a posé.
-@MainActor
-enum ConversationOpeningTranslations {
+nonisolated enum ConversationOpeningTranslations {
     static let recentLimit = 80
 
+    /// Les deux lectures que la résolution emprunte : par la source du ViewModel, ou directement par la base
+    /// et le cache hors du fil principal (`ConversationOpeningWindowReader`).
+    struct Reads: Sendable {
+        let cached: @Sendable ([String]) async -> [String: [TranslationData]]
+        let persisted: @Sendable ([String]) async -> [String: [TranslationRecord]]
+    }
+
+    @MainActor
     static func resolve(
         messageIds: [String],
         recent: [String: [TranslationRecord]],
         source: ConversationTranslationSourcing,
         prism: Set<String>
     ) async -> [String: [MessageTranslation]] {
+        await resolve(
+            messageIds: messageIds, recent: recent,
+            reads: Reads(cached: { await source.cached(for: $0) }, persisted: { await source.persisted(for: $0) }),
+            prism: prism
+        )
+    }
+
+    static func resolve(
+        messageIds: [String],
+        recent: [String: [TranslationRecord]],
+        reads: Reads,
+        prism: Set<String>
+    ) async -> [String: [MessageTranslation]] {
         let fromRecent = MessageTranslationMerge.absorbing(
             recent.map { ($0.key, MessageTranslationMerge.translations(from: $0.value, messageId: $0.key)) },
             into: [:], prism: prism
         )
-        let cached = await source.cached(for: messageIds)
+        let cached = await reads.cached(messageIds)
         let fromCache = MessageTranslationMerge.absorbing(
             cached.map { ($0.key, MessageTranslationMerge.translations(from: $0.value)) },
             into: fromRecent, prism: prism
         )
         let uncovered = messageIds.filter { fromCache[$0]?.isEmpty ?? true }
         guard !uncovered.isEmpty else { return fromCache }
-        let persisted = await source.persisted(for: uncovered)
+        let persisted = await reads.persisted(uncovered)
         return MessageTranslationMerge.absorbing(
             persisted.map { ($0.key, MessageTranslationMerge.translations(from: $0.value, messageId: $0.key)) },
             into: fromCache, prism: prism
@@ -67,6 +88,18 @@ enum ConversationOpeningSeed {
         return seed(window: window, into: viewModel)
     }
 
+    /// La même injection, qui attend une fenêtre dont la lecture est encore en cours (lien profond, bannière).
+    static func seedAwaitingPreparation(
+        _ conversation: MeeshyConversation?, into viewModel: ConversationViewModel,
+        windows: ConversationOpeningWindowPreparing = ConversationOpeningWindowStore.shared,
+        ownerId: String? = AuthManager.shared.currentUser?.id
+    ) async -> Outcome {
+        let outcome = seed(conversation, into: viewModel, windows: windows, ownerId: ownerId)
+        guard outcome == .notPrepared, let conversation, let ownerId,
+              let window = await windows.awaitingWindow(for: conversation.id, ownerId: ownerId) else { return outcome }
+        return seed(window: window, into: viewModel)
+    }
+
     /// La conversation connue dès la construction donne à la PREMIÈRE peinture son régime de chiffrement
     /// et sa peau : arrivée après coup, elle faisait reconfigurer toutes les cellules une fois les bulles
     /// affichées. Le cache la confirme ensuite sans repeindre ce qui n'a pas changé.
@@ -88,6 +121,7 @@ enum ConversationOpeningSeed {
         viewModel.absorbTranslations(
             window.translations.map { ($0.key, $0.value) }, prism: MessageTranslationMerge.prism(of: window.prism)
         )
+        viewModel.messageStore.prime(window.domain)
         viewModel.messageStore.apply(records: window.records)
         viewModel.hydrateMetadataFromGRDB(from: window.records)
         return .served
@@ -98,6 +132,7 @@ enum ConversationOpeningSeed {
 protocol ConversationOpeningWindowPreparing: AnyObject {
     func prepare(conversationId: String, encryptionMode: String?)
     func window(for conversationId: String, ownerId: String) -> ConversationOpeningWindow?
+    func awaitingWindow(for conversationId: String, ownerId: String) async -> ConversationOpeningWindow?
 }
 
 /// Les fenêtres d'ouverture préparées — au plus `capacity`, la moins récemment servie part la première.
@@ -123,7 +158,7 @@ final class ConversationOpeningWindowStore: ConversationOpeningWindowPreparing {
     private let isContentLocked: @MainActor (String) -> Bool
     private var windows: [String: ConversationOpeningWindow] = [:]
     private var recency: [String] = []
-    private var reading: Set<String> = []
+    private var reading: [String: Task<Void, Never>] = [:]
     private var invalidations: [String: Int] = [:]
     private var epoch = 0
     private var observers: [NSObjectProtocol] = []
@@ -145,19 +180,25 @@ final class ConversationOpeningWindowStore: ConversationOpeningWindowPreparing {
     func prepare(conversationId: String, encryptionMode: String?) {
         guard Self.prepares(encryptionMode: encryptionMode),
               windows[conversationId] == nil,
-              !reading.contains(conversationId),
+              reading[conversationId] == nil,
               !isContentLocked(conversationId) else { return }
-        reading.insert(conversationId)
         let stamp = (epoch, invalidations[conversationId, default: 0])
-        Task { [weak self] in
+        reading[conversationId] = Task { [weak self] in
             guard let self else { return }
             let window = await self.read(conversationId)
-            self.reading.remove(conversationId)
+            self.reading[conversationId] = nil
             guard let window, !window.records.isEmpty,
                   (self.epoch, self.invalidations[conversationId, default: 0]) == stamp,
                   !self.isContentLocked(conversationId) else { return }
             self.store(window, for: conversationId)
         }
+    }
+
+    /// La fenêtre prête, ou celle dont la lecture est en cours, attendue : un lien profond ou une bannière
+    /// préparent au routage, et l'ouverture arrive avant la fin de la lecture (#24171). Rien n'est lu ici.
+    func awaitingWindow(for conversationId: String, ownerId: String) async -> ConversationOpeningWindow? {
+        await reading[conversationId]?.value
+        return window(for: conversationId, ownerId: ownerId)
     }
 
     func window(for conversationId: String, ownerId: String) -> ConversationOpeningWindow? {
@@ -229,23 +270,11 @@ final class ConversationOpeningWindowStore: ConversationOpeningWindowPreparing {
 
     private static func readLive(conversationId: String) async -> ConversationOpeningWindow? {
         guard let user = AuthManager.shared.currentUser else { return nil }
-        let prism = ConversationLanguagePreferences(user: user).resolved
-        let persistence = DependencyContainer.shared.messagePersistence
-        let source = ConversationTranslationSource(persistence: persistence)
-        let repository = MessageRepository(persistence: persistence)
-        let windowSize = MessageStore.initialWindowSize
-        async let recent = source.recentPersisted(conversationId: conversationId, limit: ConversationOpeningTranslations.recentLimit)
-        let records = await latestWindow(of: conversationId, in: repository, size: windowSize)
-        guard !records.isEmpty else { return nil }
-        let translations = await ConversationOpeningTranslations.resolve(
-            messageIds: records.map(\.localId), recent: await recent, source: source,
-            prism: MessageTranslationMerge.prism(of: prism)
+        return await ConversationOpeningWindowReader.read(
+            conversationId: conversationId, ownerId: user.id,
+            prism: ConversationLanguagePreferences(user: user).resolved,
+            persistence: DependencyContainer.shared.messagePersistence,
+            windowSize: MessageStore.initialWindowSize
         )
-        return ConversationOpeningWindow(ownerId: user.id, prism: prism, records: records, translations: translations)
-    }
-
-    @concurrent
-    private nonisolated static func latestWindow(of conversationId: String, in repository: MessageRepository, size: Int) async -> [MessageRecord] {
-        (try? repository.messageWindow(conversationId: conversationId, mode: .latest, anchor: nil, initialWindowSize: size)) ?? []
     }
 }

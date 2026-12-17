@@ -409,8 +409,9 @@ final class CallTopBannerSpanTests: XCTestCase {
         XCTAssertEqual(CallTopBannerTileNeighbor.duoTile(isShown: true, isAtTop: true, width: 130, ownInset: 16, safeHorizontal: 59, railsShown: false), CallTopBannerTileNeighbor(width: 130, edgeDistance: 16))
     }
 
+    /// #24186 — le rail légendé mesure 64 pt + ses marges : la vignette qui lui cède le coin se pose à 155 pt du bord.
     func test_duoTile_railsOpen_isSeenAgainstTheRail() {
-        XCTAssertEqual(CallTopBannerTileNeighbor.duoTile(isShown: true, isAtTop: true, width: 130, ownInset: 16, safeHorizontal: 59, railsShown: true), CallTopBannerTileNeighbor(width: 130, edgeDistance: 135))
+        XCTAssertEqual(CallTopBannerTileNeighbor.duoTile(isShown: true, isAtTop: true, width: 130, ownInset: 16, safeHorizontal: 59, railsShown: true), CallTopBannerTileNeighbor(width: 130, edgeDistance: 155))
     }
 
     func test_duoTile_atTheBottom_orHidden_leavesTheStackAlone() {
