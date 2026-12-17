@@ -128,10 +128,34 @@ final class CallInAppBannerRuleTests: XCTestCase {
         XCTAssertEqual(CallInAppBannerRule.dragOutcome(translation: -8, predictedTranslation: -20), .settle)
     }
 
-    func test_dragOffset_downwardElasticIsPronounced() {
-        XCTAssertLessThan(CallInAppBannerRule.dragOffset(translation: 200), 100, "tirer 200 pt n'avance la carte que de moins de 100 pt")
-        XCTAssertGreaterThan(CallInAppBannerRule.dragOffset(translation: 40), 10, "le doigt emmène quand même la carte")
-        XCTAssertLessThan(CallInAppBannerRule.dragOffset(translation: 120), CallInAppBannerRule.dragOffset(translation: 200))
+    /// #24303 — tirée vers le bas, la carte ne se DÉPLACE plus : elle s'étire.
+    func test_dragOffset_downward_neverMovesTheCard() {
+        XCTAssertEqual(CallInAppBannerRule.dragOffset(translation: 40), 0)
+        XCTAssertEqual(CallInAppBannerRule.dragOffset(translation: 200), 0)
+    }
+
+    func test_stretch_followsTheFingerThenResists_boundedByTheRoomLeft() {
+        let room: CGFloat = 600
+        XCTAssertGreaterThan(CallInAppBannerStretch.stretch(translation: 20, room: room), 18, "au départ la carte suit le doigt")
+        XCTAssertLessThan(CallInAppBannerStretch.stretch(translation: 400, room: room), 300, "puis résiste de plus en plus")
+        XCTAssertLessThan(CallInAppBannerStretch.stretch(translation: 120, room: room), CallInAppBannerStretch.stretch(translation: 200, room: room))
+        XCTAssertLessThan(CallInAppBannerStretch.stretch(translation: 10_000, room: room), room)
+        XCTAssertEqual(CallInAppBannerStretch.stretch(translation: -80, room: room), 0, "vers le haut rien ne s'étire")
+    }
+
+    func test_stretchedCard_takesTheFullScreenShape_asItGrows() {
+        XCTAssertEqual(CallInAppBannerStretch.progress(stretch: 0, room: 600), 0)
+        XCTAssertEqual(CallInAppBannerStretch.progress(stretch: 300, room: 600), 0.5)
+        XCTAssertEqual(CallInAppBannerStretch.progress(stretch: 900, room: 600), 1)
+        XCTAssertEqual(CallInAppBannerStretch.cornerRadius(progress: 0), CallInAppBannerMetrics.cornerRadius)
+        XCTAssertEqual(CallInAppBannerStretch.cornerRadius(progress: 1), 0)
+        XCTAssertEqual(CallInAppBannerStretch.marginScale(progress: 0), 1)
+        XCTAssertEqual(CallInAppBannerStretch.marginScale(progress: 0.25), 0.75)
+    }
+
+    func test_room_isWhatSeparatesTheCardFromTheBottomOfTheScreen() {
+        XCTAssertEqual(CallInAppBannerStretch.room(windowHeight: 800, cardBottom: 260), 540)
+        XCTAssertEqual(CallInAppBannerStretch.room(windowHeight: 200, cardBottom: 260), 0)
     }
 
     func test_dragOffset_upwardIsElasticToo() {
