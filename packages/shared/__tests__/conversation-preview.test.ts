@@ -326,17 +326,17 @@ describe('cas limites du composeur', () => {
       .toBe('📞 En appel audio · 2:00');
   });
 
-  it('un appel à deux dit ce qu’il est, sans compteur ; le compteur ne paraît qu’au-delà de deux (#24312)', () => {
+  it('un appel à deux dit ce qu’il est, sans compteur ; au-delà de deux, le compteur s’ajoute au libellé (#24312)', () => {
     const call = (kind: 'audio' | 'video', participantCount: number) =>
       text(baseInput({ activeCall: { id: 'c-1', kind, participantCount, startedAt: '2026-09-23T09:58:00.000Z' } }));
     expect(call('audio', 2)).toBe('📞 En appel audio · 2:00');
     expect(call('video', 2)).toBe('📹 En appel vidéo · 2:00');
-    expect(call('video', 3)).toBe('📹 3 👥 · 2:00');
+    expect(call('video', 3)).toBe('📹 En appel vidéo (3 👥) · 2:00');
   });
 
   it('un appel commencé il y a plus d’une heure dit ses heures', () => {
     expect(text(baseInput({ activeCall: { id: 'c-1', kind: 'video', participantCount: 4, startedAt: '2026-09-23T08:54:30.000Z' } })))
-      .toBe('📹 4 👥 · 1:05:30');
+      .toBe('📹 En appel vidéo (4 👥) · 1:05:30');
   });
 
   it('une frappe ignore les noms vides', () => {
