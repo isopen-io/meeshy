@@ -32,6 +32,6 @@ final class CallRecordingConsentAwayTests: XCTestCase {
 
     func test_theRootPresentationLayer_hostsTheAwaySheet() throws {
         let layer = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/RootLayers/CallPresentationLayer.swift"))
-        XCTAssertTrue(layer.contains("CallRecordingConsentAwayHost(recording: callManager.recording"))
+        XCTAssertTrue(layer.contains("CallRecordingConsentAwayHost.mounted(for: callManager)"))
     }
 }
