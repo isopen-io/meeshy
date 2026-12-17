@@ -63,10 +63,24 @@ final class ConversationOpenTrace {
 
     /// Ce que l'ouverture a fait de sa fenêtre préparée, et quand : la trace distingue un lien profond sans
     /// fenêtre d'une fenêtre refusée.
-    func noteSeed(_ outcome: ConversationOpeningSeed.Outcome, conversationId: String) {
+    /// `phase` dit QUI a tenté la pose : la construction de l'écran (`init`, avant la première image) ou sa
+    /// tâche (`task`, après elle).
+    func noteSeed(_ outcome: ConversationOpeningSeed.Outcome, conversationId: String, phase: String = "task") {
+        let elapsed = elapsedMs(conversationId)
+        Logger.ui.notice("perf:ios.conversation.seed phase=\(phase, privacy: .public) outcome=\(outcome.rawValue, privacy: .public) atMs=\(elapsed, privacy: .public)")
+    }
+
+    /// La fenêtre lue hors du fil principal ARRIVE sur lui : l'écart avec la fin de la lecture est l'attente
+    /// d'un fil principal occupé à bâtir l'écran.
+    func noteWindowStored(conversationId: String) {
+        let elapsed = elapsedMs(conversationId)
+        guard elapsed >= 0 else { return }
+        Logger.ui.notice("perf:ios.conversation.windowStored atMs=\(elapsed, privacy: .public)")
+    }
+
+    private func elapsedMs(_ conversationId: String) -> Int {
         let opening = pending?.conversationId == conversationId ? pending : nil
-        let elapsed = opening.map { Int(((now() - $0.startedAt) * 1000).rounded()) } ?? -1
-        Logger.ui.notice("perf:ios.conversation.seed outcome=\(outcome.rawValue, privacy: .public) atMs=\(elapsed, privacy: .public)")
+        return opening.map { Int(((now() - $0.startedAt) * 1000).rounded()) } ?? -1
     }
 
     func noteSnapshotApplied(conversationId: String, messageCount: Int) {

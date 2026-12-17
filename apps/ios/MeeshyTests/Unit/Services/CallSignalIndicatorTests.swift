@@ -564,7 +564,8 @@ final class CallHangupFastPathTests: XCTestCase {
             return
         }
         let pill = String(view[pillStart.upperBound ..< pillEnd.lowerBound])
-        guard let band = pill.range(of: "captionsBand(hasOwnGlass: false)"),
+        // #24226 — la bande reçoit d'autres arguments (`showsFooter:`) : on garde ce qui compte, sans verre à elle.
+        guard let band = pill.range(of: "captionsBand(hasOwnGlass: false"),
               let base = pill.range(of: "baseRow") else {
             XCTFail("La pilule porte les sous-titres sans verre à eux, puis sa rangée de base")
             return
