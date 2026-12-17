@@ -50,6 +50,19 @@ final class ContentOpenTraceTests: XCTestCase {
         XCTAssertEqual(reports.durations.map(\.milliseconds), [128])
     }
 
+    /// Les étapes d'une ouverture se datent depuis le lien (#24213) : le journal dit à quel moment le post est
+    /// sorti du cache, ou du réseau, et l'écart avec l'image se lit sans profileur.
+    func test_elapsed_isMeasuredFromTheLink_andAbsentWithoutOne() {
+        let (sut, clock, _, _) = makeSUT()
+        XCTAssertNil(sut.elapsedMilliseconds(.post))
+
+        sut.noteLink(.post)
+        clock.now += 0.042
+
+        XCTAssertEqual(sut.elapsedMilliseconds(.post), 42)
+        XCTAssertNil(sut.elapsedMilliseconds(.story))
+    }
+
     func test_contentShownWithoutALink_reportsNothing() {
         let (sut, _, reports, frames) = makeSUT()
 
