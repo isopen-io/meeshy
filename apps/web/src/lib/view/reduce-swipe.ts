@@ -1,0 +1,88 @@
+import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
+
+/**
+ * RÉDUIRE LA BARRE D'UN GLISSÉ VERS LE BAS (#24424, § D de `docs/product/barre-de-saisie-une-ligne/README.md`) —
+ * jumelle de `ComposerReduceSwipeModifier` (iOS).
+ *
+ * Le glissé part de (+), d'Envoyer ou du sticker, JAMAIS du texte (D1) ; il suit le doigt et s'annule si l'on relâche
+ * avant la fin de sa course (D2, directive des glissements de `apps/ios/CLAUDE.md` : 75 à 90 % de la course).
+ */
+export const REDUCE_SWIPE_COURSE_PX = 64;
+export const REDUCE_SWIPE_COMMIT = 0.8;
+/** Sous ce déplacement, le geste est un toucher : il ouvre ce que la porte ouvre. */
+export const REDUCE_SWIPE_TAP_SLOP_PX = 6;
+
+export const reduceProgress = (dy: number): number => Math.min(1, Math.max(0, dy / REDUCE_SWIPE_COURSE_PX));
+
+export const reduceCommits = (progress: number): boolean => progress >= REDUCE_SWIPE_COMMIT;
+
+export const swipeSwallowsTap = (dx: number, dy: number): boolean => Math.hypot(dx, dy) > REDUCE_SWIPE_TAP_SLOP_PX;
+
+type Drag = { readonly id: number; readonly x: number; readonly y: number; readonly root: HTMLElement | null; moved: boolean };
+
+const rootOf = (element: Element): HTMLElement | null => element.closest<HTMLElement>('[data-composer]');
+
+const follow = (root: HTMLElement | null, progress: number): void => {
+  if (root === null) return;
+  root.style.transform = progress === 0 ? '' : `translateY(${Math.round(progress * REDUCE_SWIPE_COURSE_PX * 0.5)}px)`;
+  root.style.opacity = progress === 0 ? '' : String(1 - progress * 0.35);
+};
+
+export type ReduceSwipeHandlers = {
+  readonly onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
+  readonly onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
+  readonly onPointerUp: (event: ReactPointerEvent<HTMLElement>) => void;
+  readonly onPointerCancel: (event: ReactPointerEvent<HTMLElement>) => void;
+  /** Avale le clic qui suit un glissé : glisser (+) ne doit pas aussi ouvrir le panneau. */
+  readonly onClickCapture: (event: { readonly stopPropagation: () => void; readonly preventDefault: () => void }) => void;
+};
+
+/**
+ * Le geste, branché sur une porte. Le déplacement suit le doigt sur la RACINE du composeur par son style, jamais par
+ * un état : aucun rendu pendant le glissé. `onReduce` absent ⇒ aucun geste (l'hôte ne sait pas replier).
+ */
+export function useReduceSwipe(onReduce: (() => void) | null): ReduceSwipeHandlers | null {
+  const drag = useRef<Drag | null>(null);
+  const swallow = useRef(false);
+  const end = (event: ReactPointerEvent<HTMLElement>, commit: boolean) => {
+    const current = drag.current;
+    if (current === null || current.id !== event.pointerId) return;
+    drag.current = null;
+    const progress = reduceProgress(event.clientY - current.y);
+    follow(current.root, 0);
+    swallow.current = current.moved;
+    if (commit && reduceCommits(progress)) onReduce?.();
+  };
+  if (onReduce === null) return null;
+  return {
+    onPointerDown: (event) => {
+      swallow.current = false;
+      const target = event.currentTarget;
+      if (typeof target.setPointerCapture === 'function') {
+        try {
+          target.setPointerCapture(event.pointerId);
+        } catch {
+          /* Un pointeur déjà relâché ne se capture pas : le geste reste un toucher. */
+        }
+      }
+      drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, root: rootOf(event.currentTarget), moved: false };
+    },
+    onPointerMove: (event) => {
+      const current = drag.current;
+      if (current === null || current.id !== event.pointerId) return;
+      const dx = event.clientX - current.x;
+      const dy = event.clientY - current.y;
+      if (!current.moved && !swipeSwallowsTap(dx, dy)) return;
+      current.moved = true;
+      follow(current.root, reduceProgress(dy));
+    },
+    onPointerUp: (event) => end(event, true),
+    onPointerCancel: (event) => end(event, false),
+    onClickCapture: (event) => {
+      if (!swallow.current) return;
+      swallow.current = false;
+      event.stopPropagation();
+      event.preventDefault();
+    },
+  };
+}
