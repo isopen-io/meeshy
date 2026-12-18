@@ -116,6 +116,14 @@ final class AvatarBadgeLawSourceGuardTests: XCTestCase {
                 "calage de TOUTE la couche de vie sur le disque de l'épingle : il déplace l'empreinte, pas un badge",
             "static let height: Double = 22":
                 "hauteur de la capsule d'âge sous une épingle grisée : hors de l'avatar",
+            "static let nameMaxWidth: CGFloat = 120":
+                "largeur maximale du nom sous une épingle : une mise en page de texte, hors de l'avatar",
+        ],
+        "apps/ios/Meeshy/Features/UnifiedMap/UnifiedMapPeopleRail.swift": [
+            "static let avatarSize: CGFloat = 36":
+                "empreinte de l'avatar du rail de la carte : l'ENTRÉE de la loi",
+            "static let nameHeight: CGFloat = 12":
+                "hauteur du nom sous une cellule du rail de la carte : une mise en page de texte",
         ],
         "apps/ios/Meeshy/Features/Main/Views/ConversationRowAvatar.swift": [
             ".offset(x: 0, y: -34)":

@@ -226,11 +226,12 @@ struct LocationMapPinsLayer: View {
     @ViewBuilder
     private func ownBattery(diameter: CGFloat) -> some View {
         if let meBattery {
+            let badges = AvatarBadgeLayout(footprint: diameter)
             Color.clear
                 .frame(width: diameter, height: diameter)
-                .overlay(alignment: .topLeading) {
-                    UnifiedMapSelfBatteryGlyph(battery: meBattery, avatarSize: diameter).equatable()
-                        .modifier(AvatarBatteryPlacement(avatarSize: diameter))
+                .overlay {
+                    UnifiedMapSelfBatteryGlyph(battery: meBattery, layout: badges).equatable()
+                        .avatarBadge(in: .topLeading, of: badges)
                 }
                 .offset(x: -2, y: -2)
                 .allowsHitTesting(false)
