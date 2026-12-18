@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -171,14 +172,16 @@ class ConversationListScreenScrollTest {
         compose.onNodeWithTag(CONVERSATION_LIST_TAG).performTouchInput { swipeUp() }
         compose.waitForIdle()
 
-        val title = compose.onNodeWithText(string(R.string.conversations_title)).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val title = compose.onNodeWithText(string(R.string.conversations_title)).assertIsDisplayed().paintedBoundsInRoot()
         headerButtons.forEach { label ->
             compose.onNodeWithContentDescription(string(label)).assertIsDisplayed().assertIsEnabled()
         }
-        val band = compose.onNodeWithTag(BAND_TAG).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val bandNode = compose.onNodeWithTag(BAND_TAG).assertIsDisplayed()
+        val band = bandNode.getUnclippedBoundsInRoot()
         val screenWidthDp = ApplicationProvider.getApplicationContext<Context>().resources.configuration.screenWidthDp
 
-        assertThat(band.top.value).isAtLeast(title.bottom.value)
+        assertThat(title.height).isGreaterThan(0f)
+        assertThat(bandNode.paintedBoundsInRoot().top).isAtLeast(title.bottom)
         assertThat(band.left.value).isWithin(PIXEL_DP).of(0f)
         assertThat((band.right - band.left).value).isWithin(PIXEL_DP).of(screenWidthDp.toFloat())
         assertThat((band.bottom - band.top).value).isWithin(PIXEL_DP).of(CollapsibleHeaderMetrics.PINNED_BAND_HEIGHT)
@@ -191,6 +194,12 @@ class ConversationListScreenScrollTest {
         compose.onNodeWithTag(BAND_TAG).assertDoesNotExist()
         compose.onNodeWithText(string(R.string.conversations_title)).assertIsDisplayed()
     }
+
+    /**
+     * La boite PEINTE : « Chats » est reduit par un calque quand l'en-tete se replie, et sa boite de mise en page
+     * garde la taille d'avant la reduction (#24573).
+     */
+    private fun SemanticsNodeInteraction.paintedBoundsInRoot() = fetchSemanticsNode().boundsInRoot
 
     private companion object {
         const val BAND_TAG = "bande-epinglee"

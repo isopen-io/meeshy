@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -20,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.chrome.CollapsibleHeaderMetrics
+import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -53,7 +52,7 @@ class CollapsibleHeaderPinnedBandTest {
                     windowInsets = WindowInsets(0, 0, 0, 0),
                     pinnedBand = bandSlot,
                 ) {
-                    CollapsibleHeaderActionButton(icon = Icons.Filled.Person, contentDescription = ACTION, onClick = onAction)
+                    CollapsibleHeaderActionButton(icon = MeeshyIcons.Add, contentDescription = ACTION, onClick = onAction)
                 }
             }
         }
