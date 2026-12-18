@@ -60,12 +60,17 @@ class KernelKeepToasts @Inject constructor(
         )
     }
 
-    override fun refused(reason: KernelKeepRefusal) {
-        val message = when (reason) {
-            KernelKeepRefusal.TOO_LARGE -> R.string.kernel_keep_tooLarge
-            KernelKeepRefusal.UNREADABLE -> R.string.kernel_keep_unreadable
+    /** Trop lourd ou introuvable se disent sans geste ; une coupure réseau se réessaie d'un toucher. */
+    override fun refused(reason: KernelKeepRefusal, retry: () -> Unit) {
+        when (reason) {
+            KernelKeepRefusal.TOO_LARGE -> toasts.show(context.getString(R.string.kernel_keep_tooLarge), FeedbackToastKind.ERROR)
+            KernelKeepRefusal.UNREADABLE -> toasts.show(context.getString(R.string.kernel_keep_unreadable), FeedbackToastKind.ERROR)
+            KernelKeepRefusal.UNREACHABLE -> toasts.show(
+                KernelKeepCopy.withAction(context.getString(R.string.kernel_keep_offline), context.getString(R.string.kernel_retry)),
+                FeedbackToastKind.ERROR,
+                onTap = retry,
+            )
         }
-        toasts.show(context.getString(message), FeedbackToastKind.ERROR)
     }
 }
 
