@@ -389,12 +389,12 @@ final class FloatingCallPillViewTests: XCTestCase {
     // futur repose un dégradé ou un voile : elle ne prouve rien à elle seule.
     func test_banner_isFullIndigo_noScrimNoFade() throws {
         let source = try pillSource()
-        guard let backgroundRange = source.range(of: ".background("),
-              let offsetRange = source.range(of: ".offset(x: pillDragOffset") else {
-            XCTFail("expected pillContent to keep its .background + .offset chain")
+        guard let start = source.range(of: "private var bandFace: some View {"),
+              let end = source.range(of: "\n    }\n", range: start.upperBound..<source.endIndex) else {
+            XCTFail("expected the banner face body")
             return
         }
-        let backgroundBlock = String(source[backgroundRange.lowerBound..<offsetRange.lowerBound])
+        let backgroundBlock = String(source[start.upperBound..<end.lowerBound])
         XCTAssertFalse(
             backgroundBlock.contains("TopBarBottomFade"),
             "No bottom fade on the call banner — the bar must end in a clean " +
