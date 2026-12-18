@@ -1,4 +1,5 @@
 import XCTest
+import MeeshyUI
 @testable import Meeshy
 
 /// **La barre sur une ligne** (#24353) — un témoin par critère des § A, B et C de
@@ -9,9 +10,9 @@ final class ComposerOneLineLayoutTests: XCTestCase {
 
     private func place(stage: Law.Stage = .short, focused: Bool = false, words: Int = 0,
                        recording: Bool = false, audioAttached: Bool = false, hasText: Bool = false,
-                       offer: Law.Offer = .everything) -> Law.Placement {
+                       editing: Bool = false, offer: Law.Offer = .everything) -> Law.Placement {
         Law.placement(Law.Context(stage: stage, fieldFocused: focused, wordCount: words, recording: recording,
-                                  audioAttached: audioAttached, hasText: hasText, offer: offer))
+                                  audioAttached: audioAttached, hasText: hasText, editing: editing, offer: offer))
     }
 
     // MARK: - A. La ligne au repos
@@ -37,6 +38,20 @@ final class ComposerOneLineLayoutTests: XCTestCase {
     func test_placement_withFocusBeyondTenWords_languagePillLeaves() {
         XCTAssertEqual(place(stage: .long, focused: true, words: 10).fieldEnd, .language, "Dix mots : encore là.")
         XCTAssertEqual(place(stage: .long, focused: true, words: 11).fieldEnd, .none, "A4 : au-delà de 10 mots.")
+    }
+
+    /// H1 — la pastille part au seuil même où le détecteur fige la langue : un seul nombre.
+    func test_languageWordLimit_isTheDetectorLockThreshold() {
+        XCTAssertEqual(Law.languageWordLimit, TextAnalyzer.languageLockWordCount)
+    }
+
+    /// H2 — en modifiant un message, la langue reste modifiable quelle que soit sa longueur.
+    func test_placement_editingBeyondTenWords_languagePillStays() {
+        XCTAssertEqual(place(stage: .veryLong, focused: true, words: 40, editing: true).fieldEnd, .language)
+    }
+
+    func test_placement_editingWithoutFocus_keepsThePhotoIcon() {
+        XCTAssertEqual(place(focused: false, words: 40, editing: true).fieldEnd, .photo)
     }
 
     func test_placement_hostWithoutCamera_putsNoPhotoIcon() {

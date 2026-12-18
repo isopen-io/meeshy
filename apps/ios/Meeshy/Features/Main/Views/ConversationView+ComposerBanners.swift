@@ -206,11 +206,8 @@ extension ConversationView {
     /// n'est PAS réécrit — il porterait alors le contenu du premier message
     /// édité au lieu du vrai brouillon d'origine.
     func beginEdit(_ message: Message) {
-        if composerState.editingMessageId == nil {
-            composerState.draftBeforeEdit = composerText.text
-        }
-        composerState.editingMessageId = message.id
-        composerState.editingOriginalContent = message.content
+        composerState.beginEdit(message.id, content: message.content, language: message.originalLanguage,
+                                draft: composerText.text)
         composerText.text = message.content
     }
 
@@ -218,29 +215,19 @@ extension ConversationView {
         guard let messageId = composerState.editingMessageId else { return }
         let newContent = composerText.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !newContent.isEmpty else { return }
-
-        // Don't send if content unchanged
-        if newContent == composerState.editingOriginalContent {
-            cancelEdit()
-            return
-        }
+        let language = composerState.declaredEditLanguage
+        guard composerState.editSubmits(newContent) else { cancelEdit(); return }
 
         let id = messageId
         cancelEdit()
         Task {
-            await viewModel.editMessage(messageId: id, newContent: newContent)
+            await viewModel.editMessage(messageId: id, newContent: newContent, originalLanguage: language)
         }
     }
 
     func cancelEdit() {
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            composerState.editingMessageId = nil
-            composerState.editingOriginalContent = nil
-            // Restitue le brouillon sauvegardé par `beginEdit` — ne le vide
-            // plus inconditionnellement (#4003) : un brouillon en cours de
-            // composition survit désormais à un aller-retour en édition.
-            composerText.text = composerState.draftBeforeEdit ?? ""
-            composerState.draftBeforeEdit = nil
+            composerText.text = composerState.endEdit()
         }
     }
 

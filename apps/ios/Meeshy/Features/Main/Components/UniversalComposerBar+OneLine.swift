@@ -14,7 +14,7 @@ extension UniversalComposerBar {
         ComposerOneLineLayout.placement(.init(
             stage: oneLine.stage, fieldFocused: isFocused, wordCount: ComposerOneLineLayout.wordCount(text),
             recording: effectiveIsRecording, audioAttached: allAttachments.contains { $0.type == .voice },
-            hasText: hasText, offer: lineOffer))
+            hasText: hasText, editing: isEditMode, offer: lineOffer))
     }
 
     var wandOffer: ComposerWandMenu.Offer {

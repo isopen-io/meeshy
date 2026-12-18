@@ -223,8 +223,8 @@ extension UniversalComposerBar {
             onFocusChange?(focused)
         }
         .modifier(ComposerLanguageDetectionTriggers(confidence: textAnalyzer.languageConfidence,
-                                                    override: textAnalyzer.languageOverride?.code,
-                                                    apply: applyDetectedLanguage))
+                                                    override: textAnalyzer.languageOverride?.code, analyzer: textAnalyzer,
+                                                    editedLanguage: isEditMode ? selectedLanguage : nil, apply: applyDetectedLanguage))
         .adaptiveOnChange(of: text) { oldValue, newValue in
             caretFollowsWrite(newValue)
             oneLine.stage = ComposerOneLineLayout.stage(of: newValue, previous: oneLine.stage)
@@ -372,14 +372,25 @@ struct ComposerBarTriggers: ViewModifier {
 ///
 /// Override manuel (menu) : prioritaire, propagé immédiatement (`force`)
 /// quelle que soit la confiance.
+///
+/// **En modification (#24359, H2)**, la langue est celle du MESSAGE, posée par
+/// l'hôte : le détecteur y est verrouillé, sans quoi relire le texte d'origine
+/// la remplacerait. L'auteur la change par la pastille, qui reste offerte ;
+/// l'édition terminée, le détecteur repart de zéro sur le brouillon.
 struct ComposerLanguageDetectionTriggers: ViewModifier {
     let confidence: Double
     let override: String?
+    let analyzer: TextAnalyzer
+    let editedLanguage: String?
     let apply: (Bool) -> Void
 
     func body(content: Content) -> some View {
         content
             .adaptiveOnChange(of: confidence) { _, _ in apply(false) }
             .adaptiveOnChange(of: override) { _, _ in apply(true) }
+            .adaptiveOnChange(of: editedLanguage) { _, language in
+                guard let language else { analyzer.reset(); return }
+                if let detected = DetectedLanguage.find(code: language) { analyzer.lockToLanguage(detected) }
+            }
     }
 }

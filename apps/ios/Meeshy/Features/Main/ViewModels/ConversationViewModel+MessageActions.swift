@@ -270,12 +270,12 @@ extension ConversationViewModel {
 
     // MARK: - Edit Message
 
-    func editMessage(messageId: String, newContent: String) async {
+    func editMessage(messageId: String, newContent: String, originalLanguage: String? = nil) async {
         let edited = messageIndex(for: messageId).map { messages[$0] }
         if let refusal = endToEndSealer.editRefusal(for: edited) { error = refusal.userMessage; return }
         report(await commands.editMessage(
             messageId: messageId, serverId: serverId(for: messageId), content: newContent,
-            originalContent: edited?.content,
+            originalContent: edited?.content, originalLanguage: originalLanguage,
             beforeOptimisticWrite: { self.invalidateTranslations(for: messageId) }
         ))
     }

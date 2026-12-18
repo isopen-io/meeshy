@@ -1,4 +1,5 @@
 import Foundation
+import MeeshyUI
 
 /// **La barre de saisie tient sur UNE ligne, et la ligne se libère quand le texte grandit**
 /// (planche du porteur, `docs/product/barre-de-saisie-une-ligne/README.md` § A, B, C, #24353).
@@ -30,7 +31,8 @@ nonisolated enum ComposerOneLineLayout {
     /// sous son seuil : effacer un mot au seuil ne fait pas sauter la ligne (B5).
     static let hysteresis = 6
     /// La pastille de langue part au-delà de ce nombre de mots : la langue est alors figée (A4, H1).
-    static let languageWordLimit = 10
+    /// Le seuil est CELUI du détecteur, jamais un second littéral.
+    static let languageWordLimit = TextAnalyzer.languageLockWordCount
 
     /// Le palier d'un texte, sans mémoire.
     static func stage(characterCount: Int) -> Stage {
@@ -78,6 +80,8 @@ nonisolated enum ComposerOneLineLayout {
         /// Un vocal arrêté est joint au message (I7).
         var audioAttached = false
         var hasText = false
+        /// Un message déjà envoyé est en cours de modification : sa langue reste modifiable (H2).
+        var editing = false
         var offer: Offer = .everything
     }
 
@@ -141,7 +145,8 @@ nonisolated enum ComposerOneLineLayout {
     private static func fieldEnd(_ context: Context) -> FieldEnd {
         let offer = context.offer
         guard context.fieldFocused, !context.recording else { return offer.camera ? .photo : .none }
-        return offer.language && context.wordCount <= languageWordLimit ? .language : .none
+        let languageOpen = context.editing || context.wordCount <= languageWordLimit
+        return offer.language && languageOpen ? .language : .none
     }
 
     // MARK: - Le bouton de droite (C1, C2)
