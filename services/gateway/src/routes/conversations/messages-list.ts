@@ -903,7 +903,7 @@ export function registerMessagesListRoute(
         .map((m) => m.content as string)
         .filter(Boolean);
       const mentionedUsers = mentionContents.length > 0
-        ? await resolveMentionedUsers(prisma, mentionContents)
+        ? await resolveMentionedUsers(prisma, mentionContents, { validated: mappedMessages.flatMap((m: { validatedMentions?: string[] }) => m.validatedMentions ?? []) })
         : [];
 
       const responsePayload: {
