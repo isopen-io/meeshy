@@ -87,13 +87,15 @@ nonisolated enum ComposerGlassDoors {
 struct ComposerGlassDoorGlyph: View {
     let symbol: String
     let tint: Color
+    /// Dans le champ, les portes se serrent (`ComposerBarMetrics.fieldDoorWidth`) ; ailleurs, 44 pt.
+    var width: CGFloat = ComposerBottomClearance.doorDiameter
 
     var body: some View {
         Image(systemName: symbol)
             .font(.callout.weight(ComposerGlassDoors.glyphWeight))
             .foregroundColor(tint)
             .frame(width: 30, height: 30)
-            .frame(width: ComposerBottomClearance.doorDiameter, height: ComposerBottomClearance.doorDiameter)
+            .frame(width: width, height: ComposerBottomClearance.doorDiameter)
             .contentShape(Rectangle())
     }
 }
