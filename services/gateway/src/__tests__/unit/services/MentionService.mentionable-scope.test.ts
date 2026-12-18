@@ -128,7 +128,7 @@ type ParticipantRow = {
   shareLinkId?: string | null;
 };
 type LinkRow = { id: string; expiresAt: Date | null };
-type CommunityRow = { isPrivate: boolean; isActive: boolean };
+type CommunityRow = { isPrivate: boolean; isActive: boolean; deletedAt?: Date | null };
 /** `community` : la communauté du salon (#24377) — rendue SEULEMENT si la lecture la demande. */
 type ConversationRow = { id: string; type: string; community?: CommunityRow };
 type FriendRow = { senderId: string; receiverId: string; status: string };
@@ -161,8 +161,11 @@ function fakePrisma(world: World) {
         const row = world.conversations.find(c => c.id === where.id);
         if (!row) return null;
         const { community, ...bare } = row;
-        const asked = Boolean((select ?? include)?.community);
-        const conversation = asked ? { ...bare, community: community ?? null } : bare;
+        const asked = ((select ?? include)?.community as { select?: Record<string, boolean> } | undefined)?.select;
+        const projected = community && asked
+          ? Object.fromEntries(Object.entries(community).filter(([column]) => asked[column] === true))
+          : null;
+        const conversation = asked ? { ...bare, community: projected } : bare;
         if (!include) return conversation;
         return {
           ...conversation,
@@ -534,6 +537,7 @@ describe('salon d’une communauté — la portée suit l’ouverture de la comm
   const OPEN_SALON = 'aaaaaaaaaaaaaaaaaaaaaab1';
   const PRIVATE_SALON = 'aaaaaaaaaaaaaaaaaaaaaab2';
   const DEAD_SALON = 'aaaaaaaaaaaaaaaaaaaaaab3';
+  const DELETED_SALON = 'aaaaaaaaaaaaaaaaaaaaaab4';
 
   function communityWorld(): World {
     const base = world();
@@ -541,6 +545,7 @@ describe('salon d’une communauté — la portée suit l’ouverture de la comm
       { id: OPEN_SALON, type: 'group', community: { isPrivate: false, isActive: true } },
       { id: PRIVATE_SALON, type: 'group', community: { isPrivate: true, isActive: true } },
       { id: DEAD_SALON, type: 'group', community: { isPrivate: false, isActive: false } },
+      { id: DELETED_SALON, type: 'group', community: { isPrivate: false, isActive: true, deletedAt: new Date('2026-12-01') } },
     ];
     return {
       ...base,
@@ -582,6 +587,7 @@ describe('salon d’une communauté — la portée suit l’ouverture de la comm
   it.each([
     ['privée', PRIVATE_SALON],
     ['désactivée', DEAD_SALON],
+    ['datée supprimée mais encore isActive', DELETED_SALON],
   ])('communauté %s : ni proposé ni accepté hors des membres', async (_label, salon) => {
     const { service } = serviceFor(communityWorld());
 
@@ -598,6 +604,17 @@ describe('salon d’une communauté — la portée suit l’ouverture de la comm
     await expect(service.getUserSuggestionsForConversation(OPEN_SALON, MEMBER_OTHER.id, 'me')).rejects.toThrow();
     const validation = await service.validateMentionPermissions(OPEN_SALON, [STRANGER.id], MEMBER_OTHER.id);
     expect(validation.validUserIds).toEqual([]);
+  });
+
+  it('la bascule en privée n’est pas masquée par le cache de la recherche', async () => {
+    const w = communityWorld();
+    const { service } = serviceFor(w);
+    expect(usernames(await service.getUserSuggestionsForConversation(OPEN_SALON, ME.id, 'me'))).toContain('meeshy');
+
+    const salon = w.conversations.find(c => c.id === OPEN_SALON)!;
+    salon.community = { isPrivate: true, isActive: true };
+
+    expect(usernames(await service.getUserSuggestionsForConversation(OPEN_SALON, ME.id, 'me'))).toEqual(['melanie']);
   });
 
   it('canMentionUser suit la même portée', async () => {

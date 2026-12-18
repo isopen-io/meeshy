@@ -240,8 +240,13 @@ export class MentionSuggestionFinder {
     private readonly cache: CacheStore
   ) {}
 
-  private cacheKey(conversationId: string, currentUserId: string, query: string): string {
-    return `${CACHE_PREFIX}:${conversationId}:${currentUserId}:${query.toLowerCase().trim()}`;
+  /**
+   * La PORTÉE est dans la clé (#24377) : un salon dont la communauté devient
+   * privée change de portée sans que rien n'invalide son cache, et ses
+   * suggestions d'annuaire ne doivent pas lui survivre.
+   */
+  private cacheKey(conversationId: string, currentUserId: string, query: string, scope: MentionableScope): string {
+    return `${CACHE_PREFIX}:${conversationId}:${currentUserId}:${scope}:${query.toLowerCase().trim()}`;
   }
 
   private postCacheKey(postId: string, currentUserId: string, query: string): string {
@@ -509,7 +514,7 @@ export class MentionSuggestionFinder {
     // annuaire : personne en relation de blocage avec l'appelant n'y figure, cache
     // compris (relu à chaque appel, le blocage prend effet sans attendre son expiration).
     const blocked = scope === 'directory' ? await getBlockRelatedUserIds(this.prisma, currentUserId) : NO_BLOCKS;
-    const key = this.cacheKey(conversationId, currentUserId, query);
+    const key = this.cacheKey(conversationId, currentUserId, query, scope);
     const cached = await this.readCache(key);
     if (cached) return cached.filter(s => !blocked.has(s.id));
 
