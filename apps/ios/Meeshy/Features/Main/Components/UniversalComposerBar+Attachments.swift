@@ -271,15 +271,20 @@ extension UniversalComposerBar {
                                       recentHead: StickerUsageStore.shared.recents.first)
     }
 
-    /// Le panneau s'ouvre EN LIGNE sur Stickers, au filtre qu'appelle le sticker, ou sur les Instants à l'appui long (#23220).
-    func openStickerDrawer(instants: Bool = false) {
+    /// Le panneau s'ouvre EN LIGNE sur Stickers, au filtre qu'appelle le sticker.
+    func openStickerDrawer() {
         onAnyInteraction?()
-        drawerSelection = instants ? .instants(keeping: drawerSelection) : .stickers(keeping: drawerSelection)
+        drawerSelection = .stickers(keeping: drawerSelection)
         if !showAttachOptions { showAttachmentCarousel(true) }
     }
 
+    /// L'appui long sur le sticker : la feuille des stickers vivants (#24574), là où Stickers est servi.
+    var liveStickerOpener: (() -> Void)? {
+        resolvedStickerDrawer.map { destination in { onAnyInteraction?(); liveStickerRequest = ComposerLiveStickerRequest(destination: destination, accent: servedAccent, offersFrames: offersTextStickers, onPicked: { onAnyInteraction?(); ComposerRecentsUsage.current?.record(.stickers) }, onAllStickers: { openStickerDrawer() }) } }
+    }
+
     var stickerDrawerState: ComposerStickerDrawerState {
-        ComposerStickerDrawerState(reading: textReading, pick: shownSticker, chosen: drawerSelection.stickerFilter, gif: KlipyReferencePick.offersGif(client: KlipyAvailability.shared.client, drawer: resolvedStickerDrawer), instantTab: drawerSelection.instantTab, chooseInstantTab: { drawerSelection.instantTab = $0 }) { drawerSelection.stickerFilter = $0 }
+        ComposerStickerDrawerState(reading: textReading, pick: shownSticker, chosen: drawerSelection.stickerFilter, gif: KlipyReferencePick.offersGif(client: KlipyAvailability.shared.client, drawer: resolvedStickerDrawer)) { drawerSelection.stickerFilter = $0 }
     }
 
     // MARK: - Close Attach Menu

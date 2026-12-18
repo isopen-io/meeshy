@@ -8,14 +8,13 @@ import MeeshySDK
 /// - un appui bref (`scaleDelay`) puis un glissé vertical franc passe en réglage de taille : vers le HAUT
 ///   agrandit, vers le BAS réduit, palier par palier, et lâcher envoie à ce palier — revenir au point de
 ///   départ rend la taille par défaut ;
-/// - un appui long IMMOBILE ouvre les cadres à mots et n'envoie rien ; une fois le réglage commencé, il ne
-///   l'ouvre plus ;
-/// - glisser loin de côté annule, rien ne part.
+/// - glisser loin de côté annule, rien ne part ;
+/// - l'appui long immobile n'ouvre rien : il est réservé à la programmation des messages (#24574), et
+///   relâcher envoie comme un toucher.
 nonisolated struct ComposerSendPress: Equatable {
     enum Phase: Equatable {
         case pressing
         case scaling(step: Int)
-        case sheetOpened
         case cancelled
     }
 
@@ -39,7 +38,7 @@ nonisolated struct ComposerSendPress: Equatable {
 
     mutating func move(elapsed: TimeInterval, translation: CGSize) {
         switch phase {
-        case .sheetOpened, .cancelled:
+        case .cancelled:
             return
         case .pressing where abs(translation.width) > Self.cancelDistance,
              .scaling where abs(translation.width) > Self.cancelDistance:
@@ -52,18 +51,11 @@ nonisolated struct ComposerSendPress: Equatable {
         }
     }
 
-    /// `true` quand la feuille des cadres à mots doit s'ouvrir.
-    mutating func longPressFired() -> Bool {
-        guard phase == .pressing else { return false }
-        phase = .sheetOpened
-        return true
-    }
-
     func end() -> Outcome {
         switch phase {
         case .pressing: .send(step: nil)
         case .scaling(let step): .send(step: step)
-        case .sheetOpened, .cancelled: .none
+        case .cancelled: .none
         }
     }
 

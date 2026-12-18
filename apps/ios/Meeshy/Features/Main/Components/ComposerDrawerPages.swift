@@ -11,8 +11,8 @@ import MeeshyUI
 struct ComposerDrawerStickerPage: View {
     let destination: StickerSheetDestination
     let accentColor: String
-    var state: ComposerStickerDrawerState?
-    var accent: Color = MeeshyColors.brandPrimary
+    /// Ce que l'hôte dit à la vue à plat : sa puce, ses suggérés ou les Instants de la feuille (#24574).
+    var host: StickerFlatHost?
     let onPicked: () -> Void
     let onClose: () -> Void
 
@@ -39,7 +39,7 @@ struct ComposerDrawerStickerPage: View {
     var body: some View {
         MeeshyStickerSheet(destination: servedDestination, accentColor: accentColor, presentation: Self.presentation)
             .environment(\.meeshySheetClose, onClose)
-            .stickerFlatHostProvided(state?.host(accent: accent))
+            .stickerFlatHostProvided(host)
     }
 }
 
