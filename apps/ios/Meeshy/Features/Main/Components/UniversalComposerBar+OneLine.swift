@@ -80,7 +80,7 @@ extension UniversalComposerBar {
                            holdName: String(localized: "composer.emoji.large", defaultValue: "Ouvrir les emojis en grand", bundle: .main),
                            onTap: { meeshyWithMotion(.rise, reduceMotion: reduceMotion) { oneLine.emojiRail.toggle() } },
                            onHold: openLargeEmojis) {
-            ComposerGlassDoorGlyph(symbol: "face.smiling", tint: iconTint)
+            ComposerGlassDoorGlyph(symbol: "face.smiling", tint: iconTint, width: ComposerBarMetrics.fieldDoorWidth)
         }
         .padding(.vertical, -7)
     }
