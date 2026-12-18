@@ -274,11 +274,6 @@ missing-key :feature:calls ar call_control_video_paused_hint
 missing-key :feature:calls ar call_duration_a11y
 missing-key :feature:calls ar call_ended_local
 missing-key :feature:calls ar call_ended_remote
-missing-key :feature:calls ar call_feedback_issue_audio_quality
-missing-key :feature:calls ar call_feedback_issue_dropped
-missing-key :feature:calls ar call_feedback_issue_sync
-missing-key :feature:calls ar call_feedback_issue_video_quality
-missing-key :feature:calls ar call_feedback_star
 missing-key :feature:calls ar call_history_outgoing
 missing-key :feature:calls ar call_incoming_a11y
 missing-key :feature:calls ar call_incoming_accept
@@ -366,11 +361,6 @@ missing-key :feature:calls de call_control_video_paused_hint
 missing-key :feature:calls de call_duration_a11y
 missing-key :feature:calls de call_ended_local
 missing-key :feature:calls de call_ended_remote
-missing-key :feature:calls de call_feedback_issue_audio_quality
-missing-key :feature:calls de call_feedback_issue_dropped
-missing-key :feature:calls de call_feedback_issue_sync
-missing-key :feature:calls de call_feedback_issue_video_quality
-missing-key :feature:calls de call_feedback_star
 missing-key :feature:calls de call_history_outgoing
 missing-key :feature:calls de call_incoming_a11y
 missing-key :feature:calls de call_incoming_accept
@@ -458,11 +448,6 @@ missing-key :feature:calls it call_control_video_paused_hint
 missing-key :feature:calls it call_duration_a11y
 missing-key :feature:calls it call_ended_local
 missing-key :feature:calls it call_ended_remote
-missing-key :feature:calls it call_feedback_issue_audio_quality
-missing-key :feature:calls it call_feedback_issue_dropped
-missing-key :feature:calls it call_feedback_issue_sync
-missing-key :feature:calls it call_feedback_issue_video_quality
-missing-key :feature:calls it call_feedback_star
 missing-key :feature:calls it call_history_outgoing
 missing-key :feature:calls it call_incoming_a11y
 missing-key :feature:calls it call_incoming_accept
