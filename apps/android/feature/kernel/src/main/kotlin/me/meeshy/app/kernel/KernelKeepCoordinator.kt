@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.keep.KernelKeepIncoming
 import me.meeshy.core.kernel.keep.KernelKeepOffer
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
@@ -68,12 +69,12 @@ object KernelKeepPreparation {
     suspend fun prepare(
         requests: List<KernelKeepRequest>,
         fetch: suspend (KernelKeepRequest) -> KernelKeepFetch,
-        build: (ByteArray, KernelKeepRequest) -> KernelIncoming,
+        build: (KernelPlainSource, KernelKeepRequest) -> KernelIncoming,
     ): Outcome {
         val items = mutableListOf<KernelIncoming>()
         for (request in requests) {
             when (val fetched = fetch(request)) {
-                is KernelKeepFetch.Read -> items += build(fetched.bytes, request)
+                is KernelKeepFetch.Read -> items += build(fetched.source, request)
                 is KernelKeepFetch.Refused -> {
                     KernelKeepRun.discard(items)
                     return Outcome.Refused(fetched.reason)
@@ -202,6 +203,6 @@ class KernelKeepCoordinator @Inject constructor(
         KernelKeepRun.discard(batch.items)
     }
 
-    private fun incoming(bytes: ByteArray, request: KernelKeepRequest): KernelIncoming =
-        KernelKeepIncoming.of(bytes, request, stamp = labels.stamp(clock.now()), untitled = labels::untitled)
+    private fun incoming(source: KernelPlainSource, request: KernelKeepRequest): KernelIncoming =
+        KernelKeepIncoming.of(source, request, stamp = labels.stamp(clock.now()), untitled = labels::untitled)
 }
