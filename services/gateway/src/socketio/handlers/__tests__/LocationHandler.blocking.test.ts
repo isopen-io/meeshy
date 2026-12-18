@@ -58,6 +58,7 @@ jest.mock('../../../utils/socket-rate-limiter.js', () => {
 import { LocationHandler } from '../LocationHandler';
 import type { Socket } from 'socket.io';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
+import { withLocalSockets, ALIVE_SOCKET_FIELDS } from './location-local-sockets';
 
 const ALICE_SOCKET = 'socket-alice';
 const ALICE = '507f1f77bcf86cd7994390a1';
@@ -122,7 +123,7 @@ function makeWorld({
     except: (ids: string[]) => record(target, ids, viaIo),
   });
 
-  const io = { to: (target: string) => record(target, [], true) } as any;
+  const io = withLocalSockets({ to: (target: string) => record(target, [], true) } as any);
 
   const findMany = jest.fn<any>().mockImplementation(async ({ where }: any) => {
     if (blockReadsBroken) throw new Error('replica set election in progress');
@@ -166,6 +167,7 @@ function makeWorld({
 
   const makeSocket = (id: string, rooms: readonly string[] = [ROOM]): Socket => ({
     id,
+    ...ALIVE_SOCKET_FIELDS,
     rooms: new Set([id, ...rooms]),
     emit: (event: string, data: unknown) =>
       emissions.push({ target: id, except: [], event, data, viaIo: false }),

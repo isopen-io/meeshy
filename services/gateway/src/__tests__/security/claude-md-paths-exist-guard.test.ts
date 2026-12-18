@@ -146,6 +146,14 @@ const CITATIONS_VOLONTAIREMENT_ABSENTES: ReadonlyArray<{
       'peut pas exister ici.',
   },
   {
+    chemin: 'repos/isopen-io/meeshy/actions/workflows/pilotage-projet.yml',
+    raison:
+      "ROUTE DE L'API GITHUB, jamais un fichier du dépôt : la ligne citée est la commande " +
+      '« `gh api -X POST repos/isopen-io/meeshy/actions/workflows/pilotage-projet.yml/dispatches` » ' +
+      "du CLAUDE.md racine, qui déclenche le workflow du pilotage (#24158). Le fichier qu'elle " +
+      'nomme vit sous `.github/workflows/` ; la route, elle, ne peut exister ici sous aucune racine.',
+  },
+  {
     chemin: 'dist/src/server.js',
     sortieDeBuild: true,
     raison:

@@ -19,7 +19,8 @@ internal class SqliteRecordBackend(context: Context, file: File) : RecordBackend
 
     private val helper = object : SQLiteOpenHelper(context, file.absolutePath, null, SCHEMA_VERSION) {
         override fun onConfigure(db: SQLiteDatabase) {
-            db.execSQL("PRAGMA secure_delete = ON")
+            // Ce PRAGMA rend une ligne : `execSQL` la refuse et lève, le coffre ne s'ouvrirait jamais (#14617).
+            db.rawQuery("PRAGMA secure_delete = ON", null).use { it.moveToFirst() }
         }
 
         override fun onCreate(db: SQLiteDatabase) {

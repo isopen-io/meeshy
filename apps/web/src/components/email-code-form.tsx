@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 
 import { auth } from '@/lib/api/auth';
 import { accountReplacementOf, provenSessionOf, type AccountReplacement, type ProvenSessionGestures } from '@/lib/api/proven-session';
+import { keepChoice as deviceKeepChoice, type KeepChoice } from '@/lib/api/keep-choice';
 import { sessionStore } from '@/lib/api/session';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -136,6 +137,8 @@ export function EmailCodeForm({
   autoFocus = false,
   initialError = null,
   accountGestures,
+  keepsSession,
+  keepChoice = deviceKeepChoice,
 }: {
   readonly email: string;
   readonly next: string | null;
@@ -155,6 +158,10 @@ export function EmailCodeForm({
   /** Les gestes de la question « un AUTRE compte » (#10451) — ceux de
    * l'appareil si absents. */
   readonly accountGestures?: ProvenSessionGestures;
+  /** « Rester connecté », tel que la porte qui a envoyé le code l'a recueilli
+   * (#24012) — absent : la session ouverte garde son défaut, gardée. */
+  readonly keepsSession?: boolean;
+  readonly keepChoice?: KeepChoice;
 }) {
   const online = useOnline();
   const language = currentInterfaceLanguage();
@@ -166,6 +173,10 @@ export function EmailCodeForm({
   const provenElsewhere = useAddressProvenElsewhere(pendingSessionToken, verificationStatus, onProvenElsewhere);
 
   const isComplete = code.length === 6;
+
+  function settleKeepChoice() {
+    if (keepsSession !== undefined) keepChoice(keepsSession);
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -186,6 +197,7 @@ export function EmailCodeForm({
       return;
     }
     const signedIn = outcome.kind === 'signed-in' || outcome.kind === 'second-factor';
+    if (outcome.kind === 'signed-in') settleKeepChoice();
     if (signedIn && onSignedIn !== undefined) {
       forgetPendingVerification();
       onSignedIn();
@@ -214,6 +226,7 @@ export function EmailCodeForm({
             goToSecondFactor();
             return;
           }
+          settleKeepChoice();
           if (onSignedIn === undefined) {
             goToLanding(next);
             return;

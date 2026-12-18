@@ -74,7 +74,7 @@ import { ENCRYPTION_ACTIVATION_RESTRICTED_CODE } from '../../utils/encryption-ac
 import { ENCRYPTION_MODE_UNSUPPORTED_CODE } from '@meeshy/shared/utils/conversation-creation-encryption';
 import { E2EE_DIRECT_NOT_A_PAIR_MESSAGE, E2EE_ERROR_CODES, E2EE_PARTICIPANT_WITHOUT_DEVICE_MESSAGE } from '@meeshy/shared/types/e2ee-directory';
 import { membersWithoutEndToEndDevice } from '../../services/e2ee/members-without-device';
-import { activeMembershipOf } from '../communities/serialization';
+import { activeMembershipOf, COMMUNITY_NOT_FOUND, hiddenFromViewer } from '../communities/serialization';
 import {
   composeConversationUpdate,
   broadcastConversationUpdated,
@@ -161,11 +161,11 @@ export function registerCreateConversationRoute(
           })
         : null;
       if (communityId) {
-        if (!hostCommunity) {
-          return sendNotFound(reply, 'Community not found');
+        // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+        if (!hostCommunity || hiddenFromViewer(hostCommunity, userId)) {
+          return sendNotFound(reply, COMMUNITY_NOT_FOUND);
         }
 
-        // Check if user is member of the community
         const isMember = hostCommunity.createdBy === userId || hostCommunity.members.length > 0;
 
         if (!isMember) {

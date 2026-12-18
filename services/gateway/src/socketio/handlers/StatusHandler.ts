@@ -22,18 +22,30 @@ import { validateSocketEvent } from '../../middleware/validation.js';
 import { SocketTypingSchema } from '../../validation/socket-event-schemas.js';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
-import { BoundedTtlCache } from '../../utils/bounded-cache.js';
 import { getBlockedUserIdsAmong } from '../../utils/blocking';
 import { pairAccessAmong } from '../../services/relations/pairAccess';
 import { scanActiveParticipants } from '../conversationAudienceRooms';
 import {
   conversationRoomOccupantKeys,
   OCCUPANT_READ_DEADLINE_MS,
-  type ConversationRoomIO,
 } from '../conversationRoomOccupants';
+import {
+  anotherDeviceIsTyping,
+  noteTypingCleared,
+  noteTypingIn,
+  noteTypingStopped,
+  TYPING_PEER_READ_DEADLINE_MS,
+  type TypingCarrier,
+  type TypingDeviceIO,
+  type TypingPeerDevices,
+} from '../typingDeviceRegistry';
 
 import { guardedInterval } from '../../utils/guarded-timer.js';
 import { createEndToEndRegimeReader } from '../../services/e2ee/e2ee-signal-channel';
+import { TypingAnnounceThrottle } from './typingAnnounceThrottle';
+import { TypingVerbQueue } from './typingVerbQueue';
+import { TypingIdentityCache } from './typingIdentityCache';
+import { socketStillAlive } from '../utils/socketStillAlive';
 
 /**
  * #20990 — ce que la lecture de l'audience de frappe REND, y compris quand elle
@@ -142,8 +154,14 @@ export interface StatusHandlerDependencies {
    * la loi des cercles, elle la rendrait inapplicable (aucun occupant énuméré
    * ⇒ `'unproven'` ⇒ toute frappe tue). Le compilateur oblige donc le site de
    * montage à la câbler.
+   *
+   * #23598 — le type est `TypingDeviceIO`, un SUR-ENSEMBLE de
+   * `ConversationRoomIO` : la même porte sert les deux lectures de ce
+   * gestionnaire (les occupants d'une conversation, et le `socket.data` des
+   * autres appareils d'un compte). Un `&` des deux ports aurait fait de `in()`
+   * une surcharge ; un sur-ensemble garde UNE porte.
    */
-  io: ConversationRoomIO;
+  io: TypingDeviceIO;
   prisma: PrismaClient;
   statusService: StatusService;
   privacyPreferencesService: PrivacyPreferencesService;
@@ -151,12 +169,18 @@ export interface StatusHandlerDependencies {
   socketToUser: Map<string, string>;
   /** userId → connected socket ids (multi-device). Optional for back-compat; defaults to empty. */
   userSockets?: Map<string, Set<string>>;
+  /**
+   * Le cache d'identité (#24542). Facultatif — le handler en construit un sur
+   * son `prisma` — et injectable pour UNE raison écrite : la minuterie de ménage
+   * reste chez le handler parce qu'elle sert AUSSI l'étranglement (#23991), donc
+   * c'est ici, et nulle part ailleurs, que se prouve qu'elle balaie bien les
+   * deux. Sans cette couture, aucun témoin ne distingue une éviction PÉRIODIQUE
+   * d'une expiration constatée à la lecture : le cache borné périme de lui-même
+   * sur un `get`, si bien qu'une minuterie débranchée rendrait exactement les
+   * mêmes réponses — et la rétention ne se verrait nulle part.
+   */
+  identityCache?: TypingIdentityCache;
 }
-
-const IDENTITY_CACHE_TTL_MS = 60_000;
-const IDENTITY_CACHE_MAX_SIZE = 5_000;
-
-type CachedIdentity = { username: string; displayName: string };
 
 type ActiveTyper = { conversationId: string; userId: string; username: string; displayName: string };
 
@@ -170,22 +194,55 @@ const MEMBERSHIP_DENIAL_MESSAGE: Record<MembershipDenialReason, string> = {
 };
 
 export class StatusHandler {
-  private io: ConversationRoomIO;
+  private io: TypingDeviceIO;
   private prisma: PrismaClient;
   private statusService: StatusService;
   private privacyPreferencesService: PrivacyPreferencesService;
   private connectedUsers: Map<string, SocketUser>;
   private socketToUser: Map<string, string>;
   private userSockets: Map<string, Set<string>>;
-  private identityCache = new BoundedTtlCache<string, CachedIdentity>({
-    maxSize: IDENTITY_CACHE_MAX_SIZE,
-    ttlMs: IDENTITY_CACHE_TTL_MS
-  });
-  private typingThrottleMap = new Map<string, number>();
+  /** Le nom sous lequel s'affiche un frappeur (#24542) — doctrine : `typingIdentityCache.ts`. */
+  private readonly identityCache: TypingIdentityCache;
+  /** L'ordre d'application des verbes de frappe (#23990) — doctrine : `typingVerbQueue.ts`. */
+  private readonly verbQueue = new TypingVerbQueue();
+  /** L'étranglement de l'annonce (#23991) — doctrine et clé : `typingAnnounceThrottle.ts`. */
+  private readonly throttle = new TypingAnnounceThrottle();
+  /**
+   * **CETTE CARTE EST PAR PROCESSUS, ET LA QUESTION QU'ELLE SERVAIT NE L'EST
+   * PLUS** (#23598, qui solde le constat C8 de l'audit de #21081).
+   *
+   * L'en-tête de `TypingAudienceVerdict` dit que l'exclusion porte des ROOMS
+   * PERSONNELLES, donc qu'elle couvre **la grappe entière**. C'est juste du
+   * FILTRE, et cette phrase se relisait trop facilement comme « ce handler est
+   * correct en grappe ». Cette carte, et la `userSockets` qu'elle accompagne,
+   * restent des `Map` d'INSTANCE.
+   *
+   * **La CONSÉQUENCE, elle, est fermée.** La
+   * SUPPRESSION MULTI-APPAREIL — les deux `anotherIsTyping`, qui taisent un
+   * `typing:stop` tant qu'un AUTRE socket du même compte écrit encore — ne
+   * voyait que les sockets de CE processus : un second appareil connecté à un
+   * autre nœud était invisible, donc un `typing:stop` rétractait une pastille
+   * « écrit… » que cet appareil devait encore faire afficher. La question se
+   * pose désormais à la GRAPPE (`_anotherDeviceIsTyping`), par le registre
+   * jumeau que `_trackTyping` écrit dans `socket.data`
+   * (`typingDeviceRegistry.ts`).
+   *
+   * **Et la carte n'est pas devenue inutile — elle est ce que la panne ne
+   * retire pas.** Elle garde ses trois rôles d'origine (l'autorisation, la
+   * charge et l'identité de la rétraction, cf. `retractTypingIn`), plus un
+   * quatrième : elle répond « oui, un appareil local frappe » sans aucune E/S,
+   * donc Redis indisponible ne dégrade jamais le cas mono-nœud — la seule
+   * topologie que le dépôt déploie aujourd'hui.
+   *
+   * **UX, pas confidentialité** : la dégradation en dit moins, pas plus, et les
+   * trois clients périment la pastille seuls (15 s). C'est ce qui autorise
+   * `unproven` ⇒ rétracter, à l'inverse du fail-CLOSED de
+   * `_typingAudienceVerdict`.
+   *
+   * > « Un invariant annoncé plus fort qu'il n'est vaut moins que pas
+   * > d'invariant » (#16800).
+   */
   private activeTypers = new Map<string, Array<ActiveTyper>>();
-  private static readonly TYPING_THROTTLE_MS = 2_000;
-  private static readonly TYPING_THROTTLE_TTL_MS = 30_000;
-  private static readonly TYPING_THROTTLE_CLEANUP_SIZE = 1_000;
   private typingThrottleCleanupTimer: ReturnType<typeof setInterval> | null = null;
   private rateLimiter = getSocketRateLimiter();
   /** #13142 — le régime lu une fois par conversation : la frappe ne paie pas une lecture par événement. */
@@ -200,6 +257,7 @@ export class StatusHandler {
     this.socketToUser = deps.socketToUser;
     this.userSockets = deps.userSockets ?? new Map();
     this.isEndToEnd = createEndToEndRegimeReader(this.prisma);
+    this.identityCache = deps.identityCache ?? new TypingIdentityCache(this.prisma);
     this.typingThrottleCleanupTimer = guardedInterval({ name: 'typing-throttle-eviction', everyMs: 30_000, logger, run: () => this._evictStale() });
     if (this.typingThrottleCleanupTimer.unref) this.typingThrottleCleanupTimer.unref();
   }
@@ -212,26 +270,16 @@ export class StatusHandler {
   }
 
   private _evictStale(): void {
-    this._evictStaleThrottleEntries();
+    this.throttle.evictStale();
     this.identityCache.evictExpired();
   }
 
-  private _evictStaleThrottleEntries(): void {
-    const stale = Date.now() - StatusHandler.TYPING_THROTTLE_TTL_MS;
-    for (const [k, ts] of this.typingThrottleMap) {
-      if (ts < stale) this.typingThrottleMap.delete(k);
-    }
-  }
-
   invalidateIdentityCache(userId: string): void {
-    this.identityCache.delete(`user:${userId}`);
-    this.identityCache.delete(`anon:${userId}`);
+    this.identityCache.invalidate(userId);
   }
 
   clearTypingThrottle(userId: string): void {
-    for (const key of this.typingThrottleMap.keys()) {
-      if (key.startsWith(`${userId}:`)) this.typingThrottleMap.delete(key);
-    }
+    this.throttle.forgetUser(userId);
   }
 
   /**
@@ -259,9 +307,29 @@ export class StatusHandler {
        */
       exceptRooms?: string[]
     ) => void,
-    otherSocketIds?: ReadonlySet<string>
+    otherSocketIds?: ReadonlySet<string>,
+    /**
+     * #23598 — la socket qui PART, quand l'appelant la tient.
+     *
+     * Elle sert à vider son registre de frappe AVANT la boucle, et cela ferme
+     * un cas que la lecture de grappe ouvrirait sinon : pendant
+     * `disconnecting`, la socket est encore dans ses rooms et son sac porte
+     * encore sa frappe. **Deux appareils du même compte qui partent en même
+     * temps se verraient donc frapper l'un l'autre, et se tairaient tous les
+     * deux** — une pastille fantôme bornée à 15 s, mais un symptôme NEUF que ce
+     * lot aurait introduit. S'exclure soi-même de la lecture (`exceptSocketId`)
+     * ne suffit pas : c'est le pair qui nous lit.
+     *
+     * Facultative parce qu'elle ne garde rien de plus que ce cas-là : sans
+     * elle, le comportement est celui d'avant ce lot, jamais pire.
+     */
+    departing?: TypingCarrier
   ): Promise<void> {
     const typers = this.activeTypers.get(socketId);
+    if (departing) noteTypingCleared(departing);
+    // Partagée par toutes les conversations de ce départ : une seule lecture de
+    // grappe, quel que soit le nombre de pastilles à rétracter (#23598).
+    const peerCache = new Map<string, Promise<TypingPeerDevices>>();
     try {
       if (typers && typers.length > 0) {
         for (const { conversationId, userId, username, displayName } of typers) {
@@ -271,12 +339,17 @@ export class StatusHandler {
           // must still receive their typing:stop, and cleanup below must always
           // run. Mirrors the try/catch in handleTypingStart / handleTypingStop.
           try {
-            if (otherSocketIds && otherSocketIds.size > 0) {
-              const anotherIsTyping = [...otherSocketIds].some(sid =>
-                (this.activeTypers.get(sid) ?? []).some(t => t.conversationId === conversationId)
-              );
-              if (anotherIsTyping) continue;
-            }
+            // #23598 — la question porte sur la GRAPPE. `otherSocketIds` reste
+            // le savoir LOCAL (il est passé par l'appelant, qui tient
+            // `userSockets`), et il décide seul quand il répond « oui ».
+            const anotherIsTyping = await this._anotherDeviceIsTyping({
+              userId,
+              conversationId,
+              exceptSocketId: socketId,
+              localSocketIds: otherSocketIds,
+              peerCache,
+            });
+            if (anotherIsTyping) continue;
             const room = ROOMS.conversation(conversationId);
             const typingEvent: TypingEvent = { userId, username, displayName, conversationId, isTyping: false };
             const verdict = await this._typingAudienceVerdict(userId, conversationId);
@@ -307,10 +380,53 @@ export class StatusHandler {
     }
   }
 
-  private _trackTyping(socketId: string, conversationId: string, userId: string, username: string, displayName: string): void {
-    const existing = this.activeTypers.get(socketId) ?? [];
+  private _trackTyping(socket: TypingCarrier, conversationId: string, userId: string, username: string, displayName: string): void {
+    const existing = this.activeTypers.get(socket.id) ?? [];
     const filtered = existing.filter(t => t.conversationId !== conversationId);
-    this.activeTypers.set(socketId, [...filtered, { conversationId, userId, username, displayName }]);
+    this.activeTypers.set(socket.id, [...filtered, { conversationId, userId, username, displayName }]);
+    // #23598 — le MÊME site écrit les deux exemplaires, et c'est ce qui rend
+    // leur divergence structurellement impossible. La carte est l'index de CE
+    // processus (elle porte aussi l'identité et la charge de la rétraction) ;
+    // le sac de la socket est ce que les AUTRES nœuds peuvent lire.
+    noteTypingIn(socket, conversationId);
+  }
+
+  /**
+   * « Un AUTRE appareil de ce compte frappe-t-il encore dans cette
+   * conversation ? » — posée à la GRAPPE depuis #23598.
+   *
+   * La COMPOSITION du verdict — quel savoir décide, dans quel ordre, et ce que
+   * devient une lecture qui n'a rien prouvé — vit dans
+   * `typingDeviceRegistry.ts`, auprès du mécanisme qu'elle compose. Ce qui
+   * reste ici est ce qui ne peut pas en sortir : la carte d'instance, qui porte
+   * aussi l'identité et la charge de la rétraction (cf. `retractTypingIn`), et
+   * dont le module ne veut que le PRÉDICAT.
+   */
+  private async _anotherDeviceIsTyping(input: {
+    readonly userId: string;
+    readonly conversationId: string;
+    readonly exceptSocketId: string;
+    /** Les sockets de ce compte connues de CE processus. */
+    readonly localSocketIds: ReadonlySet<string> | undefined;
+    /** Partagée par les conversations d'un même départ : UNE lecture de grappe. */
+    readonly peerCache?: Map<string, Promise<TypingPeerDevices>>;
+  }): Promise<boolean> {
+    const { userId, conversationId } = input;
+    return anotherDeviceIsTyping({
+      io: this.io,
+      personalRoomKey: userId,
+      conversationId,
+      exceptSocketId: input.exceptSocketId,
+      localSocketIds: input.localSocketIds,
+      localIsTyping: (socketId, id) => (this.activeTypers.get(socketId) ?? []).some(t => t.conversationId === id),
+      peerCache: input.peerCache,
+      onError: (error) => logger.error('frappe multi-appareil — lecture des autres appareils TOMBÉE', { error, userId, conversationId }),
+      // L'échéance est le SEUL signal d'une indisponibilité de Redis sur ce
+      // chemin : la lecture ne rejette pas, elle PEND (constat C1 de #21081).
+      onDeadline: () => logger.warn('frappe multi-appareil — lecture des autres appareils ÉCHUE sur échéance : la rétraction part comme avant #23598', {
+        userId, conversationId, deadlineMs: TYPING_PEER_READ_DEADLINE_MS,
+      }),
+    });
   }
 
   /**
@@ -490,18 +606,27 @@ export class StatusHandler {
     return new Set(viewerIds.filter((id) => verdicts.get(id)?.allowed !== true));
   }
 
-  private _untrackTyping(socketId: string, conversationId: string): void {
-    const existing = this.activeTypers.get(socketId);
+  private _untrackTyping(socket: TypingCarrier, conversationId: string): void {
+    // Le sac de la socket se vide INCONDITIONNELLEMENT, même sans entrée dans
+    // la carte : les deux exemplaires s'écrivent ensemble (`_trackTyping`),
+    // mais c'est celui que les autres nœuds LISENT, donc une entrée qui lui
+    // survivrait ferait taire la rétraction d'un pair pour toujours.
+    noteTypingStopped(socket, conversationId);
+    const existing = this.activeTypers.get(socket.id);
     if (!existing) return;
     const filtered = existing.filter(t => t.conversationId !== conversationId);
-    if (filtered.length === 0) this.activeTypers.delete(socketId);
-    else this.activeTypers.set(socketId, filtered);
+    if (filtered.length === 0) this.activeTypers.delete(socket.id);
+    else this.activeTypers.set(socket.id, filtered);
   }
 
   /**
    * Gère l'événement typing:start
    */
-  async handleTypingStart(socket: Socket, data: { conversationId: string }): Promise<void> {
+  handleTypingStart(socket: Socket, data: { conversationId: string }): Promise<void> {
+    return this.verbQueue.inOrder(socket, () => this._startInOrder(socket, data));
+  }
+
+  private async _startInOrder(socket: Socket, data: { conversationId: string }): Promise<void> {
     const schemaValidation = validateSocketEvent(SocketTypingSchema, data);
     if (!schemaValidation.success) return;
     const validated = schemaValidation.data;
@@ -611,8 +736,26 @@ export class StatusHandler {
         return;
       }
 
-      const identity = await this._resolveTypingIdentity(userId, connectedUser.isAnonymous);
+      const identity = await this.identityCache.resolve(userId, connectedUser.isAnonymous);
       if (!identity) return;
+
+      // #24541 — LA SOCKET EST-ELLE ENCORE AU BOUT DU FIL ? Voir
+      // {@link socketStillAlive}. Cinq lectures asynchrones se sont écoulées, et
+      // `handleSocketDisconnecting` n'est PAS enfilé derrière elles (#23990,
+      // décision juste : enfilé, il diffuserait après la sortie des rooms, donc
+      // vers personne). Son balayeur est donc déjà passé, et ce que
+      // `_trackTyping` écrirait maintenant n'a plus aucun effaceur : ni un
+      // `typing:stop` — la socket est morte — ni une déconnexion suivante, le
+      // `socket.id` étant unique à la connexion. `activeTypers` n'ayant ni borne
+      // ni balayeur (`_evictStale` ne touche que l'étranglement et le cache
+      // d'identité), l'entrée reste pour la VIE DU PROCESSUS.
+      //
+      // Sa PLACE est prouvée par mutation : AVANT l'écriture ET avant la
+      // diffusion. Posée après `_trackTyping`, elle laisse la rétention qu'elle
+      // existe pour fermer ; posée après l'émission, elle laisse une pastille
+      // « écrit… » dans une room que la socket a quittée, que les pairs ne
+      // périment qu'à leur filet de sécurité de 15 s.
+      if (!socketStillAlive(socket)) return;
 
       // Track THIS socket as typing before the emit-throttle gate below. The
       // throttle is keyed per (user, conversation) — shared across all of the
@@ -625,7 +768,7 @@ export class StatusHandler {
       // device dropping cleared the indicator while the user was still typing.
       // `_trackTyping` is idempotent per (socket, conversation), so running it
       // on every start — throttled or not — is safe.
-      this._trackTyping(socket.id, normalizedId, userId, identity.username, identity.displayName);
+      this._trackTyping(socket, normalizedId, userId, identity.username, identity.displayName);
 
       const typingEvent: TypingEvent = {
         userId: userId,
@@ -635,14 +778,7 @@ export class StatusHandler {
         isTyping: true
       };
 
-      const throttleKey = `${userId}:${normalizedId}`;
-      const now = Date.now();
-      const lastEmitAt = this.typingThrottleMap.get(throttleKey) ?? 0;
-      if (now - lastEmitAt < StatusHandler.TYPING_THROTTLE_MS) return;
-      this.typingThrottleMap.set(throttleKey, now);
-      if (this.typingThrottleMap.size > StatusHandler.TYPING_THROTTLE_CLEANUP_SIZE) {
-        this._evictStaleThrottleEntries();
-      }
+      if (!this.throttle.admits(userId, normalizedId)) return;
 
       const room = ROOMS.conversation(normalizedId);
       const verdict = await this._typingAudienceVerdict(userId, normalizedId);
@@ -661,7 +797,11 @@ export class StatusHandler {
   /**
    * Gère l'événement typing:stop
    */
-  async handleTypingStop(socket: Socket, data: { conversationId: string }): Promise<void> {
+  handleTypingStop(socket: Socket, data: { conversationId: string }): Promise<void> {
+    return this.verbQueue.inOrder(socket, () => this._stopInOrder(socket, data));
+  }
+
+  private async _stopInOrder(socket: Socket, data: { conversationId: string }): Promise<void> {
     const schemaValidation = validateSocketEvent(SocketTypingSchema, data);
     if (!schemaValidation.success) return;
     const validated = schemaValidation.data;
@@ -751,14 +891,14 @@ export class StatusHandler {
     // MUST shed its tracking entry and throttle window even if the retraction
     // below is suppressed (another device still typing) — otherwise the leak
     // this guard fixes would reappear on that path.
-    this._untrackTyping(socket.id, normalizedId);
+    this._untrackTyping(socket, normalizedId);
     // A retraction ends the typing burst — whether the client asked for it or
     // left the conversation — so drop the throttle window for this
     // (user, conversation): the next typing:start is a NEW burst and must not
     // be swallowed by the 2s coalescing guard (start→stop→start is the common
     // "send a message then immediately type the next" flow, and
     // leave→re-enter→type is its equivalent across a conversation switch).
-    this.typingThrottleMap.delete(`${userId}:${normalizedId}`);
+    this.throttle.forget(userId, normalizedId);
 
     const typingEvent: TypingEvent = {
       userId: userId,
@@ -778,10 +918,19 @@ export class StatusHandler {
     // re-broadcast) has its "still typing" state wrongly cleared. Checked
     // AFTER this socket is untracked above — it inspects OTHER sockets only
     // (`sid !== socket.id`), so untracking self does not affect the result.
-    const anotherIsTyping = [...(this.userSockets.get(userId) ?? [])].some(
-      sid => sid !== socket.id &&
-        (this.activeTypers.get(sid) ?? []).some(t => t.conversationId === normalizedId)
-    );
+    //
+    // #23598 — et « ANOTHER socket » veut dire « de toute la GRAPPE ». Ce qui
+    // précède restait vrai et ne couvrait que `userSockets`, une carte de
+    // PROCESSUS : un second appareil connecté à une autre passerelle n'y a
+    // aucune entrée, donc ce `stop` rétractait la pastille qu'il doit encore
+    // faire afficher. Pas de `peerCache` ici : une seule conversation, donc une
+    // seule lecture par construction.
+    const anotherIsTyping = await this._anotherDeviceIsTyping({
+      userId,
+      conversationId: normalizedId,
+      exceptSocketId: socket.id,
+      localSocketIds: this.userSockets.get(userId),
+    });
     if (!anotherIsTyping) {
       const room = ROOMS.conversation(normalizedId);
       const verdict = await this._typingAudienceVerdict(userId, normalizedId);
@@ -792,73 +941,6 @@ export class StatusHandler {
       const exceptRooms = verdict.exceptRooms;
       const emitter = exceptRooms.length > 0 ? socket.to(room).except([...exceptRooms]) : socket.to(room);
       emitter.emit(SERVER_EVENTS.TYPING_STOP, typingEvent);
-    }
-  }
-
-  /**
-   * Résout l'identité de frappe d'un utilisateur : son `username` (handle) et son
-   * `displayName` (nom à afficher).
-   *
-   * `displayName` suit l'ordre : displayName explicite > « Prénom Nom » > username.
-   *
-   * For anonymous users, resolve from Participant table — un participant anonyme n'a
-   * pas de handle, donc `username` retombe sur le nom d'affichage.
-   * For registered users, resolve from User table.
-   */
-  private async _resolveTypingIdentity(
-    userId: string,
-    isAnonymous: boolean
-  ): Promise<{ username: string; displayName: string } | null> {
-    const cacheKey = `${isAnonymous ? 'anon' : 'user'}:${userId}`;
-    const cached = this.identityCache.get(cacheKey);
-    if (cached) {
-      return { username: cached.username, displayName: cached.displayName };
-    }
-
-    if (isAnonymous) {
-      // userId is actually a participantId for anonymous users
-      const participant = await this.prisma.participant.findUnique({
-        where: { id: userId },
-        select: {
-          id: true,
-          displayName: true,
-          nickname: true
-        }
-      });
-
-      if (!participant) {
-        logger.warn('typing — anonymous participant not found', { participantId: userId });
-        return null;
-      }
-
-      const displayName = participant.nickname || participant.displayName;
-      const identity = { username: displayName, displayName };
-      this.identityCache.set(cacheKey, identity);
-      return identity;
-    } else {
-      const dbUser = await this.prisma.user.findUnique({
-        where: { id: userId },
-        select: {
-          id: true,
-          username: true,
-          firstName: true,
-          lastName: true,
-          displayName: true
-        }
-      });
-
-      if (!dbUser) {
-        logger.warn('typing — registered user not found', { userId });
-        return null;
-      }
-
-      const displayName =
-        dbUser.displayName ||
-        `${dbUser.firstName || ''} ${dbUser.lastName || ''}`.trim() ||
-        dbUser.username;
-      const identity = { username: dbUser.username, displayName };
-      this.identityCache.set(cacheKey, identity);
-      return identity;
     }
   }
 }

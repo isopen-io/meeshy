@@ -19,8 +19,8 @@
  *     dessus (`position: absolute`). Le sol (`[data-story-studio-floor]`) est
  *     peint dès qu'un fond image est posé, puis du thumbhash du COMPOSITE de
  *     la scène (#8425).
- *  4. Cinq cibles ≥ 44 px : les deux portes, Publier, Retirer (fond), le
- *     bouton son.
+ *  4. Cinq cibles ≥ 44 px : la porte « Ajouter » et celle du son, Publier,
+ *     Retirer (fond), le bouton son.
  *  5. LA SAISIE EST ALIGNÉE SUR CE QU'ELLE FAIT PEINDRE (défaut 1,
  *     revue-correction #6900) : pour un texte d'une ligne ET un texte long
  *     (qui force plusieurs lignes dans le moteur), le haut et la hauteur de
@@ -140,6 +140,16 @@ function seedSession(viewerId) {
 
 const PLATEAU_SELECTOR = '[data-scene-stage]';
 
+/** POSER UN MÉDIA PAR LA PORTE « AJOUTER » (#23033) — le panneau de la barre
+ * de saisie, ouvert s'il est fermé, et sa tuile Photos. Ce qu'on ajoute à une
+ * scène qui a déjà un fond se pose par-dessus, en calque. */
+async function addMedia(page, file) {
+  const door = '[data-story-option="add"]';
+  if ((await page.getAttribute(door, 'aria-pressed')) !== 'true') await page.click(door);
+  await page.waitForSelector('[data-story-studio-add]', { timeout: 8000 });
+  await page.setInputFiles('[data-story-studio-add] [data-composer-source="photo"] input', file);
+}
+
 async function measureCard(page) {
   const carte = await readBox(page, PLATEAU_SELECTOR);
   if (carte === null) return null;
@@ -219,7 +229,7 @@ async function runScheme(colorScheme) {
     check(await page.evaluate(() => document.querySelector('[data-scene-player]') === null), `${tag} : aucune scène avant toute pose`);
 
     /* ── 2. poser un fond + un son ⇒ le moteur PEINT réellement ─────────── */
-    await page.setInputFiles('input[data-door="visual"]', { name: 'fond.png', mimeType: 'image/png', buffer: icon });
+    await addMedia(page, { name: 'fond.png', mimeType: 'image/png', buffer: icon });
     await page.setInputFiles('input[data-door="sound"]', { name: 'son.mp3', mimeType: 'audio/mpeg', buffer: sound });
     await page.waitForSelector('[data-scene-player]', { timeout: 8000 });
     await twoFrames(page);
@@ -295,7 +305,7 @@ async function runScheme(colorScheme) {
     /* ── 4. cinq cibles ≥ 44 px ──────────────────────────────────────────── */
     /* « Retirer le fond » est un geste du RAIL des outils du fond (#8849,
        l'ancien panneau Cadre retiré) — on l'ouvre pour mesurer. */
-    const avantCadre = await targetSizesOf(page, ['input[data-door="visual"]', 'input[data-door="sound"]', '[data-story-publish]', '[data-story-studio-sound-toggle]']);
+    const avantCadre = await targetSizesOf(page, ['[data-story-option="add"]', 'input[data-door="sound"]', '[data-story-publish]', '[data-story-studio-sound-toggle]']);
     await page.click('[data-story-option="frame"]');
     await page.waitForSelector('[data-story-option="object:remove"]', { timeout: 8000 });
     /* Plaque ouverte en bas, le SOCLE se retire sur mobile (lot 6). */
@@ -573,7 +583,7 @@ async function runScheme(colorScheme) {
     await pagesPage.waitForSelector('[data-story-studio]', { timeout: 8000 });
 
     /* (a) UNE page : aucun rail, et la ligne Post ne déplie rien (loi 4). */
-    await pagesPage.setInputFiles('input[data-door="visual"]', { name: 'page1.png', mimeType: 'image/png', buffer: icon });
+    await addMedia(pagesPage, { name: 'page1.png', mimeType: 'image/png', buffer: icon });
     await pagesPage.waitForSelector('[data-asset-phase="ready"]', { timeout: 8000 });
     // Mesurée AVEC le média posé : la ligne du pied qui le décrit existe aussi
     // sur chaque page suivante — seule l'apparition du rail peut alors bouger
@@ -595,7 +605,7 @@ async function runScheme(colorScheme) {
     for (const name of ['page2.png', 'page3.png']) {
       await pagesPage.click('[data-story-option="add-page"]');
       await pagesPage.waitForFunction((n) => document.querySelectorAll('[data-story-studio-page]').length === n, name === 'page2.png' ? 2 : 3, { timeout: 8000 });
-      await pagesPage.setInputFiles('input[data-door="visual"]', { name, mimeType: 'image/png', buffer: icon });
+      await addMedia(pagesPage, { name, mimeType: 'image/png', buffer: icon });
       await pagesPage.waitForSelector('[data-asset-phase="ready"]', { timeout: 8000 });
     }
     const rail = await pagesPage.evaluate(() => {
@@ -875,7 +885,7 @@ for (const viewport of [
   const page = await context.newPage();
   await page.goto(`${BASE}/stories/new`, { waitUntil: 'load' });
   await page.waitForSelector('[data-story-studio]', { timeout: 8000 });
-  await page.setInputFiles('input[data-door="visual"]', { name: 'fond.png', mimeType: 'image/png', buffer: icon });
+  await addMedia(page, { name: 'fond.png', mimeType: 'image/png', buffer: icon });
   await page.waitForSelector('[data-story-studio-floor] img', { timeout: 8000 });
   await twoFrames(page);
   const geometry = () =>
@@ -910,7 +920,7 @@ for (const viewport of [
   check(framed.overflow <= 0, `${tag} : la page déborde de ${framed.overflow} px panneau Cadre ouvert`);
   await page.click('[data-story-option="background:exit"]');
   // Le calque se pose AVANT d'ouvrir Animé : la frise retire les couloirs.
-  await page.setInputFiles('input[data-door="overlay"]', { name: 'calque.png', mimeType: 'image/png', buffer: icon });
+  await addMedia(page, { name: 'calque.png', mimeType: 'image/png', buffer: icon });
   await page.waitForSelector('[data-scene-object-id="overlay"]', { timeout: 8000 });
   await page.click('[data-story-animated]');
   await page.waitForSelector('[data-story-timeline]', { timeout: 8000 });

@@ -7,10 +7,13 @@ import UniformTypeIdentifiers
 
 /// N10 — visionneuse : image, vidéo, audio, PDF, texte. Rien n'est écrit en
 /// clair sur le disque : la vidéo et l'audio sont servis depuis la mémoire
-/// par un chargeur de ressources AVFoundation.
+/// par un chargeur de ressources AVFoundation. En mode choisir (#23117), c'est
+/// l'aperçu : « Envoyer » part sans confirmation (#23822) et remet le contenu
+/// déjà déchiffré, que l'envoi ne relit pas.
 struct KernelViewerView: View {
     @ObservedObject var model: KernelVaultModel
     let entry: KernelEntry
+    var onSend: ((Data?) -> Void)? = nil
     @State private var data: Data?
     @State private var failed = false
     @State private var attempt = 0
@@ -35,6 +38,11 @@ struct KernelViewerView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() }
+                }
+                if let onSend {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(KernelHomeCopy.send) { onSend(data) }
+                    }
                 }
             }
         }

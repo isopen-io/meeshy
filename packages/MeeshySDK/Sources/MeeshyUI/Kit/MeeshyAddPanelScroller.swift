@@ -19,10 +19,21 @@ public struct MeeshyAddPanelMarks {
         self.label = label
         self.onJump = onJump
     }
+
+    /// Le rang du repère que la liste montre ; `nil` s'il n'en montre aucun servi.
+    public var currentIndex: Int? {
+        current.flatMap { id in marks.firstIndex { $0.id == id } }
+    }
+
+    /// Le repère où mène un pas de VoiceOver, depuis celui que la liste montre.
+    public func stepped(forward: Bool) -> MeeshyAddPanelMark? {
+        MeeshyAddPanelScrollRule.stepped(from: currentIndex, count: marks.count, forward: forward).map { marks[$0] }
+    }
 }
 
-/// **La poignée de défilement rapide (K56)**, au bord droit d'une liste longue :
-/// une piste fine, un curseur à la place du repère courant. Tirée, elle saute de
+/// **La poignée de défilement rapide (K56)**, dans la marge droite d'une liste
+/// longue : une piste fine, ses sections (les années) le long d'elle, un
+/// curseur à la place du repère courant. Tirée, elle saute de
 /// repère en repère et une bulle annonce celui sous le doigt ; VoiceOver la règle
 /// d'un repère à la fois. Moins de deux repères : rien.
 public struct MeeshyAddPanelScroller: View {
@@ -62,31 +73,51 @@ public struct MeeshyAddPanelScroller: View {
         MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
     }
 
-    private var currentIndex: Int? {
-        marks.current.flatMap { id in marks.marks.firstIndex { $0.id == id } }
-    }
-
     private var shownIndex: Int? {
-        MeeshyAddPanelScrollRule.shown(dragged: dragged, current: currentIndex, count: marks.marks.count)
+        MeeshyAddPanelScrollRule.shown(dragged: dragged, current: marks.currentIndex, count: marks.marks.count)
     }
 
+    /// La piste au bord droit de la marge, les sections (les années) à sa
+    /// gauche, dans la marge : rien ne déborde sur la liste.
     private func track(height: CGFloat) -> some View {
         let fraction = shownIndex.map { MeeshyAddPanelScrollRule.fraction(ofIndex: $0, count: marks.marks.count) } ?? 0
         let offset = max(0, height - MeeshyAddPanelScrollRule.thumbHeight) * fraction
-        return ZStack(alignment: .top) {
+        return ZStack(alignment: .topTrailing) {
             Capsule()
                 .fill(MeeshyColors.controlFill(isDark: colorScheme == .dark))
                 .frame(width: MeeshyAddPanelScrollRule.trackWidth)
                 .frame(maxHeight: .infinity)
+                .padding(.trailing, Self.trackInset)
             Capsule()
                 .fill(tint)
                 .frame(width: MeeshyAddPanelScrollRule.thumbWidth, height: MeeshyAddPanelScrollRule.thumbHeight)
+                .padding(.trailing, Self.trackInset - (MeeshyAddPanelScrollRule.thumbWidth - MeeshyAddPanelScrollRule.trackWidth) / 2)
                 .offset(y: offset)
+            sections(height: height)
         }
         .frame(width: MeeshyAddPanelScrollRule.touchWidth, height: height)
         .contentShape(Rectangle())
         .overlay(alignment: .topTrailing) { bubble(offset: offset) }
         .gesture(drag(height: height))
+    }
+
+    private static let trackInset: CGFloat = 4
+    /// Ce qui reste de la marge à gauche de la piste, pour une année.
+    private static let sectionWidth = MeeshyAddPanelScrollRule.touchWidth - trackInset - MeeshyAddPanelScrollRule.trackWidth - 1
+
+    private func sections(height: CGFloat) -> some View {
+        let lineHeight = MeeshyFont.microSize + 2
+        let placed = MeeshyAddPanelScrollRule.sections(marks.marks.map(\.section), height: max(0, height - lineHeight))
+        return ForEach(placed, id: \.label) { section in
+            Text(section.label)
+                .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .medium))
+                .foregroundStyle(Color.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .frame(width: Self.sectionWidth, alignment: .trailing)
+                .offset(x: -(Self.trackInset + MeeshyAddPanelScrollRule.trackWidth + 1), y: section.fraction * max(0, height - lineHeight))
+                .accessibilityHidden(true)
+        }
     }
 
     @ViewBuilder
@@ -122,8 +153,7 @@ public struct MeeshyAddPanelScroller: View {
     }
 
     private func step(forward: Bool) {
-        guard let next = MeeshyAddPanelScrollRule.stepped(from: currentIndex, count: marks.marks.count,
-                                                          forward: forward) else { return }
-        marks.onJump(marks.marks[next])
+        guard let next = marks.stepped(forward: forward) else { return }
+        marks.onJump(next)
     }
 }

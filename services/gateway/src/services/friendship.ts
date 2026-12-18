@@ -253,6 +253,45 @@ export async function niveauxParmi(
   return new Map(autres.map((id) => [id, servedLevel(lues.get(id) ?? null, sujet, id, acceptations.get(id))]));
 }
 
+/** La PLUS ANCIENNE des acceptations d'une paire : la date depuis laquelle on est amis. */
+const earliestAcceptance = (current: Date | undefined, next: Date | null): Date | undefined => {
+  if (!next) return current;
+  if (!current) return next;
+  return next.getTime() < current.getTime() ? next : current;
+};
+
+/**
+ * DEPUIS QUAND `sujet` est ami avec chacun des `candidats` (#22743, `friendsSince` de la liste d'amis) : la date de
+ * la plus ancienne demande ACCEPTÉE qui relie encore la paire, lue comme le rattrapage la lit (`respondedAt`, à
+ * défaut `updatedAt`). UNE requête pour l'éventail, jamais une par ami. Un candidat sans demande acceptée, ou sans
+ * date lisible, est absent de la carte.
+ */
+export async function amisDepuisParmi(
+  prisma: Pick<PrismaClient, 'friendRequest'>,
+  sujet: string,
+  candidats: ReadonlyArray<string>
+): Promise<ReadonlyMap<string, Date>> {
+  const autres = [...new Set(candidats)].filter((id) => id && id !== sujet);
+  if (!sujet || autres.length === 0) return new Map();
+
+  const demandes: Acceptance[] = await prisma.friendRequest.findMany({
+    where: {
+      status: 'accepted',
+      OR: [
+        { senderId: sujet, receiverId: { in: autres } },
+        { senderId: { in: autres }, receiverId: sujet },
+      ],
+    },
+    select: ACCEPTANCE_SELECT,
+  });
+
+  return demandes.reduce((parAutre, demande) => {
+    const autre = otherParty(demande, sujet);
+    const depuis = earliestAcceptance(parAutre.get(autre), acceptedAtOf(demande));
+    return depuis ? parAutre.set(autre, depuis) : parAutre;
+  }, new Map<string, Date>());
+}
+
 /**
  * Ce que `sujet` ACCORDE à chacun des `autres` — le sens du lecteur de
  * {@link accordsEntre}, pour un éventail (« En commun », #19200 : le cercle que

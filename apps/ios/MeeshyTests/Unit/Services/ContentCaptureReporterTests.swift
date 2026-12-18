@@ -283,6 +283,21 @@ final class ContentCaptureReporterTests: XCTestCase {
         XCTAssertNil(BubbleContent.captureNoticeText(for: unreadable))
     }
 
+    /// #24124 — l'avis d'une action d'appel se compose chez le lecteur ; sans
+    /// métadonnée lisible, la bulle garde son `content`.
+    func test_callActionNoticeText_composesForTheReader_andFeedsTheSystemNotice() {
+        var notice = message(Self.plainId, source: .system)
+        notice.content = "Karim a fait une capture d’écran de l’appel"
+        notice.callActionNotice = CallActionNoticeMetadata(
+            actor: .init(participantId: "p-karim", displayName: "Karim"), action: .screenRecording, callId: "call-1"
+        )
+
+        XCTAssertEqual(BubbleContent.callActionNoticeText(for: notice, language: "en"), "Karim started a screen recording of the call")
+        XCTAssertEqual(BubbleContent.callActionNoticeText(for: notice, language: "fr"), "Karim a lancé un enregistrement d’écran de l’appel")
+        XCTAssertEqual(BubbleContent.systemNoticeText(for: notice), BubbleContent.callActionNoticeText(for: notice))
+        XCTAssertNil(BubbleContent.callActionNoticeText(for: message(Self.plainId, source: .system)))
+    }
+
     /// Bulles, Focal et Script lisent `text.raw` du builder ; la Rivière
     /// appelle `systemNotice` : les quatre disent la même phrase.
     func test_allFourModes_renderTheComposedSentence() throws {

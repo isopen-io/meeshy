@@ -20,6 +20,7 @@ import { conversationQuery, conversationsQuery, refreshConversations } from './c
 import type { PendingAttachment } from '@/lib/send/attachments';
 
 import { apiDeps } from './deps';
+import { requestCommentVoiceTranscription } from './comment-voice-transcription';
 import { sendTransfer } from '@/lib/send/send-transfer-instance';
 import { feedQuery, refreshFeed } from './feed';
 import { performPostGesture, type PostGestureResult } from './feed-gestures';
@@ -48,6 +49,7 @@ import {
   storyPostQueryOptions,
   storyTrayQueryOptions,
 } from './stories';
+import { storyFromCard } from './story-card-sync';
 import { performStoryReaction, type StoryReactionResult } from './story-reactions';
 import { storyViewedStore } from './story-viewed-store';
 
@@ -137,7 +139,22 @@ export function useStoryFeed(options: { readonly enabled?: boolean } = {}) {
  * panne réseau à réessayer.
  */
 export function useStoryPost(postId: string, options: { readonly enabled: boolean }) {
-  return useQuery({ ...storyPostQueryOptions({ ...apiDeps, postId }), enabled: options.enabled, retry: false, staleTime: 0 });
+  const queryClient = useQueryClient();
+  const card = cachedCardSeed(queryClient, postId);
+  return useQuery({
+    ...storyPostQueryOptions({ ...apiDeps, postId }),
+    /* LA CARTE DÉJÀ EN MAIN (#22630) — une story reçue en conversation, citée
+       ou vue au fil est dans une caisse de cartes : le lecteur s'y ouvre tout
+       de suite, j'aime compris (`storyFromCard`), puis la marche se relit. */
+    initialData: () => {
+      const seed = card.initialData();
+      return seed === undefined ? undefined : storyFromCard(seed);
+    },
+    initialDataUpdatedAt: card.initialDataUpdatedAt,
+    enabled: options.enabled,
+    retry: false,
+    staleTime: 0,
+  });
 }
 
 /**
@@ -242,6 +259,11 @@ export function reportPostAction(postId: string, reason: ReportReason): Promise<
 /** Le « Signaler » du menu « … » d'un commentaire (#8734). */
 export function reportCommentAction(commentId: string, reason: ReportReason): Promise<ReportOutcome> {
   return reportComment({ commentId, reason, deps: apiDeps });
+}
+
+/** `transcribeCommentVoiceAction` (#24200) — vrai quand la passerelle a accepté de transcrire le vocal du commentaire. */
+export function transcribeCommentVoiceAction(postId: string, commentId: string): Promise<boolean> {
+  return requestCommentVoiceTranscription({ ...apiDeps, postId, commentId }).then((result) => result.ok);
 }
 
 /** `recordShareAction` (#6278) — RÉFÉRENCE DE MODULE STABLE : compter un

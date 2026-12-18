@@ -10,6 +10,26 @@ import UIKit
 @Suite("MeeshyChipRow")
 struct MeeshyChipRowTests {
 
+    // MARK: - La pastille qui glisse
+
+    @Test("une rangée ne fait glisser sa pastille que si l'hôte le demande, et en choix simple seulement")
+    func glide_onlyWhenRequestedAndSingle() {
+        for mode in MeeshyChipRowMode.allCases {
+            #expect(!MeeshyChipRowRule.selectionGlides(requested: false, mode: mode), "\(mode)")
+        }
+        #expect(MeeshyChipRowRule.selectionGlides(requested: true, mode: .single))
+        #expect(MeeshyChipRowRule.selectionGlides(requested: true, mode: .singleOrNone))
+        #expect(!MeeshyChipRowRule.selectionGlides(requested: true, mode: .multiple))
+        #expect(!MeeshyChipRowRule.selectionGlides(requested: true, mode: .actions))
+    }
+
+    @Test("la pastille glisse sur le ressort « rise » ; sous Réduire les animations, elle change de place sans mouvement")
+    func glide_animationIsRiseAndNoneWhenReduced() {
+        #expect(MeeshyChipRowRule.glideAnimation(reduce: false) == MeeshyMotion.animation(.rise, reduce: false))
+        #expect(MeeshyChipRowRule.glideAnimation(reduce: false) != nil)
+        #expect(MeeshyChipRowRule.glideAnimation(reduce: true) == nil)
+    }
+
     // MARK: - La loi du toucher
 
     @Test("next suit les vecteurs pour chaque mode et chaque genre de puce")

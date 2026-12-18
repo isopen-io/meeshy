@@ -370,6 +370,30 @@ final class StoryCommentSessionTests: XCTestCase {
         XCTAssertEqual(sut.count, 2)
     }
 
+    func test_observeRealtime_aVoiceNoteOfTheViewedStoryReceivesItsTranscription() async {
+        let (sut, _, fakes) = makeSUT()
+        let socket = MockSocialSocket()
+        sut.begin(storyId: "s1", payloadCount: 1, viewing: { fakes.viewed })
+        sut.observeRealtime(socket: socket, languages: { ["fr"] })
+        sut.thread.roots = [Self.comment("c1")]
+        let enriched: SocketCommentMediaUpdatedData = JSONStub.decode("""
+        {"postId":"s1","commentId":"c1","comment":{"id":"c1","content":"","createdAt":"2026-01-15T12:00:00.000Z","author":{"id":"other","username":"other"},"media":[{"id":"m1","fileUrl":"https://cdn/audio.m4a","mimeType":"audio/m4a","transcription":{"text":"salut","language":"fr"}}]}}
+        """)
+        let elsewhere: SocketCommentMediaUpdatedData = JSONStub.decode("""
+        {"postId":"s2","commentId":"c1","comment":{"id":"c1","content":"","createdAt":"2026-01-15T12:00:00.000Z","author":{"id":"other","username":"other"},"media":[{"id":"m1","fileUrl":"https://cdn/other.m4a","mimeType":"audio/m4a","transcription":{"text":"autre","language":"fr"}}]}}
+        """)
+
+        socket.commentMediaUpdated.send(enriched)
+        await settle()
+        XCTAssertEqual(sut.thread.roots.first?.media.first?.transcription?.text, "salut",
+                       "a voice note opened in a story must get its transcript live (#24125)")
+
+        socket.commentMediaUpdated.send(elsewhere)
+        await settle()
+        XCTAssertEqual(sut.thread.roots.first?.media.first?.transcription?.text, "salut",
+                       "another story's event writes nothing here")
+    }
+
     func test_end_dropsTheSocketSubscriptions_andAnAppearanceReArmsThem() async {
         let (sut, _, fakes) = makeSUT()
         let socket = MockSocialSocket()

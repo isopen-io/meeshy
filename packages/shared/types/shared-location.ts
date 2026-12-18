@@ -42,6 +42,7 @@
  *    personne qu'un autre a retirée, et n'en efface plus une qu'un autre a ajoutée.
  */
 import { z } from 'zod';
+import type { LocationKnownItem } from './location-ask.js';
 
 import {
   SHARED_LOCATION_DURATIONS_MINUTES,
@@ -209,6 +210,8 @@ export type SharedLocationSnapshot = {
   readonly items: readonly SharedLocationChangedEventData[];
   readonly blood?: readonly SharedLocationBloodItem[];
   readonly ended?: readonly SharedLocationEndedItem[];
+  /** La dernière position connue que « Tu es où ? » a laissée (#23174), sur `include=known` seulement. */
+  readonly known?: readonly LocationKnownItem[];
 };
 
 /** `location:share-own-changed` : sans charge — l'appareil relit son partage. */

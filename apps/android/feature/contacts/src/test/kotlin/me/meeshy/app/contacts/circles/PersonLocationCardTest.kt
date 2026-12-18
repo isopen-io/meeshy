@@ -6,8 +6,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -29,8 +34,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * La fiche d'une personne sur la carte, iso iOS (#22517) : l'en-tête (avatar, nom, cercle, ⋯), puis la distance, puis les
- * signaux, puis Appeler · Écrire · Talkie · Bring ; Itinéraire et « Partager la mienne » derrière ⋯.
+ * La fiche d'une personne sur la carte, iso iOS (#22517, épurée #24046) : l'en-tête (avatar, nom, âge de la position, ⋯),
+ * puis la distance nue qui lance l'itinéraire, puis les signaux, puis Appeler · Écrire · Talkie · Bring ; « Partager la
+ * mienne » derrière ⋯. Le cercle et la précision ne s'écrivent plus : la voix les garde.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "fr-w411dp-h891dp")
@@ -67,15 +73,16 @@ class PersonLocationCardTest {
     private fun show(
         actions: LocationMapActions = everything,
         own: GeoPoint? = GeoPoint(48.8566, 2.3522),
-        onDirections: (String) -> Unit = {},
+        onDirections: (PersonDirections) -> Unit = {},
         onAuthorize: (() -> Unit)? = {},
         circle: SharedLocationCircle? = SharedLocationCircle.CLOSE,
+        updatedAtMillis: Long? = now - 30_000L,
     ) {
         compose.setContent {
             Frame {
                 PersonLocationCard(
                     pin = pin(circle),
-                    updatedAtMillis = now - 30_000L,
+                    updatedAtMillis = updatedAtMillis,
                     own = own,
                     actions = actions,
                     onDirections = onDirections,
@@ -104,19 +111,53 @@ class PersonLocationCardTest {
     }
 
     @Test
-    fun `l en-tete porte le nom, le cercle et le menu`() {
+    fun `l en-tete porte le nom et le menu`() {
         show()
 
         compose.onNodeWithText("Léo Marchetti").assertIsDisplayed()
-        compose.onNodeWithTag(PersonCardTags.CIRCLE, useUnmergedTree = true).assertExists()
         compose.onNodeWithTag(PersonCardTags.MORE).assertExists()
     }
 
-    @Test
-    fun `sans cercle servi, aucune pastille de cercle`() {
-        show(circle = null)
+    private fun spoken(): String =
+        compose.onNodeWithTag(PersonCardTags.SPOKEN).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString()
 
-        compose.onNodeWithTag(PersonCardTags.CIRCLE, useUnmergedTree = true).assertDoesNotExist()
+    @Test
+    fun `la fiche n ecrit plus le cercle - l avatar le porte, la voix le garde (#24046)`() {
+        show()
+
+        assertThat(compose.onAllNodesWithText("Proche", substring = true, useUnmergedTree = true).fetchSemanticsNodes()).isEmpty()
+        assertThat(spoken()).contains("Léo Marchetti, Proche")
+    }
+
+    @Test
+    fun `sous le nom, l age seul - a l instant (#24046)`() {
+        show()
+
+        compose.onNodeWithTag(PersonCardTags.AGE, useUnmergedTree = true).assertTextEquals("à l'instant")
+    }
+
+    @Test
+    fun `sous le nom, l age seul - il y a 11 min, sans precision ni Position en direct (#24046)`() {
+        show(updatedAtMillis = now - 11 * minute)
+
+        compose.onNodeWithTag(PersonCardTags.AGE, useUnmergedTree = true).assertTextEquals("il y a 11 min")
+        listOf("quartier", "Position en direct", "ise à jour").forEach { word ->
+            assertThat(compose.onAllNodesWithText(word, substring = true, ignoreCase = true, useUnmergedTree = true).fetchSemanticsNodes()).isEmpty()
+        }
+    }
+
+    @Test
+    fun `la precision servie reste dite a la voix, avec l age (#24046)`() {
+        show(updatedAtMillis = now - 11 * minute)
+
+        assertThat(spoken()).contains("Au quartier près · il y a 11 min")
+    }
+
+    @Test
+    fun `une position servie sans heure ne dit aucun age (#24046)`() {
+        show(updatedAtMillis = null)
+
+        compose.onNodeWithTag(PersonCardTags.AGE, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -130,26 +171,71 @@ class PersonLocationCardTest {
     }
 
     @Test
-    fun `Itineraire et Partager la mienne vivent derriere le menu, jamais sous le pouce`() {
-        var directions: String? = null
-        show(onDirections = { directions = it })
+    fun `Partager la mienne vit derriere le menu, et l itineraire n y est plus quand la distance le lance (#24046)`() {
+        show()
 
         assertThat(compose.onAllNodesWithText("Itinéraire").fetchSemanticsNodes()).isEmpty()
         assertThat(compose.onAllNodesWithText("Partager la mienne").fetchSemanticsNodes()).isEmpty()
 
         compose.onNodeWithTag(PersonCardTags.MORE).performClick()
         compose.onNodeWithTag(PersonCardTags.more(PersonCardMore.SHARE_MINE)).assertExists()
-        compose.onNodeWithTag(PersonCardTags.more(PersonCardMore.DIRECTIONS)).performClick()
-
-        assertThat(directions).isEqualTo("geo:48.853,2.369?q=48.853,2.369")
+        compose.onNodeWithTag(PersonCardTags.more(PersonCardMore.DIRECTIONS)).assertDoesNotExist()
     }
 
     @Test
-    fun `la distance a moi se dit, approximative pour une position floue`() {
+    fun `la distance est nue - ni de moi, ni Environ - derriere son icone (#24046)`() {
         show()
 
-        compose.onNodeWithText("Environ", substring = true).assertExists()
-        compose.onNodeWithText("km de moi", substring = true).assertExists()
+        compose.onNodeWithTag(PersonCardTags.DISTANCE).assertTextEquals("1 km")
+        listOf("de moi", "Environ").forEach { word ->
+            assertThat(compose.onAllNodesWithText(word, substring = true, useUnmergedTree = true).fetchSemanticsNodes()).isEmpty()
+        }
+    }
+
+    @Test
+    fun `toucher la distance lance l itineraire vers la position servie (#24046)`() {
+        var directions: PersonDirections? = null
+        show(onDirections = { directions = it })
+
+        compose.onNodeWithTag(PersonCardTags.DISTANCE).assertHasClickAction().performClick()
+
+        assertThat(directions).isEqualTo(
+            PersonDirections(
+                geoUri = "geo:48.853,2.369?q=48.853,2.369",
+                webUrl = "https://www.google.com/maps/dir/?api=1&destination=48.853,2.369",
+            ),
+        )
+    }
+
+    @Test
+    fun `la ligne de distance est un bouton de 48 dp qui dit Itineraire et la distance a la voix (#24046)`() {
+        show()
+
+        val line = compose.onNodeWithTag(PersonCardTags.DISTANCE)
+        line.assertHeightIsAtLeast(48.dp)
+        val config = line.fetchSemanticsNode().config
+        assertThat(config.getOrNull(SemanticsProperties.Role)).isEqualTo(androidx.compose.ui.semantics.Role.Button)
+        val said = config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString()
+        assertThat(said).startsWith("Itinéraire, ")
+        assertThat(said).contains("km de moi")
+    }
+
+    @Test
+    fun `sans ma position, l itineraire reste derriere le menu (#24046)`() {
+        var directions: PersonDirections? = null
+        show(own = null, onDirections = { directions = it })
+
+        compose.onNodeWithTag(PersonCardTags.MORE).performClick()
+        compose.onNodeWithTag(PersonCardTags.more(PersonCardMore.DIRECTIONS)).performClick()
+
+        assertThat(directions?.geoUri).isEqualTo("geo:48.853,2.369?q=48.853,2.369")
+    }
+
+    @Test
+    fun `sans rien a ouvrir, le menu est absent (#24046)`() {
+        show(actions = LocationMapActions(onWrite = {}))
+
+        compose.onNodeWithTag(PersonCardTags.MORE).assertDoesNotExist()
     }
 
     @Test

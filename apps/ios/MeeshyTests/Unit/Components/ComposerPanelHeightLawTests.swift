@@ -225,6 +225,35 @@ final class ComposerPanelHeightLawTests: XCTestCase {
             contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Components/UniversalComposerBar.swift"),
             encoding: .utf8
         )
-        XCTAssertTrue(src.contains("ComposerPanelHeightLaw.restingHeight"))
+        XCTAssertTrue(src.contains("ComposerPanelDetents.forComposer"))
+        let detents = try String(
+            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Components/ComposerPanelDetents.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(detents.contains("ComposerPanelHeightLaw.restingHeight"))
+    }
+
+    // MARK: - Le clavier d'un champ DU panneau
+
+    /// Le clavier d'un champ du panneau (question du sondage, recherche d'un
+    /// lieu) se mesure VIVANT : la dernière hauteur connue pouvait être le
+    /// repli de 280 pt ou un clavier sans suggestions, et la barre passait
+    /// sous l'en-tête de la conversation.
+    func test_fieldKeyboardHeight_liveKeyboard_winsOverLastKnown() {
+        XCTAssertEqual(ComposerPanelHeightLaw.fieldKeyboardHeight(live: 336, lastKnown: 280), 336)
+    }
+
+    func test_fieldKeyboardHeight_keyboardNotYetUp_usesLastKnown() {
+        XCTAssertEqual(ComposerPanelHeightLaw.fieldKeyboardHeight(live: 0, lastKnown: 291), 291)
+    }
+
+    /// La barre, le panneau et le clavier tiennent sous l'en-tête : la place
+    /// prise depuis le bas ne dépasse jamais la fenêtre moins la marge du haut et la réserve.
+    func test_besideLiveKeyboard_barStaysBelowTheHeader() {
+        let detents = ComposerPanelDetents(compact: 291, windowHeight: 874, safeAreaTop: 62, safeAreaBottom: 34,
+                                           chromeReserve: ComposerPanelHeightLaw.chromeReserve(measuredChrome: 150))
+        let keyboard = ComposerPanelHeightLaw.fieldKeyboardHeight(live: 336, lastKnown: 280)
+        let panel = detents.height(.large, besideKeyboard: keyboard, safeAreaBottom: 34)
+        XCTAssertLessThanOrEqual(panel + keyboard + 150, 874 - 62 - ComposerPanelHeightLaw.hostHeaderAllowance)
     }
 }

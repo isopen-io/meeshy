@@ -40,6 +40,9 @@ struct FocalProtectedContent<Content: View>: View {
             // #8537 — le message révélé lève AUSSI le voile de ses pièces
             // floutées : un toucher montre l'image, le suivant l'ouvre.
             .environment(\.focalMessageRevealed, reveal.isRevealed)
+            // Sous le voile, la fiche d'un sticker ne s'ouvre ni au toucher ni
+            // par l'accessibilité (#23113).
+            .transformEnvironment(\.stickerSheetOpens) { $0 = $0 && !isMasked }
             .blur(radius: isMasked ? 18 : 0)
             .allowsHitTesting(!isMasked)
             .overlay {

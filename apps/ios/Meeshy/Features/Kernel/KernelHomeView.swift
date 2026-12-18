@@ -2,157 +2,175 @@ import MeeshySDK
 import MeeshyUI
 import SwiftUI
 
-/// N7 — accueil du Kernel ouvert : quatre catégories, ajout, verrouillage, réglages.
+/// K2 / N7 — le Kernel ouvert (#22450, refait par #23820) : des puces qui
+/// FILTRENT un seul contenu — Récents (toutes les photos et vidéos), puis un
+/// type —, « Réglages » épinglée, et « Sortir ». Tout ce que le code ouvre se
+/// déchiffre d'un coup (#23824) : passer d'une puce à l'autre ne relit rien.
+/// Un appui long ouvre la sélection multiple (#23821) ; choisir envoie sans
+/// confirmation (#23822). UNE visionneuse pour tout l'accueil.
 struct KernelHomeView: View {
     @ObservedObject var model: KernelVaultModel
     var mode: KernelRootView.Mode = .browse
-    @State private var adding = false
+    let onExit: () -> Void
+    @State private var shown: KernelHomeChip = .home
     @State private var settings = false
+    @State private var viewing: KernelEntry?
+    @State private var selection = KernelSelection()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
-        List {
-            Section {
-                ForEach(KernelCategory.allCases) { category in
-                    NavigationLink {
-                        KernelCategoryView(model: model, category: category, mode: mode)
-                    } label: {
-                        row(category)
-                    }
-                }
-            }
-        }
-        .navigationTitle(String(localized: "kernel.title", defaultValue: "My Kernel"))
-        .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button { adding = true } label: { Image(systemName: "plus") }
-                    .accessibilityLabel(String(localized: "kernel.add", defaultValue: "Ajouter au Kernel"))
-                Menu {
-                    Button { settings = true } label: { Label(String(localized: "kernel.settings", defaultValue: "Réglages du Kernel"), systemImage: "gearshape") }
-                    Button { Task { await model.lock() } } label: { Label(String(localized: "kernel.lock", defaultValue: "Verrouiller"), systemImage: "lock.fill") }
-                } label: { Image(systemName: "ellipsis.circle") }
-                .accessibilityLabel(String(localized: "common.more", defaultValue: "Plus", bundle: .main))
-            }
-        }
-        .sheet(isPresented: $adding) { KernelAddView(model: model) }
-        .sheet(isPresented: $settings) { NavigationStack { KernelSettingsView(model: model) } }
+    private var deliver: (@MainActor (KernelPickEvent) -> Void)? {
+        if case .pick(let deliver) = mode { return deliver }
+        return nil
     }
 
-    private func row(_ category: KernelCategory) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: KernelCategoryLabel.icon(category)).frame(width: 28).foregroundStyle(MeeshyColors.indigo400)
-                .accessibilityHidden(true)
-            Text(KernelCategoryLabel.title(category))
-            Spacer()
-            if model.mode(of: category) == .ownCode && !model.isReadable(category) {
-                Image(systemName: "lock.fill").foregroundStyle(.secondary)
-                    .accessibilityLabel(String(localized: "kernel.category.ownCode", defaultValue: "Code propre"))
-            } else {
-                Text("\(model.count(of: category))").foregroundStyle(.secondary).monospacedDigit()
+    var body: some View {
+        VStack(spacing: MeeshySpacing.sm) {
+            KernelHomeChipsBar(selected: shown, onShow: show, onSettings: { settings = true })
+                .padding(.top, MeeshySpacing.sm)
+            content.frame(maxHeight: .infinity)
+            bottomBar
+        }
+        .frame(maxHeight: .infinity)
+        .sheet(isPresented: $settings) { NavigationStack { KernelSettingsView(model: model) } }
+        .sheet(item: $viewing) { entry in
+            KernelViewerView(model: model, entry: entry, onSend: sendFromViewer(entry))
+        }
+        .task(id: decodeKey) { await model.decodeEverything() }
+    }
+
+    /// Ce qui demande de relire : un compte servi, un dossier qui devient lisible ou change de code.
+    private var decodeKey: String {
+        KernelCategory.allCases
+            .map { "\(model.servedCount(of: $0) ?? -1).\(model.isReadable($0)).\(model.mode(of: $0))" }
+            .joined(separator: "|")
+    }
+
+    @ViewBuilder private var content: some View {
+        if let folder = shown.folder {
+            KernelCategoryView(model: model, category: folder, selection: selection,
+                               onTouch: touch, onHold: hold, onBack: { show(.home) })
+                .id(folder)
+        } else {
+            KernelRecentsFeed(model: model, selection: selection, onTouch: touch, onHold: hold)
+        }
+    }
+
+    @ViewBuilder private var bottomBar: some View {
+        if selection.isActive {
+            KernelSelectionBar(count: selection.ids.count, sends: deliver != nil,
+                               onCancel: { selection.end() }, onSend: sendSelection, onDelete: deleteSelection)
+        } else {
+            MeeshyButton(KernelHomeCopy.exit, kind: .text, action: onExit)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+                .padding(.bottom, MeeshySpacing.sm)
+        }
+    }
+
+    private func show(_ chip: KernelHomeChip) {
+        guard chip.filters else { return }
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { shown = chip }
+    }
+
+    private func touch(_ entry: KernelEntry) {
+        switch KernelEntryTouch.resolve(picking: deliver != nil, selecting: selection.isActive) {
+        case .toggle: selection.toggle(entry.id)
+        case .view, .previewToSend: viewing = entry
+        }
+    }
+
+    private func hold(_ entry: KernelEntry) {
+        HapticFeedback.medium()
+        selection.begin(with: entry.id)
+    }
+
+    /// Tout ce qui est listé, toutes puces confondues : une coche survit au changement de filtre.
+    private var listed: [KernelEntry] {
+        KernelCategory.allCases.flatMap { model.entries[$0] ?? [] }
+    }
+
+    /// L'aperçu a déjà déchiffré le contenu : l'envoi ne le relit pas.
+    private func sendFromViewer(_ entry: KernelEntry) -> ((Data?) -> Void)? {
+        guard let deliver else { return nil }
+        return { data in
+            viewing = nil
+            model.send([entry], decoded: data.map { [entry.id: $0] } ?? [:], deliver: deliver)
+        }
+    }
+
+    private func sendSelection() {
+        guard let deliver else { return }
+        let picked = selection.picked(from: listed, id: \.id)
+        selection.end()
+        model.send(picked, deliver: deliver)
+    }
+
+    private func deleteSelection() {
+        let picked = selection.picked(from: listed, id: \.id)
+        selection.end()
+        Task { for entry in picked { await model.delete(entry) } }
+    }
+}
+
+/// Récents (#23820) : toutes les photos et vidéos des dossiers qui héritent du code du Kernel, du plus récent au
+/// plus ancien, servies par pages quand la dernière tuile paraît. Le contenu est déjà déchiffré : rien n'attend.
+struct KernelRecentsFeed: View {
+    @ObservedObject var model: KernelVaultModel
+    let selection: KernelSelection
+    let onTouch: (KernelEntry) -> Void
+    let onHold: (KernelEntry) -> Void
+    @State private var window = KernelFeed.pageSize
+
+    private var folders: [KernelCategory] {
+        KernelFeed.recentFolders(readable: model.isReadable, mode: model.mode(of:))
+    }
+
+    var body: some View {
+        let entries = KernelFeed.merged(folders.map { model.entries[$0] ?? [] }) { $0.row.createdAt }
+        let waiting = folders.contains { model.entries[$0] == nil || model.listing.contains($0) }
+        if entries.isEmpty && waiting {
+            KernelTilePlaceholders()
+        } else if entries.isEmpty {
+            KernelEmptyFolder()
+        } else {
+            ScrollView {
+                KernelEntryGrid(entries: Array(entries.prefix(window)), selection: selection,
+                                onTouch: onTouch, onHold: onHold,
+                                onReachEnd: { window = KernelFeed.extended(window, total: entries.count) })
             }
         }
     }
 }
 
-/// N8 / N9 — une catégorie : grille (images, vidéos) ou liste (documents, musique).
+/// N8 / N9 — un type : grille (images, vidéos) ou liste (documents, musique). Un dossier à code propre demande
+/// son code en place ; il reste ouvert une minute après qu'on en est sorti (K3).
 struct KernelCategoryView: View {
     @ObservedObject var model: KernelVaultModel
     let category: KernelCategory
-    var mode: KernelRootView.Mode = .browse
-    @State private var viewing: KernelEntry?
-    @State private var leaving: KernelEntry?
-    @State private var adding = false
+    let selection: KernelSelection
+    let onTouch: (KernelEntry) -> Void
+    let onHold: (KernelEntry) -> Void
+    /// « Annuler » du code d'un dossier : retour aux Récents, jamais la fermeture de l'hôte.
+    let onBack: () -> Void
 
     var body: some View {
         Group {
             if !model.isReadable(category) {
-                KernelUnlockView(model: model, info: KernelLockInfo(failures: 0, attemptsBeforeNextConsequence: 0, nextConsequenceIsDestroy: false, nextPause: 0, nextFailureDestroys: false), category: category) {
-                    Task { await model.loadEntries(category) }
+                KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: onBack)
+            } else if let entries = model.entries[category], !entries.isEmpty {
+                if category == .image || category == .video {
+                    ScrollView {
+                        KernelEntryGrid(entries: entries, selection: selection, onTouch: onTouch, onHold: onHold)
+                    }
+                } else {
+                    KernelEntryList(model: model, entries: entries, selection: selection, onTouch: onTouch, onHold: onHold)
                 }
-            } else if (model.entries[category] ?? []).isEmpty {
-                MeeshyStateBlock(kind: .empty, title: String(localized: "kernel.category.empty", defaultValue: "Rien ici pour l'instant"),
-                                 primary: addAction, art: .none)
-            } else if category == .image || category == .video {
-                grid
+            } else if model.entries[category] == nil || model.listing.contains(category) {
+                KernelTilePlaceholders()
             } else {
-                list
+                KernelEmptyFolder()
             }
         }
-        .navigationTitle(KernelCategoryLabel.title(category))
-        .task { if model.isReadable(category) { await model.loadEntries(category) } }
-        .sheet(item: $viewing) { KernelViewerView(model: model, entry: $0) }
-        .sheet(isPresented: $adding, onDismiss: { Task { await model.loadEntries(category) } }) { KernelAddView(model: model) }
-        .confirmationDialog(String(localized: "kernel.leave.title", defaultValue: "Ce fichier quitte ton Kernel"),
-                            isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
-                            titleVisibility: .visible) {
-            Button(String(localized: "kernel.leave.confirm", defaultValue: "Envoyer une copie")) { pick() }
-        } message: {
-            Text(String(localized: "kernel.leave.body", defaultValue: "Ton correspondant en recevra une copie. Dans une conversation qui n'est pas chiffrée de bout en bout, le serveur Meeshy pourra la lire."))
-        }
-    }
-
-    private var grid: some View {
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 2)], spacing: 2) {
-                ForEach(model.entries[category] ?? []) { entry in
-                    Button { touch(entry) } label: { KernelSealedTile(entry: entry) }
-                        .buttonStyle(.plain)
-                        .contextMenu { Button(role: .destructive) { Task { await model.delete(entry) } } label: { Label(String(localized: "kernel.delete", defaultValue: "Supprimer"), systemImage: "trash") } }
-                }
-            }
-        }
-    }
-
-    private var list: some View {
-        List(model.entries[category] ?? []) { entry in
-            Button { touch(entry) } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.manifest.name).lineLimit(1)
-                    Text(MediaFormat.bytes(Int64(entry.manifest.plainSize)))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            .swipeActions { Button(role: .destructive) { Task { await model.delete(entry) } } label: { Label(String(localized: "kernel.delete", defaultValue: "Supprimer"), systemImage: "trash") } }
-        }
-    }
-
-    /// La sortie d'une catégorie vide : y ajouter un fichier, que l'on parcoure le Kernel ou que l'on y choisisse.
-    private var addAction: MeeshyStateBlockAction {
-        MeeshyStateBlockAction(title: String(localized: "kernel.add", defaultValue: "Ajouter au Kernel"), systemImage: "plus") { adding = true }
-    }
-
-    private func touch(_ entry: KernelEntry) {
-        if case .pick = mode { leaving = entry } else { viewing = entry }
-    }
-
-    private func pick() {
-        guard let entry = leaving, case .pick(let onPick) = mode else { return }
-        leaving = nil
-        Task {
-            guard let data = try? await model.content(of: entry) else { return }
-            onPick(KernelPickedItem(data: data, name: entry.manifest.name, mimeType: entry.manifest.mimeType))
-        }
-    }
-}
-
-/// K59 — tuile d'un élément scellé : vignette déchiffrée en mémoire, jamais sur disque.
-struct KernelSealedTile: View {
-    let entry: KernelEntry
-
-    var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            if let image = KernelThumbnailCache.shared.image(for: entry.id) {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                Rectangle().fill(Color(.secondarySystemBackground))
-                    .overlay(Image(systemName: KernelCategoryLabel.icon(entry.row.category)).foregroundStyle(.secondary))
-            }
-            if let ms = entry.manifest.durationMs {
-                Text(MediaFormat.duration(Double(ms) / 1000))
-                    .font(.caption2.monospacedDigit()).padding(MeeshySpacing.xs).foregroundStyle(.white)
-            }
-        }
-        .frame(minWidth: 104, minHeight: 104)
-        .clipped()
-        .accessibilityLabel(entry.manifest.name)
+        .onAppear { model.categoryEntered(category) }
+        .onDisappear { model.categoryLeft(category) }
     }
 }

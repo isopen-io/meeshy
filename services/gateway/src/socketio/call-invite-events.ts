@@ -15,11 +15,12 @@ import {
   type CallInvitationGrant,
   type CallInvitationRefusal,
 } from '../services/calls/callInvitation';
-import { buildCallInitiatedEvent, pushIncomingCall, ringCalleeSockets } from './call-ring';
+import { buildCallInitiatedEvent, pushIncomingCall, ringCalleeSockets, ringConversationFields } from './call-ring';
 import { ACCEPTED, gatedCallControl, refused } from './call-control-gate';
 import { logger } from '../utils/logger';
 import { EngagementService } from '../services/engagement/EngagementService';
 import { creditCallInvitation } from '../services/calls/callEngagementCredits';
+import { servedCallTitle } from '../services/calls/served-call-title';
 import type { CallInvitationLifecycle, PendingCallInvitation } from './call-invite-lifecycle';
 import { rebranchCall, type RebranchInput, type RebranchOutcome } from '../services/calls/callConversationRebranch';
 import { admitConversationMember, type CommunityAdmissionBudget, type ParticipantAdmissionVerdict } from '../services/conversations/memberAdmission';
@@ -286,7 +287,7 @@ export function callInviteDependencies(input: {
           isVideo: ring.event.type === 'video',
           calleeUserIds: [ring.inviteeUserId],
           foregroundUserIds,
-          conversationType: ring.event.conversationType ?? 'direct',
+          ...ringConversationFields(ring.event),
           isGroup: true,
           invitedByUserId: ring.inviterUserId,
         }
@@ -330,7 +331,7 @@ export function registerCallInviteEvents(
 
           const event: CallInitiatedEvent = {
             ...buildCallInitiatedEvent(grant.session, home.conversationId),
-            ...(home.moved ? { conversationType: 'group', conversationTitle: home.title } : {}),
+            ...(home.moved ? { conversationType: 'group', conversationTitle: servedCallTitle(home.title) } : {}),
             invitedBy: {
               userId: grant.inviter.userId,
               username: grant.inviter.username,

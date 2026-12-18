@@ -39,7 +39,7 @@ import {
 } from '@/routes/communities-parts';
 import { CommunityActionTiles, CommunityMoreButton, CommunityStats } from '@/routes/community-detail-parts';
 import { CommunityMembershipAction, type MembershipFailure, type MembershipGesture } from '@/routes/community-membership';
-import { CommunityDetailPages, CommunityDetailTabs, type CommunityDetailTab } from '@/routes/community-tabs';
+import { CommunityDetailPages, CommunityDetailTabs, CommunityPostsSuspense, type CommunityDetailTab } from '@/routes/community-tabs';
 import { href, navigate } from '@/routes/route-table';
 
 /**
@@ -245,9 +245,9 @@ export default function CommunityScreen() {
                   shown === 'channels' ? (
                     <CommunityConversationsSection>{conversationBody}</CommunityConversationsSection>
                   ) : (
-                    <Suspense fallback={null}>
+                    <CommunityPostsSuspense language={language}>
                       <CommunityPostsPanel language={language} communityId={community.id} online={online} scroller={scroller} canPublish={canPublishIn(community, viewerId)} />
-                    </Suspense>
+                    </CommunityPostsSuspense>
                   )
                 }
               </CommunityDetailPages>

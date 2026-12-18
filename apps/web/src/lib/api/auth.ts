@@ -2,6 +2,7 @@ import * as authEndpoints from '@meeshy/shared/api/endpoints/auth';
 
 import { httpTransport } from './client';
 import type { ApiResult, HttpRequest, HttpTransport } from './http';
+import { isJwtDue } from './jwt-expiry';
 import { linkDeviceSecrets as browserLinkDeviceSecrets, type LinkDeviceSecrets } from '../links/link-device-secret';
 import { linkConfirmationOf, type LinkConfirmationRequired } from './link-confirmation';
 import { accountReplacementOf, admitProvenSession, provenSessionOf } from './proven-session';
@@ -196,7 +197,13 @@ export type AuthDeps = {
   readonly store: SessionStoreApi;
   /** #10872 — le secret qui lie un lien de connexion à ce navigateur. */
   readonly linkSecrets?: LinkDeviceSecrets;
+  readonly now?: () => number;
+  /** Ce que la déconnexion attend au plus du renouvellement d'un jeton échu. */
+  readonly logoutRenewalDelayMs?: number;
 };
+
+/** Le temps laissé au renouvellement avant que `/auth/logout` parte quand même. */
+const LOGOUT_RENEWAL_DELAY_MS = 3_000;
 
 /**
  * LE CLIENT SE DÉCLARE EN OUVRANT UNE SESSION (#9611) — chaque requête de ce
@@ -277,7 +284,43 @@ export type VerifyResetTokenData = {
  * (`disconnectRevokedSessions`), il n'en établit aucune côté client. */
 export type ResetPasswordData = { readonly message: string };
 
-export function createAuthClient({ transport, store, linkSecrets = browserLinkDeviceSecrets }: AuthDeps) {
+export function createAuthClient({
+  transport,
+  store,
+  linkSecrets = browserLinkDeviceSecrets,
+  now = () => Date.now(),
+  logoutRenewalDelayMs = LOGOUT_RENEWAL_DELAY_MS,
+}: AuthDeps) {
+  type Presented = { readonly token: string; readonly sessionToken: string };
+
+  /**
+   * LE JETON QUI FERMERA LA SESSION SERVEUR (#23996, D-250) — `/auth/logout`
+   * exige un JWT valide : échu, il se renouvelle d'abord (`POST /auth/refresh`,
+   * jeton dans le corps, sans crédential), dans un délai borné. Le magasin est
+   * déjà purgé et ne reçoit JAMAIS ce jeton neuf ; sans réponse, la
+   * déconnexion part sous le jeton tenu.
+   */
+  async function freshForLogout(held: Presented): Promise<Presented> {
+    if (!isJwtDue(held.token, now())) return held;
+    const renewed = transport.request<{ readonly token?: unknown; readonly sessionToken?: unknown }>({
+      method: 'POST',
+      path: authEndpoints.refresh,
+      credential: null,
+      body: { token: held.token, ...(held.sessionToken === '' ? {} : { sessionToken: held.sessionToken }) },
+    });
+    const result = await Promise.race([
+      renewed.catch(() => null),
+      new Promise<null>((resolve) => {
+        setTimeout(() => resolve(null), logoutRenewalDelayMs);
+      }),
+    ]);
+    if (result === null || !result.ok) return held;
+    const token = result.data?.token;
+    if (typeof token !== 'string' || token === '') return held;
+    const sessionToken = result.data?.sessionToken;
+    return { token, sessionToken: typeof sessionToken === 'string' && sessionToken !== '' ? sessionToken : held.sessionToken };
+  }
+
   /** #10872 — le secret ne sert plus dès que l'issue du lien est DÉFINITIVE :
    * une session (ou un défi) rendue, ou un refus du jeton. La question, elle,
    * rejoue la requête : le secret reste. */
@@ -509,12 +552,13 @@ export function createAuthClient({ transport, store, linkSecrets = browserLinkDe
     // la relire depuis un `credential()` qui, interrogé après le wipe,
     // rendrait `null` — l'appel resterait authentifié malgré le wipe local.
     const current = store.getState().session;
-    const headers: Record<string, string> =
-      current.status === 'authenticated'
-        ? { Authorization: `Bearer ${current.token}`, 'X-Session-Token': current.sessionToken }
-        : {};
+    const held: Presented | null = current.status === 'authenticated' ? { token: current.token, sessionToken: current.sessionToken } : null;
 
     store.getState().clearSession();
+
+    const presented = held === null ? null : await freshForLogout(held);
+    const headers: Record<string, string> =
+      presented === null ? {} : { Authorization: `Bearer ${presented.token}`, 'X-Session-Token': presented.sessionToken };
 
     // Un transport qui rejette NE réauthentifie PAS (§ doctrine ci-dessus) :
     // le wipe local a déjà eu lieu, et c'est la direction d'erreur qui ne

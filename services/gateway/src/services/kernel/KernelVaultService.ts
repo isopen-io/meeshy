@@ -49,6 +49,13 @@ export function isKernelCategory(value: unknown): value is KernelCategory {
   return typeof value === 'string' && (KERNEL_CATEGORIES as readonly string[]).includes(value);
 }
 
+const KERNEL_ORIGIN_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
+
+/** L'origine d'une action (#22450) : un jeton aléatoire du client, jamais un secret ; mal formée ⇒ ignorée. */
+export function kernelOrigin(value: unknown): string | undefined {
+  return typeof value === 'string' && KERNEL_ORIGIN_PATTERN.test(value) ? value : undefined;
+}
+
 export function isKernelTarget(value: unknown): value is KernelTarget {
   return value === 'VAULT' || isKernelCategory(value);
 }
@@ -126,7 +133,11 @@ export interface KernelSideEffects {
     metadata?: Record<string, unknown>;
     context: KernelAttemptContext | null;
   }): Promise<void>;
-  emitState(userId: string, reason: 'locked' | 'destroyed' | 'code-changed' | 'category-code-changed' | 'created', epoch: number): void;
+  /**
+   * `origin` : le jeton opaque que l'appareil qui agit a joint à sa requête,
+   * rendu tel quel pour qu'il reconnaisse SON écho ; absent ⇒ tout appareil verrouille.
+   */
+  emitState(userId: string, reason: 'locked' | 'destroyed' | 'code-changed' | 'category-code-changed' | 'created', epoch: number, origin?: string): void;
   /** Efface les parts d'un blob ; idempotent (une clé absente ne lève pas). */
   removeBlobs(keys: readonly string[]): Promise<void>;
 }
@@ -325,7 +336,7 @@ export class KernelVaultService {
    */
   async finishSetup(
     userId: string,
-    input: { registrationRecord: string; wrappedMasterKey: string; categories: ReadonlyArray<{ category: string; wrappedKey: string }> }
+    input: { registrationRecord: string; wrappedMasterKey: string; categories: ReadonlyArray<{ category: string; wrappedKey: string }>; origin?: string }
   ): Promise<KernelSessionGrant> {
     const vault = await this.prisma.kernelVault.findUnique({ where: { userId } });
     if (!vault || vault.state !== 'ACTIVE') throw new KernelServiceError('NO_VAULT');
@@ -349,7 +360,7 @@ export class KernelVaultService {
       });
     }
     await this.resetLedger(vault.id);
-    this.effects.emitState(userId, 'created', vault.epoch);
+    this.effects.emitState(userId, 'created', vault.epoch, kernelOrigin(input.origin));
     await this.effects.recordSecurityEvent({
       userId, eventType: 'KERNEL_CREATED', severity: 'LOW', status: 'SUCCESS', description: 'My Kernel created', context: null,
     });
@@ -642,7 +653,7 @@ export class KernelVaultService {
   async finishCodeChange(
     userId: string,
     sessionToken: string | null,
-    input: { target: KernelTarget; mode?: 'INHERITED' | 'OWN_CODE'; registrationRecord?: string | null; wrappedKey: string }
+    input: { target: KernelTarget; mode?: 'INHERITED' | 'OWN_CODE'; registrationRecord?: string | null; wrappedKey: string; origin?: string }
   ): Promise<void> {
     if (!isKernelTarget(input.target) || !input.wrappedKey) throw new KernelServiceError('INVALID_INPUT');
     const session = await this.requireSession(userId, sessionToken);
@@ -655,7 +666,7 @@ export class KernelVaultService {
       });
       // Les autres appareils reverrouillent.
       await this.prisma.kernelSession.deleteMany({ where: { vaultId: session.vaultId, NOT: { id: session.id } } });
-      this.effects.emitState(userId, 'code-changed', session.epoch);
+      this.effects.emitState(userId, 'code-changed', session.epoch, kernelOrigin(input.origin));
       await this.effects.recordSecurityEvent({ userId, eventType: 'KERNEL_CODE_CHANGED', severity: 'MEDIUM', status: 'SUCCESS', description: 'My Kernel code changed', context: null });
       return;
     }
@@ -671,7 +682,7 @@ export class KernelVaultService {
       where: { id: key.id },
       data: { mode, wrappedKey: input.wrappedKey, opaqueRecord: mode === 'OWN_CODE' ? input.registrationRecord : null },
     });
-    this.effects.emitState(userId, 'category-code-changed', session.epoch);
+    this.effects.emitState(userId, 'category-code-changed', session.epoch, kernelOrigin(input.origin));
     await this.effects.recordSecurityEvent({
       userId, eventType: 'KERNEL_CATEGORY_CODE_CHANGED', severity: 'MEDIUM', status: 'SUCCESS',
       description: `My Kernel category ${input.target} → ${mode}`, metadata: { category: input.target, mode }, context: null,

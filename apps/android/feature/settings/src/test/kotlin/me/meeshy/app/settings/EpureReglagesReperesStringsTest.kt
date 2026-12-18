@@ -97,19 +97,6 @@ class EpureReglagesReperesStringsTest {
     }
 
     @Test
-    fun `the not-yet-encrypted notice keeps the code limitation it no longer prints, behind its info button`() {
-        assertThat(fr("encrypted_devices_notice_code_question")).isEqualTo("Ce téléphone peut-il vérifier le code d'un appareil ?")
-        assertThat(fr("encrypted_devices_notice_code_note"))
-            .isEqualTo("Pas encore : il ne peut ni montrer son code, ni scanner celui d'un autre appareil.")
-        Tree.locales.filter { it != "fr" }.forEach { locale ->
-            listOf("encrypted_devices_notice_code_question", "encrypted_devices_notice_code_note").forEach { name ->
-                assertWithMessage("$name copié du français en $locale")
-                    .that(Tree.entriesOf(locale).getValue(name).text).isNotEqualTo(Tree.entriesOf("fr").getValue(name).text)
-            }
-        }
-    }
-
-    @Test
     fun `the encryption section keeps its irreversibility sentence and no longer announces a coming-soon status (#22322)`() {
         assertThat(fr("privacy_encryption_summary"))
             .isEqualTo("Le chiffrement de bout en bout se choisit par conversation et ne se défait pas.")

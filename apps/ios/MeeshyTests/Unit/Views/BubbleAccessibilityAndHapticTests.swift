@@ -316,8 +316,9 @@ final class MessageRowOfferLawTests: XCTestCase {
         let rows = try AppSourceGuard.unit("Meeshy/Features/Main/Views/MessageListViewController+Rows.swift")
         XCTAssertTrue(rows.contains("onSwipeReply: offer.canReply ?"), "sans verdict, le glissé vers « Répondre » ne s'arme pas")
         XCTAssertTrue(rows.contains("onSwipeForward: offer.canForward ?"), "sans verdict, le glissé vers « Transférer » ne s'arme pas")
-        XCTAssertTrue(rows.contains("repondre: offer.canReply ? callbacks.swipeReply : nil"), "le double toucher suit le même verdict")
-        XCTAssertTrue(rows.contains("transferer: offer.canForward ? callbacks.swipeForward : nil"))
+        let doubleTap = try AppSourceGuard.unit("Meeshy/Features/Main/Views/NativeMessageEditMenu.swift")
+        XCTAssertTrue(doubleTap.contains("repondre: offer.canReply ? callbacks.swipeReply : nil"), "le double toucher suit le même verdict")
+        XCTAssertTrue(doubleTap.contains("transferer: offer.canForward ? callbacks.swipeForward : nil"))
     }
 
     /// La barre de réaction rapide ne porte que ses emojis (#21691) : sa

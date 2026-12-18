@@ -45,6 +45,13 @@ final class BubbleBlurRevealController: ObservableObject {
     @Published private(set) var isRevealed: Bool = false
     @Published private(set) var fogOpacity: CGFloat = 0
 
+    /// La mémoire de la session : un flou levé une fois y reste noté, même quand il revient (#22947).
+    private let reveals: BlurRevealMemory
+
+    init(reveals: BlurRevealMemory = .shared) {
+        self.reveals = reveals
+    }
+
     private var revealTask: Task<Void, Never>?
     private var visibilityDuration: TimeInterval = BubbleBlurRevealLifecycle.defaultRevealDuration
     /// « Réduire les animations » de l'hôte, reçu à chaque demande : une classe
@@ -79,6 +86,7 @@ final class BubbleBlurRevealController: ObservableObject {
     ) {
         self.reduceMotion = reduceMotion
         guard request.requiresConsume else {
+            reveals.note(request.messageId)
             scheduleReveal()
             return
         }

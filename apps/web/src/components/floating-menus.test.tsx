@@ -11,6 +11,9 @@ import { sessionStore } from '@/lib/api/session';
 import { FloatingMenus } from './floating-menus';
 import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
 import { MENU_LADDER, floatingLadderExitMs } from '@/lib/view/floating-menu';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /**
  * LES DEUX MENUS FLOTTANTS (#6104) — ce que la capture ne prouve pas.

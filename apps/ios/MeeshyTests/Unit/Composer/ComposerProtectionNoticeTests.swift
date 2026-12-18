@@ -89,16 +89,16 @@ final class ComposerProtectionNoticeTests: XCTestCase {
         XCTAssertTrue(band.contains("still ? .opacity"))
     }
 
-    func test_laBande_portesLeDetail_auDessusDeLaRangeeDOutils() throws {
+    func test_laBande_portesLeDetail_auDessusDeLaLigne() throws {
         let layout = try Self.source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
         let fieldBand = try Self.source("Meeshy/Features/Main/Components/ComposerFieldBand.swift")
         XCTAssertTrue(fieldBand.contains("ComposerProtectionNoticeTimer(armed: armed"),
                       "La bande unique porte le détail de protection.")
         guard let band = layout.range(of: "ComposerFieldBand("),
-              let toolbar = layout.range(of: "                topToolbar\n") else {
+              let line = layout.range(of: "            composerRow\n") else {
             return XCTFail("La bande du détail n'est pas montée.")
         }
-        XCTAssertTrue(band.lowerBound < toolbar.lowerBound, "Le détail s'affiche à l'emplacement des options de l'éphémère.")
+        XCTAssertTrue(band.lowerBound < line.lowerBound, "Le détail s'affiche au-dessus de la ligne, à la place des options de la baguette.")
     }
 
     private static func source(_ relative: String) throws -> String {

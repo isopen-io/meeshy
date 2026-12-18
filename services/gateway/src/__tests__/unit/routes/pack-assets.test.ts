@@ -25,13 +25,18 @@ const REPO = resolve(__dirname, '../../../../../..');
 const DESIGN = join(REPO, 'packages/shared/design');
 const ASSETS = join(REPO, 'services/gateway/assets/packs');
 
-const sampleIndex = (): PackIndex => loadPackIndex([DESIGN], { PACK_SAMPLES: '1' });
+/** Le dossier de design du dépôt ne change pas pendant la suite : son index se lit une fois par environnement, pas à chaque témoin. */
+const readOnce = <T,>(read: () => T): (() => T) => {
+  const cell: { value?: T } = {};
+  return () => (cell.value ??= read());
+};
+const sampleIndex = readOnce((): PackIndex => loadPackIndex([DESIGN], { PACK_SAMPLES: '1' }));
 const sampleEntry = () => {
   const entry = sampleIndex().entries('glory-frame').find((candidate) => candidate.slug === 'exemple-savane');
   if (entry === undefined) throw new Error('pack d’exemple absent');
   return entry;
 };
-const realIndex = (): PackIndex => loadPackIndex([DESIGN], {});
+const realIndex = readOnce((): PackIndex => loadPackIndex([DESIGN], {}));
 
 function tempAssets(files: Record<string, string>) {
   const dir = mkdtempSync(join(tmpdir(), 'meeshy-pack-assets-'));
@@ -213,7 +218,8 @@ describe('le pack de cadres d’EXEMPLE — servi sous PACK_SAMPLES=1 seulement 
 
   it('l’isolation des domaines : le registre des stickers ne voit jamais un cadre', () => {
     const index = sampleIndex();
-    expect(index.entries('sticker')).toEqual([]);
+    expect(index.entries('sticker')).toEqual(realIndex().entries('sticker'));
+    expect(index.entries('sticker').map((entry) => entry.slug)).not.toContain('exemple-savane');
     expect(stickerPackSpec({} as never).registry.map((p) => p.slug)).not.toContain('exemple-savane');
     expect(gloryFramePackSpec({ index }).registry.map((p) => p.slug)).toContain('exemple-savane');
     expect(gloryFramePackSpec({ index: realIndex() }).registry.map((p) => p.slug)).not.toContain('exemple-savane');

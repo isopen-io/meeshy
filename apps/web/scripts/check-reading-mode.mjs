@@ -87,7 +87,9 @@ import { checkRowIdentityAndLabel } from './lib/check-identity.mjs';
    site unique. */
 import { pageÀInstantFigé } from './lib/instant.mjs';
 import { checkLivingSummary } from './lib/check-summary.mjs';
-import { assertRiverBelowThreshold, checkEligibleRiverRow } from './lib/check-river-menu.mjs';
+import { checkEligibleRiverRow } from './lib/check-river-menu.mjs';
+import { checkModeChoice } from './lib/check-mode-choice.mjs';
+import { chooseReadingMode } from './lib/reading-mode-choice.mjs';
 import { checkFocalElectedControls } from './lib/check-focal-elected.mjs';
 import { contrastOf } from './lib/contrast.mjs';
 import { scrollRowIntoView } from './lib/scroll-row.mjs';
@@ -446,185 +448,8 @@ const noRowCarriesContinuousPerspective = (page) =>
 
   await page.screenshot({ path: join(CAPTURES, 'thread-script-dark.png') });
 
-  // --- 2 : le menu du chip.
-  await page.getByRole('button', { name: /Mode de lecture/ }).click();
-  await page.waitForTimeout(200);
-
-  // --- 7 : le menu tient dans l'écran.
-  const menuBox = await page.evaluate(() => {
-    const menu = document.querySelector('[role="menu"]');
-    if (!menu) return null;
-    const r = menu.getBoundingClientRect();
-    return { left: Math.round(r.left), right: Math.round(r.right), viewport: window.innerWidth };
-  });
-  expect(
-    menuBox !== null && menuBox.left >= 0 && menuBox.right <= menuBox.viewport,
-    `le menu tient ENTIÈREMENT dans l'écran (${JSON.stringify(menuBox)})`,
-  );
-
-  const rows = page.getByRole('menuitemradio');
-  expect((await rows.count()) === 5, 'le menu liste les CINQ modes');
-  expect((await page.getByRole('menuitem', { name: 'Automatique' }).count()) === 1, "« Automatique » est une ligne séparée");
-
-  const summaryRow = page.getByRole('menuitemradio', { name: /Résumé/ });
-  const riverRow = page.getByRole('menuitemradio', { name: /Rivière/ });
-  /**
-   * INVERSÉ (#5695) — le Résumé Vivant est RENDU depuis ce lot (D-21) : pour
-   * le lecteur de fixture (inscrit), la ligne « Résumé » est désormais
-   * SÉLECTIONNABLE, comme « Focal »/« Script ». Seule « Rivière » reste
-   * désactivée et motivée (elle n'est pas encore rendue, hors périmètre de
-   * #5695).
-   */
-  expect((await summaryRow.isDisabled()) === false, 'Résumé est DISPONIBLE (#5695) — plus jamais désactivé pour un inscrit');
-  await assertRiverBelowThreshold({ riverRow, expect });
-
-  /**
-   * ET une raison LISIBLE, pas seulement présente : voilée avec sa ligne
-   * (`disabled:opacity-40`), elle tombait à 1,49:1 en schéma clair. La barre
-   * n'est pas un chiffre choisi ici — c'est l'encre des lignes DISPONIBLES,
-   * mesurée sur la même page : un mode indisponible dit pourquoi dans la même
-   * encre qu'un mode disponible.
-   */
-  const reasonInk = await page.evaluate(() => {
-    const parse = (v) => {
-      const n = (v.match(/[\d.]+/g) ?? []).map(Number);
-      return n.length >= 3 ? { r: n[0], g: n[1], b: n[2], a: n.length > 3 ? n[3] : 1 } : null;
-    };
-    const over = (t, b) => ({
-      r: t.r * t.a + b.r * (1 - t.a),
-      g: t.g * t.a + b.g * (1 - t.a),
-      b: t.b * t.a + b.b * (1 - t.a),
-      a: 1,
-    });
-    const lum = (c) => {
-      const f = (v) => {
-        const s = v / 255;
-        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-      };
-      return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
-    };
-    const backdrop = (el) => {
-      const layers = [];
-      for (let n = el; n; n = n.parentElement) {
-        const bg = parse(getComputedStyle(n).backgroundColor);
-        if (bg && bg.a > 0) layers.push(bg);
-        if (bg && bg.a === 1) break;
-      }
-      return layers.reduceRight((u, l) => over(l, u), { r: 255, g: 255, b: 255, a: 1 });
-    };
-    const alpha = (el) => {
-      let a = 1;
-      for (let n = el; n; n = n.parentElement) {
-        const o = Number(getComputedStyle(n).opacity);
-        if (!Number.isNaN(o)) a *= o;
-      }
-      return a;
-    };
-    const ratio = (el) => {
-      const bd = backdrop(el);
-      const raw = parse(getComputedStyle(el).color);
-      const text = over({ ...raw, a: raw.a * alpha(el) }, bd);
-      const [a, b] = [lum(text), lum(bd)].sort((x, y) => y - x);
-      return Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100;
-    };
-    const subtitleOf = (title) =>
-      [...document.querySelectorAll('[role="menuitemradio"]')]
-        .filter((b) => (b.textContent ?? '').startsWith(title))
-        .map((b) => b.querySelectorAll('span span')[1])
-        .map((el) => (el ? ratio(el) : null))[0] ?? null;
-    // #5695 : « Résumé » est désormais DISPONIBLE — le témoin d'encre mesure
-    // « Rivière », la seule ligne encore désactivée et motivée.
-    return { available: subtitleOf('Script'), unavailable: subtitleOf('Rivière') };
-  });
-  expect(
-    reasonInk.unavailable !== null && reasonInk.unavailable === reasonInk.available,
-    `la raison d'un mode indisponible est écrite dans la MÊME encre qu'une ligne disponible (${JSON.stringify(reasonInk)})`,
-  );
-
-  await page.screenshot({ path: join(CAPTURES, 'thread-menu-dark.png') });
-
-  // --- 3 : sélectionner « Bulles » a un EFFET, qui PERSISTE.
-  await page.getByRole('menuitemradio', { name: /Bulles/ }).click();
-  await page.waitForTimeout(300);
-  expect((await page.locator('main li .rounded-bubble').count()) > 0, "sélectionner « Bulles » rend RÉELLEMENT des bulles");
-  expect((await page.locator('main li [data-reading-mode]').count()) === 0, 'plus aucune rangée plate en mode bulles');
-
-  await page.reload({ waitUntil: 'load' });
-  await page.waitForSelector('main li');
-  await page.waitForTimeout(400);
-  expect((await page.locator('main li .rounded-bubble').count()) > 0, 'le choix « Bulles » SURVIT à un rechargement');
-
-  await page.getByRole('button', { name: /Mode de lecture/ }).click();
-  await page.waitForTimeout(200);
-  await page.getByRole('menuitem', { name: 'Automatique' }).click();
-  await page.waitForTimeout(300);
-  expect(
-    (await page.locator('main li [data-reading-mode="script"]').count()) > 0,
-    '« Automatique » revient au Script (#8147)',
-  );
-
-  /**
-   * --- défauts 1/5, SOLDÉS par #5648 : « Focal » et « Script » ne se
-   * distinguent plus par une courbe continue (retirée d'iOS le 2026-08-24,
-   * `apps/ios/decisions.md:328`) mais par l'ÉLECTION d'une rangée au
-   * défilement soutenu — voir le bloc « --- 10 » ci-dessous, sur
-   * `/c/c-salon-riviere` (seule conversation du jeu qui défile assez pour
-   * armer la scène ; `c-deploiement`, 7 messages, ne le permettait pas —
-   * l'ancien garde `scrollSlack > 4` SAUTAIT sa propre mesure, ce qui ne
-   * PROUVAIT rien, spécification #5648 §2).
-   */
-
-  /**
-   * AU CLAVIER, de bout en bout (défaut #5566 §9, corrigé) : `Enter` ouvre le
-   * menu ET pose le focus sur la ligne COURANTE (elle en était exclue —
-   * `disabled` la rendait inatteignable alors qu'elle porte la SEULE coche du
-   * menu) ; `ArrowDown` déplace RÉELLEMENT le focus (les flèches ne
-   * bougeaient rien) ; `Enter` sur la ligne atteinte change le mode ;
-   * `Escape` referme en rendant le focus au chip.
-   */
-  await page.getByRole('button', { name: /Mode de lecture/ }).focus();
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(200);
-  const focusedOnOpen = await page.evaluate(() => ({
-    role: document.activeElement?.getAttribute('role'),
-    checked: document.activeElement?.getAttribute('aria-checked'),
-  }));
-  expect(
-    focusedOnOpen.role === 'menuitemradio' && focusedOnOpen.checked === 'true',
-    `à l'ouverture, le focus entre DANS le menu, sur la ligne COURANTE — cochée (${JSON.stringify(focusedOnOpen)})`,
-  );
-  await page.keyboard.press('ArrowDown');
-  const afterArrow = await page.evaluate(() => document.activeElement?.textContent ?? '');
-  expect(
-    afterArrow.startsWith('Bulles'),
-    `ArrowDown déplace RÉELLEMENT le focus vers la ligne suivante (« ${afterArrow} »)`,
-  );
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(300);
-  expect(
-    (await page.locator('main li .rounded-bubble').count()) > 0,
-    'au clavier, Entrée sur la ligne atteinte par les flèches change RÉELLEMENT le mode (Bulles)',
-  );
-  expect(
-    await page.evaluate(() => document.activeElement?.getAttribute('aria-haspopup') === 'menu'),
-    'le focus revient au chip après un choix — jamais perdu sur le document',
-  );
-
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(200);
-  const focusedAfterReopen = await page.evaluate(() => document.activeElement?.textContent ?? '');
-  expect(
-    focusedAfterReopen.startsWith('Bulles'),
-    're-ouvert, le focus se pose de nouveau sur la ligne COURANTE (Bulles)',
-  );
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(150);
-  /* Le menu refermé SORT en fondu (#18327) : sa copie en sortie, inerte, n'est plus un menu ouvert. */
-  expect((await page.locator('[role="menu"]:not([data-leaving])').count()) === 0, 'Escape referme le menu');
-  expect(
-    await page.evaluate(() => document.activeElement?.getAttribute('aria-haspopup') === 'menu'),
-    'Escape rend le focus au chip',
-  );
+  // --- 2, 7, 3 : le choix du mode, avec le fond (#24154) — `lib/check-mode-choice.mjs`.
+  await checkModeChoice({ page, expect, CAPTURES });
 
   await context.close();
 }
@@ -1045,10 +870,7 @@ const noRowCarriesContinuousPerspective = (page) =>
   );
 
   // (6) SCRIPT : le même geste soutenu n'élit JAMAIS, et ne monte pas de scène.
-  await page.getByRole('button', { name: /Mode de lecture/ }).click();
-  await page.waitForTimeout(150);
-  await page.getByRole('menuitemradio', { name: /Script/ }).click();
-  await page.waitForTimeout(300);
+  expect(await chooseReadingMode(page, /^Script/), 'le mode Script se choisit avec le fond (#24154)');
   expect(
     (await page.locator('main li [data-reading-mode="script"]').count()) > 0,
     'le mode Script est bien actif pour ce test',
@@ -1149,10 +971,7 @@ const noRowCarriesContinuousPerspective = (page) =>
   );
 
   // SCRIPT : le révélé vit AUSSI en Script (D-22), sans jamais élire.
-  await page.getByRole('button', { name: /Mode de lecture/ }).click();
-  await page.waitForTimeout(150);
-  await page.getByRole('menuitemradio', { name: /Script/ }).click();
-  await page.waitForTimeout(300);
+  expect(await chooseReadingMode(page, /^Script/), 'le mode Script se choisit avec le fond (#24154)');
   const { opacities: scriptDuring } = await waitForRevealedOpacity(page, { sample: metaOpacities });
   expect(
     scriptDuring.some((o) => o === 1),

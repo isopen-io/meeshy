@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="game2_duo_no_friends">تحتاج إلى صديق مقبول لتعقد تحالفًا.</string>
-    <string name="game2_league_locked">تُفتح المبارزة عند المستوى ⁦%1$s⁩ · أنت في المستوى ⁦%2$s⁩</string>
     <string name="game2_settings_hidden_card">اللعبة مخفية على هذا الجهاز.</string>
     <string name="game_atlas_tiers_prestige">يُتاح الانبعاث عند المستوى %1$s: وهو اختياري، ويمكن لنورك أن يواصل النمو.</string>
     <string name="game_concept_atlas_tip_2">انتظر ردّه: لا بد من رسالة في كل اتجاه.</string>

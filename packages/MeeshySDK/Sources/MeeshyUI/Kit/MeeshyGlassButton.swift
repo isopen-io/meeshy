@@ -85,10 +85,12 @@ public struct MeeshyGlassButtonFace<Glyph: View, Badge: View>: View {
             .accessibilityHidden(true)
             .frame(width: recipe.diameter, height: recipe.diameter)
             .background { MeeshyGlassButtonFillLayer(recipe: recipe, isDark: isDark) }
+            // La pastille est du CONTENU du verre (#23518) : posée après lui, un conteneur de verre
+            // (`MeeshyGlassGroup`) la composite sous le disque.
+            .overlay(alignment: .topTrailing) { badge.accessibilityHidden(true) }
             .modifier(MeeshyGlassButtonGlassLayer(request: recipe.glass, tone: tone, tint: tint, isPressed: isPressed))
             .meeshyAnimation(.easeInOut(duration: MeeshyGlassButtonRecipe.toneFadeDuration), value: recipe.kind)
             .onHover { isHovered = $0 }
-            .overlay(alignment: .topTrailing) { badge.accessibilityHidden(true) }
             .opacity(recipe.opacity)
     }
 

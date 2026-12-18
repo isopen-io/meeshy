@@ -52,6 +52,8 @@ import {
   type AdminPersonRef,
 } from './oversight-people';
 import { OPEN_REPORT_STATUSES } from '../../services/reports/priorityQueue';
+import { stickerFromMetadata } from '../../services/stickers/messageSticker';
+import type { StickerRef } from '@meeshy/shared/types/sticker-ref';
 
 const EXCERPT_LENGTH = 120;
 const POST_KINDS: ReadonlySet<string> = new Set(['post', 'story', 'reel', 'status']);
@@ -64,6 +66,11 @@ export type ReportedEntity = {
   readonly label: string | null;
   readonly owner: AdminPersonRef | null;
   readonly excerpt: string | null;
+  /**
+   * #23142 — la référence du sticker que porte le message ou le commentaire signalé, sous la MÊME porte
+   * que l'extrait ; son texte est l'extrait. Un sticker hérité n'en a pas.
+   */
+  readonly sticker: StickerRef | null;
   readonly isProtected: boolean;
   readonly deleted: boolean;
   readonly conversation: { readonly id: string; readonly title: string | null } | null;
@@ -97,6 +104,7 @@ const UNKNOWN: Resolved = {
   label: null,
   owner: null,
   excerpt: null,
+  sticker: null,
   isProtected: false,
   deleted: false,
   conversation: null,
@@ -209,6 +217,7 @@ export async function enrichReports<Row extends RawReport>(
             select: {
               id: true,
               content: true,
+              metadata: true,
               conversationId: true,
               deletedAt: true,
               ...messageContentProtectionSelect,
@@ -255,7 +264,7 @@ export async function enrichReports<Row extends RawReport>(
     lookup(commentIds, (ids) =>
       prisma.postComment.findMany({
         where: { id: { in: ids } },
-        select: { id: true, content: true, deletedAt: true, author: { select: ADMIN_PERSON_SELECT } },
+        select: { id: true, content: true, metadata: true, deletedAt: true, author: { select: ADMIN_PERSON_SELECT } },
         take: ids.length,
       })
     ),
@@ -284,6 +293,8 @@ export async function enrichReports<Row extends RawReport>(
 
   const excerptIf = (allowed: boolean, text: string | null | undefined): string | null =>
     options.canSeeExcerpt && allowed ? clip(text) : null;
+  const stickerIf = (allowed: boolean, metadata: unknown): StickerRef | null =>
+    options.canSeeExcerpt && allowed ? stickerFromMetadata(metadata)?.ref ?? null : null;
 
   const resolve = (type: string, id: string, reportIsOpen: boolean): Resolved => {
     if (type === 'user') {
@@ -301,6 +312,7 @@ export async function enrichReports<Row extends RawReport>(
         label: null,
         owner: messageOwner({ ...row.sender, user: toAdminPerson(row.sender.user) }),
         excerpt: excerptIf(!isProtected && readable, row.content),
+        sticker: stickerIf(!isProtected && readable, row.metadata),
         isProtected,
         deleted,
         conversation: { id: row.conversationId, title: titleOf(row.conversationId) },
@@ -334,7 +346,13 @@ export async function enrichReports<Row extends RawReport>(
       const row = comments.get(id);
       if (!row) return GONE;
       const deleted = row.deletedAt !== null;
-      return { ...UNKNOWN, owner: toAdminPerson(row.author), excerpt: excerptIf(!deleted, row.content), deleted };
+      return {
+        ...UNKNOWN,
+        owner: toAdminPerson(row.author),
+        excerpt: excerptIf(!deleted, row.content),
+        sticker: stickerIf(!deleted, row.metadata),
+        deleted,
+      };
     }
     if (type === 'sound') {
       const row = sounds.get(id);

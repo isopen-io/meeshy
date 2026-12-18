@@ -1,4 +1,5 @@
 import Foundation
+import MeeshySDK
 
 // ============================================================================
 // MARK: - RecentMediaAsset
@@ -22,6 +23,15 @@ nonisolated struct RecentMediaAsset {
 
     let assetId: String
     let payload: Payload
+
+    /// Des médias résolus que personne ne prendra : la copie temporaire d'une
+    /// vidéo ne reste pas en clair dans `tmp`.
+    static func discardTemporaryCopies(_ assets: [RecentMediaAsset]) {
+        assets.forEach {
+            guard case .video(let file) = $0.payload else { return }
+            FileManager.default.removeItemLogging(at: file, context: "recent-media kernel temporary cleanup")
+        }
+    }
 }
 
 // ============================================================================

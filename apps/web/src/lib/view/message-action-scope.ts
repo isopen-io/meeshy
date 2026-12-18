@@ -1,3 +1,4 @@
+import { END_TO_END_MODE, endToEndSealsRow } from '@meeshy/shared/utils/end-to-end-row';
 import {
   messageActionsFor,
   viewerIsRegistered,
@@ -114,17 +115,23 @@ const UNREAD_REGIME = 'unread';
  */
 export const menuRegimeKnown = (conversation: ActionConversation): boolean => conversation.encryptionMode !== UNREAD_REGIME;
 
+const servedRegimeOf = (conversation: Pick<Conversation, 'encryptionMode'> | undefined): string | null =>
+  conversation === undefined || !('encryptionMode' in conversation) ? UNREAD_REGIME : conversation.encryptionMode ?? null;
+
 /**
  * La conversation que la loi lit — un type inconnu n'ouvre rien qui dépende du
  * type, et un régime que la passerelle n'a pas SERVI (champ absent, forme
  * allégée d'un cache) est inconnu, jamais en clair : seul un `null` servi dit
- * « sans chiffrement » (#11372).
+ * « sans chiffrement » (#11372). Une conversation que ce navigateur a APPRISE
+ * chiffrée de bout en bout (`endToEndRegimeLedger`, #12949) le reste pour la
+ * loi, quoi que la passerelle serve ensuite (`learnedEndToEnd`, #24483).
  */
 export const menuConversationOf = (
   conversation: Pick<Conversation, 'type' | 'encryptionMode' | 'isActive' | 'isAnnouncementChannel' | 'defaultWriteRole'> | undefined,
+  regime: { readonly learnedEndToEnd?: boolean } = {},
 ): ActionConversation => ({
   type: conversation?.type ?? 'unknown',
-  encryptionMode: conversation === undefined || !('encryptionMode' in conversation) ? UNREAD_REGIME : conversation.encryptionMode ?? null,
+  encryptionMode: regime.learnedEndToEnd === true ? END_TO_END_MODE : servedRegimeOf(conversation),
   isActive: conversation?.isActive ?? null,
   isAnnouncementChannel: conversation?.isAnnouncementChannel ?? null,
   defaultWriteRole: conversation?.defaultWriteRole ?? null,
@@ -176,14 +183,34 @@ const actionViewerOf = (viewer: MenuViewer): ActionViewer => ({ ...viewer, parti
 /** Un inscrit, jamais un invité — la loi partagée (`viewerIsRegistered`) : le favori, l'épingle et la suppression le demandent. */
 export const menuViewerRegistered = (viewer: MenuViewer): boolean => viewerIsRegistered(actionViewerOf(viewer));
 
-/** Les verdicts et les groupes de `messageActionsFor` pour CE lecteur, à l'instant `now` (jamais une seconde horloge). */
+/**
+ * LE WEB N'ENVOIE PAS DE SIGNAL CHIFFRÉ (#24483) — en bout en bout, réagir et
+ * épingler voyagent en signaux chiffrés (#13142) et les routes en clair
+ * répondent `409 E2EE_SIGNAL_CHANNEL_REQUIRED`, jugées sur le régime de la
+ * conversation. Le geste est donc absent sur une ligne scellée comme sur toute
+ * ligne d'une conversation chiffrée de bout en bout (`endToEndSealsRow`, la loi
+ * de #24341) ; une ligne `server` / `hybrid` le garde. iOS et Android envoient
+ * le signal : la loi partagée ne change pas, seule cette porte retire.
+ */
+const signalsTravelSealed = (message: ActionMessage, conversation: ActionConversation): boolean =>
+  endToEndSealsRow({ isEncrypted: message.isEncrypted, encryptionMode: message.encryptionMode, content: message.content }) ||
+  endToEndSealsRow({ encryptionMode: conversation.encryptionMode });
+
+const withoutSealedSignals = (actions: MessageActions): MessageActions => ({
+  ...actions,
+  groups: { ...actions.groups, organize: [] },
+  verdicts: { ...actions.verdicts, canReact: false, pin: null },
+});
+
+/** Les verdicts et les groupes de `messageActionsFor` pour CE lecteur, à l'instant `now` (jamais une seconde horloge), dans ce que le web sait envoyer. */
 export function messageActionsOf(message: ActionMessage, scope: ActionScope, input: { readonly now: number; readonly failed?: boolean }): MessageActions {
-  return messageActionsFor({
+  const actions = messageActionsFor({
     message: subjectOf(message, input.failed === true),
     conversation: scope.conversation,
     viewer: actionViewerOf(scope.viewer),
     now: input.now,
   });
+  return signalsTravelSealed(message, scope.conversation) ? withoutSealedSignals(actions) : actions;
 }
 
 /**

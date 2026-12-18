@@ -38,6 +38,9 @@ export function commentMediaAttachment(piece: FeedMedia, commentId: string): Att
     ...(width !== undefined ? { width } : {}),
     ...(height !== undefined ? { height } : {}),
     ...(duration !== undefined ? { duration } : {}),
+    /* #24125 — la transcription et les versions traduites voyagent jusqu'au plein écran : sans elles, ni texte, ni drapeaux, ni saut au segment. */
+    ...(piece.transcription !== undefined && piece.transcription !== null ? { transcription: piece.transcription } : {}),
+    ...(piece.translations !== undefined && piece.translations !== null ? { translations: piece.translations } : {}),
     uploadedBy: '',
     isAnonymous: false,
     createdAt: EPOCH_ISO,

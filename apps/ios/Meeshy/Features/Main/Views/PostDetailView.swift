@@ -48,7 +48,6 @@ struct PostDetailView: View {
     @State var sentPost: SharedContentWrapper?
     @State var selectedProfileUser: ProfileSheetUser?
     @State var likeScale: CGFloat = 1.0
-    @State var secondaryLangCode: String? = nil
     @State var activeDisplayLangCode: String? = nil
     @State var fullscreenMediaId: String? = nil
     @State var showFullscreenGallery = false
@@ -56,6 +55,7 @@ struct PostDetailView: View {
     /// détail.
     @State var detailSceneIndex: Int = 0
     @State var audioFullscreen: AudioFullscreenSource?
+    @State var chosenAudioLanguages: [String: String] = [:]
     /// Lieu du post ouvert plein écran (sticker / carte de la page Detail).
     @State var detailFullscreenPlace: BubbleFullscreenPlace?
     /// Muet LOCAL du canvas story inline (natif OU repost-de-story, RF3) —
@@ -94,10 +94,9 @@ struct PostDetailView: View {
     // Comment attachments + real voice capture (parity with feed/reels composer).
     @State var commentAttachments: [ComposerAttachment] = []
     @State var commentLibrary = CommentLibraryLink()
-    @State var showCommentPhotoPicker: Bool = false
-    @State var commentPhotoItems: [PhotosPickerItem] = []
+    @State var commentLibraryOpening: [String]? = nil
+    @State var commentRecentEdit: RecentMediaPick? = nil
     @State var showCommentFilePicker: Bool = false
-    @State var showCommentLocationPicker: Bool = false
     /// Lieu choisi via le picker, en attente d'envoi — transporté jusqu'au
     /// commentaire à l'envoi (contrairement à `FeedCommentsSheet`, dont le
     /// transport arrive dans une tâche ultérieure du plan).
@@ -411,11 +410,9 @@ struct PostDetailView: View {
                         // Par `onGeometryChange` : une préférence ne délivrait ici que `.zero` (#6708).
                         .onGeometryChange(for: CGSize.self) { $0.size } action: { sceneMeasures = sceneMeasures.recordingViewport($0, composerIsFocused: composerIsFocused) }
                         .onAppear {
-                            if showComments {
-                                delayed.run(after: .milliseconds(500)) {
-                                    attemptScrollToTargetComment(using: scrollProxy)
-                                }
-                            }
+                            ContentOpenTrace.shared.noteShown(.post)
+                            guard showComments else { return }
+                            delayed.run(after: .milliseconds(500)) { attemptScrollToTargetComment(using: scrollProxy) }
                         }
                         // Comments load asynchronously (and paginate), so the
                         // target may not exist at first render. Retry the scroll
@@ -493,7 +490,7 @@ struct PostDetailView: View {
                             : String(localized: "feed.post.save", defaultValue: "Enregistrer", bundle: .main)),
                     systemImage: canSaveMedia ? "arrow.down.to.line" : (isPostBookmarked ? "bookmark.fill" : "bookmark"),
                     save: { canSaveMedia ? requestSaveMedia() : toggleDetailBookmark() },
-                    imager: displayPost.flatMap { PostSaveAction.imagerAction(for: $0, coordinator: mediaSaveCoordinator) }
+                    post: displayPost, coordinator: mediaSaveCoordinator
                 )
                 CommentSettingsMenuItem.offered(for: displayPost) { Task { await viewModel.toggleComments() } }
                 if displayPost?.authorId == AuthManager.shared.currentUser?.id {

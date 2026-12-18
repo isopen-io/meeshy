@@ -168,11 +168,18 @@ const ASYMETRIES: readonly {
     events: ['bring:ring'],
   },
   {
+    absents: ['web'],
+    raison:
+      "le coffre My Kernel (#21480, PR #21482 et #21484) : iOS et Android (PR #23850) portent leur lot client ; "
+      + 'le web ouvrira le coffre avec le sien, sous la même issue.',
+    events: ['kernel:state'],
+  },
+  {
     absents: ['web', 'android'],
     raison:
-      "le coffre My Kernel (#21480, PR #21482 et #21484) : iOS porte le premier lot client ; le web et "
-      + 'Android ouvriront le coffre avec leurs propres lots, sous la même issue.',
-    events: ['kernel:state'],
+      "« Tu es où ? » (#23175) : iOS porte le premier lot client et lit la demande de position et sa "
+      + 'réponse ; le web (#23176) et Android (#23177) les liront avec leurs jumelles, sous le même milestone.',
+    events: ['location:ask-answered', 'location:asked'],
   },
   {
     absents: ['android', 'ios'],

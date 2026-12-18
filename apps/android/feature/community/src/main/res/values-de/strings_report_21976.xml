@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="community_report_menu">Community melden</string>
-    <string name="community_report_title">Warum meldest du diese Community?</string>
-    <string name="community_report_not_found">Diese Community wurde nicht gefunden.</string>
-</resources>

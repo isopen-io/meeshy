@@ -12,6 +12,7 @@ import me.meeshy.sdk.model.relation.BringSent
 import me.meeshy.sdk.model.relation.RelationPersonSettings
 import me.meeshy.sdk.model.relation.RelationReceptionSetting
 import me.meeshy.sdk.model.relation.RelationShareGrant
+import me.meeshy.sdk.model.relation.RelationSubscription
 import org.junit.Test
 
 /**
@@ -49,6 +50,12 @@ class BringSendControlTest {
             userId: String,
             grant: RelationShareGrant,
             granted: Boolean,
+        ): RelationPersonSettings? = null
+
+        override suspend fun setSubscribed(
+            userId: String,
+            subscription: RelationSubscription,
+            subscribed: Boolean,
         ): RelationPersonSettings? = null
     }
 
@@ -123,6 +130,16 @@ class BringSendControlTest {
         control.send()
 
         assertThat(control.state.value.look).isEqualTo(BringLook.HIDDEN)
+        assertThat(control.state.value.notice).isNull()
+    }
+
+    @Test
+    fun `un envoi annule avant de sonner ne dit aucun echec, et le bouton reste (#23953)`() {
+        val control = loaded(FakeGateway(outcome = BringSendOutcome.Cancelled))
+
+        control.send()
+
+        assertThat(control.state.value.look).isEqualTo(BringLook.SEND)
         assertThat(control.state.value.notice).isNull()
     }
 

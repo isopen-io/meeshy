@@ -118,6 +118,8 @@ export type AccountVault = {
    * retire du coffre dans tous les cas : ils deviennent la session active. */
   take(userId: string): PreservedSession | null;
   hasPreservedSession(userId: string): boolean;
+  preserved(userId: string): PreservedSession | null;
+  restash(userId: string, session: PreservedSession): void;
   forget(userId: string): void;
 };
 
@@ -148,7 +150,10 @@ export function createAccountVault({
     );
   };
 
-  const live = (session: PreservedSession | null): session is PreservedSession => session !== null && session.expiresAt > now();
+  /* Seule une session GARDÉE est rangée (`leaveActive`), et une session
+     gardée dépasse son horizon annoncé : elle se renouvelle une fois reprise
+     (#23996), et c'est le refus de la passerelle qui la ferme. */
+  const live = (session: PreservedSession | null): session is PreservedSession => session !== null;
 
   return {
     list: () => sorted(here()),
@@ -172,6 +177,8 @@ export function createAccountVault({
       return live(session) ? session : null;
     },
     hasPreservedSession: (userId) => live(here().find((account) => account.user.id === userId)?.session ?? null),
+    preserved: (userId) => here().find((account) => account.user.id === userId)?.session ?? null,
+    restash: (userId, session) => update(userId, (account) => (account.session === null ? account : { ...account, session })),
     forget: (userId) => update(userId, () => null),
   };
 }
@@ -255,6 +262,7 @@ export function createAccountSwitcher({
 
   return {
     admit: (user, keepsSession) => {
+      if (keepsSession !== undefined && heldAccountOf(store.getState().session)?.user.id === user.id) store.getState().keepSession(keepsSession);
       vault.noteActive(user, keepsSession);
       keepWithinLimit(user.id);
     },
@@ -272,6 +280,7 @@ export function createAccountSwitcher({
         token: session.token,
         sessionToken: session.sessionToken,
         expiresIn: (session.expiresAt - now()) / 1000,
+        kept: target.keepsSession,
       });
       vault.noteActive(target.user);
       keepWithinLimit(target.user.id);

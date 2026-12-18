@@ -22,6 +22,8 @@ nonisolated enum UnifiedMapCardRow {
     static let settleCalm: Duration = .milliseconds(150)
     /// Les voisines montées de part et d'autre de la fiche centrée.
     static let mountedNeighbors = 1
+    /// La moitié de l'ancienne fiche (196 pt, #24114) : deux rangées, l'en-tête et les boutons.
+    static let minimumCardHeight: Double = 98
 
     static func metrics(containerWidth: Double) -> UnifiedMapCardRowMetrics {
         let available = max(0, containerWidth - 2 * (peek + spacing))
@@ -68,6 +70,38 @@ nonisolated enum UnifiedMapCardRow {
         let lower = max(0, center - mountedNeighbors)
         let upper = min(rail.count - 1, center + mountedNeighbors)
         return Set(rail[lower...upper])
+    }
+}
+
+/// Ce que l'arrêt sur une page demande : ouvrir ma fiche, ou choisir la personne.
+nonisolated enum UnifiedMapCardSettle: Equatable, Sendable {
+    case me
+    case person(String)
+}
+
+/// LES PAGES DE LA RANGÉE (#24116) : MA fiche d'abord, puis celle de chaque personne localisée, dans l'ordre du rail.
+/// Balayer d'une fiche à l'autre change de personne ; balayer tout à gauche, au-delà du premier ami, ramène sur ma
+/// fiche et ses réglages. Ma page porte l'identifiant de ma tête de rail : le rail et la rangée disent le même choix.
+nonisolated enum UnifiedMapCardPages {
+    static let me = UnifiedMapRailModel.meId
+
+    static func ids(people: [String]) -> [String] {
+        [me] + people.filter { $0 != me }
+    }
+
+    /// La page au centre : la personne choisie si elle a sa fiche, sinon la mienne.
+    static func centered(selected: String?, in pages: [String]) -> String {
+        guard let selected, pages.contains(selected) else { return me }
+        return selected
+    }
+
+    static func settled(on id: String) -> UnifiedMapCardSettle {
+        id == me ? .me : .person(id)
+    }
+
+    /// Les personnes parmi les pages montées : seules elles ont des signaux à suivre et un lieu à nommer.
+    static func people(in mounted: Set<String>) -> Set<String> {
+        mounted.subtracting([me])
     }
 }
 

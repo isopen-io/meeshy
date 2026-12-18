@@ -45,7 +45,7 @@ final class ComposerFileImporterTests: XCTestCase {
     }
 
     func test_importFiles_sourcesSheetFile_isRemovedAfterCopy() throws {
-        let source = try XCTUnwrap(SourceFiles.write(Data("scène".utf8), name: "scene.jpg"))
+        let source = try XCTUnwrap(SourceFiles.move(try writeLooseFile(named: "scene.jpg"), name: "scene.jpg"))
 
         let result = importCopies([source])
 
@@ -56,7 +56,7 @@ final class ComposerFileImporterTests: XCTestCase {
     }
 
     func test_importFiles_sourcesSheetFile_keepsItsOriginalName() throws {
-        let source = try XCTUnwrap(SourceFiles.write(Data("scène".utf8), name: "vacances.jpg"))
+        let source = try XCTUnwrap(SourceFiles.move(try writeLooseFile(named: "vacances.jpg"), name: "vacances.jpg"))
 
         let result = importCopies([source])
 
@@ -257,7 +257,6 @@ final class ComposerFileImporterTests: XCTestCase {
         var state = ConversationComposerState()
         state.fileImportIssue = .unreadable(fileName: "scan.pdf")
         state.attachmentSheetOnScreen = true
-        state.showSourcesSheet = false
 
         XCTAssertNil(state.presentedFileImportIssue(on: .conversation))
         XCTAssertNil(state.presentedFileImportIssue(on: .attachmentSheet))

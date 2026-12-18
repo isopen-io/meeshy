@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.composer.ComposerOneLineLayout
+import me.meeshy.sdk.model.composer.ComposerTrailingSlot
 import me.meeshy.sdk.model.composer.PendingAttachmentsState
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
@@ -208,18 +210,25 @@ class ChatHostsSmokeTest {
         compose.setContent {
             MeeshyTheme(darkTheme = false) {
                 ComposerInputRow(
-                    isEditing = false,
-                    hasAttachmentTiles = false,
-                    attachmentTrayOpen = false,
                     fieldValue = TextFieldValue("Bonjour"),
-                    showMic = false,
+                    onFieldChange = {},
+                    placement = ComposerOneLineLayout.placement(ComposerOneLineLayout.Context(hasText = true)),
+                    trailing = listOf(ComposerTrailingSlot.Item.SEND),
+                    showsPlus = false,
+                    attachmentTrayOpen = false,
                     hasSomethingToSend = true,
                     sendEnabled = true,
                     accentColor = Color.Blue,
-                    onToggleTray = {},
-                    onFieldChange = {},
-                    onRequestVoice = {},
-                    onSend = { sent += 1 },
+                    actions = ComposerLineActions(
+                        onToggleTray = {},
+                        onRequestVoice = {},
+                        onWand = {},
+                        onMention = {},
+                        onEmojiRail = {},
+                        onLargeEmojis = {},
+                        onPickLanguage = {},
+                        onSend = { sent += 1 },
+                    ),
                 )
             }
         }

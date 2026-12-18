@@ -88,7 +88,8 @@ struct BubbleExpandableText: View, Equatable {
     /// `MessageTextRenderer.render` produit une `AttributedString` dont
     /// chaque run porte sa police explicite : un `.font()` externe serait un
     /// no-op silencieux.
-    var fontSize: CGFloat = 15
+    var fontSize: CGFloat = Self.baseFontSize
+    static let baseFontSize: CGFloat = 15
     /// Dépliage piloté par l'hôte. `nil` ⇒ l'environnement
     /// (`longMessageExpansion`) ; à défaut, un état local — un hôte qui ne
     /// sait rien du dépliage garde un texte qui se déplie et se replie.

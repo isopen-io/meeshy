@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import SwiftUI
+import MeeshyUI
 
 enum CallSelfTileScale: Int, CaseIterable, Comparable, Sendable {
     case x1 = 1
@@ -132,17 +133,13 @@ final class CallSelfTileMemory: CallSelfTileRemembering {
     }
 }
 
-/// Loi 4 — le liseré de la vignette porte la couleur de la personne qu'elle
-/// montre : la mienne, ou celle de l'autre quand les flux sont permutés.
-/// Pas d'identifiant ⇒ pas de couleur inventée.
-nonisolated enum CallSelfTileStroke {
-    static let lineWidth: CGFloat = 2
-
-    static func colorKey(showsLocal: Bool, myId: String?, peerId: String?) -> String? {
-        let key = showsLocal ? myId : peerId
-        guard let key, !key.isEmpty else { return nil }
-        return key
-    }
+/// **#24304 — les petits cadres d'un appel n'ont aucun contour** (demande du porteur) :
+/// « Vous », les tuiles de groupe, la vignette réduite et son incrustation se détachent du fond par
+/// l'ombre portée de leur bordure, la même partout (`CallFrameEdgeShadow`).
+nonisolated enum CallFrameEdge {
+    static let shadowOpacity = MeeshyOpacity.medium
+    static let shadowRadius: CGFloat = 8
+    static let shadowY: CGFloat = 4
 }
 
 /// #17982 — la plaque de ma vignette de duo : le composant de plaque du groupe (`CallTileNameplate`),

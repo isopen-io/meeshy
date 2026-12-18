@@ -2,32 +2,27 @@ import XCTest
 import MeeshySDK
 @testable import Meeshy
 
-/// **Les effets du message s'ouvrent en petit panneau, comme la durée
-/// éphémère** (#7967, directive porteur 2026-09-25).
+/// **Les effets du message s'ouvrent dans le verre, jamais en feuille** (#7967),
+/// et depuis #24355 par le menu de la baguette : la rangée d'outils et son
+/// panneau d'effets sont partis (A1).
 @MainActor
 final class ComposerEffectsPanelTests: XCTestCase {
 
-    func test_lePanneau_nArmeAucuneProtection() {
-        let protections: MessageEffectFlags = [.ephemeral, .blurred, .viewOnce]
-        XCTAssertTrue(
-            EffectsPickerView.panelFlags.intersection(protections).isEmpty,
-            "éphémère, flou et vue unique vivent à la barre d'outils — « Tout effacer » ne doit pas les retirer"
-        )
-    }
-
-    func test_lePanneau_porteLesDixEffetsDApparitionEtPermanents() {
+    func test_lesSousMenus_portentLesDixEffetsDApparitionEtContinus() {
+        let effets = (ComposerWandMenu.appearances + ComposerWandMenu.continuous).compactMap { effect -> MessageEffectFlags? in
+            if case .flag(let flag, _) = effect { return flag }
+            return nil
+        }
         let attendus: MessageEffectFlags = [.shake, .zoom, .explode, .confetti, .fireworks, .waoo,
                                             .glow, .pulse, .rainbow, .sparkle]
-        XCTAssertEqual(EffectsPickerView.panelFlags, attendus)
+        XCTAssertEqual(effets.reduce(MessageEffectFlags()) { $0.union($1) }, attendus)
+        XCTAssertEqual(effets.count, 10)
     }
 
-    func test_laBaguette_ouvreLePanneauDansLeComposeur_jamaisUneFeuille() throws {
-        let protections = try Self.source("Meeshy/Features/Main/Components/UniversalComposerBar+Protections.swift")
-        XCTAssertTrue(protections.contains("showEffectsPanel.toggle()"), "la baguette bascule le panneau inline")
-        XCTAssertFalse(protections.contains("onRequestEffectsPicker"), "plus aucun rappel vers une feuille de l'hôte")
-
+    func test_laBaguette_ouvreSonMenuDansLeComposeur_jamaisUneFeuille() throws {
         let layout = try Self.source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
-        XCTAssertTrue(layout.contains("if showEffectsPanel {"), "le panneau est monté dans le verre du composeur")
+        XCTAssertTrue(layout.contains("wandMenu.padding(.top, Self.railTopInset)"), "le menu est monté dans le verre du composeur")
+        XCTAssertFalse(layout.contains("EffectsPickerView("), "plus de panneau d'effets à côté du menu")
 
         let hôte = try Self.source("Meeshy/Features/Main/Views/ConversationView+Composer.swift")
         XCTAssertFalse(hôte.contains("EffectsPickerView("), "la conversation ne présente plus de feuille des effets")

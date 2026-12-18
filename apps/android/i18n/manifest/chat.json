@@ -251,25 +251,9 @@
           "status": "adopted"
         },
         {
-          "androidName": "chat_effect_ephemeral",
-          "status": "android-only"
-        },
-        {
           "catalog": "app",
           "iosKey": "bubble.media.viewOnce",
           "androidName": "chat_effect_view_once",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "effects.active",
-          "androidName": "chat_effects_active",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "effects.inactive",
-          "androidName": "chat_effects_inactive",
           "status": "adopted"
         },
         {
@@ -562,24 +546,6 @@
           "catalog": "app",
           "iosKey": "composer.attach.camera",
           "androidName": "composer_attach_camera",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "composer.attach.file",
-          "androidName": "composer_attach_file_tile",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "composer.attach.location",
-          "androidName": "composer_attach_location",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "composer.attach.photo",
-          "androidName": "composer_attach_photo",
           "status": "adopted"
         },
         {

@@ -129,7 +129,7 @@ export function TargetLink({ target, onClick, ...rest }: SurfaceProps & { readon
          ouvre sa carte, la personne portée de même en `search`. */
       return <Link to={target.route} search={target.search} {...surface} />;
     case 'userProfile':
-      return <Link to="userProfile" params={target.params} {...surface} />;
+      return <Link to="userProfile" params={target.params} {...(target.search === undefined ? {} : { search: target.search })} {...surface} />;
     case 'community':
       /* « Ajouté à la communauté Y » (#18052) — le détail de la communauté. */
       return <Link to="community" params={target.params} {...surface} />;

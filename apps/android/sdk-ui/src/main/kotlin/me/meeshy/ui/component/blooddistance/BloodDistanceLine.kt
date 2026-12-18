@@ -54,8 +54,11 @@ fun rememberBloodDistance(userId: String?): BloodDistanceState? {
     return live
 }
 
-/** Ce que l'écran affiche et ce que TalkBack lit : « à 3,2 km » / « Awa est à 3,2 kilomètres ». */
-data class BloodDistanceWords(val shown: String, val spoken: String)
+/**
+ * Ce que l'écran affiche et ce que TalkBack lit : « à 3,2 km » / « Awa est à 3,2 kilomètres ». [figure] est la distance
+ * nue (« 3,2 km », ou « tout près »), pour une surface qui la pose derrière l'épingle (#24050).
+ */
+data class BloodDistanceWords(val shown: String, val spoken: String, val figure: String = shown)
 
 /** Les mots d'une distance servie, pour une surface qui la pose elle-même (la ligne d'ami de la vue Amis v2). */
 @Composable
@@ -69,6 +72,7 @@ fun bloodDistanceWords(state: BloodDistanceState, name: String): BloodDistanceWo
         )
         is BloodDistanceText.Meters -> BloodDistanceWords(
             shown = stringResource(R.string.blood_distance_at, stringResource(R.string.blood_distance_m, text.number)),
+            figure = stringResource(R.string.blood_distance_m, text.number),
             spoken = stringResource(
                 R.string.blood_distance_spoken,
                 name,
@@ -77,6 +81,7 @@ fun bloodDistanceWords(state: BloodDistanceState, name: String): BloodDistanceWo
         )
         is BloodDistanceText.Kilometers -> BloodDistanceWords(
             shown = stringResource(R.string.blood_distance_at, stringResource(R.string.blood_distance_km, text.number)),
+            figure = stringResource(R.string.blood_distance_km, text.number),
             spoken = stringResource(
                 R.string.blood_distance_spoken,
                 name,

@@ -321,6 +321,14 @@ final class CallScreenTickTests: XCTestCase {
                        "la disposition audio et son en-tête compact")
     }
 
+    /// #24300 — chaque horloge tiquait à la phase de son montage : le bandeau disait 01:58 quand la puce de
+    /// l'en-tête disait 01:57. Une origine COMMUNE les fait relire la durée au même instant.
+    func test_durationClocks_tickTogetherFromOneSharedOrigin() throws {
+        let clock = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallDurationClock.swift"))
+        XCTAssertTrue(clock.contains("TimelineView(.periodic(from: CallDurationTick.origin, by: 1))"))
+        XCTAssertFalse(clock.contains("from: .now"), "une origine par montage désynchronise deux durées affichées ensemble")
+    }
+
     func test_audioRoute_isReadAndChangedOffTheMainThread() throws {
         let service = AppSourceGuard.stripComments(
             try AppSourceGuard.unit("Meeshy/Features/Call/Services/CallAudioRouteService.swift")

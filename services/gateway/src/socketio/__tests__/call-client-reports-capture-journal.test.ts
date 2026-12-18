@@ -15,6 +15,7 @@ const harness = () => {
   const handlers = new Map<string, (data: unknown) => Promise<void>>();
   const relayed: Array<{ room: string; event: string; payload: unknown }> = [];
   const screenCaptureStarted = jest.fn(async (_input: unknown) => true);
+  const mediaChanged = jest.fn(async (_input: unknown) => true);
   const socket = {
     id: 'sock-1',
     rooms: new Set([`call:${CALL}`]),
@@ -41,12 +42,12 @@ const harness = () => {
     resolveActiveCallParticipant: async () => ({ participantId: 'p-karim', userId: 'u-karim' }),
     resolveActiveCallParticipantId: async () => 'p-karim',
     resolveEverCallParticipantId: async () => 'p-karim',
-    captureJournal: { screenCaptureStarted },
+    captureJournal: { screenCaptureStarted, mediaChanged },
     screenshotEnd: createScreenshotEndRelay(5_000),
   } as unknown as CallClientReportDeps;
   registerCallClientReportEvents(deps, socket as never, { getUserId: () => 'u-karim', rememberAuth: () => undefined });
   const send = (data: unknown) => handlers.get(CALL_EVENTS.SCREEN_CAPTURE_DETECTED)?.(data);
-  return { send, relayed, screenCaptureStarted };
+  return { send, relayed, screenCaptureStarted, mediaChanged };
 };
 
 describe('call:screen-capture-detected — la sorte de capture voyage et se garde (#16665)', () => {
@@ -70,13 +71,31 @@ describe('call:screen-capture-detected — la sorte de capture voyage et se gard
     expect(h.screenCaptureStarted).toHaveBeenCalledWith(expect.objectContaining({ kind: 'recording' }));
   });
 
-  it('relaie la fin d’un enregistrement sans rien écrire au journal', async () => {
+  it('#24124 — relaie la fin d’un enregistrement et l’écrit au journal comme un arrêt', async () => {
     const h = harness();
 
     await h.send({ callId: CALL, participantId: 'p-karim', isCapturing: false, kind: 'recording' });
 
     expect(h.relayed[0]?.payload).toEqual(expect.objectContaining({ isCapturing: false, kind: 'recording' }));
     expect(h.screenCaptureStarted).not.toHaveBeenCalled();
+    expect(h.mediaChanged).toHaveBeenCalledWith({ callId: CALL, participantId: 'p-karim', userId: 'u-karim', kind: 'recording-stopped' });
+  });
+
+  it('la fin d’une capture ponctuelle n’a rien à écrire : elle n’a pas de durée', async () => {
+    const h = harness();
+
+    await h.send({ callId: CALL, participantId: 'p-karim', isCapturing: false, kind: 'screenshot' });
+
+    expect(h.mediaChanged).not.toHaveBeenCalled();
+  });
+
+  it('relaie quand même si l’écriture de l’arrêt échoue', async () => {
+    const h = harness();
+    h.mediaChanged.mockRejectedValueOnce(new Error('db down'));
+
+    await h.send({ callId: CALL, participantId: 'p-karim', isCapturing: false, kind: 'recording' });
+
+    expect(h.relayed).toHaveLength(1);
   });
 
   it('relaie quand même si l’écriture au journal échoue', async () => {

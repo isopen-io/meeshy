@@ -47,7 +47,6 @@ import me.meeshy.ui.component.avatar.FriendAvatar
 import me.meeshy.ui.component.avatar.FriendAvatarNameGap
 import me.meeshy.ui.component.avatar.LocalSocialChrome
 import me.meeshy.ui.component.avatar.avatarCircleSpoken
-import me.meeshy.ui.component.avatar.circleBadgeIcon
 import me.meeshy.ui.component.avatar.listeningOrbitText
 import me.meeshy.ui.component.avatar.listeningSpoken
 import me.meeshy.ui.component.avatar.rememberListening
@@ -58,7 +57,6 @@ import me.meeshy.ui.component.blooddistance.bloodDistanceWords
 import me.meeshy.ui.component.blooddistance.rememberBloodDistance
 import me.meeshy.ui.component.chrome.FriendFlamePill
 import me.meeshy.ui.component.chrome.friendFlameSpoken
-import me.meeshy.ui.component.circles.levelTitle
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
@@ -78,7 +76,8 @@ internal const val FriendRowDetailTestTag: String = "friend-row-detail"
  * - A1–A3 : l'avatar complet ([FriendAvatar]) — contour équipé, humeur en haut à droite, présence en bas à droite,
  *   pastille de cercle en bas à gauche, capsule de batterie pendant un épisode, orbite d'écoute autour.
  * - A4 : la flamme ambre de notre conversation directe à côté du nom, tant qu'une série court.
- * - A5 : le @pseudo. A6 : glyphe et nom du lien · distance (un Sang qui la partage) · « Vu il y a … » hors ligne.
+ * - A5 : le @pseudo. A6 : (épingle) distance d'un Sang qui la partage · (horloge) « il y a … » hors ligne. Le cercle
+ *   ne s'y écrit pas : la pastille de l'avatar le porte (#24050).
  * - A7 : plus de texte « En ligne » ; A9 : la phrase TalkBack dit nom, cercle, présence, flamme, distance, batterie,
  *   écoute — seulement ce qui est montré ([FriendRowLaw.speech]).
  *
@@ -110,7 +109,9 @@ internal fun FriendRow(
     val listening = rememberListening(friend.id)
     val distance = rememberBloodDistance(friend.id)?.let { bloodDistanceWords(it, name) }
     val detail = FriendRowLaw.detail(level, distance != null, presence, friend.lastActiveAt, nowMillis)
-    val lastSeen = detail.firstNotNullOfOrNull { (it as? FriendRowDetailPart.LastSeen)?.since }?.let { lastSeenText(it) }
+    val since = detail.firstNotNullOfOrNull { (it as? FriendRowDetailPart.LastSeen)?.since }
+    val lastSeen = since?.let { lastSeenText(it) }
+    val seenAge = since?.let { lastSeenAge(it) }
     val badgeLevel = AvatarCircleBadge.shownLevel(level)
     val speech = FriendRowLaw.speech(
         name = name,
@@ -170,7 +171,7 @@ internal fun FriendRow(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    FriendDetailLine(detail = detail, distance = distance, lastSeen = lastSeen)
+                    FriendDetailLine(detail = detail, distance = distance, seenAge = seenAge)
                 }
                 if (trailing == null) {
                     Icon(imageVector = MeeshyIcons.ChevronForward, contentDescription = null, tint = MeeshyTheme.tokens.textSecondary)
@@ -197,29 +198,25 @@ private fun FriendNameLine(name: String, flameDays: Int?) {
 }
 
 /**
- * La ligne de détail (A6) : « [goutte] Sang · [épingle] à 3,2 km · Vu il y a 2 h », seulement ce qui est servi ; rien
- * sinon. Le lien porte le glyphe de son cercle (celui de la pastille de l'avatar), la distance l'épingle de position,
- * comme la maquette et iOS ; les glyphes suivent la taille du texte et restent sur une seule ligne avec lui.
+ * La ligne de détail (A6) : « [épingle] 3,2 km · [horloge] il y a 2 h », seulement ce qui est servi ; rien sinon. Chaque
+ * signe dit ce que le mot disait (« à », « Vu ») ; la phrase TalkBack de la ligne garde les mots entiers. Les glyphes
+ * suivent la taille du texte et restent sur une seule ligne avec lui.
  */
 @Composable
-private fun FriendDetailLine(detail: List<FriendRowDetailPart>, distance: BloodDistanceWords?, lastSeen: String?) {
+private fun FriendDetailLine(detail: List<FriendRowDetailPart>, distance: BloodDistanceWords?, seenAge: String?) {
     if (detail.isEmpty()) return
     val tint = MeeshyTheme.tokens.textMuted
     val glyphs = HashMap<String, ImageVector>()
     val text = buildAnnotatedString {
         detail.forEach { part ->
-            val shown = when (part) {
-                is FriendRowDetailPart.Link -> GLYPH_LINK to part.level.circleBadgeIcon() to levelTitle(part.level, null)
-                FriendRowDetailPart.Distance -> distance?.shown?.let { GLYPH_DISTANCE to MeeshyIcons.LocationFilled to it }
-                is FriendRowDetailPart.LastSeen -> lastSeen?.let { null to it }
+            val (id, icon, words) = when (part) {
+                FriendRowDetailPart.Distance -> distance?.figure?.let { Triple(GLYPH_DISTANCE, MeeshyIcons.LocationFilled, it) }
+                is FriendRowDetailPart.LastSeen -> seenAge?.let { Triple(GLYPH_SEEN, MeeshyIcons.Schedule, it) }
             } ?: return@forEach
             if (length > 0) append(DETAIL_SEPARATOR)
-            val (glyph, words) = shown
-            if (glyph != null) {
-                glyphs[glyph.first] = glyph.second
-                appendInlineContent(glyph.first)
-                append(GLYPH_SPACE)
-            }
+            glyphs[id] = icon
+            appendInlineContent(id)
+            append(GLYPH_SPACE)
             append(words)
         }
     }
@@ -240,6 +237,16 @@ private fun FriendDetailLine(detail: List<FriendRowDetailPart>, distance: BloodD
     )
 }
 
+/** L'âge écrit derrière l'horloge : « il y a 2 h ». */
+@Composable
+private fun lastSeenAge(since: PresenceLastSeen): String? = when (since) {
+    PresenceLastSeen.Online -> null
+    is PresenceLastSeen.MinutesAgo -> stringResource(R.string.contacts_list_seen_minutes, since.value)
+    is PresenceLastSeen.HoursAgo -> stringResource(R.string.contacts_list_seen_hours, since.value)
+    is PresenceLastSeen.DaysAgo -> stringResource(R.string.contacts_list_seen_days, since.value)
+}
+
+/** La phrase dite : « Vu il y a 2 h ». */
 @Composable
 private fun lastSeenText(since: PresenceLastSeen): String? = when (since) {
     PresenceLastSeen.Online -> null
@@ -259,8 +266,8 @@ private fun presenceSpoken(presence: PresenceState?): String? = when (presence) 
 
 private const val DETAIL_SEPARATOR = " · "
 
-/** Les glyphes de la ligne de détail : celui du cercle et l'épingle de la distance, à la taille du texte. */
-private const val GLYPH_LINK = "link"
+/** Les glyphes de la ligne de détail : l'épingle de la distance et l'horloge de la dernière activité, à la taille du texte. */
+private const val GLYPH_SEEN = "seen"
 private const val GLYPH_DISTANCE = "distance"
 private const val GLYPH_SPACE = "\u2009"
 private val GLYPH_SIZE = 1.1.em

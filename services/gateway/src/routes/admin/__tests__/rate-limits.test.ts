@@ -1,0 +1,183 @@
+/**
+ * Les deux routes de remise à zéro des limites de débit (#24173) :
+ * - POST /users/:userId/reset — les limites d'UN compte ;
+ * - POST /reset — toutes les limites de l'application, confirmation `all`.
+ *
+ * Rang d'administration (BIGBOSS, ADMIN), fail-closed ; la trace d'audit PRÉCÈDE
+ * l'effacement, et un journal indisponible n'efface rien. Les réponses traversent le vrai
+ * sérialiseur (`app.inject`) : un témoin assert sur ce que la réponse DIT.
+ *
+ * @jest-environment node
+ */
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import { describe, it, expect, jest } from '@jest/globals';
+import { buildAdminRateLimitRoutes } from '../rate-limits';
+import type { RateLimitKeyStore } from '../../../services/admin/rate-limit-reset';
+
+jest.mock('../../../utils/logger-enhanced', () => ({
+  enhancedLogger: {
+    child: () => ({ info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined }),
+  },
+}));
+
+const ACTOR_ID = '507f1f77bcf86cd799439011';
+const TARGET_ID = '507f1f77bcf86cd799439022';
+const TARGET = { id: TARGET_ID, email: 'cible@meeshy.me', phoneNumber: '+33600000000', username: 'cible' };
+
+function memoryStore(keys: readonly string[]) {
+  const live = new Set(keys);
+  const patterns: string[] = [];
+  const store: RateLimitKeyStore = {
+    scan: async ({ pattern }) => {
+      patterns.push(pattern);
+      const prefix = pattern.slice(0, -1);
+      return { cursor: '0', keys: [...live].filter((key) => key.startsWith(prefix)) };
+    },
+    unlink: async (batch) => batch.filter((key) => live.delete(key)).length,
+  };
+  return { store, live, patterns };
+}
+
+type Options = { role?: string | null; keys?: readonly string[]; storeAbsent?: boolean; auditFails?: boolean; user?: typeof TARGET | null };
+
+async function buildApp({ role = 'ADMIN', keys = [], storeAbsent = false, auditFails = false, user = TARGET }: Options = {}) {
+  const memory = memoryStore(keys);
+  const auditCreate = jest.fn<(args: unknown) => Promise<{ id: string }>>(async () => {
+    if (auditFails) throw new Error('mongo down');
+    return { id: 'audit-1' };
+  });
+  const auditUpdate = jest.fn<(args: unknown) => Promise<unknown>>(async () => ({}));
+  const findUnique = jest.fn<(args: unknown) => Promise<typeof TARGET | null>>(async () => user);
+  const app: FastifyInstance = Fastify({ logger: false });
+  app.decorate('prisma', { adminAuditLog: { create: auditCreate, update: auditUpdate }, user: { findUnique } } as never);
+  app.decorate('authenticate', async (request: FastifyRequest) => {
+    if (role === null) return;
+    Object.assign(request, {
+      authContext: {
+        isAuthenticated: true,
+        isAnonymous: false,
+        userId: ACTOR_ID,
+        registeredUser: { id: ACTOR_ID, role, username: 'acteur' },
+      },
+    });
+  });
+  await app.register(buildAdminRateLimitRoutes({ store: () => (storeAbsent ? null : memory.store) }));
+  await app.ready();
+  return { app, auditCreate, auditUpdate, findUnique, ...memory };
+}
+
+const LIMITS = [
+  `ratelimit:bring:day:${TARGET_ID}`,
+  'ratelimit:password-reset:email:cible@meeshy.me',
+  'ratelimit:auth:login:ip:9.9.9.9:cib',
+  'fastify-rate-limit-global:9.9.9.9',
+  `ratelimit:bring:day:${ACTOR_ID}`,
+];
+const FOREIGN = ['session:abc', `user:${TARGET_ID}`];
+
+describe('POST /users/:userId/reset', () => {
+  it.each(['USER', 'MODERATOR', 'AUDIT', 'ANALYST'])('refuse un %s et n’efface rien', async (role) => {
+    const { app, live, auditCreate } = await buildApp({ role, keys: LIMITS });
+    const res = await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: {} });
+    expect(res.statusCode).toBe(403);
+    expect(live.size).toBe(LIMITS.length);
+    expect(auditCreate).not.toHaveBeenCalled();
+  });
+
+  it('refuse sans authentification', async () => {
+    const { app, live } = await buildApp({ role: null, keys: LIMITS });
+    const res = await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: {} });
+    expect(res.statusCode).toBe(401);
+    expect(live.size).toBe(LIMITS.length);
+  });
+
+  it.each(['ADMIN', 'BIGBOSS'])('remet à zéro les limites du compte pour un %s, journalise, et compte par famille', async (role) => {
+    const { app, live, auditCreate, auditUpdate } = await buildApp({ role, keys: [...LIMITS, ...FOREIGN] });
+    const res = await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: { reason: 'recette' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({
+      success: true,
+      data: { scope: 'user', deleted: 2, families: { bring: 1, 'password-reset': 1 }, truncated: false },
+    });
+    expect([...live].sort()).toEqual(
+      ['ratelimit:auth:login:ip:9.9.9.9:cib', 'fastify-rate-limit-global:9.9.9.9', `ratelimit:bring:day:${ACTOR_ID}`, ...FOREIGN].sort(),
+    );
+    const audit = auditCreate.mock.calls[0]?.[0] as { data: Record<string, unknown> };
+    expect(audit.data).toMatchObject({ adminId: ACTOR_ID, userId: TARGET_ID, action: 'RESET_RATE_LIMITS', entity: 'User', entityId: TARGET_ID });
+    expect(JSON.parse(String(audit.data.metadata))).toEqual({ scope: 'user', reason: 'recette' });
+    const report = auditUpdate.mock.calls[0]?.[0] as { where: { id: string }; data: { changes: string } };
+    expect(report.where).toEqual({ id: 'audit-1' });
+    expect(JSON.parse(report.data.changes)).toEqual({ deleted: 2, families: { bring: 1, 'password-reset': 1 }, truncated: false });
+  });
+
+  it('atteint les clés d’une adresse IP donnée explicitement', async () => {
+    const { app, live } = await buildApp({ keys: LIMITS });
+    const res = await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: { ip: '9.9.9.9' } });
+    expect(res.json().data).toMatchObject({ deleted: 4, families: { bring: 1, 'password-reset': 1, auth: 1, http: 1 } });
+    expect([...live]).toEqual([`ratelimit:bring:day:${ACTOR_ID}`]);
+  });
+
+  it('rend 404 pour un compte inconnu, sans rien effacer ni journaliser', async () => {
+    const { app, live, auditCreate } = await buildApp({ keys: LIMITS, user: null });
+    const res = await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: {} });
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toMatchObject({ success: false, code: 'USER_NOT_FOUND' });
+    expect(live.size).toBe(LIMITS.length);
+    expect(auditCreate).not.toHaveBeenCalled();
+  });
+
+  it('rend 400 pour un identifiant ou une adresse invalide', async () => {
+    const { app } = await buildApp({ keys: LIMITS });
+    expect((await app.inject({ method: 'POST', url: '/users/pas-un-id/reset', payload: {} })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: { ip: '*' } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: { ip: 'abc' } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: { ip: '507f1f77bcf86cd799439022' } })).statusCode).toBe(400);
+  });
+
+  it('n’efface rien quand le journal est indisponible (503)', async () => {
+    const { app, live } = await buildApp({ keys: LIMITS, auditFails: true });
+    const res = await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: {} });
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toMatchObject({ code: 'AUDIT_UNAVAILABLE' });
+    expect(live.size).toBe(LIMITS.length);
+  });
+
+  it('dit 503 quand aucun magasin Redis n’est branché', async () => {
+    const { app, auditCreate } = await buildApp({ keys: LIMITS, storeAbsent: true });
+    const res = await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: {} });
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toMatchObject({ code: 'RATE_LIMIT_STORE_UNAVAILABLE' });
+    expect(auditCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /reset', () => {
+  it.each(['USER', 'MODERATOR'])('refuse un %s', async (role) => {
+    const { app, live } = await buildApp({ role, keys: LIMITS });
+    const res = await app.inject({ method: 'POST', url: '/reset', payload: { confirm: 'all' } });
+    expect(res.statusCode).toBe(403);
+    expect(live.size).toBe(LIMITS.length);
+  });
+
+  it('exige la confirmation qui nomme le geste', async () => {
+    const { app, live, auditCreate } = await buildApp({ keys: LIMITS });
+    const res = await app.inject({ method: 'POST', url: '/reset', payload: {} });
+    expect(res.statusCode).toBe(400);
+    expect(live.size).toBe(LIMITS.length);
+    expect(auditCreate).not.toHaveBeenCalled();
+  });
+
+  it('efface toutes les limites, sur les deux espaces de noms, et rien d’autre', async () => {
+    const { app, live, patterns, auditCreate } = await buildApp({ role: 'BIGBOSS', keys: [...LIMITS, ...FOREIGN] });
+    const res = await app.inject({ method: 'POST', url: '/reset', payload: { confirm: 'all' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({
+      success: true,
+      data: { scope: 'all', deleted: 5, families: { bring: 2, 'password-reset': 1, auth: 1, http: 1 }, truncated: false },
+    });
+    expect([...live].sort()).toEqual([...FOREIGN].sort());
+    expect(new Set(patterns)).toEqual(new Set(['ratelimit:*', 'fastify-rate-limit-*']));
+    const audit = auditCreate.mock.calls[0]?.[0] as { data: Record<string, unknown> };
+    expect(audit.data).toMatchObject({ adminId: ACTOR_ID, userId: ACTOR_ID, action: 'RESET_RATE_LIMITS', entity: 'Server', entityId: 'all' });
+  });
+});

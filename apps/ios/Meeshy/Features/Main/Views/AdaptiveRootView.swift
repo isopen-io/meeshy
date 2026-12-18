@@ -657,6 +657,7 @@ struct DetachedWindowSheets: ViewModifier {
                     onMoodTap: statusViewModel.moodTapHandler(for: user.userId ?? ""),
                     presenceProvider: { PresenceManager.shared.knownPresenceState(for: $0) }, dependencies: .live
                 )
+                .onAppear { ContentOpenTrace.shared.noteShown(.profile) }
                 .modifier(MeeshyRouterInjection(router: router))
                 .environmentObject(statusViewModel)
                 .meeshyConversationList(conversationViewModel)

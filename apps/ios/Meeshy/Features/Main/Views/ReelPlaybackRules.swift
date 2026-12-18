@@ -196,9 +196,33 @@ extension FeedPost {
     /// **Qui a fait ce qu'on enregistre** (recette #9681): l'auteur
     /// du post — sauf pour un repartage nu, dont les médias sont ceux du post
     /// repartagé. Le filigrane le nomme ; le spectateur qui enregistre, jamais.
-    var savedWorkAuthorUsername: String? {
-        let borrowsTheRepost = media.isEmpty && storyEffects == nil && repost != nil
-        return borrowsTheRepost ? repost?.authorUsername : authorUsername
+    nonisolated var savedWorkAuthorUsername: String? {
+        borrowsTheRepost ? repost?.authorUsername : authorUsername
+    }
+
+    /// **L'auteur que la carte de fin peint** (#22721) — le même que le
+    /// filigrane nomme. `name` porte son pseudo d'abord : c'est lui que le
+    /// filigrane signe quand le profil ne se résout pas dans la borne.
+    nonisolated var savedWorkAuthor: StoryExportAuthor {
+        if borrowsTheRepost, let repost {
+            return StoryExportAuthor(userId: repost.authorId.isEmpty ? nil : repost.authorId,
+                                     name: repost.authorUsername ?? repost.author,
+                                     avatarURL: repost.authorAvatarURL, avatarRing: repost.authorRing)
+        }
+        return StoryExportAuthor(userId: authorId.isEmpty ? nil : authorId, name: authorUsername ?? author,
+                                 avatarURL: authorAvatarURL, avatarRing: authorRing)
+    }
+
+    nonisolated private var borrowsTheRepost: Bool {
+        showsTheRepostFiles && storyEffects == nil
+    }
+
+    /// **Les fichiers montrés sont ceux de la source** : l'enveloppe ne porte
+    /// aucun média à elle (`reelDisplayMedia` rend alors ceux du repartage).
+    /// Le Kernel, qui garde des fichiers bruts, nomme leur auteur par ce seul
+    /// critère ; « Sauvegarder », qui rend aussi une scène, y ajoute la scène.
+    nonisolated var showsTheRepostFiles: Bool {
+        media.isEmpty && repost != nil
     }
 }
 
@@ -237,6 +261,27 @@ enum PostSaveAction {
             coordinator.save(media.request)
         }
         return true
+    }
+
+    /// **« Ajouter au Kernel » d'une publication** (#22453, #22451, G4) — par le
+    /// même portillon que « Sauvegarder » ; une publication à plusieurs médias
+    /// demande d'abord « toute la publication ou ce média » quand l'hôte dit
+    /// lequel il montre. La scène d'un autre ne s'y garde pas (ses fichiers
+    /// bruts ignorent recadrage et coupe) ; sans compte ni Kernel disponible,
+    /// l'entrée n'existe pas.
+    static func keepInKernelAction(for post: FeedPost,
+                                   coordinator: MediaSaveCoordinator,
+                                   shownMediaId: String? = nil,
+                                   viewerId: String? = AuthManager.shared.currentUser?.id,
+                                   isRegistered: Bool = KernelEntryAvailability.accountIsRegistered,
+                                   kernelAvailable: Bool = KernelEntryAvailability.isAvailable()) -> (() -> Void)? {
+        guard KernelEntryAvailability.offersKeep(kernelAvailable: kernelAvailable, isRegistered: isRegistered),
+              let keep = PublicationKernelKeep.resolve(for: post, mayLeave: coordinator.mayLeave(nil), viewerId: viewerId,
+                                                       shownMediaId: shownMediaId) else { return nil }
+        return {
+            HapticFeedback.light()
+            coordinator.keepOrAsk(keep)
+        }
     }
 
     static func imagerAction(for post: FeedPost,

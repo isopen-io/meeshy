@@ -34,6 +34,7 @@ jest.mock('../../../validation/socket-event-schemas', () => ({
 import { StatusHandler } from '../../../socketio/handlers/StatusHandler';
 import { validateSocketEvent } from '../../../middleware/validation';
 import type { StatusHandlerDependencies } from '../../../socketio/handlers/StatusHandler';
+import { TypingIdentityCache } from '../../../socketio/handlers/typingIdentityCache';
 
 const mockedValidate = validateSocketEvent as jest.Mock;
 
@@ -45,7 +46,9 @@ const SOCKET_ID = 'socket-abc';
 
 function makeSocket() {
   const to = jest.fn(() => ({ emit: jest.fn() }));
-  return { id: SOCKET_ID, to };
+  // #24541 — la garde de `_startInOrder` est fail-closed sur la DÉCLARATION de
+  // la socket : un harnais qui omet `connected` voit chaque démarrage refusé.
+  return { id: SOCKET_ID, connected: true, to };
 }
 
 function makePrisma(overrides: Partial<{
@@ -434,32 +437,31 @@ describe('StatusHandler', () => {
       expect(deps.prisma.user.findUnique).toHaveBeenCalledTimes(2);
     });
 
-    it('periodic sweep evicts expired identity entries from the cache map', async () => {
-      const deps = makeDeps();
-      const handler = new StatusHandler(deps);
-      await handler.handleTypingStart(makeSocket() as any, TYPING_PAYLOAD);
-      const cache = (handler as any).identityCache as Map<string, unknown>;
-      expect(cache.size).toBe(1);
-      // Past the 60s identity TTL AND at least one 30s cleanup-timer tick.
-      jest.advanceTimersByTime(60_000 + 30_000);
-      expect(cache.size).toBe(0);
-      handler.destroy();
-    });
+    /**
+     * #24542 — LA MINUTERIE DE MÉNAGE BALAIE BIEN LE CACHE D'IDENTITÉ.
+     *
+     * C'est la seule moitié de ce cache qui appartienne au HANDLER, et elle
+     * n'appartient qu'à lui : la minuterie est restée ici parce qu'elle sert
+     * AUSSI l'étranglement de l'annonce (#23991). La borne FIFO, le terme et
+     * les deux espaces de noms sont prouvés chez l'unité
+     * (`socketio/handlers/__tests__/typingIdentityCache-24542.test.ts`), par sa
+     * porte et non par un cast vers une `Map` privée.
+     *
+     * Le témoin passe par la couture `identityCache` des dépendances, et pas
+     * par un champ privé, pour une raison mesurée : `BoundedTtlCache.set`
+     * balaie déjà les périmées quand il insère à capacité, et `get` périme à la
+     * lecture — donc AUCUNE réponse servie ne distingue une minuterie branchée
+     * d'une minuterie débranchée. Ce que le balayage rend est de la mémoire ;
+     * c'est donc l'APPEL qu'on observe.
+     */
+    it('la minuterie de ménage balaie le cache d’identité, pas seulement l’étranglement', async () => {
+      const identityCache = new TypingIdentityCache(makeDeps().prisma as any);
+      const evictExpired = jest.spyOn(identityCache, 'evictExpired');
+      const handler = new StatusHandler({ ...makeDeps(), identityCache });
 
-    it('bounds the identity cache with FIFO eviction of the oldest entry at capacity', async () => {
-      const deps = makeDeps();
-      const handler = new StatusHandler(deps);
-      const cache = (handler as any).identityCache as Map<string, { expiresAt: number }>;
-      const notExpired = Date.now() + 60_000;
-      for (let i = 0; i < 5_000; i++) {
-        cache.set(`user:filler-${i}`, { username: 'x', displayName: 'x', expiresAt: notExpired } as any);
-      }
-      expect(cache.size).toBe(5_000);
-      await handler.handleTypingStart(makeSocket() as any, TYPING_PAYLOAD);
-      // Capacity held: oldest fresh entry evicted, new identity inserted.
-      expect(cache.size).toBe(5_000);
-      expect(cache.has('user:filler-0')).toBe(false);
-      expect(cache.has(`user:${USER_ID}`)).toBe(true);
+      jest.advanceTimersByTime(30_000);
+
+      expect(evictExpired).toHaveBeenCalled();
       handler.destroy();
     });
   });

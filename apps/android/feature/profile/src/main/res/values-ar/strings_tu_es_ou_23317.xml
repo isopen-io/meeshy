@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- « Tu es où ? » sur la fiche d'un ami (#23317) : ce que TalkBack lit du geste. -->
+<resources>
+    <string name="location_ask_action_a11y">اسأل %1$s أين هو</string>
+</resources>

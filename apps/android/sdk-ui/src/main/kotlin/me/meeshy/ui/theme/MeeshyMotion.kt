@@ -72,6 +72,14 @@ public object MeeshyMotion {
     public fun <T> peekDetachReturn(): SpringSpec<T> =
         spring(dampingRatio = 0.72f, stiffness = stiffnessForResponse(0.32f))
 
+    /** iOS `callDock` — response 0.42, damping 0.62: the reduced call docks at the top edge, stretching into a banner that overshoots slightly (#24156). */
+    public fun <T> callDock(): SpringSpec<T> =
+        spring(dampingRatio = 0.62f, stiffness = stiffnessForResponse(0.42f))
+
+    /** iOS `callUndock` — response 0.46, damping 0.66: the call banner pulled down becomes the thumbnail again (#24156). */
+    public fun <T> callUndock(): SpringSpec<T> =
+        spring(dampingRatio = 0.66f, stiffness = stiffnessForResponse(0.46f))
+
     /**
      * A spring from an iOS `(response, dampingFraction)` pair, for a component whose law owns its pair (the kit's anchored
      * sheet, K15: 0.32 / 0.88) — the same conversion as the three springs above, never a local `spring(...)` literal.

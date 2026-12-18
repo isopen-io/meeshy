@@ -667,10 +667,12 @@ export class AttachmentService {
       limit?: number;
       offset?: number;
       messageFilter?: Prisma.MessageWhereInput;
+      attachmentFilter?: Prisma.MessageAttachmentWhereInput;
       now?: Date;
     } = {}
   ): Promise<Attachment[]> {
     const where: Prisma.MessageAttachmentWhereInput = {
+      ...options.attachmentFilter,
       message: {
         ...options.messageFilter,
         conversationId: conversationId,

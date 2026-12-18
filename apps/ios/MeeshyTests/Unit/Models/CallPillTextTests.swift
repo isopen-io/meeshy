@@ -27,20 +27,42 @@ final class CallPillTextTests: XCTestCase {
         XCTAssertEqual(text(captions: false), .none)
     }
 
-    // MARK: - (…) les range, refermer les rend
+    // MARK: - #24197 — (…) ouvert garde les sous-titres
 
-    func test_openMenu_stowsTheCaptions() {
-        XCTAssertEqual(text(.menu), .none)
-        XCTAssertEqual(text(.menuOverJournal), .none)
+    /// Le bouton Sous-titres vit dans le (…) : l'allumer doit montrer la zone dans le même
+    /// toucher, menu encore ouvert, sans second geste.
+    func test_openMenu_keepsTheCaptionsInThePill() {
+        XCTAssertEqual(text(.menu), .captions)
+        XCTAssertEqual(text(.menuOverJournal), .captions)
     }
 
-    func test_closingTheMenu_givesTheCaptionsBack() {
+    func test_openMenu_captionsOff_carriesNoText() {
+        XCTAssertEqual(text(captions: false, .menu), .none)
+    }
+
+    func test_closingTheMenu_keepsTheCaptions() {
         XCTAssertEqual(text(CallScreenLayer.menu.togglingMenu()), .captions)
     }
 
     func test_anOptionOpenInThePill_replacesTheCaptions() {
         XCTAssertEqual(text(.panel(.react)), .none)
         XCTAssertEqual(text(.panel(.record)), .none)
+    }
+
+    // MARK: - #24197 — le bouton Journal, réduit de deux cinquièmes
+
+    func test_journalButton_isTwoFifthsSmaller_butKeepsA44ptTarget() {
+        XCTAssertLessThanOrEqual(CallJournalButtonMetrics.visualHeight, 44 * 3 / 5)
+        XCTAssertGreaterThanOrEqual(CallJournalButtonMetrics.visualHeight, 24, "lisible")
+        XCTAssertGreaterThanOrEqual(CallJournalButtonMetrics.visualHeight + 2 * CallJournalButtonMetrics.touchOutset, 44)
+    }
+
+    func test_journalButton_drawsWithItsMetrics() throws {
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallCaptionsViews.swift"))
+        let button = try XCTUnwrap(source.range(of: "struct CallJournalButton: View"))
+        let body = source[button.upperBound...].prefix(1400)
+        XCTAssertTrue(body.contains("CallJournalButtonMetrics.visualHeight"))
+        XCTAssertFalse(body.contains("minHeight: 44"), "le disque visible ne fait plus 44 pt")
     }
 
     // MARK: - U2.9 — le plein écran de groupe garde les sous-titres
@@ -77,7 +99,8 @@ final class CallPillTextTests: XCTestCase {
 
     func test_stowedJournal_comesBackWhenTheMenuCloses() {
         let stowed = CallScreenLayer.panel(.journal).togglingMenu()
-        XCTAssertEqual(text(stowed), .none)
+        XCTAssertEqual(text(stowed), .captions, "#24197 — le journal rangé sous le (…) laisse les sous-titres")
+        XCTAssertEqual(text(captions: false, stowed), .none)
         XCTAssertEqual(text(stowed.togglingMenu()), .journal)
     }
 
@@ -90,6 +113,22 @@ final class CallPillTextTests: XCTestCase {
     func test_stowedPill_withOpenMenuOrJournal_stillLeavesTheCaptions() {
         XCTAssertEqual(text(.menu, revealed: false), .captionsAlone)
         XCTAssertEqual(text(.panel(.journal), revealed: false), .captionsAlone)
+    }
+
+    /// #24197 — barre masquée, personne n'a encore parlé : la phrase d'attente ne reste pas seule à l'écran.
+    func test_stowedPill_withNoCaptionYet_leavesNothing() {
+        let stowed = CallPillText.resolve(isCaptionsEnabled: true, layer: .idle, isChromeRevealed: false, hasCaptionLines: false)
+        XCTAssertEqual(stowed, .none)
+        let revealed = CallPillText.resolve(isCaptionsEnabled: true, layer: .idle, isChromeRevealed: true, hasCaptionLines: false)
+        XCTAssertEqual(revealed, .captions, "barre visible, la zone dit qu'elle attend")
+    }
+
+    /// #24197 — la rangée de base se retire par morphe : le verre se resserre, les sous-titres ne sautent pas.
+    func test_pill_morphsWhenItsBaseRowLeaves() throws {
+        let pill = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Pill.swift"))
+        let morph = try XCTUnwrap(pill.range(of: ".animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: text.hasBaseRow)"))
+        let cut = try XCTUnwrap(pill.range(of: ".animation(nil, value: text)"))
+        XCTAssertLessThan(morph.lowerBound, cut.lowerBound, "posé AVANT (plus près de la vue) : il l'emporte quand la rangée part")
     }
 
     func test_stowedPill_withCaptionsOff_hasNothingToLeave() {
@@ -215,7 +254,7 @@ final class CallPillTextTests: XCTestCase {
         XCTAssertTrue(body.contains("band.items.suffix(2)"), "Deux phrases, en duo comme en groupe")
         XCTAssertFalse(body.contains("isGroupStage"), "Aucune bande propre au groupe")
         let pill = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Pill.swift"))
-        XCTAssertTrue(pill.contains("captionsBand(hasOwnGlass: false)"), "À même le verre de la pilule, sans carte intérieure")
+        XCTAssertTrue(pill.contains("captionsBand(hasOwnGlass: false, showsFooter:"), "À même le verre de la pilule, sans carte intérieure")
         XCTAssertTrue(pill.contains("if text.hasBaseRow { pillHairline }"), "Un filet sépare la bande de la rangée")
     }
 
@@ -493,5 +532,33 @@ final class CallAudioCompactHeightTests: XCTestCase {
         let rows = try XCTUnwrap(DeclarationBodyScanner.body(containing: "var journalPanelRows: some View", in: transcript))
         XCTAssertTrue(rows.contains("CallJournalSizing.listHeight(isGroup: isGroupStage, windowHeight: DeviceLayout.windowSize.height"), "le duo lit son budget, le groupe garde sa hauteur : sa grille a sa propre loi")
     }
-}
+    // MARK: - Les états en icônes (#24129)
 
+    func test_stateIcons_statusRow_keepsTheReadingOrder_andOnlyWhatIsOn() {
+        XCTAssertEqual(
+            CallStateIcon.statusRow(isReconnecting: true, isMuted: true, isPeerMuted: true, isSpeaker: true, isSignalingDegraded: true),
+            [.reconnecting, .muted, .peerMuted, .speaker, .signalingDegraded]
+        )
+        XCTAssertEqual(CallStateIcon.statusRow(isReconnecting: false, isMuted: false, isPeerMuted: true, isSpeaker: false, isSignalingDegraded: false), [.peerMuted])
+        XCTAssertTrue(CallStateIcon.statusRow(isReconnecting: false, isMuted: false, isPeerMuted: false, isSpeaker: false, isSignalingDegraded: false).isEmpty)
+    }
+
+    func test_stateIcons_eachHasItsOwnSymbol_andItsFullSentenceForVoiceOver() {
+        XCTAssertEqual(Set(CallStateIcon.allCases.map(\.symbol)).count, CallStateIcon.allCases.count)
+        XCTAssertEqual(Set(CallStateIcon.allCases.map(\.accessibilityLabel)).count, CallStateIcon.allCases.count)
+        XCTAssertTrue(CallStateIcon.allCases.allSatisfy { !$0.accessibilityLabel.isEmpty && !$0.accessibilityLabel.hasPrefix("call.") })
+        XCTAssertEqual(CallStateIcon.muted.symbol, "mic.slash.fill")
+        XCTAssertEqual(CallStateIcon.reconnecting.tone, .warning)
+        XCTAssertEqual(CallStateIcon.muted.tone, .error)
+    }
+
+    func test_stateIcons_theStatusRow_showsNoTextChip() throws {
+        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift"))
+        let row = try XCTUnwrap(DeclarationBodyScanner.body(containing: "struct CallAudioStatusRow", in: connected))
+        XCTAssertFalse(row.contains("CallStatusPill("), "un état se dit par son icône, plus par une pastille écrite")
+        XCTAssertTrue(row.contains("CallStateIconView(icon: icon)"))
+        let iconView = try XCTUnwrap(DeclarationBodyScanner.body(containing: "struct CallStateIconView", in: connected))
+        XCTAssertFalse(iconView.contains("Text("), "aucun texte visible")
+        XCTAssertTrue(iconView.contains(".accessibilityLabel(icon.accessibilityLabel)"), "la phrase entière reste pour VoiceOver")
+    }
+}

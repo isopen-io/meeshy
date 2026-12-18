@@ -346,6 +346,12 @@ public final class MentionComposerController: ObservableObject {
         return result
     }
 
+    /// Retient une mention écrite AILLEURS qu'au « @fragment » (le menu des
+    /// membres les plus actifs l'insère au curseur, F5) : l'envoi la résout.
+    public func noteMention(_ candidate: MentionCandidate) {
+        draftMentions[candidate.username] = candidate
+    }
+
     /// Clears all draft mention tracking (call after a successful send).
     public func clearDraft() {
         draftMentions = [:]

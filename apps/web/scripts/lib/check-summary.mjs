@@ -4,6 +4,7 @@ import { contrastOf } from './contrast.mjs';
 /* L'HORLOGE ÉPINGLÉE (#6130) — voir `instant.mjs`. Ce module partage le corpus
    du fil, donc la même fenêtre de rouge nocturne que son hôte. */
 import { pageÀInstantFigé } from './instant.mjs';
+import { checkedReadingModeChoice, chooseReadingMode, closeReadingModeChoices, openReadingModeChoices } from './reading-mode-choice.mjs';
 
 /**
  * LA MISE EN ÉVIDENCE D'UN SAUT SE MESURE PAR CONDITION, JAMAIS AU CHRONOMÈTRE
@@ -102,14 +103,14 @@ async function highlightWasRecorded(page) {
  * poses de schéma divergeraient à la première correction de l'une.
  */
 /**
- * La puce du mode de lecture vit dans l'en-tête DÉPLIÉ. Une sortie du Résumé
- * qui pré-adresse une citation met le composeur au focus, et pendant la saisie
- * l'en-tête se réduit au retour et à l'avatar, comme iOS (#21705) : la puce se
- * relit une fois le composeur quitté.
+ * LE MODE COURANT SE LIT DANS LE CHOIX, AVEC LE FOND (#24154) — la puce de
+ * l'en-tête n'existe plus. Le choix coché se lit par sa CLÉ (`auto`, `script`,
+ * `summary`…), jamais par le nom français d'un mode.
  */
-async function readingChip(page) {
-  await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
-  return page.getByRole('button', { name: /Mode de lecture/ });
+async function checkedModeOf(page) {
+  if ((await openReadingModeChoices(page)) === null) return null;
+  const checked = await checkedReadingModeChoice(page);
+  return (await closeReadingModeChoices(page)) ? checked : null;
 }
 
 export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, expect, AA_THRESHOLD }) {
@@ -125,10 +126,9 @@ export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, e
     await page.waitForSelector('main [data-summary]');
     await page.waitForTimeout(200);
 
-    // --- 14.1 : la puce dit AUTO + Résumé.
-    const chip = page.getByRole('button', { name: 'Mode de lecture : Résumé' });
-    expect((await chip.count()) > 0, 'la puce nomme « Résumé »');
-    expect((await chip.textContent())?.includes('AUTO') === true, 'la puce porte le préfixe AUTO (élue par la loi, pas un choix collant)');
+    // --- 14.1 : le Résumé est ÉLU par la loi — « Automatique » est le choix coché, pas « Résumé ».
+    const modeAtOpening = await checkedModeOf(page);
+    expect(modeAtOpening === 'auto', `le Résumé est élu par la loi, pas un choix collant : « Automatique » est coché (${modeAtOpening})`);
 
     // --- 14.2 : aucune rangée plate ni bulle — la scène est INERTE en summary.
     expect((await page.locator('main [data-summary]').count()) === 1, 'main [data-summary] est monté');
@@ -204,9 +204,6 @@ export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, e
     expect(highlightedAfterFace, 'sortie « visage » : une rangée est mise en évidence (même mesure que le défaut 10)');
     await page.waitForTimeout(300);
     expect((await page.locator('main li [data-reading-mode="script"]').count()) > 0, 'sortie « visage » : le fil rend la rangée plate SCRIPT');
-    const chipAfterFace = await (await readingChip(page)).textContent();
-    expect(chipAfterFace?.includes('AUTO') === false, 'sortie « visage » : la puce ne porte plus AUTO (choix collant)');
-    expect(chipAfterFace?.includes('Script') === true, 'sortie « visage » : la puce dit Script');
     expect((await page.locator('[data-composer-reply]').count()) === 1, 'sortie « visage » : le composeur affiche la citation pré-adressée');
     /*
       LE PRISME VOYAGE AVEC SA LANGUE (revue #5695) — l'extrait est servi par
@@ -222,15 +219,12 @@ export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, e
       quotedLang !== null && quotedLang.length > 0,
       `sortie « visage » : la citation DIT la langue dans laquelle elle est servie (lu : ${JSON.stringify(quotedLang)})`,
     );
+    const modeAfterFace = await checkedModeOf(page);
+    expect(modeAfterFace === 'script', `sortie « visage » : Script est devenu un choix COLLANT, coché à la place d'« Automatique » (${modeAfterFace})`);
 
-    // --- 14.7 : retour au Résumé par le menu, puis SORTIE 2 (épisode) et SORTIE 3 (reprendre le fil).
-    await (await readingChip(page)).click();
-    await page.waitForTimeout(150);
-    const summaryRowActive = page.getByRole('menuitemradio', { name: /Résumé/ });
-    expect((await summaryRowActive.count()) === 1, 'la ligne « Résumé » du menu existe');
-    await summaryRowActive.click();
-    await page.waitForTimeout(300);
-    expect((await page.locator('main [data-summary]').count()) === 1, 'le menu ramène au Résumé Vivant');
+    // --- 14.7 : retour au Résumé par le choix du mode, puis SORTIE 2 (épisode) et SORTIE 3 (reprendre le fil).
+    expect(await chooseReadingMode(page, /^Résumé/), 'la ligne « Résumé » du choix existe et se choisit');
+    expect((await page.locator('main [data-summary]').count()) === 1, 'le choix du mode ramène au Résumé Vivant');
 
     // MÊME FENÊTRE FUGACE QUE LA SORTIE « visage » (#6115, puis #6148) :
     // l'épisode saute aussi, donc met aussi en évidence, donc courait aussi
@@ -244,10 +238,7 @@ export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, e
     await page.waitForTimeout(300);
     expect((await page.locator('main li [data-reading-mode="script"]').count()) > 0, 'sortie « épisode » : le fil rend la rangée plate SCRIPT');
 
-    await (await readingChip(page)).click();
-    await page.waitForTimeout(150);
-    await page.getByRole('menuitemradio', { name: /Résumé/ }).click();
-    await page.waitForTimeout(300);
+    expect(await chooseReadingMode(page, /^Résumé/), 'le Résumé se rechoisit avant la sortie « Reprendre le fil »');
     const resumeButton = page.getByRole('button', { name: 'Reprendre le fil, retourner à la conversation' });
     expect((await resumeButton.count()) === 1, 'le bouton « Reprendre le fil » est rendu, nommé en entier');
     await resumeButton.click();
@@ -259,32 +250,15 @@ export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, e
     });
     expect(firstOtherVisible, 'sortie « Reprendre le fil » : le premier message d’un autre est visible dans le fil');
 
-    // --- 14.8 : Automatique ⇒ la puce redit « AUTO Résumé ».
-    /* LE MODE ÉLU SE LIT DANS SES DONNÉES, PLUS DANS SON LIBELLÉ (#7337).
-       La ligne cherchait « AUTO » ET « Résumé » dans le texte du chip : le
-       second est le NOM FRANÇAIS du mode, vert tant qu'il n'est pas traduit.
-       Le fait qu'elle garde — la loi a repris la main et réélu le Résumé — se
-       lit sur `data-chip-mode` / `data-chip-source` (le chip) et
-       sur la scène elle-même (`[data-summary]` monté). Le préfixe visible
-       « AUTO » reste exigé : c'est un jeton du produit, pas un mot d'une
-       langue, et c'est lui que l'œil lit pour savoir que la loi décide.
-       Ce commentaire se tient AU-DESSUS des délais : posé entre le délai et la
-       lecture, il les écartait assez pour que `fixed-delay-ratchet.test.ts`
-       ne voie plus la paire — la dette aurait baissé sans qu'aucun délai ne
-       soit remplacé par un fait. */
-    await (await readingChip(page)).click();
-    await page.waitForTimeout(150);
-    await page.getByRole('menuitem', { name: 'Automatique' }).click();
-    await page.waitForTimeout(300);
-    const chipAfterAuto = await (await readingChip(page)).evaluate((el) => ({
-      mode: el.getAttribute('data-chip-mode'),
-      source: el.getAttribute('data-chip-source'),
-      text: (el.textContent ?? '').trim(),
-    }));
+    // --- 14.8 : Automatique ⇒ la loi reprend la main et réélit le Résumé.
+    /* LE MODE ÉLU SE LIT DANS SES DONNÉES, JAMAIS DANS UN LIBELLÉ (#7337) : le
+       choix coché par sa clé, et la scène elle-même (`[data-summary]` monté). */
+    expect(await chooseReadingMode(page, /^Automatique/), '« Automatique » se choisit, et les feuilles se referment');
     const summaryMounted = (await page.locator('main [data-summary]').count()) === 1;
+    const modeAfterAuto = await checkedModeOf(page);
     expect(
-      chipAfterAuto.mode === 'summary' && chipAfterAuto.source === 'auto' && chipAfterAuto.text.includes('AUTO') && summaryMounted,
-      `« Automatique » redonne la main à la loi, qui réélit le Résumé (chip ${JSON.stringify(chipAfterAuto)}, scène Résumé montée : ${summaryMounted})`,
+      modeAfterAuto === 'auto' && summaryMounted,
+      `« Automatique » redonne la main à la loi, qui réélit le Résumé (coché : ${modeAfterAuto}, scène Résumé montée : ${summaryMounted})`,
     );
 
     // --- 14.9 : clavier — Tab jusqu'au premier visage, Entrée a le MÊME effet que le clic.
@@ -302,10 +276,7 @@ export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, e
     expect((await page.locator('main li [data-reading-mode="script"]').count()) > 0, 'Entrée sur le visage focalisé a le MÊME effet que le clic (script rendu)');
 
     // --- 14.11 : cibles ≥ 44 px — visages, épisodes, « Reprendre le fil ».
-    await (await readingChip(page)).click();
-    await page.waitForTimeout(150);
-    await page.getByRole('menuitemradio', { name: /Résumé/ }).click();
-    await page.waitForTimeout(300);
+    expect(await chooseReadingMode(page, /^Résumé/), 'le Résumé se rechoisit pour mesurer ses cibles');
     const targetHeights = await page.evaluate(() => {
       const heights = (selector) => [...document.querySelectorAll(selector)].map((el) => el.getBoundingClientRect().height);
       return {
@@ -376,7 +347,7 @@ export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, e
     const landmarks = [
       /Retour/,
       /Rechercher dans la conversation/,
-      /Mode de lecture/,
+      /* « Mode de lecture » a quitté l'en-tête avec sa puce : le mode se choisit avec le fond (#24154). */
       /Résumé Vivant/,
       /messages? ·/,
       /Ce qui s'est passé|Ce qui s’est passé/,

@@ -50,6 +50,9 @@ struct PacksSettingsView: View {
     @State private var page: PacksPage
     private let focusedPack: String?
     private let leadsToMinting: Bool
+    /// La Boutique ouverte sans domaine s'ouvre par ses CRÉATEURS (#24017) ; un domaine demandé (lien
+    /// profond, « Plus dans la boutique », fonds d'une conversation) garde sa vitrine filtrée.
+    private let browsesCreators: Bool
     private var theme: ThemeManager { ThemeManager.shared }
 
     /// `initialDomain` ouvre la vitrine FILTRÉE (lien profond `meeshy://settings/packs?domaine=…`,
@@ -61,6 +64,7 @@ struct PacksSettingsView: View {
     init(initialDomain: PackDomain? = nil, focusedPack: String? = nil, initialPage: PacksPage = .shop,
          leadsToMinting: Bool = true) {
         self.leadsToMinting = leadsToMinting
+        self.browsesCreators = initialDomain == nil && focusedPack == nil
         let opened = initialDomain.flatMap { PackDomain.allCases.contains($0) ? $0 : nil } ?? .sticker
         _domain = State(initialValue: opened)
         _page = State(initialValue: initialPage)
@@ -97,6 +101,11 @@ struct PacksSettingsView: View {
             .accessibilityIdentifier("settings.packs.page")
 
             switch page {
+            case .shop where browsesCreators:
+                PackCreatorsView(language: PackShopScreen.language, usageText: FrameUsageCopy.text,
+                                 rankName: GameCopy.rankName, designs: GameFramePackElementDesigns(),
+                                 onEarnMeeshes: earnMeeshesAction)
+                    .padding(.horizontal, MeeshySpacing.lg)
             case .shop: shop
             case .mine:
                 MyPacksView(language: PackShopScreen.language, usageText: FrameUsageCopy.text,

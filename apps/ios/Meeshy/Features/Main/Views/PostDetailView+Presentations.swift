@@ -71,14 +71,13 @@ extension PostDetailView {
 
     /// Une langue choisie dans la feuille de traductions s'affiche si le post
     /// y est écrit ou traduit.
-    private func selectDisplayLanguage(_ language: String, of post: FeedPost) {
+    func selectDisplayLanguage(_ language: String, of post: FeedPost) {
         let langLower = language.lowercased()
         let isOriginal = langLower == post.originalLanguage?.lowercased()
         let hasTranslation = isOriginal || post.translations?.keys.contains(where: { $0.lowercased() == langLower }) == true
         guard hasTranslation else { return }
         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
             activeDisplayLangCode = langLower
-            secondaryLangCode = nil
         }
     }
 }

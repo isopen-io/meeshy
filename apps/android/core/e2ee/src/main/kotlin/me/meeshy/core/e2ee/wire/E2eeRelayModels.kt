@@ -134,3 +134,25 @@ public data class E2eeSealedMessage(
     val envelopes: List<E2eeOutgoingEnvelope>,
     val unapprovedOwnDevices: List<Int>,
 )
+
+/**
+ * Un signal chiffré remis (`POST /e2ee/conversations/:id/signals`, `e2eeSignalRelayRequestSchema`) : la passerelle n'en lit
+ * ni le type ni la cible. [wake] demande un réveil silencieux des destinataires, jamais le type du signal.
+ */
+@Serializable
+public data class E2eeSignalRequest(
+    val protocol: String,
+    val senderDeviceId: Int,
+    val envelopes: List<E2eeOutgoingEnvelope>,
+    val unapprovedOwnDevices: List<Int>,
+    val wake: Boolean,
+) {
+    public companion object {
+        public fun of(sealed: E2eeSealedMessage, wake: Boolean): E2eeSignalRequest =
+            E2eeSignalRequest(E2eeWire.LIBSIGNAL_PROTOCOL, sealed.senderDeviceId, sealed.envelopes, sealed.unapprovedOwnDevices, wake)
+    }
+}
+
+/** L'identifiant opaque que la passerelle donne au signal. */
+@Serializable
+public data class E2eeSignalReceipt(val signalId: String, val envelopes: Int)

@@ -37,7 +37,7 @@ struct BatteryPullRequestsCard: View {
         ) {
             LivePresence { MeeshyAvatar(name: name, context: .custom(36), avatarURL: request.requester.avatar,
                          presenceState: PresenceManager.shared.knownPresenceState(for: request.requester.id),
-                         enablePulse: false, isDark: isDark) }
+                         ring: KnownPeopleCache.shared.ring(for: request.requester.id), enablePulse: false, isDark: isDark) }
         } trailing: {
             MeeshyButton(BatteryPullWording.send, kind: .primary, size: .s36, action: { dispatch(request.id) })
                 .accessibilityHint(BatteryPullWording.sendHint(name: name))

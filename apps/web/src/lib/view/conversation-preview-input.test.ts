@@ -131,7 +131,7 @@ describe('previewInputOf (#7547)', () => {
 
   test('l’appel en cours, la frappe et le brouillon passent au composeur', () => {
     const c = conversation({ activeCall: { id: 'call-1', kind: 'audio', participantCount: 3, startedAt: '2026-09-23T09:58:00.000Z' } });
-    expect(line(c)).toBe('📞 Appel en cours · 3 participants');
+    expect(line(c)).toBe('📞 En appel audio 3 👥');
     expect(line(conversation(), ctx({ typing: ['Alice', 'Bob'] }))).toBe('Alice et Bob écrivent…');
     expect(line(conversation(), ctx({ draft: 'Je pensais que…' }))).toBe('Brouillon : Je pensais que…');
   });

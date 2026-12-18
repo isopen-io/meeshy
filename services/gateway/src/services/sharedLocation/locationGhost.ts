@@ -10,6 +10,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { LocationGhostState } from '@meeshy/shared/types/shared-location';
 import { isDeclaredMinor, minorProtectedBetween } from '@meeshy/shared/utils/age';
+import { bloodProximityRetractorOf } from '../bloodLocation/bloodProximityRetraction';
 import {
   reflectSharedLocationGhost,
   replaySharedLocationBatteryOf,
@@ -17,7 +18,7 @@ import {
   type SharedLocationRelayDeps,
 } from './sharedLocationRelay';
 
-export type LocationGhostDb = Pick<PrismaClient, 'user'> & Partial<Pick<PrismaClient, 'relationFeatureSetting'>>;
+export type LocationGhostDb = Pick<PrismaClient, 'user'> & Partial<Pick<PrismaClient, 'relationFeatureSetting' | 'notification'>>;
 
 export type LocationGhostWrite = { readonly state: LocationGhostState; readonly change: LocationGhostChange };
 
@@ -44,11 +45,20 @@ async function minorGhostRevokesBundles(db: LocationGhostDb, userId: string): Pr
   await db.relationFeatureSetting.updateMany({ where: { ownerId: userId, otherId: { in: protectedIds } }, data: { bloodBundleAcceptedAt: null, bloodBundleVersion: null } });
 }
 
+/**
+ * L'entrée en fantôme retire d'abord, chez chacun de mes Sangs, les alertes « tout près » qui me
+ * nomment (#20697) : elles disaient où j'étais. Le retrait passe AVANT l'écriture — une panne lève,
+ * le compte n'est pas en fantôme, et le rejeu (qui n'est pas « inchangé ») le solde. Il se rejoue APRÈS
+ * l'écriture : une alerte jugée juste avant le fantôme et insérée entre les deux est rattrapée.
+ */
 export async function writeLocationGhost(db: LocationGhostDb, userId: string, ghost: boolean, at: Date): Promise<LocationGhostWrite> {
   const current = await ghostAtOf(db, userId);
   if ((current !== null) === ghost) return { state: stateOf(current), change: 'unchanged' };
+  const retract = ghost && db.notification ? () => bloodProximityRetractorOf({ notification: db.notification! })({ kind: 'named', ownerId: userId }) : null;
+  if (retract) await retract();
   const next = ghost ? at : null;
   await db.user.updateMany({ where: { id: userId }, data: { locationGhostAt: next } });
+  if (retract) await retract();
   if (ghost) await minorGhostRevokesBundles(db, userId);
   return { state: stateOf(next), change: ghost ? 'entered' : 'left' };
 }

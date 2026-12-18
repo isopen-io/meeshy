@@ -12,19 +12,23 @@ public final class PostService: PostServiceProviding, Sendable {
     let listings: ListingContextProviding
     /// #10552 — le consentement d'analyse déclaré par un lot de comptage.
     let consent: SocialEventsConsentSource
+    /// #23301 — les pages du fil et des commentaires annoncent leur capacité et complètent leurs auteurs réduits.
+    let identities: SurfaceIdentityHydrating
 
     init(
         api: APIClientProviding = APIClient.shared,
         socialEvents: SocialEventsV2Hub = .shared,
         clock: @escaping @Sendable () -> Date = { Date() },
         listings: ListingContextProviding = ListingContextLedger.shared,
-        consent: SocialEventsConsentSource = .shared
+        consent: SocialEventsConsentSource = .shared,
+        identities: SurfaceIdentityHydrating = SurfaceIdentityHydrator.shared
     ) {
         self.api = api
         self.socialEvents = socialEvents
         self.clock = clock
         self.listings = listings
         self.consent = consent
+        self.identities = identities
     }
 
     func emitInteraction(_ action: SocialInteraction.Action, postId: String, destination: SocialInteraction.ShareDestination? = nil) {

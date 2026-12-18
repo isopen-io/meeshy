@@ -237,6 +237,7 @@ const ptShellLabels = {
   'story.viewer.error.body': 'Não foi possível carregar este story. Tente novamente ou feche.',
   'story.viewer.offline.body': 'Este story aparecerá quando a conexão voltar.',
   'story.viewer.position': 'Story {index} de {total}',
+  'story.viewer.objectZoom.label': 'Vista ampliada',
   'post.detail.title': 'Publicação',
   'post.detail.error': 'Não foi possível carregar a publicação',
   'post.detail.error.body': 'Tente novamente em instantes.',

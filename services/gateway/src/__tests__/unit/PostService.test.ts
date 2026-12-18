@@ -163,8 +163,15 @@ describe('PostService', () => {
       expect(prisma.postMedia.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: { in: ['media-audio', 'media-img'] }, postId: 'post-1', mimeType: { startsWith: 'audio/' } },
-          select: { id: true, fileUrl: true },
+          select: { id: true, fileUrl: true, duration: true },
         }),
+      );
+
+      // #24125 — la transcription de l'appareil ACCOMPAGNE le pipeline : il
+      // saute Whisper et produit quand même les pistes traduites.
+      const { PostAudioService } = jest.requireMock('../../services/posts/PostAudioService') as { PostAudioService: { shared: { processPostAudio: jest.Mock } } };
+      expect(PostAudioService.shared.processPostAudio).toHaveBeenCalledWith(
+        expect.objectContaining({ postId: 'post-1', postMediaId: 'media-audio', fileUrl: '/uploads/audio.m4a', mobileTranscription }),
       );
 
       // ...et la graphie du MAGASIN — `durationMs`, `startMs`/`endMs` en

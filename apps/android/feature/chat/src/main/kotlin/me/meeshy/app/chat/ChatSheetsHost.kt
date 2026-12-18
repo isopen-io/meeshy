@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import java.time.ZoneId
 import java.util.Locale
 import me.meeshy.app.chat.appearance.ConversationAppearanceSheet
+import me.meeshy.app.chat.appearance.SignatureBackground
 import me.meeshy.app.chat.export.CardDiscussion
 import me.meeshy.app.chat.export.CardExportSheet
 import me.meeshy.app.chat.export.DiscussionCardExportSheet
@@ -261,7 +262,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
                     onClick = openFrom { sheets.encryption = true },
                 ),
             )
-            if (ConversationSecurityRow.showsSafetyNumber(!state.isGroup, encryptionRegime)) {
+            if (ConversationSecurityRow.safetyNumberPeer(state.isKnownDirect, encryptionRegime, state.directPeerUserId) != null) {
                 add(
                     ConversationInfoEntry(
                         icon = MeeshyIcons.LockFilled,
@@ -340,8 +341,10 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
         )
     }
 
-    if (sheets.securityVerification) {
+    val safetyNumberPeer = state.directPeerUserId?.takeIf { state.isKnownDirect && state.isEndToEnd }
+    if (sheets.securityVerification && safetyNumberPeer != null) {
         SecurityVerificationSheet(
+            peerUserId = safetyNumberPeer,
             conversationName = state.conversationTitle ?: stringResource(R.string.chat_conversation_info_title),
             onDismiss = { sheets.securityVerification = false },
         )
@@ -360,6 +363,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             conversationId = state.conversationId,
             accentColor = accentColor,
             onDismiss = { sheets.members = false },
+            onOpenConversation = host.navigation.onOpenConversation,
         )
     }
 
@@ -377,6 +381,8 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             conversationId = state.conversationId,
             computedAccentHex = state.accentColorHex,
             onDismiss = { sheets.appearance = false },
+            readingMode = host.readingMode,
+            signatureOf = { accentHex -> SignatureBackground.of(state.isGroup, state.encryptionMode, state.memberCount, emptyList(), accentHex) },
         )
     }
 

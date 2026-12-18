@@ -94,6 +94,7 @@ const withBlock = (settings: ReceptionSettings | undefined, block: ReceptionBloc
   talkieBlocked: settings?.talkieBlocked ?? false,
   togetherBlocked: settings?.togetherBlocked ?? false,
   listeningCategoryShared: settings?.listeningCategoryShared ?? false,
+  newsNotify: settings?.newsNotify ?? null,
   [block]: value,
 });
 

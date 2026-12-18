@@ -1,5 +1,6 @@
 import { contrastOf, luminanceOf } from './contrast.mjs';
 import { pausedChronology } from './paused-chronology.mjs';
+import { rememberReadingMode } from './reading-mode-choice.mjs';
 
 /**
  * 9 — LES ÉTATS DU MESSAGE (#5936) — un message épinglé, transféré, modifié,
@@ -97,6 +98,9 @@ async function assertStableHeights(page, ids, label, expect) {
 export async function checkMessageStates({ browser, BASE, expect, setScheme, AA_THRESHOLD, skin, scheme }) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await setScheme(context, scheme);
+  /* La peau Bulles est une PRÉMISSE de ce garde, mémorisée avant le premier rendu : le mode se choisit avec le fond
+     depuis #24154 (`reading-mode-choice.mjs`), et le prouver ici rejouerait `check-reading-mode.mjs`. */
+  if (skin === 'bulles') await rememberReadingMode(context, 'c-states', 'bubbles');
   const page = await context.newPage();
   const chrono = await pausedChronology(page, { time: INSTANT });
   await page.goto(`${BASE}/c/c-states`, { waitUntil: 'load' });
@@ -105,12 +109,6 @@ export async function checkMessageStates({ browser, BASE, expect, setScheme, AA_
   );
   expect(booted, `[${skin}/${scheme}] le fil des états est monté sous horloge en pause (${chrono.now()} ms simulées)`);
   await chrono.advanceBy(300);
-
-  if (skin === 'bulles') {
-    await page.getByRole('button', { name: /Mode de lecture/ }).click();
-    await page.getByRole('menuitemradio', { name: /Bulles/ }).click();
-    await chrono.advanceBy(300);
-  }
 
   const label = `[${skin}/${scheme}]`;
   const rowOf = (id) => page.locator(`[data-message="${id}"]`);

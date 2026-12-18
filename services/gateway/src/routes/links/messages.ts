@@ -595,6 +595,10 @@ export async function registerMessageRoutes(fastify: FastifyInstance) {
       // message à un participant déconnecté.
       await broadcastLinkMessage({
         manager: fastify.socketIOHandler.getManager(),
+        // #23834 — la lecture qui nomme l'audience VIVANTE : sans elle,
+        // l'émission retomberait sur la room du fil seule, que tout pair ayant
+        // fermé la conversation a délibérément quittée.
+        prisma: fastify.prisma,
         conversationId: participantShareLink.conversationId,
         senderParticipantId: anonymousParticipant.id,
         messageId: message.id,

@@ -3,7 +3,6 @@ import { useMemo, type ReactNode, type RefObject } from 'react';
 
 import { FeedPostCard } from '@/components/feed-post-card';
 import { Glyph } from '@/components/glyph';
-import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 import { LiveAnnouncement } from '@/components/live-announcement';
 import { SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import { communityPostsInfiniteOptions, flattenCommunityPosts } from '@/lib/api/community-posts';
@@ -21,6 +20,7 @@ import { useReaderLanguages } from '@/lib/view/use-reader';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 import { Link } from '@/routes/route-table';
 
+import { CommunityPostsLoading } from '@/routes/community-posts-loading';
 /**
  * **LES PUBLICATIONS D'UNE COMMUNAUTÉ** (#6379) — l'onglet « Publications » du
  * détail, miroir de `postsSection` (`CommunityDetailScreen.swift`), servi par
@@ -127,14 +127,6 @@ export default function CommunityPostsPanel({
       <LiveAnnouncement text={announcement} tone="neutral" marker="communityPosts" />
       {repostConfirm}
     </div>
-  );
-}
-
-export function CommunityPostsLoading({ language }: { readonly language: InterfaceLanguage }) {
-  return (
-    <span aria-busy="true" aria-label={translateMembership(language, 'community.posts.loading')} data-community-posts-loading className="block" style={{ height: 160 }}>
-      <MeeshySkeleton shape={{ kind: 'card', aspect: 2, radius: 16 }} className="h-full" />
-    </span>
   );
 }
 

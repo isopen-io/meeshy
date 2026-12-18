@@ -21,6 +21,7 @@ const esCallQuality = {
   'call.quality.profile.wifi': 'Wi-Fi',
   'call.quality.profile.cellular': 'Datos móviles',
   'call.quality.profile.economy': 'Ahorro de datos',
+  'call.quality.profile.degraded': 'Red débil',
   'call.quality.audioCap': 'Límite de audio',
   'call.quality.videoCap': 'Límite de vídeo',
   'callJournal.title': 'Calidad y red',
@@ -60,7 +61,8 @@ const esCallQuality = {
   'call.video.frozen': 'Red débil: tu vídeo va más lento',
   'call.video.suspended': 'Red débil: tu vídeo está en pausa, el audio continúa',
   'call.alert.weakNetwork': 'La conexión de {name} es inestable',
-  'call.alert.capturing': '{name} está capturando la pantalla de la llamada',
+  'call.alert.screenshot': '{name} hizo una captura de pantalla',
+  'call.alert.screenRecording': '{name} está grabando la pantalla',
 } as const;
 
 export default esCallQuality;

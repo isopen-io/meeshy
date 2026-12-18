@@ -90,14 +90,6 @@ final class IncomingCallChoicesTests: XCTestCase {
         XCTAssertEqual(IncomingPreAnswer().togglingMicrophone().togglingMicrophone(), IncomingPreAnswer())
     }
 
-    func test_selfColorKey_withMyId_isMyId() {
-        XCTAssertEqual(IncomingCallChoices.selfColorKey(userId: "65f0c0ffee0000000000abcd"), "65f0c0ffee0000000000abcd")
-    }
-
-    func test_selfColorKey_withoutAnId_isNil() {
-        XCTAssertNil(IncomingCallChoices.selfColorKey(userId: nil))
-        XCTAssertNil(IncomingCallChoices.selfColorKey(userId: ""))
-    }
 
     func test_selfPreview_cameraTurnedOff_isHidden() {
         XCTAssertFalse(IncomingCallChoices.showsSelfPreview(isVideoCall: true, hasLocalVideoTrack: true, cameraChosen: false))

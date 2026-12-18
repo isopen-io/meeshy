@@ -27,6 +27,8 @@
  * doit faire échouer le test, jamais passer en l'ignorant.
  */
 
+import { matchesNegation } from './mongo-where';
+
 export type TableRow = Record<string, unknown>;
 
 type Comparable = number | string;
@@ -51,7 +53,7 @@ export function matchesWhere(row: TableRow, where: unknown): boolean {
   return Object.entries(where as TableRow).every(([key, condition]) => {
     if (key === 'AND') return (condition as unknown[]).every((branch) => matchesWhere(row, branch));
     if (key === 'OR') return (condition as unknown[]).some((branch) => matchesWhere(row, branch));
-    if (key === 'NOT') return !matchesWhere(row, condition);
+    if (key === 'NOT') return matchesNegation(row, condition, matchesWhere);
 
     if (condition === null) return has(row, key) && row[key] === null;
     if (condition instanceof Date || typeof condition !== 'object') {

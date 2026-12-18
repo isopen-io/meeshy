@@ -2,6 +2,13 @@
 <resources>
     <string name="common_close">إغلاق</string>
     <string name="common_retry">إعادة المحاولة</string>
+    <string name="location_ask_action">أين أنت؟</string>
+    <string name="location_ask_failed">لم يُرسَل الطلب، أعد المحاولة</string>
+    <string name="location_ask_forbidden">لا يمكن طلب ذلك إلا من صديق</string>
+    <string name="location_ask_offline">غير متصل: أعد المحاولة عند عودة الشبكة</string>
+    <string name="location_ask_requested">تم إرسال الطلب</string>
+    <string name="location_ask_too_soon">سبق الطلب قبل أقل من 30 دقيقة</string>
+    <string name="location_ask_unavailable">الطلب غير متاح حاليًا</string>
     <string name="profile_action_accept_connection">قبول الاتصال</string>
     <string name="profile_action_block_user">حظر هذا المستخدم</string>
     <string name="profile_action_call_audio">مكالمة صوتية</string>

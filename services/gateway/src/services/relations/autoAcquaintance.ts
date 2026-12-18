@@ -41,7 +41,8 @@ import { declaredAgeClass, type DeclaredAgeClass } from '@meeshy/shared/utils/ag
 import { autoAcquaintanceEnabled } from '@meeshy/shared/utils/auto-acquaintance-preference';
 import { addUtcDays, utcDayStart } from '@meeshy/shared/utils/iso-week';
 import { resolveRelationAccess } from '@meeshy/shared/utils/relation-access';
-import { relationThresholdsFor, type RelationThresholds } from '@meeshy/shared/utils/relation-levels';
+import type { RelationThresholds } from '@meeshy/shared/utils/relation-levels';
+import { relationThresholdsNow } from './relationThresholdsNow';
 import { acquaintanceProgress, pairDayFromRow } from '@meeshy/shared/utils/relation-interactions';
 import { isBlockedBetween } from '../../utils/blocking.js';
 import { getCacheStore } from '../CacheStore.js';
@@ -113,7 +114,7 @@ const forgetCirclesQuietly = (deps: AutoAcquaintanceDeps, pair: ReturnType<typeo
 /** Le dernier jour de la fenêtre glissante, aujourd'hui compris : six jours en arrière. */
 export const ACQUAINTANCE_WINDOW_LOOKBACK_DAYS = 6;
 
-const environmentThresholds = (): RelationThresholds => relationThresholdsFor(process.env.DEPLOY_ENV ?? process.env.NODE_ENV);
+const environmentThresholds = (): RelationThresholds => relationThresholdsNow();
 
 async function loadWindow(deps: AutoAcquaintanceDeps, pair: { userLowId: string; userHighId: string }, now: Date) {
   const rows = await deps.prisma.pairInteractionDay.findMany({

@@ -186,6 +186,9 @@ object SocketEventNames {
     // e2ee (#14591) — vers la room de la GÉNÉRATION de l'appareil, jamais de l'utilisateur
     const val E2EE_ENVELOPE = "e2ee:envelope"
 
+    // kernel (#23850) — l'état du coffre My Kernel, vers `user:<moi>` seulement, sans aucun secret
+    const val KERNEL_STATE = "kernel:state"
+
     // location
     const val LOCATION_LIVE_START = "location:live-start"
     const val LOCATION_LIVE_STARTED = "location:live-started"
@@ -325,6 +328,7 @@ object SocketEventNames {
     const val TYPING_STOP = "typing:stop"
 
     // user
+    const val USER_IDENTITY_UPDATED = "user:identity-updated"
     const val USER_PREFERENCES_UPDATED = "user:preferences-updated"
     const val USER_PREFERENCES_REORDERED = "user:preferences-reordered"
     const val USER_STATUS = "user:status"
@@ -509,6 +513,7 @@ object SocketEventNames {
         GAME_UPDATED,
         GROUP_CHALLENGE_PROGRESSED,
         LOCATION_LIVE_START,
+        KERNEL_STATE,
         LOCATION_LIVE_STARTED,
         LOCATION_LIVE_STOP,
         LOCATION_LIVE_STOPPED,
@@ -594,6 +599,7 @@ object SocketEventNames {
         STORY_VIEWED,
         TYPING_START,
         TYPING_STOP,
+        USER_IDENTITY_UPDATED,
         USER_PREFERENCES_UPDATED,
         USER_PREFERENCES_REORDERED,
         USER_STATUS,

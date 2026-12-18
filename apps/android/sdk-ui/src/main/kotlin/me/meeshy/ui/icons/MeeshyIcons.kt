@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.Call as FiCall
 import androidx.compose.material.icons.filled.CallEnd as FiCallEnd
 import androidx.compose.material.icons.filled.Campaign as FiCampaign
 import androidx.compose.material.icons.filled.Cancel as FiCancel
+import androidx.compose.material.icons.filled.CancelPresentation as FiCancelPresentation
 import androidx.compose.material.icons.filled.CardGiftcard as FiCardGiftcard
 import androidx.compose.material.icons.filled.CellTower as FiCellTower
 import androidx.compose.material.icons.filled.ChangeHistory as FiChangeHistory
@@ -271,10 +272,12 @@ import androidx.compose.material.icons.outlined.Notifications as OuNotifications
 import androidx.compose.material.icons.outlined.Person as OuPerson
 import androidx.compose.material.icons.outlined.PlayCircle as OuPlayCircle
 import androidx.compose.material.icons.outlined.PushPin as OuPushPin
+import androidx.compose.material.icons.outlined.RadioButtonChecked as OuRadioButtonChecked
 import androidx.compose.material.icons.outlined.Schedule as OuSchedule
 import androidx.compose.material.icons.outlined.Shield as OuShield
 import androidx.compose.material.icons.outlined.ShoppingBag as OuShoppingBag
 import androidx.compose.material.icons.outlined.StarOutline as OuStarOutline
+import androidx.compose.material.icons.outlined.StopCircle as OuStopCircle
 import androidx.compose.material.icons.outlined.Verified as OuVerified
 import androidx.compose.material.icons.outlined.Visibility as OuVisibility
 import androidx.compose.material.icons.outlined.VisibilityOff as OuVisibilityOff
@@ -538,6 +541,7 @@ public object MeeshyIcons {
     public val Quote: ImageVector get() = Icons.Filled.FiFormatQuote
     public val RadioUnchecked: ImageVector get() = Icons.Filled.FiRadioButtonUnchecked
     public val Record: ImageVector get() = Icons.Filled.FiFiberManualRecord
+    public val RecordRing: ImageVector get() = Icons.Outlined.OuRadioButtonChecked
     public val RecordVoice: ImageVector get() = Icons.Filled.FiRecordVoiceOver
     public val Refresh: ImageVector get() = Icons.Filled.FiRefresh
     public val Remove: ImageVector get() = Icons.Filled.FiRemove
@@ -572,6 +576,8 @@ public object MeeshyIcons {
     public val StarFilled: ImageVector get() = Icons.Filled.FiStar
     public val Stop: ImageVector get() = Icons.Filled.FiStop
     public val StopCircle: ImageVector get() = Icons.Filled.FiStopCircle
+    public val StopCircleOutlined: ImageVector get() = Icons.Outlined.OuStopCircle
+    public val StopScreenShare: ImageVector get() = Icons.Filled.FiCancelPresentation
     public val SwapHorizontal: ImageVector get() = Icons.Filled.FiSwapHoriz
     public val SwapVertical: ImageVector get() = Icons.Filled.FiSwapVert
     public val Sync: ImageVector get() = Icons.Filled.FiSync

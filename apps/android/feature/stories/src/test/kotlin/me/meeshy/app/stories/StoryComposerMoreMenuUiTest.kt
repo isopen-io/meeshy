@@ -3,6 +3,7 @@ package me.meeshy.app.stories
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -105,7 +106,7 @@ class StoryComposerMoreMenuUiTest {
                         morePanel = null,
                         onMorePanel = {},
                         formatChevron = null,
-                        sheet = StorySheetSlot(open = sheet, onDismiss = { sheet = null }, onOpen = { sheet = it }) {},
+                        sheet = StorySheetSlot(open = sheet, onDismiss = { sheet = null }, onOpen = { sheet = it }) { open -> Text("sheet:$open") },
                     )
                 }
             }
@@ -168,7 +169,7 @@ class StoryComposerMoreMenuUiTest {
     }
 
     @Test
-    fun `holding the media tool offers the photo library or the files, and a tap still opens the library alone`() {
+    fun `holding the media tool offers the photo library or the files, and a tap opens the add drawer instead (#23034)`() {
         var library = 0
         var files = 0
         show(viewModel(), doors(onPickMedia = { library++ }, onPickFiles = { files++ }))
@@ -182,6 +183,7 @@ class StoryComposerMoreMenuUiTest {
         assertThat(library).isEqualTo(0)
 
         media.performClick()
-        assertThat(library).isEqualTo(1)
+        compose.onNodeWithText("sheet:${StoryComposerSheet.ADD}").assertExists()
+        assertThat(library).isEqualTo(0)
     }
 }

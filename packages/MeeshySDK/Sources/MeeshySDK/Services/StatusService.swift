@@ -24,9 +24,12 @@ public protocol StatusServiceProviding: Sendable {
 public final class StatusService: StatusServiceProviding, Sendable {
     public static let shared = StatusService()
     private let api: APIClientProviding
+    /// #23301 — les statuts annoncent `identity-ref-feed` et complètent leurs auteurs réduits.
+    private let identities: SurfaceIdentityHydrating
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(api: APIClientProviding = APIClient.shared, identities: SurfaceIdentityHydrating = SurfaceIdentityHydrator.shared) {
         self.api = api
+        self.identities = identities
     }
 
     public enum Mode: String, Sendable {
@@ -48,7 +51,7 @@ public final class StatusService: StatusServiceProviding, Sendable {
     }
 
     public func list(mode: Mode = .friends, cursor: String? = nil, limit: Int = 20) async throws -> PaginatedAPIResponse<[APIPost]> {
-        try await api.paginatedRequest(mode.endpoint, cursor: cursor, limit: limit)
+        try await identities.posts { try await api.paginatedRequest(mode.endpoint, cursor: cursor, limit: limit) }
     }
 
     public func create(moodEmoji: String, content: String?, originalLanguage: String? = nil, visibility: String = "PUBLIC", visibilityUserIds: [String]? = nil, audioUrl: String? = nil, repostOfId: String? = nil, mentions: [PostMentionInput]? = nil, originPosition: PostOriginPosition? = nil) async throws -> APIPost {

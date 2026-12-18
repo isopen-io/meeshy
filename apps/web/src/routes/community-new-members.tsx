@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 
 import { Glyph } from '@/components/glyph';
 import { PeerAvatar } from '@/components/peer-avatar';
@@ -9,6 +9,8 @@ import { communityAccent } from '@/lib/communities/view';
 import { translateMembership as t } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
+import { ExitPresence, useExitMotion } from '@/lib/view/exit-presence';
+import { INFORM_FADE, layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
@@ -22,9 +24,37 @@ import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
  *
  * Le choix reste LOCAL : rien ne part avant « Créer la communauté », qui crée
  * puis invite par le port de l'invitation (`performCreateCommunityWithMembers`).
+ *
+ * Rien n'y saute (#18318) : une pastille entre par un léger rebond et, retirée,
+ * se replie à sa place (`ExitPresence` + `useExitMotion`) ; la rangée vidée et
+ * la liste des candidats entrent et sortent en fondu (`useLayerPresence`), la
+ * liste gardant pendant sa sortie les personnes qu'elle montrait. Sous
+ * « Réduire les animations », tout part tout de suite.
  */
 
 const ROW_MIN_HEIGHT = 56;
+const CHIP_POP = { '--layer-scale': '0.85', '--layer-shift': '0 0' } as CSSProperties;
+const nameOf = (person: PersonSummary) => person.displayName ?? person.username;
+
+function ChosenChip({ language, person, onToggle }: { readonly language: InterfaceLanguage; readonly person: PersonSummary; readonly onToggle: (person: PersonSummary) => void }) {
+  const ref = useRef<HTMLLIElement>(null);
+  useExitMotion(ref);
+  return (
+    <li ref={ref} data-community-new-members-chip={person.id} {...layerMotion(false, CHIP_POP)}>
+      <button
+        type="button"
+        onClick={() => onToggle(person)}
+        aria-label={t(language, 'community.create.members.remove', { name: nameOf(person) })}
+        data-community-new-members-chosen={person.id}
+        className={`${PRESS_FEEDBACK} flex items-center gap-1 rounded-full px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
+        style={{ minHeight: 44, color: 'var(--color-ios-on-brand)', backgroundColor: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
+      >
+        <span className="max-w-40 truncate">{nameOf(person)}</span>
+        <Glyph name="x" size={12} />
+      </button>
+    </li>
+  );
+}
 
 export function ChosenPeopleChips({
   language,
@@ -35,25 +65,15 @@ export function ChosenPeopleChips({
   readonly chosen: ReadonlyMap<string, PersonSummary>;
   readonly onToggle: (person: PersonSummary) => void;
 }) {
-  if (chosen.size === 0) return null;
-  const nameOf = (person: PersonSummary) => person.displayName ?? person.username;
+  const row = useLayerPresence(chosen.size === 0 ? null : true);
+  if (row.value === null) return null;
   return (
-    <ul className="flex flex-wrap gap-2" aria-live="polite">
-      {[...chosen.values()].map((person) => (
-        <li key={person.id}>
-          <button
-            type="button"
-            onClick={() => onToggle(person)}
-            aria-label={t(language, 'community.create.members.remove', { name: nameOf(person) })}
-            data-community-new-members-chosen={person.id}
-            className={`${PRESS_FEEDBACK} flex items-center gap-1 rounded-full px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
-            style={{ minHeight: 44, color: 'var(--color-ios-on-brand)', backgroundColor: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-          >
-            <span className="max-w-40 truncate">{nameOf(person)}</span>
-            <Glyph name="x" size={12} />
-          </button>
-        </li>
-      ))}
+    <ul className="flex flex-wrap gap-2" aria-live="polite" data-community-new-members-chips {...layerMotion(row.leaving, INFORM_FADE)}>
+      <ExitPresence scope="community-new-members">
+        {[...chosen.values()].map((person) => (
+          <ChosenChip key={person.id} language={language} person={person} onToggle={onToggle} />
+        ))}
+      </ExitPresence>
     </ul>
   );
 }
@@ -72,8 +92,7 @@ export function CommunityNewMembers({
   const [query, setQuery] = useState('');
   const view = usePeopleCandidates({ deps, query });
   const typed = query.trim() !== '';
-  const people = [...view.friends, ...view.others];
-  const nameOf = (person: PersonSummary) => person.displayName ?? person.username;
+  const results = useLayerPresence(typed ? { people: [...view.friends, ...view.others], fetching: view.fetching } : null);
 
   return (
     <section aria-labelledby="community-new-members-title" className="grid gap-3" data-community-new-members>
@@ -101,9 +120,13 @@ export function CommunityNewMembers({
         />
       </label>
       <ChosenPeopleChips language={language} chosen={chosen} onToggle={onToggle} />
-      {typed ? (
-        <ul className="overflow-hidden rounded-card" style={{ backgroundColor: 'var(--color-ios-fill)' }}>
-          {people.map((person) => {
+      {results.value === null ? null : (
+        <ul
+          data-community-new-members-results
+          className="overflow-hidden rounded-card"
+          {...layerMotion(results.leaving, { ...INFORM_FADE, backgroundColor: 'var(--color-ios-fill)' })}
+        >
+          {results.value.people.map((person) => {
             const selected = chosen.has(person.id);
             return (
               <li key={person.id}>
@@ -130,13 +153,13 @@ export function CommunityNewMembers({
               </li>
             );
           })}
-          {people.length > 0 ? null : (
+          {results.value.people.length > 0 ? null : (
             <li role="status" className="px-3 py-4 text-center text-body" style={{ color: 'var(--color-ios-ink-2)' }} data-community-new-members-empty>
-              {t(language, view.fetching ? 'community.invite.searching' : 'community.invite.empty')}
+              {t(language, results.value.fetching ? 'community.invite.searching' : 'community.invite.empty')}
             </li>
           )}
         </ul>
-      ) : null}
+      )}
     </section>
   );
 }

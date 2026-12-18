@@ -7,12 +7,15 @@ import MeeshyUI
 
 // MARK: - Audio Post Composer
 
-/// Composer d'un post/réel audio. Depuis la CAPTURE passe par la
-/// feuille unifiée (`AudioRecorderSheet`, MeeshyUI) — le même composant
-/// que le composer de story — qui apporte aussi les portes « Fichiers » et
-/// « Bibliothèque » : un post/réel peut désormais RÉUTILISER un son de la
-/// bibliothèque au lieu d'enregistrer. La transcription on-device, le sélecteur
-/// de locale et le flux de publication restent propres à ce composer.
+/// Composer d'un post/réel audio, et page du son d'une scène. Depuis la
+/// CAPTURE passe par la feuille unifiée (`AudioRecorderSheet`, MeeshyUI) — le
+/// même composant que le composer de story.
+///
+/// **Une seule page de sons** (#23057) : « Créer un son » en tête, la
+/// bibliothèque SUR la page (`SoundLibraryBrowser`) et les fichiers derrière
+/// « Parcourir… », dans son en-tête. La bibliothèque ne s'ouvre plus en seconde
+/// feuille par-dessus celle-ci. La transcription on-device, le sélecteur de
+/// locale et le flux de publication restent propres à ce composer.
 struct AudioPostComposerView: View {
     /// Duration (ms) feeds `ReelComposition`'s 3-second qualification floor —
     /// without it the composer couldn't tell a short clip from a long one.
@@ -102,7 +105,6 @@ struct AudioPostComposerView: View {
     @State var selectedLocale: Locale = AudioPostComposerView.initialLocale()
     @State var showLanguagePicker = false
     @State private var showAudioImporter = false
-    @State private var showSoundLibrary = false
     /// L'intervalle CONSERVÉ de la piste (#4657). Il vaut la piste entière tant
     /// que l'auteur n'a pas touché une poignée — la sélection par défaut est
     /// « tout », jamais un rognage qu'on n'a pas demandé.
@@ -145,22 +147,10 @@ struct AudioPostComposerView: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: MeeshySpacing.xxl) {
                         if phase == .idle || phase == .recording {
-                            // **Les trois SOURCES au même rang** (#4657).
+                            // « Créer un son » EN TÊTE (#23057) : la capture est
+                            // la surface principale de la page, la bibliothèque
+                            // et les fichiers viennent ensuite.
                             //
-                            // « Fichiers » et « Bibliothèque » vivaient SOUS le
-                            // titre « Enregistrement », dans le cadre de la
-                            // capture : elles s'y lisaient comme deux options de
-                            // l'enregistrement, ce qu'elles ne sont pas. Elles
-                            // sortent du cadre ; le recorder ne reçoit plus leurs
-                            // closures, donc il ne les rend plus — l'absence est
-                            // structurelle, pas un drapeau.
-                            if phase == .idle {
-                                AudioRecorderSourceChips(
-                                    onImportAudioFile: { showAudioImporter = true },
-                                    onOpenSoundLibrary: { showSoundLibrary = true }
-                                )
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            }
                             // LA feuille unifiée d'enregistrement (partagée avec
                             // le composer de story) : record/stop/cancel,
                             // waveform live, durée sans plafond. La strip de
@@ -180,6 +170,9 @@ struct AudioPostComposerView: View {
                             // prenait est celle dont le placement et le rognage
                             // ont besoin, plus bas.
                             .frame(minHeight: 220)
+                            if phase == .idle {
+                                soundLibrary
+                            }
                         } else {
                             AudioPostStatusCard(
                                 phase: phase,
@@ -271,16 +264,6 @@ struct AudioPostComposerView: View {
                 }
                 ToolbarItem(placement: .destructiveAction) { deleteButton }
             }
-        }
-        .sheet(isPresented: $showSoundLibrary) {
-            SoundLibraryPicker(
-                onPick: { sound in
-                    showSoundLibrary = false
-                    adopterSonEmprunte(sound)
-                },
-                onCancel: { showSoundLibrary = false }
-            )
-            .preferredColorScheme(appearance)
         }
         .adaptiveOnChange(of: audioRecorder.isRecording) { _, isRecording in
             // La feuille unifiée possède le flux record/stop ; le composer ne
@@ -418,6 +401,27 @@ struct AudioPostComposerView: View {
     }
 
     // MARK: - Helpers
+
+    /// **La bibliothèque, SUR la page** (#23057) — plus une seconde feuille
+    /// par-dessus celle-ci. Choisir un son l'adopte ici même : la page passe à
+    /// son aperçu, son placement et son rognage, sans navigation.
+    ///
+    /// « Parcourir… » vit dans l'en-tête de la bibliothèque : les fichiers sont
+    /// la troisième source, et l'en-tête les garde joignables quelle que soit
+    /// la longueur de la liste qui se charge sous lui.
+    private var soundLibrary: some View {
+        SoundLibraryBrowser(onPick: { sound in adopterSonEmprunte(sound) }) {
+            Button { showAudioImporter = true } label: {
+                Label(String(localized: "composer.files.browse", defaultValue: "Parcourir…", bundle: .main),
+                      systemImage: "folder")
+                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(theme.textSecondary)
+        }
+    }
 
     private static func initialLocale() -> Locale {
         let user = AuthManager.shared.currentUser

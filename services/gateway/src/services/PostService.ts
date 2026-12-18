@@ -353,7 +353,7 @@ export class PostService {
       const audioMedia = await this.prisma.postMedia.findFirst({
         where: { id: { in: mediaIds }, postId: post.id, mimeType: { startsWith: 'audio/' } },
         orderBy: { order: 'asc' },
-        select: { id: true, fileUrl: true },
+        select: { id: true, fileUrl: true, duration: true },
       });
 
       // If a mobileTranscription is provided, persist it in the audio PostMedia
@@ -378,13 +378,17 @@ export class PostService {
         });
       }
 
-      // Trigger server-side Whisper transcription only when no mobile transcription was provided (fire-and-forget)
-      if (audioMedia && !data.mobileTranscription) {
+      // #24125 — le pipeline tourne TOUJOURS (fire-and-forget) : une transcription
+      // faite sur l'appareil l'accompagne, le traducteur saute Whisper et produit
+      // quand même les pistes traduites, faute de quoi aucune langue n'est offerte.
+      if (audioMedia) {
         PostAudioService.shared.processPostAudio({
           postId: post.id,
           postMediaId: audioMedia.id,
           fileUrl: audioMedia.fileUrl ?? '',
           authorId: post.authorId,
+          durationMs: audioMedia.duration ?? null,
+          ...(data.mobileTranscription ? { mobileTranscription: data.mobileTranscription } : {}),
         }).catch((err: unknown) => {
           log.error('Post audio processing failed', err, { postId: post.id });
         });

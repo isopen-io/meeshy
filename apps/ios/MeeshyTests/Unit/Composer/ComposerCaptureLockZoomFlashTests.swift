@@ -469,6 +469,7 @@ final class ComposerCaptureFocusAndPinchTests: XCTestCase {
 
     func test_leChromePartage_porteLeDoubleToucherEtLePincement() throws {
         let chrome = try source("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        let apercu = try source("Meeshy/Features/Composer/ComposerCapturePreview.swift")
         XCTAssertTrue(chrome.contains("SpatialTapGesture(count: 1, coordinateSpace: .global)"), "un toucher vise (#9464)")
         XCTAssertTrue(chrome.contains("session.focus(atGlobalPoint:"))
         XCTAssertTrue(chrome.contains("MagnificationGesture()"), "pincer zoome")
@@ -479,11 +480,11 @@ final class ComposerCaptureFocusAndPinchTests: XCTestCase {
                       "la levée d'un pincement ne photographie pas et ne vise pas")
         XCTAssertTrue(chrome.contains(".updating($pinchActive)"),
                       "un pincement annulé par le système finit quand même")
-        XCTAssertTrue(chrome.contains("focusPoints: session.focusPoints"),
+        XCTAssertTrue(apercu.contains("focusPoints: session.focusPoints"),
                       "l'aperçu partagé s'accroche au pont toucher → capteur")
-        XCTAssertTrue(chrome.contains("adaptiveOnChange(of: proxy.frame(in: .global), initial: true)"),
+        XCTAssertTrue(apercu.contains("adaptiveOnChange(of: proxy.frame(in: .global), initial: true)"),
                       "l'aperçu mesure son cadre dans le repère du toucher")
-        XCTAssertTrue(chrome.contains("session.focusPoints.previewFrame = cadre"))
+        XCTAssertTrue(apercu.contains("session.focusPoints.previewFrame = cadre"))
     }
 
     func test_lesDeuxMontages_profitentDesGestesSansLesRecabler() throws {

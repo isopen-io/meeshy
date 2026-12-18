@@ -3,7 +3,7 @@ import MeeshySDK
 import MeeshyUI
 
 /// **Le Prisme Linguistique du détail d'un post** — langue affichée, contenu
-/// servi, drapeaux et traduction secondaire. Extrait de
+/// servi et langues de l'en-tête. Extrait de
 /// `PostDetailView.swift` (#10956).
 extension PostDetailView {
 
@@ -39,43 +39,15 @@ extension PostDetailView {
         return (truncated, true)
     }
 
-    var secondaryContent: String? {
-        guard let post = displayPost, let code = secondaryLangCode else { return nil }
-        if code == post.originalLanguage?.lowercased() { return post.content }
-        return post.translations?.first(where: { $0.key.lowercased() == code })?.value.text
-    }
-
-    func buildAvailableFlags() -> [String] {
-        guard let post = displayPost, let origLang = post.originalLanguage?.lowercased() else { return [] }
-        let activeLang = currentDisplayLangCode
-        let user = AuthManager.shared.currentUser
-        var all: [String] = [origLang]
-        var seen: Set<String> = [origLang]
-        for lang in ReaderPrism.resolve(for: user) {
-            let l = lang.lowercased()
-            if !seen.contains(l), post.translations?.keys.contains(where: { $0.lowercased() == l }) == true {
-                all.append(l); seen.insert(l)
-            }
-        }
-        return all.filter { $0 != activeLang }
-    }
-
-    /// Le retour haptique appartient à `LanguageFlagChip` — seul appelant de
-    /// cette méthode — et non aux deux sorties de sa logique.
-    func handleFlagTap(_ code: String) {
-        guard let post = displayPost else { return }
-        let isOriginal = code == post.originalLanguage?.lowercased()
-        let hasContent = isOriginal || post.translations?.keys.contains(where: { $0.lowercased() == code }) == true
-        if !hasContent { return }
-        if isOriginal {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                activeDisplayLangCode = code; secondaryLangCode = nil
-            }
-        } else {
-            let isShowing = secondaryLangCode == code
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                secondaryLangCode = isShowing ? nil : code
-            }
-        }
+    /// Les langues vers lesquelles l'en-tête permet de basculer (#24315) :
+    /// toutes les langues disponibles sauf celle qu'on lit.
+    var headerLanguages: PostDetailHeaderLanguages {
+        guard let post = displayPost else { return PostDetailHeaderLanguages(switchable: []) }
+        return PostDetailHeaderLanguages.resolve(
+            served: currentDisplayLangCode,
+            originalLanguage: post.originalLanguage,
+            translatedLanguages: Array((post.translations ?? [:]).keys),
+            prism: ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+        )
     }
 }

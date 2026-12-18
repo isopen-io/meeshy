@@ -30,20 +30,20 @@ extension ConversationView {
             animationKeys: composerAnimationKeys,
             bar: { composerBar(textBinding: $0, isRecording: $1, recordingDuration: $2, audioLevels: $3) },
             onReplyRoute: { viewModel.armReplyContagion(quoting: $0) },
-            foldMemoryKey: viewModel.conversationId
-        )
+            foldMemoryKey: viewModel.conversationId, barKey: ConversationComposerBarKey(self)
+        ).equatable()
         .modifier(ConversationComposerPickers(
             composerState: $composerState, accentColor: accentColor, peer: liveConversation, filePicker: router.pendingFilePicker,
             onFileImport: { handleFileImport($0) }, onCapture: { stageCapture($0) },
-            onLocation: { handleLocationSelection($0) }, onContact: { handleContactSelection($0) },
+            onLocation: { handleLocationSelection($0) }, onLocationSend: { sendLocationNow($0) }, onContact: { handleContactSelection($0) },
             onPhotos: { handlePhotoSelection($0) },
-            poll: PollComposeContext(conversationId: viewModel.conversationId, originalLanguage: composerState.selectedLanguage, mayCreate: { viewModel.endToEndPieceRefusal == nil }), door: router.pendingComposerDoor, conversationId: viewModel.conversationId))
+            poll: PollComposeContext(conversationId: viewModel.conversationId, originalLanguage: composerState.selectedLanguage, mayCreate: { viewModel.endToEndPieceRefusal == nil }), door: router.pendingComposerDoor, conversationId: viewModel.conversationId, onRemoveSourcePiece: { detachPendingPieces(composerState.sourcePieceAttachmentIds(for: $0)) }, spaceActions: MeeshySpaceAction.permitted(isRegistered: anonymousSession == nil, allowance: guestAttachmentAllowance), onRecordAudio: { startRecording() }, onLink: { composerText.text = ComposerConversationLinks.inserting($0, into: composerText.text) }, liveShareOffer: .inConversation(viewModel.conversationId, isGuest: anonymousSession != nil, isEndToEnd: { [viewModel] in viewModel.endToEndSealer.requiresSeal })))
         .modifier(ConversationComposerGuestSheet(
             composerState: $composerState, conversationTitle: liveConversation?.name ?? "",
             allowance: guestAttachmentAllowance, onAccepted: { handleFileImport(.success($0)) }))
         .modifier(ConversationFileImportPipeline(composerState: $composerState, onReport: { admitFileImportReport($0) }))
         .modifier(ConversationComposerStickerSheet(
-            composerState: $composerState, accentColor: accentColor, onChoice: { sendStickerChoice($0) }))
+            composerState: $composerState, accentColor: accentColor, catalogue: ConversationStickerCatalogue.context(text: composerText, viewModel: viewModel), receivesReferences: ConversationStickerDestination.receivesReferences(encryptionMode: liveConversation.map(\.encryptionMode), sealed: viewModel.endToEndPieceRefusal != nil), onChoice: { sendStickerChoice($0) }))
         .modifier(ConversationComposerEditingCovers(
             composerState: $composerState, scrollState: $scrollState, accentColor: accentColor,
             onRetouched: { replacePendingWithRetouchedPieces($0) }, onSceneMedia: { stageSceneMedia($0) },
@@ -107,8 +107,9 @@ extension ConversationView {
         let isEditing = composerState.editingMessageId != nil
         let pieceRefusal = viewModel.endToEndPieceRefusal
         let allowance = guestAttachmentAllowance(sealing: pieceRefusal)
-        let doors = ComposerAttachmentOffer.conversation(allowance: allowance, endToEndRefusal: pieceRefusal, isGuest: anonymousSession != nil)
-        return UniversalComposerBar(
+        let seed = ComposerAddPanelSeed.conversation(allowance: allowance, endToEndRefusal: pieceRefusal, isGuest: anonymousSession != nil)
+        let doors = seed.offer
+        let bar = UniversalComposerBar(
             style: .light,
             mode: .message,
             onIngest: { items in ingestRespectingGuestAllowance(items) },
@@ -135,16 +136,16 @@ extension ConversationView {
             onCancelRecording: { audioRecorder.cancelRecording() },
             externalIsRecording: isRecording,
             externalRecordingDuration: recordingDuration,
+            addPanelSeed: seed,
             externalAudioLevels: audioLevels, recordingLimit: CaptureLimits.voiceRecordingMax,
             externalHasContent: !composerState.pendingAttachments.isEmpty || !composerState.pendingStickers.isEmpty
                 || isRecording || composerState.pendingPlace != nil,
             onPhotoLibrary: guestDoor(doors.photoLibrary) { openPhotoLibraryPreselecting([]) },
             onCamera: guestDoor(allowance.offersVisualMedia) { composerState.showCamera = true },
             onFilePicker: guestDoor(doors.file) { openFileDoor() },
-            onSourcesRequest: guestDoor(doors.sources) { composerState.showSourcesSheet = true },
             onContactPicker: guestDoor(doors.contact) { composerState.showContactPicker = true },
             onRequestStickerPicker: guestDoor(allowance.offersVisualMedia) { composerState.showStickerPicker = true },
-            stickerDrawer: ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia) { stageStickerChoice($0) },
+            stickerDrawer: ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia, conversationId: viewModel.conversationId, encryptionMode: liveConversation.map(\.encryptionMode)) { sendStickerChoice($0) }?.refusingReferences(sealed: viewModel.endToEndPieceRefusal != nil),
             onSendTextSticker: textStickerDoor(allowance),
             onRecentMediaSelected: recentMediaPickDoor(allowance),
             onRecentMediaEdit: recentMediaEditDoor(allowance),
@@ -158,10 +159,12 @@ extension ConversationView {
             hideViewOnce: isEditing,
             imposedProtection: isEditing ? .none : viewModel.replyImposedProtection,
             pendingEffects: $viewModel.pendingEffects,
-            hideEffects: isEditing, hostAttachmentCount: composerState.zonePieceCount,
+            hideEffects: isEditing, hostAttachmentCount: composerState.zonePieceCount, hostHoldsVoice: composerState.pendingAttachments.contains { $0.type == .audio },
             focusTrigger: $composerState.focusRequested, attachmentsTrigger: $composerState.attachmentsRequested,
-            mentionSource: ComposerMentionHost.conversation(isPreview: previewMode, isGuest: anonymousSession != nil).source { .conversation(viewModel, text: composerText) }
+            mentionSource: ComposerMentionHost.conversation(isPreview: previewMode, isGuest: anonymousSession != nil).source { .conversation(viewModel, text: composerText) },
+            wandScope: viewModel.conversationId
         )
+        return bar
     }
 
     private var showsPendingAttachmentsRow: Bool {

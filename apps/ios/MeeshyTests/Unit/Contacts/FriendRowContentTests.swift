@@ -71,7 +71,6 @@ final class FriendRowContentTests: XCTestCase {
         XCTAssertEqual(FriendRowFlame.days(directory.snapshot(for: "ami", at: noon(2))), 4)
         XCTAssertNil(FriendRowFlame.days(directory.snapshot(for: "ami", at: noon(3))))
         XCTAssertNil(directory.snapshot(for: "inconnu", at: noon(2)), "aucune conversation : aucune flamme")
-        XCTAssertEqual(directory.snapshots(of: ["ami", "inconnu"], at: noon(2)).compactMap { $0 }.count, 1)
     }
 
     /// Une requête par ligne ? Non : une lecture du cache de la liste, la conversation directe la plus récente de
@@ -125,6 +124,54 @@ final class FriendRowContentTests: XCTestCase {
         let shared = distance(expiresIn: 600, at: now)
         XCTAssertEqual(FriendRowDetail.parts(circle: .blood, distance: shared, presence: .offline, lastActiveAt: seen, at: now),
                        [.circle(.blood), .distance(shared.distance), .lastSeen(seen)])
+    }
+
+    // MARK: - #24049 · Ce que la ligne de détail ÉCRIT
+
+    /// Le cercle ne s'écrit pas à côté de l'avatar qui le porte : il reste dans ce que VoiceOver dit.
+    func test_shown_dropsTheCircle_keepsDistanceThenLastSeen() {
+        let now = noon(2)
+        let seen = now.addingTimeInterval(-3_600)
+        let shared = distance(expiresIn: 600, at: now)
+        let parts = FriendRowDetail.parts(circle: .blood, distance: shared, presence: .offline, lastActiveAt: seen, at: now)
+
+        XCTAssertEqual(FriendRowDetail.shown(parts), [.distance(shared.distance), .lastSeen(seen)])
+        XCTAssertEqual(FriendRowDetail.shown([.circle(.close)]), [], "un cercle seul : aucune ligne de détail")
+    }
+
+    func test_shown_theCircleStaysSpoken() {
+        let parts = FriendRowDetail.parts(circle: .close, distance: nil, presence: .online, lastActiveAt: nil, at: noon(2))
+        let label = FriendRowSpeech.label(name: "Awa", username: "awa", presence: .online, detail: parts, flameDays: nil,
+                                          battery: nil, listening: nil)
+
+        XCTAssertTrue(FriendRowDetail.shown(parts).isEmpty)
+        XCTAssertTrue(label.contains(AvatarCircleBadge.spoken(.close)), label)
+    }
+
+    /// « (horloge) il y a 2 h » : l'horloge remplace « Vu », que VoiceOver dit toujours.
+    func test_lastSeen_isWrittenWithoutItsVerb_andSpokenWithIt() {
+        let seen = Date().addingTimeInterval(-2 * 3_600)
+        let shown = FriendRowDetail.lastSeenShown(seen)
+        let spoken = FriendRowDetail.lastSeenText(seen)
+
+        XCTAssertEqual(shown, seen.relativeTimeString.lowercased())
+        XCTAssertTrue(spoken.contains(shown), spoken)
+        XCTAssertGreaterThan(spoken.count, shown.count, "la phrase dite porte le verbe")
+        XCTAssertEqual(FriendRowDetailLine.lastSeenSymbol, "clock")
+    }
+
+    /// « (flèche) 3,2 km » : le glyphe dit « à », la phrase reste à VoiceOver.
+    func test_distance_isWrittenBare_andSpokenAsASentence() throws {
+        let fr = Locale(identifier: "fr_FR")
+        let value = BloodDistanceValue(meters: 3_200, bucket: .km)
+
+        XCTAssertEqual(BloodDistanceWording.figure(value, locale: fr),
+                       BloodDistanceDisplay.figure(of: value, spelledOut: false, locale: fr))
+        XCTAssertEqual(BloodDistanceWording.figure(BloodDistanceValue(meters: 0, bucket: .near), locale: fr),
+                       String(localized: "bloodDistance.near", defaultValue: "tout près", bundle: .main))
+        XCTAssertNotEqual(BloodDistanceWording.figure(value, locale: fr), BloodDistanceWording.line(value, locale: fr))
+        let row = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Contacts/FriendRowLive.swift"))
+        XCTAssertTrue(row.contains("Text(BloodDistanceWording.figure(value))"))
     }
 
     // MARK: - A9 · Ce que VoiceOver dit de la ligne
@@ -189,42 +236,6 @@ final class FriendRowContentTests: XCTestCase {
                        "sans écoute, la ligne garde sa hauteur")
     }
 
-    // MARK: - D2 · La flamme d'amitié à tenir (bouton Amis)
-
-    func test_flameToKeep_isAStreakNotYetKeptToday() {
-        XCTAssertTrue(FriendFlameToKeep.isToKeep(engagement(streak: 3, day: "2026-10-01"), today: Self.today),
-                      "dernier geste hier : la série court, à tenir aujourd'hui")
-        XCTAssertFalse(FriendFlameToKeep.isToKeep(engagement(streak: 3, day: Self.today), today: Self.today),
-                       "déjà entretenue aujourd'hui")
-        XCTAssertFalse(FriendFlameToKeep.isToKeep(engagement(streak: 3, day: "2026-09-30"), today: Self.today),
-                       "avant-hier : la série s'est éteinte")
-        XCTAssertFalse(FriendFlameToKeep.isToKeep(engagement(streak: 0, day: "2026-10-01"), today: Self.today))
-        XCTAssertFalse(FriendFlameToKeep.isToKeep(engagement(streak: 3, day: nil), today: Self.today))
-        XCTAssertFalse(FriendFlameToKeep.isToKeep(nil, today: Self.today))
-        XCTAssertTrue(FriendFlameToKeep.any([nil, engagement(streak: 2, day: "2026-10-01")], today: Self.today))
-        XCTAssertFalse(FriendFlameToKeep.any([], today: Self.today))
-    }
-
-    func test_headerFlame_friendshipFlameShowsOnlyWhenNothingAwaitsAnAnswer() {
-        let quiet = FriendsAttention.none
-        let requests = FriendsAttention(requests: 2, duoInvitation: false, play: false)
-        let duo = FriendsAttention(requests: 0, duoInvitation: false, play: true)
-
-        XCTAssertTrue(FriendsHeaderFlame.shows(quiet, friendshipFlameToKeep: true))
-        XCTAssertFalse(FriendsHeaderFlame.shows(quiet, friendshipFlameToKeep: false))
-        XCTAssertFalse(FriendsHeaderFlame.shows(requests, friendshipFlameToKeep: true), "le chiffre rouge passe avant")
-        XCTAssertTrue(FriendsHeaderFlame.shows(duo, friendshipFlameToKeep: false), "le duo en cours garde sa flamme")
-    }
-
-    func test_headerFlame_isSpokenAfterTheOtherSignals() {
-        XCTAssertNil(FriendsHeaderButton.accessibilityValue(.none, friendshipFlameToKeep: false))
-        XCTAssertEqual(FriendsHeaderButton.accessibilityValue(.none, friendshipFlameToKeep: true),
-                       FriendsHeaderButton.friendshipFlameAccessibilityValue)
-        let requests = FriendsAttention(requests: 2, duoInvitation: false, play: false)
-        XCTAssertEqual(FriendsHeaderButton.accessibilityValue(requests, friendshipFlameToKeep: true),
-                       FriendsHeaderButton.pendingAccessibilityValue(2), "sous le chiffre, la flamme d'amitié se tait")
-    }
-
     // MARK: - A7 · « En ligne » ne s'écrit plus
 
     func test_friendRow_noLongerWritesOnline() throws {
@@ -254,10 +265,9 @@ final class FriendRowContentTests: XCTestCase {
 
     func test_newKeys_areTranslatedInEveryLanguage_withTheirPlaceholder() throws {
         XCTAssertEqual(try catalogValue("friends.row.flame.a11y", "fr"), "Flamme de %@")
-        XCTAssertEqual(try catalogValue("friends.header.flame.a11y", "fr"), "une flamme à tenir aujourd’hui")
+        XCTAssertNil(try catalogEntry("friends.header.flame.a11y"), "la flamme à tenir a quitté le bouton Amis (#22736)")
         for language in Self.languages {
             XCTAssertTrue(try catalogValue("friends.row.flame.a11y", language).contains("%@"), language)
-            XCTAssertFalse(try catalogValue("friends.header.flame.a11y", language).isEmpty, language)
         }
     }
 

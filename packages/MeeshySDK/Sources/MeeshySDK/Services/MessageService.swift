@@ -15,6 +15,10 @@ public protocol MessageServiceProviding: Sendable {
     func listMedia(conversationId: String, kinds: [ConversationMediaKind], query: String?, before: String?, limit: Int, languages: [String]?) async throws -> MessagesAPIResponse
     func send(conversationId: String, request: SendMessageRequest) async throws -> SendMessageResponseData
     func edit(messageId: String, content: String) async throws -> APIMessage
+    /// #24359 (H2) — l'édition déclare aussi la langue du message. `nil` ⇒ la
+    /// langue n'est pas réécrite. Requirement séparée avec défaut, comme
+    /// `delete(reason:)` : un double qui ne la surcharge pas reste conforme.
+    func edit(messageId: String, content: String, originalLanguage: String?) async throws -> APIMessage
     func delete(conversationId: String, messageId: String) async throws
     /// #11151 — le retrait du message d'un AUTRE porte son motif. Requirement
     /// séparée avec défaut : un double qui ne la surcharge pas reste conforme.
@@ -27,6 +31,11 @@ public protocol MessageServiceProviding: Sendable {
 }
 
 public extension MessageServiceProviding {
+    func edit(messageId: String, content: String, originalLanguage: String?) async throws -> APIMessage {
+        guard originalLanguage == nil else { throw APIError.serverError(501, "edit(originalLanguage:) not implemented by \(Self.self)") }
+        return try await edit(messageId: messageId, content: content)
+    }
+
     func delete(conversationId: String, messageId: String, reason: String?) async throws {
         guard reason == nil else { throw APIError.serverError(501, "delete(reason:) not implemented by \(Self.self)") }
         try await delete(conversationId: conversationId, messageId: messageId)
@@ -78,9 +87,13 @@ public struct PersonalHidingAcknowledgement: Decodable, Sendable {
 public final class MessageService: MessageServiceProviding, AfterReadConsuming, PersonalMessageHiding, Sendable {
     public static let shared = MessageService()
     private let api: APIClientProviding
+    /// #23301 — chaque page de messages annonce `identity-ref-messages` et complète ses auteurs réduits avant de
+    /// quitter le service : ni le moteur de synchronisation, ni GRDB, ni un écran ne voient une personne vide.
+    private let identities: SurfaceIdentityHydrating
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(api: APIClientProviding = APIClient.shared, identities: SurfaceIdentityHydrating = SurfaceIdentityHydrator.shared) {
         self.api = api
+        self.identities = identities
     }
 
     /// Bandwidth opt-in (E3, mirror of gateway A3): when `languages` is a
@@ -109,10 +122,9 @@ public final class MessageService: MessageServiceProviding, AfterReadConsuming, 
             URLQueryItem(name: "include_translations", value: "\(includeTranslations)"),
         ]
         if let langItem = Self.languagesQueryItem(languages) { items.append(langItem) }
-        return try await api.request(
-            ConversationsEndpoint.byIdMessages(id: conversationId),
-            queryItems: items
-        )
+        return try await identities.messages {
+            try await api.request(ConversationsEndpoint.byIdMessages(id: conversationId), queryItems: items)
+        }
     }
 
     public func listBefore(conversationId: String, before: String, limit: Int = 30, includeReplies: Bool = true, includeTranslations: Bool = true, languages: [String]? = nil) async throws -> MessagesAPIResponse {
@@ -123,10 +135,9 @@ public final class MessageService: MessageServiceProviding, AfterReadConsuming, 
             URLQueryItem(name: "include_translations", value: "\(includeTranslations)"),
         ]
         if let langItem = Self.languagesQueryItem(languages) { items.append(langItem) }
-        return try await api.request(
-            ConversationsEndpoint.byIdMessages(id: conversationId),
-            queryItems: items
-        )
+        return try await identities.messages {
+            try await api.request(ConversationsEndpoint.byIdMessages(id: conversationId), queryItems: items)
+        }
     }
 
     /// Forward watermark backfill (local-first gap recovery, T9). Returns
@@ -145,10 +156,9 @@ public final class MessageService: MessageServiceProviding, AfterReadConsuming, 
             URLQueryItem(name: "include_translations", value: "\(includeTranslations)"),
         ]
         if let langItem = Self.languagesQueryItem(languages) { items.append(langItem) }
-        return try await api.request(
-            ConversationsEndpoint.byIdMessages(id: conversationId),
-            queryItems: items
-        )
+        return try await identities.messages {
+            try await api.request(ConversationsEndpoint.byIdMessages(id: conversationId), queryItems: items)
+        }
     }
 
     public func listAround(conversationId: String, around: String, limit: Int = 30, includeReplies: Bool = true, includeTranslations: Bool = true, languages: [String]? = nil) async throws -> MessagesAPIResponse {
@@ -159,10 +169,9 @@ public final class MessageService: MessageServiceProviding, AfterReadConsuming, 
             URLQueryItem(name: "include_translations", value: "\(includeTranslations)"),
         ]
         if let langItem = Self.languagesQueryItem(languages) { items.append(langItem) }
-        return try await api.request(
-            ConversationsEndpoint.byIdMessages(id: conversationId),
-            queryItems: items
-        )
+        return try await identities.messages {
+            try await api.request(ConversationsEndpoint.byIdMessages(id: conversationId), queryItems: items)
+        }
     }
 
     /// #8095 — `?view=media` : l'INDEX des porteurs de médias, feuilleté par
@@ -186,10 +195,9 @@ public final class MessageService: MessageServiceProviding, AfterReadConsuming, 
         if let queryItem = Self.mediaSearchQueryItem(query) { items.append(queryItem) }
         if let before { items.append(URLQueryItem(name: "before", value: before)) }
         if let langItem = Self.languagesQueryItem(languages) { items.append(langItem) }
-        return try await api.request(
-            ConversationsEndpoint.byIdMessages(id: conversationId),
-            queryItems: items
-        )
+        return try await identities.messages {
+            try await api.request(ConversationsEndpoint.byIdMessages(id: conversationId), queryItems: items)
+        }
     }
 
     /// La longueur minimale d'une recherche que la passerelle accepte
@@ -223,8 +231,13 @@ public final class MessageService: MessageServiceProviding, AfterReadConsuming, 
     }
 
     public func edit(messageId: String, content: String) async throws -> APIMessage {
-        struct EditBody: Encodable { let content: String }
-        let response: APIResponse<APIMessage> = try await api.put(MessagesEndpoint.byMessageId(messageId: messageId), body: EditBody(content: content))
+        try await edit(messageId: messageId, content: content, originalLanguage: nil)
+    }
+
+    public func edit(messageId: String, content: String, originalLanguage: String?) async throws -> APIMessage {
+        struct EditBody: Encodable { let content: String; let originalLanguage: String? }
+        let body = EditBody(content: content, originalLanguage: originalLanguage)
+        let response: APIResponse<APIMessage> = try await api.put(MessagesEndpoint.byMessageId(messageId: messageId), body: body)
         return response.data
     }
 

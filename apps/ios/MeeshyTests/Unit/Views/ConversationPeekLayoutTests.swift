@@ -395,7 +395,7 @@ final class ConversationRowPressLawTests: XCTestCase {
     }
 
     func test_rowModifier_routesItsTapThroughTheLaw() throws {
-        let rows = try AppSourceGuard.stripComments(source("Meeshy/Features/Main/Views/ConversationListView+Rows.swift"))
+        let rows = try AppSourceGuard.stripComments(source("Meeshy/Features/Main/Views/ConversationListView+Rows+Press.swift"))
         XCTAssertTrue(rows.contains("press.handle(.tapped)"), "le tap de la rangée passe par la loi de l'appui")
         XCTAssertTrue(rows.contains("press.handle(.longPressRecognized)"), "le déclencheur de l'aperçu passe par la loi de l'appui")
         XCTAssertTrue(rows.contains("press.handle(pressing ? .began : .released)"), "le début d'appui réarme la loi")

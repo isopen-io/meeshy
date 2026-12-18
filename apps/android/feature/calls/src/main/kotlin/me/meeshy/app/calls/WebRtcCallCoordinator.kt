@@ -17,6 +17,7 @@ import me.meeshy.sdk.call.inboundAudioLevel
 import me.meeshy.sdk.model.call.CallMediaTogglePayload
 import me.meeshy.sdk.model.call.CallParticipantArrival
 import me.meeshy.sdk.model.call.CallParticipantLeftPayload
+import me.meeshy.sdk.model.call.CallPreviewIce
 import me.meeshy.sdk.model.call.CallVideoFallback
 import me.meeshy.sdk.model.call.SocketIceServer
 import me.meeshy.sdk.model.call.ThermalState
@@ -24,6 +25,7 @@ import me.meeshy.sdk.model.phonecall.MeeshyCallRinging
 import me.meeshy.sdk.model.call.WebRtcError
 import me.meeshy.sdk.playback.CallHandoff
 import me.meeshy.sdk.socket.CallSignalManager
+import timber.log.Timber
 import javax.inject.Inject
 
 /**
@@ -120,6 +122,9 @@ class WebRtcCallCoordinator @Inject constructor(
     /** L'appel est prouvé réunir plus de deux personnes (le plafond de reconnexion quitte au lieu de raccrocher). */
     val isGroupCall: Boolean get() = mesh.isGroup
 
+    /** L'appel vit dans une conversation de groupe, ou s'est prouvé groupe (#23611, iOS `isGroupConversation`). */
+    val isKnownGroupConversation: Boolean get() = mesh.isKnownGroupConversation
+
     /** Le principal a quitté un groupe qui continue : sa connexion n'est plus surveillée, l'appel tient par le maillage. */
     var onPrimaryVacated: (() -> Unit)? = null
 
@@ -181,9 +186,10 @@ class WebRtcCallCoordinator @Inject constructor(
         onMediaStalled: () -> Unit = {},
         speakerOn: Boolean = isVideo,
         conversationId: String = "",
+        isGroupConversation: Boolean = false,
     ) = begin(
         scope, callId, iceServers, peerId, selfId, isVideo, isCaller = true,
-        onMediaConnected, onMediaStalled, speakerOn, conversationId,
+        onMediaConnected, onMediaStalled, speakerOn, conversationId, isGroupConversation,
     )
 
     /** Callee: opens the connection now; the remote offer arrives via the incoming signals. */
@@ -198,15 +204,16 @@ class WebRtcCallCoordinator @Inject constructor(
         onMediaStalled: () -> Unit = {},
         speakerOn: Boolean = isVideo,
         conversationId: String = "",
+        isGroupConversation: Boolean = false,
     ) = begin(
         scope, callId, iceServers, peerId, selfId, isVideo, isCaller = false,
-        onMediaConnected, onMediaStalled, speakerOn, conversationId,
+        onMediaConnected, onMediaStalled, speakerOn, conversationId, isGroupConversation,
     )
 
     private fun begin(
         scope: CoroutineScope,
         callId: String,
-        iceServers: List<SocketIceServer>,
+        servedIceServers: List<SocketIceServer>,
         peerId: String,
         selfId: String,
         isVideo: Boolean,
@@ -215,13 +222,19 @@ class WebRtcCallCoordinator @Inject constructor(
         onMediaStalled: () -> Unit,
         speakerOn: Boolean,
         conversationId: String,
+        isGroupConversation: Boolean,
     ) {
+        val iceServers = CallPreviewIce.orDefault(servedIceServers)
+        CallPreviewIce.turnFault(iceServers)?.let { Timber.w("call %s: %s", callId, it) }
         val mutedBeforeTrack = userMuted
         teardown()
         handoff?.onCallStarted()
         userMuted = mutedBeforeTrack
         negotiator.begin(callId, peerId, selfId, isCaller)
-        iceMonitor.begin(callId, selfId, onMediaConnected, onMediaStalled)
+        iceMonitor.begin(callId, selfId, onMediaConnected = {
+            videoEncoding.mediaConnected()
+            onMediaConnected()
+        }, onMediaStalled = onMediaStalled)
         val cs = scope + SupervisorJob(scope.coroutineContext[Job])
         callScope = cs
         // Parity iOS `CallManager` (`isSpeaker = isVideo`): a video call defaults to
@@ -241,7 +254,8 @@ class WebRtcCallCoordinator @Inject constructor(
         if (mutedBeforeTrack) signals.emitToggleAudio(callId, enabled = false)
         val sendsVideo = isVideo && !videoUnavailable
         mesh.bind(cs, callId, selfId, isOutgoing = isCaller, primaryUserId = peerId, iceServers = iceServers,
-            sendsAudio = !userMuted && !interrupted, sendsVideo = sendsVideo, conversationId = conversationId)
+            sendsAudio = !userMuted && !interrupted, sendsVideo = sendsVideo, conversationId = conversationId,
+            isGroupConversation = isGroupConversation)
         dataProfile?.let {
             it.onChanged = videoEncoding::reapply
             it.begin(cs)
@@ -399,9 +413,9 @@ class WebRtcCallCoordinator @Inject constructor(
 
     /**
      * Le budget d'une tentative de reconnexion a expiré (escalade du VM) :
-     * force un restart ICE frais — couvre le stall DISCONNECTED qui ne dégénère
-     * jamais en FAILED (donc jamais restarté spontanément) et l'offre de
-     * restart perdue en route. Inerte hors stall.
+     * force un restart ICE frais — couvre le pair resté DISCONNECTED après la
+     * relance de l'échéance (le moniteur n'en relance pas d'autre pendant un
+     * cycle ouvert) et l'offre de restart perdue en route. Inerte hors stall.
      */
     fun retryIceRestart() {
         if (!iceMonitor.stalled) return

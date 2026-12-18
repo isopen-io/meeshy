@@ -194,6 +194,8 @@ const declaredDataSource = declaredBuildFlag('VITE_DATA_SOURCE', process.env.VIT
    relue nulle part dans ce fichier — l'appel est ici pour REFUSER DE
    CONSTRUIRE sur une faute de frappe, et c'est tout ce qu'on lui demande. */
 void declaredBuildFlag('VITE_READING_MODES', process.env.VITE_READING_MODES, ['on', 'off']);
+/* `VITE_IDENTITY_REF` (#23274) : `off` coupe la capacité `identity-ref` (`src/lib/people/identity-ref-flag.ts`). */
+void declaredBuildFlag('VITE_IDENTITY_REF', process.env.VITE_IDENTITY_REF, ['on', 'off']);
 
 /**
  * LE PRÉCHAUFFAGE ENTRE DANS LA CONSTRUCTION, et il n'y est pas par commodité.

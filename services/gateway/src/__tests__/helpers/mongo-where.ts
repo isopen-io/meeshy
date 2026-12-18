@@ -73,14 +73,54 @@ export function matchesMongoWhere(row: MongoDocument, where: MongoDocument | und
  * une liste — `isSet` n'existe pas sur une liste scalaire).
  */
 function matchesNot(row: MongoDocument, condition: MongoDocument | MongoDocument[]): boolean {
-  const clauses = Array.isArray(condition) ? condition : [condition];
-  return clauses.every((clause) => fieldsOf(clause).every((field) => has(row, field)) && !matchesMongoWhere(row, clause));
+  return matchesNegation(row, condition, matchesMongoWhere);
 }
 
-function fieldsOf(clause: MongoDocument): string[] {
+/**
+ * **LA LOI DE LA NÉGATION, pour les doubles qui ne sont PAS celui-ci (#23682).**
+ *
+ * Elle prend l'évaluateur du double appelant, parce que chaque double couvre son
+ * propre sous-ensemble d'opérateurs : ce qui se partage est la POLARITÉ et la
+ * règle de PRÉSENCE, pas la table des opérateurs. Un double écrit
+ * `if (key === 'NOT') return matchesNegation(row, condition, matches);` et il
+ * dit alors ce que dit le connecteur.
+ *
+ * Ce qu'il faut savoir avant de la réécrire à la main — et vingt-six doubles de
+ * ce dépôt l'avaient réécrite, tous dans le sens PERMISSIF :
+ *
+ * - `!matches(row, clause)` est une négation LOGIQUE. Sur une ligne SANS la
+ *   clé, la clause est fausse, donc la négation est VRAIE, donc la ligne
+ *   apparie. Le connecteur fait l'inverse : il l'écarte.
+ * - **Un double qui se trompe dans le sens permissif ne rougit JAMAIS**, et son
+ *   erreur a exactement la forme d'une absence de défaut. C'est ce qui a tenu
+ *   invisible la perte PERMANENTE d'une récompense de saison (#23627) : la
+ *   garde des négations certifiait le site, et le double du jeu attestait ses
+ *   témoins.
+ * - Une clause en TABLEAU (`NOT: [{…}, {…}]`) vaut « aucune de ces clauses »,
+ *   et chacune exige ses propres clés — l'audit adversarial de #9642 avait
+ *   trouvé cette forme hors de toute garde.
+ *
+ * Les combinateurs sont TRAVERSÉS pour relever les champs qu'une clause NOMME ;
+ * un filtre de relation nomme la relation, et c'est voulu : un double dont la
+ * ligne ne porte pas la relation ne peut rien affirmer de sa négation.
+ */
+export function matchesNegation<Row extends object>(
+  row: Row,
+  condition: unknown,
+  matches: (row: Row, clause: Record<string, unknown>) => boolean
+): boolean {
+  const clauses = (Array.isArray(condition) ? condition : [condition]) as Record<string, unknown>[];
+  return clauses.every(
+    (clause) =>
+      negatedFieldsOf(clause).every((field) => Object.prototype.hasOwnProperty.call(row, field)) && !matches(row, clause)
+  );
+}
+
+/** Les champs qu'une clause NOMME, combinateurs traversés. */
+export function negatedFieldsOf(clause: Record<string, unknown>): string[] {
   return Object.entries(clause).flatMap(([key, value]) =>
     key === 'AND' || key === 'OR' || key === 'NOT'
-      ? (Array.isArray(value) ? value : [value]).flatMap((branch) => fieldsOf(branch as MongoDocument))
+      ? (Array.isArray(value) ? value : [value]).flatMap((branch) => negatedFieldsOf(branch as Record<string, unknown>))
       : [key]
   );
 }
@@ -158,8 +198,30 @@ function matchesFieldFilter(row: MongoDocument, key: string, filter: MongoDocume
       return has(row, key) && Array.isArray(row[key]) && (row[key] as unknown[]).some((v) => sameValue(v, operand));
     }
     if (operator === 'isEmpty') {
-      // Liste scalaire ABSENTE : ni vide ni pleine — elle n'apparie aucune des deux formes.
-      return has(row, key) && Array.isArray(row[key]) && ((row[key] as unknown[]).length === 0) === operand;
+      // Liste scalaire ABSENTE : MongoDB REFUSE LA REQUÊTE, il n'apparie pas
+      // « ni vide ni pleine ». Prisma traduit `isEmpty` en `$size` sous un
+      // `$expr`, et `$size` exige un tableau — d'où, MESURÉ en production sur
+      // le journal des appels (#22268) :
+      //
+      //   P2010 … PlanExecutor error during aggregation ::
+      //   The argument to $size must be an array, but was of type: null
+      //
+      // avec 796 des 1 214 `CallSession` privées de la clé `invitedUserIds`,
+      // antérieures au champ : `@default([])` ne pose rien sur les lignes qui
+      // le PRÉCÈDENT, et le lecteur recevait une erreur au lieu de son journal.
+      //
+      // Ce double rendait `false` en silence, donc un filtre qui JETTE passait
+      // au vert — c'est par là que le défaut a atteint les utilisateurs. Il
+      // JETTE désormais, comme la base : l'erreur porte sur la LECTURE entière,
+      // jamais sur la seule ligne, exactement comme `$expr` fait échouer le
+      // `$match`. Pour poser la question sans jeter : `NOT: { champ: { equals:
+      // [] } }`, dont la négation exige la clé présente (§ `matchesNot`).
+      if (!has(row, key) || !Array.isArray(row[key])) {
+        throw new Error(
+          `double Mongo: « ${key}.isEmpty » interrogé sur une liste ABSENTE — MongoDB refuse la requête (P2010, $size exige un tableau, #22268)`
+        );
+      }
+      return ((row[key] as unknown[]).length === 0) === operand;
     }
     if (operator === 'some') {
       // Relation 1-n embarquée : une relation sans document n'en a aucun qui apparie.
@@ -188,6 +250,15 @@ const compareStrings: Record<'gt' | 'lt' | 'gte' | 'lte', (a: string, b: string)
 
 function sameValue(left: unknown, right: unknown): boolean {
   if (left instanceof Date && right instanceof Date) return left.getTime() === right.getTime();
+  // `equals` sur une LISTE scalaire : MongoDB compare élément par élément et
+  // DANS L'ORDRE (`$eq` sur un tableau est une égalité exacte, pas une
+  // inclusion). Deux tableaux étaient comparés par RÉFÉRENCE, donc le double
+  // rendait `false` jusque pour `[]` contre `equals: []` : une réponse fausse
+  // en silence, qui est pire qu'un refus — un `NOT: { champ: { equals: [] } }`
+  // y aurait classé « non vide » la liste vide (#22268).
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.length === right.length && left.every((item, index) => sameValue(item, right[index]));
+  }
   return left === right;
 }
 

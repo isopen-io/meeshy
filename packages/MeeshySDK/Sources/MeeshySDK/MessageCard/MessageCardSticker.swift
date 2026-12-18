@@ -49,6 +49,19 @@ public enum MessageCardSticker {
         return max(width, height) <= maxSide
     }
 
+    /// Le mot d'une carte pour un sticker, quand l'appelant n'en donne pas dans sa langue.
+    public static let defaultLabel = "Sticker"
+
+    /// **Ce qu'une carte ÉCRIT d'un sticker par référence (#23147)** : il n'a pas d'image jointe à peindre. Le
+    /// mot « Sticker », puis l'emoji que la référence peut montrer hors de sa vue (`StickerReference.emojiAlt`,
+    /// la règle de la bannière), puis le texte du message quand il en porte un — les textes de ses zones, son
+    /// titre — et qu'il ne répète pas cet emoji.
+    public static func referenceText(_ ref: StickerReference, label: String, content: String?) -> String {
+        let alt = ref.emojiAlt
+        let said = MessageCardText.nonBlank(content).flatMap { $0 == alt ? nil : $0 }
+        return [label, alt, said].compactMap { $0 }.joined(separator: " · ")
+    }
+
     /// Le rapport largeur / hauteur DÉCLARÉ — `nil` quand l'un des côtés manque :
     /// jamais un carré par défaut, c'est l'affaire des pixels (`aspect(pixelWidth:pixelHeight:)`).
     public static func declaredAspect(width: Int?, height: Int?) -> Double? {

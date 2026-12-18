@@ -171,6 +171,12 @@
     <string name="common_done">Concluído</string>
     <string name="common_selected">Selecionado</string>
     <string name="components_characterCount_a11y">%1$d de %2$d caracteres</string>
+    <string name="composer_attach_camera_tile">Câmera</string>
+    <string name="composer_attach_contact">Contato</string>
+    <string name="composer_attach_file_tile">Arquivo</string>
+    <string name="composer_attach_location">Localização</string>
+    <string name="composer_attach_photo">Fotos</string>
+    <string name="composer_attach_sticker_tile">Figurinha</string>
     <string name="composer_recording_cancel">Cancelar a gravação</string>
     <string name="composer_recording_send">Enviar a mensagem de voz</string>
     <string name="composer_recording_stop_and_attach">Parar e adicionar aos anexos</string>
@@ -529,8 +535,8 @@
     <string name="sticker_sheet_instants_lieu">Lugares</string>
     <string name="sticker_sheet_instants_message">Mensagens</string>
     <string name="sticker_sheet_instants_meteo">Tempo</string>
-    <string name="sticker_sheet_instants_moment">Momentos</string>
-    <string name="sticker_sheet_instants_title">Instantes</string>
+    <string name="sticker_sheet_instants_moment">Momentos do dia</string>
+    <string name="sticker_sheet_instants_title">Momentos</string>
     <string name="sticker_sheet_intent_amour_hint">Para uma palavra carinhosa, um beijo, um abraço ou uma declaração</string>
     <string name="sticker_sheet_intent_amour_title">Dizer eu te amo</string>
     <string name="sticker_sheet_intent_bonjour_title">Oi, obrigado</string>

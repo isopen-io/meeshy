@@ -21,6 +21,7 @@ const frCallQuality = {
   'call.quality.profile.wifi': 'Wi-Fi',
   'call.quality.profile.cellular': 'Données mobiles',
   'call.quality.profile.economy': 'Économie de données',
+  'call.quality.profile.degraded': 'Réseau dégradé',
   'call.quality.audioCap': 'Plafond audio',
   'call.quality.videoCap': 'Plafond vidéo',
   'callJournal.title': 'Qualité et réseau',
@@ -60,7 +61,8 @@ const frCallQuality = {
   'call.video.frozen': 'Réseau faible : votre vidéo est ralentie',
   'call.video.suspended': 'Réseau faible : votre vidéo est en pause, l’audio continue',
   'call.alert.weakNetwork': 'La connexion de {name} est instable',
-  'call.alert.capturing': '{name} capture l’écran de l’appel',
+  'call.alert.screenshot': '{name} a fait une capture d’écran',
+  'call.alert.screenRecording': '{name} enregistre l’écran',
 } as const;
 
 export default frCallQuality;

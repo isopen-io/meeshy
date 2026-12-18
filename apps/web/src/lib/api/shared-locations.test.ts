@@ -103,6 +103,12 @@ describe('loadSharedLocations', () => {
     expect(result.ok && result.data.map((item) => item.userId)).toEqual(['64b000000000000000000001', '64b000000000000000000002']);
   });
 
+  test('la même personne servie deux fois (partage flouté et point exact) : un seul repère, le plus fin (#24047)', async () => {
+    const { transport } = fakeTransport({ ok: true, data: { items: [served({ precision: 'city', radiusMeters: 5000 }), served({ userId: '64b000000000000000000002' }), served({ precision: 'exact', radiusMeters: 0, latitude: 48.86 })] } });
+    const result = await loadSharedLocations({ source: 'gateway', transport, bbox });
+    expect(result.ok && result.data.map((item) => `${item.userId.slice(-1)}:${item.precision}:${item.latitude}`)).toEqual(['1:exact:48.86', '2:neighborhood:48.85']);
+  });
+
   test('une charge sans liste se lit vide', async () => {
     const { transport } = fakeTransport({ ok: true, data: null });
     expect(await loadSharedLocations({ source: 'gateway', transport, bbox })).toEqual({ ok: true, data: [] });

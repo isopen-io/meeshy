@@ -293,7 +293,24 @@ describe('ROUTE_TABLE (#4278)', () => {
     // (`PUT /api/v1/directory/people/:userId/contact-name`). Aucun alias, aucune route retirée ni renommée.
     // 105 : #19398 ajoute `me-contents-summary` — les trois comptes de « Mes contenus »
     // (`GET /api/v1/users/me/contents/summary`). Aucun alias, aucune route retirée ni renommée.
-    expect(ROUTE_TABLE.length).toBe(105);
+    // 106 : #22996 ajoute `gifs` — le relais KLIPY de la recherche de GIF
+    // 107 : #22989 ajoute `client-integrations` (`GET /api/v1/integrations`) — la passerelle
+    // distribue au client la clé de chaque service tiers qu'il appelle lui-même. Aucun alias,
+    // aucune route retirée ; `gifs` reste, déprécié, jusqu'à usage nul.
+    // 108 : #22861 ajoute `sticker-combinations` — la table des combinaisons des packs de stickers publiés
+    // (`GET /api/v1/sticker-combinations`). Aucun alias, aucune route retirée ni renommée ; le manifeste
+    // gagne exactement cette route.
+    // 109 : #23143 ajoute `stickers` — la bibliothèque de stickers par référence, par compte
+    // (`POST /api/v1/stickers/resolve`, `POST /api/v1/stickers`, `DELETE /api/v1/stickers/:id`).
+    // `me-stickers` reste montée pour les clients d'avant la référence. Aucun alias, aucune route
+    // retirée ni renommée. Vérifié : le manifeste passe de 974 à 977 routes, soit exactement ces trois-là.
+    // 110 : #24088 ajoute `whatsapp-verification` — le défi de vérification du numéro par WhatsApp
+    // (`POST`/`GET /api/v1/auth/phone/whatsapp-challenge`, `GET`/`POST /api/v1/webhooks/whatsapp`).
+    // Aucun alias, aucune route retirée ni renommée.
+    // 111 : #24173 ajoute `admin-rate-limits` — la remise à zéro des limites de débit d'un compte
+    // ou de toute l'application (`POST /api/v1/admin/rate-limits/users/:userId/reset`,
+    // `POST /api/v1/admin/rate-limits/reset`). Aucun alias, aucune route retirée ni renommée.
+    expect(ROUTE_TABLE.length).toBe(111);
   });
 });
 

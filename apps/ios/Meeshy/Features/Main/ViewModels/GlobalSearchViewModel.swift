@@ -9,6 +9,7 @@ enum SearchTab: String, CaseIterable, Identifiable {
     case messages = "Messages"
     case posts = "Posts"
     case users = "Utilisateurs"
+    case communities = "Communautés"
 
     var id: String { rawValue }
 
@@ -17,6 +18,7 @@ enum SearchTab: String, CaseIterable, Identifiable {
         case .messages: return String(localized: "tab.messages", defaultValue: "Messages")
         case .posts: return String(localized: "tab.posts", defaultValue: "Posts")
         case .users: return String(localized: "tab.users", defaultValue: "Utilisateurs")
+        case .communities: return String(localized: "route.title.communities", defaultValue: "Communautés")
         }
     }
 
@@ -25,6 +27,7 @@ enum SearchTab: String, CaseIterable, Identifiable {
         case .messages: return "text.bubble.fill"
         case .posts: return "rectangle.stack.fill"
         case .users: return "person.2.fill"
+        case .communities: return "person.3.fill"
         }
     }
 }
@@ -95,6 +98,48 @@ struct GlobalSearchUserResult: Identifiable, Sendable {
     var ring: ServedProfileDecorItem? = nil
 }
 
+// MARK: - Global Search Community Result
+
+/// Une communauté trouvée (#24500). `isMember` : elle vient de MES
+/// communautés — la seule source qui puisse nommer une communauté privée.
+nonisolated struct GlobalSearchCommunityResult: Identifiable, Sendable, Equatable {
+    let id: String
+    let name: String
+    let identifier: String
+    let avatar: String?
+    let isPrivate: Bool
+    let memberCount: Int
+    let isMember: Bool
+
+    init(mine community: MeeshyCommunity) {
+        id = community.id
+        name = community.name
+        identifier = community.identifier
+        avatar = community.avatar
+        isPrivate = community.isPrivate
+        memberCount = community.memberCount
+        isMember = true
+    }
+
+    init(served result: APICommunitySearchResult) {
+        id = result.id
+        name = result.name
+        identifier = result.identifier
+        avatar = result.avatar
+        isPrivate = result.isPrivate
+        memberCount = result.memberCount ?? 0
+        isMember = false
+    }
+
+    static func matches(_ community: MeeshyCommunity, query: String) -> Bool {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return false }
+        return [community.name, community.identifier].contains {
+            $0.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        }
+    }
+}
+
 // MARK: - Ce qu'un volet de recherche rend
 
 /// Résultat d'un volet de recherche (posts, utilisateurs, messages) :
@@ -143,6 +188,7 @@ final class GlobalSearchViewModel: ObservableObject {
     @Published var messageResults: [GlobalSearchMessageResult] = []
     @Published var postResults: [GlobalSearchPostResult] = []
     @Published var userResults: [GlobalSearchUserResult] = []
+    @Published private(set) var communityResults: [GlobalSearchCommunityResult] = []
     @Published private(set) var loadState: LoadState = .idle
     @Published var recentSearches: [String] = []
     @Published var hasSearched = false
@@ -190,7 +236,7 @@ final class GlobalSearchViewModel: ObservableObject {
     /// messages : sur l'onglet Utilisateurs, chaque lettre repassait donc par
     /// `.loading` alors que la liste était pleine.
     private var hasDisplayedResults: Bool {
-        !messageResults.isEmpty || !postResults.isEmpty || !userResults.isEmpty
+        !messageResults.isEmpty || !postResults.isEmpty || !userResults.isEmpty || !communityResults.isEmpty
     }
 
     // MARK: - Dependencies
@@ -203,6 +249,7 @@ final class GlobalSearchViewModel: ObservableObject {
     private let messageSocket: MessageSocketProviding
     private let socialSocket: SocialSocketProviding
     private let socialEvents: SocialEventsV2Reporting
+    private let communities: GlobalSearchCommunitySource
 
     // MARK: - Private
 
@@ -252,7 +299,8 @@ final class GlobalSearchViewModel: ObservableObject {
         postSearch: PostSearchProviding? = nil,
         messageSocket: MessageSocketProviding = MessageSocketManager.shared,
         socialSocket: SocialSocketProviding = SocialSocketManager.shared,
-        socialEvents: SocialEventsV2Reporting? = nil
+        socialEvents: SocialEventsV2Reporting? = nil,
+        communities: GlobalSearchCommunitySource = .live
     ) {
         self.api = api
         self.userService = userService
@@ -265,6 +313,7 @@ final class GlobalSearchViewModel: ObservableObject {
         self.messageSocket = messageSocket
         self.socialSocket = socialSocket
         self.socialEvents = socialEvents ?? SocialEventsV2Reporter.shared
+        self.communities = communities
         loadRecentSearches()
         setupDebounce()
         setupSocketInvalidation()
@@ -355,8 +404,9 @@ final class GlobalSearchViewModel: ObservableObject {
         async let postsTask = postSearch.searchPosts(query: query, reader: reader)
         async let usersTask = searchUsers(query: query)
         async let messagesTask = searchMessages(query: query)
+        async let communitiesTask = searchCommunities(query: query)
 
-        let (posts, users, msgs) = await (postsTask, usersTask, messagesTask)
+        let (posts, users, msgs, found) = await (postsTask, usersTask, messagesTask, communitiesTask)
 
         // Bail out gracefully if the debounce-cancel kicked in mid-flight —
         // we don't want a stale Task overwriting the next query's results
@@ -367,10 +417,11 @@ final class GlobalSearchViewModel: ObservableObject {
         postResults = posts.items
         userResults = users.leg.items
         messageResults = msgs.items
+        communityResults = found.items
         resultsQuery = query
         noteSearchSubmitted(query: query, peopleCount: users.leg.items.count, servedSearchId: users.searchId)
 
-        let failure = posts.failure ?? users.leg.failure ?? msgs.failure
+        let failure = posts.failure ?? users.leg.failure ?? msgs.failure ?? found.failure
         remoteFailure = failure
 
         if NetworkMonitor.shared.isOffline {
@@ -418,6 +469,27 @@ final class GlobalSearchViewModel: ObservableObject {
         }
         searchTask.replace(with: task)
         await task.value
+    }
+
+    // MARK: - Search Communities (#24500 : les miennes d'abord, puis les publiques)
+
+    /// Mes communautés (privées comprises : j'en suis membre) se filtrent sur
+    /// place ; la passerelle ne sert que des communautés PUBLIQUES. Une
+    /// communauté servie que je connais déjà garde sa ligne locale.
+    private func searchCommunities(query: String) async -> GlobalSearchLeg<GlobalSearchCommunityResult> {
+        let mine = communities.mine()
+            .filter { GlobalSearchCommunityResult.matches($0, query: query) }
+            .map(GlobalSearchCommunityResult.init(mine:))
+        do {
+            let page = try await communities.service.search(query: query, offset: 0, limit: 20)
+            let known = Set(mine.map(\.id))
+            let served = page.data
+                .filter { !known.contains($0.id) }
+                .map(GlobalSearchCommunityResult.init(served:))
+            return .served(mine + served)
+        } catch {
+            return GlobalSearchLeg(items: mine, failure: Self.remoteFailureMessage)
+        }
     }
 
     // MARK: - Search Users (FTS5-first, network fallback)
@@ -574,6 +646,7 @@ final class GlobalSearchViewModel: ObservableObject {
         messageResults = []
         postResults = []
         userResults = []
+        communityResults = []
         resultsQuery = ""
         lastQuery = ""
         remoteFailure = nil
@@ -620,6 +693,7 @@ final class GlobalSearchViewModel: ObservableObject {
     var messageCount: Int { messageResults.count }
     var postCount: Int { postResults.count }
     var userCount: Int { userResults.count }
+    var communityCount: Int { communityResults.count }
 
     var totalResultCount: Int { messageCount + postCount + userCount }
 }

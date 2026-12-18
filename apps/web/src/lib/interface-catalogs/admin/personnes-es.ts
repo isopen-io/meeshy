@@ -554,6 +554,15 @@ const f = {
   'admin.people.publications.state.offline': 'Retirada',
   'admin.people.publications.state.expired': 'Caducada',
   'admin.people.publications.state.deleted': 'Eliminada',
+  'admin.people.rateLimits.title': 'Límites de frecuencia',
+  'admin.people.rateLimits.hint': 'Los contadores que llevan su identificador, su correo, su teléfono o su nombre. Los límites por dirección IP se restablecen desde las operaciones del servidor.',
+  'admin.people.rateLimits.button': 'Restablecer sus límites',
+  'admin.people.rateLimits.sheetTitle': '¿Restablecer sus límites?',
+  'admin.people.rateLimits.body': 'Todos los contadores de frecuencia de esta cuenta vuelven a cero: puede conectarse, recibir un enlace o enviar de inmediato.',
+  'admin.people.rateLimits.done': 'Límites de la cuenta restablecidos',
+  'admin.people.rateLimits.report': '{count} contadores restablecidos',
+  'admin.people.rateLimits.reportNone': 'Ningún contador en curso: nada que restablecer.',
+  'admin.people.rateLimits.truncated': 'Recorrido detenido en su tope: vuelva a lanzarlo para terminar.',
 } satisfies AdminCatalogFragment<typeof fr>;
 
 export default f;

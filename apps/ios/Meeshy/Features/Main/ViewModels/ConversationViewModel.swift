@@ -461,6 +461,7 @@ class ConversationViewModel: ObservableObject, AttachmentSendHosting, Transcript
     let startupDependencies: ConversationDependencies
     let anonymousSession: AnonymousSessionContext?
     var hasStarted = false
+    var isOpening = false
 
     var currentUserId: String { authManager.currentUser?.id ?? "" }
     /// Public read-only accessor for the view layer (UIKit bridge needs the user id).

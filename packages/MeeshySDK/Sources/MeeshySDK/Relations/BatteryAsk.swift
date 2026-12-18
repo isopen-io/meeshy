@@ -74,12 +74,16 @@ public struct BatteryAsker: Sendable, Equatable {
     public let username: String
     public let displayName: String?
     public let avatar: String?
+    /// Le contour équipé quand la charge le sert (« Tu es où ? », #23237) ; `nil` sinon, et l'écran le prend alors
+    /// dans le cache des personnes.
+    public let profileDecor: ServedProfileDecor?
 
-    public init(id: String, username: String, displayName: String? = nil, avatar: String? = nil) {
+    public init(id: String, username: String, displayName: String? = nil, avatar: String? = nil, profileDecor: ServedProfileDecor? = nil) {
         self.id = id
         self.username = username
         self.displayName = BatteryAsker.nonEmpty(displayName)
         self.avatar = BatteryAsker.nonEmpty(avatar)
+        self.profileDecor = profileDecor
     }
 
     /// Le nom à dire : le nom affiché, sinon le pseudonyme.
@@ -91,8 +95,10 @@ public struct BatteryAsker: Sendable, Equatable {
     }
 }
 
+extension BatteryAsker: ProfileDecorWearer {}
+
 extension BatteryAsker: Decodable {
-    private enum CodingKeys: String, CodingKey { case id, username, displayName, avatar }
+    private enum CodingKeys: String, CodingKey { case id, username, displayName, avatar, profileDecor }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -107,7 +113,8 @@ extension BatteryAsker: Decodable {
             throw DecodingError.dataCorruptedError(forKey: .username, in: c, debugDescription: "demandeur sans nom")
         }
         self.init(id: id, username: username, displayName: displayName,
-                  avatar: (try? c.decodeIfPresent(String.self, forKey: .avatar)) ?? nil)
+                  avatar: (try? c.decodeIfPresent(String.self, forKey: .avatar)) ?? nil,
+                  profileDecor: (try? c.decodeIfPresent(ServedProfileDecor.self, forKey: .profileDecor)) ?? nil)
     }
 }
 

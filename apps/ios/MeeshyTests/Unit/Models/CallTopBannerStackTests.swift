@@ -71,7 +71,7 @@ final class CallTopBannerStackTests: XCTestCase {
         for offset in [".padding(.top, 60)", ".padding(.top, 110)", ".padding(.top, 160)"] {
             XCTAssertFalse(connected.contains(offset), "\(offset) : décalage figé qui passe sous le chevron « Réduire »")
         }
-        XCTAssertTrue(connected.contains("CallTopBannerStack.topInset(chromeTopInset: Self.chromeTopInset)"))
+        XCTAssertTrue(connected.contains("CallTopBannerStack.topInset(chromeTopInset: Self.chromeTopInset + headerIndicatorRowClearance)"), "#24195 — la pile laisse la rangée de l'indicateur au-dessus d'elle")
         XCTAssertFalse(connected.contains("CallScreenShareBanner("), "la bannière vit dans la pile")
         XCTAssertFalse(connected.contains("CallRecordingOverlay("), "la bannière vit dans la pile")
         let stack = try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallTopBannerStackView.swift")
@@ -209,7 +209,7 @@ final class CallTopBannerStackTests: XCTestCase {
         )
         XCTAssertTrue(selfView.contains("var selfTileTopBannerClearance: CGFloat"))
         XCTAssertTrue(selfView.contains("CallTopBannerStack.selfTileClearance(counted: counted, heights: topBannerHeights)"))
-        XCTAssertTrue(selfView.contains("isRecordingShown: callManager.recording.phase != .idle || callManager.recording.notice != nil"))
+        XCTAssertTrue(selfView.contains("isRecordingShown: callManager.recording.phase.showsTopCapsule"))
         XCTAssertFalse(selfView.contains("CallCaptureAlertClearance"), "la capsule entre dans la loi de la pile")
     }
 
@@ -409,8 +409,9 @@ final class CallTopBannerSpanTests: XCTestCase {
         XCTAssertEqual(CallTopBannerTileNeighbor.duoTile(isShown: true, isAtTop: true, width: 130, ownInset: 16, safeHorizontal: 59, railsShown: false), CallTopBannerTileNeighbor(width: 130, edgeDistance: 16))
     }
 
+    /// #24186 — le rail légendé mesure 64 pt + ses marges : la vignette qui lui cède le coin se pose à 155 pt du bord.
     func test_duoTile_railsOpen_isSeenAgainstTheRail() {
-        XCTAssertEqual(CallTopBannerTileNeighbor.duoTile(isShown: true, isAtTop: true, width: 130, ownInset: 16, safeHorizontal: 59, railsShown: true), CallTopBannerTileNeighbor(width: 130, edgeDistance: 135))
+        XCTAssertEqual(CallTopBannerTileNeighbor.duoTile(isShown: true, isAtTop: true, width: 130, ownInset: 16, safeHorizontal: 59, railsShown: true), CallTopBannerTileNeighbor(width: 130, edgeDistance: 155))
     }
 
     func test_duoTile_atTheBottom_orHidden_leavesTheStackAlone() {

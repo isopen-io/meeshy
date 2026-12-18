@@ -2,23 +2,27 @@ import { memo, type ReactNode } from 'react';
 
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { publicationKindTint, type PublicationKind, type PublicationMode } from '@/lib/map/publications';
+import { publicationKindTint, PUBLICATION_KINDS, type PublicationKind, type PublicationMode } from '@/lib/map/publications';
+import type { PlaceTitle } from '@/lib/map/place-title';
+import { chromeMounted, MAP_DENSITY, type MapSituation } from '@/lib/map/unified-map-chrome-law';
 import type { MapLayer, MapNotice, MapStyle } from '@/lib/map/unified-map-rules';
-import { NEARBY_DENSITY_TYPES } from '@meeshy/shared/types/nearby-density';
 
-import { GlyphSvg, type GlyphShape } from './glyph';
+import { Glyph, GlyphSvg, type GlyphShape } from './glyph';
 import { UNIFIED_MAP_GLYPHS } from './glyphs-unified-map';
 import { MeeshyChipRow, type MeeshyChip } from './kit/meeshy-chip-row';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 import { MeeshyGlassGroup } from './kit/meeshy-glass-tone';
 import { MeeshyNote } from './kit/meeshy-note';
+import { UnifiedMapPlaceTitle } from './unified-map-place-title';
+import { UnifiedMapSearchButton, UnifiedMapSearchField, UnifiedMapSearchResults, type UnifiedMapSearchModel } from './unified-map-search';
 
 /**
  * **LE CHROME DE LA CARTE UNIFIÉE** (#22651, iso `UnifiedMapStageView.topChrome`, `UnifiedMapKindChips`,
  * `UnifiedMapNoticeStack` et `UnifiedMapFloatingButtons` d'iOS) — ce qui se pose PAR-DESSUS la carte plein écran :
  *
- * - en haut, le retour (fourni par l'écran), la capsule « Visible par N personnes » — seulement si quelqu'un me voit,
- *   et qui ouvre le partage de CELLES-LÀ —, les trois puces de type (la légende de la densité ET son filtre : chacune
+ * - en haut, le retour (fourni par l'écran), la capsule « (œil) N » — seulement si quelqu'un me voit, nommée « Visible
+ *   par N personnes », et qui ouvre le partage de CELLES-LÀ —, la loupe qui se déplie en champ de recherche (#24047,
+ *   `unified-map-search.tsx`), les quatre puces de type (la légende de la densité ET son filtre : chacune
  *   porte sa teinte et son nom, éteinte elle se barre et le lecteur d'écran le dit, jamais la couleur seule), puis les
  *   bannières par couche (hors ligne, échec avec Réessayer, position refusée) ; rien à dire, rien de monté (#21420) ;
  * - à droite, trois boutons de verre : l'affichage des publications (densité → épingles → liste), le fond de carte
@@ -27,7 +31,7 @@ import { MeeshyNote } from './kit/meeshy-note';
  * Des valeurs et des rappels : rien ici ne connaît le modèle de la carte.
  */
 
-const KIND_KEY = { POST: 'map.kinds.POST', REEL: 'map.kinds.REEL', STORY: 'map.kinds.STORY' } as const satisfies Readonly<Record<PublicationKind, string>>;
+const KIND_KEY = { POST: 'map.kinds.POST', REEL: 'map.kinds.REEL', STORY: 'map.kinds.STORY', STATUS: 'map.kinds.STATUS' } as const satisfies Readonly<Record<PublicationKind, string>>;
 const MODE_KEY = { density: 'map.publications.mode.density', pins: 'map.publications.mode.pins', list: 'map.publications.mode.list' } as const satisfies Readonly<Record<PublicationMode, string>>;
 const STYLE_KEY = { standard: 'map.style.standard', satellite: 'map.style.satellite', relief: 'map.style.relief' } as const satisfies Readonly<Record<MapStyle, string>>;
 const MODE_GLYPH: Readonly<Record<PublicationMode, GlyphShape>> = { density: UNIFIED_MAP_GLYPHS.dotsNine, pins: UNIFIED_MAP_GLYPHS.mapPin, list: UNIFIED_MAP_GLYPHS.listBullets };
@@ -37,14 +41,14 @@ const LAYER_KEY = { people: 'positions.failed', publications: 'map.publications.
 const SWATCH = 10;
 
 const kindChips = (language: InterfaceLanguage): readonly MeeshyChip[] =>
-  NEARBY_DENSITY_TYPES.map((kind) => ({
+  PUBLICATION_KINDS.map((kind) => ({
     id: kind,
     title: translateCircles(language, KIND_KEY[kind]),
     icon: <span aria-hidden="true" data-unified-map-swatch={kind} className="inline-block rounded-full" style={{ width: SWATCH, height: SWATCH, backgroundColor: publicationKindTint(kind) }} />,
     probe: { 'data-unified-map-chip': kind },
   }));
 
-const isKind = (id: string): id is PublicationKind => NEARBY_DENSITY_TYPES.some((kind) => kind === id);
+const isKind = (id: string): id is PublicationKind => PUBLICATION_KINDS.some((kind) => kind === id);
 
 function viewersText(language: InterfaceLanguage, count: number): string {
   const form = new Intl.PluralRules(language).select(count) === 'one' ? 'one' : 'other';
@@ -68,6 +72,9 @@ export const UnifiedMapTopChrome = memo(function UnifiedMapTopChrome({
   onToggleKind,
   notices,
   onRetry,
+  search,
+  situation = 'rest',
+  title = null,
 }: {
   readonly language: InterfaceLanguage;
   readonly back: ReactNode;
@@ -78,37 +85,57 @@ export const UnifiedMapTopChrome = memo(function UnifiedMapTopChrome({
   readonly onToggleKind: (kind: PublicationKind) => void;
   readonly notices: readonly MapNotice[];
   readonly onRetry: (layer: MapLayer) => void;
+  readonly search?: UnifiedMapSearchModel;
+  readonly situation?: MapSituation;
+  readonly title?: PlaceTitle | null;
 }) {
+  const searchOpen = search?.open === true;
+  const titleSlot = title === null ? <span data-unified-map-title-slot="" className="flex-1" /> : <UnifiedMapPlaceTitle title={title} />;
   return (
-    <div data-unified-map-top="" className="pointer-events-none absolute inset-x-0 top-0 z-20 grid gap-2 px-4 pt-safe">
+    <div data-unified-map-top="" className="pointer-events-none absolute inset-x-0 top-0 z-20 grid gap-2 px-3 pt-safe">
       <div className="flex items-center gap-2 pt-2">
         <span className="pointer-events-auto">{back}</span>
-        <span className="flex-1" />
-        {viewers === null ? null : (
-          <button
-            type="button"
-            data-unified-map-viewers={String(viewers)}
-            onClick={onViewers}
-            className="pointer-events-auto min-h-[44px] rounded-full transition-transform active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
-            <MeeshyNote text={viewersText(language, viewers)} form="live" kind="ok" lead="pulse" />
-          </button>
+        {searchOpen ? null : titleSlot}
+        {viewers === null || !chromeMounted('viewersCapsule', situation) ? null : (
+          <span data-map-fades="" className="pointer-events-auto grid">
+            <button
+              type="button"
+              data-unified-map-viewers={String(viewers)}
+              aria-label={viewersText(language, viewers)}
+              onClick={onViewers}
+              className="min-h-[44px] rounded-full transition-transform active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              <MeeshyNote text={new Intl.NumberFormat(language).format(viewers)} form="live" kind="ok" lead={{ glyph: <Glyph name="eye" size={16} /> }} />
+            </button>
+          </span>
+        )}
+        {search === undefined ? null : (
+          <>
+            <span data-map-fades="" className={searchOpen ? 'hidden' : 'grid'}>
+              <UnifiedMapSearchButton language={language} search={search} />
+            </span>
+            <UnifiedMapSearchField language={language} search={search} />
+          </>
         )}
       </div>
-      <div className="pointer-events-auto">
-        <MeeshyChipRow
-          chips={kindChips(language)}
-          selection={NEARBY_DENSITY_TYPES.filter((kind) => enabledKinds.has(kind))}
-          label={translateCircles(language, 'map.kinds.label')}
-          mode="multiple"
-          surface="theme"
-          size="compact"
-          onChange={(_next, tapped) => {
-            if (isKind(tapped)) onToggleKind(tapped);
-          }}
-          data={{ 'data-unified-map-kinds': '' }}
-        />
-      </div>
+      {searchOpen && title !== null ? <div className="flex">{titleSlot}</div> : null}
+      {chromeMounted('kindChips', situation) ? (
+        <div data-map-fades="" className="pointer-events-auto">
+          <MeeshyChipRow
+            chips={kindChips(language)}
+            selection={PUBLICATION_KINDS.filter((kind) => enabledKinds.has(kind))}
+            label={translateCircles(language, 'map.kinds.label')}
+            mode="multiple"
+            surface="theme"
+            size="compact"
+            onChange={(_next, tapped) => {
+              if (isKind(tapped)) onToggleKind(tapped);
+            }}
+            data={{ 'data-unified-map-kinds': '' }}
+          />
+        </div>
+      ) : null}
+      {search === undefined ? null : <UnifiedMapSearchResults language={language} search={search} />}
       {notices.map((notice) => (
         <div key={noticeKey(notice)} data-unified-map-notice={noticeKey(notice)} className="pointer-events-auto">
           <MeeshyNote
@@ -139,6 +166,7 @@ export const UnifiedMapFloatingButtons = memo(function UnifiedMapFloatingButtons
   onCycleMode,
   onCycleStyle,
   onLocate,
+  situation = 'rest',
 }: {
   readonly language: InterfaceLanguage;
   readonly mode: PublicationMode;
@@ -147,35 +175,46 @@ export const UnifiedMapFloatingButtons = memo(function UnifiedMapFloatingButtons
   readonly onCycleMode: () => void;
   readonly onCycleStyle: () => void;
   readonly onLocate: () => void;
+  readonly situation?: MapSituation;
 }) {
+  const shows = { mode: chromeMounted('modeButton', situation), style: chromeMounted('styleButton', situation), locate: chromeMounted('locateButton', situation) };
+  if (!shows.mode && !shows.style && !shows.locate) return null;
+  const size = MAP_DENSITY.chromeButton;
+  const glyph = MAP_DENSITY.chromeGlyph;
   return (
     <MeeshyGlassGroup className="grid gap-2">
-      <MeeshyGlassButton
-        size={44}
-        tone="plain"
-        label={translateCircles(language, 'map.button.mode')}
-        value={translateCircles(language, MODE_KEY[mode])}
-        glyph={<GlyphSvg glyph={MODE_GLYPH[mode]} size={20} />}
-        onPress={onCycleMode}
-        data={{ 'data-unified-map-button': 'mode', 'data-unified-map-mode': mode }}
-      />
-      <MeeshyGlassButton
-        size={44}
-        tone="plain"
-        label={translateCircles(language, 'map.button.style')}
-        value={translateCircles(language, STYLE_KEY[style])}
-        glyph={<GlyphSvg glyph={STYLE_GLYPH[style]} size={20} />}
-        onPress={onCycleStyle}
-        data={{ 'data-unified-map-button': 'style', 'data-unified-map-style': style }}
-      />
-      <MeeshyGlassButton
-        size={44}
-        tone="plain"
-        label={translateCircles(language, locationRefused ? 'map.button.locateRefused' : 'map.button.locate')}
-        glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.navigationArrow} size={20} />}
-        onPress={onLocate}
-        data={{ 'data-unified-map-button': 'locate' }}
-      />
+      {shows.mode ? (
+        <MeeshyGlassButton
+          size={size}
+          tone="theme"
+          label={translateCircles(language, 'map.button.mode')}
+          value={translateCircles(language, MODE_KEY[mode])}
+          glyph={<GlyphSvg glyph={MODE_GLYPH[mode]} size={glyph} />}
+          onPress={onCycleMode}
+          data={{ 'data-unified-map-button': 'mode', 'data-unified-map-mode': mode }}
+        />
+      ) : null}
+      {shows.style ? (
+        <MeeshyGlassButton
+          size={size}
+          tone="theme"
+          label={translateCircles(language, 'map.button.style')}
+          value={translateCircles(language, STYLE_KEY[style])}
+          glyph={<GlyphSvg glyph={STYLE_GLYPH[style]} size={glyph} />}
+          onPress={onCycleStyle}
+          data={{ 'data-unified-map-button': 'style', 'data-unified-map-style': style }}
+        />
+      ) : null}
+      {shows.locate ? (
+        <MeeshyGlassButton
+          size={size}
+          tone="theme"
+          label={translateCircles(language, locationRefused ? 'map.button.locateRefused' : 'map.button.locate')}
+          glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.navigationArrow} size={glyph} />}
+          onPress={onLocate}
+          data={{ 'data-unified-map-button': 'locate' }}
+        />
+      ) : null}
     </MeeshyGlassGroup>
   );
 });

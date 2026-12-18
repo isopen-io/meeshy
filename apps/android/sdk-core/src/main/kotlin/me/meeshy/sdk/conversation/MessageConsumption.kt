@@ -55,6 +55,11 @@ class MessageConsumption internal constructor(
         scope.launch { consumeViewOnceNow(conversationId, messageId) }
     }
 
+    /** La vue unique scellée [messageId] quitte cet appareil ; son ouverture se dit en signal chiffré, jamais ici (#14618). */
+    fun forgetViewOnce(messageId: String) {
+        scope.launch { runCatching { erasePlaintexts(listOf(messageId)) }.onFailure { Timber.w(it, "forgetViewOnce failed") } }
+    }
+
     internal suspend fun consumeAfterReadNow(conversationId: String, messageIds: List<String>) {
         if (messageIds.isEmpty()) return
         runCatching {

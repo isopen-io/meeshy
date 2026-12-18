@@ -36,6 +36,9 @@ struct UnifiedMapCanvas: UIViewRepresentable {
     let onViewport: (LocationMapViewport) -> Void
     let onFrameSettled: (UnifiedMapFrame) -> Void
     let onTouch: (UnifiedMapCanvasTouch) -> Void
+    /// Le doigt déplace ou zoome la carte (`true`), puis elle s'arrête (`false`) : le chrome secondaire s'estompe
+    /// entre les deux. Un cadrage posé par l'app ne compte pas.
+    var onMotion: (Bool) -> Void = { _ in }
 
     func makeUIView(context: Context) -> MKMapView {
         let map = MKMapView()
@@ -64,6 +67,13 @@ struct UnifiedMapCanvas: UIViewRepresentable {
 
     func makeCoordinator() -> UnifiedMapCanvasCoordinator {
         UnifiedMapCanvasCoordinator()
+    }
+}
+
+/// Un reconnaisseur de geste de la carte travaille : il a commencé, il suit le doigt, ou il vient de finir (l'élan).
+nonisolated enum UnifiedMapCanvasMotion {
+    static func isActive(_ state: UIGestureRecognizer.State) -> Bool {
+        state == .began || state == .changed || state == .ended
     }
 }
 
@@ -194,6 +204,8 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
     private var onViewport: ((LocationMapViewport) -> Void)?
     private var onFrameSettled: ((UnifiedMapFrame) -> Void)?
     private var onTouch: ((UnifiedMapCanvasTouch) -> Void)?
+    private var onMotion: ((Bool) -> Void)?
+    private var isMoving = false
     private var appliedPatches: [UnifiedMapDensityPatch] = []
     private var appliedCellSize: NearbyDensityCellSize?
     private var appliedPins: [UnifiedMapPublicationPin] = []
@@ -211,6 +223,7 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
         onViewport = canvas.onViewport
         onFrameSettled = canvas.onFrameSettled
         onTouch = canvas.onTouch
+        onMotion = canvas.onMotion
         applyStyle(canvas.style, to: map)
         applyDensity(canvas.patches, cellSize: canvas.cellSize, to: map)
         applyOpacity(canvas.densityOpacity, to: map)
@@ -442,9 +455,27 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
         publish(mapView)
     }
 
+    func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
+        guard Self.isDrivenByTouch(mapView) else { return }
+        setMoving(true)
+    }
+
     func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+        setMoving(false)
         guard let viewport = publish(mapView) else { return }
         onFrameSettled?(UnifiedMapFrame(viewport: viewport))
+    }
+
+    private func setMoving(_ moving: Bool) {
+        guard moving != isMoving else { return }
+        isMoving = moving
+        onMotion?(moving)
+    }
+
+    /// Un geste de la carte est en cours : ses reconnaisseurs vivent sur sa première sous-vue.
+    private static func isDrivenByTouch(_ map: MKMapView) -> Bool {
+        let recognizers = map.subviews.first?.gestureRecognizers ?? []
+        return recognizers.contains { UnifiedMapCanvasMotion.isActive($0.state) }
     }
 
     @discardableResult

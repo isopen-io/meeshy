@@ -90,10 +90,14 @@ enum APIRetryPolicy {
     }
 
     /// Les 429 qui se DISENT à l'auteur sans être rejoués, lus par leur code
-    /// machine : le budget d'ajouts sans accord d'une communauté (#19812, #20664).
-    /// Rejouer n'y gagnerait rien — le `Retry-After` se compte en minutes — et
-    /// ferait attendre l'auteur jusqu'à une minute avant de lui dire non.
-    static let neverReplayed429Codes: Set<String> = [CommunityAdditionBudget.refusalCode]
+    /// machine : le budget d'ajouts sans accord d'une communauté (#19812, #20664) et
+    /// le budget de résolution d'identités par lot (#23280, #23291).
+    /// Rejouer n'y gagnerait rien — le `Retry-After` se compte en minutes ou en heures —
+    /// et ferait attendre jusqu'à une minute avant de dire non.
+    static let neverReplayed429Codes: Set<String> = [
+        CommunityAdditionBudget.refusalCode,
+        PersonIdentitiesService.budgetRefusalCode
+    ]
 
     static func neverReplayedCode(statusCode: Int, data: Data) -> String? {
         guard statusCode == 429,

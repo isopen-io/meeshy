@@ -187,6 +187,7 @@
     <string name="game2_league_friends_title">Torneo degli amici</string>
     <string name="game2_league_friends_unknown">Un amico</string>
     <string name="game2_league_in_promotion">Sali al cerchio successivo se mantieni il tuo posto.</string>
+    <string name="game2_league_locked_what">Ogni settimana ti misuri con 29 eroi di luce simile.</string>
     <string name="game2_league_me">Tu</string>
     <string name="game2_league_minor">Il torneo pubblico non è aperto per il tuo account. Il Torneo degli amici, invece, lo è sempre.</string>
     <string name="game2_league_name_ambre">Ambra</string>
@@ -422,6 +423,7 @@
     <string name="game_concept_fact_rank">Grado</string>
     <string name="game_concept_fact_record">Al più alto</string>
     <string name="game_concept_fact_remaining">Rimanenti</string>
+    <string name="game_concept_fact_required">Richiesto</string>
     <string name="game_concept_fact_seal">Sigillo</string>
     <string name="game_concept_fact_state">Stato</string>
     <string name="game_concept_fact_tier">Stato della tua luce</string>
@@ -927,7 +929,8 @@
     <string name="game_mission_write_someone_new_one">Scrivere a qualcuno per la prima volta</string>
     <string name="game_mission_write_someone_new_other">Scrivere a %1$s persone per la prima volta</string>
     <string name="game_missions_full_dream_in">Il tuo primo sogno completo arriva tra %1$s.</string>
-    <string name="game_missions_locked">Il sogno si apre al livello 5 · sei al livello %1$s.</string>
+    <string name="game_missions_locked">Il sogno si apre al livello 5.</string>
+    <string name="game_missions_locked_what">Ogni notte, i tuoi antenati ti mandano un sogno in tre atti, e un’Offerta.</string>
     <string name="game_missions_prism_day">Giorno del Prisma: uno degli atti si gioca in una lingua diversa dalla tua.</string>
     <string name="game_missions_prism_hour">Ora del Prisma: %1$s – %2$s — ogni atto conta doppio.</string>
     <string name="game_missions_title">Il sogno di stanotte</string>

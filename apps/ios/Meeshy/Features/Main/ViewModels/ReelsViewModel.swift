@@ -105,6 +105,10 @@ final class ReelsViewModel: ObservableObject {
     /// lien) ; les suivants, atteints par balayage, sont un listing `reels`.
     private let openSources: DetailOpenSourceProviding
     private var entryConsumed = false
+    /// #22630 — les j'aime et favoris encore en file hors ligne, reposés sur
+    /// la relecture du réel d'entrée : elle ne défait pas un geste pas encore parti.
+    private let pendingEngagement: @MainActor () async -> FeedPendingEngagement
+    private var entryRereadTask: Task<Void, Never>?
 
     /// Same key `FeedViewModel` writes the main feed under — the reel pager
     /// reuses that cache so a cold-start launch shares the feed's offline data.
@@ -114,11 +118,13 @@ final class ReelsViewModel: ObservableObject {
         service: PostServiceProviding = PostService.shared,
         cache: ReelFeedCacheReading = CacheCoordinatorReelFeedCache(),
         postDeletedEvents: AnyPublisher<String, Never> = SocialSocketManager.shared.postDeleted.eraseToAnyPublisher(),
-        openSources: DetailOpenSourceProviding = DetailOpenSources.shared
+        openSources: DetailOpenSourceProviding = DetailOpenSources.shared,
+        pendingEngagement: @escaping @MainActor () async -> FeedPendingEngagement = FeedPendingEngagement.live
     ) {
         self.service = service
         self.openSources = openSources
         self.cache = cache
+        self.pendingEngagement = pendingEngagement
         subscribeToLikeEvents()
         subscribeToBookmarkEvents()
         subscribeToPostDeletedEvents(postDeletedEvents)
@@ -225,6 +231,7 @@ final class ReelsViewModel: ObservableObject {
         let seeded = FeedPost.reels(from: posts)
         if !seeded.isEmpty {
             apply(reels: seeded, startId: startId)
+            rereadEntry(startId)
         }
         if reels.isEmpty {
             coldStartTask = Task { [weak self] in await self?.coldStart(startId: startId) }
@@ -280,7 +287,7 @@ final class ReelsViewModel: ObservableObject {
             hasLoadedOnce = true
         }
         do {
-            let preferred = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+            let preferred = readerLanguages
             // Thread d'affinité dédié (exclut le seed + les réels du viewer, porte
             // `isBookmarkedByMe`). `FeedPost.reels` reste un garde-fou : la réponse
             // est déjà `type: REEL`, on filtre par sécurité.
@@ -315,6 +322,59 @@ final class ReelsViewModel: ObservableObject {
             // `hasMore` for a non-reset fetch to even reach the network).
             Logger.media.error("ReelsViewModel.fetch(reset: \(reset)) failed, keeping cursor for retry: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    // MARK: - Entry reread (#22630)
+
+    /// Le réel d'entrée s'affiche AUSSITÔT sur ce que la porte tenait (cache du
+    /// fil, profil, favoris, recherche), puis se relit en silence : compteur et
+    /// état de mon j'aime, favori, vues. Un échec garde ce qu'on avait, sans
+    /// spinner ni motif d'échec — la page est déjà là.
+    private func rereadEntry(_ startId: String?) {
+        guard let startId, reels.contains(where: { $0.id == startId }) else { return }
+        entryRereadTask?.cancel()
+        entryRereadTask = Task { [weak self] in await self?.absorbServedEntry(startId) }
+    }
+
+    private var readerLanguages: [String] {
+        ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+    }
+
+    /// Attend la relecture du réel d'entrée — pour les témoins.
+    func awaitEntryReread() async {
+        await entryRereadTask?.value
+    }
+
+    private func absorbServedEntry(_ id: String) async {
+        let preferred = readerLanguages
+        guard let fetched = try? await service.getPost(postId: id).toFeedPost(preferredLanguages: preferred),
+              fetched.id == id, fetched.isReel, !Task.isCancelled else { return }
+        let pending = await pendingEngagement()
+        guard let served = pending.reapplied(to: [fetched]).first else { return }
+        absorbServed(served)
+    }
+
+    /// Remplace l'élément par sa version servie. Un geste EN VOL garde sa
+    /// valeur locale : la réponse de son propre envoi tranchera.
+    private func absorbServed(_ served: FeedPost) {
+        guard let index = reels.firstIndex(where: { $0.id == served.id }) else { return }
+        let local = reels[index]
+        var merged = served
+        if heartInFlight.contains(served.id) {
+            merged.likes = local.likes
+            merged.isLiked = local.isLiked
+        } else {
+            likeDelta[served.id] = nil
+            if served.isLiked { likedIds.insert(served.id) } else { likedIds.remove(served.id) }
+        }
+        if bookmarkInFlight.contains(served.id) {
+            merged.bookmarkCount = local.bookmarkCount
+            merged.isBookmarkedByMe = local.isBookmarkedByMe
+        } else {
+            bookmarkDelta[served.id] = nil
+            if served.isBookmarkedByMe { bookmarkedIds.insert(served.id) } else { bookmarkedIds.remove(served.id) }
+        }
+        reels[index] = merged
     }
 
     private func absorbServerFlags(_ posts: [FeedPost]) {
@@ -627,7 +687,7 @@ final class ReelsViewModel: ObservableObject {
                 location: location
             )))
             if let newIdx = reels.firstIndex(where: { $0.id == postId }) {
-                reels[newIdx] = updated.toFeedPost(preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
+                reels[newIdx] = updated.toFeedPost(preferredLanguages: readerLanguages)
             }
             FeedbackToastManager.shared.showSuccess(String(localized: "feed.post.edited", defaultValue: "Publication modifiée", bundle: .main))
         } catch {

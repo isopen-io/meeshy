@@ -51,6 +51,7 @@ type PrismaDouble = {
   friendRequest: { findMany: jest.Mock };
   userRelation: { findMany: jest.Mock };
   userPreferences: { findUnique: jest.Mock };
+  relationFeatureSetting: { findMany: jest.Mock };
   notification: { create: jest.Mock };
   conversation: { findUnique: jest.Mock };
   participant: { count: jest.Mock; findMany: jest.Mock };
@@ -85,6 +86,7 @@ function makePrisma(): PrismaDouble {
     userPreferences: {
       findUnique: jest.fn().mockResolvedValue(null),
     },
+    relationFeatureSetting: { findMany: jest.fn(async () => []) },
     notification: {
       create: jest.fn(),
     },

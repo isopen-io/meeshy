@@ -1,7 +1,10 @@
 import type { RelationLevel } from '@meeshy/shared/types/relation';
-import type { SharedLocationMotion } from '@meeshy/shared/types/shared-location-constants';
+import type { SharedLocationMotion, SharedLocationPrecision } from '@meeshy/shared/types/shared-location-constants';
 
-import { circleOpens } from './unified-map-rules';
+import type { BringAvailabilityView } from '@/lib/bring/bring-api';
+
+import type { GeoPoint } from './slippy';
+import { circleOpens, resolveDistance } from './unified-map-rules';
 
 /**
  * **LE RAIL ET LA RANGÉE DE FICHES DE LA CARTE UNIFIÉE** (#22652, miroir de `UnifiedMapRailModel`,
@@ -65,6 +68,14 @@ export type DrawnMotion = Exclude<SharedLocationMotion, 'stationary'>;
 
 const isDrawn = (motion: SharedLocationMotion | undefined): motion is DrawnMotion => motion !== undefined && motion !== 'stationary';
 
+/** Le mot de chaque déplacement dessiné, dans le catalogue des cercles : la fiche de la carte et la mini-carte du profil le disent pareil. */
+export const SHOWN_MOTION_KEY = {
+  walking: 'map.motion.walking',
+  running: 'map.motion.running',
+  cycling: 'map.motion.cycling',
+  automotive: 'map.motion.automotive',
+} as const satisfies Readonly<Record<DrawnMotion, string>>;
+
 /** Le déplacement à montrer : servi, frais et dessiné. */
 export function shownMotion({ motion, updatedAt, now }: { readonly motion: SharedLocationMotion | undefined; readonly updatedAt: string; readonly now: number }): DrawnMotion | null {
   if (!isDrawn(motion)) return null;
@@ -86,9 +97,10 @@ export const cardSignalsOpen = (circle: RelationLevel | undefined): { readonly b
 
 /**
  * Ce qui vit derrière ⋯, dans l'ordre du menu. L'historique d'un Sang n'y est pas : le web n'a pas l'écran qui le
- * montre, et un geste n'existe que s'il a un effet sur ce client.
+ * montre, et un geste n'existe que s'il a un effet sur ce client. L'itinéraire n'y est plus (#24044) : c'est le lien
+ * de la distance, sur la fiche.
  */
-export const CARD_OVERFLOW = ['directions', 'shareMine', 'askExtend', 'pullBattery'] as const;
+export const CARD_OVERFLOW = ['shareMine', 'askExtend', 'pullBattery'] as const;
 export type CardOverflow = (typeof CARD_OVERFLOW)[number];
 
 export function cardOverflow({
@@ -104,10 +116,32 @@ export function cardOverflow({
   readonly canAskExtend: boolean;
 }): readonly CardOverflow[] {
   const offers: Readonly<Record<CardOverflow, boolean>> = {
-    directions: true,
     shareMine: !sharesMineByDefault,
     askExtend: canAskExtend && !offline,
     pullBattery: circleOpens(circle, 'device.battery.pull') && !offline,
   };
   return CARD_OVERFLOW.filter((item) => offers[item]);
+}
+
+/** Le trait de moi à la personne choisie : de ma position à la sienne TELLE QUE SERVIE, et sa distance en mètres. */
+export type PersonTrace = { readonly from: GeoPoint; readonly to: GeoPoint; readonly meters: number };
+
+/**
+ * Le trait (#22711, miroir de `UnifiedMapPersonTrace` d'iOS). Sans ma position ou sans personne choisie, rien ; et
+ * rien pour un partage flou (décision de l'issue) : un chemin vers un point arrondi le ferait passer pour exact.
+ */
+export function personTrace({ person, me }: { readonly person: (GeoPoint & { readonly precision: SharedLocationPrecision }) | null; readonly me: GeoPoint | null }): PersonTrace | null {
+  if (person === null || me === null || person.precision !== 'exact') return null;
+  const to = { latitude: person.latitude, longitude: person.longitude };
+  const distance = resolveDistance({ from: me, to, precision: 'exact' });
+  return distance.kind === 'exact' ? { from: me, to, meters: distance.meters } : null;
+}
+
+/**
+ * Bring sur la fiche (#22711, miroir de `UnifiedMapCardBring.isShown`) : ce que la passerelle ferme est absent, sans
+ * cadenas ; un quota épuisé retire l'action, sauf pendant que le Bring envoyé sonne encore.
+ */
+export function bringOffered({ availability, ringing }: { readonly availability: BringAvailabilityView | null; readonly ringing: boolean }): boolean {
+  if (availability === null || !availability.available) return false;
+  return availability.remainingToday !== 0 || ringing;
 }

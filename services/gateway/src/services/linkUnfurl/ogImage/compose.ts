@@ -7,6 +7,10 @@
  * auteur, type, marque. Les formes sont du SVG sans texte ; chaque texte passe
  * par Pango avec la police embarquée qu'il nomme (`fonts.ts`).
  *
+ * L'auteur (#22628) : son avatar réel découpé en rond (ses initiales s'il n'en a
+ * pas ou que le stockage ne le rend pas), sa décoration d'avatar au rendu de
+ * référence (`avatarRingSvg`), la pastille de son humeur en bas à droite, son nom.
+ *
  * Une image ne vient QUE du stockage des médias, par sa clé (`loadImage`) : rien
  * n'est jamais cherché à une adresse. Un chargeur qui ne rend rien, qui tombe ou
  * qui rend des octets illisibles laisse le fond de la graine — la composition
@@ -15,11 +19,16 @@
 
 import sharp, { type OverlayOptions } from 'sharp';
 import { publicationVisualSeed } from '@meeshy/shared/utils/publication-visual-seed';
+import { avatarRingSvg } from '@meeshy/shared/utils/appearance-svg';
 import {
   OG_FRAMES,
   audioPlayButtonSvg,
   avatarDiscSvg,
   bodyFontSizePx,
+  circleMaskSvg,
+  moodBadgeSvg,
+  ogAuthorGeometry,
+  ogBodyMaxHeight,
   frameMotifSvg,
   imagerBackgroundSvg,
   needsBlurredBackdrop,
@@ -40,7 +49,7 @@ import {
   type OgImageRef,
   type OgTextRole
 } from './faces';
-import { OG_QUOTE_FONT, OG_TYPEFACE_FONTS, ogFontFile, ogUiFont, preparePangoFontBackend, type OgFont } from './fonts';
+import { OG_EMOJI_FONT_FAMILY, OG_QUOTE_FONT, OG_TYPEFACE_FONTS, ogFontFile, ogUiFont, preparePangoFontBackend, type OgFont } from './fonts';
 
 export type OgImageLoader = (ref: OgImageRef) => Promise<Buffer | null>;
 
@@ -140,7 +149,7 @@ async function imagerTextLayers(card: OgCard, frame: OgFrame, body: string): Pro
   const panel = seed.motif === 'panneau';
   const padding = panel ? 3 * u : 0;
   const maxWidth = frame.width - 18 * u - 2 * padding;
-  const maxHeight = frame.height - 24 * u - 2 * padding - (seed.motif === 'filet' ? 2.8 * u : 0);
+  const maxHeight = ogBodyMaxHeight(frame) - 2 * padding - (seed.motif === 'filet' ? 2.8 * u : 0);
   const base = bodyFontSizePx({ text: body, typefaceScale: font.scale, frameWidth: frame.width });
   const fit = async (size: number, tries: number): Promise<TextImage> => {
     const image = await renderText({ text: body, font, sizePx: size, color: palette.ink, width: maxWidth, align: centered ? 'centre' : 'left' });
@@ -237,31 +246,82 @@ async function pillLayers(text: string, frame: OgFrame, place: (width: number, h
   ];
 }
 
-/** L'habillage de la planche (`ogChrome`) : voiles, auteur, type, marque — et « 1/N » sous un diaporama. */
-async function chromeLayers(card: OgCard, frame: OgFrame): Promise<readonly Layer[]> {
+/** L'émoji de l'humeur, en couleur, réduit pour tenir dans `box` ; `null` si Pango ne le rend pas. */
+async function renderEmoji(text: string, box: number): Promise<TextImage | null> {
+  try {
+    const raw = await sharp({ text: { text: `<span>${escapeMarkup(text)}</span>`, font: `${OG_EMOJI_FONT_FAMILY} ${box}`, rgba: true, dpi: 72 } })
+      .png()
+      .toBuffer();
+    const buffer = await sharp(raw).resize(box, box, { fit: 'inside' }).png().toBuffer();
+    const meta = await sharp(buffer).metadata();
+    return (meta.width ?? 0) > 0 ? { buffer, width: meta.width ?? 0, height: meta.height ?? 0 } : null;
+  } catch {
+    return null;
+  }
+}
+
+const roundAvatar = (bytes: Buffer, size: number): Promise<Buffer> =>
+  sharp(bytes)
+    .rotate()
+    .resize(size, size, { fit: 'cover', position: 'centre' })
+    .ensureAlpha()
+    .composite([{ input: svgBuffer(circleMaskSvg(size)), blend: 'dest-in' }])
+    .png()
+    .toBuffer();
+
+/** La zone auteur : l'avatar (ou ses initiales), sa décoration, la pastille d'humeur. Le nom se pose à `nameLeft`. */
+async function authorLayers(card: OgCard, frame: OgFrame, loadImage: OgImageLoader): Promise<readonly Layer[]> {
   const u = unit(frame);
-  const edge = Math.round(3.3 * u);
+  const g = ogAuthorGeometry(frame);
+  const halo = Math.round(0.45 * u);
+  const bytes = card.authorAvatar === null ? null : await loadSafely(loadImage, card.authorAvatar);
+  const avatar = bytes === null ? null : await roundAvatar(bytes, g.disc).catch(() => null);
+  const initials = avatar === null
+    ? await renderText({ text: textOf(card, 'initials') ?? '', font: ogUiFont('Bold'), sizePx: g.disc * 0.36, color: '#FFFFFF' })
+    : null;
+  const base: readonly Layer[] = card.authorRing === null
+    ? [{ input: svgBuffer(avatarDiscSvg(g.disc, halo)), left: g.discLeft - halo, top: g.discTop - halo }]
+    : [{ input: svgBuffer(avatarDiscSvg(g.disc, 0)), left: g.discLeft, top: g.discTop }];
+  const face: readonly Layer[] = avatar !== null
+    ? [{ input: avatar, left: g.discLeft, top: g.discTop }]
+    : initials === null
+      ? []
+      : [{ input: initials.buffer, left: Math.round(g.discLeft + (g.disc - initials.width) / 2), top: Math.round(g.discTop + (g.disc - initials.height) / 2) }];
+  const ring: readonly Layer[] = card.authorRing === null
+    ? []
+    : [{ input: svgBuffer(avatarRingSvg({ ring: card.authorRing, size: g.ringBox })), left: g.ringLeft, top: g.ringTop }];
+  const mood = card.authorMood === null ? null : await renderEmoji(card.authorMood, Math.round(g.mood * 0.7));
+  const badge: readonly Layer[] = mood === null
+    ? []
+    : [
+        { input: svgBuffer(moodBadgeSvg(g.mood)), left: Math.round(g.moodCenterX - g.mood / 2), top: Math.round(g.moodCenterY - g.mood / 2) },
+        { input: mood.buffer, left: Math.round(g.moodCenterX - mood.width / 2), top: Math.round(g.moodCenterY - mood.height / 2) }
+      ];
+  return [...base, ...face, ...ring, ...badge];
+}
+
+/** L'habillage de la planche (`ogChrome`) : voiles, auteur, type, marque — et « 1/N » sous un diaporama. Ni date, ni compteur, ni bouton. */
+async function chromeLayers(card: OgCard, frame: OgFrame, loadImage: OgImageLoader): Promise<readonly Layer[]> {
+  const u = unit(frame);
+  const g = ogAuthorGeometry(frame);
+  const edge = g.edge;
   const top = Math.round(2.8 * u);
   const kind = await pillLayers(textOf(card, 'kind') ?? '', frame, (width) => ({ left: frame.width - edge - width, top }));
   const kindWidth = kind.length > 0 ? frame.width - edge - kind[0].left : 0;
-  const disc = Math.round(4.4 * u);
-  const ring = Math.round(0.3 * u);
-  const discCenter = top + disc / 2;
-  const initials = await renderText({ text: textOf(card, 'initials') ?? '', font: ogUiFont('Bold'), sizePx: 1.7 * u, color: '#FFFFFF' });
-  const nameLeft = Math.round(edge + disc + 1.2 * u);
+  const discCenter = g.discTop + g.disc / 2;
   const name = await renderLine(
-    { text: textOf(card, 'author') ?? '', font: ogUiFont('SemiBold'), sizePx: 2.6 * u, color: '#FFFFFF' },
-    frame.width - nameLeft - kindWidth - edge - 2 * u
+    { text: textOf(card, 'author') ?? '', font: ogUiFont('Bold'), sizePx: g.nameSize, color: '#FFFFFF' },
+    frame.width - g.nameLeft - kindWidth - edge - 2 * u
   );
+  const author = await authorLayers(card, frame, loadImage);
   const mark = await renderText({ text: textOf(card, 'mark') ?? 'meeshy', font: ogUiFont('ExtraBold'), sizePx: 2.3 * u, color: '#FFFFFF', opacity: 0.92 });
   const position = textOf(card, 'position');
   const bottom = frame.height - Math.round(2.6 * u);
   const positionPill = position === null ? [] : await pillLayers(position, frame, (_, height) => ({ left: edge, top: bottom - height }));
   return [
     { input: svgBuffer(veilsSvg(frame)), left: 0, top: 0 },
-    { input: svgBuffer(avatarDiscSvg(disc, ring)), left: edge - ring, top: top - ring },
-    { input: initials.buffer, left: Math.round(edge + (disc - initials.width) / 2), top: Math.round(discCenter - initials.height / 2) },
-    { input: name.buffer, left: nameLeft, top: Math.round(discCenter - name.height / 2) },
+    ...author,
+    { input: name.buffer, left: g.nameLeft, top: Math.round(discCenter - name.height / 2) },
     ...kind,
     { input: mark.buffer, left: frame.width - edge - mark.width, top: bottom - mark.height },
     ...positionPill
@@ -274,7 +334,7 @@ export async function composeOgImage(params: { readonly card: OgCard; readonly f
   const [backdrop, face, chrome] = await Promise.all([
     backdropOf(params.card, frame, params.loadImage),
     faceLayers(params.card, frame),
-    chromeLayers(params.card, frame)
+    chromeLayers(params.card, frame, params.loadImage)
   ]);
   return sharp(backdrop)
     .composite([...face, ...chrome])

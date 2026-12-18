@@ -150,8 +150,13 @@ public enum BringSendOutcome: Sendable, Equatable {
     case quota
     /// Pas de réseau.
     case offline
+    /// 404 `BRING_CANCELLED` (#23953) — un arrêt a devancé la sonnerie : l'expéditeur vient d'annuler, rien à dire.
+    case cancelled
     /// Tout le reste (503, panne) : réessayer.
     case failed
+
+    /// Le code servi quand un arrêt devance la sonnerie (`BRING_ERROR_CODES.CANCELLED`).
+    public static let cancelledCode = "BRING_CANCELLED"
 
     public static func from(_ error: Error) -> BringSendOutcome {
         if let urlError = error as? URLError {
@@ -160,6 +165,7 @@ public enum BringSendOutcome: Sendable, Equatable {
         guard let meeshyError = error as? MeeshyError else { return .failed }
         switch meeshyError {
         case .forbidden: return .gone
+        case .rejected(let rejection) where rejection.code == cancelledCode: return .cancelled
         case .server(let statusCode, _) where statusCode == 429: return .quota
         case .network: return .offline
         default: return .failed

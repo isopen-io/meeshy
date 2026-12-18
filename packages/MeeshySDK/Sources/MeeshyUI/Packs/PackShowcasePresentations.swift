@@ -15,7 +15,7 @@ struct PackShowcasePresentations: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(item: $model.detail, onDismiss: { model.viewer = nil }) { target in
-                PackDetailStack(model: model, root: target, context: context)
+                PackDetailStack(model: model, root: .pack(target), context: context)
             }
             .fullScreenCover(item: shopViewerBinding) { target in
                 PackElementViewer(model: model, context: context(target.domain)) { model.viewer = nil }
@@ -39,12 +39,15 @@ extension View {
 enum PackShowcaseRoute: Hashable {
     case pack(PackDetailTarget)
     case publisher(PackPublisherRef)
+    /// Une des trois boutiques d'un créateur, ouverte depuis sa fiche (#24017).
+    case publisherShop(PackPublisherRef, PublisherShopKind)
 }
 
-/// **La pile de la fiche** : la fiche d'un pack à la racine, puis ce qu'on y ouvre.
+/// **La pile de la fiche** : la fiche d'un pack — ou celle d'un créateur, ouverte depuis la liste des
+/// créateurs (#24017) — à la racine, puis ce qu'on y ouvre.
 struct PackDetailStack: View {
     @ObservedObject var model: PackShowcaseModel
-    let root: PackDetailTarget
+    let root: PackShowcaseRoute
     let context: (PackDomain) -> PackShowcaseContext
 
     @State private var path: [PackShowcaseRoute] = []
@@ -52,7 +55,7 @@ struct PackDetailStack: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            page(.pack(root))
+            page(root)
                 .navigationDestination(for: PackShowcaseRoute.self) { page($0) }
         }
         .fullScreenCover(item: viewerBinding) { target in
@@ -71,7 +74,11 @@ struct PackDetailStack: View {
             case .pack(let target):
                 PackDetailView(model: model, target: target, context: context(target.domain)) { path.append($0) }
             case .publisher(let publisher):
-                PublisherPageView(publisher: publisher, context: context) { path.append($0) }
+                PublisherPageView(publisher: publisher, model: model, language: context(.sticker).language) { path.append($0) }
+            case .publisherShop(let publisher, let kind):
+                PublisherShopPage(publisher: publisher, kind: kind, model: model,
+                                  store: model.publisherShopStore(for: publisher.slug),
+                                  language: context(.sticker).language) { path.append($0) }
             }
         }
         .toolbar {

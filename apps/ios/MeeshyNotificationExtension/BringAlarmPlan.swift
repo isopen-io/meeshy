@@ -80,6 +80,22 @@ nonisolated enum BringAlarmPlan {
         return .ring(Request(bringId: bringId, title: title, stopLabel: stopLabel, deadline: deadline))
     }
 
+    /// L'action d'un push RÉGLÉE contre les arrêts déjà reçus (#23343) : APNs ne garantit pas l'ordre de la sonnerie et
+    /// de son arrêt, et l'extension traite chacun dans un processus sans mémoire. Un arrêt grave sa pierre tombale ; une
+    /// sonnerie dont la pierre existe ne pose rien.
+    static func settle(
+        _ action: Action, tombstones: BringAlarmTombstones, now: Date
+    ) -> (action: Action, tombstones: BringAlarmTombstones) {
+        switch action {
+        case .silence(let bringId):
+            return (action, tombstones.burying(bringId, now: now))
+        case .ring(let request) where tombstones.buries(request.bringId, now: now):
+            return (.none, tombstones)
+        case .ring, .none:
+            return (action, tombstones)
+        }
+    }
+
     /// L'app au premier plan sonne elle-même (`BringTone`, `.playback` ignore déjà le silencieux) et retire l'alarme
     /// qu'une NSE aurait posée : jamais deux sonneries. Hors premier plan, c'est l'alarme qui sonne.
     static func appShouldRingAlarm(enabled: Bool, appIsActive: Bool) -> Bool {
@@ -116,5 +132,51 @@ nonisolated enum BringAlarmPlan {
 
     private static func parseInstant(_ value: String) -> Date? {
         WireDate.date(from: value)
+    }
+}
+
+/// Les arrêts de Bring déjà reçus par cet appareil (#23343) — la jumelle iOS de `BringRingLedger` (Android) : un
+/// `bringId` et l'instant de l'arrêt, rien d'autre (ni titre, ni expéditeur). Une pierre vit deux fenêtres de sonnerie,
+/// au-delà aucune sonnerie de ce Bring ne peut plus poser d'alarme (son échéance est passée) ; la plus ancienne cède
+/// sa place au-delà de `capacity`.
+nonisolated struct BringAlarmTombstones: Equatable, Sendable {
+    static let retention: TimeInterval = 2 * BringAlarmPlan.ringWindow
+    static let capacity = 64
+    static let empty = BringAlarmTombstones(stoppedAt: [:])
+
+    let stoppedAt: [String: Date]
+
+    var count: Int { stoppedAt.count }
+
+    func buries(_ bringId: String, now: Date) -> Bool {
+        stoppedAt[bringId].map { now.timeIntervalSince($0) < Self.retention } ?? false
+    }
+
+    func burying(_ bringId: String, now: Date) -> BringAlarmTombstones {
+        let alive = stoppedAt.filter { now.timeIntervalSince($0.value) < Self.retention }
+        let merged = alive.merging([bringId: now]) { kept, _ in kept }
+        let newest = merged.sorted { $0.value > $1.value }.prefix(Self.capacity)
+        return BringAlarmTombstones(stoppedAt: Dictionary(uniqueKeysWithValues: newest.map { ($0.key, $0.value) }))
+    }
+}
+
+/// Les pierres tombales dans le groupe d'apps, que chaque processus de l'extension relit. Illisible ou absent : rien
+/// n'est enterré — l'alarme sonne, comme avant #23343, plutôt que de taire un Bring vivant.
+nonisolated struct BringAlarmTombstoneStore {
+    static let key = "meeshy.bring.alarm.tombstones"
+    static var appGroup: BringAlarmTombstoneStore {
+        BringAlarmTombstoneStore(defaults: UserDefaults(suiteName: BringAlarmPlan.appGroupSuite))
+    }
+
+    let defaults: UserDefaults?
+
+    func load() -> BringAlarmTombstones {
+        guard let stored = defaults?.dictionary(forKey: Self.key) else { return .empty }
+        let instants = stored.compactMapValues { ($0 as? Double).map(Date.init(timeIntervalSince1970:)) }
+        return BringAlarmTombstones(stoppedAt: instants)
+    }
+
+    func save(_ tombstones: BringAlarmTombstones) {
+        defaults?.set(tombstones.stoppedAt.mapValues(\.timeIntervalSince1970), forKey: Self.key)
     }
 }

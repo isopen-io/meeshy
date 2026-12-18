@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import me.meeshy.app.navigation.graph.StoryRoutes
 import me.meeshy.app.startup.AppLocalsProvider
 import me.meeshy.app.stories.StoryViewersSheet
 import me.meeshy.sdk.feedback.FeedbackToastCenter
@@ -62,7 +63,9 @@ internal object ContentLinkRoute {
     fun of(card: ContentCard): Opening = when (val flow = ContentCardFlow.destination(card.type, card.postId, card.author.id)) {
         is ContentCardFlow.Feed -> Opening(Routes.FEED, feedFocusPostId = flow.postId)
         is ContentCardFlow.Reels -> Opening(Routes.reels(seed = flow.postId))
-        is ContentCardFlow.Stories -> Opening(Routes.story(flow.authorId, flow.postId))
+        is ContentCardFlow.Stories -> Opening(
+            flow.authorId?.let { Routes.story(it, flow.postId) } ?: StoryRoutes.storyPost(flow.postId),
+        )
         is ContentCardFlow.Mood -> Opening(Routes.moodSpotlight(flow.postId))
     }
 

@@ -35,7 +35,23 @@ const departures = (requested: ReadonlyArray<readonly [string, unknown]>) => req
 const joins = (requested: ReadonlyArray<readonly [string, unknown]>) => requested.filter(([event]) => event === CLIENT_EVENTS.CALL_JOIN);
 
 describe('raccroché avant l’accusé de call:join — les bords', () => {
-  test('la passerelle finit l’appel pendant l’attente : l’accusé tardif n’émet aucun départ et ne rallume ni battement ni session', async () => {
+  /**
+   * **CE TÉMOIN ATTENDAIT « aucun départ », ET LA PRÉMISSE ÉTAIT FAUSSE** (#23443,
+   * audit adversarial). Elle disait : la passerelle a terminé l'appel, donc elle a déjà
+   * fermé la participation. Or **un accusé POSITIF signifie que la jointure a été
+   * ADMISE** — la passerelle a créé la ligne et rejoint la room — et elle ne pouvait pas
+   * fermer une participation qui n'existait pas encore.
+   *
+   * Ce cas n'est pas contradictoire : `call:ended` est diffusé en chemin RAPIDE, avant
+   * l'écriture terminale, et la transaction de jointure est gardée par la `version` que
+   * tout rédacteur terminal incrémente. Un accusé positif prouve donc que la session
+   * n'était PAS encore terminale à cet instant. La participation existe, et elle se
+   * quitte — une fois, après l'accusé.
+   *
+   * Le cas où la passerelle a VRAIMENT fini garde son « aucun départ » : il se reconnaît
+   * à l'accusé `CALL_ENDED`, et c'est le témoin suivant.
+   */
+  test('la passerelle finit l’appel pendant l’attente, mais l’accusé est POSITIF : la participation admise est quittée, sans rallumer battement ni session', async () => {
     const ack = deferred<unknown>();
     const microphone = track('audio');
     const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: ack.promise }, acquireMedia: async () => stream([microphone]) });
@@ -47,11 +63,25 @@ describe('raccroché avant l’accusé de call:join — les bords', () => {
     ack.resolve(JOINED);
     await joined;
 
-    expect(departures(h.requested)).toHaveLength(0);
+    expect(departures(h.requested)).toEqual([[CLIENT_EVENTS.CALL_END, { callId: 'call-7' }]]);
     expect(h.heartbeats()).toBe(0);
     expect(microphone.readyState).toBe('ended');
     expect(h.call()?.phase).toMatchObject({ kind: 'ended' });
     expect(Object.keys(h.call()?.members ?? {})).toEqual([]);
+  });
+
+  test('la passerelle finit l’appel pendant l’attente ET le PROUVE par son accusé : aucun départ', async () => {
+    const ack = deferred<unknown>();
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: ack.promise } });
+    const joined = h.engine.join({ ...DIRECT, callId: 'call-7' });
+    await flush();
+
+    h.engine.handle(SERVER_EVENTS.CALL_ENDED, { callId: 'call-7', duration: 0, endedBy: PEER, reason: 'completed' });
+    ack.resolve({ success: false, error: { code: 'CALL_ENDED', endReason: 'completed' } });
+    await joined;
+
+    expect(departures(h.requested)).toHaveLength(0);
+    expect(h.heartbeats()).toBe(0);
   });
 
   test('décrocher l’appel en attente pendant l’attente : la jointure abandonnée part une fois après son accusé, le nouvel appel reste intact', async () => {

@@ -1,5 +1,6 @@
 import XCTest
 @testable import Meeshy
+import MeeshyUI
 
 /// **Loi 9 de la barre de saisie** (#22483) : pendant la saisie, la bande
 /// au-dessus du champ propose une dizaine d'emojis tirés du texte, sinon les
@@ -8,8 +9,23 @@ final class ComposerTextEmojisTests: XCTestCase {
 
     private let recents = ["😂", "❤️", "👍"]
 
-    func test_champVide_aucuneSuggestion() {
-        XCTAssertEqual(ComposerTextEmojis.suggestions(for: "   ", recents: recents, defaults: []), [])
+    /// Retour porteur 12 (2026-12-07) : la rangée est affichée EN CONTINU,
+    /// dès le repos, avant toute frappe — un champ vide sert la rangée habituelle.
+    func test_suggestions_blankField_servesTheUsualRow() {
+        XCTAssertEqual(ComposerTextEmojis.suggestions(for: "   ", recents: recents, defaults: ["🔥"]), ["😂", "❤️", "👍", "🔥"])
+    }
+
+    func test_bandOccupant_atRest_showsTheEmojis_untilEffectsOpen() {
+        let rest = ComposerTextEmojis.suggestions(for: "", recents: recents, defaults: [])
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: false, mentionsOpen: false,
+                                                         noticeShowing: false, textEmojis: rest), .textEmojis(rest))
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: true, mentionsOpen: false,
+                                                         noticeShowing: false, textEmojis: rest), .toolOptions)
+    }
+
+    /// Les emojis aux extrémités ne touchent pas les coins arrondis de la plaque.
+    func test_emojiRow_keepsClearOfTheRoundedCorners() {
+        XCTAssertGreaterThanOrEqual(ComposerFieldBandEmojiRow.edgeInset, MeeshyRadius.xxl / 2 + MeeshySpacing.sm)
     }
 
     func test_unMotFrancais_trouveSonEmoji() {
@@ -58,10 +74,61 @@ final class ComposerTextEmojisTests: XCTestCase {
         XCTAssertEqual(Set(emojis).count, emojis.count)
     }
 
-    func test_auPlusUneDizaine_sansDoublon() {
+    func test_auPlusUneDizaineTireeDuTexte_sansDoublon() {
         let text = "fête bravo anniversaire gâteau amour bisou merci photo plage soleil musique café pizza"
         let emojis = ComposerTextEmojis.suggestions(for: text, recents: [], defaults: [])
         XCTAssertEqual(emojis.count, ComposerTextEmojis.limit)
+        XCTAssertEqual(Set(emojis).count, emojis.count)
+    }
+
+    // MARK: - Retour porteur du 2026-12-07 (#22767) : concaténer, jamais remplacer
+
+    /// Les emojis du texte passent EN TÊTE, puis la rangée habituelle suit, entière.
+    func test_suggestions_texteAvecCorrespondance_emojisDuTexteEnTetePuisLesHabituels() {
+        let emojis = ComposerTextEmojis.suggestions(for: "joyeux anniversaire", recents: recents,
+                                                    defaults: ComposerTextEmojis.everyday)
+        let contextual = ComposerTextEmojis.contextual(for: "joyeux anniversaire")
+        let usual = ComposerTextEmojis.suggestions(for: "xqzw", recents: recents, defaults: ComposerTextEmojis.everyday)
+        XCTAssertEqual(emojis.first, "🎂")
+        XCTAssertTrue(emojis.contains("🎉"))
+        XCTAssertEqual(Array(emojis.prefix(contextual.count)), contextual, "ceux du texte d'abord")
+        XCTAssertEqual(Array(emojis.dropFirst(contextual.count)), usual.filter { !contextual.contains($0) },
+                       "puis les habituels, jamais remplacés")
+    }
+
+    /// Le témoin du porteur, mot pour mot : « joyeux anniversaire » ⇒ 🎂 🎉 en tête.
+    func test_suggestions_joyeuxAnniversaire_gateauPuisFeteEnTete() {
+        let emojis = ComposerTextEmojis.suggestions(for: "joyeux anniversaire", recents: recents,
+                                                    defaults: ComposerTextEmojis.everyday)
+        XCTAssertEqual(Array(emojis.prefix(2)), ["🎂", "🎉"])
+    }
+
+    /// « joyeux » est un mot générique (joyeux Noël, joyeuse fête) : seul, il n'appelle pas la fête.
+    func test_contextual_joyeuxSeul_nAppellePasLaFete() {
+        XCTAssertFalse(ComposerTextEmojis.contextual(for: "joyeux").contains("🎉"))
+    }
+
+    /// La bande : au plus `limit` emojis du texte, puis au plus `limit` habituels.
+    func test_suggestions_bornee_aDeuxFoisLaLimite() {
+        let text = "fête bravo anniversaire gâteau amour bisou merci photo plage soleil musique café pizza"
+        let emojis = ComposerTextEmojis.suggestions(for: text, recents: [], defaults: ComposerTextEmojis.everyday)
+        XCTAssertLessThanOrEqual(emojis.count, ComposerTextEmojis.bandLimit)
+        XCTAssertEqual(ComposerTextEmojis.bandLimit, 2 * ComposerTextEmojis.limit)
+    }
+
+    /// La lecture garde le mot tel qu'écrit, accents compris : c'est lui que le panneau cite.
+    func test_reading_gardeLeMotOriginal() {
+        let reading = ComposerTextReading(text: "Un GÂTEAU !")
+        XCTAssertEqual(reading.cues.first?.word, "GÂTEAU")
+        XCTAssertEqual(reading.emojis.first, "🍰")
+        XCTAssertTrue(ComposerTextReading(text: "   ").isBlank)
+    }
+
+    func test_suggestions_emojiDuTexteDejaHabituel_nApparaitQuUneFois() {
+        let emojis = ComposerTextEmojis.suggestions(for: "joyeux anniversaire", recents: ["🎂", "😂"],
+                                                    defaults: ComposerTextEmojis.everyday)
+        XCTAssertEqual(emojis.filter { $0 == "🎂" }.count, 1)
+        XCTAssertEqual(emojis.first, "🎂")
         XCTAssertEqual(Set(emojis).count, emojis.count)
     }
 
@@ -111,5 +178,41 @@ final class ComposerTextEmojisTests: XCTestCase {
                                 encoding: .utf8)
         XCTAssertTrue(source.contains("reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled"))
         XCTAssertTrue(source.contains("still ? .opacity"))
+    }
+
+    // MARK: - Décision 20 : la rangée au repos, selon l'hôte
+
+    func test_resolve_hostOverMedia_atRest_bandStaysEmpty() {
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: false, mentionsOpen: false,
+                                                         noticeShowing: false, textEmojis: ["😂"],
+                                                         emojisAtRest: false, engaged: false), .empty)
+    }
+
+    func test_resolve_hostOverMedia_engaged_showsTheEmojis() {
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: false, mentionsOpen: false,
+                                                         noticeShowing: false, textEmojis: ["😂"],
+                                                         emojisAtRest: false, engaged: true), .textEmojis(["😂"]))
+    }
+
+    func test_resolve_hostOverMedia_atRest_stillShowsAnArmedProtection() {
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: false, mentionsOpen: false,
+                                                         noticeShowing: true, textEmojis: ["😂"],
+                                                         emojisAtRest: false, engaged: false), .protectionNotice)
+    }
+
+    /// Story et réponse à un média passent `emojiBandAtRest: false`.
+    func test_hostsOverMedia_declareNoEmojiRowAtRest() throws {
+        for path in ["Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift",
+                     "Meeshy/Features/Main/Views/MediaReplyComposerBar.swift"] {
+            XCTAssertTrue(AppSourceGuard.stripComments(try AppSourceGuard.unit(path)).contains("emojiBandAtRest: false"), path)
+        }
+    }
+
+    /// Recette 1 : « merci bravo » sortait 😡 en deuxième place — « bravo » (« en colère » en portugais du Brésil)
+    /// était rangé sous la colère ; en français, anglais, italien et espagnol, c'est une félicitation.
+    func test_contextual_bravo_congratulates_neverAngers() {
+        let emojis = ComposerTextEmojis.contextual(for: "merci bravo")
+        XCTAssertEqual(emojis.first, "🎉")
+        XCTAssertFalse(emojis.contains("😡"), "\(emojis)")
     }
 }

@@ -109,22 +109,29 @@ struct FloatingCallPillView: View {
     /// L'écran visible est la conversation de l'appel : sa puce d'en-tête dit
     /// déjà l'appel, le bandeau se tait (#18457).
     var isInCallConversation: Bool = false
+    /// #24309 — le visage du bandeau, sans geste ni mesure, que dessine la forme entre la vignette et lui.
+    var isFace: Bool = false
     // Audit P2-iOS-9 — respect the user's Reduce Motion preference. The
     // slide-in/-out spring animation is the primary animation concern here;
     // when reduce motion is on, collapse it to a simple cross-fade.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.sceneSafeAreaInsets) private var sceneSafeAreaInsets
 
     /// Suit le drag horizontal en direct pour l'offset + fondu visuels ; ne
     /// persiste rien (contrairement à `bubbleEdge`/`bubbleVerticalFraction`
     /// sur `CallManager`, qui ne concernent que la bulle repliée).
     @State private var pillDragOffset: CGFloat = 0
+    /// #24156 — le bandeau tiré vers le bas, élastique : il se détache en vignette.
+    @State private var pillPullOffset: CGFloat = 0
+    @State private var pillDragAxis: CallPillDragAxis?
     @State private var pillLastDragSample: (time: Date, translationWidth: CGFloat)?
-    @State private var showQualityDetail = false
     /// P18.3 — les noms de l'en-tête (nom donné, nom du groupe), lus dans la
     /// conversation en cache : l'étiquette dit « Maman · 04:12 », pas le pseudo.
     @State private var names = CallHeaderNames(givenName: nil, groupName: nil)
 
-    private let pillHeight: CGFloat = 64
+    /// La hauteur du bandeau : la forme vers laquelle l'écran d'appel se contracte (#24303).
+    static let bandHeight: CGFloat = 64
+    private var pillHeight: CGFloat { Self.bandHeight }
 
     /// Le prédicat de visibilité de la pilule, sorti du `body` pour que la BANDE
     /// DU HAUT (#6579) se peigne exactement quand la pilule occupe le sommet.
@@ -156,7 +163,14 @@ struct FloatingCallPillView: View {
     }
 
     var body: some View {
-        if Self.isShowingPill(
+        if isFace {
+            bandFace
+                .environment(\.colorScheme, .dark)
+                .allowsHitTesting(false)
+                .task(id: callManager.conversationId) {
+                    names = await CallReducedCaption.names(conversationId: callManager.conversationId)
+                }
+        } else if Self.isShowingPill(
             displayMode: callManager.displayMode,
             callState: callManager.callState,
             isSystemPiPActive: callManager.isSystemPiPActive,
@@ -180,6 +194,45 @@ struct FloatingCallPillView: View {
     // MARK: - Pill Content
 
     private var pillContent: some View {
+        bandFace
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { CallBandGeometry.shared.frame = proxy.frame(in: .global) }
+                    .adaptiveOnChange(of: proxy.frame(in: .global)) { _, frame in CallBandGeometry.shared.frame = frame }
+            }
+        }
+        .offset(x: pillDragOffset)
+        .opacity(pullProgress > 0 ? 0 : 1)
+        .background(alignment: .topLeading) {
+            if pullProgress > 0 { pullMorphFace }
+        }
+        .opacity(pillDragOpacity)
+        .simultaneousGesture(collapseDragGesture, including: mayCollapseToBubble ? .all : .subviews)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            expandToFullScreen()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(
+            String(localized: "call.pill.ongoing", defaultValue: "Appel en cours")
+            + (reducedTitle.map { " — \($0)" } ?? "")
+        )
+        .accessibilityHint(String(localized: "call.pill.tapToReturn", defaultValue: "Touchez pour revenir à l'appel en plein écran"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityActions {
+            if mayCollapseToBubble {
+                Button(String(localized: "a11y.call.pill.collapse", defaultValue: "Réduire en bulle", bundle: .main)) {
+                    collapseToBubble(exitTranslation: 1)
+                }
+            }
+        }
+        .task(id: callManager.conversationId) {
+            names = await CallReducedCaption.names(conversationId: callManager.conversationId)
+        }
+    }
+
+    private var bandFace: some View {
         HStack(spacing: MeeshySpacing.md) {
             identitySection
             Spacer(minLength: 8)
@@ -228,31 +281,6 @@ struct FloatingCallPillView: View {
                 Color.clear.meeshyGlass(in: Rectangle(), tint: MeeshyColors.error)
             }
         }
-        .offset(x: pillDragOffset)
-        .opacity(pillDragOpacity)
-        .simultaneousGesture(collapseDragGesture, including: mayCollapseToBubble ? .all : .subviews)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            expandToFullScreen()
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(
-            String(localized: "call.pill.ongoing", defaultValue: "Appel en cours")
-            + (reducedTitle.map { " — \($0)" } ?? "")
-        )
-        .accessibilityHint(String(localized: "call.pill.tapToReturn", defaultValue: "Touchez pour revenir à l'appel en plein écran"))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityActions {
-            if mayCollapseToBubble {
-                Button(String(localized: "a11y.call.pill.collapse", defaultValue: "Réduire en bulle", bundle: .main)) {
-                    collapseToBubble(exitTranslation: 1)
-                }
-            }
-        }
-        .callQualityDetailSheet(isPresented: $showQualityDetail)
-        .task(id: callManager.conversationId) {
-            names = await CallReducedCaption.names(conversationId: callManager.conversationId)
-        }
     }
 
     // MARK: - User Info
@@ -290,16 +318,10 @@ struct FloatingCallPillView: View {
         .lineLimit(1)
     }
 
-    /// Une fois l'appel établi, la ligne d'état — durée et glyphe signal —
-    /// ouvre la feuille « Qualité » de l'écran d'appel (#8208), comme le
-    /// badge de durée qu'elle réduit. Avant, rien à mesurer : la toucher
-    /// revient au plein écran, comme le reste de la bannière.
-    @ViewBuilder private var statusEntry: some View {
-        if pillStatus.isConnected {
-            statusLine.callQualityDetailTrigger(isPresented: $showQualityDetail)
-        } else {
-            statusLine
-        }
+    /// #24156 — la ligne d'état ne porte plus la feuille « Qualité » : la
+    /// toucher revient au plein écran, comme le reste du bandeau.
+    private var statusEntry: some View {
+        statusLine
     }
 
     /// La ligne d'état : « nom · durée » et glyphe signal code couleur quand
@@ -473,6 +495,36 @@ struct FloatingCallPillView: View {
         CallReturnPoint.mayCollapseToBubble(isSharing: callManager.screenShare.isSharing)
     }
 
+    /// #24309 — tiré vers le bas, le bandeau devient la vignette sous le doigt : son visage s'efface sur l'image
+    /// de l'autre, et la forme va du bandeau au cadre où la vignette se posera au lâcher.
+    private var pullProgress: CGFloat {
+        CallDockMorph.pullProgress(offset: pillPullOffset)
+    }
+
+    private var pullMorphFace: some View {
+        let insets = WindowInsets(published: sceneSafeAreaInsets)
+        let container = DeviceLayout.windowSize
+        let band = CallDockMorph.band(
+            measured: CallBandGeometry.shared.frame,
+            fallback: CallFormMorph.pillForm(container: container, top: topInset, height: pillHeight).rect
+        )
+        let vignette = CallFormMorph.bubbleForm(
+            container: container, safeTop: insets.top, safeBottom: insets.bottom, edge: callManager.bubbleEdge,
+            verticalFraction: CallReducedForm.undockedVerticalFraction,
+            size: CallBubbleGestureResolver.interpolatedSize(progress: CallBubbleGestureResolver.progress(startingTier: callManager.bubbleSizeTier, scale: 1))
+        )
+        let docked = 1 - pullProgress
+        let frame = CallDockMorph.frame(from: vignette.rect, to: band, progress: docked)
+        return CallDockMorphFace(
+            size: frame.size,
+            cornerRadius: CallDockMorph.cornerRadius(from: vignette.cornerRadius, to: 0, progress: docked),
+            progress: docked,
+            callManager: callManager
+        )
+        .frame(width: frame.width, height: frame.height)
+        .offset(x: frame.minX - band.minX, y: frame.minY - band.minY)
+    }
+
     private var pillDragOpacity: Double {
         let progress = min(abs(pillDragOffset) / 300, 1.0)
         return 1.0 - Double(progress) * 0.6
@@ -481,39 +533,77 @@ struct FloatingCallPillView: View {
     private var collapseDragGesture: some Gesture {
         DragGesture(minimumDistance: 10)
             .onChanged { value in
-                // Sample BEFORE updating pillDragOffset, so onEnded can diff
-                // against the second-to-last position — an instantaneous
-                // velocity estimate, not one diluted by a slow start earlier
-                // in the same gesture.
-                pillLastDragSample = (Date(), pillDragOffset)
-                pillDragOffset = value.translation.width
+                let axis = pillDragAxis ?? CallPillDragAxis.of(value.translation)
+                pillDragAxis = axis
+                switch axis {
+                case .pull:
+                    pillPullOffset = CallReducedForm.pillPullOffset(value.translation.height)
+                case .swipe:
+                    // Sample BEFORE updating pillDragOffset, so onEnded can diff
+                    // against the second-to-last position — an instantaneous
+                    // velocity estimate, not one diluted by a slow start earlier
+                    // in the same gesture.
+                    pillLastDragSample = (Date(), pillDragOffset)
+                    pillDragOffset = value.translation.width
+                }
             }
             .onEnded { value in
-                // iOS 16 floor — `DragGesture.Value.velocity` is iOS 17+, so
-                // velocity is approximated from elapsed wall-clock time
-                // instead (no existing precedent in this codebase uses the
-                // iOS 17 API either).
-                let velocityWidth: CGFloat
-                if let sample = pillLastDragSample {
-                    let elapsed = Date().timeIntervalSince(sample.time)
-                    velocityWidth = elapsed > 0 ? (value.translation.width - sample.translationWidth) / CGFloat(elapsed) : 0
-                } else {
-                    velocityWidth = 0
-                }
-                pillLastDragSample = nil
-
-                if CallBubbleGestureResolver.shouldCollapse(
-                    translationWidth: value.translation.width,
-                    velocityWidth: velocityWidth
-                ) {
-                    collapseToBubble(exitTranslation: value.translation.width)
-                } else {
-                    withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.7)) {
-                        pillDragOffset = 0
-                    }
-                    HapticFeedback.light()
+                let axis = pillDragAxis ?? CallPillDragAxis.of(value.translation)
+                pillDragAxis = nil
+                switch axis {
+                case .pull: endPull(value)
+                case .swipe: endSwipe(value)
                 }
             }
+    }
+
+    /// #24156 — tiré assez bas, le bandeau se détache en vignette juste sous le haut ;
+    /// sinon il remonte d'un ressort.
+    private func endPull(_ value: DragGesture.Value) {
+        guard mayCollapseToBubble, CallReducedForm.pillRelease(
+            translation: value.translation.height,
+            predicted: value.predictedEndTranslation.height
+        ) == .undock else {
+            withAnimation(reduceMotion ? nil : CallReducedFormMotion.undockSpring) { pillPullOffset = 0 }
+            return
+        }
+        HapticFeedback.success()
+        // #24352 — le bandeau tiré cède sa place d'un coup : s'il remontait en s'effaçant pendant que la vignette
+        // paraît, l'avatar se montrerait deux fois, à deux endroits.
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) {
+            callManager.bubbleVerticalFraction = CallReducedForm.undockedVerticalFraction
+            callManager.displayMode = .bubble
+            pillPullOffset = 0
+        }
+    }
+
+    private func endSwipe(_ value: DragGesture.Value) {
+        // iOS 16 floor — `DragGesture.Value.velocity` is iOS 17+, so
+        // velocity is approximated from elapsed wall-clock time
+        // instead (no existing precedent in this codebase uses the
+        // iOS 17 API either).
+        let velocityWidth: CGFloat
+        if let sample = pillLastDragSample {
+            let elapsed = Date().timeIntervalSince(sample.time)
+            velocityWidth = elapsed > 0 ? (value.translation.width - sample.translationWidth) / CGFloat(elapsed) : 0
+        } else {
+            velocityWidth = 0
+        }
+        pillLastDragSample = nil
+
+        if CallBubbleGestureResolver.shouldCollapse(
+            translationWidth: value.translation.width,
+            velocityWidth: velocityWidth
+        ) {
+            collapseToBubble(exitTranslation: value.translation.width)
+        } else {
+            withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.7)) {
+                pillDragOffset = 0
+            }
+            HapticFeedback.light()
+        }
     }
 
     private func collapseToBubble(exitTranslation: CGFloat) {
@@ -545,9 +635,10 @@ struct FloatingCallPillView: View {
 
     private func expandToFullScreen() {
         HapticFeedback.medium()
-        // P18.4 — agrandissement depuis la bannière, en haut au centre : le
-        // mouvement inverse de collapseIntoPip, partagé avec la bulle.
-        CallPipMorph.expand(callManager, from: CallShareCapsuleMotion.window(reduceMotion: reduceMotion, capsuleLive: true), reduceMotion: reduceMotion)
+        // #24303 — le bandeau lui-même s'étire jusqu'au plein écran : le
+        // mouvement inverse de collapseIntoPip, partagé avec la vignette.
+        let band = CallFormMorph.pillForm(container: DeviceLayout.windowSize, top: topInset, height: pillHeight)
+        CallPipMorph.expand(callManager, from: CallShareCapsuleMotion.window(reduceMotion: reduceMotion, from: band), reduceMotion: reduceMotion)
     }
 
     // MARK: - Formatting

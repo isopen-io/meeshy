@@ -1,6 +1,7 @@
 import '@/styles/map-publications.css';
 
 import { memo } from 'react';
+import { dedupeMapPublications } from '@meeshy/shared/types/map-publication';
 import type { NearbyDensityCell } from '@meeshy/shared/types/nearby-density';
 
 import { translateCircles } from '@/lib/i18n-circles-catalog';
@@ -41,16 +42,19 @@ import type { GlyphName } from './glyphs';
  * épingle : une ZONE diffuse de la taille de sa maille (~10 km), libellée du nom de la ville, regroupe les
  * publications de la même ville ; la toucher ouvre la plus récente. Le LIEU (`PLACE`) garde son épingle précise.
  *
+ * Une épingle se nomme par son TYPE, jamais par son auteur (planche, P4) : la carte dit ce qu'il y a ici, pas qui.
+ *
  * Les halos sont muets et ne prennent aucun toucher : glisser la carte part d'eux, et le toucher bref de la carte
  * ouvre la zone dessous (l'hôte le résout, #21598). Une épingle garde son toucher (la carte capture le pointeur).
  */
 
 const PIN_SPREAD = 30;
-const KIND_GLYPH: Readonly<Record<PublicationKind, GlyphName>> = { POST: 'image', REEL: 'fillPlay', STORY: 'clock' };
+export const PUBLICATION_KIND_GLYPH: Readonly<Record<PublicationKind, GlyphName>> = { POST: 'image', REEL: 'fillPlay', STORY: 'clock', STATUS: 'smiley' };
 const KIND_TOKEN: Readonly<Record<PublicationKind, string>> = {
   POST: 'var(--map-publication-post)',
   REEL: 'var(--map-publication-reel)',
   STORY: 'var(--map-publication-story)',
+  STATUS: 'var(--map-publication-status)',
 };
 
 const keepsItsTouch = (event: { stopPropagation(): void }): void => event.stopPropagation();
@@ -62,6 +66,7 @@ export function kindLabel(language: InterfaceLanguage, kind: PublicationKind): s
     POST: () => translateCircles(language, 'map.publications.kind.POST'),
     REEL: () => translateCircles(language, 'map.publications.kind.REEL'),
     STORY: () => translateCircles(language, 'map.publications.kind.STORY'),
+    STATUS: () => translateCircles(language, 'map.publications.kind.STATUS'),
   } as const satisfies Readonly<Record<PublicationKind, () => string>>;
   return byKind[kind]();
 }
@@ -121,12 +126,7 @@ const originZoneDiameter = (zone: OriginZone, view: MapView): number => {
 
 function originZoneLabel(language: InterfaceLanguage, zone: OriginZone): string {
   const first = zone.publications[0];
-  const what =
-    zone.publications.length > 1 || first === undefined
-      ? zonePinLabel(language, zone.publications.length)
-      : authorNameOf(first) === ''
-        ? kindLabel(language, first.kind)
-        : translateCircles(language, 'map.publications.pin.a11y', { kind: kindLabel(language, first.kind), name: authorNameOf(first) });
+  const what = zone.publications.length > 1 || first === undefined ? zonePinLabel(language, zone.publications.length) : kindLabel(language, first.kind);
   return zone.city === null ? what : `${what}, ${zone.city}`;
 }
 
@@ -224,6 +224,7 @@ export const MapPublicationsLayer = memo(function MapPublicationsLayer({
   onZone,
   enabled = ALL_PUBLICATION_KINDS,
   densityOpacity = 1,
+  searching = false,
 }: {
   readonly language: InterfaceLanguage;
   readonly view: MapView;
@@ -239,8 +240,9 @@ export const MapPublicationsLayer = memo(function MapPublicationsLayer({
   readonly enabled?: ReadonlySet<PublicationKind>;
   /** La nappe s'atténue côté amis, derrière des amis localisés (`layerOpacities`). */
   readonly densityOpacity?: number;
+  readonly searching?: boolean;
 }) {
-  const shown = showsPublicationPins(mode, radiusKm) ? publications.filter((publication) => enabled.has(publication.kind)) : [];
+  const shown = searching || showsPublicationPins(mode, radiusKm) ? dedupeMapPublications(publications).filter((publication) => enabled.has(publication.kind)) : [];
   const pins = placePublications(shown);
   const zones = originZones(shown);
   const placed = spreadPins(
@@ -249,14 +251,13 @@ export const MapPublicationsLayer = memo(function MapPublicationsLayer({
   );
   return (
     <>
-      {showsDensity(mode) ? <DensityHalos cells={cells} view={view} cellDegrees={cellDegrees} enabled={enabled} opacity={densityOpacity} /> : null}
-      {showsZonePins(mode, radiusKm) ? <ZonePins language={language} cells={cells} view={view} enabled={enabled} onZone={onZone} /> : null}
+      {!searching && showsDensity(mode) ? <DensityHalos cells={cells} view={view} cellDegrees={cellDegrees} enabled={enabled} opacity={densityOpacity} /> : null}
+      {!searching && showsZonePins(mode, radiusKm) ? <ZonePins language={language} cells={cells} view={view} enabled={enabled} onZone={onZone} /> : null}
       <OriginZones language={language} zones={zones} view={view} onOpen={onOpen} />
       {pins.map((publication) => {
         const at = placed.get(publication.id);
         if (at === undefined) return null;
         const kind = kindLabel(language, publication.kind);
-        const name = authorNameOf(publication);
         return (
           <button
             key={publication.id}
@@ -264,14 +265,14 @@ export const MapPublicationsLayer = memo(function MapPublicationsLayer({
             data-map-publication-pin={publication.id}
             data-geo-source="PLACE"
             data-kind={publication.kind}
-            aria-label={name === '' ? kind : translateCircles(language, 'map.publications.pin.a11y', { kind, name })}
+            aria-label={kind}
             onPointerDown={keepsItsTouch}
             onClick={() => onOpen(publication)}
             className="map-publication-pin btn-press focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ left: at.x, top: at.y }}
           >
             <span aria-hidden="true" className="map-publication-pin__dot" style={{ backgroundColor: KIND_TOKEN[publication.kind] }}>
-              <Glyph name={KIND_GLYPH[publication.kind]} size={14} />
+              <Glyph name={PUBLICATION_KIND_GLYPH[publication.kind]} size={14} />
             </span>
           </button>
         );

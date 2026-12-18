@@ -289,15 +289,11 @@ extension MeeshyComposerHost {
         if !door.keepsKeyboard { dismissTextEditing() }
         switch door {
         case .media:
-            // **L'intention se pose AVEC le sélecteur, jamais avant**.
-            // `presentMediaSources` peut ne RIEN présenter — la règle des
-            // sources peut en offrir zéro, un cas que son propre doc-comment
-            // déclare traitable plutôt qu'impossible à écrire. Une intention
-            // armée devant une feuille qui n'apparaît pas n'a plus aucune
-            // sortie : ni consommation, ni annulation à laquelle se raccrocher.
-            // La faire DÉPENDRE de la présentation supprime le cas au lieu de
-            // lui ajouter une branche défensive que rien n'exécute.
-            railPosesNextMedia = presentMediaSources()
+            // **La porte « Ajouter » ouvre le panneau en feuille** (#22454,
+            // écran C1) : la grille choisit, « Poser (n) » pose. L'intention de
+            // pose s'arme au choix, dans le relais des récents.
+            HapticFeedback.light()
+            presentedPortal = .addPanel
         case .sound:   presentSoundSources()
         case .mention: handleDocumentTool(.mention)
         case .place:   handleDocumentTool(.place)

@@ -1226,7 +1226,7 @@ describe('MeeshySocketIOManager', () => {
       expect(mockStatusHandlerInstance.handleSocketDisconnecting).toHaveBeenCalledWith(
         'sock-dc1',
         expect.any(Function),
-        expect.any(Set)
+        expect.any(Set), socket // #23598 — `departing` : seul témoin du CÂBLAGE, le paramètre étant facultatif
       );
       const otherSockets = mockStatusHandlerInstance.handleSocketDisconnecting.mock.calls[0][2];
       expect([...otherSockets]).toEqual(['sock-dc2']);
@@ -2926,50 +2926,49 @@ describe('MeeshySocketIOManager', () => {
   // -------------------------------------------------------------------------
 
   describe('normalizeConversationId', () => {
-    it('returns 24-char hex string as-is', async () => {
+    /**
+     * La jumelle privée de ce manager a été RETIRÉE par #23855 : la méthode
+     * délègue, et son cache privé est parti avec elle. Ce qui reste ici est ce
+     * que le manager DÉCIDE — casse canonique, projection de sa lecture, deux
+     * replis ; le CACHE et son éviction sont prouvés chez l'unité partagée
+     * (`utils/__tests__/socket-helpers.test.ts`).
+     */
+    it('rend un ObjectId en MINUSCULES — la casse ne fait pas deux rooms (#23855)', async () => {
+      const result = await (manager as any).normalizeConversationId('A'.repeat(24));
+      expect(result).toBe('a'.repeat(24));
+    });
+
+    it('rend un ObjectId déjà canonique tel quel', async () => {
       const id = 'a'.repeat(24);
       const result = await (manager as any).normalizeConversationId(id);
       expect(result).toBe(id);
     });
 
-    it('returns cached value on second lookup', async () => {
-      (manager as any).conversationIdCache.set('my-identifier', 'b'.repeat(24));
-      const result = await (manager as any).normalizeConversationId('my-identifier');
-      expect(result).toBe('b'.repeat(24));
-      expect(prisma.conversation.findUnique).not.toHaveBeenCalled();
-    });
-
-    it('queries DB and caches when not in cache', async () => {
+    it("résout un identifier par la lecture PROJETÉE de l'unité partagée", async () => {
       const objectId = 'c'.repeat(24);
-      prisma.conversation.findUnique.mockResolvedValue({ id: objectId, identifier: 'custom-id' });
-      const result = await (manager as any).normalizeConversationId('custom-id');
+      prisma.conversation.findUnique.mockResolvedValue({ id: objectId, identifier: 'custom-id-23855' });
+
+      const result = await (manager as any).normalizeConversationId('custom-id-23855');
+
       expect(result).toBe(objectId);
-      expect((manager as any).conversationIdCache.get('custom-id')).toBe(objectId);
+      // Témoin de PROJECTION et non de valeur : un double Prisma rend ce qu'on
+      // lui dit quel que soit le `select`.
+      expect(prisma.conversation.findUnique).toHaveBeenCalledWith({
+        where: { identifier: 'custom-id-23855' },
+        select: { id: true, identifier: true },
+      });
     });
 
-    it('returns original id when DB lookup returns null', async () => {
+    it("rend l'identifiant d'origine quand la base ne connaît pas l'identifier", async () => {
       prisma.conversation.findUnique.mockResolvedValue(null);
-      const result = await (manager as any).normalizeConversationId('unknown-id');
-      expect(result).toBe('unknown-id');
+      const result = await (manager as any).normalizeConversationId('unknown-id-23855');
+      expect(result).toBe('unknown-id-23855');
     });
 
-    it('evicts oldest entry when cache exceeds 2000 items', async () => {
-      const cache = (manager as any).conversationIdCache;
-      // Fill to max — 'key-0' is the oldest (first-inserted) entry.
-      for (let i = 0; i < 2000; i++) {
-        cache.set(`key-${i}`, `val-${i}`);
-      }
-      // Add one more via DB — pushes past the cap and FIFO-evicts the oldest.
-      prisma.conversation.findUnique.mockResolvedValue({ id: 'd'.repeat(24), identifier: 'new-key' });
-      await (manager as any).normalizeConversationId('new-key');
-      expect(cache.has('key-0')).toBe(false);
-      expect(cache.has('new-key')).toBe(true);
-    });
-
-    it('returns original id and does not throw on DB error', async () => {
+    it("rend l'identifiant d'origine et ne jette pas sur une erreur de base", async () => {
       prisma.conversation.findUnique.mockRejectedValue(new Error('DB error'));
-      const result = await (manager as any).normalizeConversationId('error-id');
-      expect(result).toBe('error-id');
+      const result = await (manager as any).normalizeConversationId('error-id-23855');
+      expect(result).toBe('error-id-23855');
     });
   });
 

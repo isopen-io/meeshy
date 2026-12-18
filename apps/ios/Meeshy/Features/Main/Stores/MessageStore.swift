@@ -810,6 +810,14 @@ public final class MessageStore: ObservableObject {
     /// Snapshot de toute la fenêtre en `MeeshyMessage`, mémoïsé par message.
     /// Remplace le `messages.map { $0.toMessage(...) }` du ViewModel qui
     /// re-décodait tout à chaque émission. Cache-hit ⇒ zéro décodage JSON.
+    /// Les conversions préparées hors du fil principal (#24171) : posées AVANT `apply(records:)`, elles sont
+    /// servies par `domainMessages` sans reconvertir la ligne sur le fil principal.
+    func prime(_ prepared: [MessageDomainPreparation.Prepared]) {
+        for entry in prepared where _domainCache[entry.localId]?.version != entry.version {
+            _domainCache[entry.localId] = (entry.version, entry.message)
+        }
+    }
+
     func domainMessages(currentUserId: String) -> [MeeshyMessage] {
         messages.map { cachedDomain(for: $0, currentUserId: currentUserId) }
     }

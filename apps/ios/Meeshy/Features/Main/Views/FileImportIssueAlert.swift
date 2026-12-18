@@ -145,9 +145,14 @@ struct ConversationFileImportPipeline: ViewModifier {
     func body(content: Content) -> some View {
         content.task(id: composerState.pendingFileImports.first?.id) {
             guard let request = composerState.pendingFileImports.first else { return }
-            let report = await ComposerFileImporter.importFilesInBackground(request.urls)
-            guard let settled = ComposerFileImporter.settle(report, isCancelled: Task.isCancelled) else { return }
+            let report = await ComposerFileImporter.importInBackground(request)
+            let withdrawn = !composerState.awaitsKernelArrivals(of: request)
+            guard let settled = ComposerFileImporter.settle(report, isCancelled: Task.isCancelled || withdrawn) else {
+                if withdrawn { composerState.pendingFileImports.removeAll { $0.id == request.id } }
+                return
+            }
             onReport(settled)
+            composerState.settleKernelArrivals(of: request)
             composerState.pendingFileImports.removeAll { $0.id == request.id }
         }
     }

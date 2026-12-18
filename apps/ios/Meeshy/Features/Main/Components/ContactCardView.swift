@@ -109,7 +109,10 @@ struct ContactCardView: View, Equatable {
     @ViewBuilder
     private var leadingAvatar: some View {
         if let account = model.primaryAccount {
-            MeeshyAvatar(name: account.displayName, context: .messageBubble, accentColor: accentHex, avatarURL: account.avatarUrl, isDark: isDark)
+            MeeshyKnownIdentity(account.userId) { ring in
+                MeeshyAvatar(name: account.displayName, context: .messageBubble, accentColor: accentHex, avatarURL: account.avatarUrl,
+                             ring: ring, isDark: isDark)
+            }
                 .accessibilityHidden(true)
         } else {
             ZStack {

@@ -13,18 +13,9 @@ class FriendRowLawTest {
     private fun iso(millis: Long) = java.time.Instant.ofEpochMilli(millis).toString()
 
     @Test
-    fun `le type de lien se nomme de Connaissance a Sang, jamais en deca`() {
-        assertThat(FriendRowLaw.shownLink(null)).isNull()
-        assertThat(FriendRowLaw.shownLink(RelationLevel.PUBLIC)).isNull()
-        assertThat(FriendRowLaw.shownLink(RelationLevel.COMMUNITY)).isNull()
-        assertThat(FriendRowLaw.shownLink(RelationLevel.ACQUAINTANCE)).isEqualTo(RelationLevel.ACQUAINTANCE)
-        assertThat(FriendRowLaw.shownLink(RelationLevel.BLOOD)).isEqualTo(RelationLevel.BLOOD)
-    }
-
-    @Test
-    fun `aucun texte En ligne - un ami en ligne n'a ni vu il y a ni libelle de presence sur la ligne`() {
+    fun `aucun texte En ligne, et le cercle ne s'ecrit pas - l'avatar le porte (#24050)`() {
         val detail = FriendRowLaw.detail(RelationLevel.CLOSE, false, PresenceState.ONLINE, iso(now - 5_000), now)
-        assertThat(detail).containsExactly(FriendRowDetailPart.Link(RelationLevel.CLOSE))
+        assertThat(detail).isEmpty()
     }
 
     @Test
@@ -45,10 +36,9 @@ class FriendRowLawTest {
     }
 
     @Test
-    fun `la ligne de detail se lit lien, distance, vu il y a`() {
+    fun `la ligne de detail se lit distance, vu il y a - jamais le cercle (#24050)`() {
         val detail = FriendRowLaw.detail(RelationLevel.BLOOD, true, PresenceState.OFFLINE, iso(now - 2 * 86_400_000L), now)
         assertThat(detail).containsExactly(
-            FriendRowDetailPart.Link(RelationLevel.BLOOD),
             FriendRowDetailPart.Distance,
             FriendRowDetailPart.LastSeen(PresenceLastSeen.DaysAgo(2)),
         ).inOrder()

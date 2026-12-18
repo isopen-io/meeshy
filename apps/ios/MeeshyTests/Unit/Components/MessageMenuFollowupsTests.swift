@@ -86,8 +86,12 @@ final class MessageMenuFollowupsTests: XCTestCase {
                 code.contains("?.translatedContent ?? msg.content, of: msg"),
                 "`\(path)` copie la traduction préférée, pas le texte affiché (#11233)"
             )
-            XCTAssertTrue(code.contains("MessageExitTransport.copyDisplayed("), "`\(path)` doit copier par le site unique")
+            XCTAssertTrue(code.contains("MessageExitTransport.copyFromMenu("), "`\(path)` doit copier par le site unique")
         }
+        // #23150 — le site unique du menu copie un sticker en image, et le texte AFFICHÉ sinon.
+        let transport = try source("Features/Main/Services/MessageExitTransport.swift")
+        XCTAssertTrue(transport.contains("if copyDisplayed(message, in: viewModel) { done() }"),
+                      "« Copier » du menu doit copier le texte affiché quand le message n'est pas un sticker")
     }
 
     // MARK: - #11234 — une action, UN libellé, UN symbole

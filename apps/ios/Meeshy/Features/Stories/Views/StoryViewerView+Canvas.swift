@@ -129,7 +129,7 @@ struct StoryCardView: View {
     @Binding var showLanguageOptions: Bool
     @Binding var showFullLanguagePicker: Bool
     @Binding var showViewersSheet: Bool
-    @Binding var showExportShareSheet: Bool
+    @Binding var storySaveRequested: Bool
     @Binding var isGlobalMutedBinding: Bool
     @Binding var isComposerEngaged: Bool
     @Binding var hasComposerContent: Bool
@@ -246,7 +246,7 @@ struct StoryCardView: View {
     let dismissComposer: () -> Void
     let goToPrevious: () -> Void
     let goToNext: () -> Void
-    let sendComment: (_ text: String, _ effectFlags: Int?, _ parentId: String?, _ pendingMedia: PendingCommentMedia?, _ place: SharedPlace?) -> Void
+    let sendComment: (_ text: String, _ effectFlags: Int?, _ parentId: String?, _ pendingMedia: PendingCommentMedia?, _ place: SharedPlace?, _ sticker: MessageSticker?) -> Void
     let makeStoryCommentRow: (FeedComment, [String]) -> StoryCommentRowView
     let toggleStoryCommentThread: @MainActor (String) async -> Void
     let storyWithdrawal: StoryWithdrawalActions

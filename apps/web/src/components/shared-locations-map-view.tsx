@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import '@/styles/unified-map.css';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 
 import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
@@ -10,9 +11,13 @@ import type { SharedLocation } from '@/lib/api/shared-locations';
 import { spreadPins, type ScreenPoint } from '@/lib/map/fan';
 import { metersToPixels, screenPoint, tilesCovering, TILE_SIZE, type MapView } from '@/lib/map/slippy';
 import { ESRI_ATTRIBUTION, tileUrlOf } from '@/lib/map/tiles';
+import { CHROME_FADE_IN_MS, CHROME_FADE_OUT_MS, MAP_DENSITY } from '@/lib/map/unified-map-chrome-law';
 import type { MapStyle } from '@/lib/map/unified-map-rules';
+import { groupPins, type PinGroup } from '@/lib/map/unified-map-grouping';
+import { lastKnownStamp, spokenPin } from '@/lib/map/unified-map-pins';
 import { appQueryClient } from '@/lib/api/query-client';
 import { pinLifeLabel, usePinLife } from '@/lib/shared-locations/pin-life';
+import { whereStampText } from '@/lib/shared-locations/where-stamp';
 import { usePhoneUnreachableLasting } from '@/lib/phone-reachability/use-phone-reachability';
 import { createLongHold, type HoldSchedule, type LongHold } from '@/lib/talkie/talkie-long-hold';
 import type { TalkiePressMode } from '@/lib/talkie/talkie-sender';
@@ -24,7 +29,7 @@ import { CALL_VIEW_GLYPHS } from './glyphs-call-view';
 import { MeeshyAvatarMorph } from './kit/meeshy-avatar-morph';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 import { MeeshyGlassGroup } from './kit/meeshy-glass-tone';
-import { MeeshyMapPin } from './kit/meeshy-map-pin';
+import { MeeshyMapPin, MeeshyPinCluster } from './kit/meeshy-map-pin';
 import { InactivityGlyph } from './inactivity-glyph';
 import { PhoneCallGlyph } from './phone-call-glyph';
 
@@ -56,6 +61,10 @@ import { PhoneCallGlyph } from './phone-call-glyph';
  *   choisit toujours la personne ; tenu au-delà de 350 ms, l'appui ouvre la voix, qui part tant que le doigt (ou
  *   Espace) reste posé, et le relâcher ne choisit personne. Le cercle est celui que le SERVEUR a jugé pour moi ; sous
  *   Proche, sans cercle servi ou sans talkie tenu par l'hôte, l'épingle d'avant. Le serveur rejuge à chaque appui.
+ * - **Au-delà de 30 personnes à l'écran, les voisines se regroupent** (#22713, `unified-map-grouping.ts`) : une pastille
+ *   comptée par case de 72 px ; la personne choisie reste une épingle ; l'hôte décide de ce que fait le toucher.
+ * - **Hors ligne, chaque épingle se date** (#22712, iso `LocationMapPinsLayer.lastKnownStamp` d'iOS) : elle n'est
+ *   plus que la dernière position connue, grisée, son âge sous elle (« il y a 12 min »), et son nom le dit.
  * - **Pure** : l'état (vue, positions, noms) est tenu par `shared-locations-map.tsx` ; la vie des personnes, par
  *   les caches de leurs signaux, que la carte observe sans jamais rien demander.
  */
@@ -64,6 +73,8 @@ export type SharedLocationPerson = {
   readonly name: string | null;
   readonly initials: string;
   readonly avatar: string | undefined;
+  /** L'identifiant (`username`), quand l'annuaire le connaît. */
+  readonly handle?: string;
   /** Servie ou absente : jamais déduite d'ici. */
   readonly presence: UserPresenceStatus | undefined;
 };
@@ -104,6 +115,14 @@ export type SharedLocationsMapViewProps = {
   readonly side?: ReactNode;
   /** Le rail des personnes, au bord de tête (#22652). */
   readonly rail?: ReactNode;
+  /** Hors ligne (#22712) : chaque épingle n'est plus que la dernière position connue, grisée et datée. */
+  readonly offline?: boolean;
+  /** L'horloge des âges ; l'instant du rendu par défaut. */
+  readonly now?: number;
+  /** Au-delà de 30 épingles à l'écran, toucher la pastille d'un groupe (#22713) ; absent, la carte ne regroupe pas. */
+  readonly onGroup?: (ids: readonly string[]) => void;
+  /** Les touches que l'hôte écoute sur la carte, annoncées au lecteur d'écran (`aria-keyshortcuts`, #22715). */
+  readonly keyShortcuts?: string;
 };
 
 /** Au-delà de ce déplacement, le geste est un glisser, jamais un toucher. */
@@ -130,6 +149,14 @@ const FAN_DISTANCE = PIN_SIZE + 4;
 /** Un bouton posé sur la carte (épingle, zoom) garde son toucher : la carte capture le pointeur pour glisser, et un
  * pointeur capturé enverrait le clic à la carte, jamais au bouton. Glisser part donc du fond de carte. */
 const keepsItsTouch = (event: { stopPropagation(): void }): void => event.stopPropagation();
+
+const FADES: CSSProperties & Record<'--map-fade-in' | '--map-fade-out', string> = { '--map-fade-in': `${CHROME_FADE_IN_MS}ms`, '--map-fade-out': `${CHROME_FADE_OUT_MS}ms` };
+
+function markMoving(section: HTMLElement | null, moving: boolean): void {
+  if (section === null || section.hasAttribute('data-map-moving') === moving) return;
+  section.toggleAttribute('data-map-moving', moving);
+  section.querySelectorAll('[data-map-fades]').forEach((part) => part.toggleAttribute('inert', moving));
+}
 
 export function rowText({ language, location, person, formatTime }: { readonly language: InterfaceLanguage; readonly location: SharedLocation; readonly person: SharedLocationPerson; readonly formatTime: (iso: string) => string }): string {
   const name = person.name ?? translateCircles(language, 'positions.someone');
@@ -224,11 +251,16 @@ function Pin({
   client,
   talkie,
   opacity,
+  offline,
+  now,
 }: {
   readonly language: InterfaceLanguage;
   readonly client: QueryClient;
   readonly talkie: SharedLocationsMapTalkie | undefined;
   readonly opacity: number;
+  /** Hors ligne, la position servie n'est plus que la dernière connue (#22712). */
+  readonly offline: boolean;
+  readonly now: number;
   readonly location: SharedLocation;
   readonly text: string;
   readonly person: SharedLocationPerson;
@@ -245,6 +277,9 @@ function Pin({
   const at = screenPoint(location, view);
   if (!isOnMap(at, view)) return null;
   const blur = Math.round(metersToPixels(location.radiusMeters, location.latitude, view.zoom) * 2);
+  const stamp = lastKnownStamp({ offline, updatedAt: location.updatedAt, now });
+  const stampText = stamp === null ? null : whereStampText(language, stamp, now);
+  const label = spokenPin({ label: pinLifeLabel(text, life), lastKnown: offline ? translateCircles(language, 'map.pin.lastKnown') : null, stamp: stampText });
   return (
     <>
       {blur >= MIN_VISIBLE_BLUR ? (
@@ -287,7 +322,9 @@ function Pin({
       >
         <PinLifeMarks call={life.call !== undefined} inactivity={life.inactivity !== undefined} />
         <MeeshyMapPin
-          label={pinLifeLabel(text, life)}
+          label={label}
+          isStale={offline}
+          {...(stampText === null ? {} : { caption: stampText })}
           {...(talks
             ? { hint: translateCircles(language, mode === 'voice-message' ? 'talkie.send.leaveVoice.a11y' : 'talkie.send.hold.a11y', { name: person.name ?? translateCircles(language, 'positions.someone') }) }
             : {})}
@@ -325,6 +362,29 @@ function Pin({
   );
 }
 
+/**
+ * La pastille d'un groupe (#22713, iso `LocationMapGroupPin` d'iOS) : la grappe du kit et son nombre, sans visage
+ * (comme iOS), posée au centre du groupe ; un bouton nommé « N personnes ici », que le clavier atteint.
+ */
+function PinGroupMark({ language, group, opacity, onPress }: { readonly language: InterfaceLanguage; readonly group: PinGroup; readonly opacity: number; readonly onPress: () => void }) {
+  return (
+    <span
+      data-shared-location-group={group.ids.join(',')}
+      onPointerDown={keepsItsTouch}
+      className="absolute"
+      style={{ left: group.center.x, top: group.center.y, transform: 'translate(-50%, -50%)', opacity, zIndex: 1 }}
+    >
+      <MeeshyPinCluster
+        label={translateCircles(language, 'map.group.label', { count: String(group.ids.length) })}
+        hint={translateCircles(language, 'map.group.hint')}
+        count={group.ids.length}
+        tint="var(--color-brand)"
+        onPress={onPress}
+      />
+    </span>
+  );
+}
+
 export function SharedLocationsMapView({
   language,
   locations,
@@ -347,13 +407,22 @@ export function SharedLocationsMapView({
   top = null,
   side = null,
   rail = null,
+  offline = false,
+  now = Date.now(),
+  onGroup,
+  keyShortcuts,
 }: SharedLocationsMapViewProps) {
   const t = (key: PlainKey): string => translateCircles(language, key);
   const drag = useRef<{ readonly x: number; readonly y: number } | null>(null);
   const tap = useRef<{ readonly x: number; readonly y: number } | null>(null);
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => () => markMoving(section.current, false), []);
   const rows = locations.map((location) => ({ location, person: personOf(location.userId) })).map((row) => ({ ...row, text: rowText({ language, ...row, formatTime }) }));
+  const onScreen = rows.map(({ location }) => ({ id: location.userId, ...screenPoint(location, view) })).filter((pin) => isOnMap(pin, view));
+  const grouping = onGroup === undefined ? { singles: onScreen.map((pin) => pin.id), groups: [] } : groupPins(onScreen, new Set(selectedUserId === null ? [] : [selectedUserId]));
+  const grouped = new Set(grouping.groups.flatMap((group) => group.ids));
   const placed = spreadPins(
-    rows.map(({ location }) => ({ id: location.userId, ...screenPoint(location, view) })).filter((pin) => isOnMap(pin, view)),
+    onScreen.filter((pin) => !grouped.has(pin.id)),
     FAN_DISTANCE,
   );
   const onKeyDown = (event: { readonly key: string; preventDefault(): void }): void => {
@@ -373,20 +442,22 @@ export function SharedLocationsMapView({
     if (event.key === '-') onZoom(-1);
   };
   const zoomButton = (delta: 1 | -1, label: PlainKey, glyph: GlyphShape) => (
-    <MeeshyGlassButton size={44} tone="plain" label={t(label)} onPress={() => onZoom(delta)} glyph={<GlyphSvg glyph={glyph} size={18} />} />
+    <MeeshyGlassButton size={MAP_DENSITY.chromeButton} tone="theme" label={t(label)} onPress={() => onZoom(delta)} glyph={<GlyphSvg glyph={glyph} size={MAP_DENSITY.chromeGlyph} />} />
   );
   return (
     <section
+      ref={section}
       className="relative isolate w-full overflow-hidden"
       data-shared-locations=""
       data-map-style={mapStyle}
       data-map-center={`${view.center.latitude.toFixed(5)},${view.center.longitude.toFixed(5)}`}
-      style={{ height: view.height }}
+      style={{ height: view.height, ...FADES }}
     >
       <div
         role="application"
         tabIndex={0}
         aria-label={t('positions.map.a11y')}
+        aria-keyshortcuts={keyShortcuts}
         onKeyDown={onKeyDown}
         onPointerDown={(event) => {
           drag.current = { x: event.clientX, y: event.clientY };
@@ -399,12 +470,14 @@ export function SharedLocationsMapView({
           drag.current = { x: event.clientX, y: event.clientY };
           const start = tap.current;
           if (start !== null && Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_SLOP_PX) tap.current = null;
+          if (tap.current === null) markMoving(section.current, true);
           onPan(from.x - event.clientX, from.y - event.clientY);
         }}
         onPointerUp={(event) => {
           const start = tap.current;
           drag.current = null;
           tap.current = null;
+          markMoving(section.current, false);
           if (start === null || onTap === undefined || Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_SLOP_PX) return;
           const box = event.currentTarget.getBoundingClientRect();
           onTap({ x: event.clientX - box.left, y: event.clientY - box.top });
@@ -412,6 +485,7 @@ export function SharedLocationsMapView({
         onPointerCancel={() => {
           drag.current = null;
           tap.current = null;
+          markMoving(section.current, false);
         }}
         className="absolute inset-0 overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2"
         style={{ backgroundColor: 'var(--color-bg-sunken)', touchAction: 'none' }}
@@ -430,8 +504,11 @@ export function SharedLocationsMapView({
           />
         ))}
         {layers}
-        {rows.map(({ location, person, text }) => (
-          <Pin key={location.userId} location={location} text={text} person={person} view={view} pinAt={placed.get(location.userId) ?? screenPoint(location, view)} selected={selectedUserId === location.userId} onSelect={onSelect} language={language} client={client} talkie={talkie} opacity={peopleOpacity} />
+        {grouping.groups.map((group) => (
+          <PinGroupMark key={group.ids.join(',')} language={language} group={group} opacity={peopleOpacity} onPress={() => onGroup?.(group.ids)} />
+        ))}
+        {rows.filter(({ location }) => !grouped.has(location.userId)).map(({ location, person, text }) => (
+          <Pin key={location.userId} location={location} text={text} person={person} view={view} pinAt={placed.get(location.userId) ?? screenPoint(location, view)} selected={selectedUserId === location.userId} onSelect={onSelect} language={language} client={client} talkie={talkie} opacity={peopleOpacity} offline={offline} now={now} />
         ))}
         {overlays}
         <small className="absolute bottom-0 end-0 px-2 py-1 text-caption" style={{ backgroundColor: 'var(--color-panel)', color: 'var(--color-ink-muted)' }}>
@@ -439,8 +516,12 @@ export function SharedLocationsMapView({
         </small>
       </div>
       {top}
-      {rail}
-      <div className="absolute end-2 top-1/2 z-10 grid -translate-y-1/2 gap-2" onPointerDown={keepsItsTouch}>
+      {rail === null ? null : (
+        <div data-map-fades="" className="pointer-events-none absolute inset-0 z-10">
+          {rail}
+        </div>
+      )}
+      <div data-map-fades="" className="absolute end-2 top-1/2 z-10 grid -translate-y-1/2 gap-2" onPointerDown={keepsItsTouch}>
         {side}
         <MeeshyGlassGroup className="grid gap-2">
           {zoomButton(1, 'positions.zoomIn', CALL_VIEW_GLYPHS.plus)}

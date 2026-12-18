@@ -1,11 +1,14 @@
 package me.meeshy.app.settings
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import me.meeshy.sdk.e2ee.OwnDeviceGeneration
 import me.meeshy.sdk.e2ee.OwnEncryptedDevicesProviding
 import me.meeshy.sdk.model.e2ee.EncryptedDevicePlatform
 import me.meeshy.sdk.model.e2ee.OwnEncryptedDevice
@@ -43,17 +46,45 @@ class EncryptedDevicesScreenTest {
         override suspend fun retire(device: OwnEncryptedDevice): NetworkResult<Unit> = NetworkResult.Success(Unit)
     }
 
-    private fun show(devices: List<OwnEncryptedDevice>) {
+    private fun show(devices: List<OwnEncryptedDevice>, linking: FakeOwnDeviceLinking = FakeOwnDeviceLinking()) {
         val viewModel = EncryptedDevicesViewModel(Served(devices))
-        compose.setContent { MeeshyTheme { EncryptedDevicesScreen(onBack = {}, viewModel = viewModel) } }
+        val pairing = DevicePairingViewModel(linking)
+        compose.setContent { MeeshyTheme { EncryptedDevicesScreen(onBack = {}, viewModel = viewModel, pairing = pairing) } }
         compose.waitForIdle()
     }
 
     @Test
-    fun `the screen says why this phone shows no code yet`() {
-        show(listOf(tablet))
+    fun `a device of mine not approved yet says so, and its sheet offers both ways`() {
+        show(listOf(laptop, tablet))
 
-        compose.onNodeWithText("This phone doesn't read your encrypted conversations yet").assertExists()
+        compose.onNodeWithText("Awaiting approval", substring = true).performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Scan its code").assertExists()
+        compose.onNodeWithText("Show my code").assertExists()
+        compose.onNodeWithText("Stop approving").assertDoesNotExist()
+    }
+
+    @Test
+    fun `an approved device no longer asks for its code and can stop being approved`() {
+        show(listOf(tablet), FakeOwnDeviceLinking(approvedNow = setOf(OwnDeviceGeneration(2, 102))))
+
+        compose.onNodeWithText("Approved", substring = true).performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Scan its code").assertDoesNotExist()
+        // La feuille modale de Robolectric sort de sa fenêtre : le doigt simulé la manque, l'action du bouton non.
+        compose.onNodeWithText("Stop approving").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithText("Stop approving “iOS device 2”?").assertExists()
+    }
+
+    @Test
+    fun `how to approve is explained only while a device waits for it`() {
+        val explanation = "Your encrypted messages only reach approved devices. To approve one, scan its code here, then do the reverse."
+        show(listOf(laptop))
+
+        compose.onNodeWithText(explanation).assertDoesNotExist()
     }
 
     @Test
@@ -90,15 +121,6 @@ class EncryptedDevicesScreenTest {
         compose.onNodeWithText("The devices that read your end-to-end encrypted conversations. Remove a lost one.").assertExists()
         compose.onNodeWithText("Added", substring = true).assertExists()
         compose.onNodeWithText("Last used:", substring = true).assertExists()
-    }
-
-    @Test
-    fun `the code limitation is read behind an info button named by its question`() {
-        show(listOf(tablet))
-
-        compose.onNodeWithText("Not yet: it can't show its own code or scan another device's code.").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Can this phone verify a device's code?").performClick()
-        compose.onNodeWithText("Not yet: it can't show its own code or scan another device's code.").assertExists()
     }
 
     @Test

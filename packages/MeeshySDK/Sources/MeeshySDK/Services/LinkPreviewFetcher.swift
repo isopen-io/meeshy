@@ -101,17 +101,41 @@ public actor LinkPreviewFetcher {
     /// Every HTTP(S) URL of a message body, in reading order — same detector,
     /// same filter as `firstURL(in:)`, which is its head. The content card
     /// (#19332) needs the first CONTENT link, which is not always the first.
+    ///
+    /// Appelée par chaque bulle de texte à sa construction, sur le fil principal (#24171) : un texte qui ne
+    /// peut contenir aucun lien n'atteint pas le détecteur, et un texte déjà vu rend sa réponse mémorisée.
     public nonisolated static func urls(in text: String) -> [String] {
-        guard !text.isEmpty, let detector = Self.linkDetector else {
+        guard !text.isEmpty, mightContainLink(text), let detector = Self.linkDetector else {
             return []
         }
+        if let known = detectedURLs.withLock({ $0[text] }) { return known }
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
-        return detector.matches(in: text, range: range).compactMap { match in
+        let found = detector.matches(in: text, range: range).compactMap { match -> String? in
             guard let url = match.url, let scheme = url.scheme?.lowercased(),
                   scheme == "http" || scheme == "https" else { return nil }
             return url.absoluteString
         }
+        detectedURLs.withLock { memo in
+            if memo.count >= detectedURLsCapacity { memo.removeAll(keepingCapacity: true) }
+            memo[text] = found
+        }
+        return found
     }
+
+    /// Un lien exige un `:` (schéma) ou un point suivi d'une lettre ou d'un chiffre (domaine, adresse) :
+    /// sans l'un ni l'autre, `NSDataDetector` ne trouverait rien. Un faux positif ne coûte que le détecteur.
+    public nonisolated static func mightContainLink(_ text: String) -> Bool {
+        var afterDot = false
+        for byte in text.utf8 {
+            if byte == UInt8(ascii: ":") { return true }
+            if afterDot, (byte >= 0x30 && byte <= 0x39) || ((byte | 0x20) >= 0x61 && (byte | 0x20) <= 0x7A) { return true }
+            afterDot = byte == UInt8(ascii: ".")
+        }
+        return false
+    }
+
+    private nonisolated static let detectedURLsCapacity = 512
+    private nonisolated static let detectedURLs = OSAllocatedUnfairLock<[String: [String]]>(initialState: [:])
 
     // MARK: - Internal
 

@@ -24,6 +24,8 @@ public enum ConversationPreviewStringKey: String, Sendable, CaseIterable {
     case reactionSelf = "reaction.self"
     case reactionSelfBare = "reaction.self.bare"
     case callActive = "call.active"
+    case callLiveAudio = "call.live.audio"
+    case callLiveVideo = "call.live.video"
     case callParticipantsOne = "call.participants.one"
     case callParticipantsOther = "call.participants.other"
     case callAudio = "call.audio"

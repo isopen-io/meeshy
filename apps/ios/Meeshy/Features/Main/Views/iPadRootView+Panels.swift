@@ -285,7 +285,7 @@ struct iPadPanelDestination: View {
             DataExportView()
                                 .navigationBarHidden(true)
         case .postDetail(let postId, let initialPost, let showComments, let commentId, let parentCommentId):
-            PostDetailView(postId: postId, initialPost: initialPost, showComments: showComments, targetCommentId: commentId, targetParentCommentId: parentCommentId)
+            PostDetailView(postId: postId, initialPost: initialPost, showComments: showComments, targetCommentId: commentId, targetParentCommentId: parentCommentId).id(PostDetailSheetTarget(route)?.id)
         case .hashtagResults(let tag):
             HashtagResultsView(tag: tag)
         case .bookmarks:

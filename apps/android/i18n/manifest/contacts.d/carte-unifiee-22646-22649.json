@@ -66,18 +66,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "unifiedMap.zone.fromMe",
-          "androidName": "map_zone_from_me",
-          "status": "candidate"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "unifiedMap.zone.fromMeApprox",
-          "androidName": "map_zone_from_me_about",
-          "status": "candidate"
-        },
-        {
-          "catalog": "app",
           "iosKey": "unifiedMap.zone.fromZone",
           "androidName": "map_zone_from_zone",
           "status": "candidate"

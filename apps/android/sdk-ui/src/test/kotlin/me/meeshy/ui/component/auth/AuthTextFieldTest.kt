@@ -186,4 +186,10 @@ class AuthTextFieldTest {
         assertThat(AuthContentType.NewPassword.keyboardType).isEqualTo(KeyboardType.Password)
         assertThat(AuthContentType.Username.keyboardType).isEqualTo(KeyboardType.Text)
     }
+
+    @Test
+    fun `the login identifier asks the password manager for the username and shows the email keyboard`() {
+        assertThat(AuthContentType.LoginIdentifier.keyboardType).isEqualTo(KeyboardType.Email)
+        assertThat(AuthContentType.LoginIdentifier.autofillTypes).isEqualTo(AuthContentType.Username.autofillTypes)
+    }
 }

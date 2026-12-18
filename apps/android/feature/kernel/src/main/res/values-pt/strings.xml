@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kernel_attempt_succeeded">Bem-sucedida</string>
+    <string name="kernel_attempt_failed">Malsucedida</string>
+    <string name="kernel_journal_loading">Carregando o registro de tentativas</string>
+</resources>

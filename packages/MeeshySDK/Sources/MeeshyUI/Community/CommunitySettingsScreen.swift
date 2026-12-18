@@ -55,10 +55,8 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
                 }
             }
         }
-        .alert(String(localized: "community.settings.error.title", defaultValue: "Erreur", bundle: .module), isPresented: $viewModel.showError) {
+        .alert(Text(viewModel.errorMessage ?? String(localized: "community.settings.error.default", defaultValue: "Une erreur s'est produite", bundle: .module)), isPresented: $viewModel.showError) {
             Button(String(localized: "common.ok", defaultValue: "OK", bundle: .module)) {}
-        } message: {
-            Text(viewModel.errorMessage ?? String(localized: "community.settings.error.default", defaultValue: "Une erreur s'est produite", bundle: .module))
         }
         .alert(String(localized: "community.settings.delete.confirm.title", defaultValue: "Supprimer la communauté", bundle: .module), isPresented: $viewModel.showDeleteConfirm) {
             Button(String(localized: "community.settings.delete.button", defaultValue: "Supprimer", bundle: .module), role: .destructive) {

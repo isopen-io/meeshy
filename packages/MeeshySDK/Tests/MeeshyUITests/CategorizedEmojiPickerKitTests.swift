@@ -10,14 +10,13 @@ final class CategorizedEmojiPickerKitTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appendingPathComponent("Sources/MeeshyUI/Primitives/EmojiReactionPicker.swift")
+            .appendingPathComponent("Sources/MeeshyUI/Primitives/CategorizedEmojiPickerSheet.swift")
         let source = try String(contentsOf: url, encoding: .utf8)
-        guard let start = source.range(of: "public struct CategorizedEmojiPickerSheet: View {"),
-              let end = source.range(of: "public struct EmojiKeyboardPanel: View {") else {
+        guard let start = source.range(of: "public struct CategorizedEmojiPickerSheet: View {") else {
             XCTFail("CategorizedEmojiPickerSheet introuvable")
             return ""
         }
-        return String(source[start.lowerBound..<end.lowerBound])
+        return String(source[start.lowerBound...])
             .split(separator: "\n")
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
@@ -51,7 +50,7 @@ final class CategorizedEmojiPickerKitTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appendingPathComponent("Sources/MeeshyUI/Primitives/EmojiReactionPicker.swift")
+            .appendingPathComponent("Sources/MeeshyUI/Primitives/EmojiKeyboardPanel.swift")
         let source = try String(contentsOf: url, encoding: .utf8)
         guard let start = source.range(of: "public struct EmojiKeyboardPanel: View {") else {
             XCTFail("EmojiKeyboardPanel introuvable")

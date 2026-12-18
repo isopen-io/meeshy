@@ -229,6 +229,17 @@ private struct CallJournalRow: View, Equatable {
         lhs.record == rhs.record
     }
 
+    private func avatar(name: String, color: String) -> some View {
+        MeeshyKnownIdentity(record.peer?.userId) { ring in LivePresence { MeeshyAvatar(
+            name: name,
+            context: .userListItem,
+            accentColor: color,
+            avatarURL: record.avatarURL,
+            presenceState: record.peer.flatMap { PresenceManager.shared.knownPresenceState(for: $0.userId) },
+            ring: ring
+        ) } }
+    }
+
     var body: some View {
         let name = record.displayName(fallback: String(localized: "call.unknown", defaultValue: "Inconnu", bundle: .main))
         let color = DynamicColorGenerator.colorForName(name)
@@ -237,13 +248,7 @@ private struct CallJournalRow: View, Equatable {
             HStack(spacing: MeeshySpacing.mdPlus) {
                 Button(action: onTap) {
                     HStack(spacing: MeeshySpacing.mdPlus) {
-                        LivePresence { MeeshyAvatar(
-                            name: name,
-                            context: .userListItem,
-                            accentColor: color,
-                            avatarURL: record.avatarURL,
-                            presenceState: record.peer.flatMap { PresenceManager.shared.knownPresenceState(for: $0.userId) }
-                        ) }
+                        avatar(name: name, color: color)
 
                         VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                             Text(name)

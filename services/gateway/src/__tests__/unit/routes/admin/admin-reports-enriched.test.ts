@@ -196,9 +196,39 @@ describe('signalements — l’entité signalée, genre par genre', () => {
       label: null,
       owner: jean,
       excerpt: 'Tu es nul et tout le monde le sait',
+      sticker: null,
       isProtected: false,
       deleted: false,
       conversation: { id: CONVERSATION, title: 'Famille' },
+    });
+  });
+
+  describe('#23142 — un sticker par référence se signale avec sa référence et son texte', () => {
+    const REF = { kind: 'pack', pack: 'mee', rev: 1, key: 'coucou', alt: '👋', slots: { ligne: 'Tu es nul' } };
+
+    it('un MESSAGE sticker : la référence admise, et son texte en extrait', async () => {
+      const prisma = makePrisma({ messages: [messageRow({ content: 'Tu es nul', metadata: { sticker: { emoji: '👋', ref: REF } } })] });
+      const row = await served(prisma, report());
+
+      expect(row.reportedEntity.sticker).toEqual(REF);
+      expect(row.reportedEntity.excerpt).toBe('Tu es nul');
+    });
+
+    it('un message sticker PROTÉGÉ ne sert pas plus sa référence que son extrait', async () => {
+      const prisma = makePrisma({ messages: [messageRow({ isViewOnce: true, metadata: { sticker: { emoji: '👋', ref: REF } } })] });
+      const row = await served(prisma, report());
+
+      expect(row.reportedEntity.sticker).toBeNull();
+    });
+
+    it('un COMMENTAIRE sticker : la référence aussi', async () => {
+      const prisma = makePrisma();
+      prisma.postComment.findMany = jest.fn<any>(async () => [
+        { id: COMMENT, content: 'Tu es nul', metadata: { sticker: { emoji: '👋', ref: REF } }, deletedAt: null, author: jean },
+      ]);
+      const row = await served(prisma, report({ reportedType: 'comment', reportedEntityId: COMMENT }));
+
+      expect(row.reportedEntity.sticker).toEqual(REF);
     });
   });
 
@@ -367,6 +397,7 @@ describe('signalements — l’entité signalée, genre par genre', () => {
       label: null,
       owner: null,
       excerpt: null,
+      sticker: null,
       isProtected: false,
       deleted: true,
       conversation: null,

@@ -183,6 +183,11 @@ enum LocationMapCopy {
     static var lastKnownPosition: String {
         String(localized: "locationMap.lastKnown", defaultValue: "dernière position connue", bundle: .main)
     }
+    /// Ce que le lecteur d'écran dit de l'âge d'une position : « dernière position connue · il y a 7 min ».
+    static func lastKnown(_ stamp: ProfileWhereStamp?, now: Date) -> String {
+        guard let stamp else { return lastKnownPosition }
+        return "\(lastKnownPosition) · \(stamp.text(now: now))"
+    }
     static var filtersLabel: String { String(localized: "locationMap.nearby.filters", defaultValue: "Cercles montrés", bundle: .main) }
     static var all: String { String(localized: "locationMap.nearby.all", defaultValue: "Tous", bundle: .main) }
     static var shareMyPosition: String { String(localized: "sharedLocation.share.action", defaultValue: "Partager ma position", bundle: .main) }

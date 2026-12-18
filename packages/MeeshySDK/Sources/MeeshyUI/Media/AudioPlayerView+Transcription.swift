@@ -416,7 +416,7 @@ extension AudioPlayerView {
                 ? player.currentTime >= single.endTime
                 : (!player.isPlaying && player.progress >= 0.999))
             Button {
-                player.seekToTime(single.startTime)
+                playFromSegment(single.startTime)
                 HapticFeedback.light()
             } label: {
                 Text(single.text)
@@ -448,7 +448,7 @@ extension AudioPlayerView {
                     let isPast = activeIdx != nil && index < activeIdx!
 
                     Button {
-                        player.seekToTime(segment.startTime)
+                        playFromSegment(segment.startTime)
                         HapticFeedback.light()
                     } label: {
                         Text(segment.text + " ")

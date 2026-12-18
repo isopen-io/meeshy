@@ -1,9 +1,9 @@
 /**
  * #21126 — une suite SAUTÉE est verte, donc son silence n'est pas une preuve.
  *
- * TROIS suites de la passerelle exigent un `redis-server` RÉEL, et aucun double
- * ne peut les remplacer : elles montent deux instances INDÉPENDANTES pour
- * prouver ce que la passerelle VOISINE voit.
+ * PLUSIEURS suites de la passerelle exigent un `redis-server` RÉEL, et aucun
+ * double ne peut les remplacer : elles éprouvent ce que la passerelle VOISINE
+ * voit, ou ce qu'un magasin partagé rend.
  *
  * Ce tableau est un REPÈRE, pas un inventaire qui fait foi : la population se
  * dérive de l'IMPORT de ce module, et c'est ainsi que
@@ -11,11 +11,23 @@
  * jusque-là il en listait deux en dur et affirmait « les deux suites », donc il
  * est resté vert quand une troisième est arrivée.
  *
+ * **Et cette première ligne annonçait « TROIS suites » alors qu'elles étaient
+ * ONZE** (mesuré le 2026-12-13, #23599, cette suite comprise). Le paragraphe
+ * disait juste — son tableau n'est qu'un repère — et portait pourtant un
+ * COMPTE, que rien ne dérive et que rien ne fait rougir : un nombre en tête
+ * d'un texte qui se dit non autoritatif se lit quand même comme un inventaire.
+ * Il n'y en a plus, et le relevé est une commande :
+ *
+ * ```bash
+ * grep -rln describeWithRedisServer services/gateway/src   # moins ce fichier et son cliquet
+ * ```
+ *
  * | suite | ce qu'elle prouve |
  * |---|---|
  * | `socketio/__tests__/redis-adapter-cross-instance.test.ts` | la fan-out inter-instances (#3723) |
  * | `socketio/handlers/__tests__/StatusHandler.crossNodeTypingAudience-21081.test.ts` | l'EXCLUSION à travers les nœuds (#21081, #16800) |
  * | `utils/__tests__/socket-rate-limiter-cross-instance-21946.test.ts` | le plafond d'un budget socket est celui de la GRAPPE (#21946) |
+ * | `socketio/__tests__/viewing-cross-instance-23599.test.ts` | le sac d'une socket traverse la grappe, et un `Set` y arrive MUET (#23599) |
  *
  * La seconde prouve une propriété de **SÉCURITÉ** : qu'un lecteur que la loi
  * des cercles refuse ne reçoit pas la frappe quand il est connecté à un autre

@@ -677,7 +677,9 @@ struct ConversationBackgroundLayer: View {
             conversationId: conversationId,
             initialAppearance: initialAppearance,
             signature: signature,
-            knownAttachment: knownAttachment
+            knownAttachment: knownAttachment,
+            // La course que la liste du fil écrit à chaque image (#24363) : le motif droit la suit.
+            drift: viewModel.stateStore.backdropDrift
         )
         .onReceive(MessageSocketManager.shared.userUpdated.receive(on: DispatchQueue.main)) { event in
             onRepaint { DirectPeerRepaint.repainted($0, by: event) }

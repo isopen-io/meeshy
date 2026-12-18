@@ -100,6 +100,8 @@ export type CommentGestureHandlers = {
    * s'offre. `null` ou absent (story) : la carte du commentaire, sa racine en citation.
    */
   readonly postImageableOf?: (comment: PostComment, servedText: string) => boolean | null;
+  /** « TRANSCRIRE » le vocal d'un commentaire resté sans transcription (#24200) ; vrai quand la passerelle l'accepte. */
+  readonly onTranscribeVoice?: (commentId: string) => Promise<boolean>;
   /** « COPIER » (#8734) — le texte AFFICHÉ ; l'hôte annonce l'issue. Absent ⇒ aucune entrée. */
   readonly onCopy?: (text: string) => void;
   /** « RETIRER » (#11150) — la modération de plateforme, sur le commentaire d'un autre ; le motif écrit. Absent ⇒ aucune entrée. */
@@ -515,6 +517,8 @@ export function CommentRow({ comment, language, preferredLanguages, locale, now,
   const actionable = comment.pending !== true ? gestures : undefined;
   const failure = actionable?.failureOf(comment.id);
   const unsent = comment.pending === true && gestures?.unsentOf?.(comment.id) === true;
+  const onTranscribeVoice = actionable?.onTranscribeVoice;
+  const transcribeVoice = onTranscribeVoice === undefined ? undefined : () => onTranscribeVoice(comment.id);
 
   /**
    * **LE FOCUS REVIENT D'OÙ IL EST PARTI** (revue-correction #7135, défaut
@@ -714,7 +718,7 @@ export function CommentRow({ comment, language, preferredLanguages, locale, now,
                 ) : null}
                 {place === null ? null : <LocationCard place={place} accent="var(--accent, var(--color-ios-brand))" language={language} />}
                 {media.length > 0 ? (
-                  <CommentMedia media={media} commentId={comment.id} authorUsername={comment.author.username} carrier={mediaCarrier} prism={prism.prism} fallbackLanguage={comment.originalLanguage ?? ''} />
+                  <CommentMedia media={media} commentId={comment.id} authorUsername={comment.author.username} carrier={mediaCarrier} prism={prism.prism} fallbackLanguage={comment.originalLanguage ?? ''} onTranscribeVoice={transcribeVoice} />
                 ) : null}
               </CommentBody>
             )}

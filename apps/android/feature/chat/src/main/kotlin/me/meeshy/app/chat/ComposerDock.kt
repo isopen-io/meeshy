@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
@@ -20,6 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.composer.ComposerDockState
 import me.meeshy.sdk.model.composer.ComposerDockSurface
+import me.meeshy.sdk.model.composer.ComposerPanelHeightLaw
 
 /** La dernière hauteur de clavier connue, gardée le temps du processus pour que le premier panneau d'une conversation la reprenne. */
 private object ComposerDockMemory {
@@ -68,6 +70,19 @@ internal fun ComposerDockController.attachmentPanelHeight(): Dp {
         safeTop,
         safeBottom,
     ).dp
+}
+
+/**
+ * Le plafond d'une bande posée au-dessus du champ (le menu de la baguette) sur la fenêtre courante, clavier compris.
+ * Lu seulement quand la bande est ouverte : le clavier qui s'anime ne recompose pas une barre au repos.
+ */
+@Composable
+internal fun composerBandCeiling(): Dp {
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val safeTop = with(density) { WindowInsets.statusBars.getTop(this).toDp().value }
+    val keyboard = with(density) { WindowInsets.ime.getBottom(this).toDp().value }
+    return ComposerPanelHeightLaw.bandCeiling(configuration.screenHeightDp.toFloat(), safeTop, keyboard).dp
 }
 
 /** Le emplacement d'un panneau : il occupe AU MOINS la hauteur du clavier, pour que la ligne de saisie ne bouge pas. */

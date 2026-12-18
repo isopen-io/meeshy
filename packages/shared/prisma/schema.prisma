@@ -2290,6 +2290,12 @@ model FriendRequest {
   /// pas ce champ demande une amitié, exactement comme avant. Les valeurs
   /// nouvelles sont ACQUAINTANCE, CLOSE et BLOOD (consommées par rel-demandes).
   targetLevel String?
+  /// La DERNIÈRE relance de la demande par son émetteur (#22743). `null` ou
+  /// absent : jamais relancée — les lignes d'avant la relance n'ont pas le champ.
+  /// La règle (délai, plafond) vit dans `packages/shared/utils/friend-request-remind.ts`.
+  remindedAt  DateTime?
+  /// Les relances déjà faites (#22743). `null` ou absent se lit ZÉRO.
+  remindCount Int?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -2590,6 +2596,11 @@ model RelationFeatureSetting {
   /// préférence de réception, active par défaut ; ni son point sur ma carte, ni l'alerte de
   /// proximité de la paire ne m'arrivent. Ne touche pas au consentement de `otherId`.
   bloodLocationMutedAt  DateTime?
+  /// « Notifications de ses nouveautés » (#19434) : l'exception que `ownerId` pose sur les PUBLICATIONS de
+  /// `otherId`, TRI-ÉTAT — nul ou absent = le cran que `otherId` a choisi par cercle (`circlePublication*`),
+  /// `true` = prévenu même hors de ce cran (sous la loi : Connaissance au moins, aucun blocage, publication
+  /// visible), `false` = tu même dans le cran. `otherId` n'en sait rien. Optionnel, sans migration.
+  newsNotify            Boolean?
   /// L'ACCORD AU PALIER SANG de `ownerId` pour `otherId` (#20362, directive porteur du
   /// 2026-11-22) : la date et la version de la liste acceptée (`BLOOD_BUNDLE_VERSION`,
   /// `utils/blood-bundle.ts`). Posé au rituel ou par la carte de confirmation ; effacé par la
@@ -3432,6 +3443,12 @@ model CallParticipant {
   /// et ABSENTE des lignes écrites avant lui : un appel dont aucune ligne ne
   /// la porte n'est pas suivi et garde la liste d'avant (#18242 B-1).
   answeredAt      DateTime?
+  /// Quand CET appareil a rejoint la room PENDANT LA SONNERIE (`call:join`
+  /// avec le marqueur additif `onRing`, #24453). Tant qu'il est posé et que
+  /// `answeredAt` est nul, la ligne ne prouve PAS un décroché. Remis à nul
+  /// quand le client rejoint sans marqueur (il décroche). Absent des lignes
+  /// d'avant le champ et des clients sans marqueur : sens d'avant (#9223).
+  ringJoinedAt    DateTime?
   /// Updated on every heartbeat flush (debounced every 30s). Survives gateway
   /// restarts so CallCleanupService can detect zombie calls without in-memory state.
   lastHeartbeatAt DateTime?
@@ -3509,7 +3526,9 @@ model CallRecording {
 /// signalée par un participant (`recording` | `screenshot`, au plus une ligne
 /// par participant, par sorte et par fenêtre de 5 s), ou un moment de
 /// l'enregistrement consenti (`call-recording-started` | `call-recording-stopped`),
-/// écrit par la passerelle là où elle le diffuse. Relue par
+/// écrit par la passerelle là où elle le diffuse, ou une TRANSITION de média
+/// (#24130 : `recording-stopped`, `screen-share-started` | `screen-share-stopped`,
+/// `audio-off` | `audio-on`, `video-off` | `video-on` — `CALL_MEDIA_EVENT_KINDS`). Relue par
 /// `GET /calls/:callId/transcript` (`captures`). `participantId`/`userId` sont
 /// nuls pour un arrêt que personne n'a demandé (fin d'appel, délai).
 model CallCaptureEvent {
@@ -4011,6 +4030,19 @@ model UserSession {
   /// naît courte : `expiresAt` est sa fenêtre d'adoption, et ce champ l'échéance
   /// qu'elle prend au premier usage. Nul ou absent : rien n'est en attente.
   adoptedExpiresAt  DateTime?
+  /// #24001 — génération du jeton de la session : incrémentée à chaque
+  /// rafraîchissement et portée par le JWT (claim `gen`). Nulle ou absente : 0,
+  /// la génération de l'ouverture — aucune migration. Loi unique :
+  /// `services/gateway/src/services/auth/session-generation.ts`.
+  tokenGeneration            Int?
+  /// Premier usage vu de la génération courante. Nul : émise, jamais revue —
+  /// la génération précédente reste alors admise (réponse perdue, rejeu).
+  tokenGenerationConfirmedAt DateTime?
+  /// Dernière rotation : borne la grâce de la génération précédente tant que la
+  /// courante n'est pas confirmée, et date un jeton émis sans claim `gen`.
+  tokenGenerationRotatedAt   DateTime?
+  /// Origine de cette rotation : HMAC de l'adresse et de l'agent, jamais en clair.
+  tokenGenerationRotatedBy   String?
   isValid           Boolean   @default(true)
   invalidatedAt     DateTime?
   invalidatedReason String? // "LOGOUT" | "PASSWORD_RESET" | "USER_REVOKED" | "ADMIN_ACTION" | "EXPIRED" | "SECURITY_BREACH"
@@ -7182,10 +7214,30 @@ model AffiliateVisitSession {
 /// « Mes stickers » — un sticker de BIBLIOTHÈQUE qu'un utilisateur possède (#7938).
 /// Définition partagée : `packages/shared/types/sticker-definition.ts`.
 /// Le fichier vit sous `stickers/<userId>/` du volume d'uploads et se sert par
-/// `GET /attachments/file/*`, comme une pièce jointe.
+/// `GET /attachments/file/*`, comme une pièce jointe, à qui en tient le chemin. Ce
+/// chemin nomme le compte : il ne se DONNE qu'au propriétaire (`/me/stickers`,
+/// `/stickers`), jamais à un destinataire. Un message cite le sticker par
+/// `publicId` (#23143), et la lecture d'un tiers passe par `UserStickerCitation`.
+///
+/// Deux index vivent HORS de Prisma, posés par
+/// `migrations/2026-12-11-user-sticker-library-identity.mongodb.js` : l'unicité de
+/// `publicId` et celle de `(userId, sourceKey)` sont PARTIELLES (`$exists: true` :
+/// une ligne d'avant #23143 n'a ni l'un ni l'autre), ce que le connecteur MongoDB de
+/// Prisma ne sait pas déclarer — un `@unique` y traiterait toutes les absences comme
+/// UNE valeur. D'où les `@@index` simples ci-dessous, comme `Message.clientMessageId`.
 model UserSticker {
   id          String   @id @default(auto()) @map("_id") @db.ObjectId
   userId      String   @db.ObjectId
+  /// L'identifiant OPAQUE (#23143) : 32 hexadécimaux minuscules tirés au hasard,
+  /// sans rien qui dérive du compte ni de la source — celui d'une `UserStickerRef`.
+  /// Unique (index partiel). Absent d'une ligne d'avant #23143 jusqu'au rattrapage
+  /// `scripts/backfill-user-sticker-ids.ts` ; toute écriture le pose.
+  publicId    String?
+  /// L'identité de la SOURCE, calculée par le client AVANT toute conversion
+  /// (décision #23141 § 5) : `genmoji:<contentIdentifier>` ou `sha256:<octets reçus>`.
+  /// Unique PAR PROPRIÉTAIRE (index partiel), jamais comparée d'un compte à l'autre.
+  /// Absente des stickers créés par `/me/stickers`, qui se retrouvent par `contentHash`.
+  sourceKey   String?
   /// Nom donné par l'utilisateur, facultatif (≤ 40 caractères)
   name        String?
   /// upload · paste · lift · received — le geste qui l'a créé
@@ -7197,16 +7249,81 @@ model UserSticker {
   height      Int
   sizeBytes   Int
   animated    Boolean  @default(false)
-  /// SHA-256 des octets stockés : re-créer la même image remonte le sticker existant
+  /// SHA-256 des octets REÇUS, tels que le client les a envoyés : re-créer la même
+  /// image remonte le sticker existant
   contentHash String
+  /// SHA-256 des octets GARDÉS, le fichier servi : ce que le client vérifie au
+  /// téléchargement. Absent d'une ligne d'avant #23143.
+  sha256      String?
+  /// La description d'un Genmoji (#23150) : publiée comme repli et texte du message,
+  /// jamais dans le fichier ; elle suit la loi d'un repli (`isFilledStickerText`,
+  /// 100 unités UTF-16 au plus).
+  description String?
   createdAt   DateTime @default(now())
   /// Récence dans la grille ; posée à la création, remontée à chaque envoi
   lastUsedAt  DateTime @default(now())
+  /// Ce que le sticker veut dire, gardé quand il a été copié (#22809) : gabarit,
+  /// valeurs d'un Instant, humeur, catégorie, mots-clés et titres par langue.
+  /// Forme : `StickerSemantics` (`types/sticker-copy.ts`), relue par
+  /// `parseStickerSemantics`. Absent sur les stickers faits d'une image.
+  semantics   Json?
+  /// La DERNIÈRE fois qu'un message, un commentaire ou une publication l'a cité
+  /// (`UserStickerCitations.record`). null = jamais cité : le retirer de la
+  /// bibliothèque efface alors la ligne et le fichier, que personne ne lit. Posé
+  /// AVANT la citation, sur cette ligne même : l'effacement, conditionné à son
+  /// absence, ne peut jamais emporter un sticker qu'une citation vient de nommer.
+  lastCitedAt DateTime?
+  /// Retiré de la bibliothèque par son propriétaire (suppression LOGIQUE) : ni listé,
+  /// ni résolu, ni remonté, mais gardé tant qu'un message le cite — ce qu'il a déjà
+  /// montré reste lisible. null = dans la bibliothèque.
+  deletedAt   DateTime?
+  /// RETRAIT DE MODÉRATION, réversible (#23143), comme `Post.moderationHiddenAt` :
+  /// null = servi ; non-null = retiré à cette date. Un sticker retiré n'est plus
+  /// résolu, et sa source ne se re-téléverse pas pour le ressusciter.
+  moderationHiddenAt   DateTime?
+  /// Qui l'a retiré : le lever exige un rang au moins égal au sien.
+  moderationHiddenById String?   @db.ObjectId
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, contentHash])
   @@index([userId, lastUsedAt])
+  @@index([publicId])
+  @@index([userId, sourceKey])
+  /// L'adresse nue d'un sticker se juge sur sa ligne (`fileRouteVerdict`, #23143)
+  @@index([filePath])
+}
+
+/// Un message, un commentaire ou une publication qui CITE un sticker de bibliothèque
+/// (#23143) : ce que la lecture d'un tiers confronte à son lecteur — le sticker se
+/// sert au propriétaire, aux membres d'une conversation qui le cite et à l'audience
+/// d'une publication qui le cite, à personne d'autre. Écrite par
+/// `UserStickerCitations.record` (`services/gateway/src/services/stickers/`), une
+/// fois par sujet.
+///
+/// Pas de relation Prisma vers `UserSticker` : sa cascade émulée relirait les lignes
+/// à effacer AVANT de les effacer, et rouvrirait la fenêtre que `lastCitedAt` ferme.
+/// Un sujet supprimé ne retire pas sa citation : la lecture juge le sujet vivant.
+model UserStickerCitation {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  /// `UserSticker.id` — la ligne, jamais l'identifiant opaque
+  stickerId      String   @db.ObjectId
+  /// `message:<id>` · `comment:<id>` · `post:<id>` — ce qui cite, une fois par sticker
+  subject        String
+  /// La conversation du message qui cite
+  conversationId String?  @db.ObjectId
+  messageId      String?  @db.ObjectId
+  /// La publication qui cite, ou celle du commentaire qui cite
+  postId         String?  @db.ObjectId
+  commentId      String?  @db.ObjectId
+  createdAt      DateTime @default(now())
+
+  @@unique([stickerId, subject])
+  /// `readersOf` : les citations d'un sticker, les plus récentes d'abord
+  @@index([stickerId, createdAt])
+  @@index([subject])
+  @@index([conversationId])
+  @@index([postId])
 }
 
 /// Un PACK de stickers proposé par un tiers (#9141). Définition partagée :
@@ -7228,6 +7345,10 @@ model StickerPack {
   reviewedAt   DateTime?
   installCount Int       @default(0)
   createdAt    DateTime  @default(now())
+  /// Les combinaisons que le pack déclare (#22861) : `StickerPackCombinationManifest[]`, deux
+  /// moitiés et le sticker entier que leur réunion affiche, nommés par leur clé dans le pack et
+  /// validés à la proposition. Absent ou nul ⇒ le pack n'en déclare aucune.
+  combinations Json?
 
   items StickerPackItem[]
 
@@ -7257,11 +7378,53 @@ model StickerPackItem {
   /// `StickerTextZone[]` d'un Instant, validées à la proposition
   zones     Json?
   position  Int
+  /// Le FILM de ce sticker (#22860) : un `.lottie` écrit par la passerelle depuis l'animation
+  /// qu'elle a jugée (`judgeStickerFilm`). Absent ⇒ le sticker n'a que son image, qui reste
+  /// l'affiche et le repli du film.
+  filmPath     String?
+  /// SHA-256 (hex) du `.lottie` gardé — son adresse `GET /api/v1/pack-assets/<sha16>.lottie`
+  filmSha256   String?
+  filmBytes    Int?
+  filmFrames   Int?
+  /// L'image où la boucle du film commence : 0, ou la fin de l'entrée d'une fusion
+  filmLoopFrom Int?
 
   pack StickerPack @relation(fields: [packId], references: [id], onDelete: Cascade)
 
   @@unique([packId, key])
   @@index([sha256])
+  @@index([filmSha256])
+}
+
+/// Une VERSION PUBLIÉE d'un pack de stickers de tiers (#23143) : le manifeste IMMUABLE
+/// qu'approuver une proposition publie, version N+1 de son slug. Elle n'est jamais
+/// réécrite ni supprimée : un message qui la cite la retrouve
+/// (`GET /sticker-packs/:slug/revisions/:rev`), et retirer un pack le sort de la
+/// boutique, pas d'ici. Ses actifs vivent dans le magasin adressé du volume
+/// (`sticker-pack-assets/<sha16>.<ext>`), servis par `/pack-assets`. Les versions des
+/// packs OFFICIELS n'y sont pas : elles vivent au registre du dépôt.
+///
+/// Les deux index uniques sont posés par
+/// `migrations/2026-12-11-sticker-pack-revision-indexes.mongodb.js`, sans `db push`.
+/// Pas de relation Prisma vers `StickerPack` : sa cascade emporterait une version
+/// publiée avec la ligne de sa proposition.
+model StickerPackRevision {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  slug         String
+  /// 1, 2, 3… : chaque approbation d'une proposition du slug publie la suivante
+  rev          Int
+  /// La proposition approuvée qui l'a publiée : une proposition publie au plus une version
+  packId       String   @unique @db.ObjectId
+  /// Le compte qui l'a proposée : toutes les versions d'un slug viennent du même compte
+  submitterId  String   @db.ObjectId
+  /// Le manifeste, à l'octet (UTF-8) : ce que sert la route des versions
+  manifestJson String
+  /// SHA-256 (hex) de ces octets : l'ETag fort de la route
+  sha256       String
+  bytes        Int
+  publishedAt  DateTime @default(now())
+
+  @@unique([slug, rev])
 }
 
 /// Un pack d'APPARENCE proposé par un vendeur tiers (#10709) : fonds, contours ou bannières.

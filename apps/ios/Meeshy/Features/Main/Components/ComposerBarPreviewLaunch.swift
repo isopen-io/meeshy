@@ -45,12 +45,13 @@ struct ComposerBarPreviewScreen: View {
                 onCancelRecording: {},
                 externalIsRecording: false,
                 externalRecordingDuration: 0,
+                addPanelSeed: .open,
                 onPhotoLibrary: { add(.image) },
                 onFilePicker: { add(.file) },
                 injectedEmoji: $emoji,
                 externalAttachments: pieces,
                 onRemoveExternalAttachment: { id in pieces.removeAll { $0.id == id } }
-            )
+            ).modifier(ComposerBarHostDeclaration(host: .preview))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.systemBackground).ignoresSafeArea())

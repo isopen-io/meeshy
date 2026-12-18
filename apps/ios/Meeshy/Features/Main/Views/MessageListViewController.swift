@@ -64,6 +64,9 @@ final class MessageListViewController: UIViewController {
     /// dans l'empreinte — et ce qui n'y entre volontairement pas.
     var lastSnapshotPrep: MessageListSnapshotPrep?
 
+    /// Les stickers à deux du fil (#22858) : la table des combinaisons, et les lignes dont la fusion vient de changer.
+    let stickerFusions = MessageListStickerFusions()
+
     /// Point d'accès de test — `internal`, lu par `@testable import
     /// Meeshy`, jamais par une autre cible app. Compte les préparations
     /// RÉELLEMENT construites : c'est le seul témoin qui distingue « la liste
@@ -238,8 +241,7 @@ final class MessageListViewController: UIViewController {
     /// **Les opérations servies EN PREMIER par le menu système** (« Imager » y remplace « Composer »), plus la porte du GRAND menu.
     var onEditMessage: ((String) -> Void)?
     var onSelectMessage: ((String) -> Void)?
-    var onComposeFromMessage: ((String) -> Void)?
-    var onImagineFromMessage: ((String) -> Void)?
+    var onCreateFromMessage: ((MessageCreation, String) -> Void)?
     /// « Plus… » ouvre `MessageMoreSheet` — la feuille COMPLÈTE — et non
     /// l'overlay d'appui long. Les deux sont des menus distincts.
     var onOpenMoreSheet: ((String) -> Void)?
@@ -730,6 +732,7 @@ final class MessageListViewController: UIViewController {
         applyTopInsetToViews()
         configureDataSource()
         observeStore()
+        stickerFusions.follow(viewerId: currentUserId) { [weak self] in self?.applySnapshot() }
         // `syncThreadQuiescence()` et non `startSeenTracking()` : le mode de
         // lecture est PERSISTANT et arrive AVANT le chargement de la vue, si
         // bien que son `didSet` y sort sur `isViewLoaded`. Une conversation

@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="conversations_header_friends_duo_invited">, a duo invitation</string>
-    <string name="conversations_header_friends_duo_play">, your duo is waiting</string>
-    <string name="conversations_header_friends_streak">, a friendship flame to keep today</string>
 </resources>

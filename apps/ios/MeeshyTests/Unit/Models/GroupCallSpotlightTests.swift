@@ -341,7 +341,7 @@ final class GroupCallSpotlightTests: XCTestCase {
         XCTAssertTrue(controlsGlass.contains("CallGlassVeil(shape: shape"))
         XCTAssertTrue(capsule.contains("CallGlassVeil(shape: Capsule()"))
         XCTAssertFalse(glass.contains("Color.black.opacity(0.22)"), "plus de voile noir fixe")
-        let header = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Header.swift"))
+        let header = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallTopChrome.swift"))
         XCTAssertTrue(header.contains("CallGlassVeil(shape: Circle()"), "les boutons de l'en-tête s'assombrissent aussi")
         let root = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView.swift"))
         XCTAssertTrue(root.contains(".environment(\\.callGlassTone, CallGlassTone.resolve(showsReceivedScreen:"), "le ton se pose une fois, à la racine de l'appel")

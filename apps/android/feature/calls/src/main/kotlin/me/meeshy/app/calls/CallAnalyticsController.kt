@@ -6,9 +6,11 @@ import me.meeshy.sdk.model.call.CallAnalytics
 import me.meeshy.sdk.model.call.CallPersistedQualitySummary
 import me.meeshy.sdk.model.call.toPersistedStats
 import me.meeshy.sdk.model.call.CallEndReason
+import me.meeshy.sdk.model.call.CallNetworkEdge
 import me.meeshy.sdk.model.call.CallQualitySample
 import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.socket.CallSignalManager
+import timber.log.Timber
 import javax.inject.Inject
 
 /**
@@ -21,6 +23,9 @@ import javax.inject.Inject
  * re-emit, and an initiate rejected before the ACK minted a call id has nothing
  * the gateway could attach the telemetry to — the report is then dropped.
  *
+ * The answer anchor arms the [CallFirstMediaProbe]: the instant its first inbound byte lands closes the
+ * « décroché → premier média » journal line of both roles (#24455, the proof #24181 asks for).
+ *
  * Extracted from the [CallViewModel] with no change of behaviour.
  */
 class CallAnalyticsController @Inject constructor(
@@ -28,6 +33,7 @@ class CallAnalyticsController @Inject constructor(
     private val clock: CallClock,
     private val summaries: CallQualitySummaryStoring,
     private val snapshotTicker: CallAnalyticsSnapshotTicker,
+    private val firstMediaProbe: CallFirstMediaProbe = CallFirstMediaProbe.None,
 ) {
     private var host: CallSessionHost? = null
     private val quality = CallQualityController(signals)
@@ -39,6 +45,9 @@ class CallAnalyticsController @Inject constructor(
     private var snapshotJob: Job? = null
     private var lastSample: CallQualitySample? = null
 
+    /** La sonde du premier média, armée au décroché, close au premier octet, à la fin ou à l'appel suivant. */
+    private var firstMediaJob: Job? = null
+
     fun attach(host: CallSessionHost) {
         this.host = host
     }
@@ -48,6 +57,7 @@ class CallAnalyticsController @Inject constructor(
         analytics = CallAnalytics(startedAtMs = clock.elapsedMs())
         lastSample = null
         stopSnapshots()
+        stopFirstMediaProbe()
         quality.begin()
     }
 
@@ -58,8 +68,41 @@ class CallAnalyticsController @Inject constructor(
         host?.let { quality.onSample(it, sample) }
     }
 
+    /** Un front réseau, déjà regroupé par [CallNetworkWatcher] : compté comme iOS ([CallAnalytics.networkEdge]). */
+    fun onNetworkEdge(edge: CallNetworkEdge) {
+        analytics = analytics?.networkEdge(edge)
+    }
+
+    private fun startFirstMediaProbe() {
+        val host = host ?: return
+        if (analytics == null || firstMediaJob != null) return
+        firstMediaJob = host.scope.launch {
+            if (firstMediaProbe.awaitFirstMedia()) markFirstMedia(host)
+        }
+    }
+
+    private fun stopFirstMediaProbe() {
+        firstMediaJob?.cancel()
+        firstMediaJob = null
+    }
+
+    private fun markFirstMedia(host: CallSessionHost) {
+        val current = analytics ?: return
+        if (current.firstMediaAtMs != null) return
+        val next = current.firstMedia(clock.elapsedMs())
+        analytics = next
+        next.answerToFirstMediaLine(if (host.config.isOutgoing) ROLE_CALLER else ROLE_CALLEE)?.let { Timber.i(it) }
+    }
+
     /** Folds the FSM edge, and reports the call once it ends. */
     fun onTransition(previous: CallState, next: CallState) {
+        if (next is CallState.Ringing && previous != next) {
+            analytics = analytics?.ringing(clock.elapsedMs())
+        }
+        if ((next is CallState.Offering || next is CallState.Connecting) && previous != next) {
+            analytics = analytics?.answered(clock.elapsedMs())
+            startFirstMediaProbe()
+        }
         if (previous !is CallState.Connected && next is CallState.Connected) {
             analytics = analytics?.connected(clock.elapsedMs())
             startSnapshots()
@@ -102,6 +145,7 @@ class CallAnalyticsController @Inject constructor(
     /** Fire-and-forget; inert without a minted call id. */
     private fun report(reason: CallEndReason) {
         stopSnapshots()
+        stopFirstMediaProbe()
         val host = host ?: return
         persistSummary(host, reason)
         val report = analytics ?: return
@@ -133,4 +177,9 @@ class CallAnalyticsController @Inject constructor(
     /** `Build.MODEL` is null on plain-JVM unit tests — "unknown" beats a crash. */
     private fun deviceModel(): String =
         runCatching { android.os.Build.MODEL }.getOrNull() ?: "unknown"
+
+    private companion object {
+        const val ROLE_CALLER = "caller"
+        const val ROLE_CALLEE = "callee"
+    }
 }

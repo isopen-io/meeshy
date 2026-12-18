@@ -5,9 +5,9 @@ import MeeshyUI
 // Extrait de `ConversationInfoSheet.swift` (budget de taille) : la rangée de
 // sécurité de la fiche (#12880). Tout membre y lit, sans jargon, comment la
 // conversation est chiffrée, et ouvre la fiche Chiffrement qui l'explique ; la
-// bascule n'y est proposée qu'au rôle autorisé, en tête-à-tête. Un groupe
-// chiffré garde en plus l'entrée de vérification du numéro de sécurité (la
-// feuille reste présentée par la fiche, qui reçoit l'action).
+// bascule n'y est proposée qu'au rôle autorisé, en tête-à-tête. Un tête-à-tête
+// chiffré de bout en bout a en plus l'entrée du numéro de sécurité du contact
+// (#12520 ; la feuille est présentée par la fiche, qui reçoit l'action).
 
 struct ConversationInfoSecurityRow: View {
     let conversationId: String
@@ -31,7 +31,11 @@ struct ConversationInfoSecurityRow: View {
     private var regime: ConversationEncryptionRegime { ConversationEncryptionRegime(mode: encryptionMode) }
 
     private var content: ConversationSecurityRowContent {
-        .resolve(isDirect: isDirect, isEncrypted: regime != .none, mayToggle: mayToggleEncryption)
+        .resolve(isDirect: isDirect, mayToggle: mayToggleEncryption)
+    }
+
+    private var offersSafetyNumber: Bool {
+        ConversationSafetyNumberEntry.peer(isDirect: isDirect, regime: regime, peer: peer) != nil
     }
 
     @ViewBuilder
@@ -39,9 +43,9 @@ struct ConversationInfoSecurityRow: View {
         switch content {
         case .directEntry(let offersToggle):
             explanationEntry(offersToggle: offersToggle)
-        case .groupEntry(let showsSafetyNumber):
+            if offersSafetyNumber { safetyNumberEntry }
+        case .groupEntry:
             explanationEntry(offersToggle: false)
-            if showsSafetyNumber { safetyNumberEntry }
         }
     }
 
@@ -119,38 +123,31 @@ struct ConversationInfoSecurityRow: View {
         }
     }
 
-    // Groupe chiffré : l'entrée de vérification du numéro de sécurité.
+    // Tête-à-tête chiffré de bout en bout : le numéro de sécurité du contact.
     private var safetyNumberEntry: some View {
         Button {
             HapticFeedback.light()
             onVerifySafetyNumber()
         } label: {
             HStack(spacing: MeeshySpacing.md) {
-                Image(systemName: "lock.fill")
+                Image(systemName: "checkmark.shield")
                     .font(MeeshyFont.relative(MeeshyIconSize.md))
-                    .foregroundStyle(MeeshyColors.indigo400)
+                    .foregroundStyle(Color(hex: accentColor))
                     .frame(width: 24)
+                    .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                    Text(String(localized: "conversation.encryption.legacy.title",
-                                defaultValue: "Chiffrement de bout en bout",
-                                bundle: .main))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(theme.textPrimary)
-
-                    Text(String(localized: "conversation.encryption.legacy.subtitle",
-                                defaultValue: "Appuyez pour vérifier le numéro de sécurité",
-                                bundle: .main))
-                        .font(.caption)
-                        .foregroundStyle(theme.textMuted)
-                        .lineLimit(1)
-                }
+                Text(String(localized: "security.verify.safetyNumber.label",
+                            defaultValue: "Numéro de sécurité",
+                            bundle: .main))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(theme.textPrimary)
 
                 Spacer()
 
                 Image(systemName: "chevron.forward")
                     .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
                     .foregroundStyle(theme.textMuted)
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, MeeshySpacing.lg)
             .padding(.vertical, MeeshySpacing.mdPlus)
@@ -158,7 +155,9 @@ struct ConversationInfoSecurityRow: View {
                 RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)
                     .fill(isDark ? theme.textPrimary.opacity(MeeshyOpacity.faint) : theme.textPrimary.opacity(MeeshyOpacity.faint))
             )
+            .contentShape(Rectangle())
         }
+        .accessibilityIdentifier("conversation-safety-number-row")
         .padding(.horizontal, MeeshySpacing.xl)
         .padding(.bottom, MeeshySpacing.md)
         .opacity(appearAnimation ? 1 : 0)

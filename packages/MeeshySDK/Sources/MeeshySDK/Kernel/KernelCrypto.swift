@@ -25,6 +25,10 @@ public enum KernelCrypto {
     public static var sealedSegmentSize: Int { segmentSize + sealOverhead }
     /// Segments par part envoyée (7 × 1 Mio scellés < 8 Mio, la limite de la passerelle).
     public static let segmentsPerPart = 7
+    /// Parts au plus par élément (`KERNEL_MAX_PARTS` de la passerelle).
+    public static let maxParts = 512
+    /// Le plus grand contenu EN CLAIR que la passerelle accepte : 512 parts de 7 Mio.
+    public static var maxPlainSize: Int { maxParts * segmentsPerPart * segmentSize }
 
     public enum Failure: Error, Equatable {
         case malformed
@@ -123,22 +127,25 @@ public enum KernelCrypto {
     }
 
     /// Scelle un contenu en mémoire et le découpe en parts prêtes à l'envoi.
-    /// Mémoire bornée à un segment de plus que le contenu ; pour une vidéo de
-    /// plusieurs Go, `KernelSegmentWriter` lit le fichier segment par segment.
+    /// Tout le contenu scellé tient en mémoire : un envoi préfère `sealPart`.
     public static func sealParts(_ plain: Data, dek: SymmetricKey) throws -> [Data] {
+        try (0..<partCount(plainSize: plain.count)).map { try sealPart(plain, part: $0, dek: dek) }
+    }
+
+    /// Scelle la part `part` seule — les mêmes segments, aux mêmes rangs, que
+    /// `sealParts` — pour qu'un envoi ne tienne qu'une part scellée à la fois.
+    /// Sur un contenu projeté depuis son fichier, la mémoire reste bornée à une part.
+    public static func sealPart(_ plain: Data, part: Int, dek: SymmetricKey) throws -> Data {
         let count = segmentCount(plainSize: plain.count)
-        var parts: [Data] = []
-        var current = Data()
-        for index in 0..<count {
+        let first = part * segmentsPerPart
+        guard part >= 0, first < count else { throw Failure.malformed }
+        var sealed = Data()
+        for index in first..<min(first + segmentsPerPart, count) {
             let start = plain.startIndex + index * segmentSize
             let end = min(start + segmentSize, plain.endIndex)
-            current.append(try sealSegment(plain[start..<end], index: index, isLast: index == count - 1, dek: dek))
-            if (index + 1) % segmentsPerPart == 0 || index == count - 1 {
-                parts.append(current)
-                current = Data()
-            }
+            sealed.append(try sealSegment(plain[start..<end], index: index, isLast: index == count - 1, dek: dek))
         }
-        return parts
+        return sealed
     }
 
     /// Ouvre les parts concaténées dans l'ordre. Échoue si un segment manque,

@@ -7,7 +7,6 @@ const pt = {
   'myFriends.search.label': 'Pesquisar entre meus amigos',
   'myFriends.search.empty': 'Nenhum amigo corresponde a “{query}”',
   'myFriends.empty.title': 'Ainda sem amigos no Meeshy',
-  'myFriends.empty.message': 'As pessoas cujo pedido você aceita, ou que aceitam o seu, aparecem aqui.',
   'myFriends.empty.action': 'Encontrar amigos',
   'myFriends.presence.online': 'online',
   'myFriends.presence.away': 'em pausa',
@@ -25,7 +24,6 @@ const pt = {
   'myFriends.menu.block': 'Bloquear',
   'myFriends.block.title': 'Bloquear {name}?',
   'myFriends.block.body': 'Essa pessoa não poderá mais te escrever.',
-  'myFriends.door.flame': ', uma chama para manter hoje',
 } satisfies MyFriendsCatalog;
 
 export default pt;

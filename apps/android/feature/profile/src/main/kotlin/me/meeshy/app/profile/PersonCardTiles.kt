@@ -8,38 +8,43 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
+import me.meeshy.app.contacts.circles.MapCompactAction
+import me.meeshy.app.contacts.circles.PersonCardBackdrop
 import me.meeshy.app.contacts.circles.PersonCardTile
 import me.meeshy.feature.profile.R
-import me.meeshy.sdk.model.relation.BringAvailability
+import me.meeshy.sdk.model.relation.BringRemainingBadge
 import me.meeshy.sdk.model.relation.TalkieHoldLook
+import me.meeshy.sdk.model.relation.TalkieSpectrumFieldLaw
 import me.meeshy.sdk.model.relation.UnifiedMapCardBring
 import me.meeshy.sdk.relation.BringLook
 import me.meeshy.ui.R as UiR
 import me.meeshy.ui.component.bring.BringConfirmDialog
-import me.meeshy.ui.component.kit.MeeshyLabeledAction
 import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
-import me.meeshy.ui.component.kit.MeeshyLabeledActionValueKind
 import me.meeshy.ui.component.permission.PermissionFlowHost
 import me.meeshy.ui.component.permission.rememberPermissionFlow
 import me.meeshy.ui.component.phonereachability.rememberTalkieHoldDelivery
 import me.meeshy.ui.component.talkie.TalkieHoldActions
 import me.meeshy.ui.component.talkie.TalkieNoticeEffect
+import me.meeshy.ui.component.talkie.TalkieSpectrumField
 import me.meeshy.ui.component.talkie.TalkieWording
 import me.meeshy.ui.component.talkie.talkieHold
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshyPalette
 
 /** Le temps pendant lequel un refus du Bring reste dit sous la tuile avant de s'effacer. */
 private const val BRING_NOTICE_VISIBLE_MS = 4_000L
 
 /**
- * LA TUILE TALKIE de la fiche d'une personne (#22546, iso `TalkieLongHoldModifier` posé sur `MeeshyLabeledAction`) : la
+ * LA TUILE TALKIE de la fiche d'une personne (#22546, dense depuis #24074 : `MapCompactAction`, disque de 36 dp) : la
  * même machine que [ProfileTalkieRow] (un émetteur par personne, `talkie-<id>`), en tuile sous le pouce. On MAINTIENT,
  * on parle, on relâche ; un simple toucher rappelle le geste. `null` quand la passerelle a retiré le Talkie : la tuile
  * est absente, jamais grisée.
@@ -74,6 +79,7 @@ fun rememberBringTile(
 }
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 private fun ProfileTalkieTile(viewModel: ProfileTalkieViewModel, userId: String, displayName: String, size: MeeshyLabeledActionSize) {
     val control = viewModel.control
     val phase by control.sender.phase.collectAsStateWithLifecycle()
@@ -93,20 +99,50 @@ private fun ProfileTalkieTile(viewModel: ProfileTalkieViewModel, userId: String,
         )
     }
     val live = TalkieHoldLook.resolve(pressed.value, phase) != TalkieHoldLook.IDLE
-    MeeshyLabeledAction(
+    MapCompactAction(
         title = stringResource(R.string.talkie_card_tag),
         icon = if (live) MeeshyIcons.Waveform else MeeshyIcons.Sensors,
         onClick = null,
         modifier = Modifier.talkieHold(pressed, phase, permissions, actions).testTag(PROFILE_TALKIE_SEND_TAG),
-        value = if (live) talkieLabel(phase, waking, displayName, delivery) else null,
-        size = size,
-        isFeatured = live,
-        hint = stringResource(TalkieWording.holdHint(delivery)),
+        tint = MeeshyPalette.Indigo500,
         label = stringResource(TalkieWording.holdA11y(delivery), displayName),
+        value = stringResource(TalkieWording.holdHint(delivery)).takeIf { !live },
+        note = if (live) talkieLabel(phase, waking, displayName, delivery) else null,
+        isLive = live,
     )
 }
 
+/**
+ * LE CHAMP SPECTRAL DE LA FICHE (#24075, iso `TalkieSpectrumField` posé par `UnifiedMapPersonCardRow`) : tant que JE parle
+ * à [userId], le spectre de ma voix occupe toute la fiche, en fond. Il lit la même machine que la tuile (`talkie-<id>`) et
+ * le niveau réel du micro ; `null` quand la passerelle a retiré le Talkie.
+ */
 @Composable
+fun rememberTalkieField(
+    userId: String,
+    viewModel: ProfileTalkieViewModel = hiltViewModel(key = "talkie-$userId"),
+): PersonCardBackdrop? {
+    val withdrawn by viewModel.control.withdrawn.collectAsStateWithLifecycle()
+    if (withdrawn) return null
+    return remember(viewModel, userId) { { modifier -> ProfileTalkieField(viewModel, userId, modifier) } }
+}
+
+@Composable
+private fun ProfileTalkieField(viewModel: ProfileTalkieViewModel, userId: String, modifier: Modifier) {
+    val phase by viewModel.control.sender.phase.collectAsStateWithLifecycle()
+    TalkieSpectrumField(
+        shows = TalkieSpectrumFieldLaw.shows(userId, phase),
+        tint = MeeshyPalette.Indigo500,
+        modifier = modifier,
+        anchor = CARD_TALKIE_ANCHOR,
+    )
+}
+
+/** D'où le champ s'agrandit sur la fiche : la rangée d'actions du bas, vers la tuile Talkie. */
+private val CARD_TALKIE_ANCHOR = TransformOrigin(0.62f, 0.85f)
+
+@Composable
+@Suppress("UNUSED_PARAMETER")
 private fun ProfileBringTile(viewModel: ProfileBringViewModel, displayName: String, size: MeeshyLabeledActionSize) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val availability = state.availability ?: return
@@ -119,25 +155,26 @@ private fun ProfileBringTile(viewModel: ProfileBringViewModel, displayName: Stri
         viewModel.consumeNotice()
     }
     val look = state.look
-    val value = when {
-        notice != null -> bringNoticeText(notice, displayName)
-        look == BringLook.RINGING -> stringResource(UiR.string.bring_ringing, displayName)
-        else -> bringCounter(availability)
-    }
-    MeeshyLabeledAction(
-        title = stringResource(if (look == BringLook.RINGING) UiR.string.bring_cancel else UiR.string.bring_action),
-        icon = if (look == BringLook.RINGING) MeeshyIcons.BellOff else MeeshyIcons.BellFilled,
+    val ringing = look == BringLook.RINGING
+    val remaining = BringRemainingBadge.resolve(availability)
+    MapCompactAction(
+        title = stringResource(if (ringing) UiR.string.bring_cancel else UiR.string.bring_action),
+        icon = if (ringing) MeeshyIcons.BellOff else MeeshyIcons.BellFilled,
         onClick = {
             haptics.medium()
-            if (look == BringLook.RINGING) viewModel.cancel() else confirming = true
+            if (ringing) viewModel.cancel() else confirming = true
         },
         modifier = Modifier.testTag(PROFILE_BRING_SEND_TAG),
-        value = value,
-        valueKind = if (look == BringLook.SEND || look == BringLook.RINGING) MeeshyLabeledActionValueKind.Accent else MeeshyLabeledActionValueKind.Quiet,
-        size = size,
-        isPending = look == BringLook.SENDING,
-        enabled = look != BringLook.EXHAUSTED,
-        label = if (look == BringLook.RINGING) null else stringResource(UiR.string.bring_confirm_title, displayName),
+        badge = remaining.text(LocalConfiguration.current.locales[0]).takeIf { look == BringLook.SEND },
+        tint = MeeshyPalette.Error,
+        label = if (ringing) null else stringResource(UiR.string.bring_confirm_title, displayName),
+        value = bringCountSpoken(availability).takeIf { !ringing },
+        note = when {
+            notice != null -> bringNoticeText(notice, displayName)
+            ringing -> stringResource(UiR.string.bring_ringing, displayName)
+            else -> null
+        },
+        enabled = look != BringLook.EXHAUSTED && look != BringLook.SENDING,
     )
     if (confirming) {
         BringConfirmDialog(
@@ -149,13 +186,6 @@ private fun ProfileBringTile(viewModel: ProfileBringViewModel, displayName: Stri
             onDismiss = { confirming = false },
         )
     }
-}
-
-/** « 2 / 3 » sous la tuile (iso `ProfileBringWording.counter`) : sans quota servi, aucune pastille. */
-internal fun bringCounter(availability: BringAvailability): String? {
-    val left = availability.remainingToday ?: return null
-    val perDay = availability.perDay?.takeIf { it > 0 } ?: return null
-    return "${left.coerceIn(0, perDay)} / $perDay"
 }
 
 @Composable

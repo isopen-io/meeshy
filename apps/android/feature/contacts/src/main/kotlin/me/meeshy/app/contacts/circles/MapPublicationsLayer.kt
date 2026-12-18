@@ -39,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -56,6 +57,7 @@ import me.meeshy.sdk.model.relation.MapPublicationMode
 import me.meeshy.sdk.model.relation.PublicationKind
 import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.SharedLocationsMap
+import me.meeshy.sdk.model.relation.UnifiedMapDensity
 import me.meeshy.sdk.model.relation.UnifiedMapDistance
 import me.meeshy.sdk.model.relation.UnifiedMapZoneHeadline
 import me.meeshy.sdk.model.relation.UnifiedMapZonePersonRow
@@ -74,6 +76,7 @@ import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
 import me.meeshy.ui.component.kit.MeeshyMapPin
 import me.meeshy.ui.component.kit.MeeshyMapPinPrecision
 import me.meeshy.ui.component.kit.MeeshyPersonRow
+import me.meeshy.ui.component.kit.MeeshyPersonRowSize
 import me.meeshy.ui.icons.MeeshyIcons
 
 private const val KILOMETERS_PER_DEGREE = 111.32
@@ -242,18 +245,28 @@ private fun MapZoneBody(
     }
 }
 
-/** Les personnes d'un cercle autour de la zone : avatar complet, nom, distance à la zone et à moi ; les toucher les choisit. */
+/**
+ * Les personnes d'un cercle autour de la zone : avatar complet, nom, et dessous la distance à moi, nue (« 2,4 km », #24046,
+ * iso `UnifiedMapPublicationCopy.distances`) — une distance seule est toujours la mienne ; sans ma position, celle à la
+ * zone. Les toucher les choisit. La voix garde la phrase : « Awa, 2,4 km de moi ».
+ */
 @Composable
-private fun ZonePeople(rows: List<UnifiedMapZonePersonRow>, onPickPerson: (String) -> Unit) {
+internal fun ZonePeople(rows: List<UnifiedMapZonePersonRow>, onPickPerson: (String) -> Unit) {
     val someone = stringResource(R.string.circles_locations_someone)
+    val locale = LocalConfiguration.current.locales[0]
     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).padding(bottom = 16.dp)) {
         items(rows, key = { it.userId }) { row ->
             val name = row.name ?: someone
             val pick = { onPickPerson(row.userId) }
+            val fromZone = distancePhrase(row.fromZone, R.string.map_zone_from_zone, R.string.map_zone_from_zone_about)
+            val fromMe = formatShortDistance(row.fromMe, locale)
+            val fromMeSaid = distancePhrase(row.fromMe, R.string.location_map_distance_from_me, R.string.location_map_distance_about)
             MeeshyPersonRow(
                 title = name,
-                subtitle = zoneDistances(row),
+                subtitle = fromMe ?: fromZone,
+                size = MeeshyPersonRowSize.Compact,
                 showsDivider = row.userId != rows.lastOrNull()?.userId,
+                label = listOfNotNull(name, fromMeSaid ?: fromZone).joinToString(", "),
                 onPress = pick,
                 avatar = { MapPersonAvatar(row.userId, name, row.avatarUrl, row.ring, ZONE_AVATAR_DP, onTap = pick) },
             )
@@ -261,17 +274,10 @@ private fun ZonePeople(rows: List<UnifiedMapZonePersonRow>, onPickPerson: (Strin
     }
 }
 
-/** « à 2 km de la zone · environ 10 km de moi » : chaque distance à la maille de la position servie. */
-@Composable
-private fun zoneDistances(row: UnifiedMapZonePersonRow): String = listOfNotNull(
-    distancePhrase(row.fromZone, R.string.map_zone_from_zone, R.string.map_zone_from_zone_about),
-    distancePhrase(row.fromMe, R.string.map_zone_from_me, R.string.map_zone_from_me_about),
-).joinToString(" · ")
-
 @Composable
 private fun distancePhrase(distance: UnifiedMapDistance, exact: Int, about: Int): String? = when (distance) {
-    is UnifiedMapDistance.Exact -> stringResource(exact, formatDistance(distance.meters))
-    is UnifiedMapDistance.Approximate -> stringResource(about, formatDistance(distance.meters))
+    is UnifiedMapDistance.Exact -> stringResource(exact, formatShortDistance(distance.meters, isApproximate = false))
+    is UnifiedMapDistance.Approximate -> stringResource(about, formatShortDistance(distance.meters, isApproximate = true))
     UnifiedMapDistance.Unknown -> null
 }
 
@@ -291,7 +297,7 @@ private fun tabRes(tab: UnifiedMapZoneTab): Int = when (tab) {
     UnifiedMapZoneTab.BLOOD -> R.string.map_zone_tab_blood
 }
 
-private const val ZONE_AVATAR_DP = 44
+private const val ZONE_AVATAR_DP = UnifiedMapDensity.ROW_AVATAR_DP
 
 /**
  * Une publication du cadre, à la couleur de son type ; la toucher l'ouvre. Placée par son LIEU, une épingle précise ;

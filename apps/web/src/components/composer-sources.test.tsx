@@ -246,6 +246,14 @@ describe('Sticker (#7938)', () => {
   });
 });
 
+describe('GIF (#22997, #23058)', () => {
+  test('le GIF n’a plus de tuile : il est une puce de la feuille des stickers', () => {
+    const el = mountPanel({ sticker: () => {} });
+    expect(el.querySelector('[data-composer-source="gif"]')).toBeNull();
+    expect(el.querySelector('[data-composer-source="sticker"]')).not.toBeNull();
+  });
+});
+
 describe('Contact (#8242) — la tuile d’iOS, à la même place', () => {
   const gesture = (onRequest: () => void = () => {}): ComposerContactSource => ({
     source: 'picker',

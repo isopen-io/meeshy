@@ -4,8 +4,8 @@ import MeeshySDK
 import MeeshyUI
 
 /// « En direct · Entre Proches » sur la Vitrine d'une personne (#19416, planches `Autre-Vitrine`, `Etat-HorsLigne`) :
-/// l'app lit ce que le serveur sert — le cercle commun (le même modèle que « Notre cercle »), la position partagée,
-/// l'épisode de batterie et l'injoignabilité, tous cache d'abord — et le SDK dessine `ProfileLiveBoardView`.
+/// l'app lit ce que le serveur sert — le cercle commun (le même modèle que « Notre cercle »), la position partagée
+/// et l'injoignabilité, tous cache d'abord — et le SDK dessine `ProfileLiveBoardView`.
 ///
 /// Sous Proche, `ProfileLiveBoard.resolve` ne rend rien : ni titre, ni tuile. L'heure qui passe se relit toutes les
 /// trente secondes, sans réseau.
@@ -15,7 +15,6 @@ struct ProfileLiveSource: View {
     @StateObject private var circle: ProfileCircleViewModel
     @StateObject private var locations = SharedLocationsMapViewModel()
     @StateObject private var places = LocationPlaceNamer()
-    @State private var battery: BatteryReaderState?
     @State private var unreachable: PhoneReachabilityState?
 
     init(request: ProfileLiveRequest) {
@@ -34,14 +33,9 @@ struct ProfileLiveSource: View {
         .task(id: request.userId) { await circle.load() }
         .task(id: request.userId) { await locations.appeared() }
         .task(id: request.userId) {
-            battery = nil
-            for await next in BatteryLiveState.stream(of: request.userId).values { battery = next }
-        }
-        .task(id: request.userId) {
             unreachable = nil
             for await next in PhoneReachabilityLiveState.stream(of: request.userId).values { unreachable = next }
         }
-        .adaptiveOnChange(of: circle.offersBattery) { _, offered in if !offered { battery = nil } }
         .adaptiveOnChange(of: circle.offersPhoneReachability) { _, offered in if !offered { unreachable = nil } }
         .adaptiveOnChange(of: locations.pins, initial: true) { _, pins in
             Task { await places.resolve(pins.filter { $0.id == request.userId }) }
@@ -49,29 +43,28 @@ struct ProfileLiveSource: View {
     }
 
     /// Le bloc héros de carte (#20242) dès qu'une position m'est SERVIE, quel que soit le cercle (la passerelle a déjà
-    /// jugé) : la dernière position connue et son heure. Le tableau « En direct » ne redit alors pas le lieu.
+    /// jugé) : la dernière position connue, son heure et le mouvement qu'elle porte (`PersonWhereMiniMap`, la même
+    /// mini-carte que « Notre lien »). Le tableau « En direct » ne redit alors pas le lieu.
     @ViewBuilder
     private func board(now: Date) -> some View {
         let pin = locations.pin(for: request.userId)
         VStack(spacing: MeeshySpacing.lg) {
-            if let pin {
-                ProfileWhereHero(title: places.name(for: pin) ?? request.displayName,
-                                 stamp: ProfileWhereStamp.of(pin.updatedAt, now: now), now: now,
-                                 onTap: { request.openMap?() }) {
-                    ProfileWhereMiniature(pin: pin, height: ProfileWhereHero<EmptyView>.height)
-                }
+            if let pin, let content = PersonWhereContent.resolve(pin: pin, known: nil, motion: nil, now: now) {
+                PersonWhereMiniMap(content: content, displayName: request.displayName, place: places.name(for: pin),
+                                   now: now, onTap: { request.openMap?() })
             }
             liveBoard(now: now)
         }
     }
 
-    /// Le lieu vit dans le bloc héros : le tableau ne porte que l'appareil et la présence.
+    /// Le lieu vit dans le bloc héros, la batterie sur l'avatar de l'en-tête (#24049 : elle se montre une seule fois ;
+    /// sa jauge reste à « Son téléphone », face Actions) : le tableau ne porte que le téléphone et l'humeur.
     @ViewBuilder
     private func liveBoard(now: Date) -> some View {
         if let board = ProfileLiveBoard.resolve(
             level: circle.toolGateLevel,
             place: nil,
-            battery: circle.offersBattery ? ProfileLiveSourceRules.battery(battery, now: now) : nil,
+            battery: nil,
             unreachableSince: circle.offersPhoneReachability ? unreachable?.unreachableSince : nil,
             isOnline: request.isOnline,
             staleAge: request.staleAge,

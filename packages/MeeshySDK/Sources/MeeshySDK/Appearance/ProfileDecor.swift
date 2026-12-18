@@ -236,21 +236,23 @@ public enum ProfileDecorResolver {
     }
 
     /// Le cadre posé SUR la bannière (#10935) : un `builtin` se lit dans le catalogue EMBARQUÉ (#10936).
-    public static func bannerFrame(_ item: ServedProfileDecorItem?, catalog: BannerFrameCatalog = .shared,
+    /// Le catalogue embarqué n'est lu qu'avec un cadre équipé : un défaut `= .shared` le décodait avant le corps (#24180).
+    public static func bannerFrame(_ item: ServedProfileDecorItem?, catalog: BannerFrameCatalog? = nil,
                                    served: any ServedAppearanceProviding = ServedAppearanceStore.shared) -> BannerFrameDesign? {
         guard let item else { return nil }
         if let contract = servedContract(item, side: .bannerFrame, served: served) {
             return contract.frames.first { $0.key == item.item }
         }
-        return catalog.frame(pack: item.pack, item: item.item)
+        return (catalog ?? .shared).frame(pack: item.pack, item: item.item)
     }
 
     /// Ce que la bannière d'un profil peint (#10933) : la photo gagne TOUJOURS ; le design équipé
     /// ne se peint qu'en l'absence de photo, et rien ne se peint sans l'un ni l'autre.
-    public static func bannerPaint(photo: String?, decor: ServedProfileDecorItem?, catalog: AppearanceCatalog = .shared,
+    public static func bannerPaint(photo: String?, decor: ServedProfileDecorItem?, catalog: AppearanceCatalog? = nil,
                                    served: any ServedAppearanceProviding = ServedAppearanceStore.shared) -> ProfileBannerPaint {
         if let photo, !photo.isEmpty { return .photo(photo) }
-        if let design = banner(decor, catalog: catalog, served: served) { return .design(design) }
+        guard decor != nil else { return .plain }
+        if let design = banner(decor, catalog: catalog ?? .shared, served: served) { return .design(design) }
         return .plain
     }
 

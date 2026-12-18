@@ -177,6 +177,12 @@
     <string name="common_done">تم</string>
     <string name="common_selected">محدَّد</string>
     <string name="components_characterCount_a11y">%1$d حرفًا من أصل %2$d</string>
+    <string name="composer_attach_camera_tile">الكاميرا</string>
+    <string name="composer_attach_contact">جهة اتصال</string>
+    <string name="composer_attach_file_tile">ملف</string>
+    <string name="composer_attach_location">الموقع</string>
+    <string name="composer_attach_photo">الصور</string>
+    <string name="composer_attach_sticker_tile">ملصق</string>
     <string name="composer_recording_cancel">إلغاء التسجيل</string>
     <string name="composer_recording_send">إرسال الرسالة الصوتية</string>
     <string name="composer_recording_stop_and_attach">إيقاف وإضافة إلى المرفقات</string>

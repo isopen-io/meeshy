@@ -3,6 +3,7 @@
     <string name="audience_picker_except_title">Tutti tranne</string>
     <string name="audience_picker_only_title">Solo queste persone</string>
     <string name="audience_picker_search">Cerca…</string>
+    <string name="composer_add_panel_scene_title">Aggiungi alla scena</string>
     <string name="composer_audience_apply">Applica</string>
     <string name="composer_audience_hashtag_remove">Rimuovi questo hashtag</string>
     <string name="composer_audience_hashtags">HASHTAG</string>
@@ -503,6 +504,7 @@
     <string name="story_sound_library_trending">Di tendenza</string>
     <string name="story_sound_library_untitled">Suono originale</string>
     <string name="story_sound_library_use">Usa</string>
+    <string name="story_sound_sheet_browse">Sfoglia…</string>
     <string name="story_sticker_make">Crea uno sticker</string>
     <string name="story_timeline_transport_zoomReset">Reimposta lo zoom</string>
     <string name="story_tool_audio">Suono</string>

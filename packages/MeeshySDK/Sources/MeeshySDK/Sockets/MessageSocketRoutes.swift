@@ -38,6 +38,7 @@ enum MessageSocketRoutes {
             dailyActivity(manager),
             callAvailability(manager),
             sharedLocation(manager),
+            locationAsk(manager),
             conversations(manager),
             polls(manager),
             notifications(manager, presentedToken: presentedToken),

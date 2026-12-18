@@ -3,15 +3,20 @@ import MeeshySDK
 import MeeshyUI
 
 /// Bring dans « Ensemble » sur la face Actions d'un autre (#13936, hiérarchie #19433, planche `Autre-Actions`) :
-/// l'action libellée du kit (K32) porte son compteur « 2 / 3 aujourd'hui » et demande confirmation. Rien tant que la
-/// passerelle ne l'ouvre pas — ni action grisée, ni raison : un blocage ne se devine pas.
+/// l'action libellée du kit (K32) demande confirmation. Le compte du jour ne s'écrit plus (#24076) : une pastille
+/// « 1 » sur l'icône quand il n'en reste qu'un, rien sinon ; VoiceOver garde le compte complet. Épuisé, l'action
+/// reste grisée avec son compteur et sa raison. Rien tant que la passerelle ne l'ouvre pas — ni action grisée, ni
+/// raison : un blocage ne se devine pas.
 struct ProfileBringAction: View {
     @ObservedObject var viewModel: ProfileBringViewModel
     let displayName: String
     let tint: Color
     /// La fiche de la carte retire Bring épuisé (loi 7) ; le profil le garde grisé, avec son compteur.
     var hidesWhenExhausted = false
+    /// La fiche de la carte porte l'action dense (disque de 36 pt, #24074).
+    var isCompact = false
     @State private var confirming = false
+    @Environment(\.locale) private var locale
 
     private var isShown: Bool {
         guard hidesWhenExhausted else { return viewModel.availability?.available == true }
@@ -20,20 +25,7 @@ struct ProfileBringAction: View {
 
     var body: some View {
         if isShown, let availability = viewModel.availability {
-            MeeshyLabeledAction(
-                title: ProfileBringWording.action,
-                systemImage: "bell.and.waves.left.and.right",
-                value: ProfileBringWording.counter(availability) ?? ProfileBringWording.remaining(availability),
-                valueKind: availability.isExhausted ? .quiet : .accent,
-                isPending: viewModel.isSending,
-                tint: tint,
-                hint: availability.isExhausted ? ProfileBringWording.quota(name: displayName) : nil,
-                label: ProfileBringWording.confirmTitle(name: displayName),
-                action: {
-                    HapticFeedback.medium()
-                    confirming = true
-                }
-            )
+            action(availability)
             .disabled(viewModel.isSending || availability.isExhausted || viewModel.ringing != nil)
             .accessibilityIdentifier("bring.send")
             .confirmationDialog(
@@ -48,6 +40,43 @@ struct ProfileBringAction: View {
             } message: {
                 Text(ProfileBringWording.confirmBody(name: displayName))
             }
+        }
+    }
+}
+
+extension ProfileBringAction {
+    private static let symbol = "bell.and.waves.left.and.right"
+
+    private func ask() {
+        HapticFeedback.medium()
+        confirming = true
+    }
+
+    /// L'action telle que la loi du reste la sert (`BringRemainingBadge`) : la pastille « 1 » au dernier, le compte
+    /// complet à la voix ; épuisée, son compteur discret et sa raison.
+    @ViewBuilder
+    private func action(_ availability: BringAvailability) -> some View {
+        let remaining = BringRemainingBadge.resolve(availability)
+        let spokenCount = ProfileBringWording.spokenCount(availability)
+        if isCompact {
+            UnifiedMapCompactAction(
+                title: ProfileBringWording.action, systemImage: Self.symbol, badge: remaining.text(locale: locale),
+                tint: tint, label: ProfileBringWording.confirmTitle(name: displayName), value: spokenCount,
+                action: { ask() })
+        } else {
+            MeeshyLabeledAction(
+                title: ProfileBringWording.action,
+                systemImage: Self.symbol,
+                value: remaining == .exhausted ? spokenCount : nil,
+                valueKind: .quiet,
+                badge: remaining.text(locale: locale),
+                badgeLabel: spokenCount,
+                isPending: viewModel.isSending,
+                tint: tint,
+                hint: ProfileBringWording.hint(availability, remaining: remaining, name: displayName),
+                label: ProfileBringWording.confirmTitle(name: displayName),
+                action: { ask() }
+            )
         }
     }
 }

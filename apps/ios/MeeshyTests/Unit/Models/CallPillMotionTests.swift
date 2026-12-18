@@ -220,7 +220,7 @@ final class CallPillMotionTests: XCTestCase {
         let base = try block("private var baseRow: some View {", until: "private func moreButton(", in: source)
         XCTAssertEqual(base.components(separatedBy: ".modifier(CallGlassFollow(reduceMotion: reduceMotion))").count - 1, 4, "(…) · Micro · Sortie · Fin")
         let pill = try block("var callControlsPill: some View {", until: "var pillHairline: some View", in: source)
-        XCTAssertTrue(pill.contains("captionsBand(hasOwnGlass: false)\n                        .modifier(CallGlassFollow(reduceMotion: reduceMotion))"))
+        XCTAssertTrue(pill.contains("captionsBand(hasOwnGlass: false, showsFooter: callControls.plaques.current == nil)\n                        .modifier(CallGlassFollow(reduceMotion: reduceMotion))"))
         let label = try block("struct CallPillButtonLabel: View {", until: "struct CallPillButton: View {", in: try unit("CallDeviceControls.swift"))
         XCTAssertTrue(label.contains(".transition(AnyTransition.opacity.animation(.easeInOut(duration: CallPillMotion.reducedDuration)))"), "la légende d'un bouton se fond sur place")
     }

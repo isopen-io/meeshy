@@ -391,6 +391,9 @@ export const postScalarSelect = Prisma.validator<Prisma.PostSelect>()({
   communityId: true,
   repostOfId: true,
   originalRepostOfId: true,
+  // Lu pour poser `copiesEphemeralSource` (`copyMarker.ts`), jamais servi :
+  // `withMentions` retire l'identifiant et ne garde que le booléen.
+  snapshotAuthorId: true,
   isQuote: true,
   storyEffects: true,
   allowSoundExtraction: true,

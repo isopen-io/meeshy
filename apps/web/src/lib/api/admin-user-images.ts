@@ -5,6 +5,7 @@ import { uploadProfileImage, type ProfileImageUploadDeps } from '@/lib/profile/i
 import { type AdminDeps, asCount, asRecord, pageServie, type PageServie } from './admin';
 import { decodeAdminUserDetail, type AdminUserDetail } from './admin-user-detail';
 import type { ApiResult } from './http';
+import { boundToIdentity, IDENTITY_CHANGED } from './identity-bound';
 import type { ProfileImageKind } from './profile';
 
 /**
@@ -116,7 +117,8 @@ export async function performAdminImageUpload(params: {
   readonly signal?: AbortSignal;
   readonly deps: ProfileImageUploadDeps;
 }): Promise<AdminImageUploadOutcome> {
-  const { userId, kind, file, signal, deps } = params;
+  const { userId, kind, file, signal } = params;
+  const deps = { ...params.deps, transport: boundToIdentity(params.deps.transport) };
   const upload = await uploadProfileImage({ kind, file, deps, ...(signal === undefined ? {} : { signal }) });
   if (upload.status !== 'uploaded') return upload;
 
@@ -129,6 +131,7 @@ export async function performAdminImageUpload(params: {
     ...(params.reason === undefined ? {} : { reason: params.reason }),
     ...(signal === undefined ? {} : { signal }),
   });
+  if (!pose.ok && pose.code === IDENTITY_CHANGED) return { status: 'cancelled' };
   if (!pose.ok) {
     return { status: 'refused', error: pose.error, httpStatus: pose.status, ...(pose.code === undefined ? {} : { code: pose.code }) };
   }

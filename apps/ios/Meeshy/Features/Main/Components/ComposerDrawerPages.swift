@@ -4,12 +4,15 @@ import MeeshyUI
 
 // MARK: - Les pages Stickers et Emoji du tiroir du (+) (#22112)
 
-/// **L'onglet Stickers** : la feuille unique du produit (#9189), posée dans le
-/// tiroir sans ses crans de feuille. Le choix part vers la destination de
-/// l'hôte ; le tiroir reste ouvert pour le suivant.
+/// **L'onglet Stickers** : la vue unique à plat du produit (#9189, #23116),
+/// posée dans le tiroir sans ses crans de feuille, sur la puce que le panneau
+/// porte EN HAUT (écran 11, `ComposerStickerShelf`). Le choix part vers la
+/// destination de l'hôte ; le tiroir reste ouvert pour le suivant.
 struct ComposerDrawerStickerPage: View {
     let destination: StickerSheetDestination
     let accentColor: String
+    var state: ComposerStickerDrawerState?
+    var accent: Color = MeeshyColors.brandPrimary
     let onPicked: () -> Void
     let onClose: () -> Void
 
@@ -18,22 +21,33 @@ struct ComposerDrawerStickerPage: View {
     var servedDestination: StickerSheetDestination {
         let host = destination.onChoice
         let picked = onPicked
-        return StickerSheetDestination(diesCut: destination.diesCut, leadsToVitrine: destination.leadsToVitrine) { choice in
-            picked()
-            host(choice)
+        let byReference = destination.onReference.map { place in
+            { (pick: StickerReferencePick) in
+                picked()
+                place(pick)
+            }
         }
+        return StickerSheetDestination(diesCut: destination.diesCut, leadsToVitrine: destination.leadsToVitrine,
+                                       mayKeepInServerLibrary: destination.mayKeepInServerLibrary,
+                                       onChoice: { choice in
+                                           picked()
+                                           host(choice)
+                                       },
+                                       onReference: byReference)
     }
 
     var body: some View {
         MeeshyStickerSheet(destination: servedDestination, accentColor: accentColor, presentation: Self.presentation)
             .environment(\.meeshySheetClose, onClose)
+            .stickerFlatHostProvided(state?.host(accent: accent))
     }
 }
 
-/// **L'onglet Emoji** : la grille du kit, sans son propre fond (le tiroir a
-/// le sien). L'emoji choisi s'écrit dans le champ et rejoint la rangée rapide.
+/// **L'onglet Emoji** (écran P5, #22112) : la grille du kit pour la puce que
+/// le panneau sert EN HAUT (« Récents » ou une catégorie, `ComposerEmojiDrawerState`).
+/// L'emoji choisi s'écrit dans le champ et rejoint la rangée rapide ; aucune feuille.
 struct ComposerDrawerEmojiPage: View {
-    let isDark: Bool
+    let emojis: [String]
     let onPick: (String) -> Void
     var recents: UserDefaults = .standard
 
@@ -43,7 +57,7 @@ struct ComposerDrawerEmojiPage: View {
     }
 
     var body: some View {
-        EmojiKeyboardPanel(style: isDark ? .dark : .light, showsBackground: false) { pick($0) }
+        EmojiGridPage(emojis: emojis) { pick($0) }
     }
 }
 

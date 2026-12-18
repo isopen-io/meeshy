@@ -1,5 +1,6 @@
 package me.meeshy.sdk.post
 
+import me.meeshy.sdk.model.PendingPostGestures
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxRepository
 
@@ -12,3 +13,14 @@ internal suspend fun OutboxRepository.pendingLikeStates(): Map<String, Boolean> 
     val unliked = pendingTargets(OutboxKind.UNLIKE_POST)
     return (liked - unliked).associateWith { true } + (unliked - liked).associateWith { false }
 }
+
+/** Les marque-pages encore dus au serveur : postId -> etat « marque » vise, meme regle d'ambiguite que les likes. */
+internal suspend fun OutboxRepository.pendingBookmarkStates(): Map<String, Boolean> {
+    val marked = pendingTargets(OutboxKind.BOOKMARK_POST)
+    val unmarked = pendingTargets(OutboxKind.UNBOOKMARK_POST)
+    return (marked - unmarked).associateWith { true } + (unmarked - marked).associateWith { false }
+}
+
+/** Les gestes de [postId] encore dans la file : l'etat local qu'une relecture du serveur ne doit pas ecraser (#22630). */
+internal suspend fun OutboxRepository.pendingGestures(postId: String): PendingPostGestures =
+    PendingPostGestures(liked = pendingLikeStates()[postId], bookmarked = pendingBookmarkStates()[postId])

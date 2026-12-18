@@ -484,10 +484,7 @@ struct GroupCallTileView: View {
             }
             .animation(.easeInOut(duration: CallRemoteVideoFade.duration(reduceMotion: reduceMotion)), value: showsImage)
             .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                    .stroke(speakerColor.opacity(tile.isSpeaking ? 1 : 0.55), lineWidth: tile.isSpeaking ? 3 : 1.5)
-            )
+            .modifier(CallFrameEdgeShadow())
             .modifier(CallSpeakerHalo(
                 shape: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous),
                 color: speakerColor,

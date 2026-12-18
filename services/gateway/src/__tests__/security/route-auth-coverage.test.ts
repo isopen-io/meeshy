@@ -287,6 +287,9 @@ const PUBLIC_ROUTES: Array<{ method: string; url: string; why: string }> = [
   { method: 'POST', url: '/api/v1/auth/resend-verification', why: "renvoi d'email de vérification, pré-session" },
   { method: 'POST', url: '/api/v1/auth/verification/status', why: "état pending/proven d'une attente de preuve d'adresse, pré-session, par jeton opaque (#8083)" },
   { method: 'POST', url: '/api/v1/auth/send-phone-code', why: 'envoi de code SMS, pré-session (flux de vérification tél.)' },
+  { method: 'GET', url: '/api/v1/auth/phone/whatsapp-challenge/:challengeId', why: 'état du défi WhatsApp, pré-session ; identifiant aléatoire de 128 bits (#24088)' },
+  { method: 'GET', url: '/api/v1/webhooks/whatsapp', why: 'poignée de main d’abonnement de Meta, gardée par hub.verify_token (#24088)' },
+  { method: 'POST', url: '/api/v1/webhooks/whatsapp', why: 'webhook de Meta, gardé par la signature X-Hub-Signature-256 du corps brut (#24088)' },
   { method: 'POST', url: '/api/v1/auth/verify-phone', why: 'vérification de code SMS, pré-session' },
   { method: 'POST', url: '/api/v1/auth/phone-transfer/check', why: 'flux de transfert de numéro, pré-session (rate-limité)' },
   { method: 'POST', url: '/api/v1/auth/phone-transfer/initiate', why: 'idem' },
@@ -361,6 +364,15 @@ const PUBLIC_ROUTES: Array<{ method: string; url: string; why: string }> = [
   // le lit en `fetch(url, { mode: 'cors' })` SANS aucun en-tête. Liste blanche
   // calculée au démarrage par `PackIndex`, aucune lecture de base, aucune identité.
   { method: 'GET', url: '/api/v1/pack-assets/:file', why: "fichier d'un pack OFFICIEL adressé par son empreinte (<sha16>.<ext>), liste blanche des registres, aucune identité lue ni servie" },
+  // #23143 — le manifeste IMMUABLE d'une version de pack de stickers : le même
+  // contenu public que les fichiers du magasin qu'il nomme, servi à l'octet,
+  // `public, immutable`. Le lire n'apprend rien de qui le lit (une conversation
+  // chiffrée de bout en bout n'en dit rien au serveur), et un cache partagé le
+  // sert à tous. Seau de débit propre, aucune lecture de base.
+  { method: 'GET', url: '/api/v1/sticker-packs/:slug/revisions/:rev', why: "manifeste immuable d'une version de pack de stickers officiel, liste du registre, aucune identité lue ni servie" },
+  // #23999 — la table d'alias des stickers (ancien id de pack ou de sticker → `créateur.pack.clé`) : un fichier du
+  // dépôt, le même pour tous, servi à l'octet. Aucune identité lue ni servie.
+  { method: 'GET', url: '/api/v1/sticker-packs/aliases', why: "table d'alias des stickers du dépôt, la même pour tous, aucune identité lue ni servie" },
   // #4167 — porte CANONIQUE de jointure par lien (S1 invité, S2 inscrit) et ses
   // deux jumelles de session invitée : mêmes raisons que les quatre `anonymous/*`
   // ci-dessus, sous les nouveaux noms cibles (`docs/product/api-simplification/conversations.md`).
@@ -449,6 +461,7 @@ const PUBLIC_ROUTES: Array<{ method: string; url: string; why: string }> = [
   { method: 'GET', url: '/api/v1/attachments/file/*', why: 'noms de fichiers UUIDv4 non énumérables + garde anti path-traversal, CDN de fichiers publics par design' },
   { method: 'GET', url: '/api/attachments/file/*', why: 'même route, montage legacy sans /v1' },
   { method: 'GET', url: '/api/v1/attachments/signed/:token/*', why: "adresse SIGNÉE par lecteur (#9600) : l'autorisation EST le jeton — HMAC-SHA-256 sur la clé de stockage, la pièce, le participant lecteur et l'échéance, comparé en temps constant ; puis la pièce vivante et l'état du lecteur (membre actif, message vivant, échéance, vue unique non ouverte). Tout refus rend 404, jamais 401/403, pour ne rien révéler de l'existence du fichier." },
+  { method: 'GET', url: '/api/v1/stickers/file/:token', why: "adresse SIGNÉE, courte, d'un sticker de bibliothèque (#23143) : l'autorisation EST le jeton — HMAC-SHA-256 sur l'identifiant opaque, le lecteur et l'échéance, comparé en temps constant ; puis la loi de lecture rejouée pour CE lecteur (propriétaire, message ou publication qui le cite, retrait de modération). Tout refus rend 404, jamais 401/403, pour ne rien révéler de l'existence du sticker." },
 ];
 
 // ---------------------------------------------------------------------------

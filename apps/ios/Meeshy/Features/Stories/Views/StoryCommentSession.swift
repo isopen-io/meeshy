@@ -206,6 +206,15 @@ final class StoryCommentSession: ObservableObject {
         thread.thread = thread.thread.replacing(FeedComment(api: data.comment, preferredLanguages: languages))
     }
 
+    /// `comment:media-updated`: the audio pipeline finished (transcription,
+    /// translated tracks) — the row takes the enriched comment, so a voice note
+    /// opened in a story gets its transcript and its language flags without a
+    /// reopen (#24125). Same in-place replacement as an edit.
+    func applyMediaUpdated(_ data: SocketCommentMediaUpdatedData, languages: [String]) {
+        guard data.postId == viewing() else { return }
+        thread.thread = thread.thread.replacing(FeedComment(api: data.comment, preferredLanguages: languages))
+    }
+
     /// A translation joins its comment and the text re-resolves through the Prism.
     func applyTranslationUpdated(_ data: SocketCommentTranslationUpdatedData, languages: [String]) {
         guard data.postId == viewing() else { return }
@@ -278,13 +287,15 @@ final class StoryCommentSession: ObservableObject {
             id: cmid, by: author, content: draft.text, parentId: draft.parentId,
             effectFlags: draft.effectFlags, originalLanguage: language, media: draft.media.map(\.optimistic),
             location: draft.location,
-            fallbackName: String(localized: "story.tray.me", defaultValue: "Moi", bundle: .main)))
+            fallbackName: String(localized: "story.tray.me", defaultValue: "Moi", bundle: .main),
+            sticker: draft.sticker))
         return CreateCommentPayload(
             clientMutationId: cmid, postId: draft.storyId,
             parentCommentId: draft.parentId, content: draft.text,
             originalLanguage: language, authorId: author?.id ?? "",
             location: draft.location, effectFlags: draft.effectFlags,
-            mobileTranscription: draft.media.first?.mobileTranscription
+            mobileTranscription: draft.media.first?.mobileTranscription,
+            sticker: draft.sticker
         )
     }
 
@@ -361,6 +372,9 @@ final class StoryCommentSession: ObservableObject {
         socket.commentTranslationUpdated.receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.applyTranslationUpdated($0, languages: languages()) }
             .store(in: &realtime)
+        socket.commentMediaUpdated.receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.applyMediaUpdated($0, languages: languages()) }
+            .store(in: &realtime)
     }
 
     /// The reader left: its socket subscriptions and its `viewing` probe go.
@@ -397,4 +411,6 @@ struct StoryCommentDraft {
     let media: [PendingCommentMedia]
     let location: SharedPlace?
     let language: String
+    /// Le sticker du commentaire (#23513), décidé par `CommentStickerWire`.
+    var sticker: MessageSticker? = nil
 }

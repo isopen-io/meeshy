@@ -531,7 +531,7 @@ export interface MessageDeleteData {
  * Types de messages supportés dans l'architecture Meeshy
  * Défini une fois, réutilisé partout
  */
-export type MessageType = 'text' | 'image' | 'file' | 'audio' | 'video' | 'location' | 'system';
+export type MessageType = 'text' | 'image' | 'file' | 'audio' | 'video' | 'location' | 'system' | 'sticker';
 
 // ===== STRUCTURES DE DONNÉES =====
 

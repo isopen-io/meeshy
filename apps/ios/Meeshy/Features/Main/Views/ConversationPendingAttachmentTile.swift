@@ -18,6 +18,8 @@ struct ConversationPendingAttachmentTile: View {
     let player: AudioPlaybackManager
     let onTap: () -> Void
     let onRemove: () -> Void
+    /// « Ajouter au Kernel » à l'appui long (#23117) ; `nil` : absent.
+    var onKeepInKernel: (() -> Void)? = nil
     let onToggleAudio: () -> Void
 
     private var label: String { MediaKindLabel.attachmentLabel(for: attachment) }
@@ -48,6 +50,7 @@ struct ConversationPendingAttachmentTile: View {
         // le même motif que la bande des médias récents. Le fichier est déjà
         // sur l'appareil : aucune résolution PHAsset.
         .contextMenu {
+            KernelKeepMenuButton(action: onKeepInKernel)
             Button(role: .destructive, action: onRemove) {
                 Label(removeLabel, systemImage: "trash")
             }

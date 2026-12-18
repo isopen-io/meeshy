@@ -23,7 +23,7 @@ export const personOfProfile = (view: PublicProfileView, now: number): SharedLoc
     view.presence === null
       ? undefined
       : getUserPresenceStatus({ isOnline: view.presence.isOnline, ...(view.presence.lastActiveAt === null ? {} : { lastActiveAt: view.presence.lastActiveAt }) }, now);
-  return { name, initials: initialsOf(name), avatar: view.profile.avatar ?? undefined, presence };
+  return { name, initials: initialsOf(name), avatar: view.profile.avatar ?? undefined, handle: view.profile.username, presence };
 };
 
 export const bboxOfQuery = (query: string): GeoBbox => {

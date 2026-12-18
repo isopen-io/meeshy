@@ -37,19 +37,22 @@ public struct APIConversationUserNested: Decodable, Sendable {
 public struct APIConversationUser: Decodable, Sendable, ProfileDecorWearer {
     public let id: String
     public let userId: String?
-    public let username: String?
-    public let displayName: String?
+    public var username: String?
+    public var displayName: String?
     public let firstName: String?
     public let lastName: String?
-    public let avatar: String?
+    public var avatar: String?
     public let banner: String?
     public let isOnline: Bool?
     public let lastActiveAt: Date?
     public let type: String?
-    public let user: APIConversationUserNested?
+    public var user: APIConversationUserNested?
     /// Le contour d'avatar équipé (#10945), servi avec la personne. Additif et tolérant : absent
     /// (ancien serveur, aucun contour) ⇒ `nil` ; illisible ⇒ aucun contour (`avatarRing == nil`).
     public var profileDecor: ServedProfileDecor? = nil
+    /// La version de l'identité du compte (#23242). Seule, sans pseudo, nom ni avatar, elle désigne une personne
+    /// RÉDUITE (`identity-ref`), que `ConversationIdentityHydrator` complète depuis `KnownPeopleCache`.
+    public var identityVersion: String? = nil
 
     public var name: String {
         nonEmpty(displayName) ?? nonEmpty(user?.displayName) ?? nonEmpty(username) ?? nonEmpty(user?.username) ?? id
@@ -83,7 +86,7 @@ public struct APIConversationLastMessage: Decodable, Sendable {
     public let senderId: String?
     public let createdAt: Date
     public let messageType: String?
-    public let sender: APIConversationUser?
+    public var sender: APIConversationUser?
     public let attachments: [APIMessageAttachment]?
     public let _count: APIMessageCount?
     public let isBlurred: Bool?
@@ -217,7 +220,7 @@ public struct APIConversation: Decodable, Sendable {
     public let slowModeSeconds: Int?
     public let autoTranslateEnabled: Bool?
     public let lastMessageAt: Date?
-    public let participants: [APIParticipant]?
+    public var participants: [APIParticipant]?
     /// Le LECTEUR est-il un participant actif de cette conversation ? Calculé
     /// serveur, seule autorité sur la question : `GET /conversations/search`
     /// rend aussi les salons `public`/`global` dont il n'est pas membre, et
@@ -227,7 +230,7 @@ public struct APIConversation: Decodable, Sendable {
     /// gateway antérieur) — le lecteur retombe alors sur son comportement
     /// d'avant, jamais sur « pas membre ».
     public let isMember: Bool?
-    public let lastMessage: APIConversationLastMessage?
+    public var lastMessage: APIConversationLastMessage?
     /// Ce qui s'est passé DEPUIS le dernier message (#7545) : sa dernière
     /// réaction et l'appel en cours. `var` : décodés sans élargir l'init.
     public var lastReaction: ConversationLastReaction? = nil

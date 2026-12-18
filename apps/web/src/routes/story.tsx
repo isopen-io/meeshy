@@ -83,6 +83,7 @@ import { chromeYields } from '@/lib/view/chrome-yields';
 import { sceneYieldOf, yieldingScene } from '@/lib/view/scene-yields';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { useElementSize } from '@/lib/view/use-element-size';
+import { useStoryObjectZoom } from '@/lib/view/use-story-object-zoom';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useParams, useSearch } from '@/lib/router';
@@ -94,6 +95,10 @@ import '@/styles/story-reader.css';
 /** L'hôte des scènes v3 (#6899) — chargé À LA DEMANDE, motif D-54 : une story
  * v1 ne paie ni ses lois (image seule, bandes, son de fond), ni le moteur. */
 const StorySceneLayer = lazy(() => import('./story-scene-layer'));
+/** La loupe du lecteur (#23000) — chargée au premier objet ouvert en grand, et
+ * nommée HORS du préfixe `story-` : le motif du chunk `story_reader` compterait
+ * sinon un fichier que l'ouverture du lecteur ne charge jamais. */
+const ReaderLoupe = lazy(() => import('@/components/reader-loupe'));
 /* Le fil de commentaires — `CommentsSheetPortal` (import ci-dessus) PARTAGE
  * l'appel `lazy()` et le montage `Suspense` avec `routes/reels.tsx` (#6484,
  * `publication-comments-sheet-lazy.tsx`), motif D-54. */
@@ -196,9 +201,10 @@ export default function StoryScreen() {
       fallback.data === undefined || alreadyPresent
         ? primaryGroups
         : groupForPlayback([...(feed.data ?? []), fallback.data], { viewerId: viewer.id ?? undefined });
-    if (frozenOrder.current.length === 0) frozenOrder.current = fresh.map((g) => g.authorId);
+    /* Une story peinte depuis sa CARTE avant le corpus (#22630) ne gèle pas l'ordre : seul le corpus le fait. */
+    if (frozenOrder.current.length === 0 && hasCorpus) frozenOrder.current = fresh.map((g) => g.authorId);
     return stableGroupOrder(fresh, frozenOrder.current);
-  }, [primaryGroups, fallback.data, feed.data, viewer.id]);
+  }, [primaryGroups, fallback.data, feed.data, viewer.id, hasCorpus]);
 
   /* `scopeToSingleGroup` NARROWS le tableau AVANT toute navigation : c'est ce
      qui fait fermer `nextPosition` en fin de mon groupe au lieu de passer à
@@ -587,6 +593,9 @@ export default function StoryScreen() {
      langues (« un toucher n'importe où les referme »). Une feuille ouverte
      (commentaires ou « Vues ») est une couche : un toucher dedans ne reprend
      ni n'avance la story dessous. */
+  /* LA LOUPE (#23000) : un appui long ou un pincement sur un objet posé l'ouvre
+     en grand, la story en pause ; fermer rend la lecture. */
+  const objectZoom = useStoryObjectZoom({ storyId: currentStory?.id, document: sceneDocument, paused, pause, resume });
   const gestures = useStoryGestures({
     paused,
     pause,
@@ -594,7 +603,8 @@ export default function StoryScreen() {
     advance: userAdvance,
     setChromeHidden,
     onHoldPause: storyTelemetry.noteHoldPause,
-    layerOpen: sheetOpen,
+    zoomAt: objectZoom.openAt,
+    layerOpen: sheetOpen || objectZoom.open,
     swipe: swipe.handlers,
     dismissLayer: () => {
       if (!language.barOpen) return false;
@@ -622,7 +632,7 @@ export default function StoryScreen() {
      une flèche tapée pendant que « Vues » est ouverte ne doit pas faire
      avancer la story recouverte (D-91, même loi que la feuille de
      commentaires). */
-  const layerOpen = sheetOpen || profilePeekOpen || storySend.sheetOpen || language.barOpen;
+  const layerOpen = sheetOpen || profilePeekOpen || storySend.sheetOpen || language.barOpen || objectZoom.open;
   const languageBar = useLayerPresence(language.barOpen ? true : null);
   useStoryKeyboardShortcuts({
     advance: userAdvance,
@@ -742,7 +752,8 @@ export default function StoryScreen() {
      requête encore en vol, quelle que soit la lenteur du réseau (#9172 : sous
      le seul délai du transport, plus aucun de 2,5 s). */
   const resolvingFallback = needsFallbackFetch && fallback.isPending;
-  const loading = (!hasCorpus && !feed.isError) || resolvingFallback;
+  /* Une story déjà en main — sa carte (#22630) — se joue pendant que le corpus et la marche se lisent. */
+  const loading = currentStory === undefined && ((!hasCorpus && !feed.isError) || resolvingFallback);
   /* `playablePosition === 'close'` n'est PAS « introuvable » : c'est la
      fermeture que l'effet ci-dessus est en train d'exécuter. L'afficher, même
      une image, ferait clignoter un refus là où le lecteur se referme. */
@@ -1031,6 +1042,17 @@ export default function StoryScreen() {
       {removal.sheet}
       {acts.sheet}
       {storyRepost.sheet}
+      {objectZoom.object !== null && currentStory !== undefined ? (
+        <Suspense fallback={null}>
+          <ReaderLoupe
+            object={objectZoom.object}
+            story={playedScene?.carrierStory ?? currentStory}
+            language={interfaceLanguage}
+            muted={storySoundMuted}
+            onClose={objectZoom.close}
+          />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

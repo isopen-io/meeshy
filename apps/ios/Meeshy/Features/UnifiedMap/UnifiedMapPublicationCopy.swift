@@ -128,23 +128,21 @@ enum UnifiedMapPublicationCopy {
         }
     }
 
-    /// « 1,2 km de moi », « environ 3 km de moi » ; `nil` sans ma position.
+    /// La distance à moi, sans phrase : « 1,2 km ». Une distance seule est toujours la mienne ; `nil` sans ma position.
     static func fromMe(_ distance: UnifiedMapDistance, locale: Locale) -> String? {
         switch distance {
         case let .exact(meters, _):
-            return String(format: String(localized: "unifiedMap.zone.fromMe", defaultValue: "%@ de moi",
-                                         bundle: .main), LocationMapCopy.distance(meters, locale: locale))
+            return LocationMapCopy.distance(meters, locale: locale)
         case let .approximate(meters):
-            return String(format: String(localized: "unifiedMap.zone.fromMeApprox", defaultValue: "environ %@ de moi",
-                                         bundle: .main), LocationMapCopy.distance(meters, locale: locale))
+            return LocationMapCopy.distance(meters, locale: locale)
         case .unknown:
             return nil
         }
     }
 
-    /// La ligne sous le nom : « à 400 m de la zone · 1,2 km de moi ». Ce qui ne se calcule pas se tait.
+    /// La ligne sous le nom : la distance à moi, « 1,2 km » ; sans ma position, celle à la zone. Ce qui ne se calcule
+    /// pas se tait.
     static func distances(_ row: UnifiedMapZonePersonRow, locale: Locale) -> String? {
-        let parts = [fromZone(row.fromZone, locale: locale), fromMe(row.fromMe, locale: locale)].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        fromMe(row.fromMe, locale: locale) ?? fromZone(row.fromZone, locale: locale)
     }
 }

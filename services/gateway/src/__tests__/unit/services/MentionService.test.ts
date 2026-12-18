@@ -482,7 +482,7 @@ describe('MentionService', () => {
       expect(mockRedis.set).toHaveBeenCalled();
     });
 
-    it('places a known user (friend) before the members of an open conversation (#14052)', async () => {
+    it('places the members of an open conversation before a known user (friend) (#24357)', async () => {
       const member = { id: 'user-1', username: 'member', firstName: 'Member', lastName: 'User', displayName: null, avatar: null };
       const friend = { id: 'user-2', username: 'friend', firstName: 'Friend', lastName: 'User', displayName: null, avatar: null };
 
@@ -497,8 +497,8 @@ describe('MentionService', () => {
       const result = await service.getUserSuggestionsForConversation(conversationId, currentUserId);
 
       expect(result.map((s) => [s.username, s.badge, s.group])).toEqual([
-        ['friend', 'friend', 'known'],
         ['member', 'conversation', 'context'],
+        ['friend', 'friend', 'known'],
       ]);
     });
 

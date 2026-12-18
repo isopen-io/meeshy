@@ -163,8 +163,8 @@ describe('le dégradé diffus d’une zone', () => {
     expect(peak).toBe(10);
     const full = densityPaint(cells[0]!, peak)!;
     const half = densityPaint(cells[1]!, peak)!;
-    expect(full).toEqual({ kind: 'typed', shares: { POST: 1, REEL: 0, STORY: 0 }, intensity: 1 });
-    expect(half).toEqual({ kind: 'typed', shares: { POST: 0.5, REEL: 0.5, STORY: 0 }, intensity: 0.4 });
+    expect(full).toEqual({ kind: 'typed', shares: { POST: 1, REEL: 0, STORY: 0, STATUS: 0 }, intensity: 1 });
+    expect(half).toEqual({ kind: 'typed', shares: { POST: 0.5, REEL: 0.5, STORY: 0, STATUS: 0 }, intensity: 0.4 });
     expect(densityHaloBackground(full)).toContain('var(--map-publication-post)');
     expect(densityHaloBackground(half)).toContain('var(--map-publication-reel)');
     expect(densityHaloBackground(full)).toMatch(/^radial-gradient\(closest-side, /);
@@ -183,6 +183,20 @@ describe('la liste des publications du cadre', () => {
     expect(publicationHref(publication('a', 0, 0, 'REEL'))).toBe('/reel/a');
     expect(publicationHref(publication('b', 0, 0, 'STORY'))).toBe('/story/b');
     expect(publicationHref(publication('c', 0, 0, 'POST'))).toBe('/post/c');
+  });
+
+  test('une humeur s’ouvre à son adresse, et se compte dans la nappe comme un type de plus (#24047)', () => {
+    expect(publicationHref(publication('d', 0, 0, 'STATUS'))).toBe('/mood/d');
+    const cell = { cellLat: 0, cellLng: 0, count: 4, byType: { POST: 1, REEL: 0, STORY: 0, STATUS: 3 } };
+    expect(densityPeak([cell])).toBe(4);
+    expect(densityPaint(cell, 4, new Set(['STATUS'] as const))).toMatchObject({ kind: 'typed', shares: { STATUS: 1 } });
+    expect(zonePins([cell], new Set(['POST'] as const))[0]?.count).toBe(1);
+  });
+
+  test('une cellule d’une passerelle d’avant, sans compte d’humeurs : rien ne s’invente', () => {
+    const cell = { cellLat: 0, cellLng: 0, count: 4, byType: { POST: 1, REEL: 0, STORY: 0 } };
+    expect(densityPeak([cell])).toBe(1);
+    expect(densityPaint(cell, 1, new Set(['STATUS'] as const))).toBeNull();
   });
 });
 

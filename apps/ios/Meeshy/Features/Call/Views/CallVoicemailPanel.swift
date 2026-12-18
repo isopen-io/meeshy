@@ -6,26 +6,17 @@ import MeeshyUI
 /// web/Android), et la messagerie après un appel 1:1 resté sans réponse (#21180).
 struct CallEndedActions: View {
     @ObservedObject var callManager: CallManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// L'offre arrive après l'état de fin : la rangée garde sa place et apparaît en fondu, rien ne se recentre (#24274).
     var body: some View {
-        if callManager.canRetryCall {
-            Button {
-                callManager.outgoingDial.retryCall()
-            } label: {
-                Label(
-                    String(localized: "call.action.retry", defaultValue: "Réessayer", bundle: .main),
-                    systemImage: "arrow.clockwise"
-                )
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(Color.white)
-                .padding(.horizontal, MeeshySpacing.xxl)
-                .padding(.vertical, MeeshySpacing.md)
-                .frame(minHeight: 44)
-                .meeshyGlass(in: Capsule(), tint: MeeshyColors.success, isInteractive: true)
-            }
-            .padding(.top, MeeshySpacing.sm)
-            .accessibilityLabel(String(localized: "call.action.retry", defaultValue: "Réessayer", bundle: .main))
-        }
+        choices
+            .frame(minHeight: CallEndedPill.rowHeight, alignment: .top)
+            .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: callManager.voicemailOffer != nil)
+    }
+
+    @ViewBuilder
+    private var choices: some View {
         if let offer = callManager.voicemailOffer {
             CallVoicemailPanel(
                 offer: offer,
@@ -34,7 +25,49 @@ struct CallEndedActions: View {
             )
             .padding(.top, MeeshySpacing.sm)
             .transition(.opacity)
+        } else if CallEndedChoices.resolve(canRetry: callManager.canRetryCall, offersVoicemail: false) == [.retry, .close] {
+            HStack(spacing: MeeshySpacing.md) {
+                CallEndedPill(title: CallEndedCopy.retry, icon: "arrow.clockwise", tint: MeeshyColors.success) {
+                    _ = callManager.outgoingDial.retryCall()
+                }
+                CallEndedPill(title: CallEndedCopy.close, icon: "xmark", tint: MeeshyColors.error) {
+                    CallEndedVoicemail.dismiss(callManager)
+                }
+            }
+            .padding(.top, MeeshySpacing.sm)
+            .transition(.opacity)
         }
+    }
+}
+
+/// #24212 — les libellés de la rangée de fin d'appel, partagés par l'échec et par l'appel sans réponse.
+enum CallEndedCopy {
+    static var retry: String { String(localized: "call.action.retry", defaultValue: "Réessayer", bundle: .main) }
+    static var close: String { String(localized: "call.action.close", defaultValue: "Fermer", bundle: .main) }
+}
+
+/// #24212 — UNE pilule de fin d'appel : même gabarit pour « Réessayer · Fermer » et « Laisser un message · Fermer ».
+struct CallEndedPill: View {
+    /// La rangée de pilules, marge haute comprise : la place que l'écran de fin réserve avant qu'elle arrive.
+    static let rowHeight: CGFloat = 44 + MeeshySpacing.sm
+    let title: String
+    let icon: String
+    let tint: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, MeeshySpacing.lg)
+                .padding(.vertical, MeeshySpacing.md)
+                .frame(minHeight: 44)
+                .meeshyGlass(in: Capsule(), tint: tint, isInteractive: true)
+        }
+        .accessibilityLabel(title)
     }
 }
 
@@ -68,8 +101,7 @@ struct CallVoicemailPanel: View {
                 onRecord()
                 recorder.start()
             }
-            pill(title: String(localized: "call.end.caption", defaultValue: "Raccrocher", bundle: .main),
-                 icon: "phone.down.fill", tint: MeeshyColors.error, action: onDismiss)
+            pill(title: CallEndedCopy.close, icon: "xmark", tint: MeeshyColors.error, action: onDismiss)
         }
     }
 
@@ -114,7 +146,7 @@ struct CallVoicemailPanel: View {
                 pill(title: String(localized: "call.voicemail.discard", defaultValue: "Jeter", bundle: .main),
                      icon: "trash", tint: MeeshyColors.error, action: discard)
                 pill(title: recorder.phase == .failed
-                        ? String(localized: "call.action.retry", defaultValue: "Réessayer", bundle: .main)
+                        ? CallEndedCopy.retry
                         : String(localized: "call.voicemail.send", defaultValue: "Envoyer", bundle: .main),
                      icon: "paperplane.fill", tint: MeeshyColors.success, action: send)
             }
@@ -132,18 +164,7 @@ struct CallVoicemailPanel: View {
     }
 
     private func pill(title: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: icon)
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(Color.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .padding(.horizontal, MeeshySpacing.lg)
-                .padding(.vertical, MeeshySpacing.md)
-                .frame(minHeight: 44)
-                .meeshyGlass(in: Capsule(), tint: tint, isInteractive: true)
-        }
-        .accessibilityLabel(title)
+        CallEndedPill(title: title, icon: icon, tint: tint, action: action)
     }
 
     private func discard() {

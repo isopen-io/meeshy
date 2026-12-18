@@ -6,7 +6,8 @@
  * fonctions la portent. Les bornes sont testées UNE par UNE parce que la
  * première qui tombe nomme la règle perdue.
  */
-import { parseMessageSticker, stickerFromMetadata, hoistStickerOnto } from '../messageSticker';
+import { parseMessageSticker, stickerFromMetadata, hoistStickerOnto, writableMessageSticker, markAdmittedSticker, carriesStickerReference } from '../messageSticker';
+import { previewStickerOf } from '../../../routes/conversations/utils/last-message-media';
 import { MESSAGE_STICKER_ANIMATIONS } from '@meeshy/shared/types/message-sticker';
 
 describe('parseMessageSticker', () => {
@@ -123,5 +124,111 @@ describe('hoistStickerOnto', () => {
     expect(hoisted).toBe(entity);
     const bare = { id: 'm2' };
     expect('sticker' in hoistStickerOnto(bare)).toBe(false);
+  });
+});
+
+/**
+ * #23142 — un sticker voyage par sa RÉFÉRENCE (`StickerRef`, #23141), sans
+ * pièce jointe. La référence se lit par la loi partagée (`readStickerRef`) et
+ * voyage DANS le champ `sticker`, ce qui lui donne d'un coup les trois
+ * transports, le refus en clair d'une conversation chiffrée et chaque surface
+ * de lecture. N'est admis que ce que la passerelle sait PROUVER aujourd'hui :
+ * un emoji, dont la clé suffit. Un ancien lecteur lit le descripteur hérité :
+ * la passerelle y projette le glyphe de l'emoji.
+ */
+describe('parseMessageSticker — la référence d’un sticker (#23142)', () => {
+  const party = { kind: 'emoji', key: '1f389' } as const;
+
+  it('admet une référence d’emoji seule et projette son glyphe pour les anciens lecteurs', () => {
+    expect(parseMessageSticker({ ref: party })).toEqual({ emoji: '🎉', ref: { kind: 'emoji', key: '1f389' } });
+  });
+
+  it('admet un emoji hérité qui désigne le même emoji, et écrit celui de la référence', () => {
+    expect(parseMessageSticker({ emoji: '❤️', ref: { kind: 'emoji', key: '2764-fe0f' } }))
+      .toEqual({ emoji: '❤️', ref: { kind: 'emoji', key: '2764-fe0f' } });
+    expect(parseMessageSticker({ emoji: '❤', ref: { kind: 'emoji', key: '2764-fe0f' } }))
+      .toEqual({ emoji: '❤️', ref: { kind: 'emoji', key: '2764-fe0f' } });
+  });
+
+  it('refuse un emoji hérité qui montrerait AUTRE CHOSE que la référence', () => {
+    expect(parseMessageSticker({ emoji: '🔥', ref: party })).toBeNull();
+  });
+
+  it('refuse une référence d’emoji posée sur un gabarit, des textes ou un sticker de bibliothèque', () => {
+    expect(parseMessageSticker({ templateId: 'mee.hello', ref: party })).toBeNull();
+    expect(parseMessageSticker({ templateId: 't', slots: { a: 'b' }, ref: party })).toBeNull();
+    expect(parseMessageSticker({ stickerId: '65f0c0ffee0000000000abcd', ref: party })).toBeNull();
+  });
+
+  it('refuse une référence malformée plutôt que de la tronquer', () => {
+    expect(parseMessageSticker({ emoji: '🎉', ref: { kind: 'emoji', key: 'zz' } })).toBeNull();
+    expect(parseMessageSticker({ emoji: '🎉', ref: { kind: 'emoji', key: '41' } })).toBeNull();
+    expect(parseMessageSticker({ emoji: '🎉', ref: 'emoji/1f389' })).toBeNull();
+    expect(parseMessageSticker({ emoji: '🎉', ref: [party] })).toBeNull();
+  });
+
+  it('copie la référence champ par champ : rien de ce qui l’accompagne n’atteint la base', () => {
+    const parsed = parseMessageSticker({ ref: { ...party, url: 'https://evil.example/x.png', sha256: 'ab' } });
+    expect(parsed).toEqual({ emoji: '🎉', ref: { kind: 'emoji', key: '1f389' } });
+    expect(Object.keys(parsed?.ref ?? {})).toEqual(['kind', 'key']);
+  });
+
+  it.each([
+    ['pack', { kind: 'pack', pack: 'mee', rev: 1, key: 'hello', alt: '👋' }],
+    ['user', { kind: 'user', id: 'a'.repeat(32), alt: '🙂' }],
+    ['provider', { kind: 'provider', provider: 'klipy', media: 'gif', slug: 'abc', title: 'Bravo', width: 200, height: 150 }],
+  ])('ne retient pas encore une référence « %s », que rien ne prouve, mais garde le descripteur qui la porte', (_kind, ref) => {
+    expect(parseMessageSticker({ emoji: '👋', ref })).toEqual({ emoji: '👋' });
+    expect(parseMessageSticker({ templateId: 'mee.hello', emoji: '👋', ref })).toEqual({ templateId: 'mee.hello', emoji: '👋' });
+  });
+
+  it('un sticker dont la seule référence n’est pas encore retenue n’existe pas', () => {
+    expect(parseMessageSticker({ ref: { kind: 'user', id: 'a'.repeat(32), alt: '🙂' } })).toBeNull();
+  });
+
+  it('la relecture de la base rejoue la même loi', () => {
+    expect(stickerFromMetadata({ sticker: { ref: party } })).toEqual({ emoji: '🎉', ref: { kind: 'emoji', key: '1f389' } });
+    expect(stickerFromMetadata({ sticker: { emoji: '🔥', ref: party } })).toBeNull();
+  });
+  it('writes the legacy emoji FROM the reference, never the variant the client sent (#23142)', () => {
+    expect(parseMessageSticker({ ref: { kind: 'emoji', key: '2764-fe0f' }, emoji: '\u2764\uFE0E' })?.emoji).toBe('\u2764\uFE0F');
+  });
+});
+
+describe('la référence ADMISE (#23142) : relue en base, jamais forgée par une charge', () => {
+  const packRef = { kind: 'pack', pack: 'mee', rev: 3, key: 'coucou', alt: '👋' } as const;
+
+  it('la relecture de la base rend une référence de pack, de bibliothèque ou de fournisseur, seule', () => {
+    expect(stickerFromMetadata({ sticker: { ref: packRef } })).toEqual({ emoji: '👋', ref: packRef });
+    expect(stickerFromMetadata({ sticker: { emoji: '👋', ref: packRef } })).toEqual({ emoji: '👋', ref: packRef });
+    const provider = { kind: 'provider', provider: 'klipy', media: 'gif', slug: 'chat', title: 'Chat', width: 10, height: 10 };
+    expect(stickerFromMetadata({ sticker: { ref: provider, animation: 'pulse' } })).toEqual({ ref: provider });
+  });
+
+  it('une référence stockée à côté d’un descripteur hérité ne se relit pas', () => {
+    expect(stickerFromMetadata({ sticker: { ref: packRef, templateId: 'cadre' } })).toBeNull();
+    expect(stickerFromMetadata({ sticker: { ref: packRef, emoji: '💩' } })).toBeNull();
+  });
+
+  it('une entrée client de pack n’est pas écrite sans être admise, même déguisée', () => {
+    expect(writableMessageSticker({ ref: packRef })).toBeNull();
+    expect(writableMessageSticker(JSON.parse(JSON.stringify({ ref: packRef, admitted: true })))).toBeNull();
+  });
+
+  it('un descripteur marqué par l’admission s’écrit tel quel', () => {
+    const admitted = markAdmittedSticker({ ref: packRef });
+    expect(writableMessageSticker(admitted)).toBe(admitted);
+    expect(writableMessageSticker({ ...admitted })).toBeNull();
+  });
+
+  it('une référence bien formée de tout genre est portée ; une malformée ne l’est pas', () => {
+    expect(carriesStickerReference({ ref: packRef })).toBe(true);
+    expect(carriesStickerReference({ ref: { kind: 'pack', pack: 'mee' } })).toBe(false);
+    expect(carriesStickerReference({ templateId: 'cadre' })).toBe(false);
+  });
+
+  it('l’aperçu de liste sert la référence d’un message sticker', () => {
+    expect(previewStickerOf({ sticker: { ref: packRef } }, { messageWithheld: false, attachments: [] })).toEqual({ emoji: '👋', ref: packRef });
+    expect(previewStickerOf({ sticker: { ref: packRef } }, { messageWithheld: true, attachments: [] })).toBeNull();
   });
 });

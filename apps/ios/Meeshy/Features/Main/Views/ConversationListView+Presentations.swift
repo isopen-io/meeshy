@@ -31,7 +31,11 @@ struct ConversationListCreationSheets: ViewModifier {
                     conversation: conversation,
                     currentUserRole: ConversationRowMenuCapabilities.settingsRole(of: conversation, currentUser: AuthManager.shared.currentUser),
                     onUpdated: { _ in sheetTargets.settings = nil },
-                    onLeft: { sheetTargets.settings = nil }
+                    onLeft: { sheetTargets.settings = nil },
+                    onOpenConversation: { id in
+                        sheetTargets.settings = nil
+                        NotificationCenter.default.post(name: .meeshyNavigateToConversation, object: id)
+                    }
                 )
                 .presentationDragIndicator(.visible)
             }

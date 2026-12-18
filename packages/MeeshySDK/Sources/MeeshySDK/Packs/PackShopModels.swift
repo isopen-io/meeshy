@@ -38,8 +38,12 @@ public struct ShopPack: InstallablePack {
     public var contract: PackAssetRef?
     /// L'éditeur du pack (#16274) ; absent d'un ancien serveur ou illisible ⇒ `nil`.
     public var publisher: PackPublisherRef?
+    /// Ses exemples, servis par les boutiques d'un créateur (#24020) ; absents de la vitrine unique ⇒ vide.
+    public var examples: [PackShopExample]
 
     public var id: String { slug }
+    /// Les exemples qu'une boutique montre : au plus `PackShopExample.maximum`, dans l'ordre du pack.
+    public var shownExamples: [PackShopExample] { Array(examples.prefix(PackShopExample.maximum)) }
     public var isBundled: Bool { isBuiltin || origin == .builtin }
 
     /// Le nom dans la langue du lecteur, sinon celui que sert la passerelle.
@@ -69,7 +73,8 @@ public struct ShopPack: InstallablePack {
                 installed: Bool = false, installCount: Int = 0, price: Int? = nil, owned: Bool? = nil,
                 removable: Bool = true, names: [String: PackLocalizedName] = [:], usage: FrameUsage? = nil,
                 requirementPreview: PackRequirementPreview? = nil, contract: PackAssetRef? = nil,
-                publisher: PackPublisherRef? = nil) {
+                publisher: PackPublisherRef? = nil, examples: [PackShopExample] = []) {
+        self.examples = examples
         self.publisher = publisher
         self.requirementPreview = requirementPreview
         self.contract = contract
@@ -91,7 +96,7 @@ public struct ShopPack: InstallablePack {
 
     enum CodingKeys: String, CodingKey {
         case slug, name, description, author, origin, coverUrl, installed, installCount, price, owned, removable
-        case names, usage, requirementPreview, contract, publisher
+        case names, usage, requirementPreview, contract, publisher, examples
         case isBuiltin = "builtin"
     }
 
@@ -114,6 +119,7 @@ public struct ShopPack: InstallablePack {
         requirementPreview = try? c.decodeIfPresent(PackRequirementPreview.self, forKey: .requirementPreview)
         contract = (try? c.decodeIfPresent(PackAssetRef.self, forKey: .contract)) ?? nil
         publisher = (try? c.decodeIfPresent(PackPublisherRef.self, forKey: .publisher)) ?? nil
+        examples = (try? c.decodeIfPresent(LossyDecodableArray<PackShopExample>.self, forKey: .examples))?.elements ?? []
     }
 
     /// Une langue illisible tombe seule : les autres noms restent.
@@ -348,7 +354,9 @@ public struct PackShopState: Equatable, Sendable {
     /// Le serveur a confirmé : son résumé et son solde font foi.
     public func purchaseSettled(_ domain: PackDomain, _ slug: String, _ response: PackPurchaseResponse) -> PackShopState {
         let key = Self.key(domain, slug)
-        var next = replacing(response.pack, in: domain)
+        var settled = response.pack
+        if settled.examples.isEmpty { settled.examples = pack(domain, slug)?.examples ?? [] }
+        var next = replacing(settled, in: domain)
         next.pending.remove(key)
         next.requestIds[key] = nil
         if let balance = response.balance { next.balance = balance }

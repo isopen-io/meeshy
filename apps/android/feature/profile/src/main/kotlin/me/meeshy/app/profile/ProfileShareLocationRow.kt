@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -51,8 +52,14 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.PermissionNature
+import me.meeshy.sdk.model.relation.LocationAskNotice
+import me.meeshy.sdk.model.relation.LocationAskStatus
+import me.meeshy.sdk.model.relation.PositionRequestInbox
+import me.meeshy.sdk.model.relation.ProfileLocationGesture
+import me.meeshy.sdk.model.relation.ProfileLocationGestures
 import me.meeshy.sdk.model.relation.SharedLocationPointReplacement
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
+import me.meeshy.sdk.model.relation.SharedLocationShareOrigin
 import me.meeshy.sdk.model.relation.SharedLocationRoster
 import me.meeshy.sdk.model.relation.SharedLocationSendOutcome
 import me.meeshy.sdk.model.relation.SharedLocationShareDuration
@@ -72,6 +79,8 @@ internal const val PROFILE_SHARE_LOCATION_STOP_TAG = "sharedLocation.stop"
 internal const val PROFILE_SHARE_LOCATION_CONFIRM_TAG = "sharedLocation.confirm"
 internal const val PROFILE_SHARE_LOCATION_SHOW_REAL_TAG = "sharedLocation.replacePoint.confirm"
 internal const val PROFILE_SHARE_LOCATION_KEEP_POINT_TAG = "sharedLocation.replacePoint.keep"
+internal const val PROFILE_LOCATION_ASK_TAG = "locationAsk.ask"
+internal const val PROFILE_LOCATION_ASK_NOTICE_TAG = "locationAsk.notice"
 
 /** Le temps pendant lequel un refus reste dit sous la ligne avant de s'effacer. */
 private const val PROBLEM_VISIBLE_MS = 4_000L
@@ -86,6 +95,8 @@ private val PRECISION_ORDER = listOf(SharedLocationPrecision.CITY, SharedLocatio
  * demandée est celle « pendant l'utilisation » (`PermissionNature.LOCATION`), au moment du partage, jamais avant.
  * Proposer exige [offered] (dès Ami) ; ARRÊTER ne l'exige jamais : un partage en cours reste arrêtable depuis la fiche,
  * même quand la personne est passée sous Ami. [heading], quand il est donné, titre la rangée et se tait avec elle.
+ * « Tu es où ? » (#23317, iso #23315) se pose à côté de « Partager ma position », dès Ami seulement
+ * ([ProfileLocationGestures]) ; son issue se dit sous les gestes, « Demande envoyée » dès le toucher.
  */
 @Composable
 internal fun ProfileShareLocationRow(
@@ -97,10 +108,16 @@ internal fun ProfileShareLocationRow(
 ) {
     LaunchedEffect(userId) { viewModel.load(userId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val askStatus by viewModel.askStatus.collectAsStateWithLifecycle()
     val permissions = rememberPermissionFlow()
     val scope = rememberCoroutineScope()
-    var choosing by rememberSaveable(userId) { mutableStateOf(false) }
-    if (state.entry == null && !offered) return
+    val origin = remember(userId) { PositionRequestInbox.shared.originFor(userId, System.currentTimeMillis()) }
+    var choosing by rememberSaveable(userId) {
+        mutableStateOf(offered && PositionRequestInbox.shared.takeOpening(userId, System.currentTimeMillis()))
+    }
+    val gestures = ProfileLocationGestures.of(offered = offered, isSharing = state.entry != null)
+    if (gestures.isEmpty()) return
+    val asks = ProfileLocationGesture.ASK in gestures
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
         heading?.let { SectionHeading(it) }
         Column(
@@ -112,17 +129,24 @@ internal fun ProfileShareLocationRow(
             verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
         ) {
             val entry = state.entry
+            val onAsk = viewModel::askLocation
             if (entry != null) {
                 SharingLine(entry, displayName, isBusy = state.isBusy, onStop = viewModel::stop)
+                if (asks) AskButton(displayName, isSending = askStatus.isSending, onClick = onAsk, modifier = Modifier.fillMaxWidth())
             } else {
-                ShareButton(displayName, isBusy = state.isBusy, onClick = { choosing = true })
+                Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                    ShareButton(displayName, isBusy = state.isBusy, onClick = { choosing = true }, modifier = Modifier.weight(1f))
+                    if (asks) AskButton(displayName, isSending = askStatus.isSending, onClick = onAsk, modifier = Modifier.weight(1f))
+                }
             }
+            if (asks) AskNoticeLine(askStatus, onShown = viewModel::consumeAskNotice)
             state.problem?.let { problem -> ProblemLine(problem, onShown = viewModel::consumeProblem) }
         }
     }
     if (choosing) {
         ShareLocationChoiceSheet(
             displayName = displayName,
+            origin = origin,
             onDismiss = { choosing = false },
             onShare = { precision, duration ->
                 choosing = false
@@ -185,12 +209,11 @@ internal fun ReplaceChosenPointDialog(message: String, onConfirm: () -> Unit, on
 }
 
 @Composable
-private fun ShareButton(name: String, isBusy: Boolean, onClick: () -> Unit) {
+private fun ShareButton(name: String, isBusy: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val haptics = rememberMeeshyHaptics()
     val a11y = stringResource(R.string.shared_location_share_action_a11y, name)
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
             .heightIn(min = 48.dp)
             .clickable(enabled = !isBusy, role = Role.Button) {
                 haptics.medium()
@@ -209,6 +232,63 @@ private fun ShareButton(name: String, isBusy: Boolean, onClick: () -> Unit) {
             color = MeeshyPalette.Indigo500.copy(alpha = if (isBusy) 0.6f else 1f),
         )
     }
+}
+
+/** « Tu es où ? » : le même gabarit que « Partager ma position », retenu le temps que la demande parte. */
+@Composable
+private fun AskButton(name: String, isSending: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val haptics = rememberMeeshyHaptics()
+    val a11y = stringResource(R.string.location_ask_action_a11y, name)
+    val tint = MeeshyPalette.Indigo500.copy(alpha = if (isSending) 0.6f else 1f)
+    Row(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clickable(enabled = !isSending, role = Role.Button) {
+                haptics.medium()
+                onClick()
+            }
+            .semantics { contentDescription = a11y }
+            .testTag(PROFILE_LOCATION_ASK_TAG),
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(MeeshyIcons.MyLocation, contentDescription = null, tint = tint)
+        Text(
+            text = stringResource(R.string.location_ask_action),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = tint,
+        )
+    }
+}
+
+/** L'issue de « Tu es où ? », à côté du bouton : dite au lecteur d'écran, effacée après quelques secondes. */
+@Composable
+private fun AskNoticeLine(status: LocationAskStatus, onShown: () -> Unit) {
+    val notice = status.notice ?: return
+    LaunchedEffect(status) {
+        if (status.isSending) return@LaunchedEffect
+        delay(PROBLEM_VISIBLE_MS)
+        onShown()
+    }
+    val calm = notice == LocationAskNotice.SENT || notice == LocationAskNotice.TOO_SOON
+    Text(
+        text = stringResource(notice.messageRes()),
+        style = MaterialTheme.typography.bodySmall,
+        color = if (calm) MeeshyTheme.tokens.textSecondary else MeeshyPalette.Error,
+        modifier = Modifier
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag(PROFILE_LOCATION_ASK_NOTICE_TAG),
+    )
+}
+
+private fun LocationAskNotice.messageRes(): Int = when (this) {
+    LocationAskNotice.SENT -> R.string.location_ask_requested
+    LocationAskNotice.TOO_SOON -> R.string.location_ask_too_soon
+    LocationAskNotice.FORBIDDEN -> R.string.location_ask_forbidden
+    LocationAskNotice.UNAVAILABLE -> R.string.location_ask_unavailable
+    LocationAskNotice.OFFLINE -> R.string.location_ask_offline
+    LocationAskNotice.FAILED -> R.string.location_ask_failed
 }
 
 @Composable
@@ -260,16 +340,20 @@ private fun ProblemLine(problem: SharedLocationShareProblem, onShown: () -> Unit
     )
 }
 
-/** La feuille du choix : durée et précision, la ville par défaut (on ouvre plus, jamais l'inverse). */
+/**
+ * La feuille du choix : durée et précision. La ville est présélectionnée pour un partage spontané, la position exacte
+ * en réponse à une demande (#24087) ; la personne voit le choix et valide elle-même.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ShareLocationChoiceSheet(
     displayName: String,
     onDismiss: () -> Unit,
     onShare: (SharedLocationPrecision, SharedLocationShareDuration) -> Unit,
+    origin: SharedLocationShareOrigin = SharedLocationShareOrigin.SPONTANEOUS,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var precision by rememberSaveable { mutableStateOf(SharedLocationPrecision.CITY) }
+    var precision by rememberSaveable { mutableStateOf(origin.preselectedPrecision) }
     var duration by rememberSaveable { mutableStateOf(SharedLocationShareDuration.ONE_HOUR) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(

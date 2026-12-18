@@ -41,4 +41,75 @@ final class UnifiedMapRailModelTests: XCTestCase {
     func test_handle_nobody_hasNoLead() {
         XCTAssertEqual(UnifiedMapRailModel.handle(rail: []), UnifiedMapRailHandle(leadId: nil, others: 0))
     }
+
+    // MARK: - Mon profil, toujours en tête et choisi quand ma fiche est ouverte (#24115)
+
+    func test_entries_myCardOpen_marksMyProfileOnly() {
+        let entries = UnifiedMapRailModel.entries(rail: ["a"], ended: [], selected: UnifiedMapRailModel.meId)
+
+        XCTAssertEqual(entries.filter(\.isSelected).map(\.kind), [.me])
+    }
+
+    func test_entries_nobodyOnTheMap_stillLeadsWithMe() {
+        XCTAssertEqual(UnifiedMapRailModel.entries(rail: [], ended: [], selected: nil).map(\.kind), [.me])
+    }
+
+    // MARK: - Le nom : celui que je lui ai donné, sinon son nom affiché, sinon son pseudo (#24115)
+
+    func test_configuredNames_keepTheAddressBookNameOfContactsOnMeeshyOnly() {
+        let contacts = [
+            contact(name: "Maman", userId: "u1"),
+            contact(name: "Awa du sport", userId: "u1"),
+            contact(name: "  ", userId: "u2"),
+            contact(name: "Paul (bureau)", userId: nil),
+        ]
+
+        XCTAssertEqual(UnifiedMapConfiguredNames.byUser(contacts), ["u1": "Maman"])
+    }
+
+    func test_configuredPeople_renameOnlyThoseIConfigured_andKeepTheRest() async {
+        let base = StubPeople(all: [
+            "u1": CirclePerson(id: "u1", name: "Awa Diallo", username: "awa", avatarURL: "a"),
+            "u2": CirclePerson(id: "u2", name: "lina", username: "lina", avatarURL: nil),
+        ])
+        let people = UnifiedMapConfiguredPeople(base: base, configured: { ["u1": "Maman", "u3": "Personne"] })
+
+        let named = await people.people(for: ["u1", "u2"])
+
+        XCTAssertEqual(named["u1"]?.name, "Maman")
+        XCTAssertEqual(named["u1"]?.username, "awa", "seul le nom change")
+        XCTAssertEqual(named["u1"]?.avatarURL, "a")
+        XCTAssertEqual(named["u2"]?.name, "lina", "sans nom donné, le nom servi (affiché, sinon pseudo) reste")
+        XCTAssertNil(named["u3"], "un nom donné ne fait pas apparaître une personne que la carte ne connaît pas")
+    }
+
+    // MARK: - Sur la carte : le nom en petit sous l'épingle, la batterie en haut à gauche (#24115)
+
+    @MainActor
+    func test_pinCaption_saysTheName_thenTheAgeOfALastKnownPosition() {
+        XCTAssertEqual(LocationMapPinsLayer.caption(name: "Lina", stamp: nil), "Lina")
+        XCTAssertEqual(LocationMapPinsLayer.caption(name: "Lina", stamp: "il y a 7 min"), "Lina · il y a 7 min")
+        XCTAssertEqual(LocationMapPinsLayer.caption(name: nil, stamp: "il y a 7 min"), "il y a 7 min")
+        XCTAssertNil(LocationMapPinsLayer.caption(name: " ", stamp: nil))
+        XCTAssertNil(LocationMapPinsLayer.caption(name: nil, stamp: nil))
+    }
+
+    @MainActor
+    func test_dressedPin_leavesTheTopLeftToTheBattery_motionGoesTopRight() {
+        XCTAssertEqual(LocationMapPinsLayer.motionCorner(dressed: true), .topTrailing)
+        XCTAssertEqual(LocationMapPinsLayer.motionCorner(dressed: false), .bottomLeading)
+    }
+
+    private func contact(name: String, userId: String?) -> DirectoryContact {
+        DirectoryContact(id: UUID().uuidString, contactKey: name, displayName: name, isOnMeeshy: userId != nil,
+                         matchedUser: userId.map { MatchedContactUser(id: $0, username: "pseudo-\($0)") })
+    }
+}
+
+private struct StubPeople: CirclePeopleResolving {
+    let all: [String: CirclePerson]
+
+    func people(for ids: [String]) async -> [String: CirclePerson] {
+        all.filter { ids.contains($0.key) }
+    }
 }

@@ -88,7 +88,7 @@ final class AnimatedImageConsumerGuardTests: XCTestCase {
     /// seulement, alors que le gabarit et l'emoji voisins le gardent
     /// (retour porteur 2026-10-01).
     func test_everyAnimatedImageHost_letsTheBubbleGesturesThrough() throws {
-        for (host, view) in [("Media/AnimatedCachedImage.swift", "AnimatedImageView("), ("Story/MeeStickerFilmView.swift", "LottieView(")] {
+        for (host, view) in [("Media/AnimatedCachedImage.swift", "AnimatedImageView("), ("Lottie/StickerFilmPlayer.swift", "LottieView(")] {
             let source = try sdkSource(host)
             XCTAssertTrue(source.contains(view), "\(host) ne monte plus la vue animée : témoin à revoir.")
             XCTAssertTrue(source.contains(".allowsHitTesting(false)"),

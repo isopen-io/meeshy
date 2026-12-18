@@ -1183,3 +1183,204 @@ décide après un refus se décide sur une preuve, jamais sur un silence.
 
   Le code `MESSAGE_NOT_FOUND` (critère (2) de #22341) est sur `dev` depuis #22475. Il n'atteint la production qu'avec sa
   promotion, et seulement pour une suppression qui s'épuise APRÈS elle.
+
+## ADR-040 — Une personne se garde une fois : le cache de personnes, et `identity-ref` annoncé requête par requête (#23241, #23275, #23296)
+
+Décision transverse : `packages/shared/decisions/2026-12-10-une-personne-se-sert-une-fois-le-client-la-garde-23237.md`. Miroir
+iOS : `KnownPeopleCache`, `IdentityRefResolver`, `ConversationIdentityHydrator`.
+
+- **Le cache** : `KnownPeopleStore` (`sdk-core/.../identity/`), table `KnownPeopleTable` (`:core:model`, prouvée par
+  `jvm-check`) bornée à 4 000 personnes, éviction par débordement vers 90 % en gardant les plus récemment vues ; une version
+  d'identité différente remplace l'entrée entière (contour retiré compris), une observation sans version ne retire rien. Lue
+  sans attente (référence atomique), persistée dans `keyed_json_cache` (base SQLCipher, donc chiffrée, écriture différée de
+  2 s sous le ticket du compte), relue hors du fil appelant, vidée avec le compte (`PerAccountCache` + `clearAllTables`).
+- **Alimentation** : toute page de `GET /conversations` apprend les comptes qu'elle sert entiers (`ApiParticipant.user`, champ
+  désormais décodé, sa version comprise).
+- **`identity-ref` ne part que sur les requêtes qui savent compléter** : la capacité n'est jamais dans
+  `ClientCapabilities.declared`. Elle est ajoutée par `ClientCapabilitiesInterceptor` à une requête étiquetée `IdentityRefOptIn`,
+  et seule `IdentityRefConversationListApi` (lecture de la liste par `ConversationCacheSource`) porte l'étiquette. Les autres
+  lecteurs de `GET /conversations` (partage, `sharedWith`, `directWith`) reçoivent la charge entière sans rien changer : la
+  couverture des surfaces est vraie par construction, pas par inventaire. Écarté : l'annonce globale, qui aurait exigé de
+  compléter chaque lecteur présent et futur.
+- **Rien de réduit n'atteint Room** : la page se complète AVANT écriture (`ConversationIdentities.hydrate`). Une personne non
+  résolue (route d'identités en échec, `429 IDENTITY_LOOKUP_BUDGET_EXCEEDED`, `503 IDENTITY_LOOKUP_BUDGET_UNAVAILABLE`, absente)
+  fait relire la MÊME page sans l'étiquette, servie entière (#23296). Ces deux refus ne sont jamais rejoués par
+  `RetryInterceptor` (`RetryDecision.NEVER_REPLAYED_IDENTITY_BUDGET_CODES`).
+- **Résolution** : `IdentityRefResolver`, lots de 100, une requête en vol par identifiant partagée entre appelants concurrents,
+  cache intact sur échec.
+- **Drapeau** : `IdentityRefAnnouncement` (`SharedPreferences` `meeshy_flags`, clé `identity_ref`), actif par défaut comme
+  iOS ; `false` rend la charge d'avant.
+- **Hors de ce lot** : l'auteur du dernier message (`lastMessage.sender`) n'est pas décodé par Android, donc sa réduction ne
+  retire rien d'affiché ; les surfaces qui n'ont qu'un identifiant (notifications, cartes) ne lisent pas encore le cache, et il
+  n'est alimenté que par la liste des conversations.
+
+## ADR-041 — La connexion tient en un bouton, l'inscription au repos en deux puces (2026-12-15, #23997, #23998, parent #23995)
+
+Directive porteur du 2026-12-15 : entrer doit être court, cohérent et sans explication au repos ; le détail vit dans les
+conditions d'utilisation. Miroirs : iOS (`apps/ios`, écrans `Login` et `Signup`) et web (`apps/web/src/routes/login.tsx`).
+
+- **Un bouton, une porte lue de la saisie** : `LoginDoor` (`:core:model`, prouvée par `jvm-check`). Mot de passe non vide ⇒
+  `Password` (le chemin `AuthViewModel.login()` d'avant, inchangé : second facteur, vérification en attente, comptes gardés,
+  « Rester connecté »). Sinon identifiant qui est une adresse (même validation que `SignupFieldValidation`) ⇒ `EmailCode`.
+  Sinon ⇒ `NeedsPasswordOrEmail` : rien ne part, le formulaire dit « Saisissez votre mot de passe, ou votre e-mail pour
+  recevoir un code. ». « Continuer » est actif dès qu'un identifiant existe (`LoginDoor.canContinue`).
+- **Le code par e-mail ne reçoit pas de second écran** : `AuthViewModel.continueLogin()` appelle
+  `AuthRepository.requestEmailCode` (lié à l'appareil), dépose `SentEmailCode` dans `LoginHandoffs.sentEmailCode` et émet
+  `LoginEffect.OpenEmailCode` ; `LoginScreen` ouvre `Routes.MAGIC_LINK`, dont `MagicLinkViewModel` adopte l'envoi et s'ouvre
+  sur l'attente du code. C'est le relais que « C'est moi » de l'inscription employait déjà. Écarté : une saisie de code
+  réécrite dans l'écran de connexion (deux attentes à tenir).
+- **« Mot de passe oublié ? » ne paraît qu'après un refus du mot de passe** (`LoginDoor.offersForgotPassword` : refusé ou
+  trop de tentatives ; jamais hors ligne ni sur une erreur technique), et s'efface quand l'identifiant change. Le lien « Se
+  connecter par e-mail » quitte l'état de repos ; `MagicLinkSheet` reste pour les App Links et l'attente.
+- **Le formulaire du compte enregistré choisi ne change pas** : il exige toujours le mot de passe (`canSubmit`, `login()`).
+- **Inscription, repos sans note** : aucune phrase permanente sous un champ (aide du numéro, explication du mot de passe
+  retirées) ; les refus de champ restent, la phrase légale est la seule ligne sous le bouton.
+- **Deux puces au lieu de la carte dépliée** : `SignupIdentityChips` (`@pseudo`, langue de lecture), 48 dp, décrites pour
+  TalkBack. La puce d'identité ouvre la carte d'édition (nom, pseudo, mot de passe facultatif). La carte s'ouvre d'elle-même
+  quand elle porte quelque chose à corriger (`SignupUiState.identityNeedsAttention` : pseudo pris, nom ou mot de passe
+  refusé, identité indéfinie) et ne se referme alors pas : lois `SignupPhases.identityEditorOpen` / `identityEditorAfterTap`.
+- **Un seul bouton « S'inscrire »** : l'entrée « Valider mon compte maintenant » et la session tenue derrière elle quittent
+  `SignupViewModel` (`validateNow`, `applyHeld`). La charge `RegisterRequest` ne perd aucun champ.
+- **Ce qui reste, volontairement** : « Ce n'est pas moi » (`claimEmail`) crée un compte sans session et attend un code ; la
+  carte garde donc ses états `AwaitingCode` et `Verified` (`SignupCodeStep`, `SignupVerifiedStep`), atteints par ce seul
+  chemin.
+- **`signup_phone_conflict`** dit désormais « saisissez-en un autre ou connectez-vous », comme iOS : le numéro est requis,
+  « laissez-le vide » envoyait dans une impasse.
+- **Chaînes** : les nouvelles vivent dans `strings_entree_un_geste.xml` (sept langues, réservées dans
+  `i18n/manifest/auth.d/entree-un-geste-23997.json`). Cinq clés générées que l'écran ne lit plus
+  (`signup_phone_benefit`, `signup_validate_now`, `signup_language_pill`, `signup_language_change`,
+  `login_username_label`) quittent le manifeste et `strings_generated.xml` ; `login_magic_link` y reste tant qu'un témoin
+  iOS (`EmailSignInWordingTests`) épingle `auth.login.passwordless` au catalogue ; les trois clés iOS orphelines des deux côtés
+  (`auth.signup.phone.benefit`, `auth.signup.language.change`, `auth.signup.card.validateNow`) quittent le catalogue.
+- **Hors de ce lot** : `ProvenSessionOpener.hold` / `installHeld` / `discardHeld` (`sdk-core`) n'ont plus d'appelant dans
+  l'application ; `SignupCodeStep.signedIn` est toujours faux, donc `SignupViewModel.onLinkOpenedElsewhere` n'a plus
+  d'effet et `SignupProof.LINK` n'est plus produit. Leur retrait est un lot à part, avec un compilateur.
+
+## ADR-042 — La carte dit moins : l'âge seul, la distance nue qui lance l'itinéraire, le cercle sur l'avatar (2026-12-15, #24046, jumelle iOS #24045)
+
+- **La fiche d'une personne** (`PersonLocationCard`) : sous le nom, l'ÂGE seul de la position (`positionAge`, les mots de
+  l'épingle hors ligne `map_pin_stamp_*`) ; plus de pastille de cercle (l'avatar le porte). La voix garde tout : l'en-tête
+  dit `personSaid` (nom, cercle, mouvement · précision servie · âge).
+- **La distance est le bouton d'itinéraire** : « (icône) 2,4 km », cible de 48 dp, rôle bouton, dite « Itinéraire, … de
+  moi ». Une distance arrondie à la maille d'un partage flou s'écrit sans décimale (`formatShortDistance`) : sans le mot
+  « environ », le chiffre ne doit pas promettre plus fin que la position servie.
+- **« Itinéraire » ne se perd pas** : il quitte ⋯ quand la ligne de distance le porte, et y reste quand elle est absente
+  (ma position inconnue) — `PersonCardLayout.of(actions, distance)`, iso `directionsBehindMore` (iOS). ⋯ s'absente s'il n'a
+  rien à ouvrir. L'action d'accessibilité « Itinéraire » reste sur l'en-tête dans les deux cas.
+- **Lancement** (`PersonDirections`, `openDirections`) : `geo:` dans le sélecteur du système s'il existe une application
+  de navigation (`resolveActivity`, d'où le `<queries>` `geo` du manifeste de `:feature:contacts`), sinon la page web
+  `https://www.google.com/maps/dir/?api=1&destination=…`, en silence.
+- **Rangées d'une zone** : sous le nom, la distance à moi, nue ; sans ma position, celle à la zone (iso
+  `UnifiedMapPublicationCopy.distances`). Le trait de moi à la personne porte la même distance nue.
+- **Ma carte** : « (œil barré) Personne », « (œil) N » (`ownStatusShown`, `ownStatusGlyph`) ; la phrase reste à la voix
+  (`ownStatusText`, `map_self_status_nobody_spoken`). La capsule « Visible par N personnes » de la carte ne change pas.
+- **Minicartes** : la légende de `ProfileWhereHero` est l'heure seule (`profileWhereLegend`) ; l'aperçu d'un ami n'écrit
+  plus le cercle (`PreviewDetail`), la voix le garde.
+- **Chaînes** : `location_map_fresh_live`, `location_map_fresh_stale`, `map_zone_from_me`, `map_zone_from_me_about`
+  quittent les sept langues et le manifeste ; `profile_where_hero_last_known` suit la clé iOS `locationMap.lastKnown`
+  (`profile.where.hero.lastKnown` a quitté le catalogue) et ne sert plus qu'à la voix.
+- **Hors de ce lot** : la batterie servie sur la fiche (iOS la pose après le nom ; Android ne la montre pas, #22569) ;
+  `FriendPreview.openDirections` garde son lancement direct, sans sélecteur.
+
+## ADR-043 — Les profils et les amis disent moins : l'avatar porte le cercle et la batterie, l'icône porte le mot (2026-12-15, #24050, jumelle web #24048)
+
+- **La rangée d'un ami** (`FriendRow`, loi `FriendRowLaw.detail`) : le cercle ne s'écrit plus sur la ligne de détail, la
+  pastille de l'avatar le porte ; `FriendRowDetailPart.Link` et `shownLink` quittent la loi. Restent « (épingle) 3,2 km »
+  (`BloodDistanceWords.figure`, la distance nue) et « (horloge) il y a 2 h » (`contacts_list_seen_*`). La phrase TalkBack
+  garde tout : le cercle, « à 3,2 km » dit en entier, « Vu il y a 2 h » (`contacts_list_last_seen_*`).
+- **L'aperçu d'un ami** (`FriendPreview`) : la batterie n'a plus de pastille, la capsule de l'avatar la montre une seule
+  fois ; le nom la dit (`previewNameSpoken`). La pastille de distance d'un Sang écrit la distance nue derrière l'épingle.
+- **Le bandeau d'une demande** (`ConnectionContextRow`) : « (horloge) Demande envoyée », « (personne +) Demande reçue »
+  (`profile_connection_context_*_short`) ; le nom est dans l'en-tête, la phrase entière reste la description lue.
+- **Face Liens sans lien** : « Aucun lien à partager » (`fiche_links_empty`, sept langues).
+- **Ce qui reste, et pourquoi** (règle 7 de l'épure, les repères propres à Meeshy) : `circles_intro`,
+  `circles_empty_subtitle`, `circles_locations_footnote`, `fiche_circle_common`, `fiche_circle_missing_*`,
+  `fiche_links_hint`, `vitrine_as_subtitle`, `profile_language_primary_subtitle`, `profile_progression_subtitle`,
+  `profile_voice_what` ; `shared_location_share_active` dit qui voit quoi jusqu'à quand, l'état d'un consentement.
+- **Photos** : `ProfileScreensPhotoTest` (`:feature:profile`) et `FriendRowPhotoTest` (`:feature:contacts`), par
+  `-Pmeeshy.profile.photos=record`, entrée `profile_photos` d'`android.yml`, artefact `android-profile-screens`. La face
+  Actions entière ne se compose pas sans Hilt (Talkie, Bring, position) : la photo en prend le haut. `OurCircleContent`
+  reçoit sa mini-carte par un emplacement (`where`) pour se composer sans magasin.
+- **Hors de ce lot** : la batterie sur la fiche de carte (#22569).
+
+## ADR-044 — La carte dit où l'on est et ne montre que ce qui sert à l'instant ; le talkie se voit sur tout le bloc ; le Bring ne compte plus (2026-12-15, #24074, #24075, #24076, jumelle iOS)
+
+La référence est `apps/ios/decisions/2026-12-15-la-carte-dit-ou-l-on-est-et-ne-montre-que-ce-qui-sert-a-l-instant-24074.md`.
+Ce qui en est repris À L'IDENTIQUE vit dans `:core:model` et se prouve sur une JVM nue (`./meeshy.sh jvm-check`) ; ce qui
+est transposé à Compose est dit ligne par ligne.
+
+- **Repris à l'identique (lois pures, `core/model/.../relation/`)**
+  - `UnifiedMapPlaceTitle` : le grain au RAYON du cadre (≥ 400 km pays, 60 à 400 région, 6 à 60 ville, 0,8 à 6 quartier,
+    en deçà lieu d'intérêt), l'ordre des replis (le plus large le plus proche, puis le plus fin, puis l'étendue d'eau), la
+    maille de la mémoire (1°, 0,25°, 0,05°, 0,01°, 0,002°), 120 mailles (`UnifiedMapPlaceMemory`), 400 ms de calme.
+  - `UnifiedMapChromeLaw` : le tableau situation × pièce, la priorité recherche > fiche > zone > ma fiche > repos, les
+    fondus 120 ms (aller), 220 ms (retour), 200 ms (titre). `UnifiedMapDensity` : les cibles de dessin d'iOS.
+  - `BringRemainingBadge` : rien à 2 et plus ou sans limite, « 1 » à un, l'état d'avant à zéro.
+  - `TalkieSpectrumFieldLaw` : niveau fixe 0,5 animations coupées, voile de 6 % à 22 %, ruban à 40 %, naissance à 30 %.
+- **Titre de lieu** (`UnifiedMapPlaceTitleView`, `UnifiedMapPlaceTitler`, `UnifiedMapPlaceTitleViewModel`) : deux `Text`
+  superposés à même la carte (un contour `Stroke` de 1 dp et une ombre de 4 dp, puis l'encre), 20 sp `ExtraBold`, une
+  ligne réduite jusqu'à 70 % (mesurée, Compose n'a pas de `minimumScaleFactor`), `heading()` pour TalkBack, aucun
+  `pointerInput` ; `Crossfade` de 200 ms. Le géocodage passe par `PlaceGeocoder.place()` (`:sdk-core`, API 33+
+  asynchrone, repli bloquant sur le fil d'E/S avant).
+  - *Écart* : `Address` n'a ni `areasOfInterest` ni `ocean` / `inlandWater`. Le lieu d'intérêt se lit dans `premises`
+    puis `featureName`, d'où sont écartés un numéro, une rue, un code postal, un plus-code et un nom déjà dit par un grain
+    plus large ; hors de tout pays, `featureName` est l'étendue d'eau (`UnifiedMapGeocodedAddress.parts`). La région
+    replie sur `subAdminArea`, la ville aussi.
+  - *Écart* : les tuiles du plan restent claires dans les deux thèmes ; le titre s'y écrit donc foncé quel que soit le
+    thème, et clair sur le satellite seulement (iOS : clair aussi en sombre, où MapKit assombrit le plan).
+- **Chrome** (`MapChromePiece`, `UnifiedMapChromeScene`) : absente, la pièce ne se compose pas ; estompée, elle garde sa
+  place et son opacité s'anime dans `graphicsLayer` (ni recomposition ni mesure pendant le fondu), ses enfants ne
+  reçoivent plus le doigt et sa sémantique est retirée. Le geste se lit sur `TileMapView.onInteractionChange` (le doigt
+  seul, pas un vol posé par l'app) ; l'écran ne lit pas cet état, seules les pièces le lisent, deux fois par geste.
+  - *Écart* : une pièce estompée CONSOMME le toucher qui lui tombe dessus au lieu de le rendre à la carte (Compose n'a
+    pas d'`allowsHitTesting(false)` pour un sous-arbre). Android n'a ni outil d'équipe ni recherche de lieu sur la carte :
+    `STAFF_BUTTON` et `SEARCH` existent dans la loi, aucun écran ne les monte.
+  - La pastille de précision de la personne choisie (propre à Android) passe SOUS la rangée de tête, en 28 dp : le titre
+    tient la tête.
+- **Rien de répété** : la capsule s'écrit « (œil) N » et s'absente quand ma fiche est ouverte ; ma poignée repliée ne redit
+  pas le compte ; « Qui me voit » n'écrit plus le cercle (l'avatar le porte, la voix le garde) ; le trait de moi à la
+  personne ne porte plus la distance ; la rangée de signaux sans rien à dire ne se monte plus.
+- **Densité** : boutons ronds du chrome et « replier » 44 → 36 dp ; action de fiche (`MapCompactAction`) disque 56 à 64 →
+  36 dp, colonne 76 × 88 → 48 × 56 au moins, mot 12 → 11 sp, sur UNE ligne de colonnes égales ; avatar de fiche 48 → 40 ;
+  pastilles 28 → 22 ; rangées de personne 64 → 52 (avatar 44 → 36) ; écart et marge de fiche 12 et 16 → 8 et 12 ;
+  ⋯ 24 → 18 dp. La cible reste à 48 dp (44 pt sur iOS). `MeeshyLabeledAction` (K32) ne descend pas sous 56 : la carte
+  compose son action dense avec le disque du kit, comme iOS.
+- **Talkie** (`TalkieSpectrumField`, `:sdk-ui`) : un `Canvas` qui seul lit `TalkieLevelMeter.outgoing` à chaque image,
+  dans le dessin ; `AnimatedVisibility` (fondu + échelle depuis le bouton). Le bloc du profil n'a plus ni fond ni
+  enveloppe ; la fiche de carte reçoit le champ par `LocationMapActions.talkieField`, posé par `PersonCardSurface`.
+  - *Écart* : Android n'a pas le registre à 120 bandes d'iOS. Le spectre est celui du direct de l'en-tête
+    (`TalkieWaveLaw.mirroredBarHeights`), nourri du NIVEAU réel du micro, étendu d'un bord à l'autre. Le bouton du profil
+    reste la capsule existante : le médaillon et l'orbe d'iOS ne sont pas portés ici.
+- **Bring** : `ProfileBringRow` (bouton à cloche, pastille), `ProfileBringTile` (fiche de carte), `ChatHeaderBringButton`
+  (en-tête d'un direct). Le compte ne s'écrit plus nulle part ; `bring_remaining` et `bring_unlimited` ne servent plus
+  qu'à la voix (`stateDescription`).
+- **Chaînes** : aucune clé ajoutée ni retirée, comme iOS.
+- **Photos** : `MapScreensPhotoTest` (entrée `map_photos`) reçoit le titre aux grains ville et quartier (plan, image), la
+  fiche dense sous le spectre (niveau injecté) et l'action Bring à un, deux et sans limite, en clair et en sombre.
+
+## ADR-045 — Les clés du Kernel vivent en mémoire seulement : pas d'Android Keystore tant que rien ne se garde d'une session à l'autre (2026-12-18, #24428, relecture de la PR #24478)
+
+**Contexte.** La spécification du coffre Android (#21489) nommait « Keystore Android ». La conception § 5.3
+(`docs/product/kernel-attachements/conception.md`) ne prescrit pas de Keystore : la clé maîtresse et les clés de dossier
+se déballent à l'ouverture, sous une clé dérivée de l'`export_key` OPAQUE, et ne servent que le temps d'une ouverture.
+iOS ne les garde pas non plus (`KernelVaultModel`, aucun trousseau).
+
+**Décision.** Aucune clé du Kernel n'est persistée sur Android. Elles vivent dans `KernelKeyRing` (`:core:kernel`) et
+s'effacent quand on sort (écran quitté, arrière-plan, verrouillage, `kernel:state` d'un autre appareil) ; le clair ne vit
+que dans la composition. Rien ne se range dans l'Android Keystore, parce qu'il n'y a rien à y ranger : le Keystore
+protège une clé qui DOIT survivre au processus, et celles-ci ne le doivent pas.
+
+**Ce qui le tient.** `KernelNoDiskTest` (`:feature:kernel`) lit les sources du cœur, de l'écran et du transport, refuse
+toute API qui ferait sortir une donnée de la mémoire du processus (disque, préférences, base, Bundle d'état sauvegardé,
+`SavedStateHandle`, journal système — `Log`, `Timber`, `println` —, `FileProvider`, `ContentResolver`, presse-papiers —
+`ClipboardManager`, `LocalClipboard`), et nomme une par une les trois
+exceptions bénignes de l'état sauvegardé (un drapeau, la puce choisie, la position de défilement). Ses trois racines sont
+des entrées de sa tâche de test : un lot qui ne touche que l'une d'elles le rejoue.
+
+**Ce qui ferait revenir sur la décision.** Tout besoin de GARDER une clé d'une session à l'autre : un déverrouillage
+biométrique, une ouverture sans code dans une fenêtre de grâce, un dépôt hors ligne chiffré pour plus tard. La clé gardée
+irait alors dans l'Android Keystore (clé non exportable, `setUserAuthenticationRequired` pour la biométrie, invalidée à
+l'ajout d'une empreinte), et ce choix passerait par l'agent `auditeur-adversarial` avant toute fusion.
+
+**Statut.** accepté par le lot ; à trancher par l'agent `auditeur-adversarial` avant la fusion du lot dans `dev` (lot
+sensible : cryptographie). Cet ADR n'est pas un audit cryptographique tiers.

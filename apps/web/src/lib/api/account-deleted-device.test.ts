@@ -7,6 +7,9 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { PENDING_RETIREMENTS_KEY } from './account-deleted';
 import { retireDeletedAccount, tidyDeviceAfterBoot } from './account-deleted-retire';
 import { heldAccountOf, sessionStore, type SessionUser } from './session';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateSessionStore();
 
 /**
  * **SUPPRIMER SON COMPTE EFFACE AUSSI SON CARNET SUR L'APPAREIL WEB** (#10237) —

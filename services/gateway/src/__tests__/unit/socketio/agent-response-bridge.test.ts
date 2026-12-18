@@ -275,3 +275,120 @@ describe('handleAgentResponse — budget global de l\'illustration (#6198)', () 
     expect(deps.messagingService.handleMessage.mock.calls[0][0]).toMatchObject({ attachmentIds: ['att-1'] });
   });
 });
+
+/**
+ * #22270 — LA RÉPONSE DE L'AGENT PART SANS SA CITATION PLUTÔT QUE DE SE PERDRE.
+ *
+ * Mesuré en production le 2026-12-06 : l'agent a produit un `replyToId` égal à
+ * un NOM (« anike yasmine »), la passerelle a levé `Malformed ObjectID`, et sa
+ * réponse n'est jamais partie — `[Agent] handleMessage failed — … La lecture
+ * n'a pas confirmé le message cité`. La forme est maintenant refusée proprement
+ * par `admitAttachmentReply`, ce qui transforme une exception en refus motivé
+ * et ne change rien au fait que **l'agent se taisait**.
+ *
+ * La décision est celle de #19956, appliquée au second champ que l'agent peut
+ * se tromper à produire : **l'agent parle, dégradé, plutôt que de se taire.**
+ * Il n'a ni outbox, ni `clientMessageId`, ni file — personne ne redemandera sa
+ * réponse.
+ *
+ * Et c'est UN mécanisme, pas deux : valider la forme du `replyToId` dans le
+ * pont ne couvrirait que l'identifiant MALFORMÉ, pendant qu'une citation
+ * supprimée, portée par une autre conversation ou interdite (avis de capture)
+ * perdrait encore la réponse entière. Le rejeu couvre les quatre.
+ */
+describe('handleAgentResponse — citation refusée (#22270)', () => {
+  const CITED = '507f1f77bcf86cd799439044';
+
+  it('rejoue SANS la citation quand l’envoi avec elle est refusé — l’agent parle, dégradé', async () => {
+    const deps = makeDeps();
+    deps.messagingService.handleMessage
+      .mockResolvedValueOnce({ success: false, error: 'La lecture n’a pas confirmé le message cité' })
+      .mockResolvedValue({ success: true, data: { id: 'msg-1', createdAt: new Date('2026-09-12T10:00:00Z'), content: 'x' } });
+
+    await handleAgentResponse(deps, makeResponse({ replyToId: 'anike yasmine' }));
+
+    expect(deps.messagingService.handleMessage).toHaveBeenCalledTimes(2);
+    expect(deps.messagingService.handleMessage.mock.calls[0][0]).toMatchObject({ replyToId: 'anike yasmine' });
+    expect(deps.messagingService.handleMessage.mock.calls[1][0]).not.toHaveProperty('replyToId');
+    expect(deps.broadcastNewMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('ne rejoue pas quand la citation est passée — un envoi admis ne se rejoue jamais', async () => {
+    const deps = makeDeps();
+
+    await handleAgentResponse(deps, makeResponse({ replyToId: CITED }));
+
+    expect(deps.messagingService.handleMessage).toHaveBeenCalledTimes(1);
+    expect(deps.messagingService.handleMessage.mock.calls[0][0]).toMatchObject({ replyToId: CITED });
+  });
+
+  it('perd l’illustration AVANT la citation, puis les deux — l’ordre est celui du moins coûteux d’abord', async () => {
+    const deps = makeDeps();
+    deps.resolveIllustration.mockResolvedValue({
+      buffer: JPEG, mimeType: 'image/jpeg', filename: 'x.jpg', sourceUrl: ARTICLE, imageUrl: 'https://cdn.example/x.jpg',
+    });
+    deps.messagingService.handleMessage
+      .mockResolvedValueOnce({ success: false, error: 'link failed' })
+      .mockResolvedValueOnce({ success: false, error: 'La lecture n’a pas confirmé le message cité' })
+      .mockResolvedValue({ success: true, data: { id: 'msg-1', createdAt: new Date('2026-09-12T10:00:00Z'), content: 'x' } });
+
+    await handleAgentResponse(deps, makeResponse({ replyToId: 'anike yasmine', illustration: { sourceUrl: ARTICLE } }));
+
+    const calls = deps.messagingService.handleMessage.mock.calls;
+    expect(calls).toHaveLength(3);
+    expect(calls[0][0]).toMatchObject({ attachmentIds: ['att-1'], replyToId: 'anike yasmine' });
+    expect(calls[1][0]).not.toHaveProperty('attachmentIds');
+    expect(calls[1][0]).toMatchObject({ replyToId: 'anike yasmine' });
+    expect(calls[2][0]).not.toHaveProperty('attachmentIds');
+    expect(calls[2][0]).not.toHaveProperty('replyToId');
+    expect(deps.broadcastNewMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('se tait quand il n’y a plus rien à perdre — le texte seul refusé ne se rejoue pas', async () => {
+    const deps = makeDeps();
+    deps.messagingService.handleMessage.mockResolvedValue({ success: false, error: 'conversation fermée' });
+
+    await handleAgentResponse(deps, makeResponse({ replyToId: 'anike yasmine' }));
+
+    expect(deps.messagingService.handleMessage).toHaveBeenCalledTimes(2);
+    expect(deps.broadcastNewMessage).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * #23587 — LA NON-MÉPRISE DU PONT EST ACCIDENTELLE, DONC ELLE SE GARDE.
+ *
+ * `conversationParticipantsForMention` rend `[]` quand sa lecture échoue, et
+ * sans participants le parseur passe en mode agnostique : `@Alice Dupont` y
+ * devient `alice`, donc le membre dont le username EST `alice` — un AUTRE que
+ * celui que l'agent nommait (mesuré sur la chaîne réelle, c'est le défaut que
+ * #23587 ferme sur le chemin des messages). Ce pont n'y tombe pas, et pour une
+ * seule raison : il s'arrête sur `participants.length === 0` AVANT d'appeler le
+ * parseur.
+ *
+ * C'est une non-fuite accidentelle, donc un piège armé : la première personne
+ * qui retire cette garde pour « faire marcher les @handle » ouvre la méprise
+ * sans qu'aucun autre témoin ne tombe. Celui-ci l'obligera à voir ce qu'elle
+ * ouvre.
+ */
+describe('handleAgentResponse — mentions et liste illisible (#23587)', () => {
+  it('ne nomme personne quand la liste des mentionnables est illisible', async () => {
+    const deps = makeDeps();
+    deps.prisma.participant.findMany.mockRejectedValue(new Error('ECONNRESET'));
+
+    await handleAgentResponse(deps, makeResponse({ content: 'bonjour @Alice Dupont' }));
+
+    expect(deps.mentionService.extractMentionsWithParticipants).not.toHaveBeenCalled();
+    expect(deps.mentionService.resolveUsernames).not.toHaveBeenCalled();
+    expect(deps.messagingService.handleMessage.mock.calls[0][0]).not.toHaveProperty('mentionedUserIds', expect.anything());
+  });
+
+  it('ne nomme personne non plus quand la conversation n’a aucun membre inscrit', async () => {
+    const deps = makeDeps();
+    deps.prisma.participant.findMany.mockResolvedValue([]);
+
+    await handleAgentResponse(deps, makeResponse({ content: 'bonjour @Alice Dupont' }));
+
+    expect(deps.mentionService.extractMentionsWithParticipants).not.toHaveBeenCalled();
+  });
+});

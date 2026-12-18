@@ -12,7 +12,7 @@ final class ComposerCaptureStageWiringTests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: racine.appendingPathComponent(
                 "Meeshy/Features/Composer/\(parti)").path), "\(parti) a quitté le dépôt")
         }
-        for fichier in ["ComposerViewfinder.swift", "ComposerViewfinder+Provider.swift", "ComposerCaptureViews.swift",
+        for fichier in ["ComposerViewfinder.swift", "ComposerViewfinder+Provider.swift", "ComposerCaptureViews.swift", "ComposerCapturePreview.swift",
                         "ComposerCaptureSession.swift", "ComposerCaptureSession+Takes.swift", "ComposerPhotoLook.swift"] {
             let code = try Self.code("Meeshy/Features/Composer/\(fichier)")
             for absent in ["reviewsPhoto", "deliversRawPhoto", "looksOpen", "ComposerPhotoLookReview",

@@ -3,6 +3,7 @@ package me.meeshy.sdk.net.api
 import kotlinx.serialization.Serializable
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.relation.ListeningCategoryShareBody
+import me.meeshy.sdk.model.relation.NewsNotifyBody
 import me.meeshy.sdk.model.relation.BringBlockBody
 import me.meeshy.sdk.model.relation.TalkieBlockBody
 import me.meeshy.sdk.model.relation.TogetherBlockBody
@@ -12,6 +13,8 @@ import me.meeshy.sdk.model.relation.RelationLinkWire
 import me.meeshy.sdk.model.relation.RelationRitualBody
 import me.meeshy.sdk.model.relation.RelationRitualStep
 import me.meeshy.sdk.model.relation.RelationsConfig
+import me.meeshy.sdk.model.relation.LocationAskAck
+import me.meeshy.sdk.model.relation.LocationAskBody
 import me.meeshy.sdk.model.relation.SharedLocationOwnSnapshotWire
 import me.meeshy.sdk.model.relation.SharedLocationRequestAck
 import me.meeshy.sdk.model.relation.SharedLocationRequestBody
@@ -101,6 +104,16 @@ interface RelationsApi {
         @Body body: SharedLocationRequestBody,
     ): ApiResponse<SharedLocationRequestAck>
 
+    /**
+     * « Tu es où ? » (#23175, #23317) : demande sa position à [userId], dès Ami, une fois par paire toutes les 30 minutes
+     * (`SHARED_LOCATION_REQUEST_TOO_SOON`). Seul son « Oui » renvoie la sienne.
+     */
+    @POST(ApiRoutesRelations.BY_USER_ID_LOCATION_ASK)
+    suspend fun askLocation(
+        @Path("userId") userId: String,
+        @Body body: LocationAskBody,
+    ): ApiResponse<LocationAskAck>
+
     /** Les niveaux, leurs libellés des sept langues et leurs icônes. */
     @GET(ApiRoutesRelations.CONFIG)
     suspend fun config(): ApiResponse<RelationsConfig>
@@ -131,6 +144,10 @@ interface RelationsApi {
         @Path("userId") userId: String,
         @Body body: ListeningCategoryShareBody,
     ): ApiResponse<RelationPersonSettings>
+
+    /** Être prévenu (ou non) des nouveautés de cette personne, hors du cran de son cercle (#23464) ; elle n'en est pas prévenue. */
+    @PUT(ApiRoutesRelations.BY_USER_ID_SETTINGS)
+    suspend fun setNewsNotify(@Path("userId") userId: String, @Body body: NewsNotifyBody): ApiResponse<RelationPersonSettings>
 
     /** Le rituel du Sang : `start` ouvre ou rejoint, `hold` se rejoue tant qu'on tient l'écran, `confirm` scelle. */
     @POST(ApiRoutesRelations.BY_USER_ID_RITUAL)

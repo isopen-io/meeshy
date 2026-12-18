@@ -113,15 +113,16 @@ extension ConversationSyncEngine {
     /// row survived on disk and the next cold start resurrected a conversation
     /// the server no longer knows — inopenable, and only killed by a manual
     /// pull-to-refresh. Its message cache goes with it, mirroring the removal
-    /// path of `deltaSyncCore`.
+    /// path of `deltaSyncCore` — sauf celui d'une conversation chiffrée de bout
+    /// en bout : l'annonce n'est signée par personne (#24493,
+    /// `AnnouncedConversationRemoval`).
     /* partagé entre les fichiers du moteur (#4172) */ func handleConversationDeleted(_ event: ConversationDeletedSocketEvent) async {
         let list = await cache.conversations.load(for: "list").snapshot() ?? []
         guard list.contains(where: { $0.id == event.conversationId }) else { return }
         await cache.conversations.update(for: "list") { conversations in
             conversations.filter { $0.id != event.conversationId }
         }
-        await cache.messages.invalidate(for: event.conversationId)
-        await cache.invalidateConversationMedia(conversationId: event.conversationId)
+        await cache.forgetAnnouncedRemoval(of: event.conversationId, listed: list)
         _conversationsDidChange.send()
         await recomputeTotalUnread()
     }

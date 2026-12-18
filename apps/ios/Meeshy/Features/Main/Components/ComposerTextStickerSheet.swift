@@ -24,8 +24,15 @@ struct ComposerTextStickerSheet: View {
     let onPick: (StickerTemplate) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    /// La largeur de la grille, mesurée une fois posée : elle donne le côté des cases (#22882).
+    @State private var gridWidth: CGFloat?
 
-    private static let previewSide: CGFloat = 104
+    private var cellSide: CGFloat { StickerSheetGrid.cellSide(contentWidth: gridWidth) }
+
+    /// La grille de la feuille de stickers : des cases qui se touchent.
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.fixed(cellSide), spacing: 0), count: StickerSheetGrid.columns(contentWidth: gridWidth))
+    }
 
     private var slots: [String: String] {
         [StickerSlotFiller.textSlot: text]
@@ -43,8 +50,7 @@ struct ComposerTextStickerSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3),
-                          spacing: 10) {
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 0) {
                     ForEach(templates) { gabarit in
                         Button {
                             HapticFeedback.medium()
@@ -53,12 +59,14 @@ struct ComposerTextStickerSheet: View {
                         } label: {
                             StickerTemplatePreview(template: gabarit,
                                                    slots: slots,
-                                                   side: Self.previewSide)
+                                                   side: cellSide)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(StickerPickerView.accessibilityLabel(for: gabarit, slots: slots))
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
                 .padding(20)
             }
             .navigationTitle(String(localized: "composer.textSticker.sheet.title",

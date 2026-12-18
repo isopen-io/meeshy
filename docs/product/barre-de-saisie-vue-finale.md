@@ -2,6 +2,8 @@
 
 > **Proposition du 2026-12-05, révisée par le porteur le 2026-12-06** (lois 9 à 13, loi 4 remplacée), **complétée par ses décisions du 2026-12-06** (section ci-dessous, lois 14 et 15, écrans 3 bis, 13 et 14). Elle porte sur la barre de saisie des messages (`UniversalComposerBar` sur iOS, ses miroirs Android et web). L'ÉTAT des tâches vit dans les issues du jalon [#312](https://github.com/isopen-io/meeshy/milestone/312), jamais ici. La référence est iOS.
 
+> **2026-12-17 — la barre passe sur UNE ligne** : [`barre-de-saisie-une-ligne/`](barre-de-saisie-une-ligne/README.md) supersède les lois 2, 3 et 5 ci-dessous et amende les décisions 15 et 18. Ses critères d'acceptation font foi là où les deux divergent.
+
 - Sources des planches (une par écran) : [`barre-de-saisie-vue-finale/src/`](barre-de-saisie-vue-finale/src/)
 - Captures : [`barre-de-saisie-vue-finale/vues/`](barre-de-saisie-vue-finale/vues/). Elles se régénèrent, aucune n'est posée à la main : `python3 docs/product/barre-de-saisie-vue-finale/build.py` puis `node docs/product/barre-de-saisie-vue-finale/capture.js`.
 - Cadrage du canevas : [`barre-de-saisie-vue-finale/canvas.json`](barre-de-saisie-vue-finale/canvas.json)
@@ -43,14 +45,14 @@
 | # | Écran | Capture | Ce qu'il fixe |
 |---|---|---|---|
 | 1 | Repos | [`vues/Main.png`](barre-de-saisie-vue-finale/vues/Main.png) | deux rangées ; caméra en haut à droite ; micro dans le champ, (@) juste avant (FR) ; un sticker (le plus récent) à droite du champ |
-| 2 | Écriture | [`vues/Ecriture.png`](barre-de-saisie-vue-finale/vues/Ecriture.png) | bande d'emojis tirés du texte (loi 9) ; protection armée rappelée par la seule couleur de l'outil ; sticker suggéré ; envoi |
+| 2 | Écriture | [`vues/Ecriture.png`](barre-de-saisie-vue-finale/vues/Ecriture.png) | bande d'emojis tirés du texte (loi 9) ; protection armée rappelée par la seule couleur de l'outil ; sticker suggéré ; Retour envoie (décision 16 — la capture montre encore l'ancien bouton) |
 | 3 | Mentions | [`vues/Mentions.png`](barre-de-saisie-vue-finale/vues/Mentions.png) | chips horizontales dans la bande : MEMBRES d'abord, puis contacts ; avatar décoré et cerclé, présence servie, nom des contacts ; « @Ma » filtre (lois 10 et 14) |
 | 3 bis | Mention insérée | [`vues/MentionInseree.png`](barre-de-saisie-vue-finale/vues/MentionInseree.png) | la chip touchée devient le jeton « @Maman » ; la bande revient aux emojis du texte (loi 14) |
 | 4 | Texte long | [`vues/TexteLong.png`](barre-de-saisie-vue-finale/vues/TexteLong.png) | (@) et (FR) posés en verre par-dessus le texte (loi 10) ; compteur encore caché |
 | 5 | Protection armée, détail | [`vues/ProtectionDetail.png`](barre-de-saisie-vue-finale/vues/ProtectionDetail.png) | le détail de l'éphémère dans la bande au-dessus de la rangée d'outils, avec son décompte « s'efface dans 3 s » (loi 12) |
 | 6 | Protection armée, après | [`vues/ProtectionApres.png`](barre-de-saisie-vue-finale/vues/ProtectionApres.png) | détail disparu ; seule la couleur de la flamme le rappelle |
 | 7 | Compteur à 50 restants | [`vues/CompteurProche.png`](barre-de-saisie-vue-finale/vues/CompteurProche.png) | le compteur apparaît et compte ce qui reste, « 47 » (loi 13) |
-| 8 | Limite dépassée | [`vues/CompteurDepasse.png`](barre-de-saisie-vue-finale/vues/CompteurDepasse.png) | la frappe continue ; « −12 » en couleur d'erreur ; envoi désactivé |
+| 8 | Limite dépassée | [`vues/CompteurDepasse.png`](barre-de-saisie-vue-finale/vues/CompteurDepasse.png) | la frappe continue ; « −12 » en couleur d'erreur ; Retour vibre et n'envoie pas, verbe « Envoyer (n) » ou coche d'édition éteints (décision 23 — la capture montre encore l'ancien bouton) |
 | 9 | Sticker suggéré | [`vues/Sticker.png`](barre-de-saisie-vue-finale/vues/Sticker.png) | un sticker tiré du message (« anniversaire » → gâteau) ; le toucher ouvre l'onglet Stickers (loi 11) |
 | 10 | Panneau d'ajout | [`vues/Panneau.png`](barre-de-saisie-vue-finale/vues/Panneau.png) | filtres en haut, neuf onglets en bas, poignée de défilement rapide, sélection numérotée, zone d'attachement, compte sur (+) (loi 4) |
 | 11 | Panneau sur Stickers | [`vues/PanneauStickers.png`](barre-de-saisie-vue-finale/vues/PanneauStickers.png) | l'onglet Stickers ouvert par le sticker suggéré, filtres et poignée par pack |
@@ -86,7 +88,45 @@ Demande du porteur du 2026-12-07 (« Il faut voir la planche, le plan et bien pa
 | 6 | **Les emojis passent EN HAUT, plus rien à droite** | La rangée d'emojis rapides encore posée à DROITE du champ (`UniversalComposerBar+Send.swift:85`, `QuickEmojiGrid`) se retire : les emojis vivent dans la bande du haut, tirés du texte (loi 9). La place à droite revient au sticker suggéré (loi 11) ou à l'envoi. |
 | 7 | **Le panneau sous la barre montre les VUES en ligne et se tire au doigt** | Voir [`panneau-d-ajout-vue-finale.md`](panneau-d-ajout-vue-finale.md) § « Décisions du 2026-12-07 ». |
 
+### Retours du porteur du 2026-12-07 après-midi (#22767)
+
+| # | Décision | Ce qu'elle change |
+|---|---|---|
+| 8 | **Les emojis du texte s'AJOUTENT en tête des habituels, ils ne les remplacent jamais** | Pendant la saisie, la bande porte d'abord les emojis que le texte appelle (au plus une dizaine, le dernier mot d'abord), puis la rangée habituelle (récents, puis défauts), sans doublon. « joyeux anniversaire » ⇒ 🎂 🎉 … puis 😂 ❤️ 👍 … (`ComposerTextEmojis.suggestions`). |
+| 9 | **Un sticker à DROITE du champ : la décision 6 ne l'a jamais retiré** | « Plus rien à droite » visait la rangée d'emojis rapides, pas le sticker. À droite du champ, UN sticker : celui que le texte appelle (par les mêmes emojis que la bande, calcul sur l'appareil, rien n'est envoyé au serveur, E2EE compris), sinon le plus récent, sinon le premier du catalogue (`ComposerStickerSuggestion`). Au repos il prend la place de l'envoi ; pendant la saisie il est juste avant lui. Le toucher ouvre le panneau d'ajout EN LIGNE sous la barre, sur l'onglet Stickers (voir 12). |
+| 10 | **Les chips de mention portent la couleur de la PERSONNE** | Le verre de la chip est teinté de la couleur qui représente le membre ailleurs dans l'app (`DynamicColorGenerator.colorForName`, la même que son avatar), jamais de celle de la conversation ; le nom reste en encre primaire (AA). Livré par 416694f89b. |
+| 11 | ~~**Le glissé vers le bas qui réduit la barre est FRANC**~~ (remplacée par la décision 15) | Aucun doigt parti du champ (ou de ses poignées, 16 pt autour), ni aucun doigt pendant qu'une sélection est posée, ne réduit la barre : sélectionner, étendre une sélection, déplacer le curseur à la loupe restent libres. Ailleurs, le glissé s'engage seulement s'il part nettement vers le bas (\|dy\| > 2·\|dx\|) et réduit au-delà de 80 pt ; un doigt parti de travers est abandonné pour tout le toucher ; la barre suit le doigt et revient au ressort sous le seuil (`ComposerSwipeDownLaw`, `ComposerRowDragRoute`). |
+| 12 | **La case du sticker est celle de la planche, et le panneau s'ouvre sur l'écran 11** (relecture du lot, #22767) | La case est un carré crème plein (ambre du kit à 10 %, 18 % en sombre) que le sticker remplit ; tiré du texte, elle porte la bordure d'accent de la conversation, le plus récent n'en a pas (écrans 1, 2, 9, `ComposerStickerCell`). Toucher la case ouvre l'onglet Stickers sur ses filtres EN HAUT — « Suggérés · Récents · Favoris · Fête · Amour · … · Tous » —, « Suggérés » actif quand le sticker vient du texte (« Récents » quand il est le plus récent), une section « Suggérés pour « mot » » en quatre colonnes de cases crème, le sticker de la barre encadré, puis une section par filtre ; choisir un filtre amène sa section en tête, la poignée de défilement nomme la section (`ComposerStickerShelf`). Un filtre vide est ABSENT (pas de « Suggérés » sans mot qui appelle un sticker, pas de « Favoris » sans favori). « Tous » rend dans le panneau la feuille complète (recherche, packs, gabarits, boutique) : rien de ce qu'elle offrait ne se perd. Les intentions du catalogue Mee nomment les filtres ; la planche dessine « Rire », que le catalogue n'a pas (« Fête » couvre « Rire et fêter »). Le panneau reçoit l'onglet par sa sélection (`MeeshyAddPanel(selection:)`), jamais par une nouvelle identité : toucher la case quand il est ouvert sur Galerie change d'onglet sans perdre la sélection, le défilement ni la détente. |
+| 13 | ~~**Le glissé juge sa direction sur le CHEMIN, et la sélection garde tout doigt**~~ (relecture du lot, #22767 ; remplacée par la décision 15) | Tant que le doigt n'a pas pris de direction franche, le geste attend : il n'est ni engagé ni abandonné (7 pt de côté pour 8 pt vers le bas, puis franchement vers le bas, réduit la barre). Il n'est abandonné que plutôt horizontal ou vers le haut (`ComposerSwipeDownLaw.direction`). Une sélection posée garde le doigt d'où qu'il parte, bande d'emojis et rangée d'outils comprises, pas seulement la rangée du champ. |
+| 14 | **Le texte se lit une fois par frappe** (relecture du lot, #22767) | La bande et le sticker partagent la même lecture (`ComposerTextReading`, gardée par la barre tant que le texte ne change pas) : un texte long collé n'est plus découpé trois fois à chaque caractère. La bande porte au plus vingt emojis : dix tirés du texte, puis dix habituels. « joyeux » seul n'appelle plus 🎉 (« joyeux Noël »). |
+
+### Retour du porteur du 2026-12-07, 18 h 45
+
+| # | Décision | Ce qu'elle change |
+|---|---|---|
+| 15 | **Plus AUCUN glissé sur la barre de saisie** | Le glissé vers le bas qui réduisait la barre, cachait le clavier ou fermait le panneau d'ajout n'existe plus, quel que soit son seuil : sélectionner, étendre une sélection et déplacer le curseur sont libres partout. Pour cacher : le ⌄ de la barre, ou le défilement franc du fil vers les messages anciens (`KeyboardFirstScrollGate`), qui ferme le clavier ET le panneau du (+) (`ComposerAddPanelPresence`). Seul l'appui parti du micro reste un geste de la rangée (`ComposerRowDragRoute`). `ComposerSwipeDownLaw`, `ComposerSwipeDownArea` et la poignée de la barre minimisée se retirent. |
+
 Tableau des écrans mis à jour : les écrans 2, 3, 3 bis et 5 se lisent avec la bande AU-DESSUS de la rangée d'outils (emplacement des options de l'éphémère) ; l'écran 2 n'a plus d'emojis rapides à droite, seulement le sticker. Les captures de `vues/` ont été régénérées dans le lot de la bande (`build.py` puis `capture.js`, #22692). Pendant une prise vocale la bande se vide : toute la plaque est l'enregistreur (loi 5).
+
+### Retours du porteur du 2026-12-07, 20 h 45
+
+| # | Décision | Ce que ça veut dire |
+|---|---|---|
+| 16 | **Plus de bouton d'envoi : la touche Retour envoie** | La barre ne porte plus de bouton d'envoi. La touche Retour du clavier (`.submitLabel(.send)`, teintée de l'accent) envoie toujours, texte long compris : la borne des sept mots qui la changeait en saut de ligne est retirée (un texte multi-lignes reste possible par collage, et Maj/Option + Retour au clavier matériel). Pièces jointes seules : Retour envoie aussi ; le micro reste pour le vocal, la plaque d'enregistrement garde son envoi. Les cadres à mots passent à l'appui long du sticker suggéré (action VoiceOver nommée, présente seulement si l'hôte sait les envoyer). Remplace la loi 11 sur ce point (« au repos le sticker remplace l'envoi »). |
+| 17 | **Le (@) est très transparent, le texte passe dessous** | L'icône (@) n'a plus de disque plein : son glyphe garde l'encre lisible de l'accent, à 28 % d'opacité ; le texte saisi passe dessous et se lit au travers, le champ n'est pas tronqué, la cible reste de 44 pt. |
+| 18 | **Les emojis de la bande s'affichent en continu** | La rangée est visible dès le repos, avant toute frappe et sans focus (rangée habituelle, puis les emojis du texte concaténés en tête, décision 9). Elle défile avec une marge de début et de fin plus large que le rayon de la plaque, et ses bords se fondent. Les options d'un outil (éphémère, effets), les mentions et le détail d'une protection la remplacent ; elle revient quand ils se ferment. |
+| 19 | **Le sticker est posé sur la barre, sans cadre, et suit le texte** | Plus de case crème ni de bordure (remplace la décision 12 pour la barre ; les cases du panneau restent). Le sticker est choisi d'après le texte en cours, mis à jour quand la frappe marque une pause (280 ms), et change en tourbillon ; texte vide : le plus récent, sinon le premier du catalogue. Le toucher ouvre toujours l'onglet Stickers sous la barre. |
+
+### Relecture du lot `ios-panneau-graine`, 2026-12-08
+
+| # | Décision | Ce que ça veut dire |
+|---|---|---|
+| 20 | **Le panneau ouvert porte l'envoi : « Envoyer (n) »** | Ouvrir le (+) retire le clavier, donc la touche Retour — au doigt, au clavier matériel de l'iPad (le champ n'a plus le focus) et pour VoiceOver. Sans bouton d'envoi dans la barre (décision 16), envoyer des pièces seules coûtait trois gestes (toucher le champ, attendre le clavier, Retour). Le panneau sous la barre porte donc, dès qu'il y a quelque chose à envoyer, le verbe « Envoyer (n) » (n = pièces de la zone ; « Envoyer » pour un texte seul ; « Enregistrer » en édition) : un geste, comme Retour, qui envoie puis referme le panneau. Retour du clavier matériel le déclenche aussi (action par défaut). Rien à envoyer : pas de verbe. Au-delà de la limite, le verbe reste visible et ÉTEINT (écran 8). Loi : `ComposerAddPanelVerbLaw`, verbe du kit K56 désormais servi dans les deux présentations. |
+| 21 | **Une édition a une action visible : la coche** | En édition, le sticker s'efface et une coche « Enregistrer les modifications », teintée de l'accent, prend sa place à droite du champ ; éteinte au-delà de la limite. Retour enregistre toujours. |
+| 22 | **La rangée d'emojis au repos se décide par hôte** | Conversation, commentaires, détail d'une publication, message rapide d'une fiche : la rangée est là dès le repos (décision 18). Story et réponse à un média, où la barre est posée PAR-DESSUS l'image qu'on regarde : la rangée ne paraît que la barre engagée (champ au focus ou texte tapé) — au repos, 44 pt d'emojis couvriraient le média. Le détail d'une protection armée et les mentions passent dans les deux cas (`emojiBandAtRest`, `ComposerFieldBandOccupant.resolve`). |
+| 23 | **Au-delà de la limite, l'envoi bloqué se voit** | Plus de bouton d'envoi à éteindre : le compteur négatif en couleur d'erreur (loi 13), la vibration d'erreur à Retour, et le verbe « Envoyer (n) » ou la coche d'édition visibles mais éteints quand ils sont à l'écran. |
+
+Tableau des écrans relu (décisions 16 à 23) : l'écran 2 n'a plus d'« envoi » à droite — le sticker seul, Retour envoie ; l'écran 8 se lit « la frappe continue ; « −12 » en couleur d'erreur ; Retour vibre et n'envoie pas ; verbe ou coche éteints ». Les captures `vues/Ecriture.png` et `vues/CompteurDepasse.png` montrent encore le bouton d'envoi : elles sont PÉRIMÉES sur ce point et se régénèrent (`build.py` puis `capture.js`) au prochain passage de la planche ; le tableau ci-dessus fait foi en attendant.
 
 ## Les issues
 
@@ -102,6 +142,7 @@ Tableau des écrans mis à jour : les écrans 2, 3, 3 bis et 5 se lisent avec la
 | #22484 | (@) avant la langue ; mentions en chips dans la bande |
 | #22485 | Un seul sticker suggéré à la place des emojis rapides |
 | #22489 | Le détail d'une protection armée s'efface après quelques secondes |
+| #22767 | iOS : emojis du texte en tête des habituels, sticker suggéré à droite, glissé franc (retours porteur) |
 | #22490 | Compteur à 50 caractères de la limite ; dépasser désactive l'envoi sans bloquer la frappe |
 | #22601 | iOS : une passerelle sans Scènes ni Kernel ne les fait pas voir ; un vrai échec propose « Réessayer » (demande 5) |
 | #22602 | iOS : « Ajouter à mon Kernel » par appui long sur tout média enregistrable (loi 15) |

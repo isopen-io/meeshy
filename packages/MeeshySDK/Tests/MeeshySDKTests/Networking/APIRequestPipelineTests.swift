@@ -121,6 +121,13 @@ final class APIRequestPipelineTests: XCTestCase {
         ))
     }
 
+    func test_shouldRetry_identityLookupBudget_isNeverReplayed() {
+        let budget = Data(#"{"success":false,"error":"Trop d'identités demandées","code":"IDENTITY_LOOKUP_BUDGET_EXCEEDED"}"#.utf8)
+
+        XCTAssertEqual(PersonIdentitiesService.budgetRefusalCode, "IDENTITY_LOOKUP_BUDGET_EXCEEDED")
+        XCTAssertTrue(APIRetryPolicy.isNeverReplayed(statusCode: 429, data: budget))
+    }
+
     func test_delay() {
         XCTAssertEqual(APIRetryPolicy.delay(statusCode: 503, attempt: 1, retryAfter: "60"), 30)
         XCTAssertEqual(APIRetryPolicy.delay(statusCode: 503, attempt: 1, retryAfter: "2"), 2)

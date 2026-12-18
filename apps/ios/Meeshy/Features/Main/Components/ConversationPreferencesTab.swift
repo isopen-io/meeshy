@@ -207,8 +207,7 @@ struct ConversationPreferencesTab: View {
             .buttonStyle(.plain)
             .sheet(isPresented: $showAppearanceSheet) {
                 ConversationAppearanceSheet(
-                    conversationId: conversation.id,
-                    initial: conversation.userState.appearance,
+                    conversation: conversation,
                     accentColor: conversation.colorPalette.primary
                 )
                 .presentationDetents([.large])

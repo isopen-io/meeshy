@@ -28,6 +28,12 @@ public nonisolated enum MeeshyKeyShortcutLaw {
         isKeyboardConnected && !isCompactWidth
     }
 
+    /// La sonde du clavier n'a rien à dire là où les raccourcis ne s'affichent jamais : `GCKeyboard` monte
+    /// GameController à son premier appel, sous la première image d'un démarrage à froid (#24180).
+    public static func probesKeyboard(isCompactWidth: Bool) -> Bool {
+        !isCompactWidth
+    }
+
     private static func modifier(of key: MeeshyKey) -> EventModifiers? {
         switch key {
         case .primary: return .command
@@ -71,7 +77,7 @@ public extension View {
 }
 
 private struct MeeshyHardwareKeyboardHost: ViewModifier {
-    @State private var isConnected = MeeshyHardwareKeyboard.isConnected
+    @State private var isConnected = false
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     func body(content: Content) -> some View {
@@ -79,6 +85,10 @@ private struct MeeshyHardwareKeyboardHost: ViewModifier {
             .environment(\.meeshyHasKeyboard, MeeshyKeyShortcutLaw.showsHints(isKeyboardConnected: isConnected,
                                                                              isCompactWidth: sizeClass == .compact))
             #if canImport(GameController)
+            .task(id: sizeClass) {
+                guard MeeshyKeyShortcutLaw.probesKeyboard(isCompactWidth: sizeClass == .compact) else { return }
+                isConnected = MeeshyHardwareKeyboard.isConnected
+            }
             .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in isConnected = true }
             .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in
                 isConnected = MeeshyHardwareKeyboard.isConnected

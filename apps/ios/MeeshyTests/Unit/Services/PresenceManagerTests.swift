@@ -92,6 +92,8 @@ final class PresenceManagerTests: XCTestCase {
     /// sans elle doit être NOMMÉ ici, avec sa raison : un nouvel avatar de pair
     /// sans présence rougit.
     private static let avatarsWithoutPresence: [String: String] = [
+        "LocationAsk/LocationAskSheet.swift": "la demande de position ne transporte pas la présence de qui la pose",
+        "LocationAsk/LocationKnownPins.swift": "une position connue est DATÉE : un point vivant mentirait sur une épingle ancienne",
         "Auth/LinkSignInConfirmationSheet.swift": "soi — l'avatar du compte connecté",
         "Auth/Signup/SignupView+Card.swift": "soi — l'avatar du compte connecté",
         "Onboarding/OnboardingProfileCard.swift": "soi — l'avatar du compte connecté",
@@ -109,6 +111,8 @@ final class PresenceManagerTests: XCTestCase {
         "MeeshyUI/Profile/UserProfileSheet+ConversationsTab.swift": "entité — groupe, communauté, conversation, message sans compte",
         "Main/Components/ContactCard/ContactCardDetailSheet.swift": "contexte qui ne peint aucun point (showsOnlineDot == false) ou carte de présence séparée",
         "Stories/Views/StoryAuthorIdentityCard.swift": "contexte qui ne peint aucun point (showsOnlineDot == false) ou carte de présence séparée",
+        "Main/Components/ComposerContactsPage.swift": "contact du carnet de l'appareil — pas un compte Meeshy, aucune présence servie",
+        "Main/Components/ComposerRecentsPage.swift": "contact du carnet de l'appareil — pas un compte Meeshy, aucune présence servie",
         "Bring/BringRingView.swift": "Bring qui sonne — `BringIncoming` (la charge du push) ne porte aucune présence servie (#13936)",
         "Contacts/BlockedTab.swift": "bloqué — aucune présence ne se montre",
         "Settings/Views/BlockedUsersView.swift": "bloqué — aucune présence ne se montre",
@@ -145,6 +149,7 @@ final class PresenceManagerTests: XCTestCase {
         "MeeshyUI/JoinFlow/JoinFlowScreen.swift": "la passerelle ne sert aucune présence à cette charge (créateur d'un lien expiré, vu par un visiteur)",
         "MeeshyUI/Profile/LinksFaceStack.swift": "visage d'un lien — il dit qui est venu, jamais qui est en ligne ; `LinksFaceMember` ne porte aucune présence",
         "MeeshyUI/Profile/ProfileInCommonParts.swift": "amis en commun — `InCommonFriend` ne porte aucune présence servie",
+        "MeeshyUI/Conversation/ConversationBannedMembersSection.swift": "banni — la ligne est fermée, la liste servie ne porte aucune présence, par contrat (#23697)",
         "MeeshyUI/Community/CommunityJoinRequestsSection.swift": "demande d'entrée — `APICommunityJoinRequest` ne porte aucune présence servie (non-membre)",
         "SharedLocation/Map/LocationMapPinsLayer.swift": "fond du badge d'une épingle — l'épingle porte déjà la présence servie, l'avatar complet ne la redouble pas (#21325)",
         "Contacts/FriendSuggestionCard.swift": "suggestion d'ami — `FriendSuggestion` ne porte aucune présence, par contrat (#21314)",

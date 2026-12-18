@@ -249,11 +249,14 @@ final class ConversationHeaderFlameTests: XCTestCase {
         let send = try String(contentsOf: Self.appFile("Meeshy/Features/Main/ViewModels/ConversationViewModel+Send.swift"), encoding: .utf8)
         let code = AppSourceGuard.stripComments(send)
         guard let guardRange = code.range(of: "guard SendEligibility.canSend("),
-              let replayRange = code.range(of: "HeaderFlameReplay.messageSent(in: conversationId)") else {
-            return XCTFail("l'envoi doit signaler la flamme de sa conversation")
+              let departureRange = code.range(of: "MessageDeparture().mark(outgoing, in: conversationId)") else {
+            return XCTFail("l'envoi doit marquer son départ, qui signale la flamme de sa conversation")
         }
-        XCTAssertLessThan(guardRange.lowerBound, replayRange.lowerBound,
+        XCTAssertLessThan(guardRange.lowerBound, departureRange.lowerBound,
                           "un envoi refusé par la garde ne fait pas jouer la flamme")
+        let departure = AppSourceGuard.stripComments(try String(contentsOf: Self.appFile("Meeshy/Features/Main/ViewModels/Conversation/MessageDeparture.swift"), encoding: .utf8))
+        XCTAssertTrue(departure.contains("HeaderFlameReplay.messageSent(in: conversationId)"),
+                      "le départ d'un message fait jouer la flamme de sa conversation")
     }
 
     func test_replaySignal_carriesTheConversationId() {

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kernel_attempt_succeeded">Succeeded</string>
+    <string name="kernel_attempt_failed">Failed</string>
+    <string name="kernel_journal_loading">Reading the attempt log</string>
+</resources>

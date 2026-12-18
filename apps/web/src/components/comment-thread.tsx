@@ -12,7 +12,7 @@ import type { CommentGestureHandlers } from '@/components/comment-row';
 import { findCardPost } from '@/lib/api/card-caches';
 import type { CommentGestureFailure, CommentGestureRequest } from '@/lib/api/comment-gestures';
 import type { FeedPost } from '@/lib/api/feed-pages';
-import { commentAction, commentGestureAction, loadCommentRepliesAction, replayCommentsAction, reportCommentAction, useComments } from '@/lib/api/query';
+import { commentAction, commentGestureAction, loadCommentRepliesAction, replayCommentsAction, reportCommentAction, transcribeCommentVoiceAction, useComments } from '@/lib/api/query';
 import type { PickedSticker } from '@/components/composer-sticker-sheet';
 import type { PostMediaUploadResult } from '@/lib/api/post-media-upload';
 import { flattenCommentPages, type CommentInfiniteData, type CommentStickerSend, type PostComment } from '@/lib/api/publication-comments';
@@ -330,15 +330,16 @@ export function CommentThread({
   );
 
   /**
-   * LE STICKER, UN COMMENTAIRE À LUI SEUL (#9318, la forme de #9080) — son
-   * image monte en `PostMedia` (contexte `comment`), puis le descripteur et
-   * l'image partent ensemble ; `commentStickerOf` relira l'image au premier rang.
+   * LE STICKER, SEUL OU AVEC SON TEXTE (#9318, la forme de #9080 ; #23514) —
+   * son image monte en `PostMedia` (contexte `comment`), puis le descripteur,
+   * l'image et le texte du champ partent ensemble ; `commentStickerOf` relira
+   * l'image au premier rang.
    */
   const onSendSticker = useCallback(
-    async ({ file, sticker }: PickedSticker): Promise<CommentComposerResult> => {
+    async ({ file, sticker }: PickedSticker, content: string): Promise<CommentComposerResult> => {
       const picture = await uploadMedia(file);
       if (!picture.ok) return { ok: false, message: 'comments.media.upload_failed' };
-      return deliver({ content: '', media: [], sticker: { sticker, picture: picture.data } });
+      return deliver({ content, media: [], sticker: { sticker, picture: picture.data } });
     },
     [uploadMedia, deliver],
   );
@@ -443,6 +444,7 @@ export function CommentThread({
               else setImaging(imageRequestOf(comment, servedText, showsOriginal));
             },
             postImageableOf,
+            onTranscribeVoice: (commentId) => transcribeCommentVoiceAction(postId, commentId),
             onCopy: (text) => void copyPlainText(text).then((outcome) => say(outcome === 'copied' ? 'feed.post.copied' : 'feed.post.copy_failed')),
             onReport: (commentId, reason) =>
               void reportCommentAction(commentId, reason).then((outcome) => {

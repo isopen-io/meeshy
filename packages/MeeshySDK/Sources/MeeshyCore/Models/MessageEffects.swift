@@ -37,7 +37,22 @@ public struct MessageEffectFlags: OptionSet, Codable, Sendable, Hashable {
     public var hasLifecycleEffect: Bool { !intersection(.lifecycleMask).isEmpty }
     public var hasAppearanceEffect: Bool { !intersection(.appearanceMask).isEmpty }
     public var hasPersistentEffect: Bool { !intersection(.persistentMask).isEmpty }
-    public var hasAnyEffect: Bool { rawValue != 0 }
+    /// Un EFFET, pas un attribut de présentation : le palier de taille du texte (bits 20 à 22) n'en est pas un.
+    public var hasAnyEffect: Bool { !subtracting(.textScaleMask).isEmpty }
+    /// Le nombre d'effets posés, palier de taille exclu.
+    public var effectCount: Int { subtracting(.textScaleMask).rawValue.nonzeroBitCount }
+
+    /// Les trois bits du palier de taille du texte (#23152), libres sur l'axe persistant.
+    public static let textScaleMask = MessageEffectFlags(rawValue: 0b111 << MessageTextScale.shift)
+
+    /// Le palier de taille du texte envoyé, de `MessageTextScale.minStep` à `maxStep` ; 0 par défaut.
+    public var textScaleStep: Int {
+        get { MessageTextScale.step(code: Int((rawValue & Self.textScaleMask.rawValue) >> MessageTextScale.shift)) }
+        set {
+            let code = UInt32(MessageTextScale.code(step: newValue)) << MessageTextScale.shift
+            self = MessageEffectFlags(rawValue: (rawValue & ~Self.textScaleMask.rawValue) | code)
+        }
+    }
 }
 
 // MARK: - MessageEffects (flags + parameters)
@@ -84,6 +99,8 @@ public struct MessageEffects: Codable, Sendable, Hashable {
 
     public static let none = MessageEffects()
     public var hasAnyEffect: Bool { flags.hasAnyEffect }
+    /// Des bits à transmettre — effets OU palier de taille du texte (#23152) : c'est ce que l'envoi lit.
+    public var carriesFlags: Bool { !flags.isEmpty }
 
     /// Ce qu'il faut RÉELLEMENT rendre pour ce message, ici et maintenant.
     ///
@@ -155,4 +172,39 @@ public struct MessageEffectPlan: Equatable, Sendable {
 
 public enum ExplodeStyle: String, Codable, Sendable, CaseIterable {
     case burst, shatter, dissolve
+}
+
+/// **La taille du texte envoyé** (#23152) — miroir de `packages/shared/types/message-text-scale.ts`.
+///
+/// Un PALIER, jamais un flottant libre : il se rend pareil sur les trois plateformes et reste RELATIF à la
+/// taille de texte du lecteur. Il loge sur trois bits libres de l'axe persistant de `effectFlags` (20 à 22),
+/// que la passerelle persiste et sert déjà partout ; un ancien client les ignore. Code 0 = défaut, 1 à 6 = les
+/// paliers non nuls, 7 réservé (lu comme le défaut).
+public enum MessageTextScale {
+    public static let shift: UInt32 = 20
+    public static let minStep = -2
+    public static let maxStep = 4
+    public static let steps = Array(minStep...maxStep)
+    /// La course verticale du doigt qui fait passer d'un palier au suivant, en points.
+    public static let stepDistance: Double = 28
+
+    private static let nonDefaultSteps = [-2, -1, 1, 2, 3, 4]
+    private static let factors: [Int: Double] = [-2: 0.8, -1: 0.9, 0: 1, 1: 1.25, 2: 1.5, 3: 2, 4: 2.5]
+
+    public static func factor(_ step: Int) -> Double { factors[clamped(step)] ?? 1 }
+
+    /// Glisser vers le HAUT (translation négative) agrandit, vers le BAS réduit.
+    public static func step(forVerticalTranslation translation: Double) -> Int {
+        clamped(Int((-translation / stepDistance).rounded()))
+    }
+
+    static func clamped(_ step: Int) -> Int { min(max(step, minStep), maxStep) }
+
+    static func code(step: Int) -> Int {
+        nonDefaultSteps.firstIndex(of: clamped(step)).map { $0 + 1 } ?? 0
+    }
+
+    static func step(code: Int) -> Int {
+        (1...nonDefaultSteps.count).contains(code) ? nonDefaultSteps[code - 1] : 0
+    }
 }

@@ -103,6 +103,8 @@ struct MessageMenuFacts: Equatable {
     var stickerFavorite: Bool? = nil
     var stickerAddable = false
     var hasDefaultExportFormat = false
+    /// Le Kernel est disponible sur ce serveur et dans ce build (#22453).
+    var offersKernel = false
 }
 
 // MARK: - La fabrique unique
@@ -140,7 +142,8 @@ extension MessageMenuContext {
             ),
             stickerFavorite: MessageStickerFavorite.state(for: message.sticker),
             stickerAddable: ReceivedSticker.offersAdd(for: message, known: ReceivedStickerLedger.shared.ids),
-            hasDefaultExportFormat: MessageCardExportMenu.hasDefaultFormat
+            hasDefaultExportFormat: MessageCardExportMenu.hasDefaultFormat,
+            offersKernel: KernelEntryAvailability.isAvailable()
         )
         return make(message: message, facts: facts, authority: authority, now: now)
     }
@@ -190,6 +193,8 @@ extension MessageMenuContext {
             hasEditRevisions: facts.hasEditRevisions,
             hasCallSummary: message.callSummary != nil,
             saveableAttachmentCount: message.attachments.filter { $0.type != .location }.count,
+            offersKernel: KernelEntryAvailability.offersKeep(kernelAvailable: facts.offersKernel,
+                                                             isRegistered: authority.viewer.isRegistered),
             canComposeMedia: ComposableAttachment.offers(message: message),
             stickerFavorite: facts.stickerFavorite,
             isSticker: message.sticker != nil,
@@ -246,6 +251,7 @@ enum MessageMenuPolicyInput {
     static func subject(of message: Message) -> MessageContentKind.Subject {
         let notice = message.messageSource == .system || message.callSummary != nil
             || message.joinNotice != nil || message.captureNotice != nil || message.arrivalsNotice != nil
+            || message.callActionNotice != nil
         let pieces = message.attachments.map { piece -> MessageContentKind.Piece? in
             MessageContentKind.Piece(
                 mimeType: piece.mimeType, originalName: piece.originalName, fileName: piece.fileName,

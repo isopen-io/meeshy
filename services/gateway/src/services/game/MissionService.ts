@@ -255,7 +255,7 @@ const drawnOf = (row: DailyMission): DrawnMission => ({
  * concurrents n'en écrivent qu'un, et une mission achevée entre-temps garde le sien.
  */
 export async function replaceImpossibleMissionRows(
-  prisma: Pick<PrismaClient, 'dailyMission'>,
+  prisma: Pick<PrismaClient, 'dailyMission' | '$runCommandRaw'>,
   params: {
     readonly userId: string;
     readonly dayKey: string;
@@ -272,9 +272,10 @@ export async function replaceImpossibleMissionRows(
     missions: params.rows.map((row) => ({ ...drawnOf(row), completed: row.completedAt !== null })),
   });
   if (replacements.length === 0) return [...params.rows];
+  let replaced = 0;
   for (const { index, mission } of replacements) {
     const row = params.rows[index]!;
-    await prisma.dailyMission.updateMany({
+    const written = await prisma.dailyMission.updateMany({
       where: { id: row.id, templateKey: row.templateKey, ...NOT_COMPLETED },
       data: {
         templateKey: mission.templateKey,
@@ -288,7 +289,10 @@ export async function replaceImpossibleMissionRows(
         seen: [],
       },
     });
+    replaced += written.count;
   }
+  // Un gabarit remplacé change la mission servie : la révision monte (#22730).
+  if (replaced > 0) await stampGameRevisionAfterWrite(prisma, params.userId);
   const fresh = await prisma.dailyMission.findMany({ where: { id: { in: params.rows.map((row) => row.id) } } });
   return params.rows.map((row) => fresh.find((candidate) => candidate.id === row.id) ?? row);
 }
@@ -386,6 +390,7 @@ export class MissionService {
 
     // De l'emplacement 2 vers l'emplacement 0 : un tirage complet interrompu ne laisse jamais l'acte facile seul, la
     // forme du premier Rêve (`isDreamWhole`).
+    let drawn = false;
     for (const [slot, mission] of [...draw.missions.entries()].reverse()) {
       if (taken.has(slot)) continue;
       try {
@@ -409,11 +414,14 @@ export class MissionService {
             rerolledAt: null,
           },
         });
+        drawn = true;
       } catch (err) {
         // Un accès concurrent a tiré le même emplacement : sa ligne fait foi.
         if (!isP2002(err)) throw err;
       }
     }
+    // Le tirage est une lecture qui ÉCRIT : les missions posées changent le bloc servi, la révision monte (#22730).
+    if (drawn) await stampGameRevisionAfterWrite(this.prisma, userId);
     return {
       dayKey,
       unlocked,

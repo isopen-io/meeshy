@@ -102,6 +102,17 @@ export interface LocationShareRequestedNotificationMetadata extends BaseNotifica
 }
 
 /**
+ * Metadata pour location_ask et location_ask_answered (#23174). `userId` est l'AUTRE personne (le
+ * demandeur, ou celui qui a répondu) ; `askId` est la cible des actions Oui / Non. Aucune coordonnée.
+ */
+export interface LocationAskNotificationMetadata extends BaseNotificationMetadata {
+  readonly action: 'view_profile';
+  readonly userId: string;
+  readonly askId?: string;
+  readonly answer?: 'yes' | 'no';
+}
+
+/**
  * Metadata pour blood_proximity (#20540). `userId` est l'AUTRE Sang : le toucher ouvre sa carte.
  * Seule la distance arrondie à 50 m se range ({@link bloodProximityNotificationMetadata}) : ni
  * coordonnée, ni précision, ni heure du point.

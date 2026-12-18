@@ -113,7 +113,7 @@ internal fun MissionsGestures(
     val missions = game.missions
     GameCard(title = stringResource(R.string.game_missions_title)) {
         if (missions.showsDoorOnly) {
-            GameNote(gameString(GameCopyLaws.missionsLocked(game.level.shown.level)))
+            MissionsDoor(level = game.level.shown.level)
             return@GameCard
         }
         val timezone = gestures.accountTimezone

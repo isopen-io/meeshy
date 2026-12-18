@@ -22,7 +22,7 @@ extension CallView {
     func pipCenter(_ corner: PiPCorner, in container: CGSize, size: CGSize = CallSelfTileScale.standard.size, safeArea: EdgeInsets = .init()) -> CGPoint {
         let yields = selfTileYieldsToRails(in: container)
         let edge = { (inset: CGFloat) in CallRailsLayout.selfTileEdgeDistance(ownInset: inset + Self.pipMargin, safeHorizontal: Self.railsSafeHorizontal, yieldsToRails: yields) }
-        return corner.center(of: size, in: container, insets: EdgeInsets(top: safeArea.top + QualityThresholds.pipTopClearance + selfTileTopBannerClearance, leading: edge(safeArea.leading), bottom: safeArea.bottom + QualityThresholds.pipBottomClearance, trailing: edge(safeArea.trailing)))
+        return corner.center(of: size, in: container, insets: EdgeInsets(top: CallHeaderIndicatorPlacement.selfTileTop(base: safeArea.top + QualityThresholds.pipTopClearance, corner: corner, chromeTopInset: Self.chromeTopInset, isIndicatorShown: headerCapsule != nil, bannerStackBottom: CallTopBannerStack.bottom(chromeTopInset: Self.chromeTopInset + headerIndicatorRowClearance, clearance: selfTileTopBannerClearance)), leading: edge(safeArea.leading), bottom: safeArea.bottom + QualityThresholds.pipBottomClearance, trailing: edge(safeArea.trailing)))
     }
 
     /// #17965 — (…) ouvert en paysage, ma vignette cède le coin au rail (L2.8) ; la pile des bannières la laisse à côté (L1.8).
@@ -39,7 +39,7 @@ extension CallView {
     /// #17791 · #18227 — la place de la pile de bannières sous l'en-tête (partage local, enregistrement, capture, pastilles de service), à sa hauteur mesurée.
     var selfTileTopBannerClearance: CGFloat {
         guard !CallTopBannerStack.span(window: DeviceLayout.windowSize, safeHorizontal: Self.railsSafeHorizontal, selfTile: selfTileBannerNeighbor).keepsSelfTileBeside else { return 0 }
-        let counted = CallTopBannerStack.countedForSelfTile(isLocalScreenShareShown: callManager.screenShare.isSharing, isRecordingShown: callManager.recording.phase != .idle || callManager.recording.notice != nil, isCaptureAlertShown: transcriptionService.captureJournal.alert != nil, service: servicePills.banners)
+        let counted = CallTopBannerStack.countedForSelfTile(isLocalScreenShareShown: callManager.screenShare.isSharing, isRecordingShown: callManager.recording.phase.showsTopCapsule, isCaptureAlertShown: transcriptionService.captureJournal.alert != nil, service: servicePills.banners)
         return CallTopBannerStack.selfTileClearance(counted: counted, heights: topBannerHeights)
     }
 
@@ -75,7 +75,7 @@ extension CallView {
                 // primary). Swap flips both with one tap.
                 videoStream(local: !effectiveSwapStreams, contentMode: .scaleAspectFill)
                     .frame(width: size.width, height: size.height)
-                    .modifier(CallSelfTileOutline(color: CallSelfTileStroke.color(forKey: CallSelfTileStroke.colorKey(showsLocal: !effectiveSwapStreams, myId: AuthManager.shared.currentUser?.id, peerId: callManager.remoteUserId)), lineWidth: CallSelfTileStroke.lineWidth, stowFactor: selfTileStowFactor))
+                    .modifier(CallSelfTileClip(stowFactor: selfTileStowFactor))
                     .overlay(alignment: .topTrailing) { selfTileZoomSlot(tileSize: size) }
                     .overlay(alignment: .bottom) { CallSelfTileNameplate(title: selfTilePlateTitle, tileWidth: size.width, stowFactor: selfTileStowFactor, reservesBadge: showsPeerMutedBadge && effectiveSwapStreams) }
                     .overlay(alignment: .bottomLeading) {
@@ -83,7 +83,7 @@ extension CallView {
                             CallPeerMutedBadge(compact: true).padding(MeeshySpacing.xs).scaleEffect(CallSelfTileScale.counterScaled(1, by: selfTileStowFactor), anchor: .bottomLeading)
                         }
                     }
-                    .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 8, y: 4)
+                    .modifier(CallFrameEdgeShadow())
                     .modifier(CallSelfTileStow(factor: selfTileStowFactor, anchor: CallSelfTileScale.anchor(of: base, in: geo.size), isChromeVisible: isChromeVisible, reduceMotion: reduceMotion))
                     .modifier(CallSelfTilePlacement(position: CGPoint(x: base.x + pipDragOffset.width, y: base.y + pipDragOffset.height), isLandscape: CallSelfTileScale.isLandscape(geo.size), clearance: selfTileTopBannerClearance, reduceMotion: reduceMotion))
                     .animation(CallChromeStow.animation(reduceMotion: reduceMotion), value: selfTileYieldsToRails(in: geo.size))
@@ -170,8 +170,8 @@ extension CallView {
             let base = pipCenter(pipCorner, in: geo.size, size: size, safeArea: geo.safeAreaInsets)
             CallVideoSuspendedTileBody()
                 .frame(width: size.width, height: size.height)
-                .modifier(CallSelfTileOutline(color: MeeshyColors.warning.opacity(MeeshyOpacity.heavy), lineWidth: 1, stowFactor: selfTileStowFactor))
-                .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 8, y: 4)
+                .modifier(CallSelfTileClip(stowFactor: selfTileStowFactor))
+                .modifier(CallFrameEdgeShadow())
                 .modifier(CallSelfTileStow(factor: selfTileStowFactor, anchor: CallSelfTileScale.anchor(of: base, in: geo.size), isChromeVisible: isChromeVisible, reduceMotion: reduceMotion))
                 .modifier(CallSelfTilePlacement(position: base, isLandscape: CallSelfTileScale.isLandscape(geo.size), clearance: selfTileTopBannerClearance, reduceMotion: reduceMotion))
                 .accessibilityElement(children: .combine)

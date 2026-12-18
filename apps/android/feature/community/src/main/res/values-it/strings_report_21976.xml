@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="community_report_menu">Segnala la community</string>
-    <string name="community_report_title">Perché segnali questa community?</string>
-    <string name="community_report_not_found">Questa community non è stata trovata.</string>
-</resources>

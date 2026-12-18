@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kernel_attempt_succeeded">ناجحة</string>
+    <string name="kernel_attempt_failed">فاشلة</string>
+    <string name="kernel_journal_loading">جارٍ تحميل سجل المحاولات</string>
+</resources>

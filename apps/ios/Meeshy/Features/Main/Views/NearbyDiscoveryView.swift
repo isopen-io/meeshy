@@ -86,7 +86,15 @@ struct NearbyDiscoveryView: View {
 
     private var theme: ThemeManager { ThemeManager.shared }
 
-    init(initialCoordinate: CLLocationCoordinate2D? = nil) {
+    /// La carte unifiée qui l'ouvre en outil staff (#24112) y revient par la flèche, et quitte son plein écran avant
+    /// d'ouvrir une publication. Sans eux, la route se dépile et la publication se pousse.
+    private let onBack: (() -> Void)?
+    private let onOpenPost: ((FeedPost) -> Void)?
+
+    init(initialCoordinate: CLLocationCoordinate2D? = nil, onBack: (() -> Void)? = nil,
+         onOpenPost: ((FeedPost) -> Void)? = nil) {
+        self.onBack = onBack
+        self.onOpenPost = onOpenPost
         _viewModel = StateObject(
             wrappedValue: NearbyDiscoveryViewModel(initialCoordinate: initialCoordinate)
         )
@@ -208,7 +216,7 @@ struct NearbyDiscoveryView: View {
                             distanceMeters: viewModel.distanceMeters(for: post.id)
                         ) {
                             HapticFeedback.light()
-                            router.openPostDetail(post, from: .nearby)
+                            open(post)
                         }
                         .countsListedImpression(of: post.id, isVideo: post.isReel, in: impressions) {
                             viewModel.posts.firstIndex { $0.id == post.id }
@@ -234,7 +242,7 @@ struct NearbyDiscoveryView: View {
     private var headerBar: some View {
         HStack(spacing: MeeshySpacing.sm) {
             Button {
-                router.pop()
+                if let onBack { onBack() } else { router.pop() }
             } label: {
                 Image(systemName: "chevron.backward")
                     .font(MeeshyFont.relative(15, weight: .bold))
@@ -420,12 +428,16 @@ struct NearbyDiscoveryView: View {
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
+    private func open(_ post: FeedPost) {
+        if let onOpenPost { onOpenPost(post) } else { router.openPostDetail(post, from: .nearby) }
+    }
+
     // MARK: - Carte du post sélectionné
 
     private func selectedPostCard(_ post: FeedPost) -> some View {
         Button {
             HapticFeedback.light()
-            router.openPostDetail(post, from: .nearby)
+            open(post)
         } label: {
             HStack(spacing: MeeshySpacing.md) {
                 MeeshyAvatar(

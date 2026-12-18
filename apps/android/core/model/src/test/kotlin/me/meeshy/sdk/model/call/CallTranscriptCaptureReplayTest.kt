@@ -85,6 +85,24 @@ class CallTranscriptCaptureReplayTest {
     }
 
     @Test
+    fun `a gesture of the call names its author, the reader reading Vous`() {
+        val result = lines(
+            captures = listOf(
+                capture(kind = "audio-off", offsetMs = 1_000),
+                capture(kind = "screen-share-started", offsetMs = 2_000),
+                capture(kind = "recording-stopped", userId = "me", displayName = "Ada", offsetMs = 3_000),
+            ),
+        )
+
+        assertThat(result.map { it.captureKind }).containsExactly(
+            CallCaptureKind.AUDIO_OFF,
+            CallCaptureKind.SCREEN_SHARE_STARTED,
+            CallCaptureKind.RECORDING_STOPPED,
+        ).inOrder()
+        assertThat(result.map { it.speakerName }).containsExactly("Awa", "Awa", "Vous").inOrder()
+    }
+
+    @Test
     fun `an unknown capture kind is not guessed`() {
         assertThat(lines(captures = listOf(capture(kind = "hologram")))).isEmpty()
     }

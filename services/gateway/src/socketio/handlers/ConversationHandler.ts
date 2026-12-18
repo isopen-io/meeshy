@@ -17,6 +17,12 @@ import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import type { MessageReadStatusService } from '../../services/MessageReadStatusService.js';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
 import { bridgeComputed } from '../unreadBridgeField.js';
+import {
+  liveSocketsOf,
+  noteConversationLeft,
+  noteConversationRejoined,
+  withCombinedReachability,
+} from '../socketReachability.js';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
 
 const logger = enhancedLogger.child({ module: 'ConversationHandler' });
@@ -25,6 +31,18 @@ export interface ConversationHandlerDependencies {
   prisma: PrismaClient;
   connectedUsers: Map<string, SocketUser>;
   socketToUser: Map<string, string>;
+  /**
+   * #23892 — les sockets de chaque compte sur CE nœud, pour dériver l'entrée
+   * `connectedUsers` après une entrée ou une sortie de salon.
+   *
+   * REQUISE, et c'est la leçon de `OfflineParticipantQueueDeps.connectedUsers.get` :
+   * la joignabilité d'un COMPTE est l'intersection des verdicts de ses sockets
+   * (`socketReachability.ts`), donc sans cette carte un départ écrit sur UNE
+   * socket déclarerait le compte entier hors du salon — un second appareil resté
+   * dans le fil recevrait alors un doublon à chaque événement. L'optionnel
+   * n'était pas une alternative : il n'aurait rien écrit du tout, en silence.
+   */
+  userSockets: Map<string, Set<string>>;
   readStatusService: Pick<MessageReadStatusService, 'measureUnreadCount' | 'getLatestMessageSummary'>;
   /**
    * Retracte la frappe que CE socket a diffusée dans la conversation qu'il
@@ -86,6 +104,7 @@ export class ConversationHandler {
   private prisma: PrismaClient;
   private connectedUsers: Map<string, SocketUser>;
   private socketToUser: Map<string, string>;
+  private userSockets: Map<string, Set<string>>;
   private readStatusService: Pick<MessageReadStatusService, 'measureUnreadCount' | 'getLatestMessageSummary'>;
   private retractTyping?: (socket: Socket, conversationId: string) => Promise<void>;
   private replayLiveLocations?: (socket: Socket, conversationId: string) => void | Promise<void>;
@@ -97,6 +116,7 @@ export class ConversationHandler {
     this.prisma = deps.prisma;
     this.connectedUsers = deps.connectedUsers;
     this.socketToUser = deps.socketToUser;
+    this.userSockets = deps.userSockets;
     this.readStatusService = deps.readStatusService;
     this.retractTyping = deps.retractTyping;
     this.replayLiveLocations = deps.replayLiveLocations;
@@ -215,6 +235,12 @@ export class ConversationHandler {
 
       const room = ROOMS.conversation(normalizedId);
       await socket.join(room);
+      // #23892 — la socket est DANS la room : tout départ antérieur est caduc.
+      // Posé juste après la jonction, avant les rattrapages qui suivent : ceux-ci
+      // peuvent échouer sans que le fait cesse d'être vrai, et un fait de départ
+      // qui survit à un retour ferait enfiler à vie pour un pair que l'émission
+      // atteint.
+      this._noteRoomMembershipChange(socket, normalizedId, 'rejoined');
 
       // Rattrapage AVANT les accusés ci-dessous, et hors du gate
       // `participationId` : l'appartenance vient d'être contrôlée, et un invité
@@ -460,6 +486,14 @@ export class ConversationHandler {
 
       const room = ROOMS.conversation(normalizedId);
       await socket.leave(room);
+      // #23892 — la SEULE inscription d'un départ délibéré. Sans elle, la socket
+      // est hors de la room pour `io.to(ROOMS.conversation(...))` et tenue pour
+      // joignable par `offlineParticipantQueue` : les deux canaux manquent le
+      // pair, et rien n'étant écrit, rien ne se rejoue. Posée APRÈS le `leave`,
+      // parce qu'elle en CONSTATE l'effet — un `leave` qui lève n'a pas sorti la
+      // socket, et marquer un départ qui n'a pas eu lieu ferait enfiler un
+      // doublon pour tous les événements du fil.
+      this._noteRoomMembershipChange(socket, normalizedId, 'left');
 
       const userId = this.socketToUser.get(socket.id);
       if (userId) {
@@ -471,6 +505,41 @@ export class ConversationHandler {
     } catch (error) {
       logger.error('conversation:leave failed', { error });
       socket.emit(SERVER_EVENTS.ERROR, { message: 'Failed to leave conversation' });
+    }
+  }
+
+  /**
+   * #23892 — inscrit sur la SOCKET ce qui vient d'arriver à son appartenance au
+   * salon du fil, puis DÉRIVE l'entrée du compte.
+   *
+   * Les deux moitiés sont nécessaires et aucune ne subsume l'autre : le fait de
+   * socket est la vérité (`socketReachability.ts` le range là parce que c'est là
+   * qu'il est vrai), et l'entrée `connectedUsers` est ce que la file hors ligne
+   * LIT. Écrire la première sans dériver la seconde serait un enregistrement sans
+   * lecteur ; écrire la seconde à la main perdrait l'intersection, donc le
+   * second appareil resté dans le fil.
+   *
+   * `liveSocketsOf` rend `undefined` quand le namespace n'est pas lisible — « je
+   * ne sais pas », jamais `[]`. L'entrée reste alors telle qu'elle est : le
+   * comportement d'avant ce lot, qui n'efface et n'affirme rien.
+   *
+   * Ne jette jamais : un accroc de bookkeeping ne doit transformer ni une
+   * jonction ni un départ demandé par le client en refus.
+   */
+  private _noteRoomMembershipChange(socket: Socket, conversationId: string, change: 'left' | 'rejoined'): void {
+    try {
+      if (change === 'left') noteConversationLeft(socket, conversationId);
+      else noteConversationRejoined(socket, conversationId);
+
+      const key = this.socketToUser.get(socket.id);
+      if (!key) return;
+      const entry = this.connectedUsers.get(key);
+      if (!entry) return;
+      const live = liveSocketsOf(socket, this.userSockets.get(key));
+      if (!live) return;
+      this.connectedUsers.set(key, withCombinedReachability(entry, live));
+    } catch (error) {
+      logger.warn('room membership bookkeeping failed (non-blocking)', { conversationId, change, error });
     }
   }
 

@@ -5,11 +5,6 @@ import MeeshySDK
 
 extension StickerPickerView {
 
-    /// Le côté d'une vignette. Assez grand pour qu'un cartouche à deux lignes
-    /// reste lisible, assez petit pour en montrer trois par rangée sans
-    /// défilement horizontal.
-    static let previewSide: CGFloat = 104
-
     // MARK: - Amour et heure
 
     /// Une grille de gabarits, chacun **rendu par le moteur qui dessinera sur
@@ -28,8 +23,7 @@ extension StickerPickerView {
     func templateGrid(family: StickerTemplateFamily, enabled: Bool = true) -> some View {
         let emplacements = slots(for: family)
         Group {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3),
-                      spacing: 10) {
+            LazyVGrid(columns: grid.items, alignment: .leading, spacing: 0) {
                 ForEach(StickerTemplateCatalog.templates(family: family)) { gabarit in
                     Button {
                         pose(gabarit, family: family, slots: emplacements)
@@ -37,7 +31,7 @@ extension StickerPickerView {
                     } label: {
                         StickerTemplatePreview(template: gabarit,
                                                slots: emplacements,
-                                               side: Self.previewSide)
+                                               side: grid.cellSide)
                     }
                     .buttonStyle(.plain)
                     .stickerFavoriteMenu(.template(gabarit), usage: usage)
@@ -57,12 +51,21 @@ extension StickerPickerView {
         }
     }
 
+    /// Le pack des gabarits installé (#23147), à la place des grilles locales des décorations figées.
+    @ViewBuilder
+    func templatesPackSection(_ pack: StickerInstalledShelfPack) -> some View {
+        sectionHeader(symbole: StickerPickerView.sheetSymbolName,
+                      titre: String(localized: "sticker.sheet.section.templates", defaultValue: "Décorations", bundle: .module))
+            .padding(.top, MeeshySpacing.xl)
+        itemRows(pack.items.map(StickerShelfItem.packRef))
+    }
+
     // MARK: - Texte
 
-    /// Les mots que l'auteur a tapés, sans les blancs autour ; vides, la grille
-    /// montre l'exemple et ne pose rien.
+    /// Les mots que l'auteur a tapés, sinon le message de la zone de saisie, sans
+    /// les blancs autour (#23188) ; vides, la grille montre l'exemple et ne pose rien.
     var typedStickerTextTrimmed: String {
-        typedStickerText.trimmingCharacters(in: .whitespacesAndNewlines)
+        (typedStickerText.isEmpty ? flatHost?.draft ?? "" : typedStickerText).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// **Un champ EN TÊTE, la grille dessous, et les vignettes se redessinent
@@ -131,9 +134,9 @@ extension StickerPickerView {
         case .time:
             // L'heure ET la date : la feuille de calendrier lit la date, les
             // autres l'heure — un seul jeu figé pour toute la famille.
-            return StickerSlotFiller.timeSlots(at: openedAt)
-                .merging(StickerSlotFiller.dateSlots(at: openedAt)) { heure, _ in heure }
-        case .love:  return StickerSlotFiller.dateSlots(at: openedAt)
+            return StickerInstantTemplateSlots.applying(instantTyped, to: StickerSlotFiller.timeSlots(at: openedAt)
+                .merging(StickerSlotFiller.dateSlots(at: openedAt)) { heure, _ in heure })
+        case .love:  return StickerInstantTemplateSlots.applying(instantTyped, to: StickerSlotFiller.dateSlots(at: openedAt))
         case .weather, .joy, .surprise, .mood, .greeting, .reaction, .party, .availability,
              .nature, .cheer, .answer, .food, .sport,
              .travel, .work, .music:
@@ -177,6 +180,7 @@ extension StickerPickerView {
     /// « chez moi » nommé à la main n'est un point d'intérêt pour personne.
     @MainActor
     func adopterLieuChoisi(_ lieu: SharedPlace) {
+        instantBand.typed = instantBand.typed.setting(.lieu, to: nil)
         places = [lieu] + places.filter { $0.latitude != lieu.latitude || $0.longitude != lieu.longitude }
         selectedPlaceIndex = 0
         HapticFeedback.light()
@@ -412,19 +416,22 @@ public struct StickerTemplatePreview: View {
         self.side = side
     }
 
+    /// Ce qui sépare le dessin du bord de sa case. Un cartouche va jusqu'au
+    /// bord de son image, là où un film de sticker porte sa propre marge : sans
+    /// ce filet, deux cartouches voisins se liraient comme une seule bande.
+    static let drawingInset: CGFloat = 4
+
     public var body: some View {
+        // **Aucun fond de case** (#22882) : dans une liste, rien ne sépare
+        // deux stickers. Le dessin BOUGE (#5000), la case ne bouge pas : la
+        // pose porte sur ce que la décoration EST.
         ZStack {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color.primary.opacity(0.05))
-            // **Le dessin BOUGE, le cadre ne bouge pas** (#5000) : la pose
-            // porte sur ce que la décoration EST, pas sur la case qui la range.
-            // Animer le cadre ferait respirer la grille entière.
             Group {
                 if let image {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFit()
-                        .padding(8)
+                        .padding(Self.drawingInset)
                 } else {
                     // Avant le premier rendu — et si le gabarit n'est pas
                     // dessinable — on montre son repli plutôt qu'un vide.

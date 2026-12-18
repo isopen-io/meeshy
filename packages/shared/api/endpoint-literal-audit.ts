@@ -44,6 +44,17 @@
  *
  * Les cinq défauts de #4588 vivaient tous dans des segments LITTÉRAUX, qui
  * restent vérifiés en entier.
+ *
+ * ## Un client lit aussi des FICHIERS, et ils ont leur propre source (#22855)
+ *
+ * Le catalogue de stickers et ses films ne sont pas des routes de la
+ * passerelle : l'hôte web les publie tels quels depuis `apps/web/public`. Un
+ * littéral comme `/stickers/catalogue/films.json` désigne quelque chose si le
+ * FICHIER existe. `publishedFiles` porte cette seconde source ; elle se
+ * compare au chemin tel qu'il est écrit, jamais sous le préfixe de l'API, et
+ * en entier — un dossier n'est pas un fichier. Un nom de fichier interpolé
+ * (`\(name).json`) apparie un fichier de même forme, pour la même raison
+ * qu'un segment interpolé apparie une route de même forme.
  */
 
 /** Réduit un chemin à sa forme comparable : sans requête, segments variables neutralisés. */
@@ -128,7 +139,8 @@ export function endpointLiteralsIn(file: string, source: string): readonly Endpo
 export function unmatchedEndpointLiterals(
   sites: readonly EndpointLiteralSite[],
   servedPaths: readonly string[],
-  apiPrefix: string
+  apiPrefix: string,
+  publishedFiles: readonly string[] = []
 ): readonly EndpointLiteralSite[] {
   // Le joker FINAL d'une route Fastify (`/attachments/file/*`) sert tout le
   // reste du chemin, sur un segment ou plus ; un `:param` n'en vaut qu'un.
@@ -147,6 +159,15 @@ export function unmatchedEndpointLiterals(
         })
     );
   };
+  const published = publishedFiles.map((path) => path.split('/'));
+  const isPublished = (candidate: string): boolean => {
+    const wanted = candidate.split('/');
+    return published.some(
+      (segments) =>
+        segments.length === wanted.length &&
+        segments.every((segment, index) => fileSegmentMatches(wanted[index] ?? '', segment))
+    );
+  };
   return sites.filter((site) => {
     // Le PRÉFIXE lui-même n'est pas une route : `MeeshyConfig` le déclare
     // (`/api/v1`) pour composer les URL. Le chercher parmi les routes servies
@@ -155,6 +176,21 @@ export function unmatchedEndpointLiterals(
     if (site.literal === apiPrefix) return false;
     const suffix = canonicalSwiftLiteral(site.literal);
     const prefixed = suffix.startsWith('/api') ? suffix : `${apiPrefix}${suffix}`;
-    return !matches(prefixed) && !matches(suffix);
+    return !matches(prefixed) && !matches(suffix) && !isPublished(suffix);
   });
+}
+
+/**
+ * Un segment écrit par le client désigne-t-il ce segment d'un fichier publié ?
+ * À l'identique, ou par sa FORME quand une part en est interpolée
+ * (`*.json` désigne `core.json`, jamais `core.lottie`).
+ */
+function fileSegmentMatches(wanted: string, published: string): boolean {
+  if (wanted === published) return true;
+  if (!wanted.includes('*')) return false;
+  const shape = wanted
+    .split('*')
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('.*');
+  return new RegExp(`^${shape}$`).test(published);
 }

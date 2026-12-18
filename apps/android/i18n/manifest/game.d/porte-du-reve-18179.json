@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:game": {
+      "resDir": "feature/game/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "game.missions.locked.what",
+          "androidName": "game_missions_locked_what",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.concept.fact.required",
+          "androidName": "game_concept_fact_required",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

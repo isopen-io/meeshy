@@ -8,6 +8,7 @@ const itProfileNext = {
   'profileNext.FRIEND.how': 'Invia una richiesta di amicizia a {name}: appena viene accettata, siete Amici.',
   'profileNext.CLOSE.how': 'Scrivetevi ogni settimana per più settimane, poi proponete di essere Intimi.',
   'profileNext.BLOOD.how': 'Scrivetevi ogni settimana per mesi: uno propone il Sangue, l’altro accetta.',
+  'profileNext.how.question': '{title}: come?',
   'profileNext.opens': 'Sblocca: {list}',
   'profileNext.BLOOD.opens': 'Sblocca: la posizione in diretta, la cronologia e la vicinanza',
 } satisfies ProfileNextCatalog;

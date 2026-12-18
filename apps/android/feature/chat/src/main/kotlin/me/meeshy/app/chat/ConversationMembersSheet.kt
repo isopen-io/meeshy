@@ -76,6 +76,7 @@ internal fun ConversationMembersSheet(
     accentColor: Color,
     onDismiss: () -> Unit,
     onLeft: () -> Unit = onDismiss,
+    onOpenConversation: ((String) -> Unit)? = null,
     viewModel: ConversationMembersViewModel = hiltViewModel(),
 ) {
     ModalBottomSheet(
@@ -83,7 +84,13 @@ internal fun ConversationMembersSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MeeshyTheme.tokens.backgroundPrimary,
     ) {
-        ConversationMembersContent(conversationId, accentColor, onLeft = onLeft, viewModel = viewModel)
+        ConversationMembersContent(
+            conversationId,
+            accentColor,
+            onLeft = onLeft,
+            onOpenConversation = onOpenConversation?.let { open -> { id: String -> onDismiss(); open(id) } },
+            viewModel = viewModel,
+        )
     }
 }
 
@@ -94,9 +101,12 @@ internal fun ConversationMembersContent(
     accentColor: Color,
     modifier: Modifier = Modifier,
     onLeft: () -> Unit = {},
+    onOpenConversation: ((String) -> Unit)? = null,
     viewModel: ConversationMembersViewModel = hiltViewModel(),
+    bannedViewModel: ConversationBannedMembersViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val banned by bannedViewModel.state.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
     var confirmLeave by remember { mutableStateOf(false) }
     var pendingRemoval by remember { mutableStateOf<PaginatedParticipant?>(null) }
@@ -108,6 +118,7 @@ internal fun ConversationMembersContent(
     val profileTap = rememberProfileTap(conversationId, accentColor, state.readerRole)
 
     LaunchedEffect(conversationId) { viewModel.load(conversationId) }
+    LaunchedEffect(conversationId, state.viewerRole) { bannedViewModel.bind(conversationId, state.viewerRole) }
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
@@ -236,6 +247,7 @@ internal fun ConversationMembersContent(
                     if (state.isLoadingMore) {
                         item { CenteredProgress(accentColor) }
                     }
+                    bannedMembersSection(banned.banned, accentColor, onLift = bannedViewModel::lift)
                 }
             }
 
@@ -355,6 +367,22 @@ internal fun ConversationMembersContent(
             dismissButton = {
                 TextButton(onClick = { confirmLeave = false }) {
                     Text(stringResource(R.string.conversation_members_remove_cancel))
+                }
+            },
+        )
+    }
+
+    banned.notice?.let { notice ->
+        UnbanWithheldDialog(notice, onDismiss = bannedViewModel::dismissNotice, onOpenConversation = onOpenConversation)
+    }
+
+    if (banned.liftFailed) {
+        AlertDialog(
+            onDismissRequest = bannedViewModel::dismissLiftFailure,
+            text = { Text(stringResource(R.string.conversation_members_action_failed)) },
+            confirmButton = {
+                TextButton(onClick = bannedViewModel::dismissLiftFailure) {
+                    Text(stringResource(R.string.members_sheet_error_ok))
                 }
             },
         )

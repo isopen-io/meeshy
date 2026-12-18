@@ -55,6 +55,7 @@ final class WindowMetricsSSOTTests: XCTestCase {
         "Meeshy/Features/Main/Views/VideoLegacySupport.swift",
         "Meeshy/Features/Main/Components/ComposerModels.swift",
         "Meeshy/Features/Main/Components/RecentMediaStrip.swift",
+        "Meeshy/Features/Main/Components/RecentMediaStripModel.swift",
         "Meeshy/Features/Main/Components/RecentMediaCell.swift",
         "Meeshy/Features/Main/Components/RecentMediaPreview.swift"
     ]
@@ -345,6 +346,23 @@ final class WindowMetricsSSOTTests: XCTestCase {
     /// graph update in progress: the story viewer crashed there on 2026-10-10
     /// (« Thread stack size exceeded »). The whole unit — the type and its
     /// extensions — measures the inset by layout instead.
+    /// #24156 — la vignette d'appel vit dans un `GeometryReader` qui ignore la zone sûre : son
+    /// `proxy.safeAreaInsets` y vaut zéro, et la vignette se posait sous l'îlot dynamique
+    /// (mesuré : y = 24 pt sur un iPhone 17 Pro). Elle lit les marges de la fenêtre comme le
+    /// bandeau (`TopChromeTint`), donc les deux formes réduites mesurent le même bord haut.
+    func test_callBubble_placesItselfAgainstTheWindowInsets_notTheIgnoredOnes() throws {
+        let code = codeLines(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallBubbleView.swift"))
+
+        XCTAssertFalse(
+            code.contains("geometry.safeAreaInsets"),
+            "Inside `.ignoresSafeArea()` the proxy reports zero insets: the bubble would sit under the Dynamic Island."
+        )
+        XCTAssertTrue(
+            code.contains("WindowInsets(published: sceneSafeAreaInsets)"),
+            "The bubble reads the window insets the call banner reads."
+        )
+    }
+
     func test_storyViewer_neverReadsWindowSafeAreaDuringBody() throws {
         let code = codeLines(try AppSourceGuard.unit("Meeshy/Features/Stories/Views/StoryViewerView.swift"))
 

@@ -14,10 +14,15 @@
  * robot sait jouer, `og:video`. Jamais un compteur, une
  * audience, un destinataire ni une coordonnée : le `select` ne les charge pas.
  *
- * Aux MOTEURS (#22422), la même carte dit en plus son adresse canonique, sa date de
- * publication, l'adresse de la fiche de son auteur, son image carrée et ses données
- * structurées (`structuredData.ts`) — et s'indexe si le déploiement l'accorde
- * (`indexable`). Le générique n'en porte aucune et reste `noindex`.
+ * Aux MOTEURS (#22422), la même carte dit en plus son adresse canonique, l'adresse de la
+ * fiche de son auteur, son image carrée et ses données structurées (`structuredData.ts`)
+ * — et s'indexe si le déploiement l'accorde (`indexable`). Le générique n'en porte aucune
+ * et reste `noindex`.
+ *
+ * JAMAIS de date (#22628, décision porteur du 2026-12-06) : ni `article:published_time`,
+ * ni `datePublished` / `uploadDate`, ni dans l'image. La page et l'image montrent l'AUTEUR
+ * — son avatar, sa décoration d'avatar, la pastille de son humeur publique et vivante, son
+ * nom — et aucun compteur ni bouton d'action.
  *
  * Langue (Prisme, face du cadrage) : celle que le robot demande (`Accept-Language`),
  * puis la langue d'origine du contenu, puis le français. Le texte descend les langues
@@ -44,8 +49,10 @@ import {
 } from './page';
 import { OG_FRAMES, type OgCard, type OgFace, type OgFormat, type OgImageRef } from './ogImage/faces';
 import { ogCardVersion } from './ogImage/cache';
-import { contentStructuredData, isoDate } from './structuredData';
+import { contentStructuredData } from './structuredData';
 import { storageKeyOfMediaUrl } from './ogImage/storedImage';
+import { ogAuthorRingOf } from './ogImage/authorRing';
+import { withoutPictographs } from './ogImage/faces';
 
 const NAME_MAX = 60;
 const TEXT_MAX = 200;
@@ -61,14 +68,32 @@ const MEDIA_GLYPH: Readonly<Record<UnfurlMediaNature, string>> = { image: '📷'
 
 const CONTENT_KINDS: ReadonlySet<string> = new Set<UnfurlContentKind>(['POST', 'REEL', 'STORY', 'STATUS']);
 
-const authorSelect = {
-  username: true,
-  displayName: true,
-  avatar: true,
-  isActive: true,
-  deletedAt: true,
-  deactivatedAt: true
-} as const;
+const MOOD_MAX = 8;
+
+/**
+ * L'humeur COURANTE de l'auteur (#22628) : la plus récente de ses humeurs PUBLIQUES,
+ * vivantes, qui portent un émoji. Rien de ce qu'un lecteur sans compte ne voit pas :
+ * une humeur réservée aux amis ou échue ne se lit même pas.
+ */
+const currentMoodSelect = (now: Date) =>
+  ({
+    where: { type: 'STATUS', visibility: 'PUBLIC', deletedAt: NOT_DELETED, moodEmoji: { not: null }, expiresAt: { gt: now } },
+    orderBy: { createdAt: 'desc' },
+    take: 1,
+    select: { moodEmoji: true, visibility: true, deletedAt: true, expiresAt: true }
+  }) as const;
+
+const authorSelect = (now: Date) =>
+  ({
+    username: true,
+    displayName: true,
+    avatar: true,
+    isActive: true,
+    deletedAt: true,
+    deactivatedAt: true,
+    equippedAvatarRing: true,
+    posts: currentMoodSelect(now)
+  }) as const;
 
 const mediaSelect = {
   mimeType: true,
@@ -88,19 +113,18 @@ const mediaSelect = {
  * Ce que l'aperçu lit d'un contenu — un SUR-ENSEMBLE de `ANONYMOUS_POST_ACL_SELECT`, que
  * la garde lit : la loi de lecture anonyme s'applique telle quelle, sans seconde copie.
  */
-const contentUnfurlSelect = {
+const contentUnfurlSelect = (now: Date) => ({
   id: true,
   type: true,
   visibility: true,
   deletedAt: true,
   expiresAt: true,
   repostOfId: true,
-  createdAt: true,
   content: true,
   originalLanguage: true,
   translations: true,
   moodEmoji: true,
-  author: { select: authorSelect },
+  author: { select: authorSelect(now) },
   media: { select: mediaSelect, orderBy: { order: 'asc' } },
   repostOf: {
     select: {
@@ -114,7 +138,7 @@ const contentUnfurlSelect = {
       media: { select: mediaSelect, orderBy: { order: 'asc' } }
     }
   }
-} satisfies Prisma.PostSelect;
+}) satisfies Prisma.PostSelect;
 
 type UnfurlMediaRow = {
   readonly mimeType: string;
@@ -143,8 +167,6 @@ export type ContentUnfurlSource = Lifetime & Readable & {
   readonly id: string;
   readonly type: string;
   readonly repostOfId: string | null;
-  /** La date de publication, annoncée aux moteurs (#22422). Absente : aucune date n'est dite. */
-  readonly createdAt?: Date | null;
   readonly moodEmoji: string | null;
   readonly author: {
     readonly username: string;
@@ -153,6 +175,10 @@ export type ContentUnfurlSource = Lifetime & Readable & {
     readonly isActive: boolean;
     readonly deletedAt: Date | null;
     readonly deactivatedAt: Date | null;
+    /** Le contour équipé (`"<pack>/<item>"`), visible des autres (#10632). */
+    readonly equippedAvatarRing?: string | null;
+    /** Son humeur courante, au plus une (`currentMoodSelect`). */
+    readonly posts?: readonly (Lifetime & { readonly moodEmoji: string | null })[];
   } | null;
   readonly repostOf: (Lifetime & Readable & {
     readonly author: { readonly isActive: boolean; readonly deletedAt: Date | null; readonly deactivatedAt: Date | null } | null;
@@ -164,10 +190,10 @@ export function isContentUnfurlId(postId: string): boolean {
   return isValidObjectId(postId);
 }
 
-export async function loadContentUnfurlSource(prisma: PrismaClient, postId: string): Promise<ContentUnfurlSource | null> {
+export async function loadContentUnfurlSource(prisma: PrismaClient, postId: string, now: Date = new Date()): Promise<ContentUnfurlSource | null> {
   return prisma.post.findFirst({
     where: { id: postId, deletedAt: NOT_DELETED },
-    select: contentUnfurlSelect
+    select: contentUnfurlSelect(now)
   });
 }
 
@@ -314,7 +340,6 @@ export function composeContentUnfurl(params: {
         width: OG_FRAMES.square.width,
         height: OG_FRAMES.square.height
       };
-  const publishedTime = isoDate(source.createdAt);
   const authorUrl = authorWebUrl(origin, username);
   return {
     ...card,
@@ -327,7 +352,7 @@ export function composeContentUnfurl(params: {
     indexable: params.indexable === true,
     canonicalUrl: url,
     squareImage,
-    article: { publishedTime, authorUrl },
+    article: { authorUrl },
     structuredData: contentStructuredData({
       origin: origin.replace(/\/+$/, ''),
       url,
@@ -337,7 +362,6 @@ export function composeContentUnfurl(params: {
       language: body.length > 0 ? textLanguage : lang,
       authorName: name,
       authorUrl,
-      publishedTime,
       images: squareImage === undefined ? [imageUrl] : [imageUrl, squareImage.url],
       isVideo: visual !== undefined && natureOf(visual) === 'video',
       video,
@@ -389,6 +413,28 @@ function ogFaceOf(media: readonly UnfurlMediaRow[], text: string | null): OgFace
   return image === null ? { kind: 'text', text } : { kind: 'image', image, count: images.length };
 }
 
+/** Un émoji d'humeur dessinable : des pictogrammes, et rien d'autre. */
+function moodEmojiOf(value: string | null | undefined): string | null {
+  const mood = cleanUserText(value, MOOD_MAX);
+  return mood !== null && withoutPictographs(mood) === '' && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(mood) ? mood : null;
+}
+
+const isAlivePublic = (row: Lifetime, now: Date): boolean =>
+  row.visibility === 'PUBLIC' && row.deletedAt === null && row.expiresAt !== null && row.expiresAt.getTime() > now.getTime();
+
+/** L'humeur que la pastille montre : l'humeur publique et vivante de l'auteur, sinon celle de l'humeur même qu'on déplie. */
+function authorMoodOf(source: ContentUnfurlSource, now: Date): string | null {
+  const current = (source.author?.posts ?? []).find((row) => isAlivePublic(row, now) && moodEmojiOf(row.moodEmoji) !== null);
+  if (current !== undefined) return moodEmojiOf(current.moodEmoji);
+  return source.type === 'STATUS' && isAlivePublic(source, now) ? moodEmojiOf(source.moodEmoji) : null;
+}
+
+/** L'avatar de l'auteur, par sa clé de stockage : une adresse tierce n'en a pas, et rien ne part la chercher. */
+function authorAvatarOf(avatar: string | null | undefined): OgImageRef | null {
+  const key = storageKeyOfMediaUrl(avatar);
+  return key === null ? null : { key, width: null, height: null };
+}
+
 /**
  * La carte que l'image d'aperçu dessine (#21169), sous la MÊME loi que la page : `null` pour
  * tout contenu qu'un lecteur sans compte ne peut pas lire. Le texte descend la seule langue
@@ -411,6 +457,9 @@ export function contentOgCard(params: {
   return {
     seedId: showsOriginal ? (source.repostOfId as string) : source.id,
     authorName: cleanUserText(author.displayName, NAME_MAX) ?? `@${username}`,
+    authorAvatar: authorAvatarOf(author.avatar),
+    authorMood: authorMoodOf(source, now),
+    authorRing: ogAuthorRingOf(author.equippedAvatarRing),
     kindLabel: UNFURL_COPY[language].contentKind[source.type],
     face: ogFaceOf(media, servedText(readable, [language]))
   };

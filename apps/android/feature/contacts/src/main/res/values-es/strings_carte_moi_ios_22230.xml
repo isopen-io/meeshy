@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Ma carte de configuration et ma poignée, iso iOS #22230 (#22199) : clés reprises de Localizable.xcstrings. -->
 <resources>
-    <string name="map_self_status_nobody">Nadie puede verte</string>
+    <string name="map_self_status_nobody">Nadie</string>
     <string name="map_self_locating">Buscando tu ubicación…</string>
     <string name="map_self_askable">Activa tu ubicación para verte en el mapa</string>
     <string name="map_self_refused">Ubicación no permitida · actívala en Ajustes</string>

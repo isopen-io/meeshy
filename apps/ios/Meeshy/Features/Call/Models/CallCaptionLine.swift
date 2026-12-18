@@ -57,6 +57,8 @@ struct CallCaptionLine: Equatable, Identifiable {
     /// « Karim · a capturé l'écran · 12:40 », pseudo à sa couleur, la phrase
     /// en encre secondaire, jamais colorée.
     var isEvent: Bool = false
+    /// #24130 — l'icône d'une ligne d'événement (SF Symbol), décorative.
+    var eventSymbol: String?
     var timeLabel: String?
     /// Loi 6 — l'original déplié sous la traduction touchée, en encre secondaire.
     var originalBelow: String?
@@ -117,6 +119,7 @@ struct CallCaptionLine: Equatable, Identifiable {
             isShowingOriginal: true,
             canRevealOriginal: false,
             isEvent: true,
+            eventSymbol: CallCaptureJournalCopy.symbol(capture.kind),
             timeLabel: timeLabel
         )
     }

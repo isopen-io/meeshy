@@ -32,7 +32,8 @@ class PersonLocationSheetPlanTest {
 
         assertThat(plan.window.remainingMinutes).isEqualTo(42)
         assertThat(plan.freshness).isEqualTo(SharedLocationFreshness.Live(30))
-        assertThat(plan.directionsUri).isEqualTo("geo:38.7139,-9.1334?q=38.7139,-9.1334")
+        assertThat(plan.directions.geoUri).isEqualTo("geo:38.7139,-9.1334?q=38.7139,-9.1334")
+        assertThat(plan.directions.webUrl).isEqualTo("https://www.google.com/maps/dir/?api=1&destination=38.7139,-9.1334")
         assertThat(plan.distanceMeters).isNull()
         assertThat(plan.walkMinutes).isNull()
     }

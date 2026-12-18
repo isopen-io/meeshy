@@ -245,16 +245,19 @@ final class PackStore<Pack: InstallablePack>: ObservableObject {
         await toggle(pack)
     }
 
-    func toggle(_ pack: Pack) async {
+    /// - Returns: `true` quand la passerelle a CONFIRMÉ le geste pour le compte qui l'a fait ; `false` s'il n'est
+    ///   pas parti (un geste sur ce pack déjà en vol), s'il a été refusé, ou si le compte a changé en route.
+    @discardableResult
+    func toggle(_ pack: Pack) async -> Bool {
         syncAccount()
-        guard let next = state.togglingInstall(of: pack) else { return }
+        guard let next = state.togglingInstall(of: pack) else { return false }
         let previous = state
         let owner = shelfAccount
         state = next
         let wantsInstalled = next.catalogue?.first { $0.slug == pack.slug }?.installed ?? !pack.installed
         do {
             let confirmed = try await service.setInstalled(wantsInstalled, slug: pack.slug)
-            guard owner == shelfAccount else { return }
+            guard owner == shelfAccount else { return false }
             state = state.settled(slug: pack.slug, confirmed: confirmed)
             if (wantsInstalled && !pack.isBundled) || state.installed == nil {
                 await refreshInstalled()
@@ -262,10 +265,12 @@ final class PackStore<Pack: InstallablePack>: ObservableObject {
                 await remember()
             }
             if !wantsInstalled { await onShelfShrank?() }
+            return true
         } catch {
             logger.error("Pack toggle refused: \(error.localizedDescription, privacy: .public)")
-            guard owner == shelfAccount else { return }
+            guard owner == shelfAccount else { return false }
             state = state.rolledBack(slug: pack.slug, to: previous)
+            return false
         }
     }
 

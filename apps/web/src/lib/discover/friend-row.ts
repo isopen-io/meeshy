@@ -20,16 +20,6 @@ export function friendFlameDays(snapshot: ConversationEngagementSnapshot | undef
   return days > 0 ? days : null;
 }
 
-/**
- * Une flamme À GARDER aujourd'hui (D2) : la série court encore (le dernier geste date d'hier, ou d'avant une coupure)
- * mais rien n'a été fait AUJOURD'HUI — sans geste avant minuit, elle s'éteint.
- */
-export function flameToKeepToday(snapshot: ConversationEngagementSnapshot | undefined, today: string): boolean {
-  if (snapshot === undefined || snapshot.day === null) return false;
-  const shown = conversationEngagementForDay(snapshot, today);
-  return shown.streakDays > 0 && snapshot.day !== today && shown.todayPoints === 0;
-}
-
 type DirectConversation = {
   readonly id: string;
   readonly type: string;
@@ -93,7 +83,7 @@ const CIRCLES: readonly RelationLevel[] = ['COMMUNITY', 'ACQUAINTANCE', 'FRIEND'
 
 export type FriendDetail = {
   readonly circle: RelationLevel | null;
-  /** « à 3,2 km », déjà écrite — seulement pour un Sang qui la partage. */
+  /** « 3,2 km » derrière son glyphe, ou « tout près », déjà écrite — seulement pour un Sang qui la partage. */
   readonly distance: string | null;
   /** « Vu il y a 12 min », déjà écrit — seulement hors ligne, quand la passerelle sert le dernier passage. */
   readonly seen: string | null;
@@ -113,8 +103,8 @@ export function friendDetailOf(params: {
   };
 }
 
-/** Le détail a-t-il quelque chose à montrer ? Sans rien, la ligne n'a pas de troisième ligne. */
-export const hasFriendDetail = (detail: FriendDetail): boolean => detail.circle !== null || detail.distance !== null || detail.seen !== null;
+/** Le détail a-t-il quelque chose à ÉCRIRE ? Le cercle seul n'écrit rien : l'avatar le porte (#24048). */
+export const hasFriendDetail = (detail: FriendDetail): boolean => detail.distance !== null || detail.seen !== null;
 
 /** Le mot de présence que la phrase lue porte : en ligne, absent ; hors ligne, aucun (le dernier passage le dit). */
 export type FriendPresenceWord = 'online' | 'away';
@@ -143,31 +133,4 @@ export function friendSpeechOf(parts: FriendSpeechParts): string {
   return SPEECH_ORDER.map((key) => parts[key])
     .filter((part): part is string => part !== undefined && part !== '')
     .join(', ');
-}
-
-/**
- * Les flammes d'amitié À GARDER aujourd'hui (D2) : parmi les directs avec un AMI (le panier `accepted`), ceux dont la
- * série court sans geste aujourd'hui. Tout vient du cache — aucune requête de son fait.
- */
-export function flamesToKeepToday<C extends DirectConversation>(params: {
-  readonly conversations: readonly C[];
-  readonly friendIds: ReadonlySet<string>;
-  readonly viewerId: string | null;
-  readonly engagementOf: (conversation: C) => ConversationEngagementSnapshot | undefined;
-  readonly today: string;
-}): number {
-  let count = 0;
-  for (const [peer, conversation] of directsByPeer(params.conversations, params.viewerId)) {
-    if (params.friendIds.has(peer) && flameToKeepToday(params.engagementOf(conversation), params.today)) count += 1;
-  }
-  return count;
-}
-
-/**
- * **D2 — LA FLAMME DE LA PORTE « AMIS »** : rien n'attend (ni demande, ni invitation en duo) et au moins une flamme
- * d'amitié est à garder aujourd'hui → la porte pose la flamme ambre, sans chiffre. Le duo en cours pose déjà la sienne :
- * une seule flamme.
- */
-export function doorShowsKeepFlame({ pending, play, toKeep }: { readonly pending: number; readonly play: boolean; readonly toKeep: number }): boolean {
-  return pending === 0 && !play && toKeep > 0;
 }

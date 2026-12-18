@@ -120,6 +120,9 @@ export const byIdObsolete = (id: string): string => `/api/v1/conversations/${enc
 /** GET · POST /api/v1/conversations/:id/participants */
 export const byIdParticipants = (id: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/participants`;
 
+/** GET /api/v1/conversations/:id/participants/banned */
+export const byIdParticipantsBanned = (id: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/participants/banned`;
+
 /** GET /api/v1/conversations/:id/participants/:participantId/profile */
 export const byIdParticipantsByParticipantIdProfile = (id: string, participantId: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/participants/${encodeURIComponent(participantId)}/profile`;
 

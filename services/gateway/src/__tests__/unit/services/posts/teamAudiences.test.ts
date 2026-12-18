@@ -86,6 +86,7 @@ const world = (accounts: readonly Account[] = ACCOUNTS, preferences: Record<stri
     communityMember: { findMany: jest.fn<any>(async () => []), findFirst: jest.fn<any>(async () => null) },
     participant: { findMany: jest.fn<any>(async () => []), findFirst: jest.fn<any>(async () => null) },
     userPreferences: { findUnique: jest.fn<any>(async ({ where }: any) => ({ notification: preferences[where.userId] ?? {} })) },
+    relationFeatureSetting: { findMany: jest.fn<any>(async () => []) },
   };
   return prisma as any;
 };

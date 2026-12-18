@@ -2,6 +2,8 @@ package me.meeshy.app.calls
 
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -71,6 +73,19 @@ class WebRtcCallQualitySamplerTest {
             advanceTimeBy(5_000)
             runCurrent()
             assertThat(awaitItem().codec).isEqualTo("opus")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `le tick porte l'estimation de bande passante sortante a l'echelle video (#13775)`() = runTest {
+        val seen = mutableListOf<Int>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { feed.ticks.collect { seen += it.availableOutgoingBitrateBps } }
+        sampler(CallStats(roundTripTimeMs = 30.0, availableOutgoingBitrateBps = 900_000)).samples.test {
+            advanceTimeBy(5_000)
+            runCurrent()
+            awaitItem()
+            assertThat(seen).containsExactly(900_000)
             cancelAndIgnoreRemainingEvents()
         }
     }

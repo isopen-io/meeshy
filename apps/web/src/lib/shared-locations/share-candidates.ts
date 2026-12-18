@@ -20,7 +20,7 @@ import { rosterOps, type SharedLocationRoster } from './shared-location-roster';
 
 export const SHARE_CANDIDATE_FLOOR: RelationLevel = 'FRIEND';
 
-export type SharingPerson = { readonly name: string; readonly avatar: string | undefined };
+export type SharingPerson = { readonly name: string; readonly avatar: string | undefined; readonly handle?: string };
 
 export type ShareCandidate = SharingPerson & { readonly userId: string; readonly circle?: RelationLevel };
 

@@ -73,6 +73,8 @@ public sealed interface PushTapDestination {
             "device_unreachable",
             // #18738 : l'alerte d'inactivité d'un Sang ouvre le profil de la personne (l'acteur, `senderId`).
             "inactivity_alert",
+            // #24087 : une demande de position ouvre la fiche du demandeur, où la feuille de partage répond.
+            "location_ask", "location_share_requested",
         )
 
         private val ACCOUNT_TYPES = setOf(

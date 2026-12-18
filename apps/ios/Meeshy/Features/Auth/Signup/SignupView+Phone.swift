@@ -8,21 +8,11 @@ import MeeshyUI
 // seul : la passerelle accepte toujours une adresse sans numéro. Rien ne le
 // passe ; l'adresse ne paraît qu'à un numéro plausible, et le refus se dit
 // SOUS le champ, annoncé à VoiceOver.
+//
+// Aucune phrase ne l'accompagne au repos (#23998) : ce que le numéro ouvre est
+// dit dans les conditions d'utilisation, jamais sous le champ.
 
 extension SignupView {
-
-    /// CE QUE LE NUMÉRO OUVRE — et rien d'autre (#6441). Les deux usages sont
-    /// MESURÉS, pas promis : identifiant de connexion (`AuthService.ts:158`) et
-    /// découverte par un contact qui l'a au carnet (`contacts-match.ts`).
-    /// AFFICHÉ sous le champ, plus replié derrière un (i) (#8842) : une raison
-    /// qu'il faut aller chercher ne convainc personne.
-    var phoneBenefit: String {
-        String(
-            localized: "auth.signup.phone.benefit",
-            defaultValue: "Il vous permettra de vous connecter, et à vos proches de vous retrouver.",
-            bundle: .main
-        )
-    }
 
     /// Le numéro et le pays dans UNE barre de verre liquide qui ondule à chaque
     /// frappe — l'effet de la barre du composeur universel (`TypingWave`). Sous
@@ -70,7 +60,6 @@ extension SignupView {
                 .focused($focusedField, equals: .phoneNumber)
                 .foregroundColor(theme.textPrimary)
                 .accessibilityLabel(String(localized: "auth.signup.phone.label", defaultValue: "Téléphone", bundle: .main))
-                .accessibilityHint(phoneBenefit)
                 .accessibilityIdentifier("auth.signup.phone")
             }
             .padding(.leading, MeeshySpacing.sm)
@@ -90,14 +79,6 @@ extension SignupView {
 
             errorRow(for: .phoneNumber)
                 .accessibilityIdentifier("auth.signup.phone.error")
-
-            // Le champ porte déjà la phrase en `accessibilityHint` : la lire une
-            // seconde fois au balayage n'apprendrait rien.
-            Text(phoneBenefit)
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                .foregroundStyle(theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityHidden(true)
         }
         .sheet(isPresented: $isShowingCountryPicker) {
             SignupCountrySheet(selection: $viewModel.form.country)

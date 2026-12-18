@@ -112,6 +112,9 @@ const KNOWN_LIVE_VIA_NON_STANDARD_REFERENCE = new Set([
   // `POST /api/v1/me/device/activity` — les pas du jour ne partent que d'un TÉLÉPHONE (#18750) : iOS (`CMPedometer`) et
   // Android (`TYPE_STEP_COUNTER`) les lisent ; le web REÇOIT et règle l'accord, il ne compte aucun pas.
   'me.deviceActivity',
+  // `GET /api/v1/stickers/file/:token` : URL SIGNÉE, courte, rendue par `GET /stickers/:id` pour CE
+  // lecteur (#23143) et suivie telle quelle — le jeton porte une MAC, aucun client ne le compose.
+  'stickers.fileByToken',
 ]);
 
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
@@ -545,6 +548,21 @@ export const callersIn = (contents, nsNames) => {
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
+  // La bibliothèque de stickers d'un compte (#23143) : la passerelle résout une source, la téléverse une fois et la
+  // retire par son identifiant opaque avant que le web ne colle, dépose ou construise un sticker (#23219).
+  'stickers.resolve': { issue: 23219, reason: 'POST /stickers/resolve — une source déjà rangée rend son identifiant opaque, sans un octet téléversé' },
+  'stickers.root': { issue: 23219, reason: 'POST /stickers — le téléversement unique d\'une source, converti en WebP, idempotent sur sa clé' },
+  // La migration unique des favoris et des récents du web vers les références (#23142, GL) : la feuille du web la
+  // jouera en se nourrissant des packs installés (#23221).
+  'stickers.legacyIdentities': { issue: 23221, reason: 'POST /stickers/legacy-identities — les favoris et les récents hérités traduits en références, une fois' },
+  // Les versions immuables des packs de stickers (#23143, #23144) : la passerelle sert le manifeste d'une version et
+  // les versions des packs installés avant que le web ne quitte son catalogue embarqué pour les lire (#23145).
+  'stickerPacks.installedRevisions': { issue: 23145, reason: 'GET /sticker-packs/installed/revisions — les versions des packs installés, revalidées par leur ETag' },
+  // La table des combinaisons des packs de stickers publiés (#22861) : la passerelle la sert d'abord ; le fil du web
+  // la lira à côté de `combinations.json` pour afficher la fusion d'un pack de créateur.
+  'stickerCombinations.root': { issue: 22861, reason: 'table des combinaisons des packs publiés, servie avant sa lecture par le fil du web' },
+  // La clé KLIPY de la plateforme (#22989) : l'onglet GIF du web la lira pour chercher chez KLIPY (#22997).
+  'integrations.root': { issue: 22997, reason: 'GET /integrations — la clé KLIPY avec laquelle l\'onglet GIF cherche chez KLIPY' },
   // My Kernel et la source « Scènes » (#21482) : iOS est le premier client ; le web et Android suivent (#21489).
   'me.kernel': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
   'me.kernelAttempts': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
@@ -577,12 +595,13 @@ const PENDING_CLIENT_ENTRIES = {
   // « Mes cercles » compté par la passerelle, Communauté comprise (#19375, chantier #18857) : iOS le lira
   // d'abord (rangée « Mes cercles » de la fiche) ; le web et Android le liront avec leur profil.
   'relations.byUserIdBloodBundle': { issue: 20408, reason: 'PUT /relations/:userId/blood-bundle — l\'accord au palier d\'un Sang déjà scellé (carte B, #20362), que les clients appelleront' },
+  'relations.locationAsksByAskIdAnswer': { issue: 23176, reason: 'POST /relations/location/asks/:askId/answer — la réponse Oui/Non, appelant web avec #23176' },
+  'relations.byUserIdLocationKnown': { issue: 23176, reason: 'DELETE /relations/:userId/location/known — retirer sa dernière position connue, appelant web avec #23176' },
   'relations.summary': { issue: 19375, reason: 'GET /relations/summary — le compte de chaque cercle et des demandes en attente, rangée « Mes cercles »' },
   // Le profil de la planche (#18857, PR serveur #19316) : le serveur sert avant le tour client web.
   'contactExchange.byTokenAccept': { issue: 19205, reason: 'POST /contact-exchange/:token/accept — accepter un partage sans contact (web)' },
   'me.contactExchange': { issue: 19205, reason: 'POST /me/contact-exchange — émettre le jeton du partage sans contact (web)' },
   'me.locationGhost': { issue: 19203, reason: 'PUT /me/location/ghost — le fantôme global de position (web)' },
-  'relations.byUserIdLocationRequest': { issue: 19204, reason: 'POST /relations/:userId/location/request — prolonger ou redemander un partage (web)' },
   'users.meProfileLinkStats': { issue: 19206, reason: 'GET /users/me/profile-link/stats — les visites de mon lien (web)' },
   'invitations.emailByIdResend': { issue: 19207, reason: 'POST /invitations/email/:id/resend — relancer une invitation (web)' },
   'invitations.emailOptOut': { issue: 19321, reason: 'POST /invitations/email/opt-out — la page web de désinscription' },
@@ -649,6 +668,18 @@ const PENDING_CLIENT_ENTRIES = {
   // « Mes contenus » (#22588, Refs #19398/#19470) : la passerelle sert les trois comptes (étoilés,
   // enregistrés, packs) ; le web (apps/web/lib/api/profile.ts) et Android n'affichent pas encore ce total.
   'users.meContentsSummary': { issue: 19398, reason: 'GET /users/me/contents/summary — comptes étoilés/enregistrés/packs, lot client web puis Android' },
+  // Vue Amis v3 (#22743) : la passerelle sert la relance d'une demande d'ami avant le geste « Relancer » du web (#22742).
+  'directory.friendRequestsByIdRemind': { issue: 22742, reason: 'POST /directory/friend-requests/:id/remind — relancer une demande d’ami envoyée (vue Amis v3, lot client web)' },
+  // Socle des trois boutiques d'un créateur (#24020, 2026-12-15) : la passerelle sert les packs par genre
+  // (stickers, décorations, achievements) avec leurs exemples ; iOS, Android et le web ne l'appellent pas
+  // encore — #24020 reste ouverte pour leur lot.
+  'publishers.bySlugShops': { issue: 24020, reason: 'GET /publishers/:slug/shops — vitrine d’un créateur par genre, lot client iOS/Android/web' },
+  // Vérification du numéro par WhatsApp reçu (#24088, 2026-12-15) : la passerelle seule, les lots
+  // client web/iOS/Android (#24090/#24091/#24092) l'appelleront en remplacement du SMS payant.
+  'auth.phoneWhatsappChallenge': { issue: 24088, reason: 'POST /auth/phone/whatsapp-challenge — ouvre le défi, lot client web/iOS/Android' },
+  'auth.phoneWhatsappChallengeByChallengeId': { issue: 24088, reason: 'GET /auth/phone/whatsapp-challenge/:challengeId — l’état du défi, lot client web/iOS/Android' },
+  // Le webhook lui-même n'a jamais d'appelant Meeshy : Meta seul le POSTe (preuve de détention du numéro).
+  'webhooks.whatsapp': { issue: 24088, reason: 'GET+POST /webhooks/whatsapp — vérification Meta et remise du message, appelé par Meta seul' },
 };
 
 // 274 -> 271 (#6375, 2026-11-07) : `communities.byIdMembers`, `.byIdMembersByMemberId` et
@@ -662,7 +693,7 @@ const PENDING_CLIENT_ENTRIES = {
 // commun). Les SEIZE entrées `me.kernel*` du même intervalle, plus `me.deviceActivity`,
 // `me.deviceMotion` et `me.mediaLibrary`, n'entrent pas dans ce compte : toutes couvertes par
 // `PENDING_CLIENT_ENTRIES` ou `KNOWN_LIVE_VIA_NON_STANDARD_REFERENCE` — vérifié entrée par entrée.
-const BASELINE_DEAD_ENTRIES = 267;
+const BASELINE_DEAD_ENTRIES = 265;
 
 export const readWorld = (root) => {
   const groupFiles = readdirSync(join(root, GROUPS_DIR)).filter((name) => name.endsWith('.ts')).sort();

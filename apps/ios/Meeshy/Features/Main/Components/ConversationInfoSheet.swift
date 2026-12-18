@@ -127,7 +127,11 @@ struct ConversationInfoSheet: View {
                             onConversationUpdated?(updated)
                             dismiss()
                         },
-                        onLeft: { dismiss() }
+                        onLeft: { dismiss() },
+                        onOpenConversation: { id in
+                            dismiss()
+                            NotificationCenter.default.post(name: .meeshyNavigateToConversation, object: id)
+                        }
                     )
                 }
             }
@@ -160,8 +164,9 @@ struct ConversationInfoSheet: View {
         }
         .sheet(isPresented: $showSecurityVerification) {
             SecurityVerificationView(
-                conversationName: conversation.name,
-                safetyNumber: nil
+                accentColor: accentColor,
+                peerUserId: otherUserId ?? "",
+                account: AuthManager.shared.currentUser?.id ?? ""
             )
         }
         .sheet(isPresented: $showAllPinnedMessages) {

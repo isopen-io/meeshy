@@ -132,51 +132,6 @@ jest.mock('../../utils/logger', () => ({
   },
 }));
 
-jest.mock('@meeshy/shared/types/video-call', () => ({
-  CALL_EVENTS: {
-    INITIATE: 'call:initiate',
-    JOIN: 'call:join',
-    LEAVE: 'call:leave',
-    SIGNAL: 'call:signal',
-    TOGGLE_AUDIO: 'call:toggle-audio',
-    TOGGLE_VIDEO: 'call:toggle-video',
-    END: 'call:end',
-    HEARTBEAT: 'call:heartbeat',
-    QUALITY_REPORT: 'call:quality-report',
-    RECONNECTING: 'call:reconnecting',
-    RECONNECTED: 'call:reconnected',
-    TRANSCRIPTION_SEGMENT: 'call:transcription-segment',
-    INITIATED: 'call:initiated',
-    PARTICIPANT_JOINED: 'call:participant-joined',
-    PARTICIPANT_LEFT: 'call:participant-left',
-    ENDED: 'call:ended',
-    ERROR: 'call:error',
-    MISSED: 'call:missed',
-    ALREADY_ANSWERED: 'call:already-answered',
-    QUALITY_ALERT: 'call:quality-alert',
-    MEDIA_TOGGLED: 'call:media-toggled',
-    TRANSLATED_SEGMENT: 'call:translated-segment',
-    REQUEST_ICE_SERVERS: 'call:request-ice-servers',
-    ICE_SERVERS_REFRESHED: 'call:ice-servers-refreshed',
-    BACKGROUNDED: 'call:backgrounded',
-    FOREGROUNDED: 'call:foregrounded',
-    SCREEN_CAPTURE_DETECTED: 'call:screen-capture-detected',
-    SCREEN_CAPTURE_ALERT: 'call:screen-capture-alert',
-    ANALYTICS: 'call:analytics',
-  },
-  CALL_ERROR_CODES: {
-    NOT_AUTHENTICATED: 'NOT_AUTHENTICATED',
-    NOT_A_PARTICIPANT: 'NOT_A_PARTICIPANT',
-    VALIDATION_ERROR: 'VALIDATION_ERROR',
-    PERMISSION_DENIED: 'PERMISSION_DENIED',
-    INVALID_SIGNAL: 'INVALID_SIGNAL',
-    SIGNAL_SENDER_MISMATCH: 'SIGNAL_SENDER_MISMATCH',
-    TARGET_NOT_FOUND: 'TARGET_NOT_FOUND',
-    CALL_NOT_FOUND: 'CALL_NOT_FOUND',
-    MEDIA_TOGGLE_FAILED: 'MEDIA_TOGGLE_FAILED',
-  },
-  CALL_TERMINAL_STATUSES: ['ended', 'missed', 'rejected', 'failed'],
-}));
 
 jest.mock('@meeshy/shared/prisma/client', () => ({
   PrismaClient: jest.fn(), Prisma: { validator: () => <T>(value: T): T => value }, // #20982 — le NAMESPACE généré manquait à ce double (cf. le journal du lot)

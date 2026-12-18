@@ -165,6 +165,7 @@ struct ConversationMediaGalleryLayer: ViewModifier {
             forwardableMedia: offersForward
         )
         .onAppear(perform: openCatalog).environment(\.conversationMentionTarget, viewModel.mentionController.target)
+        .environment(\.kernelKeep, KernelKeepContext(isRegistered: authority.viewer.isRegistered, source: .conversation))
         .onReceive(viewModel.$messages) { messages in
             catalog.syncLive(messages, serverId: viewModel.serverId(for:))
         }

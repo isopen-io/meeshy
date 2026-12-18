@@ -6,11 +6,13 @@ import MeeshyUI
 /// toucher ouvre la MÊME confirmation que la fiche (« Faire sonner »), un second envoie : deux gestes. Mêmes règles que
 /// `ProfileBringRow`, dont il réutilise le modèle : le bouton n'existe que si la passerelle sert `available: true`
 /// (elle juge le niveau, dès Ami, le blocage et le service coupé) ; tant que ça sonne, il ANNULE sans confirmation ;
-/// quota épuisé, il reste et le dit dans un bandeau.
+/// quota épuisé, il reste et le dit dans un bandeau. Quand il n'en reste qu'UN, une pastille « 1 » se pose sur l'icône
+/// (`BringRemainingBadge`, #24076) ; VoiceOver dit le compte complet.
 struct ConversationHeaderBringButton: View {
     @StateObject private var bring: ProfileBringViewModel
     let peerName: String
     @State private var confirming = false
+    @Environment(\.locale) private var locale
 
     init(userId: String, peerName: String) {
         _bring = StateObject(wrappedValue: ProfileBringViewModel(userId: userId))
@@ -32,6 +34,7 @@ struct ConversationHeaderBringButton: View {
                     .disabled(bring.isSending)
                     .meeshyPopTransition()
                     .accessibilityLabel(label)
+                    .accessibilityValue(spokenCount)
                     .accessibilityAddTraits(state == .ringing ? [.isButton, .updatesFrequently] : .isButton)
                     .accessibilityIdentifier("conversation.header.bring")
             }
@@ -86,6 +89,23 @@ struct ConversationHeaderBringButton: View {
         .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
         .meeshyGlass(in: Circle(), tint: MeeshyColors.error.opacity(0.4), isInteractive: true)
         .opacity(state == .exhausted ? 0.55 : 1)
+        .overlay(alignment: .topTrailing) { lastBadge }
+    }
+
+    /// Le compte du jour, pour VoiceOver seulement, tant que le bouton envoie.
+    private var spokenCount: String {
+        guard state == .send, let availability = bring.availability else { return "" }
+        return ProfileBringWording.spokenCount(availability)
+    }
+
+    @ViewBuilder
+    private var lastBadge: some View {
+        if state == .send, let text = BringRemainingBadge.resolve(bring.availability).text(locale: locale) {
+            MeeshyBadge(.label(text), kind: .accent, size: .s18)
+                .offset(x: MeeshySpacing.xsPlus, y: -MeeshySpacing.xsPlus)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 }
 

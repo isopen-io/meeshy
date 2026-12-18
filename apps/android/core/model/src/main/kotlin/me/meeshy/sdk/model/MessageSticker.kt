@@ -33,6 +33,11 @@ data class MessageSticker(
     val animation: StickerAnimation? = null,
     val emoji: String? = null,
     val stickerId: String? = null,
+    /**
+     * L'adresse du sticker (`StickerRef`, #23142), gardée BRUTE et seulement là où une surface la lit : le commentaire
+     * ([CommentStickerSerializer], #23512 — « Modifier » s'efface devant elle). Le sticker d'un message ne la lit pas.
+     */
+    val ref: JsonObject? = null,
 ) {
     /** Ce qu'un rendu peut peindre : un `templateId` OU un `emoji` non vides. */
     val isRenderable: Boolean
@@ -47,7 +52,7 @@ data class MessageSticker(
 
     companion object {
         /** Lecture tolérante d'un élément JSON : tout ce qui n'est pas un objet vaut `null`. */
-        fun fromJson(element: JsonElement?): MessageSticker? {
+        fun fromJson(element: JsonElement?, keepRef: Boolean = false): MessageSticker? {
             val obj = element as? JsonObject ?: return null
             val slots = (obj["slots"] as? JsonObject)
                 ?.mapNotNull { (key, value) -> (value as? JsonPrimitive)?.contentOrNull?.let { key to it } }
@@ -59,6 +64,7 @@ data class MessageSticker(
                 animation = StickerAnimation.fromWire(obj.text("animation")),
                 emoji = obj.text("emoji"),
                 stickerId = obj.text("stickerId"),
+                ref = (obj["ref"] as? JsonObject)?.takeIf { keepRef },
             )
         }
 
@@ -89,6 +95,7 @@ object MessageStickerSerializer : KSerializer<MessageSticker> {
                 value.animation?.let { put("animation", it.wireName) }
                 value.emoji?.let { put("emoji", it) }
                 value.stickerId?.let { put("stickerId", it) }
+                value.ref?.let { put("ref", it) }
             },
         )
     }
@@ -114,4 +121,20 @@ object WireWorthyStickerSerializer : KSerializer<MessageSticker?> {
         }
         encoder.encodeSerializableValue(MessageStickerSerializer, value)
     }
+}
+
+/**
+ * Champ `sticker` d'un COMMENTAIRE (#23325, #23512) : la loi de [WireWorthyStickerSerializer], plus la référence, gardée
+ * brute. Un commentaire porté par une référence de pack n'a rien que ce client dessine, mais il SAIT qu'il en porte une.
+ */
+object CommentStickerSerializer : KSerializer<MessageSticker?> {
+
+    override val descriptor: SerialDescriptor = JsonElement.serializer().descriptor.nullable
+
+    override fun deserialize(decoder: Decoder): MessageSticker? {
+        val input = decoder as? JsonDecoder ?: return null
+        return MessageSticker.fromJson(input.decodeJsonElement(), keepRef = true)?.takeIf { it.ifWireWorthy != null || it.ref != null }
+    }
+
+    override fun serialize(encoder: Encoder, value: MessageSticker?) = WireWorthyStickerSerializer.serialize(encoder, value)
 }

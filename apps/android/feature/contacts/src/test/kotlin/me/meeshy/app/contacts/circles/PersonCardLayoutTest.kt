@@ -33,6 +33,22 @@ class PersonCardLayoutTest {
     }
 
     @Test
+    fun `quand la distance est la, c est elle qui lance l itineraire - le menu ne le repete pas (#24046)`() {
+        val known = PersonCardDistance.Known(1_200.0, isApproximate = false)
+
+        assertThat(PersonCardLayout.of(LocationMapActions(), known).more).isEmpty()
+        assertThat(PersonCardLayout.of(LocationMapActions(onShareMine = {}, onAskExtend = {}), known).more)
+            .containsExactly(PersonCardMore.SHARE_MINE, PersonCardMore.ASK_EXTEND)
+            .inOrder()
+    }
+
+    @Test
+    fun `sans ligne de distance, l itineraire reste derriere le menu - il ne se perd jamais (#24046)`() {
+        assertThat(PersonCardLayout.of(LocationMapActions(), PersonCardDistance.Invite).more).containsExactly(PersonCardMore.DIRECTIONS)
+        assertThat(PersonCardLayout.of(LocationMapActions(), PersonCardDistance.Unknown).more).containsExactly(PersonCardMore.DIRECTIONS)
+    }
+
+    @Test
     fun `Itineraire et Partager la mienne ne sont jamais sous le pouce`() {
         val layout = PersonCardLayout.of(LocationMapActions(onShareMine = {}, onWrite = {}, onCall = {}))
 

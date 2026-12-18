@@ -13,6 +13,8 @@ extension APIMessageUpsert {
         /// réactions et sa suppression pour tous voyagent en signaux chiffrés,
         /// la passerelle n'en sait rien. Une page servie peut au plus masquer
         /// la ligne (`deletedAt`), jamais la démasquer ni effacer ses réactions.
+        /// Le régime est celui de la CONVERSATION autant que de la ligne
+        /// (#24408) : un message écrit avant l'activation y est tenu aussi.
         let signalsAreLocal: Bool
     }
 
@@ -20,7 +22,8 @@ extension APIMessageUpsert {
         existing: MessageRecord,
         api: APIMessage,
         columns: IncomingColumns,
-        pending: PendingMutations
+        pending: PendingMutations,
+        conversationSealed: Bool = false
     ) -> MergeGuards {
         MergeGuards(
             keepLocalPlaintext: api.isEncrypted == true
@@ -39,7 +42,8 @@ extension APIMessageUpsert {
                 incoming: columns.callSummaryJson
             ),
             pendingReaction: pending.reactions.contains(api.id),
-            signalsAreLocal: existing.encryptionMode == E2EEWire.mode || api.encryptionMode == E2EEWire.mode
+            signalsAreLocal: !ServedSignalAdmission.applies(conversationSealed: conversationSealed, to: existing)
+                || ServedSignalAdmission.sealsRow(api)
         )
     }
 
@@ -48,9 +52,12 @@ extension APIMessageUpsert {
         api: APIMessage,
         columns: IncomingColumns,
         reply: MessagePersistenceActor.IngestedReply,
-        pending: PendingMutations
+        pending: PendingMutations,
+        conversationSealed: Bool = false
     ) -> MessageRecord {
-        let guards = mergeGuards(existing: existing, api: api, columns: columns, pending: pending)
+        let guards = mergeGuards(
+            existing: existing, api: api, columns: columns, pending: pending, conversationSealed: conversationSealed
+        )
         var record = mergedContent(existing, api: api, columns: columns, guards: guards)
         record = mergedNature(record, api: api, columns: columns, guards: guards)
         record = mergedReferences(record, api: api, columns: columns, reply: reply)

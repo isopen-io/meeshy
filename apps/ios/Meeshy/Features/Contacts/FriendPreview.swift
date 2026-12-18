@@ -12,7 +12,7 @@ import MeeshyUI
 /// Une action du menu de l'aperçu, dans l'ordre du menu.
 nonisolated enum FriendPreviewAction: String, CaseIterable, Sendable {
     case profile, write, call, circle
-    case directions, battery, rename
+    case directions, whereAreYou, battery, withdrawPosition, rename
     case block
 }
 
@@ -20,7 +20,7 @@ nonisolated enum FriendPreviewAction: String, CaseIterable, Sendable {
 nonisolated enum FriendPreviewActions {
     static let order: [[FriendPreviewAction]] = [
         [.profile, .write, .call, .circle],
-        [.directions, .battery, .rename],
+        [.directions, .whereAreYou, .battery, .withdrawPosition, .rename],
         [.block]
     ]
 
@@ -28,20 +28,29 @@ nonisolated enum FriendPreviewActions {
     /// - Parameters:
     ///   - gestures: ce que l'hôte sait faire pour cette personne (appeler, renommer…).
     ///   - sharesPosition: elle me partage sa position en ce moment : « Itinéraire » a une destination.
-    ///   - circle: mon cercle avec elle, tel que servi : « Tu as la charge ? » n'est offert qu'à un Sang.
+    ///   - circle: mon cercle avec elle, tel que servi : « Tu as la charge ? » n'est offert qu'à un Sang, « Tu es où ? »
+    ///     dès Ami (`location.temporary`, #23175).
+    ///   - sentMine: ma position exacte est partie chez elle : « Retirer ma position » a un objet.
     static func groups(gestures: Set<FriendPreviewAction>, sharesPosition: Bool,
-                       circle: RelationLevel?) -> [[FriendPreviewAction]] {
+                       circle: RelationLevel?, sentMine: Bool = false) -> [[FriendPreviewAction]] {
         order
-            .map { group in group.filter { offered($0, gestures: gestures, sharesPosition: sharesPosition, circle: circle) } }
+            .map { group in
+                group.filter { offered($0, gestures: gestures, sharesPosition: sharesPosition, circle: circle, sentMine: sentMine) }
+            }
             .filter { !$0.isEmpty }
     }
 
     static func offered(_ action: FriendPreviewAction, gestures: Set<FriendPreviewAction>, sharesPosition: Bool,
-                        circle: RelationLevel?) -> Bool {
+                        circle: RelationLevel?, sentMine: Bool = false) -> Bool {
         guard gestures.contains(action) else { return false }
         switch action {
         case .directions:
             return sharesPosition
+        case .withdrawPosition:
+            return sentMine
+        case .whereAreYou:
+            guard let circle else { return false }
+            return circle >= RelationFeature.locationTemporary.minimumLevel
         case .battery:
             guard let circle else { return false }
             return circle >= RelationFeature.deviceBatteryPull.minimumLevel
@@ -61,6 +70,8 @@ enum FriendPreviewCopy {
         case .circle: return String(localized: "friends.preview.circle", defaultValue: "Voir notre cercle", bundle: .main)
         case .directions: return LocationMapCopy.directions
         case .battery: return BatteryAskWording.action
+        case .whereAreYou: return LocationAskWording.action
+        case .withdrawPosition: return LocationKnownWording.withdraw
         case .rename: return String(localized: "contacts.list.rename", defaultValue: "Renommer", bundle: .main)
         case .block: return String(localized: "action.block", defaultValue: "Bloquer", bundle: .main)
         }
@@ -74,6 +85,8 @@ enum FriendPreviewCopy {
         case .circle: return "person.2.circle"
         case .directions: return "location.north.fill"
         case .battery: return "battery.50"
+        case .whereAreYou: return "location.magnifyingglass"
+        case .withdrawPosition: return "location.slash"
         case .rename: return "pencil"
         case .block: return "hand.raised"
         }
@@ -220,17 +233,17 @@ private struct FriendPreviewLink: View {
 
 // MARK: - Ce que l'aperçu dit
 
-/// Ce que l'aperçu dit d'un ami, en valeurs : « cercle · lieu · fraîcheur », puis les pastilles servies.
+/// Ce que l'aperçu dit d'un ami, en valeurs : « lieu · fraîcheur », puis les pastilles servies. Le cercle et la
+/// batterie ne s'y écrivent pas (#24049) : l'avatar les porte, une seule fois, et les dit à VoiceOver.
 struct FriendPreviewFacts: Equatable {
-    /// « Proche · Bastille · il y a 2 min » ; `nil` : ni cercle, ni position.
+    /// « Bastille · il y a 2 min » ; `nil` sans position servie.
     let detail: String?
-    /// « 1,2 km de moi » quand sa position et la mienne sont connues ; sinon la distance d'un Sang, tant qu'elle vit.
+    /// « 1,2 km » quand sa position et la mienne sont connues ; sinon la distance d'un Sang, tant qu'elle vit.
     let distance: String?
     let motion: SharedLocationMotion?
-    let battery: BatteryReaderState?
     let listening: AvatarListening?
 
-    var hasChips: Bool { distance != nil || motion != nil || battery != nil || listening != nil }
+    var hasChips: Bool { distance != nil || motion != nil || listening != nil }
 
     static func make(circle: RelationLevel?, live: FriendLiveSignals, pin: SharedLocationPin?, place: String?,
                      me: UnifiedMapPoint?, now: Date, locale: Locale) -> FriendPreviewFacts {
@@ -239,17 +252,13 @@ struct FriendPreviewFacts: Equatable {
             UnifiedMapPersonCardModel.make(pin: $0, place: place, me: me, isOffline: false,
                                            served: UnifiedMapCardServed(battery: live.battery, listening: live.listening))
         }
-        let detail = [level.map(CircleLevelNames.title(of:)), card.map { UnifiedMapPeopleCopy.whereAndWhen($0, now: now) }]
-            .compactMap { $0 }
-            .joined(separator: " · ")
         let bloodDistance = level == .blood
-            ? BloodDistanceDisplay.visible(live.distance, at: now).map { BloodDistanceWording.line($0.distance, locale: locale) }
+            ? BloodDistanceDisplay.visible(live.distance, at: now).map { BloodDistanceWording.figure($0.distance, locale: locale) }
             : nil
         return FriendPreviewFacts(
-            detail: detail.isEmpty ? nil : detail,
+            detail: card.flatMap { UnifiedMapPeopleCopy.whereAndWhen($0, now: now) },
             distance: card.flatMap { UnifiedMapPeopleCopy.distance($0, locale: locale) } ?? bloodDistance,
             motion: card?.shownMotion(now: now),
-            battery: live.battery,
             listening: live.listening
         )
     }
@@ -271,6 +280,8 @@ struct FriendPreviewMenu: ViewModifier {
     let onRename: (() -> Void)?
 
     @State private var confirmsBlock = false
+    /// L'itinéraire qui attend le choix de son app (#24049) ; une seule app confirmée ouvre aussitôt.
+    @State private var directions: DirectionsRequest?
 
     func body(content: Content) -> some View {
         content
@@ -286,17 +297,19 @@ struct FriendPreviewMenu: ViewModifier {
             } message: {
                 Text(FriendPreviewCopy.blockMessage(name: friend.shownName))
             }
+            .modifier(DirectionsRequestChooser(request: $directions))
     }
 
     @ViewBuilder
     private var menu: some View {
         let call = PersonMapReach.live.onCall(userId: friend.id, displayName: friend.shownName)
         let groups = FriendPreviewActions.groups(gestures: gestures(canCall: call != nil),
-                                                 sharesPosition: live.position != nil, circle: circle)
+                                                 sharesPosition: live.position != nil, circle: circle,
+                                                 sentMine: LocationAskCenter.live.hasSentMine(to: friend.id))
         ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
             if index > 0 { Divider() }
             ForEach(group, id: \.self) { action in
-                Button(role: action == .block ? .destructive : nil) {
+                Button(role: action == .block || action == .withdrawPosition ? .destructive : nil) {
                     perform(action, call: call)
                 } label: {
                     Label(FriendPreviewCopy.title(action), systemImage: FriendPreviewCopy.symbol(action))
@@ -309,7 +322,8 @@ struct FriendPreviewMenu: ViewModifier {
     /// Ce que l'hôte sait faire : écrire, voir le profil, notre cercle, l'itinéraire, la batterie et le blocage
     /// partout ; appeler s'il y a quelqu'un à appeler ; renommer si l'hôte le sait faire.
     private func gestures(canCall: Bool) -> Set<FriendPreviewAction> {
-        var gestures: Set<FriendPreviewAction> = [.profile, .write, .circle, .directions, .battery, .block]
+        var gestures: Set<FriendPreviewAction> = [.profile, .write, .circle, .directions, .whereAreYou, .battery,
+                                                  .withdrawPosition, .block]
         if canCall { gestures.insert(.call) }
         if onRename != nil { gestures.insert(.rename) }
         return gestures
@@ -323,8 +337,11 @@ struct FriendPreviewMenu: ViewModifier {
         case .circle: OurCircleChipPresenter.present(userId: friend.id)
         case .directions:
             guard let entry = live.position else { return }
-            PersonLocationMapScreen.openDirections(to: FriendPreviewPlace.pin(of: friend, entry: entry))
+            let pin = FriendPreviewPlace.pin(of: friend, entry: entry)
+            directions = DirectionsLauncher.shared.start(to: DirectionsDestination(pin: pin))
         case .battery: Task { await FriendPreviewBattery.ask(friend.id) }
+        case .whereAreYou: Task { await LocationAskGestures.ask(friend.id) }
+        case .withdrawPosition: Task { await LocationAskGestures.withdraw(friend.id) }
         case .rename: onRename?()
         case .block: confirmsBlock = true
         }
@@ -351,8 +368,8 @@ enum FriendPreviewBattery {
     }
 }
 
-/// L'aperçu : la mini-carte s'il me partage sa position, l'avatar (56) avec ce qu'il écoute en orbite et sa batterie,
-/// son nom et sa flamme, son @pseudo, « cercle · lieu · fraîcheur », puis les pastilles servies.
+/// L'aperçu : la mini-carte s'il me partage sa position, l'avatar (56) avec son cercle, ce qu'il écoute en orbite et sa
+/// batterie, son nom et sa flamme, son @pseudo, « lieu · fraîcheur », puis les pastilles servies.
 struct FriendPreviewCard: View {
     let friend: FriendRequestUser
     let moodEmoji: String?
@@ -392,6 +409,9 @@ struct FriendPreviewCard: View {
         VStack(alignment: .leading, spacing: 0) {
             if let pin {
                 FriendPreviewMap(pin: pin, me: me, height: Self.mapHeight)
+            } else if let known = live.known {
+                FriendPreviewKnownMap(pin: FriendPreviewKnownMap.pin(of: friend, known: known), me: me,
+                                      height: Self.mapHeight)
             }
             VStack(alignment: .leading, spacing: MeeshySpacing.md) {
                 identity(facts)
@@ -472,8 +492,8 @@ struct FriendPreviewCard: View {
         }
     }
 
-    /// Les pastilles servies, et elles seules : distance, déplacement, batterie — teintées du cercle —, puis l'écoute,
-    /// seule en contour (maquette).
+    /// Les pastilles servies, et elles seules : distance et déplacement — teintées du cercle —, puis l'écoute, seule
+    /// en contour (maquette). La batterie n'en est plus : la capsule de l'avatar la montre, une seule fois.
     private func chips(_ facts: FriendPreviewFacts) -> some View {
         FlowLayout(itemSpacing: MeeshySpacing.sm, lineSpacing: MeeshySpacing.sm) {
             if let distance = facts.distance {
@@ -483,12 +503,6 @@ struct FriendPreviewCard: View {
             if let motion = facts.motion, let symbol = LocationMotionGlyph.symbol(for: motion) {
                 MeeshyBadge(.label(LocationMotionGlyph.label(for: motion)), leading: .systemImage(symbol),
                             surface: .tonal, tint: tint, size: .s28)
-            }
-            if let battery = facts.battery {
-                MeeshyBadge(.label(UnifiedMapPeopleCopy.battery(battery, locale: locale)),
-                            leading: .systemImage(BatteryAnnouncementWording.iconName(for: battery)),
-                            surface: .tonal, tint: tint, size: .s28,
-                            label: BloodLocationCopy.battery(level: battery.level))
             }
             if let listening = facts.listening {
                 MeeshyBadge(.label("\(listening.glyph) \(listening.text)"), surface: .outline, tint: tint, size: .s28,

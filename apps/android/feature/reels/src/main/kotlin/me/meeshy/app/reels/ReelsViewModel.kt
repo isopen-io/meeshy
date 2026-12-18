@@ -197,9 +197,28 @@ class ReelsViewModel @Inject constructor(
 
         viewModelScope.launch {
             val firstPage = async { postRepository.getReelsPage(seed = seed) }
+            seed?.takeIf { seedInCache }?.let { launch { revalidateCachedSeed(it) } }
             heldSeed?.let { resolveSeed(it, held = cached) }
             applyFirstPage(firstPage.await(), seed)
         }
+    }
+
+    /**
+     * Le réel touché était dans le cache du fil : il s'est ouvert tout de suite, et sa relecture par id lui rend en
+     * silence ses comptes, mon j'aime et mon marque-page ([ReelServedEngagement], #22630) — sans spinner. Un geste posé
+     * pendant la relecture, ou encore dans la file d'envoi ([PostRepository.revalidatedPost]), garde l'état local ;
+     * hors ligne, le cache reste ce qu'on montre.
+     */
+    private suspend fun revalidateCachedSeed(seedId: String) {
+        val opened = _state.value.reels.firstOrNull { it.id == seedId } ?: return
+        val served = try {
+            (postRepository.revalidatedPost(seedId) as? NetworkResult.Success)?.data
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return
+        updateReel(seedId) { shown -> if (shown == opened) ReelServedEngagement.refreshed(shown, served) else shown }
     }
 
     private fun applyFirstPage(result: NetworkResult<PostPage>, seed: String?) {

@@ -28,13 +28,12 @@ import { describe, it, expect, jest } from '@jest/globals';
 
 import { ConversationViewingHandler } from '../ConversationViewingHandler';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { makeViewingCluster, type Emission } from './viewing-cluster-fixture';
 
 const CONV = '507f1f77bcf86cd799439011';
 const ALICE = '507f1f77bcf86cd7994390a1';
 const BOB = '507f1f77bcf86cd7994390b2';
 const CAROL = '507f1f77bcf86cd7994390c3';
-
-type Emission = { room: string; except: readonly string[]; event: string; data: unknown };
 
 /**
  * Le monde : Alice, Bob et Carol dans le même fil, Alice ayant bloqué Bob.
@@ -42,17 +41,11 @@ type Emission = { room: string; except: readonly string[]; event: string; data: 
  * c'est la bascule de réplique, et aucun témoin du dépôt ne l'injectait.
  */
 function makeWorld(blocks: Readonly<Record<string, readonly string[]>> = { [ALICE]: [BOB] }) {
-  const emissions: Emission[] = [];
   let blockReadsBroken = false;
   let clock = 1_762_000_000_000;
 
-  const io = {
-    to: (room: string) => ({
-      except: (except: string[]) => ({
-        emit: (event: string, data: unknown) => emissions.push({ room, except, event, data }),
-      }),
-    }),
-  };
+  // #23599 — site UNIQUE du double d'`io` et des sockets du monde.
+  const { io, emissions, open } = makeViewingCluster();
 
   const findMany = jest.fn<any>().mockImplementation(async ({ where }: any) => {
     if (blockReadsBroken) throw new Error('replica set election in progress');
@@ -90,13 +83,7 @@ function makeWorld(blocks: Readonly<Record<string, readonly string[]>> = { [ALIC
   const connect = (userId: string, socketId: string, rooms: readonly string[] = [CONV]) => {
     connectedUsers.set(userId, { id: userId, socketId, isAnonymous: false, language: 'fr' });
     socketToUser.set(socketId, userId);
-    const direct: Array<{ event: string; data: unknown }> = [];
-    const socket = {
-      id: socketId,
-      rooms: new Set([socketId, ...rooms.map(id => `conversation:${id}`)]),
-      emit: (event: string, data: unknown) => direct.push({ event, data }),
-      leave: async (room: string) => { socket.rooms.delete(room); },
-    };
+    const { socket, direct } = open(userId, socketId, rooms);
     return { socket: socket as any, direct };
   };
 

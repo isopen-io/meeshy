@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.UnifiedMapCardRow
+import me.meeshy.sdk.model.relation.UnifiedMapDensity
 import me.meeshy.sdk.model.relation.UnifiedMapRail
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.theme.MeeshyTheme
@@ -68,7 +69,7 @@ internal fun PersonCardRow(
     val nextLabel = stringResource(R.string.map_card_next_person)
     val previousLabel = stringResource(R.string.map_card_previous_person)
     BoxWithConstraints(
-        Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 16.dp),
+        Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = UnifiedMapDensity.CARD_PADDING_DP.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
         val metrics = UnifiedMapCardRow.metrics(containerWidth = maxWidth.value.toDouble())
@@ -95,15 +96,26 @@ internal fun PersonCardRow(
             verticalAlignment = Alignment.Bottom,
             key = { page -> currentIds.getOrElse(page) { page.toString() } },
         ) { page ->
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(CARD_RADIUS_DP.dp))
-                    .background(MeeshyTheme.tokens.backgroundPrimary)
-                    .padding(16.dp),
-            ) {
-                people.getOrNull(page)?.let { card(it) }
-            }
+            people.getOrNull(page)?.let { card(it) }
         }
+    }
+}
+
+/**
+ * LA SURFACE D'UNE FICHE (#24074, #24075) : le fond arrondi, puis le [backdrop] de l'hôte sur TOUTE la fiche (le spectre de
+ * ma voix pendant le Talkie), puis le contenu dans sa marge de 12 dp (16 avant).
+ */
+@Composable
+internal fun PersonCardSurface(backdrop: PersonCardBackdrop?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(CARD_RADIUS_DP.dp))
+            .background(MeeshyTheme.tokens.backgroundPrimary)
+            .testTag(PersonCardTags.SURFACE),
+    ) {
+        backdrop?.invoke(Modifier.matchParentSize())
+        Box(Modifier.padding(UnifiedMapDensity.CARD_PADDING_DP.dp)) { content() }
     }
 }
 

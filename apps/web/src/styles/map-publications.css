@@ -10,6 +10,7 @@
   --map-publication-post: var(--ios-indigo-500);
   --map-publication-reel: #ec4899;
   --map-publication-story: #22d3ee;
+  --map-publication-status: var(--ios-warning);
   --map-publication-neutral: var(--ios-neutral-400);
 }
 

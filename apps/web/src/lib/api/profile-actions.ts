@@ -5,6 +5,7 @@ import type { UPLOAD_FORMAT_REFUSED } from '@/lib/media/heif';
 
 import type { AccountVault } from './accounts';
 import { CONVERSATIONS_QUERY_KEY } from './conversations';
+import { boundToIdentity, IDENTITY_CHANGED } from './identity-bound';
 import { repaintMyPortrait, repaintProfile } from './my-portrait';
 import {
   LANGUAGE_PATCH_KEYS,
@@ -249,13 +250,14 @@ export async function performImageUpdate(params: ImageUpdateParams): Promise<Ima
 }
 
 async function updateImage(params: ImageUpdateParams): Promise<ImageUpdateOutcome> {
-  const { kind, file, signal, deps } = params;
+  const { kind, file, signal } = params;
+  const deps = { ...params.deps, transport: boundToIdentity(params.deps.transport) };
   const upload = await uploadProfileImage({ kind, file, deps, ...(signal === undefined ? {} : { signal }) });
   if (upload.status !== 'uploaded') return upload;
   const { url, bytesSent } = upload;
 
   const result = await patchMyImage(deps, kind, url);
-  if (!result.ok) return { status: 'refused', error: result.error };
+  if (!result.ok) return result.code === IDENTITY_CHANGED ? { status: 'cancelled' } : { status: 'refused', error: result.error };
 
   await confirm(deps, result.data);
   repaintMyPortrait(deps.queryClient, { userId: result.data.id, avatar: result.data.avatar, banner: result.data.banner });

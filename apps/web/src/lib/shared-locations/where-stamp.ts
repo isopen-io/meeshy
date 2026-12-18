@@ -31,8 +31,13 @@ export function whereStampText(language: InterfaceLanguage, stamp: WhereStamp, n
   return translateCircles(language, 'positions.where.at', { time: clockText(language, stamp.at, now) });
 }
 
-/** « Dernière position · il y a 7 min » ; sans instant, le seul libellé. */
+/** L'âge seul, sur le voile de la minicarte (#24044) : « il y a 7 min » ; sans instant, rien. */
 export function whereCaption(language: InterfaceLanguage, stamp: WhereStamp | null, now: number): string {
+  return stamp === null ? '' : whereStampText(language, stamp, now);
+}
+
+/** Ce que le lecteur d'écran entend : « Dernière position · il y a 7 min » ; sans instant, le seul libellé. */
+export function whereSpoken(language: InterfaceLanguage, stamp: WhereStamp | null, now: number): string {
   const lead = translateCircles(language, 'positions.where.lastKnown');
   return stamp === null ? lead : `${lead} · ${whereStampText(language, stamp, now)}`;
 }

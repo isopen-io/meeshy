@@ -77,12 +77,15 @@ struct CommunityJoinRequestRow: View {
 
     var body: some View {
         HStack(spacing: MeeshySpacing.md) {
-            MeeshyAvatar(
-                name: request.name,
-                context: .userListItem,
-                accentColor: DynamicColorGenerator.colorForName(request.name),
-                avatarURL: request.avatar
-            )
+            MeeshyKnownIdentity(request.userId) { ring in
+                MeeshyAvatar(
+                    name: request.name,
+                    context: .userListItem,
+                    accentColor: DynamicColorGenerator.colorForName(request.name),
+                    avatarURL: request.avatar,
+                    ring: ring
+                )
+            }
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {

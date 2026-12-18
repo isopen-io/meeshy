@@ -282,6 +282,17 @@ describe('AuthHandler — le minuteur du lien d’un invité relit le lien et ne
 
     await handler.handleTokenAuthentication(socket as never);
     const armedOnce = jest.getTimerCount();
+    // #23701 — la porte RETIRE la créance du handshake en sortant : elle n'y
+    // survit pas, parce que l'adaptateur Redis publie le handshake entier à
+    // chaque lecture de grappe. Une seconde authentification PRÉSENTE donc sa
+    // créance à nouveau, ce que fait toute authentification réelle — la
+    // reconnexion que décrit l'en-tête de cette suite arrive avec un handshake
+    // neuf, et le seul chemin qui ré-authentifie le MÊME socket est
+    // `handleManualAuthentication`, qui lit la sienne dans la charge de
+    // l'événement. Sans cette ligne, le second appel tomberait sur la branche
+    // « socket sans token », qui arme son propre minuteur de 10 s — le témoin
+    // compterait deux minuteurs sans que la loi qu'il garde ait bougé.
+    socket.handshake.auth = { sessionToken: TOKEN };
     await handler.handleTokenAuthentication(socket as never);
 
     expect(armedOnce).toBe(1);

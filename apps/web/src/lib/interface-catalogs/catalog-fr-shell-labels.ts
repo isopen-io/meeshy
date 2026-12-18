@@ -245,6 +245,7 @@ const frShellLabels = {
   'story.viewer.error.body': 'Impossible de charger cette story. Réessayez ou fermez.',
   'story.viewer.offline.body': 'Cette story s’affichera à la reconnexion.',
   'story.viewer.position': 'Story {index} sur {total}',
+  'story.viewer.objectZoom.label': 'Vue agrandie',
   'post.detail.title': 'Publication',
   'post.detail.error': 'Impossible de charger la publication',
   'post.detail.error.body': 'Réessayez dans un instant.',

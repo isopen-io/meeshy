@@ -1,81 +1,114 @@
 import MeeshySDK
 import MeeshyUI
 import SwiftUI
-import UniformTypeIdentifiers
 
-/// S2 — la feuille « Sources » : une sélection, trois origines.
-/// Scènes (mes stories, réels, publications), Conversations, Kernel. La pellicule a
-/// sa porte dans le (+) : la feuille ne la redouble pas (#22001).
-/// Chaque choix arrive à l'hôte sous forme de fichiers temporaires prêts à
-/// joindre ; l'hôte les fait passer par son pipeline habituel.
+/// L'espace Meeshy de l'onglet Meeshy du panneau d'ajout : deux origines,
+/// Scènes (mes stories, réels, publications) et Conversations. Le Kernel est
+/// l'onglet « My Kernel » (`MyKernelPage`, #23087) : l'espace n'en garde plus ni
+/// origine ni coffre (#23117). La pellicule a sa porte dans le (+) : l'espace
+/// ne la redouble pas (#22001).
+/// Il n'est monté qu'EN LIGNE, sans barre de navigation : l'ancienne feuille
+/// modale « Sources » est retirée (#22456, écran F). « Parcourir les fichiers »
+/// ouvre LE sélecteur de l'hôte, par la porte que le panneau remet (#23118) :
+/// l'espace n'en tient aucun à lui. Chaque choix arrive à l'hôte sous forme de
+/// fichiers temporaires prêts à joindre ; l'hôte les fait passer par son pipeline habituel.
 struct SourcesSheet: View {
     enum Source: String, CaseIterable, Identifiable {
-        case scenes, conversations, kernel
+        case scenes, conversations
         var id: String { rawValue }
         var title: String {
             switch self {
             case .scenes: return String(localized: "sources.scenes", defaultValue: "Scènes")
             case .conversations: return String(localized: "sources.conversations", defaultValue: "Conversations")
-            case .kernel: return String(localized: "sources.kernel", defaultValue: "Kernel")
             }
         }
     }
 
     let onPick: ([URL]) -> Void
-    @StateObject private var kernel = KernelVaultModel()
     @State private var source: Source = .scenes
-    @State private var importingFiles = false
-    @Environment(\.dismiss) private var dismiss
+    /// « Ajouter au Kernel » des scènes suit la loi de l'entrée des réglages : serveur ET client.
+    @State private var kernelVerdict = GatewayCapabilityMemory.shared.verdict(.kernel)
+    /// La puce de l'onglet Meeshy (#22448) : posée, le panneau porte les filtres et la page ses sections.
+    @Environment(\.composerMeeshyFilter) private var meeshyFilter
+    /// La porte de l'hôte (#23118) : « Parcourir les fichiers » ouvre son sélecteur, jamais un second.
+    @Environment(\.composerPanelDoor) private var panelDoor
+    /// Les liens de la conversation (#23205), servis par l'hôte qui en tient une ; absents, la puce n'a pas de page.
+    @Environment(\.composerConversationLinks) private var conversationLinks
 
-    private var sources: [Source] {
-        Source.allCases.filter { $0 != .kernel || kernel.isAvailable }
-    }
+    private var hasKernelClient: Bool { KernelOpaqueProvider.isEmbedded }
 
     var body: some View {
-        NavigationStack {
+        chrome
+            .task { kernelVerdict = await KernelEntryAvailability.resolve(hasClient: hasKernelClient) }
+            .task(id: meeshyFilter) { if let meeshyFilter { source = meeshyFilter.source } }
+    }
+
+    /// La puce posée, le panneau porte les filtres et la page ses sections ; sans puce, l'origine se choisit ici.
+    @ViewBuilder private var chrome: some View {
+        if let meeshyFilter {
+            spaceContent(meeshyFilter).frame(maxHeight: .infinity)
+        } else {
             VStack(spacing: 0) {
-                Picker(String(localized: "sources.title", defaultValue: "Sources"), selection: $source) {
-                    ForEach(sources) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .padding()
+                sourcePicker
+                    .padding(.horizontal, MeeshySpacing.md)
+                    .padding(.vertical, MeeshySpacing.xs)
                 content.frame(maxHeight: .infinity)
             }
-            .navigationTitle(String(localized: "sources.title", defaultValue: "Sources"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() } }
-                // Le sélecteur de fichiers du système reste à un geste : la feuille remplace l'ancienne porte « Fichier ».
-                ToolbarItem(placement: .primaryAction) {
-                    Button { importingFiles = true } label: { Label(String(localized: "sources.files", defaultValue: "Fichiers"), systemImage: "folder") }
-                }
-            }
-            .fileImporter(isPresented: $importingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result { finish(urls) }
-            }
         }
-        .feedbackToastOverlay()
+    }
+
+    private var sourcePicker: some View {
+        Picker(String(localized: "sources.title", defaultValue: "Sources"), selection: $source) {
+            ForEach(Source.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
     }
 
     @ViewBuilder private var content: some View {
         switch source {
-        case .scenes: SceneSourceView(onPick: finish, exits: exits)
-        case .conversations: ConversationSourceView(onPick: finish, exits: exits)
-        case .kernel:
-            KernelRootView(model: kernel, mode: .pick { item in
-                if let url = SourceFiles.write(item.data, name: item.name) { finish([url]) }
-            })
+        case .scenes: SceneSourceView(onPick: delivery.files, exits: exits,
+                                      kernelVerdict: kernelVerdict, hasKernelClient: hasKernelClient)
+        case .conversations: ConversationSourceView(onPick: delivery.files, exits: exits,
+                                                    kernelVerdict: kernelVerdict, hasKernelClient: hasKernelClient)
+        }
+    }
+
+    /// L'onglet Meeshy en ligne : les scènes par sections, les conversations cherchées par famille.
+    @ViewBuilder private func spaceContent(_ filter: MeeshySpaceFilter) -> some View {
+        if filter == .links {
+            if let conversationLinks { ComposerLinksPage(links: conversationLinks) }
+        } else {
+            sourceContent(filter)
+        }
+    }
+
+    @ViewBuilder private func sourceContent(_ filter: MeeshySpaceFilter) -> some View {
+        switch filter.source {
+        case .scenes: SceneSourceView(onPick: delivery.files, exits: exits, kinds: filter.sceneKinds, layout: .sections,
+                                      kernelVerdict: kernelVerdict, hasKernelClient: hasKernelClient)
+        case .conversations: ConversationSourceView(onPick: delivery.files, exits: exits, family: filter, inlineField: true,
+                                                    kernelVerdict: kernelVerdict, hasKernelClient: hasKernelClient)
         }
     }
 
     private var exits: SourcesExits {
-        SourcesExits(browseFiles: { importingFiles = true })
+        SourcesExits.through(panelDoor)
     }
 
-    private func finish(_ urls: [URL]) {
+    /// Un choix rejoint la zone et la page reste : le panneau ne se ferme pas.
+    private var delivery: SourcesDelivery {
+        SourcesDelivery(onPick: onPick)
+    }
+}
+
+/// Ce que l'espace remet à son hôte : des fichiers prêts à joindre, jamais une liste vide. Rien du Kernel ne
+/// passe ici : ses éléments partent EN MÉMOIRE depuis l'onglet My Kernel (#22449).
+struct SourcesDelivery {
+    let onPick: ([URL]) -> Void
+
+    func files(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         onPick(urls)
-        dismiss()
     }
 }
 
@@ -168,23 +201,39 @@ nonisolated enum SourcesBlockPlan: Equatable, Sendable {
 
 /// Les gestes que la feuille confie à ses origines.
 struct SourcesExits {
-    let browseFiles: () -> Void
+    /// `nil` chez un hôte qui ne sert pas les Fichiers : la sortie est absente, jamais un bouton mort.
+    let browseFiles: (() -> Void)?
+
+    /// Les sorties d'un hôte : « Parcourir les fichiers » ouvre la porte Fichiers de son onglet Meeshy (#23118).
+    static func through(_ door: ((ComposerDrawerTab) -> Void)?) -> SourcesExits {
+        SourcesExits(browseFiles: door.map { open in { open(.meeshy) } })
+    }
 }
 
 /// Le bloc d'état d'une origine, dessiné par le kit : chaque sortie nommée a son effet.
-private struct SourcesStateBlock: View {
+struct SourcesStateBlock: View {
     let block: SourcesBlock
     let emptyTitle: String
     let exits: SourcesExits
     let retry: () -> Void
 
-    var body: some View {
-        MeeshyStateBlock(kind: block.kind, title: title,
-                         primary: action(block.primary),
-                         secondary: block.secondary.map(action),
-                         art: .none,
-                         size: block.size)
-            .padding(.horizontal, block.size == .compact ? MeeshySpacing.lg : 0)
+    /// Une sortie vers les Fichiers n'existe que si l'hôte les sert ; « Réessayer » ne dépend de personne.
+    static func offersExit(_ block: SourcesBlock, exits: SourcesExits) -> Bool {
+        block.primary != .browseFiles || exits.browseFiles != nil
+    }
+
+    @ViewBuilder var body: some View {
+        if Self.offersExit(block, exits: exits) {
+            MeeshyStateBlock(kind: block.kind, title: title,
+                             primary: action(block.primary),
+                             secondary: block.secondary.map(action),
+                             art: .none,
+                             size: block.size)
+                .padding(.horizontal, block.size == .compact ? MeeshySpacing.lg : 0)
+        } else {
+            MeeshyStateBlock(kind: .empty, title: title, primary: nil, art: .none, size: .compact)
+                .padding(.horizontal, MeeshySpacing.lg)
+        }
     }
 
     private var title: String {
@@ -202,13 +251,13 @@ private struct SourcesStateBlock: View {
                                           systemImage: "arrow.clockwise", perform: retry)
         case .browseFiles:
             return MeeshyStateBlockAction(title: String(localized: "sources.browseFiles", defaultValue: "Parcourir les fichiers"),
-                                          systemImage: "folder", perform: exits.browseFiles)
+                                          systemImage: "folder", perform: exits.browseFiles ?? {})
         }
     }
 }
 
 /// La grille des Scènes en attente : la silhouette des tuiles qui arrivent.
-private struct SourcesSkeletonGrid: View {
+struct SourcesSkeletonGrid: View {
     static let columns = [GridItem(.adaptive(minimum: 104), spacing: 2)]
 
     var body: some View {
@@ -224,7 +273,7 @@ private struct SourcesSkeletonGrid: View {
 }
 
 /// La liste des fichiers cherchés en attente.
-private struct SourcesSkeletonRows: View {
+struct SourcesSkeletonRows: View {
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             ForEach(0..<6, id: \.self) { _ in MeeshySkeleton(shape: .line(widthRatio: 0.7)) }
@@ -237,19 +286,15 @@ private struct SourcesSkeletonRows: View {
 }
 
 /// Fichiers temporaires remis à l'hôte (protection complète, effacés par le pipeline d'import).
+/// Rien du Kernel ne passe ici : ses éléments voyagent en mémoire (`SourcesDelivery.kernelItem`).
 nonisolated enum SourceFiles {
-    static func write(_ data: Data, name: String) -> URL? {
-        let url = destination(for: name)
-        do {
-            try data.write(to: url, options: [.atomic, .completeFileProtection])
-            return url
-        } catch {
-            return nil
-        }
+    /// `key` : la clé du média Meeshy dont vient le fichier (`SourcePieceKey`) ; elle voyage dans le nom de son
+    /// dossier, que l'import relit (`sourceKey(of:)`), et la zone la numérote.
+    static func move(_ temporary: URL, name: String, key: String? = nil) -> URL? {
+        place(temporary, at: destination(for: name, key: key))
     }
 
-    static func move(_ temporary: URL, name: String) -> URL? {
-        let url = destination(for: name)
+    private static func place(_ temporary: URL, at url: URL) -> URL? {
         do {
             try FileManager.default.moveItem(at: temporary, to: url)
             try (url as NSURL).setResourceValue(URLFileProtection.complete, forKey: .fileProtectionKey)
@@ -269,31 +314,60 @@ nonisolated enum SourceFiles {
         try? FileManager.default.removeItem(at: folder)
     }
 
+    /// La clé du média Meeshy dont vient un fichier remis par cette feuille ; `nil` pour tout autre fichier.
+    static func sourceKey(of url: URL) -> String? {
+        let folder = url.deletingLastPathComponent()
+        guard folder.deletingLastPathComponent().lastPathComponent == directory.lastPathComponent,
+              let marker = folder.lastPathComponent.range(of: keySeparator, options: .backwards)
+        else { return nil }
+        let key = String(folder.lastPathComponent[..<marker.lowerBound])
+        return key.isEmpty ? nil : key
+    }
+
+    private static let keySeparator = "~"
+
     private static var directory: URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("sources", isDirectory: true)
     }
 
     /// Un dossier par fichier : le nom d'origine reste intact, et c'est lui que l'envoi déclare.
-    private static func destination(for name: String) -> URL {
-        let folder = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    private static func destination(for name: String, key: String?) -> URL {
+        let unique = UUID().uuidString
+        let safeKey = key?.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: keySeparator, with: "_")
+        let folder = directory.appendingPathComponent(safeKey.map { $0 + keySeparator + unique } ?? unique, isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder.appendingPathComponent(name.replacingOccurrences(of: "/", with: "_"))
+        return folder.appendingPathComponent(ComposerFileCopier.safeName(name.replacingOccurrences(of: "/", with: "_")))
     }
 
-    /// `progress` reçoit la part reçue sur l'acteur principal, seulement quand la taille est annoncée.
-    static func download(_ urlString: String, name: String,
+    /// `progress` reçoit la part reçue sur l'acteur principal, seulement quand la taille est annoncée. Un fichier
+    /// déjà sur l'appareil (étagère `MeeshyFileShelf`, #23119) se remet sans téléchargement ; un fichier téléchargé
+    /// y laisse sa copie.
+    static func download(_ urlString: String, name: String, mimeType: String = "", key: String? = nil,
                          progress: @escaping @MainActor @Sendable (Double) -> Void = { _ in }) async -> URL? {
-        guard let remote = MeeshyConfig.resolveMediaURL(urlString) else { return nil }
+        let shelf = await MeeshyFileShelf.current()
+        let owner = await MainActor.run { AuthManager.shared.currentUser?.id }
+        let addresses = [urlString, MeeshyConfig.resolveMediaURL(urlString)?.absoluteString].compactMap { $0 }
+        let target = destination(for: name, key: key)
+        if let kept = await shelf.handOver(addresses, mimeType: mimeType, owner: owner, to: target) {
+            try? (kept as NSURL).setResourceValue(URLFileProtection.complete, forKey: .fileProtectionKey)
+            return kept
+        }
+        guard let remote = MeeshyDownloadOrigin.url(for: urlString) else { discard(target); return nil }
         var request = URLRequest(url: remote)
         if let token = APIClient.shared.currentTokens().auth { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         // Téléchargé vers un fichier, jamais rapatrié entier en mémoire (#9863).
         let relay = SourceDownloadProgress(report: progress)
-        guard let (temporary, response) = try? await URLSession.shared.download(for: request, delegate: relay) else { return nil }
-        guard isServed(response) else {
-            try? FileManager.default.removeItem(at: temporary)
+        guard let (temporary, response) = try? await URLSession.shared.download(for: request, delegate: relay) else {
+            discard(target)
             return nil
         }
-        return move(temporary, name: name)
+        guard isServed(response) else {
+            try? FileManager.default.removeItem(at: temporary)
+            discard(target)
+            return nil
+        }
+        await shelf.keep(temporary, address: urlString, mimeType: mimeType, owner: owner)
+        return place(temporary, at: target)
     }
 
     /// Seule une réponse HTTP 2xx est le fichier : une page d'erreur (401, 404, 500) n'est jamais jointe.
@@ -373,11 +447,11 @@ nonisolated enum SourcesJoin: Equatable, Sendable {
 /// Joindre un média distant, une seule loi pour les Scènes et les Conversations : la tuile avance, l'échec se dit par
 /// un toast — la feuille porte son hôte de toast, elle couvre la racine.
 enum SourcesJoining {
-    static func join(_ id: String, address: String, name: String,
+    static func join(_ id: String, address: String, name: String, mimeType: String = "", key: String? = nil,
                      state: Binding<SourcesJoin>, onPick: ([URL]) -> Void) async {
         guard let started = state.wrappedValue.starting(id) else { return }
         state.wrappedValue = started
-        let url = await SourceFiles.download(address, name: name) { fraction in
+        let url = await SourceFiles.download(address, name: name, mimeType: mimeType, key: key) { fraction in
             let next = state.wrappedValue.progressing(id, fraction)
             if next != state.wrappedValue { state.wrappedValue = next }
         }
@@ -394,7 +468,7 @@ enum SourcesJoining {
 }
 
 /// La part reçue d'un média en téléchargement, posée sur sa tuile : l'anneau du kit, nommé, inactif au toucher.
-private struct SourcesJoinProgress: View {
+struct SourcesJoinProgress: View {
     let fraction: Double?
 
     var body: some View {
@@ -404,157 +478,31 @@ private struct SourcesJoinProgress: View {
     }
 }
 
-/// S3 — mes Scènes : Stories · Réels · Publications, chaque média avec sa date d'origine.
-struct SceneSourceView: View {
-    let onPick: ([URL]) -> Void
-    let exits: SourcesExits
-    @State private var kind: KernelService.SceneKind = .story
-    @State private var phase: SourcesPhase<KernelService.SceneMedia> = .initial
-    @State private var join: SourcesJoin = .idle
+/// **L'onglet My Kernel** (#23087, #23117) : le Kernel seul, déverrouillage et coffre, monté EN LIGNE dans le
+/// panneau. Aucune porte vers la Galerie ni l'app Fichiers : on y ajoute par l'appui long « Ajouter au Kernel »
+/// des autres navigations. Un élément envoyé part EN MÉMOIRE (`onKernelPick`, #22449), sans confirmation, annoncé
+/// à la zone d'envoi dès le geste (#23822, #23823). Quitter la page ou
+/// l'onglet, c'est quitter le Kernel (#22450) ; « Sortir » (et « Annuler » du pavé) verrouille PUIS rend
+/// l'onglet d'où l'on venait, sans fermer le panneau.
+struct MyKernelPage: View {
+    let onKernelPick: @MainActor (KernelPickEvent) -> Void
+    @StateObject private var kernel = KernelVaultModel()
+    @Environment(\.composerPanelReturn) private var panelReturn
 
-    var body: some View {
-        VStack(spacing: 8) {
-            Picker("", selection: $kind) {
-                Text(String(localized: "sources.scenes.stories", defaultValue: "Stories")).tag(KernelService.SceneKind.story)
-                Text(String(localized: "sources.scenes.reels", defaultValue: "Réels")).tag(KernelService.SceneKind.reel)
-                Text(String(localized: "sources.scenes.posts", defaultValue: "Publications")).tag(KernelService.SceneKind.post)
-            }
-            .pickerStyle(.segmented).padding(.horizontal)
-            switch SourcesBlockPlan.resolve(phase: phase) {
-            case .skeleton:
-                SourcesSkeletonGrid()
-            case .block(let block):
-                SourcesStateBlock(block: block, emptyTitle: String(localized: "sources.scenes.empty", defaultValue: "Aucun média dans tes Scènes"),
-                                  exits: exits, retry: { Task { await load() } })
-                    .frame(maxHeight: .infinity)
-            case .content:
-                ScrollView {
-                    LazyVGrid(columns: SourcesSkeletonGrid.columns, spacing: 2) {
-                        ForEach(phase.items) { media in
-                            Button { Task { await pick(media) } } label: {
-                                SceneTile(media: media).overlay { if join.isDownloading(media.id) { SourcesJoinProgress(fraction: join.fraction) } }
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(join.isBusy)
-                        }
-                    }
-                }
-            }
-        }
-        .task(id: kind) {
-            phase = .initial
-            await load()
-        }
-    }
-
-    /// La réponse ne s'écrit que pour l'onglet qui l'a demandée : un « Réessayer » en vol ne peint pas l'onglet voisin.
-    private func load() async {
-        let requested = kind
-        if case .failed = phase { phase = .initial }
-        guard let next = await SourcesFetch.outcome(previous: phase, keepsServed: true, {
-            try await KernelService.shared.sceneMedia(kind: requested, cursor: nil).items
-        }), requested == kind else { return }
-        phase = next
-    }
-
-    private func pick(_ media: KernelService.SceneMedia) async {
-        let ext = UTType(mimeType: media.mimeType)?.preferredFilenameExtension ?? "bin"
-        let name = media.originalName ?? "\(media.origin.type.lowercased())-\(media.id).\(ext)"
-        await SourcesJoining.join(media.id, address: media.fileUrl, name: name, state: $join, onPick: onPick)
-    }
-}
-
-private struct SceneTile: View {
-    let media: KernelService.SceneMedia
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            AsyncImage(url: MeeshyConfig.resolveMediaURL(media.thumbnailUrl ?? media.fileUrl)) { image in
-                image.resizable().scaledToFill()
-            } placeholder: { Color(.secondarySystemBackground) }
-            Text(media.origin.createdAt.formatted(.dateTime.day().month(.abbreviated)))
-                .font(.caption2.weight(.semibold)).padding(MeeshySpacing.xs)
-                .background(.ultraThinMaterial, in: Capsule()).padding(MeeshySpacing.xs)
-        }
-        .frame(minWidth: 104, minHeight: 140)
-        .clipped()
-        .accessibilityLabel(String(localized: "sources.scenes.tile", defaultValue: "Média du \(media.origin.createdAt.formatted(date: .abbreviated, time: .omitted))"))
-    }
-}
-
-/// S5 — les médias de toutes mes conversations, par leur nom (`GET /attachments/search`).
-/// Le contenu protégé (vue unique, éphémère, flouté, chiffré) n'y figure jamais.
-struct ConversationSourceView: View {
-    let onPick: ([URL]) -> Void
-    let exits: SourcesExits
-    @State private var query = ""
-    @State private var phase: SourcesPhase<Item> = .loaded([])
-    /// La requête à laquelle répondent les médias servis.
-    @State private var servedQuery: String?
-    @State private var join: SourcesJoin = .idle
-
-    /// La page que sert `GET /attachments/search` : `{ attachments: [...] }`, jamais un tableau nu.
-    nonisolated struct Page: Decodable, Sendable {
-        let attachments: [Item]
-    }
-
-    nonisolated struct Item: Decodable, Identifiable, Sendable {
-        let id: String
-        let originalName: String?
-        let mimeType: String
-        let fileUrl: String
-        let thumbnailUrl: String?
-
-        /// Le fichier se lit par son identifiant : l'adresse nue de sa clé refuse un fichier scellé au repos (#13100).
-        var fileAddress: String { AttachmentsEndpoint.byAttachmentId(attachmentId: id).path }
+    /// Choisir : chaque pièce envoyée est annoncée, déchiffrée en mémoire, puis remise à l'hôte.
+    static func mode(onKernelPick: @escaping @MainActor (KernelPickEvent) -> Void) -> KernelRootView.Mode {
+        .pick(onKernelPick)
     }
 
     var body: some View {
-        Group {
-            switch SourcesBlockPlan.resolve(phase: phase, query: query) {
-            case .skeleton:
-                SourcesSkeletonRows()
-            case .block(let block):
-                SourcesStateBlock(block: block, emptyTitle: block.size == .compact
-                                    ? String(localized: "sources.conversations.hint", defaultValue: "Cherche par nom")
-                                    : String(localized: "sources.conversations.noResult", defaultValue: "Aucun fichier à ce nom"),
-                                  exits: exits, retry: { Task { await search(debounced: false) } })
-                    .frame(maxHeight: .infinity, alignment: block.size == .compact ? .top : .center)
-                    .padding(.top, block.size == .compact ? MeeshySpacing.lg : 0)
-            case .content:
-                List(phase.items) { item in
-                    Button { Task { await pick(item) } } label: {
-                        HStack {
-                            Label(item.originalName ?? item.id, systemImage: item.mimeType.hasPrefix("image/") ? "photo" : item.mimeType.hasPrefix("video/") ? "video" : "doc")
-                            Spacer(minLength: MeeshySpacing.sm)
-                            if join.isDownloading(item.id) { SourcesJoinProgress(fraction: join.fraction) }
-                        }
-                    }
-                    .disabled(join.isBusy)
-                }
-            }
-        }
-        .searchable(text: $query)
-        .task(id: query) { await search(debounced: true) }
+        KernelRootView(model: kernel, mode: Self.mode(onKernelPick: onKernelPick), onLeave: leave)
+            .modifier(KernelLeavesWithThePage { Task { await kernel.lock() } })
+            .frame(maxHeight: .infinity)
+            .onDisappear { kernel.leave() }
     }
 
-    private func pick(_ item: Item) async {
-        await SourcesJoining.join(item.id, address: item.fileAddress, name: item.originalName ?? item.id,
-                                  state: $join, onPick: onPick)
-    }
-
-    /// La réponse ne s'écrit que pour la requête encore affichée ; une frappe suivante annule celle-ci sans rien peindre.
-    private func search(debounced: Bool) async {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { phase = .loaded([]); servedQuery = nil; return }
-        if phase.items.isEmpty { phase = .initial }
-        if debounced { do { try await Task.sleep(for: .milliseconds(300)) } catch { return } }
-        guard let next = await SourcesFetch.outcome(previous: phase, keepsServed: servedQuery == q, {
-            let response: APIResponse<Page> = try await APIClient.shared.request(
-                AttachmentsEndpoint.search, queryItems: [URLQueryItem(name: "q", value: q), URLQueryItem(name: "limit", value: "50")])
-            return response.data.attachments
-        }), q == query.trimmingCharacters(in: .whitespaces) else { return }
-        phase = next
-        if case .loaded = next { servedQuery = q }
+    private func leave() {
+        kernel.leave()
+        panelReturn?()
     }
 }

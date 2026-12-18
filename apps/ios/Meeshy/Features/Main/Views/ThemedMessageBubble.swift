@@ -457,6 +457,10 @@ struct ThemedMessageBubble: View {
             onShowReactions: onShowReactions
         )
         .equatable()
+        // Ce que la fiche du sticker laisse GARDER (#23113) : le portillon de
+        // sortie du message, celui que la bulle standard pose pour ses
+        // visionneuses. Sans lui la fiche lit le défaut, fermé.
+        .contentExitGate(content.exitGate)
         // Identité par MESSAGE, posée par l'HÔTE : l'état de la feuille
         // (gabarit rasterisé, instant d'apparition) vit sur SON nœud, qu'un
         // `.id` à l'intérieur de son corps ne toucherait pas. Une cellule

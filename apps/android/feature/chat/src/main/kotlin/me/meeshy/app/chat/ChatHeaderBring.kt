@@ -2,6 +2,8 @@ package me.meeshy.app.chat
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,16 +13,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.sdk.model.relation.BringHeaderFace
+import me.meeshy.sdk.model.relation.BringRemainingBadge
 import me.meeshy.sdk.relation.BringLook
 import me.meeshy.sdk.relation.BringNotice
 import me.meeshy.ui.R as UiR
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.bring.BringConfirmDialog
+import me.meeshy.ui.component.kit.MeeshyBadge
+import me.meeshy.ui.component.kit.MeeshyBadgeContent
+import me.meeshy.ui.component.kit.MeeshyBadgeKind
+import me.meeshy.ui.component.kit.MeeshyBadgeSize
 import me.meeshy.ui.component.kit.MeeshyGlassButton
 import me.meeshy.ui.component.kit.MeeshyGlassButtonActivation
 import me.meeshy.ui.component.kit.MeeshyGlassButtonHaptic
@@ -40,7 +49,8 @@ internal const val CHAT_HEADER_BRING_TAG = "conversation.header.bring"
 /**
  * Le Bring dans l'en-tête d'un direct (#17442, iso `ConversationHeaderBringButton`), à gauche du talkie : un toucher ouvre
  * la MÊME confirmation que la fiche (« Faire sonner »), un second envoie — deux gestes. Tant que ça sonne, le même bouton
- * annule, sans confirmation ; quota épuisé, il reste et le dit. Rien tant que la passerelle ne l'ouvre pas. Ce qu'il a à
+ * annule, sans confirmation ; quota épuisé, il reste et le dit. Il n'en reste qu'UN : une pastille « 1 » sur la cloche
+ * (#24076) ; plusieurs ou sans limite, rien ; la voix dit toujours le compte. Rien tant que la passerelle ne l'ouvre pas. Ce qu'il a à
  * dire (quota, hors ligne, échec) part vers [onNotice] : l'écran le pose dans la capsule de statut sous l'en-tête.
  */
 @Composable
@@ -91,10 +101,31 @@ internal fun ChatHeaderBringButton(
         BringLook.EXHAUSTED -> quota
         else -> stringResource(UiR.string.bring_confirm_title, peerName)
     }
+    val availability = state.availability
+    val lastOne = BringRemainingBadge.resolve(availability).text(LocalConfiguration.current.locales[0]).takeIf { look == BringLook.SEND }
+    val spokenCount = when {
+        look != BringLook.SEND || availability == null -> null
+        availability.remainingToday == null -> stringResource(UiR.string.bring_unlimited)
+        else -> stringResource(UiR.string.bring_remaining, availability.remainingToday ?: 0)
+    }
+    val lastOneBadge: (@Composable BoxScope.() -> Unit)? = if (lastOne == null) {
+        null
+    } else {
+        {
+            MeeshyBadge(
+                content = MeeshyBadgeContent.Label(lastOne),
+                modifier = Modifier.offset(x = 4.dp, y = (-4).dp),
+                kind = MeeshyBadgeKind.Accent,
+                size = MeeshyBadgeSize.S18,
+            )
+        }
+    }
     AnimatedVisibility(visible = look != BringLook.HIDDEN, enter = meeshyPopIn(reduce), exit = meeshyPopOut(reduce)) {
         MeeshyGlassButton(
             icon = if (face.isOn) MeeshyIcons.BellOff else MeeshyIcons.BellFilled,
             label = description,
+            value = spokenCount,
+            badge = lastOneBadge,
             onClick = {
                 haptics.medium()
                 when (look) {

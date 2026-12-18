@@ -390,7 +390,7 @@ struct ConversationListView: View {
     func openConversation(_ conversation: Conversation, searching: Bool = false) {
         let route = ConversationOpenRoute.resolve(conversation.id, searching: searching)
         if route.armsSearchNow { router.armSearch() }
-        guard route.presentsLockSheet else { return onSelect(conversation) }
+        guard route.presentsLockSheet else { ConversationOpenTrace.shared.noteTap(conversationId: conversation.id); return onSelect(conversation) }
         sheetTargets.searchAfterUnlock = route.searchesAfterUnlock; sheetTargets.infoAfterUnlock = false
         lockSheetMode = .openConversation
         sheetTargets.lockSheet = conversation

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.feature.chat.R
+import me.meeshy.ui.R as UiR
 import me.meeshy.sdk.composer.ComposerAffordances
 import me.meeshy.sdk.composer.SlowModeState
 import me.meeshy.ui.theme.MeeshyTheme
@@ -27,7 +28,8 @@ import org.robolectric.annotation.Config
 
 /**
  * La barre Android reproduit la vue cible d'iOS (#21965) : le (+) ouvre DIRECTEMENT le tiroir à onglets, une
- * feature n'a qu'une porte, le tiroir reste ouvert pendant qu'on choisit et le (+) porte le nombre de pièces.
+ * feature n'a qu'une porte (sauf la caméra, qui en garde trois — G5), le tiroir reste ouvert pendant qu'on choisit et
+ * le (+) porte le nombre de pièces.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -69,35 +71,35 @@ class ComposerDrawerComposeTest {
         compose.setContent { Composer() }
         openDrawer()
 
-        compose.onNodeWithText(string(R.string.composer_drawer_tab_recents)).assertIsDisplayed()
-        compose.onNodeWithText(string(R.string.composer_drawer_tab_emoji)).assertIsDisplayed()
-        compose.onNodeWithText(string(R.string.composer_drawer_tab_plus)).assertIsDisplayed()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_recents)).assertIsDisplayed()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_emoji)).assertIsDisplayed()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).assertIsDisplayed()
     }
 
     @Test
-    fun `l'onglet Plus n'a ni caméra, ni vocal, ni emoji, ni sticker — chacun a déjà sa porte`() {
+    fun `l'onglet Plus sert la caméra (G5), ni vocal ni emoji — chacun a sa porte — ni sticker sans feuille servie`() {
         compose.setContent { Composer() }
         openDrawer()
-        compose.onNodeWithText(string(R.string.composer_drawer_tab_plus)).performClick()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).performClick()
         compose.waitForIdle()
 
-        compose.onNodeWithText(string(R.string.composer_attach_file_tile)).assertIsDisplayed()
-        compose.onNodeWithText(string(R.string.poll_tile)).assertIsDisplayed()
-        compose.onAllNodesWithText(string(R.string.composer_drawer_tab_emoji)).assertCountEquals(1)
-        compose.onNodeWithText(string(R.string.composer_attach_sticker)).assertDoesNotExist()
-        compose.onNodeWithText(string(R.string.composer_attach_camera)).assertDoesNotExist()
+        compose.onNodeWithText(string(UiR.string.composer_attach_camera_tile)).assertIsDisplayed()
+        compose.onNodeWithText(string(UiR.string.composer_attach_file_tile)).assertIsDisplayed()
+        compose.onNodeWithText(string(UiR.string.poll_tile)).assertIsDisplayed()
+        compose.onAllNodesWithText(string(UiR.string.composer_drawer_tab_emoji)).assertCountEquals(1)
+        compose.onNodeWithText(string(UiR.string.composer_attach_sticker_tile)).assertDoesNotExist()
     }
 
     @Test
     fun `choisir une tuile laisse le tiroir ouvert (#22110)`() {
         compose.setContent { Composer() }
         openDrawer()
-        compose.onNodeWithText(string(R.string.composer_drawer_tab_plus)).performClick()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText(string(R.string.poll_tile)).performClick()
+        compose.onNodeWithText(string(UiR.string.poll_tile)).performClick()
         compose.waitForIdle()
 
-        compose.onNodeWithText(string(R.string.composer_drawer_tab_plus)).assertIsDisplayed()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).assertIsDisplayed()
         compose.onNodeWithContentDescription(string(R.string.composer_show_keyboard), substring = true).assertIsDisplayed()
     }
 
@@ -110,10 +112,11 @@ class ComposerDrawerComposeTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h891dp")
     fun `la rangée n'a plus de porte photothèque, la caméra l'ouvre par appui long, et VoiceOver par une action nommée (#22113)`() {
         compose.setContent { Composer() }
 
-        compose.onNodeWithContentDescription(string(R.string.composer_attach_photo)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(UiR.string.composer_attach_photo)).assertDoesNotExist()
         val camera = compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertIsDisplayed()
         val actions = camera.fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty()
         assertThat(actions.map { it.label }).contains(string(R.string.composer_panel_handle_open_library))

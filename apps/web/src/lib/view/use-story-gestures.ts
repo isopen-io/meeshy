@@ -34,7 +34,19 @@ type GestureState = {
   /** Le geste a été AVALÉ par `dismissLayer` (#7114) — ni pause, ni
    * navigation, ni balayage ne doit en sortir au relâchement. */
   dismissedThisGesture: boolean;
+  /** Le geste a ouvert la loupe d'un objet (#23000) — le relâchement ne navigue pas. */
+  zoomedThisGesture: boolean;
+  /** La scène touchée, relevée au toucher : React remet `currentTarget` à nul
+   * après la distribution, et le minuteur de l'appui long en a besoin. */
+  root: HTMLDivElement | null;
+  /** Le toucher qui a ouvert le geste, rendu au balayage quand la loupe s'ouvre. */
+  down: ReactPointerEvent<HTMLDivElement> | null;
+  /** Les doigts posés : un second doigt sur un objet zoomable ouvre la loupe. */
+  pointers: Map<number, { readonly x: number; readonly y: number }>;
 };
+
+/** La demande d'ouverture de la loupe : la scène touchée et le point désigné. */
+export type StoryZoomRequest = { readonly root: HTMLElement; readonly point: { readonly x: number; readonly y: number } };
 
 type PointerHandler = (e: ReactPointerEvent<HTMLDivElement>) => void;
 
@@ -71,6 +83,13 @@ export function useStoryGestures(params: {
    * tap qui la ferme.
    */
   readonly dismissLayer: () => boolean;
+  /**
+   * **LA LOUPE** (#23000) — un appui long ou un pincement sur un objet posé
+   * l'ouvre en grand, la story en pause. Rend `true` ⇒ un objet zoomable était
+   * sous le doigt et la loupe s'ouvre : ni pause d'appui long, ni chrome
+   * masqué, ni navigation au relâchement. Ailleurs, les gestes sont inchangés.
+   */
+  readonly zoomAt?: (request: StoryZoomRequest) => boolean;
 }): StoryGestureHandlers {
   const { paused, pause, resume, advance, layerOpen, swipe, dismissLayer } = params;
   const latest = useRef(params);
@@ -84,6 +103,10 @@ export function useStoryGestures(params: {
     holdFired: false,
     resumedThisGesture: false,
     dismissedThisGesture: false,
+    zoomedThisGesture: false,
+    root: null,
+    down: null,
+    pointers: new Map(),
   });
   const lastCenterTapRef = useRef(-Infinity);
 
@@ -100,9 +123,32 @@ export function useStoryGestures(params: {
     }
   };
 
+  /* UN SECOND DOIGT SUR UN OBJET ZOOMABLE OUVRE LA LOUPE (#23000) : le premier
+     doigt désigne l'objet, le second dit « pincer ». Le geste entier est alors
+     consommé — ni balayage, ni appui long, ni navigation. */
+  const pinchOpensZoom = (e: ReactPointerEvent<HTMLDivElement>, g: GestureState): boolean => {
+    const first = g.pointers.values().next().value;
+    if (first === undefined || g.zoomedThisGesture) return false;
+    const opened = latest.current.zoomAt?.({ root: e.currentTarget, point: first }) === true;
+    if (!opened) return false;
+    g.zoomedThisGesture = true;
+    clearHoldTimer();
+    swipe.onPointerCancel(e);
+    return true;
+  };
+
   const onPointerDown: PointerHandler = (e) => {
     if (yields(e)) return;
     const g = gestureRef.current;
+    if (e.isPrimary !== false) {
+      g.pointers.clear();
+      g.zoomedThisGesture = false;
+    } else if (g.zoomedThisGesture || pinchOpensZoom(e, g)) {
+      return;
+    }
+    g.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    g.root = e.currentTarget;
+    g.down = e;
     if (dismissLayer()) {
       g.dismissedThisGesture = true;
       return;
@@ -124,6 +170,12 @@ export function useStoryGestures(params: {
       g.holdTimer = null;
       g.holdFired = true;
       const now = latest.current;
+      const { root, down } = g;
+      if (root !== null && now.zoomAt?.({ root, point: { x: g.startX, y: g.startY } }) === true) {
+        g.zoomedThisGesture = true;
+        if (down !== null) swipe.onPointerCancel(down);
+        return;
+      }
       if (now.paused) return now.resume();
       now.pause();
       now.setChromeHidden(true);
@@ -134,7 +186,9 @@ export function useStoryGestures(params: {
   const onPointerUp: PointerHandler = (e) => {
     const g = gestureRef.current;
     clearHoldTimer();
+    g.pointers.delete(e.pointerId);
     if (yields(e)) return;
+    if (g.zoomedThisGesture) return;
     if (g.dismissedThisGesture) {
       g.dismissedThisGesture = false;
       return;

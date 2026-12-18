@@ -190,6 +190,82 @@ describe('#9080 — créer un commentaire-sticker', () => {
   });
 });
 
+const EMOJI_REF_STICKER = { ref: { kind: 'emoji', key: '1f525' } } as const;
+
+describe('#23325 — un commentaire porte un sticker par RÉFÉRENCE, aux portes du message', () => {
+  it('une référence SEULE, sans texte ni image, est admise : la référence se suffit', async () => {
+    const app = await buildApp(buildPrisma());
+    const res = await app.inject({
+      method: 'POST', url: `/posts/${POST_ID}/comments`,
+      payload: { sticker: EMOJI_REF_STICKER },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(optionsOf(mockAddComment.mock.calls[0]).sticker).toEqual(EMOJI_REF_STICKER);
+    await app.close();
+  });
+
+  it('une référence AVEC du texte est admise : sticker + texte', async () => {
+    const app = await buildApp(buildPrisma());
+    const res = await app.inject({
+      method: 'POST', url: `/posts/${POST_ID}/comments`,
+      payload: { content: 'trop bien', sticker: EMOJI_REF_STICKER },
+    });
+    expect(res.statusCode).toBe(201);
+    await app.close();
+  });
+
+  it('une référence d’EMOJI posée à côté d’une pièce jointe est REFUSÉE comme toute référence, rien n’est écrit', async () => {
+    const app = await buildApp(buildPrisma());
+    const res = await app.inject({
+      method: 'POST', url: `/posts/${POST_ID}/comments`,
+      payload: { sticker: EMOJI_REF_STICKER, attachmentIds: [STICKER_MEDIA_ID] },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe('STICKER_REF_MALFORMED');
+    expect(mockAddComment).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('le descripteur HÉRITÉ garde sa pièce rendue : gabarit + image reste admis', async () => {
+    const app = await buildApp(buildPrisma());
+    const res = await app.inject({
+      method: 'POST', url: `/posts/${POST_ID}/comments`,
+      payload: { sticker: MEE, attachmentIds: [STICKER_MEDIA_ID] },
+    });
+    expect(res.statusCode).toBe(201);
+    await app.close();
+  });
+});
+
+describe('#23325 — la bannière d’un commentaire-sticker reçoit son sticker', () => {
+  it('l’auteur du post est prévenu avec le sticker RANGÉ (glyphe hérité), pas avec un corps vide', async () => {
+    mockAddComment.mockResolvedValue({
+      id: 'comment-23325', content: '', authorId: USER_ID, postId: POST_ID,
+      metadata: { sticker: { emoji: '🔥', ref: { kind: 'emoji', key: '1f525' } } }, media: [],
+    });
+    const createPostCommentNotification = jest.fn<any>().mockResolvedValue(null);
+    const app = Fastify({ logger: false });
+    const prisma = buildPrisma();
+    app.decorate('prisma', prisma);
+    app.decorate('socialEvents', { broadcastCommentAdded: jest.fn<any>().mockResolvedValue(undefined) } as any);
+    app.decorate('notificationService', {
+      createPostCommentNotification,
+      createStoryCommentNotificationsBatch: jest.fn<any>().mockResolvedValue(undefined),
+    } as any);
+    registerCommentRoutes(app, prisma, requiredAuth);
+    await app.ready();
+    const res = await app.inject({
+      method: 'POST', url: `/posts/${POST_ID}/comments`,
+      payload: { sticker: EMOJI_REF_STICKER },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(createPostCommentNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ commentSticker: { emoji: '🔥', ref: { kind: 'emoji', key: '1f525' } } }),
+    );
+    await app.close();
+  });
+});
+
 describe('#9080 — lire un commentaire-sticker', () => {
   it('la liste sert le sticker HISSÉ, revalidé : un descripteur stocké hors borne n’est pas servi', async () => {
     mockGetComments.mockResolvedValue({

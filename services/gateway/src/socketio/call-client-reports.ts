@@ -78,8 +78,11 @@ export type CallClientReportDeps = {
   ) => Promise<{ participantId: string; userId: string } | null>;
   readonly resolveActiveCallParticipantId: (userId: string, callId: string) => Promise<string | null>;
   readonly resolveEverCallParticipantId: (userId: string, callId: string) => Promise<string | null>;
-  /** #16665 — chaque DÉBUT de capture d'écran s'écrit au journal de l'appel. */
-  readonly captureJournal: Pick<CallCaptureJournal, 'screenCaptureStarted'>;
+  /**
+   * #16665 — chaque DÉBUT de capture d'écran s'écrit au journal de l'appel ;
+   * #24124 — la FIN d'un enregistrement aussi, sur sa seule transition.
+   */
+  readonly captureJournal: Pick<CallCaptureJournal, 'screenCaptureStarted' | 'mediaChanged'>;
   /** #16665 — la fin synthétique d'une capture ponctuelle, pour les clients d'avant. */
   readonly screenshotEnd?: ScreenshotEndRelay;
 };
@@ -268,6 +271,11 @@ export function registerCallClientReportEvents(
         await deps.captureJournal
           .screenCaptureStarted({ callId: data.callId, participantId: screenCaptureReporter.participantId, userId: screenCaptureReporter.userId, kind })
           .catch((persistError: unknown) => logger.error('call:screen-capture journal write failed', { callId: data.callId, error: persistError }));
+      }
+      if (!data.isCapturing && kind === 'recording') {
+        await deps.captureJournal
+          .mediaChanged({ callId: data.callId, participantId: screenCaptureReporter.participantId, userId: screenCaptureReporter.userId, kind: 'recording-stopped' })
+          .catch((persistError: unknown) => logger.error('call:screen-capture stop journal write failed', { callId: data.callId, error: persistError }));
       }
 
       logger.info('📞 Socket: call:screen-capture-detected relayed', {

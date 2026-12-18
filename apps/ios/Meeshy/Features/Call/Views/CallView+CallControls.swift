@@ -86,10 +86,6 @@ extension CallView {
     /// du (…) déployé et volaient ses touchers.
     var callControlsNoticesAbove: some View {
         VStack(spacing: 10) {
-            if let notice = callControls.notice {
-                CallControlsNoticePill(notice: notice, onDismiss: callControls.dismissNotice)
-                    .equatable()
-            }
             if !callControls.invites.isEmpty {
                 CallInviteStrip(invites: callControls.invites).equatable()
             }

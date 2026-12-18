@@ -58,9 +58,13 @@ extension RootView {
         /// « Tu as la charge ? » : la demande que le toucher présente en modale. `nil` pour tout autre type, et pour le
         /// push — `NotificationActionHandler` la présente avant tout aiguillage.
         let batteryAsk: BatteryAsked?
+        /// Qui me demande ma position (`location_share_requested`, #24087) : sa fiche s'ouvre et la feuille de partage
+        /// s'y présente sur la position exacte. `nil` pour tout autre type.
+        let positionRequester: String?
 
         init(from notification: APINotification) {
             type = notification.notificationType
+            positionRequester = SharedLocationShareOrigin.requester(type: notification.type, senderId: notification.senderId)
             conversationId = notification.context?.conversationId
             communityId = notification.context?.communityId
             messageId = notification.context?.messageId
@@ -86,6 +90,7 @@ extension RootView {
 
         init(from event: SocketNotificationEvent) {
             type = event.notificationType
+            positionRequester = SharedLocationShareOrigin.requester(type: event.type, senderId: event.senderId)
             conversationId = event.conversationId
             communityId = event.communityId
             messageId = event.messageId
@@ -111,6 +116,7 @@ extension RootView {
 
         init(from payload: NotificationPayload) {
             type = MeeshyNotificationType(rawValue: payload.type ?? "") ?? .system
+            positionRequester = SharedLocationShareOrigin.requester(type: payload.type, senderId: payload.senderId)
             conversationId = payload.conversationId
             communityId = payload.communityId
             messageId = payload.messageId

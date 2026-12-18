@@ -2,12 +2,13 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// MA CARTE REPLIÉE (#22199) : une poignée en bas de la carte — mon avatar, « Ma position » et ce qu'elle dit — qui la
-/// rouvre d'un toucher, ou en la glissant vers le haut. Elle ne couvre rien de plus que sa hauteur.
+/// MA CARTE REPLIÉE (#22199) : une poignée en bas de la carte — mon avatar, « Ma position » et ce que rien d'autre ne
+/// dit déjà (« qui me voit » vit en tête de carte, #24074) — qui la rouvre d'un toucher, ou en la glissant vers le
+/// haut. Elle ne couvre rien de plus que sa hauteur.
 struct UnifiedMapSelfHandle: View {
     let userId: String
     let face: UnifiedMapPersonFace
-    let status: String
+    let status: UnifiedMapSelfStatus?
     let onOpen: () -> Void
 
     static let avatarSize: CGFloat = 28
@@ -25,9 +26,16 @@ struct UnifiedMapSelfHandle: View {
                     Text(verbatim: UnifiedMapSelfCopy.title)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(theme.textPrimary)
-                    Text(verbatim: status)
+                    if let status {
+                        HStack(spacing: MeeshySpacing.xxs) {
+                            if let systemImage = status.systemImage {
+                                Image(systemName: systemImage)
+                            }
+                            Text(verbatim: status.text)
+                        }
                         .font(.caption)
                         .foregroundStyle(theme.textSecondary)
+                    }
                 }
                 .lineLimit(1)
                 Image(systemName: "chevron.up")
@@ -52,7 +60,7 @@ struct UnifiedMapSelfHandle: View {
                 onOpen()
             })
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(UnifiedMapSelfCopy.title), \(status)")
+        .accessibilityLabel([UnifiedMapSelfCopy.title, status?.spoken].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(UnifiedMapSelfCopy.open)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("unifiedMap.self.handle")

@@ -157,6 +157,7 @@ function makeHandler({
   prisma = makePrisma(),
   connectedUsers = makeConnectedUsers(),
   socketToUser = new Map([[SOCKET_ID, USER_ID]]),
+  userSockets = new Map([[USER_ID, new Set([SOCKET_ID])]]),
   readStatusService = makeReadStatusService(),
   retractTyping = undefined as undefined | ((socket: any, conversationId: string) => Promise<void>),
   replayLiveLocations = undefined as undefined | ((socket: any, conversationId: string) => void),
@@ -167,6 +168,11 @@ function makeHandler({
     prisma,
     connectedUsers,
     socketToUser,
+    // #23892 — la carte des sockets par compte, requise depuis que l'entrée
+    // `connectedUsers` se DÉRIVE après une entrée ou une sortie de salon. Un
+    // double qui l'omet ne garde plus la moitié du contrat (leçon « double
+    // partiel » du `CLAUDE.md` de la passerelle).
+    userSockets,
     readStatusService: readStatusService as any,
     retractTyping,
     replayLiveLocations,

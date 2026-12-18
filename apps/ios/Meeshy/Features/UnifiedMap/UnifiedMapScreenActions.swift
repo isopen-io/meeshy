@@ -37,7 +37,8 @@ enum UnifiedMapViewerRecipients {
         let known = Dictionary((finished + located).map { ($0.userId, $0) }, uniquingKeysWith: { _, onMap in onMap })
         return viewerIds.map { id in
             known[id] ?? directory[id].map { person in
-                ShareMyLocationRecipient(userId: id, name: person.name, circle: circle(id), avatarURL: person.avatarURL)
+                ShareMyLocationRecipient(userId: id, name: person.name, circle: circle(id), avatarURL: person.avatarURL,
+                                         username: person.username)
             } ?? ShareMyLocationRecipient(userId: id, name: someone, circle: circle(id))
         }
     }
@@ -57,7 +58,7 @@ enum UnifiedMapShareCandidates {
             .compactMap { link in
                 directory[link.userId].map { person in
                     ShareMyLocationRecipient(userId: link.userId, name: person.name, circle: link.effectiveLevel,
-                                             avatarURL: person.avatarURL)
+                                             avatarURL: person.avatarURL, username: person.username)
                 }
             }
             .sorted { lhs, rhs in
@@ -91,12 +92,19 @@ final class UnifiedMapScreenActions: ObservableObject {
     private var viewStory: ((String) -> Void)?
     private let reach: PersonMapReach
     private let asker: BatteryAsking
+    private let locationAsker: LocationAsking
 
     nonisolated deinit {}
 
-    init(reach: PersonMapReach = .live, asker: BatteryAsking? = nil) {
+    init(reach: PersonMapReach = .live, asker: BatteryAsking? = nil, locationAsker: LocationAsking? = nil) {
         self.reach = reach
         self.asker = asker ?? BatteryAskCenter.live
+        self.locationAsker = locationAsker ?? LocationAskCenter.live
+    }
+
+    /// Ma position exacte est-elle partie chez elle ? La fiche n'offre « Retirer ma position » que dans ce cas.
+    func hasSentMine(to personId: String) -> Bool {
+        locationAsker.hasSentMine(to: personId)
     }
 
     /// L'écran se présente : ses sources, sa manière de partir, et ce que « autoriser ma position » déclenche.
@@ -160,9 +168,6 @@ final class UnifiedMapScreenActions: ObservableObject {
 
     private func overflow(_ item: UnifiedMapCardOverflow, for personId: String) {
         switch item {
-        case .directions:
-            guard let pin = model?.people.pin(for: personId) else { return }
-            PersonLocationMapScreen.openDirections(to: pin)
         case .shareMine:
             shareMine(with: [personId])
         case .askExtend:
@@ -171,6 +176,12 @@ final class UnifiedMapScreenActions: ObservableObject {
             sheet = .history(userId: personId, name: model?.people.pin(for: personId)?.name ?? "")
         case .pullBattery:
             pullBattery(of: personId)
+        case .askWhere:
+            let asker = locationAsker
+            Task { await LocationAskGestures.ask(personId, asker: asker) }
+        case .withdrawMine:
+            let asker = locationAsker
+            Task { await LocationAskGestures.withdraw(personId, asker: asker) }
         }
     }
 

@@ -134,15 +134,76 @@ export const estVivante = (branche, maintenant, fenetre) =>
 // `ajoutes` seul rapporte éternellement les branches squashées ; `divergents` seul
 // rapporterait ce que la base a bougé sans que la branche y touche.
 export const enAttente = (branche) => {
+  // #23575 — une branche qu'on n'a PAS pu mesurer n'écrit pas « rien » : on ne
+  // sait pas. Les `|| []` d'avant la rendaient indiscernable d'une branche
+  // fusionnée, et c'est le fail-open que ce lot ferme. Les deux relevés
+  // l'écartent EN AMONT (`mesurables`) ; y arriver est donc un défaut de code.
+  if (estNonMesuree(branche)) {
+    throw new Error(`enAttente appelée sur une branche non mesurée : ${branche.nom}`);
+  }
   const divergents = new Set(branche.divergents || []);
   return (branche.ajoutes || []).filter((f) => divergents.has(f));
 };
 
+// #23575 — LES DEUX ÉTATS D'UNE BRANCHE QU'ON N'A PAS PU MESURER, et ils ne se
+// subsument pas. C'est la doctrine des trois états du dépôt (`live` / `gone` /
+// `unknown`) appliquée à la lecture d'une branche : la PREUVE échoue d'un côté,
+// l'ABSENCE de preuve de l'autre, et les deux s'arbitrent à l'opposé.
+//
+// - `horsReleve` — SANS ANCÊTRE COMMUN avec la base. Condition structurelle et
+//   explicable : `git diff base...ref` exige un ancêtre, et une telle branche ne
+//   se fusionne pas dans la base par un flux normal. Le repli sur le deux-points
+//   est REFUSÉ, et c'est mesuré : sur `origin/claude/stickers-cloud-brief` il
+//   rend 74 723 fichiers, soit presque tout l'arbre — la branche contendrait sur
+//   quasiment CHAQUE chemin interrogé. « Un verdict plausible et faux, ce qui est
+//   pire qu'un candidat de trop » (§ en-tête). Pour une orpheline on ne peut
+//   prouver NI la contention NI son absence : elle sort du relevé, NOMMÉE.
+// - `illisible` — toute AUTRE raison. On ne sait pas pourquoi, donc fail-closed :
+//   le verdict devient 2, « lecture impossible », le code que `lot-libre.mjs`
+//   déclare déjà.
+export const estNonMesuree = (branche) => !!branche.horsReleve || !!branche.illisible;
+
+/**
+ * La DÉCISION entre les deux états, pure et donc témoignable (#23575).
+ *
+ * Elle est extraite pour une raison mesurée : le `--self-test` de ce script est
+ * un gate de CI dont le commentaire dit combattre « un relevé devenu aveugle
+ * [qui] rendrait "aucune contention" sans que rien ne rougisse » — et il est
+ * resté VERT pendant tout le temps où le relevé était mort, parce qu'il exerce
+ * le cœur PUR sur un monde synthétique et n'appelle jamais `lisLeMonde`, le
+ * bord qui lit git, où vivait le défaut.
+ *
+ * CE QUI RESTE SANS TÉMOIN, et il faut le dire plutôt que de le laisser croire
+ * couvert : la COLLE de `lisLeMonde` — que le diff trois-points lève bien, que
+ * l'on sonde bien `merge-base`, et que son code de sortie soit bien lu. Trois
+ * lignes, exercées par le relevé réel à chaque exécution, et non par un gate.
+ * Un témoin les couvrirait en montant un dépôt git temporaire avec une branche
+ * orpheline ; `git()` étant fixé sur `REPO_ROOT`, cela demande un lot à part.
+ */
+export const classeBrancheNonMesuree = ({ aUnAncetre, message }) => (aUnAncetre
+  ? { illisible: String(message).split('\n')[0] }
+  : { horsReleve: 'sans ancêtre commun avec la base' });
+
+const vivantesAutresQueMoi = (monde, fenetre) => monde.branches
+  .filter((b) => b.nom !== monde.courante)
+  .filter((b) => estVivante(b, monde.maintenant, fenetre));
+
+const mesurables = (monde, fenetre) => vivantesAutresQueMoi(monde, fenetre).filter((b) => !estNonMesuree(b));
+
+const nonMesurees = (monde, fenetre, champ) => vivantesAutresQueMoi(monde, fenetre)
+  .filter((b) => !!b[champ])
+  .map((b) => ({ branche: b.nom, age: ageHeures(b, monde.maintenant), motif: b[champ] }))
+  .sort((a, b) => a.age - b.age);
+
+/** Les branches vivantes ÉCARTÉES du relevé, avec leur motif — jamais silencieuses. */
+export const horsReleve = (monde, { fenetre = FENETRE_H } = {}) => nonMesurees(monde, fenetre, 'horsReleve');
+
+/** Les branches vivantes qu'on n'a pas su lire — fail-closed, le verdict passe à 2. */
+export const illisibles = (monde, { fenetre = FENETRE_H } = {}) => nonMesurees(monde, fenetre, 'illisible');
+
 // Le relevé : quelles branches vivantes, autres que la mienne, écrivent MES chemins.
 export const releve = (monde, { chemins = [], fenetre = FENETRE_H } = {}) =>
-  monde.branches
-    .filter((b) => b.nom !== monde.courante)
-    .filter((b) => estVivante(b, monde.maintenant, fenetre))
+  mesurables(monde, fenetre)
     .map((b) => ({
       branche: b.nom,
       age: ageHeures(b, monde.maintenant),
@@ -155,9 +216,7 @@ export const releve = (monde, { chemins = [], fenetre = FENETRE_H } = {}) =>
 // C'est la carte des zones chaudes — utile pour choisir un travail, pas pour trancher.
 export const disputes = (monde, { fenetre = FENETRE_H, minimum = 2 } = {}) => {
   const parFichier = new Map();
-  monde.branches
-    .filter((b) => b.nom !== monde.courante)
-    .filter((b) => estVivante(b, monde.maintenant, fenetre))
+  mesurables(monde, fenetre)
     .forEach((b) => enAttente(b).forEach((f) => {
       if (!parFichier.has(f)) parFichier.set(f, []);
       parFichier.get(f).push(b.nom);
@@ -168,8 +227,12 @@ export const disputes = (monde, { fenetre = FENETRE_H, minimum = 2 } = {}) => {
     .sort((a, b) => b.branches.length - a.branches.length || a.fichier.localeCompare(b.fichier));
 };
 
-export const verdict = (contentions, { fraisDepuisMin, exigeFrais }) => {
+export const verdict = (contentions, { fraisDepuisMin, exigeFrais, illisibles: nbIllisibles = 0 }) => {
   if (exigeFrais && (fraisDepuisMin === null || fraisDepuisMin > FRAICHEUR_MIN)) return 2;
+  // #23575 — on ne sait pas lire une branche vivante : « rien trouvé » serait un
+  // silence qui a la forme d'une autorisation. Une branche SANS ANCÊTRE COMMUN
+  // n'entre pas ici : elle est nommée, et le verdict des autres tient.
+  if (nbIllisibles > 0) return 2;
   return contentions.length > 0 ? 1 : 0;
 };
 
@@ -214,18 +277,34 @@ const lisLeMonde = async ({ base, fenetre, prefixes }) => {
     candidates.push({ nom, ref, epoch });
   }
 
+  // #23575 — ISOLATION PAR BRANCHE. Le `Promise.all` d'avant rejetait en entier
+  // dès qu'UNE branche échouait, et le `catch` de `main` abandonnait le relevé
+  // des 1 100 autres en accusant `origin/dev`, qui allait parfaitement bien.
+  // Mesuré : `origin/claude/stickers-cloud-brief` n'a aucun ancêtre commun avec
+  // `dev`, donc `git diff base...ref` rend `fatal: no merge base`, et plus aucun
+  // lot du dépôt ne pouvait obtenir de verdict par chemins.
+  //
+  // La CLASSIFICATION ne lit pas le message d'erreur — il dépend de la version
+  // de git et de la locale. Elle SONDE `git merge-base`, qui répond par un code
+  // de sortie : pas d'ancêtre ⇒ `horsReleve` (structurel, nommé) ; sinon on ne
+  // sait pas ⇒ `illisible` (fail-closed, verdict 2).
   const branches = await Promise.all(candidates.map(async ({ nom, ref, epoch }) => {
-    // Les DEUX mesures — leur intersection seule est en attente (§ LE PIÈGE DU SQUASH).
-    const [ajoutes, divergents] = await Promise.all([
-      git(['diff', '--name-only', `${base}...${ref}`]),
-      git(['diff', '--name-only', base, ref]),
-    ]);
-    return {
-      nom,
-      epoch,
-      ajoutes: ajoutes.split('\n').filter(Boolean),
-      divergents: divergents.split('\n').filter(Boolean),
-    };
+    try {
+      // Les DEUX mesures — leur intersection seule est en attente (§ LE PIÈGE DU SQUASH).
+      const [ajoutes, divergents] = await Promise.all([
+        git(['diff', '--name-only', `${base}...${ref}`]),
+        git(['diff', '--name-only', base, ref]),
+      ]);
+      return {
+        nom,
+        epoch,
+        ajoutes: ajoutes.split('\n').filter(Boolean),
+        divergents: divergents.split('\n').filter(Boolean),
+      };
+    } catch (error) {
+      const aUnAncetre = await git(['merge-base', base, ref]).then(() => true, () => false);
+      return { nom, epoch, ...classeBrancheNonMesuree({ aUnAncetre, message: error.message }) };
+    }
   }));
 
   return { base, maintenant, courante, branches, fraisDepuisMin: await fraicheurMinutes() };
@@ -292,6 +371,18 @@ const MUTATIONS = [
     'voit', 'claude/moitie'],
 ];
 
+// #23575 — les deux états d'une branche qu'on n'a pas pu mesurer, et ils ne se
+// subsument pas. SANS ANCÊTRE COMMUN : condition structurelle et explicable, la
+// branche sort du relevé en étant NOMMÉE. ILLISIBLE pour autre chose : on ne
+// sait pas, donc fail-closed.
+const uneOrpheline = (nom, heures) => (monde) => {
+  monde.branches.push({ nom, epoch: monde.maintenant - heures * 3600, horsReleve: 'sans ancêtre commun avec la base' });
+};
+
+const uneIllisible = (nom, heures, motif) => (monde) => {
+  monde.branches.push({ nom, epoch: monde.maintenant - heures * 3600, illisible: motif });
+};
+
 const selfTest = () => {
   const chemins = ['tasks/lessons.md', 'apps/web'];
   const echecs = [];
@@ -320,12 +411,74 @@ const selfTest = () => {
     echecs.push('AVEUGLE : une contention ne rend pas un code de sortie non nul');
   }
 
+  // --- #23575 — une branche qu'on n'a pas pu mesurer ---
+
+  // Le défaut qui a tout motivé : UNE orpheline annulait les 1 100 autres. Ici
+  // elle ne doit pas même masquer la contention de sa voisine saine.
+  const avecOrpheline = mute(MONDE_TEMOIN(), (m) => {
+    uneOrpheline('claude/orpheline', 2)(m);
+    ajoute('claude/saine', 3, ['tasks/lessons.md'])(m);
+  });
+  if (!releve(avecOrpheline, { chemins }).some((e) => e.branche === 'claude/saine')) {
+    echecs.push('AVEUGLE : une branche sans ancêtre commun fait perdre le relevé de ses voisines');
+  }
+  if (releve(avecOrpheline, { chemins }).some((e) => e.branche === 'claude/orpheline')) {
+    echecs.push('BRUIT : une branche sans ancêtre commun est rapportée comme contendante');
+  }
+
+  // Et elle ne disparaît pas en SILENCE : son absence du relevé ne vaut pas
+  // « elle n'écrit rien » (`enAttente` rendrait `[]` sans le dire).
+  const nommees = horsReleve(avecOrpheline).map((b) => b.branche);
+  if (!nommees.includes('claude/orpheline')) {
+    echecs.push('MUET : une branche sans ancêtre commun sort du relevé sans être nommée');
+  }
+
+  // Une orpheline n'empêche pas de conclure : le verdict des autres TIENT.
+  if (verdict([], { fraisDepuisMin: 1, exigeFrais: false, illisibles: 0 }) !== 0) {
+    echecs.push('AVEUGLE : une orpheline nommée devrait laisser le verdict des autres tenir');
+  }
+
+  // Illisible pour une AUTRE raison : on ne sait pas ⇒ 2, jamais 0.
+  if (verdict([], { fraisDepuisMin: 1, exigeFrais: false, illisibles: 1 }) !== 2) {
+    echecs.push('AVEUGLE : une branche illisible passe pour un relevé vide — le silence autorise');
+  }
+  // La DÉCISION entre les deux états — le seul morceau du bord qui soit pur.
+  // Elle ne lit JAMAIS le message d'erreur pour trancher : ce message dépend de
+  // la version de git et de la locale. Le discriminant est le code de sortie de
+  // `git merge-base`.
+  if (!classeBrancheNonMesuree({ aUnAncetre: false, message: 'fatal: no merge base' }).horsReleve) {
+    echecs.push('AVEUGLE : sans ancêtre commun, la branche devrait sortir du relevé en étant nommée');
+  }
+  if (!classeBrancheNonMesuree({ aUnAncetre: true, message: 'fatal: autre chose' }).illisible) {
+    echecs.push('AVEUGLE : avec un ancêtre, un échec de diff est une lecture impossible, pas une exclusion');
+  }
+  // Un message qui RESSEMBLE à l'absence d'ancêtre ne doit pas suffire à exclure.
+  if (!classeBrancheNonMesuree({ aUnAncetre: true, message: 'fatal: no merge base' }).illisible) {
+    echecs.push('BRUIT : le message d\'erreur, et non le code de sortie, a tranché l\'exclusion');
+  }
+
+  const avecIllisible = mute(MONDE_TEMOIN(), uneIllisible('claude/cassee', 2, 'git a rendu une erreur inattendue'));
+  if (!illisibles(avecIllisible).some((b) => b.branche === 'claude/cassee')) {
+    echecs.push('MUET : une branche illisible n\'est pas nommée');
+  }
+
+  // Les zones chaudes comptent les branches MESURABLES, pas les écartées.
+  const chaudAvecOrpheline = disputes(mute(MONDE_TEMOIN(), (m) => {
+    uneOrpheline('claude/orpheline', 1)(m);
+    ajoute('claude/d', 1, ['tasks/lessons.md'])(m);
+    ajoute('claude/e', 2, ['tasks/lessons.md'])(m);
+  }));
+  const zone2 = chaudAvecOrpheline.find((d) => d.fichier === 'tasks/lessons.md');
+  if (!zone2 || zone2.branches.length !== 2) {
+    echecs.push('AVEUGLE : la zone disputée compte mal en présence d\'une branche écartée');
+  }
+
   echecs.forEach((e) => console.error(e));
   if (echecs.length > 0) {
     console.error(`\n${echecs.length} défaut(s) : le relevé ne voit pas ce qu'il prétend voir.`);
     return 1;
   }
-  console.log(`self-test : ${MUTATIONS.length}/${MUTATIONS.length} mutations détectées, 4 invariants de verdict tenus.`);
+  console.log(`self-test : ${MUTATIONS.length}/${MUTATIONS.length} mutations détectées, 4 invariants de verdict tenus, et les deux états d'une branche non mesurée.`);
   return 0;
 };
 
@@ -384,6 +537,10 @@ const main = async () => {
   const vieux = frais === null || frais > FRAICHEUR_MIN;
   const contentions = o.chemins.length > 0 ? releve(monde, { chemins: o.chemins, fenetre: o.fenetre }) : [];
   const chaudes = o.chemins.length > 0 ? [] : disputes(monde, { fenetre: o.fenetre });
+  // #23575 — ce que le relevé n'a PAS pu mesurer, toujours dit.
+  const ecartees = horsReleve(monde, { fenetre: o.fenetre });
+  const nonLues = illisibles(monde, { fenetre: o.fenetre });
+  const sortie = { fraisDepuisMin: frais, exigeFrais: o.exigeFrais, illisibles: nonLues.length };
 
   if (o.json) {
     console.log(JSON.stringify({
@@ -396,8 +553,10 @@ const main = async () => {
       chemins: o.chemins,
       contentions,
       zones_disputees: chaudes,
+      branches_hors_releve: ecartees,
+      branches_illisibles: nonLues,
     }, null, 2));
-    return verdict(contentions, { fraisDepuisMin: frais, exigeFrais: o.exigeFrais });
+    return verdict(contentions, sortie);
   }
 
   if (vieux) {
@@ -407,6 +566,24 @@ const main = async () => {
   }
 
   console.log(`${monde.branches.length} branche(s) vivante(s) sur ${o.base} (< ${o.fenetre} h), branche courante : ${monde.courante || '(détachée)'}`);
+
+  // #23575 — NOMMER ce qu'on n'a pas mesuré. Sans ces deux blocs, l'absence
+  // d'une branche du relevé se lirait « elle n'écrit pas mes chemins », alors
+  // qu'on n'en sait rien : un silence qui a la forme d'une autorisation.
+  if (ecartees.length > 0) {
+    console.log(`\n${ecartees.length} branche(s) HORS relevé — on ne peut y prouver ni contention ni absence :\n`);
+    ecartees.forEach(({ branche, age, motif }) => console.log(`  ${branche}  (${age} h) — ${motif}`));
+    console.log('\n  Le repli sur `git diff <base> <branche>` (deux points) est refusé À DESSEIN :');
+    console.log('  sans ancêtre commun il couvre presque tout l\'arbre (74 723 fichiers mesurés le');
+    console.log('  2026-12-12), donc la branche contendrait sur quasiment chaque chemin interrogé.');
+    console.log('  Une telle branche ne se fusionne pas dans la base par un flux normal — la ranger');
+    console.log('  ou la supprimer est #7457.');
+  }
+
+  if (nonLues.length > 0) {
+    console.error(`\n${nonLues.length} branche(s) ILLISIBLE(S) — le verdict est 2, on ne sait pas :\n`);
+    nonLues.forEach(({ branche, age, motif }) => console.error(`  ${branche}  (${age} h) — ${motif}`));
+  }
 
   if (o.chemins.length === 0) {
     if (chaudes.length === 0) {
@@ -418,12 +595,12 @@ const main = async () => {
       if (chaudes.length > PLAFOND_FICHIERS) console.log(`\n  … et ${chaudes.length - PLAFOND_FICHIERS} autre(s).`);
     }
     console.log('\nPasser --chemins <p1> <p2>… pour interroger les chemins qu\'on s\'apprête à écrire.');
-    return verdict([], { fraisDepuisMin: frais, exigeFrais: o.exigeFrais });
+    return verdict([], sortie);
   }
 
   if (contentions.length === 0) {
     console.log(`\nAucune branche vivante n'écrit : ${o.chemins.join(', ')}`);
-    return verdict(contentions, { fraisDepuisMin: frais, exigeFrais: o.exigeFrais });
+    return verdict(contentions, sortie);
   }
 
   console.log(`\n${contentions.length} branche(s) vivante(s) écrivent déjà ces chemins :\n`);
@@ -438,7 +615,7 @@ const main = async () => {
   console.log('\nPuis leçon 322 — quand deux lots se disputent un fichier, celui qui n\'a RIEN ÉCRIT');
   console.log('cède : un lot arrêté avant sa première écriture ne coûte que de la lecture.');
 
-  return verdict(contentions, { fraisDepuisMin: frais, exigeFrais: o.exigeFrais });
+  return verdict(contentions, sortie);
 };
 
 process.exit(await main());

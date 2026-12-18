@@ -106,7 +106,7 @@ internal fun IncomingCallScreen(
     val layout = IncomingCallLayout.of(state.isVideoCall)
 
     LaunchedEffect(Unit) {
-        announce(context.getString(R.string.call_incoming_a11y, typeLabel, title))
+        announce(context.getString(R.string.call_incoming_a11y, typeLabel, listOfNotNull(title, state.groupName).joinToString(", ")))
     }
     if (layout == IncomingCallLayout.VideoPreview) IncomingSelfCameraWhileSeen(cameraOn = cameraOn, host = preAnswer)
 
@@ -145,6 +145,7 @@ internal fun IncomingCallScreen(
         if (layout == IncomingCallLayout.VideoPreview) {
             IncomingVideoBody(
                 title = title,
+                groupName = state.groupName,
                 typeLabel = typeLabel,
                 peerName = state.peerName,
                 peer = peer,
@@ -213,7 +214,7 @@ private fun IncomingAudioBody(
                     modifier = Modifier.padding(horizontal = MeeshySpacing.xl),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    IncomingCallerName(title)
+                    IncomingCallerName(title, state.groupName)
                     Spacer(Modifier.height(MeeshySpacing.sm))
                     Text(
                         text = typeLabel,
@@ -250,6 +251,7 @@ private fun IncomingAudioBody(
 @Composable
 private fun IncomingVideoBody(
     title: String,
+    groupName: String?,
     typeLabel: String,
     peerName: String,
     peer: CallPeerVisual,
@@ -278,7 +280,7 @@ private fun IncomingVideoBody(
             ) {
                 IncomingTypeChip(label = typeLabel, modifier = Modifier.padding(top = MeeshySpacing.lg))
                 Spacer(Modifier.height(MeeshySpacing.sm))
-                IncomingCallerName(title, modifier = Modifier.padding(horizontal = MeeshySpacing.xl))
+                IncomingCallerName(title, groupName, modifier = Modifier.padding(horizontal = MeeshySpacing.xl))
                 Spacer(Modifier.height(MeeshySpacing.sm))
                 if (preview.offersSound) CallPreviewSoundButton(isAudible = preview.isAudible, onToggle = onTogglePreviewSound)
                 IncomingVideoStage(
@@ -342,18 +344,31 @@ private fun IncomingVideoStage(
     }
 }
 
+/** Qui appelle, puis le groupe où l'appel sonne quand la sonnerie l'a servi (#23709) : sans lui, le seul nom, comme avant. */
 @Composable
-private fun IncomingCallerName(title: String, modifier: Modifier = Modifier) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.headlineMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = CallPalette.Ink,
-        textAlign = TextAlign.Center,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier,
-    )
+private fun IncomingCallerName(title: String, groupName: String?, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = CallPalette.Ink,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (groupName != null) {
+            Text(
+                text = groupName,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+                color = CallPalette.Ink,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 /** Refuser · (Sans vidéo) · Répondre, la rangée de boutons ronds légendés, commune aux deux dispositions. */

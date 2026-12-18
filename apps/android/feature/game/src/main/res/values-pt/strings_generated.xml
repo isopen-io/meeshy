@@ -187,6 +187,7 @@
     <string name="game2_league_friends_title">Torneio dos amigos</string>
     <string name="game2_league_friends_unknown">Um amigo</string>
     <string name="game2_league_in_promotion">Você sobe para o círculo seguinte se mantiver o seu lugar.</string>
+    <string name="game2_league_locked_what">Toda semana, você se mede com 29 heróis de luz parecida.</string>
     <string name="game2_league_me">Você</string>
     <string name="game2_league_minor">O torneio público não está aberto para a sua conta. O Torneio dos amigos, esse, está sempre aberto.</string>
     <string name="game2_league_name_ambre">Âmbar</string>
@@ -422,6 +423,7 @@
     <string name="game_concept_fact_rank">Posto</string>
     <string name="game_concept_fact_record">No auge</string>
     <string name="game_concept_fact_remaining">Restantes</string>
+    <string name="game_concept_fact_required">Necessário</string>
     <string name="game_concept_fact_seal">Selo</string>
     <string name="game_concept_fact_state">Estado</string>
     <string name="game_concept_fact_tier">Estado da sua luz</string>
@@ -927,7 +929,8 @@
     <string name="game_mission_write_someone_new_one">Escrever para alguém pela primeira vez</string>
     <string name="game_mission_write_someone_new_other">Escrever para %1$s pessoas pela primeira vez</string>
     <string name="game_missions_full_dream_in">Seu primeiro sonho completo chega em %1$s.</string>
-    <string name="game_missions_locked">O sonho se abre no nível 5 · você está no nível %1$s.</string>
+    <string name="game_missions_locked">O sonho se abre no nível 5.</string>
+    <string name="game_missions_locked_what">Toda noite, seus ancestrais enviam um sonho em três atos, e uma Oferenda.</string>
     <string name="game_missions_prism_day">Dia do Prisma: um dos atos se passa num idioma diferente do seu.</string>
     <string name="game_missions_prism_hour">Hora do Prisma: %1$s – %2$s — cada ato conta em dobro.</string>
     <string name="game_missions_title">O sonho desta noite</string>

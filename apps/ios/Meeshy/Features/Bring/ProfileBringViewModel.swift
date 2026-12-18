@@ -71,6 +71,8 @@ final class ProfileBringViewModel: ObservableObject {
         case .quota:
             availability = current.counted(perDay: current.perDay, remainingToday: 0)
             notice = ProfileBringWording.quota(name: name)
+        case .cancelled:
+            break
         case .offline:
             notice = String(localized: "bring.offline", defaultValue: "Le Bring a besoin du réseau", bundle: .main)
         case .failed:
@@ -115,6 +117,22 @@ enum ProfileBringWording {
         guard let left = availability.remainingToday, let perDay = availability.perDay, perDay > 0 else { return nil }
         return String(format: String(localized: "bring.counter", defaultValue: "%1$lld / %2$lld aujourd’hui", bundle: .main),
                       min(max(left, 0), perDay), perDay)
+    }
+
+    /// Le compte complet, tel que VoiceOver le dit depuis que l'écran ne l'écrit plus (#24076) : « 2 / 3
+    /// aujourd'hui », sinon ce qui reste ou « Sans limite aujourd'hui ».
+    static func spokenCount(_ availability: BringAvailability) -> String {
+        counter(availability) ?? remaining(availability)
+    }
+
+    /// Ce que l'action dit après son nom : épuisée, pourquoi ; au dernier, rien de plus (sa pastille dit le compte) ;
+    /// sinon le compte, que rien d'autre ne dit.
+    static func hint(_ availability: BringAvailability, remaining: BringRemainingBadge, name: String) -> String? {
+        switch remaining {
+        case .exhausted: return quota(name: name)
+        case .last: return nil
+        case .silent: return spokenCount(availability)
+        }
     }
 
     static func quota(name: String) -> String {

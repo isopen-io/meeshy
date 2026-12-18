@@ -72,6 +72,8 @@ export type FileRouteVerdict =
 export type FileRouteVerdictPrisma = {
   readonly messageAttachment: Pick<PrismaClient['messageAttachment'], 'findMany' | 'findUnique'>;
   readonly message: Pick<PrismaClient['message'], 'findMany'>;
+  /** La bibliothèque de stickers : une clé `stickers/` se juge sur SA ligne (#23143). Absente ⇒ clé refusée. */
+  readonly userSticker?: Pick<PrismaClient['userSticker'], 'findFirst'>;
 };
 
 /** Un média ordinaire : l'URL change à chaque envoi, le cache long est sûr. */
@@ -136,12 +138,29 @@ const COMPOSED_PREVIEW_PREFIX = 'og-images/';
 const isComposedPreviewKey = (storageKey: string): boolean =>
   storageKey.replace(/^\/+/, '').startsWith(COMPOSED_PREVIEW_PREFIX);
 
+/**
+ * Le fichier d'un sticker de BIBLIOTHÈQUE (#23143) n'est pas une pièce jointe : par chemin, il n'avait aucune
+ * ligne à juger et passait servi tel quel — y compris retiré par la modération. Sa ligne le juge désormais :
+ * un sticker masqué, ou dont la ligne a disparu (purge), ne se sert plus par son adresse nue. La lecture par
+ * un tiers passe par `GET /stickers/:id` et son adresse signée ; l'adresse nue reste, pour le propriétaire et
+ * l'export, jusqu'à son retrait à usage nul.
+ */
+const LIBRARY_STICKER_KEY = /^stickers\/[0-9a-f]{24}\//;
+
+async function libraryStickerStillServed(storageKey: string, prisma: FileRouteVerdictPrisma): Promise<boolean> {
+  if (!prisma.userSticker) return false;
+  const row = await prisma.userSticker.findFirst({ where: { filePath: storageKey }, select: { moderationHiddenAt: true } });
+  return row !== null && (row.moderationHiddenAt === null || row.moderationHiddenAt === undefined);
+}
+
 export async function resolveFileRouteVerdict(
   storageKey: string,
   prisma: FileRouteVerdictPrisma,
   now: Date
 ): Promise<FileRouteVerdict> {
   if (isRefusedPostTrackKey(storageKey) || isComposedPreviewKey(storageKey)) return { kind: 'gone' };
+  const key = storageKey.replace(/^\/+/, '');
+  if (LIBRARY_STICKER_KEY.test(key)) return (await libraryStickerStillServed(key, prisma)) ? { kind: 'not-an-attachment' } : { kind: 'gone' };
   const owners = await ownerRowsOf(storageKey, prisma);
   if (owners.length > 0) return verdictFor(owners, prisma, now);
   return TRANSLATED_TRACK.test(storageKey) ? { kind: 'gone' } : { kind: 'not-an-attachment' };

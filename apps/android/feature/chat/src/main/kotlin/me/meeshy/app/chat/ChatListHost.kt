@@ -65,6 +65,7 @@ import me.meeshy.app.chat.river.RiverPaneState
 import me.meeshy.app.chat.river.RiverScreen
 import me.meeshy.sdk.model.reading.river.RiverModeGate
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.app.chat.appearance.TrackThreadBackdropDrift
 import me.meeshy.sdk.model.reading.focal.ScrollTimePillLaw
 import me.meeshy.ui.component.location.LiveLocationBadge
 import me.meeshy.ui.component.location.LocationFullscreen
@@ -90,6 +91,8 @@ internal fun ChatListHost(
     val accentColor = host.accentColor
     val bubbleFrames = host.bubbleFrames
     val listState = rememberLazyListState()
+    // Le fond suit le fil au quart (#24363) : la distance se lit au dessin de la couche, jamais en composition.
+    TrackThreadBackdropDrift(listState, host.chrome.backdropDrift)
     val expansionHost = rememberLongMessageExpansionHost(listState) { host.expandedLongMessages += it }
     // La fiche de l'auteur ouverte depuis l'avatar du pied d'identité (iOS `selectedProfileUser`).
     val profileTap = rememberProfileTap(state.conversationId, accentColor, host.viewerRole)

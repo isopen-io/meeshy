@@ -60,7 +60,7 @@ const TOP_BANNER_GAP = 8;
 /** #17965 · #17935 — la borne de toute pilule sur fenêtre large, que la pile prend en paysage. */
 export const TOP_BANNER_LANDSCAPE_MAX = 560;
 
-/** Le plus étroit où « Vous partagez votre écran · Arrêter » tient encore sur une ligne. */
+/** Le plus étroit où « Écran partagé · Arrêter » tient encore sur une ligne. */
 export const TOP_BANNER_LANDSCAPE_MIN = 300;
 
 /** Ma vignette vue de la pile : sa largeur et sa distance au bord, rail compris quand elle lui cède le coin (L2.8). */

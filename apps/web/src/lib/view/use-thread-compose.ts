@@ -91,8 +91,10 @@ export function useThreadCompose(params: {
    * menu, le résumé, la visionneuse ou RESTAURÉE du brouillon ne monte que si
    * elle l'admet. Jamais en bout en bout : le web ne chiffre pas. */
   readonly replyable: (message: Message) => boolean;
+  /** LES STICKERS À DEUX (#22853) — la moitié qu'un sticker choisi complète : sans citation armée, il part EN RÉPONSE à elle. */
+  readonly stickerReplyTarget?: (sticker: MessageSticker) => string | null;
 }): ThreadComposeState {
-  const { store, scope, conversation, messages, readerLanguages, send, replyable } = params;
+  const { store, scope, conversation, messages, readerLanguages, send, replyable, stickerReplyTarget } = params;
   const conversationId = conversation?.id;
 
   /* LE MODE ÉDITION (#10581) — armer une réponse en sort : le composeur
@@ -174,10 +176,12 @@ export function useThreadCompose(params: {
          part dans un champ `location` DÉDIÉ du corps, que la passerelle
          valide seule (`parseSharedPlace`) avant de l'écrire dans
          `Message.metadata.location`. */
-      send(text, attachments, replyToMessage ?? null, language, protection, place, sticker ?? null, origin ?? null);
+      const halfId = replyToMessage === undefined && sticker != null ? stickerReplyTarget?.(sticker) : null;
+      const completed = halfId == null ? undefined : messages.find((m) => m.id === halfId);
+      send(text, attachments, replyToMessage ?? completed ?? null, language, protection, place, sticker ?? null, origin ?? null);
       setReplyTarget(null);
     },
-    [send, replyToMessage, setReplyTarget],
+    [send, replyToMessage, setReplyTarget, stickerReplyTarget, messages],
   );
 
   const onCancelReply = useCallback(() => setReplyTarget(null), [setReplyTarget]);

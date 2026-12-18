@@ -5,6 +5,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -44,7 +45,16 @@ class CommunityAddChannelViewModelTest {
     private fun convo(id: String, title: String, community: String? = null, role: String = "admin") =
         ApiConversation(id = id, type = "group", title = title, communityId = community, currentUserRole = role)
 
+    private fun serverAnswers(vararg pages: List<ApiConversation>) {
+        coEvery { conversations.listPage(any(), any()) } returnsMany pages.map { NetworkResult.Success(it) } + NetworkResult.Success(emptyList())
+    }
+
+    private fun serverUnreachable() {
+        coEvery { conversations.listPage(any(), any()) } returns NetworkResult.Failure(ApiError("offline"))
+    }
+
     private fun started(): CommunityAddChannelViewModel {
+        serverUnreachable()
         every { session.currentUserId } returns "me"
         every { conversations.cachedConversations() } returns flowOf(
             listOf(convo("a", "Alpha"), convo("b", "Beta", community = "c1"), convo("c", "Gamma", community = "c2"), convo("d", "Delta", role = "member")),
@@ -143,6 +153,7 @@ class CommunityAddChannelViewModelTest {
 
     @Test
     fun `the list reveals twenty rows at a time and a new search starts over`() = runTest {
+        serverUnreachable()
         every { session.currentUserId } returns "me"
         every { conversations.cachedConversations() } returns flowOf((1..45).map { convo("id$it", "Room $it") })
         val vm = CommunityAddChannelViewModel(conversations, repository, cache, session).also { it.start("c1") }
@@ -156,5 +167,84 @@ class CommunityAddChannelViewModelTest {
         vm.onQuery("Room 4")
         assertThat(vm.state.value.pages).isEqualTo(1)
         assertThat(vm.state.value.visible.map { it.title }).contains("Room 45")
+    }
+
+    @Test
+    fun `a cold cache lists the conversations the server serves, without those the reader does not administer`() = runTest {
+        every { session.currentUserId } returns "me"
+        every { conversations.cachedConversations() } returns flowOf(emptyList())
+        serverAnswers(listOf(convo("a", "Alpha"), convo("d", "Delta", role = "member"), convo("b", "Beta", community = "c1")))
+
+        val vm = CommunityAddChannelViewModel(conversations, repository, cache, session).also { it.start("c1") }
+
+        assertThat(vm.state.value.candidates.map { it.id }).containsExactly("a")
+        assertThat(vm.state.value.isLoading).isFalse()
+        assertThat(vm.state.value.hasMore).isFalse()
+        coVerify { conversations.listPage(0, 20) }
+    }
+
+    @Test
+    fun `the cache shows at once and the server completes it`() = runTest {
+        every { session.currentUserId } returns "me"
+        every { conversations.cachedConversations() } returns flowOf(listOf(convo("a", "Alpha")))
+        val served = CompletableDeferred<NetworkResult<List<ApiConversation>>>()
+        coEvery { conversations.listPage(0, 20) } coAnswers { served.await() }
+
+        val vm = CommunityAddChannelViewModel(conversations, repository, cache, session).also { it.start("c1") }
+        assertThat(vm.state.value.candidates.map { it.id }).containsExactly("a")
+        assertThat(vm.state.value.isLoading).isFalse()
+
+        served.complete(NetworkResult.Success(listOf(convo("a", "Alpha renamed"), convo("e", "Epsilon"))))
+
+        assertThat(vm.state.value.candidates.map { it.title }).containsExactly("Alpha renamed", "Epsilon").inOrder()
+    }
+
+    @Test
+    fun `the server is the authority on a row the cache still offers`() = runTest {
+        every { session.currentUserId } returns "me"
+        every { conversations.cachedConversations() } returns flowOf(listOf(convo("a", "Alpha"), convo("c", "Gamma")))
+        serverAnswers(listOf(convo("a", "Alpha", community = "c1"), convo("c", "Gamma", role = "member")))
+
+        val vm = CommunityAddChannelViewModel(conversations, repository, cache, session).also { it.start("c1") }
+
+        assertThat(vm.state.value.candidates).isEmpty()
+    }
+
+    @Test
+    fun `scrolling past the served rows asks the server for the next page`() = runTest {
+        every { session.currentUserId } returns "me"
+        every { conversations.cachedConversations() } returns flowOf(emptyList())
+        serverAnswers((1..20).map { convo("p$it", "Room $it") }, listOf(convo("q", "Last")))
+
+        val vm = CommunityAddChannelViewModel(conversations, repository, cache, session).also { it.start("c1") }
+        assertThat(vm.state.value.visible).hasSize(20)
+        assertThat(vm.state.value.hasMore).isTrue()
+
+        vm.loadMore()
+
+        coVerify { conversations.listPage(20, 20) }
+        assertThat(vm.state.value.visible.map { it.id }).contains("q")
+        assertThat(vm.state.value.hasMore).isFalse()
+    }
+
+    @Test
+    fun `a page with nothing the reader administers fetches the next one instead of hanging`() = runTest {
+        every { session.currentUserId } returns "me"
+        every { conversations.cachedConversations() } returns flowOf(emptyList())
+        serverAnswers((1..20).map { convo("m$it", "Member $it", role = "member") }, listOf(convo("a", "Alpha")))
+
+        val vm = CommunityAddChannelViewModel(conversations, repository, cache, session).also { it.start("c1") }
+
+        assertThat(vm.state.value.candidates.map { it.id }).containsExactly("a")
+        assertThat(vm.state.value.hasMore).isFalse()
+    }
+
+    @Test
+    fun `an unreachable server keeps the cache, says nothing and stops asking`() = runTest {
+        val vm = started()
+
+        assertThat(vm.state.value.candidates.map { it.id }).containsExactly("a", "c").inOrder()
+        assertThat(vm.state.value.errorMessage).isNull()
+        assertThat(vm.state.value.hasMore).isFalse()
     }
 }

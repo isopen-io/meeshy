@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_share_search">الاسم أو اسم المستخدم</string>
+    <string name="map_share_no_match">لا أحد يطابق</string>
+    <string name="map_share_section_recents">الأحدث</string>
+    <string name="map_share_section_blood">الدم</string>
+    <string name="map_share_section_close">المقرّبون</string>
+    <string name="map_share_section_friends">الأصدقاء</string>
+    <string name="map_share_section_acquaintances">المعارف</string>
+</resources>

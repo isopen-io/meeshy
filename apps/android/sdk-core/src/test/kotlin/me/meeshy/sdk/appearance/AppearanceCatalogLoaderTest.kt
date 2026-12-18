@@ -76,7 +76,7 @@ class AppearanceCatalogLoaderTest {
         assertThat(catalog.bannerPacks).hasSize(5)
         assertThat(catalog.ringPacks).hasSize(27)
         assertThat(catalog.bannerFramePacks).hasSize(25)
-        assertThat(catalog.wallpaperPacks.sumOf { it.designs.size }).isEqualTo(41)
+        assertThat(catalog.wallpaperPacks.sumOf { it.designs.size }).isEqualTo(52)
         assertThat(catalog.ringPacks.sumOf { it.rings.size }).isEqualTo(91)
         assertThat(catalog.bannerFramePacks.sumOf { it.frames.size }).isEqualTo(80)
         assertThat(spy.errors).isEmpty()
@@ -93,6 +93,18 @@ class AppearanceCatalogLoaderTest {
             .containsExactly("essentiels", "animes").inOrder()
         assertThat(catalog.wallpaper("essentiels", "monogramme")).isInstanceOf(WallpaperDesign.Designed::class.java)
         assertThat(catalog.wallpaper("essentiels", "inconnu")).isEqualTo(WallpaperDesign.Signature)
+    }
+
+    @Test
+    fun `the real file serves the signature wallpaper of each conversation type without a network`() = runTest {
+        val catalog = realLoader(Spy()).catalog()
+
+        val painted = listOf("direct", "group", "public", "global", "broadcast", "inconnu")
+            .map { catalog.conversationDefaultWallpaper(it)?.key }
+
+        assertThat(painted).containsExactly(
+            "signature-prisme", "signature-bulles", "signature-constellation", "signature-routes", "signature-diffusion", "signature-prisme",
+        ).inOrder()
     }
 
     // --- Une seule lecture, hors du fil principal -----------------------------------------

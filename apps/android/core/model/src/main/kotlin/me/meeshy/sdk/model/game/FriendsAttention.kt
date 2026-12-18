@@ -1,14 +1,18 @@
 package me.meeshy.sdk.model.game
 
+import me.meeshy.sdk.model.relation.CircleAttention
+import me.meeshy.sdk.model.relation.CircleSignal
+
 /**
- * **Ce que la pastille du bouton Amis porte** (#21586, #21604) — un chiffre pour ce qui attend une réponse dans la vue
- * Amis, une flamme sans chiffre pour le jeu entre amis.
+ * **Ce que le bouton Amis porte** (#21586, #21604, #22737) — un chiffre pour ce qui attend une réponse dans la vue Amis,
+ * et, dans la pastille de coin, l'icône de chaque cercle qui m'attend ([circles], du plus élevé au plus bas).
  *
  * Miroir de `friendsAttention` (`packages/shared/utils/friends-attention.ts`) et de `FriendsAttention` iOS
  * (`packages/MeeshySDK/.../Game/FriendsAttention.swift`), rejoué sur les mêmes cas. Le client ne recalcule AUCUNE règle :
  * le compte des demandes vient du cache des relations (une montée de cercle proposée est une demande, elle y est déjà),
  * le duo vient du bloc `game` servi par la passerelle. « Jeu masqué » retire le duo, jamais les demandes. Aucun bloc
- * (cache vide, ancien serveur) : les demandes seules.
+ * (cache vide, ancien serveur) : les demandes seules. Le bouton ne porte plus aucune flamme : la flamme est l'icône du
+ * Proche, et les séries se lisent dans les lignes d'amis.
  */
 public data class FriendsAttention(
     /** Les demandes reçues qui attendent une réponse. */
@@ -17,25 +21,15 @@ public data class FriendsAttention(
     val duoInvitation: Boolean,
     /** Un duo est en cours et ma part reste à faire. */
     val play: Boolean,
-    /**
-     * Une flamme d'amitié reste à tenir aujourd'hui (vue Amis v2, D2) : une série de conversation directe avec un ami
-     * court encore et personne ne l'a entretenue aujourd'hui (`FriendStreaks.isDueToday`, règle déduite de la donnée
-     * servie). Android seul la porte pour l'instant : les miroirs web et iOS la rejoignent par leurs lots.
-     */
-    val streakDue: Boolean = false,
+    /** Les cercles qui m'attendent ([CircleAttention.signals]) ; vide, la pastille de coin ne porte rien. */
+    val circles: List<CircleSignal> = emptyList(),
 ) {
-    /** Le chiffre de la pastille : ce qui attend une réponse. La flamme ne s'y ajoute jamais. */
+    /** Le chiffre de la pastille : ce qui attend une réponse. Les cercles ne s'y ajoutent jamais. */
     val count: Int get() = requests + if (duoInvitation) 1 else 0
 
-    /** La flamme ambre sans chiffre (D2) : seulement quand rien n'attend de réponse et qu'une flamme est à tenir. */
-    val showsStreakFlame: Boolean get() = streakDue && count == 0
-
-    /**
-     * La phrase dite : [base] nomme le bouton et ses demandes, chaque signal du duo s'y ajoute à la suite, puis la flamme
-     * à tenir quand elle se montre.
-     */
-    public fun spoken(base: String, invited: String, playing: String, streak: String = ""): String =
-        base + (if (duoInvitation) invited else "") + (if (play) playing else "") + (if (showsStreakFlame) streak else "")
+    /** La phrase dite : [base] nomme le bouton et ses demandes, puis l'invitation en duo, puis les raisons des cercles. */
+    public fun spoken(base: String, invited: String, reasons: List<String> = emptyList()): String =
+        base + (if (duoInvitation) invited else "") + reasons.joinToString("")
 
     public companion object {
         public val None: FriendsAttention = FriendsAttention(requests = 0, duoInvitation = false, play = false)

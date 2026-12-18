@@ -1,0 +1,119 @@
+import MeeshySDK
+import MeeshyUI
+import SwiftUI
+
+/// K2 (#22450, refait par #23820) — les puces du Kernel ouvert FILTRENT un seul
+/// contenu : « Récents » (photos et vidéos), puis un type par dossier, puis
+/// « Réglages », qui ouvre les réglages au lieu de filtrer (une action, jamais la
+/// puce choisie). Aucune carte de dossier à ouvrir : le type est un filtre.
+/// « Réglages » est ÉPINGLÉE hors du défilement : la seule porte des réglages
+/// du Kernel reste à l'écran quelle que soit la largeur ou la taille du texte.
+nonisolated enum KernelHomeChip: Hashable, Sendable {
+    case recents
+    case images
+    case videos
+    case documents
+    case music
+    case settings
+
+    /// Ce qui défile : les puces qui filtrent.
+    static let scrolling: [KernelHomeChip] = [.recents, .images, .videos, .documents, .music]
+    /// Ce qui ne défile jamais : l'action.
+    static let pinned: [KernelHomeChip] = [.settings]
+    /// Le Kernel s'ouvre sur ses Récents.
+    static let home: KernelHomeChip = .recents
+
+    /// Une puce qui change ce que l'accueil montre ; « Réglages » ouvre une feuille.
+    var filters: Bool { self != .settings }
+
+    /// Le dossier qu'une puce de type montre ; Récents en montre plusieurs, Réglages aucun.
+    var folder: KernelCategory? {
+        switch self {
+        case .images: return .image
+        case .videos: return .video
+        case .documents: return .document
+        case .music: return .audio
+        case .recents, .settings: return nil
+        }
+    }
+}
+
+/// Récents (#23820) : TOUTES les photos et vidéos des dossiers lisibles qui
+/// héritent du code du Kernel, du plus récent au plus ancien, servies par pages
+/// au défilement. Un dossier à code propre n'y montre rien : il se lit depuis sa
+/// puce, où sa minute se compte (K3).
+nonisolated enum KernelFeed {
+    /// Ce que Récents montre.
+    static let recentKinds: [KernelCategory] = [.image, .video]
+    /// Les tuiles ajoutées à chaque fois que la dernière paraît.
+    static let pageSize = 60
+
+    static func recentFolders(readable: (KernelCategory) -> Bool,
+                              mode: (KernelCategory) -> KernelCategoryMode) -> [KernelCategory] {
+        recentKinds.filter { readable($0) && mode($0) == .inherited }
+    }
+
+    static func merged<Item>(_ lists: [[Item]], createdAt: (Item) -> Date) -> [Item] {
+        lists.flatMap { $0 }.sorted { createdAt($0) > createdAt($1) }
+    }
+
+    /// La fenêtre affichée, une page plus loin : jamais au-delà du contenu.
+    static func extended(_ shown: Int, total: Int) -> Int {
+        min(max(total, 0), shown + pageSize)
+    }
+
+    /// Un dossier à relire : jamais lu, ou son compte servi a changé (ajout, retrait, autre appareil).
+    /// Un compte inconnu ne relance rien.
+    static func needsListing(listed: Int?, served: Int?) -> Bool {
+        guard let listed else { return true }
+        guard let served else { return false }
+        return listed != served
+    }
+}
+
+/// La sélection multiple (#23821) : un appui long l'ouvre en cochant la vignette
+/// tenue, un toucher coche ou décoche, « Annuler » la referme. L'ordre des
+/// coches est l'ordre d'envoi.
+nonisolated struct KernelSelection: Equatable, Sendable {
+    private(set) var ids: [String] = []
+    private(set) var isActive = false
+
+    mutating func begin(with id: String) {
+        isActive = true
+        if !ids.contains(id) { ids.append(id) }
+    }
+
+    mutating func toggle(_ id: String) {
+        guard isActive else { return }
+        if let index = ids.firstIndex(of: id) {
+            ids.remove(at: index)
+        } else {
+            ids.append(id)
+        }
+    }
+
+    mutating func end() {
+        isActive = false
+        ids = []
+    }
+
+    func contains(_ id: String) -> Bool { ids.contains(id) }
+
+    /// Les éléments cochés encore présents, dans l'ordre des coches.
+    func picked<Entry>(from entries: [Entry], id: (Entry) -> String) -> [Entry] {
+        ids.compactMap { wanted in entries.first { id($0) == wanted } }
+    }
+}
+
+/// Toucher un élément (#23117, #23821) : gérer ouvre la visionneuse ; choisir
+/// montre l'élément avant de l'envoyer ; en sélection, un toucher coche.
+nonisolated enum KernelEntryTouch: Equatable, Sendable {
+    case view
+    case previewToSend
+    case toggle
+
+    static func resolve(picking: Bool, selecting: Bool = false) -> KernelEntryTouch {
+        if selecting { return .toggle }
+        return picking ? .previewToSend : .view
+    }
+}

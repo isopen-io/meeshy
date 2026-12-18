@@ -15,6 +15,7 @@ import {
 } from './communities';
 import type { CommunityActionDeps } from './community-actions';
 import type { ApiResult } from './http';
+import { boundToIdentity } from './identity-bound';
 
 /**
  * **RÉGLER SA COMMUNAUTÉ** (#6377) — miroir `CommunitySettingsViewModel.save`
@@ -295,7 +296,9 @@ export async function performCommunityImageUpload({
   readonly signal?: AbortSignal;
   readonly deps: ProfileImageUploadDeps;
 }): Promise<ProfileImageUploadOutcome> {
-  const outcome = await uploadProfileImage({ kind, file, deps, ...(signal === undefined ? {} : { signal }) });
+  const bound = { ...deps, transport: boundToIdentity(deps.transport) };
+  const outcome = await uploadProfileImage({ kind, file, deps: bound, ...(signal === undefined ? {} : { signal }) });
+  if (outcome.status === 'uploaded' && !bound.transport.held()) return { status: 'cancelled' };
   if (outcome.status !== 'uploaded' || deps.source === 'fixtures' || isProfileImageReference(outcome.url)) return outcome;
   return { status: 'refused', error: 'Adresse d’image refusée' };
 }

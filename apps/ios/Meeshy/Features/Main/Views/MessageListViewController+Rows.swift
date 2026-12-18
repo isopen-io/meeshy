@@ -88,6 +88,7 @@ extension MessageListViewController {
                 return
             }
             self.applyVisitState(to: &message)
+            self.stickerFusions.pose(on: &message, localId: localId, prep: self.lastSnapshotPrep, store: self.store, viewerId: self.currentUserId)
             let row = self.rowConversationContext
             let inputs = self.messageCellInputs(for: message, localId: localId, row: row)
             let handlers = self.messageCellHandlers(for: message)
@@ -330,17 +331,7 @@ extension MessageListViewController {
     }
 
     func messageEditMenuActions(message: MeeshyMessage, callbacks: MessageCellCallbacks, offer: MessageRowOffer) -> [MessageEditMenuAction] {
-        MessageEditMenuAction.primaires(
-            messageId: message.id,
-            peutEditer: offer.canEdit,
-            editer: callbacks.edit,
-            selectionner: callbacks.select,
-            composer: message.exitOffer.offers(.publish) ? callbacks.compose : nil,
-            imager: message.exitOffer.offers(.imagine) && MessageCardSubject.isExportable(message, now: Date()) ? callbacks.imagine : nil,
-            repondre: offer.canReply ? callbacks.swipeReply : nil,
-            transferer: offer.canForward ? callbacks.swipeForward : nil,
-            plus: callbacks.moreSheet
-        )
+        MessageEditMenuAction.primaires(of: message, callbacks: callbacks, offer: offer)
     }
 
     func applyMessageContent(

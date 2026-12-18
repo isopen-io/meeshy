@@ -90,12 +90,13 @@ class FriendRowTest {
     }
 
     @Test
-    fun `un Sang porte sa pastille de cercle, et son lien se lit sur la ligne de detail`() {
+    fun `un Sang porte sa pastille de cercle, et son lien ne s'ecrit plus a cote (#24050)`() {
         show(signals = FriendRowSignals(levels = mapOf("ines" to RelationLevel.BLOOD)))
 
         compose.onNodeWithTag(AvatarCircleBadgeTestTag, useUnmergedTree = true).assertExists()
-        assertThat(rawDetail()).startsWith(GLYPH)
-        assertThat(detailWords()).isEqualTo(text(UiR.string.circles_level_blood))
+        compose.onNodeWithTag(FriendRowDetailTestTag, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText(text(UiR.string.circles_level_blood), useUnmergedTree = true).assertDoesNotExist()
+        assertThat(speech()).contains(text(UiR.string.avatar_a11y_circle, text(UiR.string.circles_level_blood)))
     }
 
     @Test
@@ -107,12 +108,12 @@ class FriendRowTest {
     }
 
     @Test
-    fun `hors ligne depuis deux heures - vu il y a sur la ligne de detail, et dans la phrase`() {
+    fun `hors ligne depuis deux heures - l'horloge et l'age sur la ligne de detail, Vu il y a dans la phrase (#24050)`() {
         show(ines.copy(isOnline = false, lastActiveAt = iso(nowMillis - 2 * 3_600_000L)))
 
-        val seen = text(R.string.contacts_list_last_seen_hours, 2)
-        assertThat(rawDetail()).isEqualTo(seen)
-        assertThat(speech()).isEqualTo("Inès Benali, $seen")
+        assertThat(rawDetail()).startsWith(GLYPH)
+        assertThat(detailWords()).isEqualTo(text(R.string.contacts_list_seen_hours, 2))
+        assertThat(speech()).isEqualTo("Inès Benali, " + text(R.string.contacts_list_last_seen_hours, 2))
     }
 
     @Test

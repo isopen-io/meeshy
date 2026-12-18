@@ -11,9 +11,13 @@ import MeeshyUI
 //
 // Deux habillages coexistent :
 //   - STORY : interlude d'identité + signature sonore en tête, la story, la
-//     carte de fin ;
-//   - ŒUVRE SEULE (réel, post, scène de post — #7052, #9681) : ni interlude,
-//     ni carte.
+//     carte de fin de son auteur ;
+//   - ŒUVRE SIGNÉE (réel, post, scène de post) : pas d'interlude, mais la
+//     carte de fin de son AUTEUR — avatar, pseudo, signature sonore. Décision
+//     porteur (#22721) : « le générique de clôture sur tous ».
+//     Elle remplace l'« œuvre seule » de #7052 et #9681, sans carte ni jingle.
+//     La vidéo de tête d'une carte Imager (#16393) la porte aussi : le porteur
+//     l'a tranché (#22721 : « mets aussi le générique dans l'Imager »).
 //
 // Avant, chaque appelant choisissait son `intro:` et son `appendsBrandOutro:`.
 // La feuille de partage du système passait `intro: nil` sur une story, et la
@@ -134,25 +138,31 @@ nonisolated enum StoryExportIdentity: Equatable, Sendable {
 nonisolated enum StoryExportDressing: Equatable, Sendable {
     /// Interlude d'identité, la story, carte de fin.
     case story(identity: StoryExportIdentity)
-    /// L'œuvre seule ; `author` signe le filigrane.
-    case bareWork(author: String?)
+    /// L'œuvre, puis la carte de fin de son auteur (#22721). `nil` : auteur
+    /// inconnu, la carte de fin reste due et ne peint que le logo.
+    case signedWork(identity: StoryExportIdentity?)
 
-    var appendsBrandOutro: Bool {
-        switch self {
-        case .story: return true
-        case .bareWork: return false
-        }
-    }
+    /// Toute vidéo qui sort de Meeshy finit sur sa carte de fin (#22721).
+    var appendsBrandOutro: Bool { true }
 
     /// L'habillage d'une STORY. Sans auteur connu (« Mes stories », rail de
     /// l'auteur), l'utilisateur connecté est l'auteur. L'identifiant tranche
     /// quand les deux côtés en ont un ; le pseudo ne sert que de repli, parce
     /// que `author.name` est le plus souvent un nom d'affichage.
     static func forStory(of author: StoryExportAuthor?, viewer: StoryExportViewer) -> StoryExportDressing {
-        guard let author else { return .story(identity: .viewer(handle: viewer.username)) }
-        return isViewer(author, viewer)
-            ? .story(identity: .viewer(handle: viewer.username))
-            : .story(identity: .author(author))
+        .story(identity: identity(of: author, viewer: viewer))
+    }
+
+    /// L'habillage d'un RÉEL, d'un POST ou d'une scène de post (#22721) : la
+    /// carte de fin peint son auteur — l'utilisateur connecté quand c'est son
+    /// œuvre. Sans auteur connu, la carte logo seule.
+    static func forWork(of author: StoryExportAuthor?, viewer: StoryExportViewer) -> StoryExportDressing {
+        .signedWork(identity: author.map { identity(of: $0, viewer: viewer) })
+    }
+
+    private static func identity(of author: StoryExportAuthor?, viewer: StoryExportViewer) -> StoryExportIdentity {
+        guard let author, !isViewer(author, viewer) else { return .viewer(handle: viewer.username) }
+        return .author(author)
     }
 
     private static func isViewer(_ author: StoryExportAuthor, _ viewer: StoryExportViewer) -> Bool {
@@ -164,7 +174,10 @@ nonisolated enum StoryExportDressing: Equatable, Sendable {
 
 /// Ce que le moteur reçoit, une fois l'habillage résolu.
 struct StoryExportDressingPlan: Sendable {
+    /// L'identité de l'interlude d'ENTRÉE — `nil` : aucun interlude.
     let intro: StoryExportIntroContent?
+    /// L'identité peinte sur la carte de FIN — `nil` : la carte logo seule.
+    let outro: StoryExportIntroContent?
     let appendsBrandOutro: Bool
     let watermarkHandle: String?
 }
@@ -195,20 +208,31 @@ struct StoryExportDressingResolver: Sendable {
 
     func plan(for dressing: StoryExportDressing) async -> StoryExportDressingPlan {
         switch dressing {
-        case .bareWork(let author):
-            // Aucun interlude n'est dû : rien à résoudre, et surtout pas la
-            // borne de temps avant un bake qu'on sait déjà sans prélude.
-            return StoryExportDressingPlan(intro: nil, appendsBrandOutro: false, watermarkHandle: author)
-        case .story(.viewer(let handle)):
-            let intro = await BoundedAsyncResolution.resolve(viewerIntro, timeout: timeout)
-            return StoryExportDressingPlan(intro: intro, appendsBrandOutro: true, watermarkHandle: handle)
-        case .story(.author(let author)):
+        case .story(let identity):
+            let signed = await resolve(identity)
+            return StoryExportDressingPlan(intro: signed.content, outro: signed.content,
+                                           appendsBrandOutro: true, watermarkHandle: signed.handle)
+        case .signedWork(nil):
+            return StoryExportDressingPlan(intro: nil, outro: nil, appendsBrandOutro: true, watermarkHandle: nil)
+        case .signedWork(let identity?):
+            let signed = await resolve(identity)
+            return StoryExportDressingPlan(intro: nil, outro: signed.content,
+                                           appendsBrandOutro: true, watermarkHandle: signed.handle)
+        }
+    }
+
+    private func resolve(_ identity: StoryExportIdentity) async
+        -> (content: StoryExportIntroContent?, handle: String?) {
+        switch identity {
+        case .viewer(let handle):
+            return (await BoundedAsyncResolution.resolve(viewerIntro, timeout: timeout), handle)
+        case .author(let author):
             let authorIntro = self.authorIntro
             let resolved = await BoundedAsyncResolution.resolve(
                 { @MainActor @Sendable in await authorIntro(author) }, timeout: timeout)
-            // Passé la borne, l'interlude reste dû : nom, pseudo, teinte de repli.
-            let intro = resolved ?? StoryExportAuthorIdentity.unresolved(author)
-            return StoryExportDressingPlan(intro: intro, appendsBrandOutro: true, watermarkHandle: intro.username)
+            // Passé la borne, l'identité reste due : nom, pseudo, teinte de repli.
+            let content = resolved ?? StoryExportAuthorIdentity.unresolved(author)
+            return (content, content.username)
         }
     }
 }

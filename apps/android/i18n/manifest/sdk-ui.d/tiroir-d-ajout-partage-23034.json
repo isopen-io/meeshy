@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "composer.attach.photo", "androidName": "composer_attach_photo", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.attach.camera", "androidName": "composer_attach_camera_tile", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.attach.file", "androidName": "composer_attach_file_tile", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.attach.contact", "androidName": "composer_attach_contact", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.attach.location", "androidName": "composer_attach_location", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.attach.sticker", "androidName": "composer_attach_sticker_tile", "status": "adopted" },
+        { "androidName": "poll_tile", "status": "android-only" },
+        { "catalog": "app", "iosKey": "composer.drawer.tab.recents", "androidName": "composer_drawer_tab_recents", "status": "candidate" },
+        { "catalog": "app", "iosKey": "composer.drawer.tab.emoji", "androidName": "composer_drawer_tab_emoji", "status": "candidate" },
+        { "catalog": "app", "iosKey": "composer.drawer.tab.plus", "androidName": "composer_drawer_tab_plus", "status": "candidate" },
+        { "catalog": "app", "iosKey": "composer.a11y.drawerTabs", "androidName": "composer_drawer_tabs", "status": "candidate" }
+      ]
+    }
+  }
+}

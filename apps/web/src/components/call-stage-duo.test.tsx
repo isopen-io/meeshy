@@ -14,6 +14,11 @@ import { stubPrototype } from '@/test-support/prototype-patch';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 
 import { CallStage, duoCornerView } from './call-stage';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateInterfaceLanguage();
+isolateSessionStore();
 
 /**
  * LE DUO VIDÉO (#8747, #8787) — ma vignette se GLISSE vers l'un des quatre

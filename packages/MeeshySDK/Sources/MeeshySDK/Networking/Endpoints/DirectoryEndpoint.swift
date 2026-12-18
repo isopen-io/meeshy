@@ -18,6 +18,7 @@ public enum DirectoryEndpoint: MeeshyEndpoint, Sendable {
     case contacts
     case friendRequests
     case friendRequestsById(id: String)
+    case friendRequestsByIdRemind(id: String)
     case people
     case peopleByHandle(handle: String)
     case peopleByUserIdContactName(userId: String)
@@ -33,6 +34,7 @@ public enum DirectoryEndpoint: MeeshyEndpoint, Sendable {
         case .contacts: return "/api/v1/directory/contacts"
         case .friendRequests: return "/api/v1/directory/friend-requests"
         case .friendRequestsById(let id): return "/api/v1/directory/friend-requests/\(id)"
+        case .friendRequestsByIdRemind(let id): return "/api/v1/directory/friend-requests/\(id)/remind"
         case .people: return "/api/v1/directory/people"
         case .peopleByHandle(let handle): return "/api/v1/directory/people/\(handle)"
         case .peopleByUserIdContactName(let userId): return "/api/v1/directory/people/\(userId)/contact-name"

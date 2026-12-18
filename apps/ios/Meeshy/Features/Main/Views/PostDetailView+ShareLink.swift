@@ -40,7 +40,7 @@ struct PostDetailLinkMenuItems: View {
         Button {
             guard let post else { return }
             HapticFeedback.light()
-            sent = SharedContentWrapper(subject: .publication(post))
+            sent = SharedContentWrapper.publication(post)
         } label: {
             Label(String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main), systemImage: "paperplane")
         }

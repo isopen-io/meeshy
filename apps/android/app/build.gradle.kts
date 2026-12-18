@@ -160,6 +160,7 @@ dependencies {
     implementation(project(":feature:calls"))
     implementation(project(":feature:reels"))
     implementation(project(":feature:game"))
+    implementation(project(":feature:kernel"))
 
     implementation(libs.play.services.location)
     implementation(libs.androidx.core.ktx)

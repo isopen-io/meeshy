@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.model.call.CallMediaChannel
 import me.meeshy.sdk.model.call.group.GroupCallRoster
 import me.meeshy.sdk.model.call.CallEndedSignal
 import me.meeshy.sdk.model.call.CallEvent
@@ -33,6 +34,7 @@ import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.model.call.CallVideoFallback
 import me.meeshy.sdk.model.call.CallVideoNotice
 import me.meeshy.sdk.model.call.CallStateMachine
+import me.meeshy.sdk.call.RingIceServers
 import me.meeshy.sdk.model.call.CallTurnCredentialsLaw
 import me.meeshy.sdk.model.call.IceServersRefreshedPayload
 import me.meeshy.sdk.model.call.TurnRefreshIceAction
@@ -90,6 +92,7 @@ class CallViewModel @Inject constructor(
     private val hold: CallHolding = CallHolding.Inert,
     private val ringSilencer: CallRingSilencing = CallRingSilencing.Inert,
     private val conversationBinding: CallConversationBinding = CallConversationBinding(),
+    private val ringIceServers: RingIceServers = RingIceServers(),
 ) : ViewModel() {
 
     /** Appel établi, socket de signalisation tombée : la bannière « Signalisation interrompue » (le média tient). */
@@ -122,6 +125,12 @@ class CallViewModel @Inject constructor(
 
     /** Chaque [start] admis ouvre une génération : un accusé de `call:initiate` d'une génération passée n'y touche pas. */
     private var startGeneration = 0
+
+    /** Les `call:join` des décrochés qui attendent leur accusé : une fin demandée pendant l'attente y est due, pas émise (#23376). */
+    private var joinFlights: List<CallJoinFlight> = emptyList()
+
+    /** Les `call:initiate` qui attendent leur accusé, lancés hors de l'écran : quitté avant, l'appel se ferme quand même (#22400). */
+    private val initiateFlights = CallInitiateFlights(endReconciler)
 
     /** Seconds of connected media, ticked once the call reaches [CallState.Connected]. */
     private var elapsedSeconds: Long = 0L
@@ -209,6 +218,7 @@ class CallViewModel @Inject constructor(
         override val elapsedSeconds: Long get() = this@CallViewModel.elapsedSeconds
         override fun dispatch(event: CallEvent) = this@CallViewModel.dispatch(event)
         override fun endMedia() = releaseMedia()
+        override fun endOnWire(reason: String?) = this@CallViewModel.endOnWire(reason)
         override fun cancelSessionJobs() = this@CallViewModel.cancelSessionJobs()
         override fun restartMediaIce() = coordinator.retryIceRestart()
         override fun publish() = this@CallViewModel.publish()
@@ -257,6 +267,7 @@ class CallViewModel @Inject constructor(
         ringGuard.attach(host)
         reliability.attach(host, coordinator)
         analytics.attach(host)
+        reliability.observeNetworkEdges(analytics::onNetworkEdge)
         turnCredentials.attach(host)
         errors.attach(host)
         ongoing.attach(viewModelScope, state, onHangUp = ::hangUp, onToggleMute = ::toggleMute, onAnswer = ::accept, onDecline = ::decline)
@@ -422,6 +433,7 @@ class CallViewModel @Inject constructor(
         coordinator.startIncoming(
             viewModelScope, callId, iceServers, config.peerId, selfId, config.isVideo,
             ::onMediaConnected, ::onMediaStalled, conversationId = config.conversationId,
+            isGroupConversation = config.isGroupConversation,
         )
     }
 
@@ -466,6 +478,8 @@ class CallViewModel @Inject constructor(
         videoUpgradedMidCall = false
         localCameraPending = false
         this.callId = config.callId
+        // #13815 : les relais que la sonnerie a servis à l'appelé partent à l'aperçu AVANT le décroché (iOS arme TURN dès la sonnerie).
+        if (!config.isOutgoing) preview.adoptIceServers(callId, ringIceServers.servers(callId))
         this.elapsedSeconds = 0L
         this.mediaReleased = false
         this.mediaEstablished = false
@@ -522,7 +536,10 @@ class CallViewModel @Inject constructor(
         dispatch(CallEvent.StartOutgoing)
         val generation = startGeneration
         viewModelScope.launch {
-            val result = signalManager.emitInitiate(config.conversationId, config.isVideo)
+            val signals = signalManager
+            signals.clearStaleLines(config.conversationId)
+            if (generation != startGeneration || !callState.isActive) return@launch
+            val result = initiateFlights.await { signals.emitInitiate(config.conversationId, config.isVideo) }
             if (generation != startGeneration || !callState.isActive) return@launch settleLateInitiate(result)
             when (result) {
                 is CallInitiateResult.Success -> {
@@ -530,9 +547,10 @@ class CallViewModel @Inject constructor(
                     coordinator.startOutgoing(
                         viewModelScope, callId, result.ack.iceServers, config.peerId, selfId,
                         config.isVideo, ::onMediaConnected, ::onMediaStalled, conversationId = config.conversationId,
+                        isGroupConversation = config.isGroupConversation,
                     )
                     preview.adoptIceServers(callId, result.ack.iceServers)
-                    turnCredentials.schedule(result.ack.ttlSeconds?.toLong())
+                    turnCredentials.afterConfigure(callId, result.ack.iceServers, result.ack.ttlSeconds?.toLong())
                     syncPreview()
                 }
                 is CallInitiateResult.ServerError -> dispatch(CallEvent.ConnectionFailed(result.message))
@@ -562,8 +580,9 @@ class CallViewModel @Inject constructor(
         accept()
     }
 
-    /** Local user accepts an incoming call — answer the FSM, join the room, open the media. */
+    /** Local user accepts an incoming call — answer the FSM, join the room, open the media. Once: a second tap is inert. */
     fun accept() {
+        if (callState != CallState.Ringing(isOutgoing = false)) return
         dispatch(CallEvent.LocalAnswer)
         selfPreview.handedOff()
         if (callId.isBlank()) return
@@ -572,17 +591,26 @@ class CallViewModel @Inject constructor(
         // Join WITH the ACK (iOS emitCallJoinWithAck parity): it confirms this socket
         // is in the room AND carries the ICE servers, so media opens straight away.
         // A fire-and-forget join raced the room -> NOT_A_PARTICIPANT on answer.
+        val flight = CallJoinFlight(callId, startGeneration)
+        joinFlights = joinFlights + flight
         viewModelScope.launch {
-            when (val result = signalManager.emitJoinAwaitingAck(callId)) {
+            val result = signalManager.emitJoinAwaitingAck(flight.callId)
+            joinFlights = joinFlights - flight
+            if (flight.owedEnd != null || flight.generation != startGeneration || !callState.isActive) {
+                return@launch settleLateJoin(flight, result)
+            }
+            when (result) {
                 is CallJoinResult.Success -> {
+                    // Un ACK sans relais ne retire pas ceux de la sonnerie : le lien réel garde ce qu'on tenait déjà.
+                    val iceServers = CallTurnCredentialsLaw.effective(result.iceServers, ringIceServers.servers(callId))
                     coordinator.startIncoming(
-                        viewModelScope, callId, result.iceServers, config.peerId, selfId, opensCamera,
+                        viewModelScope, callId, iceServers, config.peerId, selfId, opensCamera,
                         ::onMediaConnected, ::onMediaStalled, speakerOn = media.isSpeakerOn,
-                        conversationId = config.conversationId,
+                        conversationId = config.conversationId, isGroupConversation = config.isGroupConversation,
                     )
-                    if (config.isVideo && !opensCamera) emitIfIdentified { signalManager.emitToggleVideo(it, enabled = false) }
+                    if (config.isVideo && !opensCamera) announceVideo(false)
                     applyAnswerMuted()
-                    if (callState.isActive) turnCredentials.afterConfigure(callId, result.iceServers)
+                    if (callState.isActive) turnCredentials.afterConfigure(callId, iceServers)
                 }
                 is CallJoinResult.Failure -> {
                     releaseMedia()
@@ -592,6 +620,29 @@ class CallViewModel @Inject constructor(
         }
     }
 
+    /** iOS « ACK arrived after end » côté appelé : rien ne s'ouvre ; la fin due part une fois, sauf appel fini ou rejoint. */
+    private fun settleLateJoin(flight: CallJoinFlight, result: CallJoinResult) {
+        val owed = flight.owedEnd ?: return
+        if (!rejoined(flight) && CallJoinFlight.endStaysDue(result)) endReconciler.end(flight.callId, owed.reason)
+    }
+
+    /** Le même appel rejoint depuis (#23462) : un vol plus récent en attente, ou l'appel courant ouvert par lui. */
+    private fun rejoined(flight: CallJoinFlight): Boolean = flight.rejoinedBy(joinFlights) ||
+        (flight.generation != startGeneration && flight.callId == callId && callState.isActive)
+
+    /** Une fin locale : différée tant que le `call:join` de cet appel attend son accusé, émise sinon. */
+    private fun endOnWire(reason: String? = null) {
+        val flight = joinFlights.lastOrNull { it.callId == callId && it.generation == startGeneration }
+        if (flight != null) return flight.owe(CallOwedEnd(reason))
+        emitIfIdentified { endReconciler.end(it, reason) }
+    }
+
+    /** L'écran part avant l'accusé : la fin due part maintenant, en course avec `call:join` plutôt que perdue. */
+    private fun settleOwedJoinEnds() {
+        joinFlights.filterNot(::rejoined).forEach { flight -> flight.owedEnd?.let { endReconciler.end(flight.callId, it.reason) } }
+        joinFlights = emptyList()
+    }
+
     /** P17.9 : le micro coupé de la barre d'avant le décroché, posé juste après la réponse (jamais avant). */
     private fun applyAnswerMuted() {
         val muted = answerMuted
@@ -599,22 +650,29 @@ class CallViewModel @Inject constructor(
         if (muted && !media.isMuted) toggleMute()
     }
 
-    /** Local user declines an incoming call — reject the FSM and end it on the wire. */
+    /** Local user declines a call — `rejected` until it connects (else the gateway files it missed), a plain end after. */
     fun decline() {
+        val rejecting = callState == CallState.Ringing(isOutgoing = false) || callState == CallState.Connecting
+        sayByeInBand()
         selfPreview.handedOff()
         dispatch(CallEvent.Reject)
-        // reason=rejected: else the server resolves this pre-answer end as missed.
-        emitIfIdentified { endReconciler.end(it, reason = END_REASON_REJECTED) }
+        if (callState.isActive) dispatch(CallEvent.LocalHangUp)
+        endOnWire(reason = END_REASON_REJECTED.takeIf { rejecting })
         releaseMedia()
     }
 
     /** Local user hangs up an active call — end the FSM and the call on the wire. */
     fun hangUp() {
-        // Le bye in-band part AVANT la bascule en Ended : l'arête déclenche le démontage, qui ferme le canal.
-        coordinator.sendHangupBye()
+        sayByeInBand()
         dispatch(CallEvent.LocalHangUp)
-        emitIfIdentified { endReconciler.end(it) }
+        endOnWire()
         releaseMedia()
+    }
+
+    /** iOS `endCall()` : le bye in-band AVANT Ended ; jamais en sonnerie entrante (#23540) ni dans une conversation de groupe (#23611). */
+    private fun sayByeInBand() {
+        val channelMayBeOpen = callState.isActive && callState != CallState.Ringing(isOutgoing = false)
+        if (channelMayBeOpen && !coordinator.isGroupCall && !coordinator.isKnownGroupConversation) coordinator.sendHangupBye()
     }
 
     /** Feed a signalling event directly (peer joined, answer, stall, remote end…). */
@@ -626,7 +684,7 @@ class CallViewModel @Inject constructor(
         ongoing.microphoneMuted(media.isMuted)
         publish()
         coordinator.setMuted(media.isMuted)
-        emitIfIdentified { signalManager.emitToggleAudio(it, enabled = !media.isMuted) }
+        announceAudio(!media.isMuted)
     }
 
     /** Toggle the speaker/earpiece route — purely local, the peer is never told. */
@@ -665,7 +723,7 @@ class CallViewModel @Inject constructor(
         media = media.copy(isCameraOn = !media.isCameraOn)
         publish()
         coordinator.setCameraEnabled(media.isCameraOn)
-        emitIfIdentified { signalManager.emitToggleVideo(it, enabled = media.isCameraOn) }
+        announceVideo(media.isCameraOn)
     }
 
     /**
@@ -681,7 +739,7 @@ class CallViewModel @Inject constructor(
         config = config.copy(isVideo = true)
         media = media.copy(isCameraOn = true)
         publish()
-        emitIfIdentified { signalManager.emitToggleVideo(it, enabled = true) }
+        announceVideo(true)
     }
 
     /** Vidéo vers audio : la caméra née en plein appel est libérée (voyant éteint) et le pair renégocie. */
@@ -691,7 +749,7 @@ class CallViewModel @Inject constructor(
         config = config.copy(isVideo = false)
         media = media.copy(isCameraOn = false)
         publish()
-        emitIfIdentified { signalManager.emitToggleVideo(it, enabled = false) }
+        announceVideo(false)
     }
 
     /** L'autre allume sa caméra dans un appel audio : l'écran passe en vidéo, la mienne reste éteinte jusqu'à mon choix. */
@@ -709,7 +767,7 @@ class CallViewModel @Inject constructor(
     private fun onVideoUnavailable(fallback: CallVideoFallback) {
         media = media.copy(isCameraOn = false)
         publish()
-        emitIfIdentified { signalManager.emitToggleVideo(it, enabled = false) }
+        announceVideo(false)
         videoFallbackAnnouncer.announce(fallback)
     }
 
@@ -826,6 +884,8 @@ class CallViewModel @Inject constructor(
                 isOutgoing = false,
                 conversationId = pending.conversationId,
                 callId = pending.callId,
+                isGroupConversation = pending.isGroupConversation,
+                groupTitle = pending.groupTitle,
             ),
         )
     }
@@ -851,6 +911,21 @@ class CallViewModel @Inject constructor(
         if (!callState.isActive) return
         dispatch(CallEvent.RemoteHangUp)
         releaseMedia()
+    }
+
+    /** My mic goes on the wire, and its real transition into my live journal (#24130). */
+    private fun announceAudio(enabled: Boolean) {
+        emitIfIdentified { signalManager.emitToggleAudio(it, enabled = enabled) }
+        peers.noteMyMedia(CallMediaChannel.AUDIO, enabled)
+    }
+
+    /**
+     * My camera goes on the wire, and its real transition into my live journal (#24130) — my INTENT only, as iOS observes
+     * `isVideoEnabled`: the background and hold suspensions announce the wire directly and write no line.
+     */
+    private fun announceVideo(enabled: Boolean) {
+        emitIfIdentified { signalManager.emitToggleVideo(it, enabled = enabled) }
+        peers.noteMyMedia(CallMediaChannel.VIDEO, enabled)
     }
 
     /** Runs [emit] with the current [callId] only once one is known — inert otherwise. */
@@ -895,6 +970,8 @@ class CallViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        settleOwedJoinEnds()
+        initiateFlights.handOff()
         preview.release()
         ongoing.detach()
         toneController.release()
@@ -956,6 +1033,7 @@ class CallViewModel @Inject constructor(
         ).withGroupTitle(groupTitle?.text(groupTitleWording.current())).copy(
             isOnHold = hold.isOnHold.value,
             peerScreenCapturerName = CallCapturerName.resolve(peer.screenCapture.capturerId, roster, config.peerName),
+            peerScreenCaptureKind = peer.screenCapture.shownKind,
             participantNames = CallParticipantNames.of(roster, config.peerId, config.peerName),
         )
         syncPreview()

@@ -445,7 +445,8 @@ final class ConversationLongPressMenuGuardTests: XCTestCase {
     /// doigt pendant qu'ils s'effacent.
     func test_overlayMenu_actsOnce_whileItLeaves() throws {
         let menu = try source("Features/Main/Components/MessageOverlayMenu.swift")
-        for anchor in ["private func handlePrimaryAction(", "private func reagirDepuisLaBande(", "private func dismiss()"] {
+            + "\n" + source("Features/Main/Components/MessageOverlayMenu+PrimaryActions.swift")
+        for anchor in ["func handlePrimaryAction(", "private func reagirDepuisLaBande(", "func dismiss()"] {
             guard let fn = body(of: anchor, in: menu) else {
                 return XCTFail("`\(anchor)` introuvable : la garde ne mesurerait rien.")
             }
@@ -522,6 +523,7 @@ final class ConversationLongPressMenuGuardTests: XCTestCase {
     /// le « + ») et son action passe par le chemin UNIQUE de la liste.
     func test_overlayMenu_passesTheImagerTileToTheReactionBar_throughThePrimaryActionPath() throws {
         let code = try source("Features/Main/Components/MessageOverlayMenu.swift")
+            + "\n" + source("Features/Main/Components/MessageOverlayMenu+PrimaryActions.swift")
         XCTAssertTrue(code.contains("extraTile: imagerTile"), "la barre reçoit la tuile Imager")
         XCTAssertTrue(code.contains("symbol: FullscreenChromeSymbol.imager"), "même glyphe que partout ailleurs")
         XCTAssertTrue(code.contains("accessibilityLabel: MessageCardExportMenu.imageLabel"), "même nom que l'action")

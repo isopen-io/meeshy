@@ -35,9 +35,9 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Caméra et sticker du composeur de commentaire ; `onOpen` prépare l'hôte à être recouvert.
-    func commentMediaDoors(attachments: Binding<[ComposerAttachment]>, limit: Int = MAX_POST_MEDIA,
-                           accentColor: String = MeeshyColors.brandPrimaryHex, onOpen: @escaping () -> Void = {}) -> some View {
+    /// Caméra et sticker du composeur de commentaire ; `onOpen` prépare l'hôte. Tout sticker va dans la zone (#23744).
+    func commentMediaDoors(attachments: Binding<[ComposerAttachment]>, limit: Int = MAX_POST_MEDIA, accentColor: String = MeeshyColors.brandPrimaryHex,
+                           onOpen: @escaping () -> Void = {}) -> some View {
         modifier(CommentCameraModifier(attachments: attachments, limit: limit, onOpen: onOpen))
             .modifier(CommentStickerModifier(attachments: attachments, limit: limit, accentColor: accentColor, onOpen: onOpen))
     }
@@ -87,9 +87,14 @@ struct ComposerStickerDoor {
 /// sticker rejoint la zone d'aperçu comme une image du commentaire, et ni
 /// l'une ni l'autre ne mène à la vitrine (partir vers Réglages laisserait le
 /// commentaire derrière).
+///
+/// **UN chemin, le même sur les trois surfaces (fil, détail, story — #23744)** :
+/// un sticker choisi PAR SA RÉFÉRENCE (#23147) se pose aussi dans la zone, et
+/// `CommentStickerWire` décide à l'envoi qu'il voyage seul, sans son image.
 enum CommentStickerDestination {
     static func make(_ onChoice: @escaping (StickerSheetChoice) -> Void) -> StickerSheetDestination {
         StickerSheetDestination(diesCut: true, onChoice: onChoice)
+            .receivingReferences { onChoice(.reference($0)) }
     }
 }
 

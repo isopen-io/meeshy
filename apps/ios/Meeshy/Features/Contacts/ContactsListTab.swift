@@ -360,6 +360,7 @@ struct FriendRow: View, Equatable {
     private var identity: some View {
         let name = user.shownName
         let parts = detail
+        let shown = FriendRowDetail.shown(parts)
         return Button(action: onOpen) {
             HStack(spacing: FriendRowLayout.identityGap(avatarSize: FriendRowLayout.avatarSize)) {
                 avatar(name: name)
@@ -372,8 +373,8 @@ struct FriendRow: View, Equatable {
                         .foregroundStyle(theme.textMuted)
                         .lineLimit(1)
 
-                    if !parts.isEmpty {
-                        FriendRowDetailLine(parts: parts, isDark: isDark).equatable()
+                    if !shown.isEmpty {
+                        FriendRowDetailLine(parts: shown, isDark: isDark).equatable()
                     }
                 }
 

@@ -28,7 +28,7 @@ final class ConversationEncryptionActivationPolicyTests: XCTestCase {
         for role in ["ANALYST", "audit", "MODERATOR"] {
             let mayActivate = ConversationEncryptionActivationPolicy.mayActivate(platformRole: role)
             XCTAssertEqual(
-                ConversationSecurityRowContent.resolve(isDirect: true, isEncrypted: false, mayToggle: mayActivate),
+                ConversationSecurityRowContent.resolve(isDirect: true, mayToggle: mayActivate),
                 .directEntry(offersToggle: true), role
             )
             XCTAssertEqual(
@@ -44,7 +44,7 @@ final class ConversationEncryptionActivationPolicyTests: XCTestCase {
         for role in ["USER", "user"] {
             let mayActivate = ConversationEncryptionActivationPolicy.mayActivate(platformRole: role)
             XCTAssertEqual(
-                ConversationSecurityRowContent.resolve(isDirect: true, isEncrypted: false, mayToggle: mayActivate),
+                ConversationSecurityRowContent.resolve(isDirect: true, mayToggle: mayActivate),
                 .directEntry(offersToggle: false), role
             )
             XCTAssertEqual(
@@ -63,39 +63,35 @@ final class ConversationEncryptionActivationPolicyTests: XCTestCase {
 
     func test_securityRow_directUnencrypted_offersActivationOnlyWhenAllowed() {
         XCTAssertEqual(
-            ConversationSecurityRowContent.resolve(isDirect: true, isEncrypted: false, mayToggle: true),
+            ConversationSecurityRowContent.resolve(isDirect: true, mayToggle: true),
             .directEntry(offersToggle: true)
         )
         XCTAssertEqual(
-            ConversationSecurityRowContent.resolve(isDirect: true, isEncrypted: false, mayToggle: false),
-            .directEntry(offersToggle: false)
-        )
-    }
-
-    /// La rangée passe le droit d'activer à la fiche ; une conversation déjà
-    /// chiffrée n'y propose rien (#12949).
-    func test_securityRow_directEncrypted_passesTheRightToTheSheet() {
-        XCTAssertEqual(
-            ConversationSecurityRowContent.resolve(isDirect: true, isEncrypted: true, mayToggle: true),
-            .directEntry(offersToggle: true)
-        )
-        XCTAssertEqual(
-            ConversationSecurityRowContent.resolve(isDirect: true, isEncrypted: true, mayToggle: false),
+            ConversationSecurityRowContent.resolve(isDirect: true, mayToggle: false),
             .directEntry(offersToggle: false)
         )
     }
 
     /// #12880 — un groupe explique aussi son chiffrement, sans proposer de
-    /// bascule (#12844), et garde l'entrée du numéro de sécurité s'il est chiffré.
-    func test_securityRow_group_explainsAndKeepsSafetyNumberEntryWhenEncrypted() {
-        XCTAssertEqual(
-            ConversationSecurityRowContent.resolve(isDirect: false, isEncrypted: true, mayToggle: true),
-            .groupEntry(showsSafetyNumber: true)
-        )
-        XCTAssertEqual(
-            ConversationSecurityRowContent.resolve(isDirect: false, isEncrypted: false, mayToggle: true),
-            .groupEntry(showsSafetyNumber: false)
-        )
+    /// bascule (#12844).
+    func test_securityRow_group_explainsWithoutToggle() {
+        XCTAssertEqual(ConversationSecurityRowContent.resolve(isDirect: false, mayToggle: true), .groupEntry)
+        XCTAssertEqual(ConversationSecurityRowContent.resolve(isDirect: false, mayToggle: false), .groupEntry)
+    }
+
+    /// #12520 — le numéro de sécurité se compare dans un tête-à-tête chiffré de
+    /// bout en bout dont le contact est connu, quel que soit le rôle ; jamais
+    /// dans un groupe, ni sous un chiffrement que le serveur lit.
+    func test_safetyNumberEntry_onlyInAnEndToEndDirectWithAKnownPeer() {
+        let peer = ConversationEncryptionPeer(userId: "bob", name: "Bob")
+
+        XCTAssertEqual(ConversationSafetyNumberEntry.peer(isDirect: true, regime: .endToEnd, peer: peer), peer)
+        XCTAssertNil(ConversationSafetyNumberEntry.peer(isDirect: false, regime: .endToEnd, peer: peer))
+        XCTAssertNil(ConversationSafetyNumberEntry.peer(isDirect: true, regime: .endToEnd, peer: nil))
+        XCTAssertNil(ConversationSafetyNumberEntry.peer(isDirect: true, regime: .endToEnd, peer: ConversationEncryptionPeer(userId: "", name: "Bob")))
+        for regime in [ConversationEncryptionRegime.none, .server, .hybrid] {
+            XCTAssertNil(ConversationSafetyNumberEntry.peer(isDirect: true, regime: regime, peer: peer))
+        }
     }
 
     func test_detailSheet_unencrypted_rendersActivationOnlyWhenAllowed() {

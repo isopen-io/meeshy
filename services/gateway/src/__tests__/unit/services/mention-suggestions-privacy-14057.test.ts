@@ -222,6 +222,6 @@ describe('#14057 — le fil ne sort que des comptes actifs, et les membres garde
     HIDDEN_IDS.clear();
     const [first] = await finder({ members: [MEMBER_ACQUAINTANCE], relations: [[MEMBER_ACQUAINTANCE, 'ACQUAINTANCE']] })
       .forConversation('c1', ME, '');
-    expect(first).toMatchObject({ id: MEMBER_ACQUAINTANCE, group: 'known', inConversation: true, badge: 'conversation' });
+    expect(first).toMatchObject({ id: MEMBER_ACQUAINTANCE, group: 'context', inConversation: true, badge: 'conversation' });
   });
 });

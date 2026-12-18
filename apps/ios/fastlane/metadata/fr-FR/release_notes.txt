@@ -1,7 +1,8 @@
-Meeshy 1.2.0 — les contenus partagés deviennent des cartes, et un appel sans réponse laisse un message.
+Meeshy 1.2.2 — les Instants prennent vie, et les stickers voyagent plus léger.
 
-• Un lien de post, de réel ou de story s'affiche en carte : on l'envoie en un geste, on l'ouvre dans son fil, et un glissé depuis le bord ramène à la conversation.
-• Personne ne répond ? Laissez un message vocal juste après l'appel.
-• Plusieurs comptes : une notification ouvre le bon compte, sans mot de passe.
-• Un contenu collé ou transféré se reconnaît à sa petite icône ⇲.
-• Dans le jeu : la mission « Pour toi » du moment, et trois défis de groupe à choisir chaque semaine.
+• Les Instants écrivent votre heure, votre lieu, la météo ou vos mots dans le style de leur dessin : aiguilles qui tournent, afficheurs qui s'allument, piles qui se vident.
+• Un Instant vivant garde l'heure à jour chez vos amis, à votre fuseau. Un appui long sur le sticker de la barre ouvre tous les Instants, et la puce Vivant les anime.
+• Stickers, GIF et emoji partent en un instant, même dans une conversation chiffrée de bout en bout, et se posent aussi dans les commentaires.
+• Vos Genmoji, les stickers du clavier et vos collages rejoignent votre bibliothèque.
+• La fiche d'un ami montre sur une mini-carte où il se trouve, et propose « Tu es où ? ».
+• Communautés : on signale depuis le détail, toutes les conversations sont à portée, et les erreurs se disent plus clairement.

@@ -17,8 +17,8 @@ import { mapNotices, toggleKind, viewersCount } from './unified-map-rules';
 describe('les puces de type, légende et filtre', () => {
   test('éteindre un type le retire ; le rallumer le remet', () => {
     const off = toggleKind(ALL_PUBLICATION_KINDS, 'REEL');
-    expect([...off].sort()).toEqual(['POST', 'STORY']);
-    expect([...toggleKind(off, 'REEL')].sort()).toEqual(['POST', 'REEL', 'STORY']);
+    expect([...off].sort()).toEqual(['POST', 'STATUS', 'STORY']);
+    expect([...toggleKind(off, 'REEL')].sort()).toEqual(['POST', 'REEL', 'STATUS', 'STORY']);
   });
 
   test('le dernier type allumé ne s’éteint pas : la carte ne se vide jamais par le filtre', () => {

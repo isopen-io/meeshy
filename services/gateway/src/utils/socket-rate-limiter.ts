@@ -165,6 +165,29 @@ export const SOCKET_RATE_LIMITS = {
     windowMs: 60000, // 1 minute
     keyPrefix: 'socket:call:leave'
   },
+  /**
+   * L'ALLOCATION DES DÉPARTS QUI N'ONT RIEN QUITTÉ (#23404) — elle borne le
+   * RENDU du seau ci-dessus, jamais ce qui est servi.
+   *
+   * `call:force-leave` est le pré-vol de nettoyage de zombie qu'iOS émet avant
+   * CHAQUE appel sortant (`CallOutgoingDial.swift`, dont le commentaire dit
+   * « idempotent, no-op si pas de zombie ») : **le no-op y est le cas NOMINAL**,
+   * et il payait un jeton sur le seau de 20 qui sert aussi à TERMINER l'appel.
+   * `call:leave` sur un participant déjà parti est de la même forme.
+   *
+   * Le chiffre est DÉRIVÉ du besoin, jamais un multiple du seau (#23402, dont
+   * l'allocation est descendue de 18 à 6 pour cette raison) : `CALL_INITIATE`
+   * borne les appels sortants à 5 par minute, donc les pré-vols à 5, et chaque
+   * appel commencé peut rendre un `call:leave` no-op — 5 + 5. Ce que le rendu
+   * dispense de payer est UNE lecture indexée par unité (le `findMany` des
+   * appels actifs d'une conversation, qui en porte zéro ou un), à comparer aux
+   * ~4 800 de #23402 : c'est le bas de la famille.
+   */
+  CALL_LEAVE_NOOP: {
+    maxRequests: 10,
+    windowMs: 60000, // 1 minute — la MÊME fenêtre que le seau qu'elle borne
+    keyPrefix: 'socket:call:leave:noop'
+  },
   MEDIA_TOGGLE: {
     maxRequests: 50,
     windowMs: 60000, // 1 minute
@@ -203,6 +226,29 @@ export const SOCKET_RATE_LIMITS = {
     maxRequests: 20,
     windowMs: 60000,
     keyPrefix: 'socket:call:recording'
+  },
+  /**
+   * L'ALLOCATION DES GESTES D'ENREGISTREMENT SANS EFFET (#23405) — elle borne
+   * le RENDU du seau ci-dessus, jamais ce qui est servi.
+   *
+   * `_NOOP` et non `_REPLAY`, et la nuance est celle de #23404 : **aucun rejeu
+   * automatique n'existe côté client** — le SDK iOS traite l'échéance comme un
+   * refus et ne réémet pas (`MessageSocketManager+CallRecording.swift`). La
+   * population est le double-appui d'interface et un second appareil qui fait
+   * écho, pas un rejeu prescrit. Sévérité : piège armé, pas panne mesurée.
+   *
+   * Le chiffre est DÉRIVÉ, non arrondi : la fenêtre de consentement vaut 30 s
+   * (`CALL_RECORDING_CONSENT_TIMEOUT_MS`), donc au plus DEUX fils de
+   * consentement aboutissent dans la minute de ce seau, et un participant n'y
+   * émet que deux gestes duplicables par fil — son consentement et son arrêt.
+   * Deux fils × deux gestes = **4 doublons par minute**, ce qui couvre la
+   * population entière du défaut : un utilisateur qui dépasse quatre
+   * double-appuis par minute n'est plus le cas nominal.
+   */
+  CALL_RECORDING_NOOP: {
+    maxRequests: 4,
+    windowMs: 60000, // la MÊME fenêtre que le seau qu'elle borne
+    keyPrefix: 'socket:call:recording:noop'
   },
   /** #8433 — inviter quelqu'un dans un appel en cours fait sonner un tiers : rare par nature. */
   CALL_INVITE: {
@@ -407,6 +453,52 @@ export const SOCKET_RATE_LIMITS = {
     maxRequests: 6,
     windowMs: 60000,
     keyPrefix: 'socket:message:capture'
+  },
+  /**
+   * #23402 — L'ALLOCATION DE REJEU D'UNE DÉCLARATION DE CAPTURE : combien de
+   * fois, par acteur et par conversation et par minute, une déclaration dont
+   * l'avis était DÉJÀ écrit peut être rendue gratuite.
+   *
+   * Même rôle que `MESSAGE_SEND_REPLAY` (#21945) et `REACTION_*_REPLAY`
+   * (#22036), et même raison de ne pas s'en passer : un rendu INCONDITIONNEL
+   * ferait d'un rejeu une suite de lectures gratuite et sans plafond.
+   *
+   * Dimensionnée sur le besoin ÉNONCÉ, et sur rien de plus : le contrat client
+   * prescrit **UN** rejeu — socket, puis repli REST au même `captureId`
+   * (`ContentCaptureService` iOS, `ContentCaptureReporter` Android). Six
+   * déclarations par minute, chacune rejouée une fois : **six**.
+   *
+   * **Le premier jet disait 18 (6 × 3) et sa justification était fausse sur
+   * deux points mesurables** — un audit adversarial les a relevés :
+   *
+   * 1. elle invoquait « le limiteur global de 300 req/min par IP » comme filet.
+   *    `registerGlobalRateLimiter` est un plugin **Fastify** : il ne gouverne
+   *    que les routes HTTP. Le transport NOMINAL de la déclaration est
+   *    l'événement socket (le REST est le repli), et il n'existe **aucun**
+   *    throttle global au niveau socket — mesuré : pas un `io.use`, pas un
+   *    `socket.use`, pas un `onAny` dans `src/socketio/`. Le seau par (acteur,
+   *    conversation) est donc le SEUL plafond de ce chemin.
+   * 2. elle invoquait « la même forme que le 20 → 80 de #21945 et le 30 → 120
+   *    de #22036 ». Même forme, **pas même coût** : ce qui compte est
+   *    *requêtes × lectures par requête*, et une déclaration de capture lit
+   *    jusqu'à cinquante messages (`CONTENT_CAPTURE_MAX_MESSAGES`), chacun jugé
+   *    par `readerMayReadMessage` à quatre lectures — deux ordres de grandeur
+   *    au-dessus des deux lots cités.
+   *
+   * CE QU'ELLE OUVRE : le plafond du chemin passe, par acteur et par
+   * conversation et par minute, de **6** à **12** — 6 déclarations écrivantes
+   * plus 6 rejeux dispensés. Un doublement, pas un quadruplement, et il couvre
+   * intégralement le symptôme de #9617 (trois captures sur réseau instable =
+   * 3 écritures + 3 rejeux rendus = 3 jetons). La marge de confort du premier
+   * jet n'était pas gratuite : elle se payait en lectures de base.
+   *
+   * Un seul seau, là où les réactions en ont deux : une déclaration de capture
+   * n'a pas de SENS opposé à préserver — il n'existe pas de « décapture ».
+   */
+  MESSAGE_CAPTURE_REPLAY: {
+    maxRequests: 6,
+    windowMs: 60000,
+    keyPrefix: 'socket:message:capture:replay'
   },
   // #9617 (audit A1) — les AVIS écrits, par acteur et conversation : au plus
   // trente par heure, quel que soit le nombre de déclarations. Chaque avis
@@ -733,6 +825,29 @@ export function callSignalBudgetId(userId: string, socketId: string): string {
  * — il gèle les trois sites NOMINAUX et rougit si l'un est affaibli en port
  * structurel.
  */
+/**
+ * LE REFUS D'UN SEAU PLEIN, COMPOSÉ À UN SEUL ENDROIT (#23404).
+ *
+ * Extrait de `checkSocketRateLimit` pour que les handlers qui dépensent leur
+ * seau de façon RENDABLE (`spendCallLeaveBudget`) composent le MÊME refus que
+ * les sept appelants de la forme booléenne. Une seconde rédaction du refus
+ * divergerait au premier champ ajouté — et c'est `details.retryAfter`, en
+ * SECONDES, que les clients lisent.
+ */
+export function emitSocketRateLimitRefusal(
+  socket: Socket,
+  resetInMs: number,
+  errorEvent: typeof SERVER_EVENTS.CALL_ERROR = SERVER_EVENTS.CALL_ERROR
+): void {
+  const retryAfterSeconds = Math.max(1, Math.ceil(resetInMs / 1000));
+  const refusal: CallError = {
+    code: CALL_ERROR_CODES.RATE_LIMIT_EXCEEDED,
+    message: `Too many requests. Please try again in ${retryAfterSeconds} seconds`,
+    details: { retryAfter: retryAfterSeconds },
+  };
+  socket.emit(errorEvent, refusal);
+}
+
 export async function checkSocketRateLimit(
   socket: Socket,
   userId: string,
@@ -747,15 +862,7 @@ export async function checkSocketRateLimit(
   // pour cette raison ; ce site-là le portait encore pour sept appelants.
   const { allowed, resetInMs } = await rateLimiter.spend(userId, config);
 
-  if (!allowed) {
-    const retryAfterSeconds = Math.max(1, Math.ceil(resetInMs / 1000));
-    const refusal: CallError = {
-      code: CALL_ERROR_CODES.RATE_LIMIT_EXCEEDED,
-      message: `Too many requests. Please try again in ${retryAfterSeconds} seconds`,
-      details: { retryAfter: retryAfterSeconds },
-    };
-    socket.emit(errorEvent, refusal);
-  }
+  if (!allowed) emitSocketRateLimitRefusal(socket, resetInMs, errorEvent);
 
   return allowed;
 }

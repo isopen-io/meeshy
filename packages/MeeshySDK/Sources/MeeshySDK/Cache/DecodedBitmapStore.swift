@@ -76,6 +76,18 @@ enum DecodedBitmapStore {
         return "\(fileKey)#px\(Int(bucket))" as NSString
     }
 
+    /// La variante résidente du palier demandé ou, à défaut, la plus proche AU-DESSUS, puis le slot plein
+    /// format (#24171) : la bulle qui demande 128 px est servie par la variante 256 que la ligne de liste
+    /// vient de décoder, au lieu de redécoder le fichier sur le fil principal. Une variante plus PETITE ne
+    /// sert jamais : l'image s'afficherait sous sa résolution.
+    static func image(fileKey: String, atLeast bucket: CGFloat?) -> UIImage? {
+        guard let bucket else { return cache.object(forKey: fileKey as NSString) }
+        for candidate in pixelSizeBuckets where candidate >= bucket {
+            if let image = cache.object(forKey: cacheKey(fileKey: fileKey, bucket: candidate)) { return image }
+        }
+        return cache.object(forKey: fileKey as NSString)
+    }
+
     /// « Une variante décodée, n'importe laquelle, est-elle résidente ? » —
     /// probe de résidence (badge de téléchargement, gates) qui ne doit pas
     /// dépendre du bucket sous lequel la surface d'affichage a décodé.

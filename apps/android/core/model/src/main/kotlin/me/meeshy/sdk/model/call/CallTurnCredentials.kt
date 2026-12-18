@@ -1,5 +1,10 @@
 package me.meeshy.sdk.model.call
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.decodeFromJsonElement
+
 /** Ce que l'appel fait de ses identifiants TURN une fois sa connexion configurée. */
 sealed interface TurnCredentialsStart {
     /** Aucun serveur utilisable : `call:request-ice-servers` tout de suite, sans attendre l'échéance. */
@@ -42,7 +47,32 @@ object CallTurnCredentialsLaw {
     /** iOS `turnRefreshMaxRetries`. */
     const val MAX_RETRIES: Int = 3
 
+    /** iOS `QualityThresholds.turnCredentialMaxLength` : un identifiant plus long ne sert pas, son serveur est écarté. */
+    const val MAX_CREDENTIAL_LENGTH: Int = 1_024
+
     private const val REFRESH_FRACTION_PER_MILLE: Long = 800L
+
+    private val lenientJson = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    /**
+     * iOS `VoIPPushManager.parseIceServers` : tout serveur dont `username` ou `credential` dépasse [MAX_CREDENTIAL_LENGTH]
+     * est écarté. Un serveur sans aucune adresse l'est aussi : `PeerConnection.IceServer.builder` le refuse en levant,
+     * et il ferait tomber l'aperçu puis le lien réel au lieu de les laisser partir sur les autres.
+     */
+    fun usable(servers: List<SocketIceServer>): List<SocketIceServer> = servers.filter {
+        it.urls.isNotEmpty() &&
+            (it.username?.length ?: 0) <= MAX_CREDENTIAL_LENGTH && (it.credential?.length ?: 0) <= MAX_CREDENTIAL_LENGTH
+    }
+
+    /** Les serveurs que la sonnerie (`call:initiated`) sert : absent, de forme inconnue ou illisible ⇒ jeu vide, jamais une sonnerie perdue. */
+    fun fromRing(raw: JsonElement?): List<SocketIceServer> {
+        if (raw == null || raw !is JsonArray) return emptyList()
+        return usable(runCatching { lenientJson.decodeFromJsonElement<List<SocketIceServer>>(raw) }.getOrElse { emptyList() })
+    }
+
+    /** Le jeu du `call:join` s'il sert, sinon celui que la sonnerie avait déjà remis : jamais moins que ce qu'on tient. */
+    fun effective(joined: List<SocketIceServer>, heldSinceRing: List<SocketIceServer>): List<SocketIceServer> =
+        joined.ifEmpty { heldSinceRing }
 
     /** L'échéance du renouvellement : 80 % du TTL servi, jamais sous le plancher ; un TTL absent vaut le défaut. */
     fun refreshDelayMs(ttlSeconds: Long?): Long {

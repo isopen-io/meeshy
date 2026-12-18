@@ -15,6 +15,7 @@ import { dailyGestureLimitOf, dailyGestureLimitText, type DailyGestureLimit } fr
 import type { FeedInfiniteData, FeedPost } from './feed-pages';
 import type { ApiResult, HttpTransport } from './http';
 import { outcomeOf } from './outcome';
+import { writeStoryLiked } from './story-card-sync';
 
 /**
  * LE PORT DES GESTES D'UNE PUBLICATION (#6278) — aimer et enregistrer, le
@@ -166,6 +167,8 @@ export async function performPostGesture(params: {
   const setOn = (value: boolean) => {
     const change = { postId, kind, on: value };
     updateCardPost(deps.queryClient, postId, (post) => togglePost(post, change));
+    /* LA CARTE D'UNE STORY (#22630) : son cœur atteint aussi le lecteur, qui lit une autre forme. */
+    if (kind === 'like') writeStoryLiked(deps.queryClient, { storyId: postId, on: value });
     if (kind !== 'bookmark') return;
     writeCardCache<FeedInfiniteData>(deps.queryClient, BOOKMARKS_QUERY_KEY, (data) => {
       if (!value) return withoutBookmark(data, postId);

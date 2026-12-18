@@ -28,6 +28,7 @@ import me.meeshy.sdk.model.CommunityJoinOutcome
 import me.meeshy.sdk.model.CommunityJoinRefusal
 import me.meeshy.sdk.model.CommunityLoadFailure
 import me.meeshy.sdk.model.CommunityMembership
+import me.meeshy.sdk.model.CommunityPaging
 import me.meeshy.sdk.model.MemberRole
 import me.meeshy.sdk.model.joinDeclinedUntil
 import me.meeshy.sdk.model.toCommunity
@@ -58,6 +59,9 @@ data class CommunityDetailUiState(
     val access: CommunityAccess? = null,
     val appearance: CommunityAppearance? = null,
     val channels: List<CommunityChannelRow> = emptyList(),
+    /** La passerelle a d'autres conversations au-delà de celles lues (#13251) : la liste demande la page suivante. */
+    val hasMoreChannels: Boolean = false,
+    val isLoadingMoreChannels: Boolean = false,
     val tab: CommunityDetailTab = CommunityDetailTab.CHANNELS,
     val isLoading: Boolean = true,
     val failure: CommunityLoadFailure? = null,
@@ -139,6 +143,11 @@ class CommunityDetailViewModel @Inject constructor(
     private var channelsJob: Job? = null
     private var appearanceJob: Job? = null
 
+    private var firstChannels: List<ApiConversation> = emptyList()
+    private var moreChannels: List<ApiConversation> = emptyList()
+    private var channelsHaveMore = false
+    private var channelsPagingStalled = false
+
     init {
         observeDetail()
     }
@@ -149,6 +158,32 @@ class CommunityDetailViewModel @Inject constructor(
     }
 
     fun selectTab(tab: CommunityDetailTab) = _state.update { it.copy(tab = tab) }
+
+    /**
+     * La page suivante des conversations (#13251) : la passerelle pagine `communities/:id/conversations`,
+     * la première page vient du cache, les suivantes s'ajoutent sans doublon. Un échec garde ce qui est
+     * lu et cesse de demander jusqu'à la prochaine lecture de la première page — jamais une boucle hors ligne.
+     */
+    fun loadMoreChannels() {
+        val current = _state.value
+        if (!current.hasMoreChannels || current.isLoadingMoreChannels) return
+        _state.update { it.copy(isLoadingMoreChannels = true) }
+        viewModelScope.launch {
+            val offset = mergedChannels().size
+            when (val result = repository.getConversationsPaged(communityId, offset = offset, limit = CommunityPaging.CHANNEL_PAGE_SIZE)) {
+                is NetworkResult.Success -> {
+                    moreChannels = CommunityPaging.merge(moreChannels, result.data.data, append = true) { it.id }
+                    channelsHaveMore = result.data.pagination?.hasMore ?: false
+                }
+                is NetworkResult.Failure -> {
+                    channelsHaveMore = false
+                    channelsPagingStalled = true
+                }
+            }
+            _state.update { it.copy(isLoadingMoreChannels = false) }
+            publishChannels()
+        }
+    }
 
     /** Les channels ou la fiche ont changé côté serveur (channel ajouté, réglages) : relire les deux. */
     fun reload() {
@@ -279,7 +314,13 @@ class CommunityDetailViewModel @Inject constructor(
         val failure = CommunityLoadFailure.of(cause)
         if (failure == CommunityLoadFailure.REFUSED) {
             channelsJob?.cancel()
-            _state.update { it.copy(community = null, access = null, channels = emptyList(), isLoading = false, failure = failure) }
+            firstChannels = emptyList()
+            moreChannels = emptyList()
+            channelsHaveMore = false
+            channelsPagingStalled = false
+            _state.update {
+                it.copy(community = null, access = null, channels = emptyList(), hasMoreChannels = false, isLoading = false, failure = failure)
+            }
             viewModelScope.launch {
                 cache.forget(communityId)
                 cache.refreshList()
@@ -322,10 +363,25 @@ class CommunityDetailViewModel @Inject constructor(
         if (channelsJob?.isActive == true) return
         channelsJob = viewModelScope.launch {
             cache.channels(communityId).collect { result ->
-                val rows = result.valueOrNull?.map(::toRow) ?: return@collect
-                _state.update { it.copy(channels = rows) }
+                val page = result.valueOrNull ?: return@collect
+                firstChannels = page
+                channelsHaveMore = when {
+                    moreChannels.isEmpty() -> page.size >= CommunityPaging.CHANNEL_PAGE_SIZE
+                    channelsPagingStalled -> true
+                    else -> channelsHaveMore
+                }
+                channelsPagingStalled = false
+                publishChannels()
             }
         }
+    }
+
+    private fun mergedChannels(): List<ApiConversation> =
+        CommunityPaging.merge(firstChannels, moreChannels, append = true) { it.id }
+
+    private fun publishChannels() {
+        val rows = mergedChannels().map(::toRow)
+        _state.update { it.copy(channels = rows, hasMoreChannels = channelsHaveMore) }
     }
 
     private fun toRow(conversation: ApiConversation) = CommunityChannelRow(

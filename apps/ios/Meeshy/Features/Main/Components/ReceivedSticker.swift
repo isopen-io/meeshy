@@ -36,6 +36,21 @@ nonisolated enum ReceivedSticker {
         return StoryStickerLibrary.Savable(id: id, mediaURLString: fileUrl)
     }
 
+    /// **Un sticker se GARDE-t-il depuis ce message ?** (#23113) Garder, c'est le favori (son identité part
+    /// dans la palette) comme « Ajouter à mes stickers » (son image part en bibliothèque). Les deux suivent la
+    /// loi de sortie du message, celle qui retient l'enregistrement : un message flouté, à flamme ou à vue
+    /// unique ne laisse rien derrière lui, pas même le nom du sticker qu'il portait. Le menu, la fiche et
+    /// leurs gestes lisent cette réponse et n'en composent aucune autre.
+    static func keeps(from message: MeeshyMessage) -> Bool {
+        message.exitOffer.offers(.save)
+    }
+
+    /// Ce que le geste d'ajout DÉPOSE : rien quand la loi de sortie retient le message, même si le menu a
+    /// été composé avant que le message change de nature.
+    static func deposit(from message: MeeshyMessage) -> StoryStickerLibrary.Savable? {
+        keeps(from: message) ? savable(in: message) : nil
+    }
+
     /// Mon sticker de bibliothèque renvoyé porte son `stickerId` : il y est déjà.
     static func isInLibrary(_ savable: StoryStickerLibrary.Savable,
                             isMine: Bool,
@@ -95,9 +110,10 @@ final class ReceivedStickerLedger {
         await refresh(force: true)
     }
 
-    /// Le geste du menu : sans image à déposer, rien ne part (le menu ne l'offre pas).
+    /// Le geste du menu : sans image à déposer, ou sur un message que la loi de sortie retient, rien ne part
+    /// (le menu ne l'offre pas).
     func addSticker(of message: MeeshyMessage) {
-        guard let savable = ReceivedSticker.savable(in: message) else { return }
+        guard let savable = ReceivedSticker.deposit(from: message) else { return }
         HapticFeedback.light()
         Task { @MainActor in await self.add(savable) }
     }

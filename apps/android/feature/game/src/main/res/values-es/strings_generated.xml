@@ -187,6 +187,7 @@
     <string name="game2_league_friends_title">Justa de los amigos</string>
     <string name="game2_league_friends_unknown">Un amigo</string>
     <string name="game2_league_in_promotion">Subes al círculo siguiente si mantienes tu puesto.</string>
+    <string name="game2_league_locked_what">Cada semana te mides con 29 héroes de luz parecida.</string>
     <string name="game2_league_me">Tú</string>
     <string name="game2_league_minor">La justa pública no está abierta para tu cuenta. La Justa de los amigos, en cambio, lo está siempre.</string>
     <string name="game2_league_name_ambre">Ámbar</string>
@@ -422,6 +423,7 @@
     <string name="game_concept_fact_rank">Rango</string>
     <string name="game_concept_fact_record">En lo más alto</string>
     <string name="game_concept_fact_remaining">Restantes</string>
+    <string name="game_concept_fact_required">Requerido</string>
     <string name="game_concept_fact_seal">Sello</string>
     <string name="game_concept_fact_state">Estado</string>
     <string name="game_concept_fact_tier">Estado de tu luz</string>
@@ -927,7 +929,8 @@
     <string name="game_mission_write_someone_new_one">Escribir a alguien por primera vez</string>
     <string name="game_mission_write_someone_new_other">Escribir a %1$s personas por primera vez</string>
     <string name="game_missions_full_dream_in">Tu primer sueño completo llega en %1$s.</string>
-    <string name="game_missions_locked">El sueño se abre en el nivel 5 · estás en el nivel %1$s.</string>
+    <string name="game_missions_locked">El sueño se abre en el nivel 5.</string>
+    <string name="game_missions_locked_what">Cada noche, tus ancestros te envían un sueño en tres actos, y una Ofrenda.</string>
     <string name="game_missions_prism_day">Día del Prisma: uno de los actos se juega en un idioma distinto al tuyo.</string>
     <string name="game_missions_prism_hour">Hora del Prisma: %1$s – %2$s — cada acto cuenta doble.</string>
     <string name="game_missions_title">El sueño de esta noche</string>

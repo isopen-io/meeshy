@@ -575,6 +575,41 @@ button.focus-stamp::after {
     animation: none;
   }
 }
+/* LA PROFONDEUR DU FOND (#24363, prototype `docs/product/fonds-signature`) — une
+   tuile droite (`data-drift`) défile à ×0,25 du fil : une période de tuile
+   toutes les quatre défilées, et la boucle reprend sur la même image, la tuile
+   se répétant. La couche dépasse le cadre d'une période vers le bas (la racine
+   coupe) et glisse par `translate`, sur le compositeur : ni repeint ni script.
+   Le défileur du fil nomme sa frise (`scroll-timeline`), la racine la rend
+   visible à la couche sœur (`timeline-scope`). Décoratif, donc amélioration
+   progressive : sans frise de défilement, ou sous « Réduire les animations »,
+   le fond reste fixe, comme avant. */
+@supports ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
+  @media (prefers-reduced-motion: no-preference) {
+    .thread-root {
+      timeline-scope: --thread-scroll;
+    }
+    main.thread-column {
+      scroll-timeline: --thread-scroll block;
+    }
+    .thread-root > .thread-backdrop[data-drift] {
+      bottom: calc(-1 * var(--drift-period));
+      animation:
+        thread-backdrop-in 180ms ease-out,
+        thread-backdrop-drift linear 1000 both;
+      animation-timeline: auto, --thread-scroll;
+      animation-range: normal, 0px calc(var(--drift-period) * 4000);
+    }
+  }
+}
+@keyframes thread-backdrop-drift {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 calc(-1 * var(--drift-period));
+  }
+}
 /*
  * LE TALKIE PREND TOUTE LA BARRE (#17338, iOS #17337) — une voix qui part ou
  * arrive : retour, identité et actions s'effacent SANS libérer leur place (la

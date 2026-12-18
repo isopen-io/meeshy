@@ -117,6 +117,23 @@ extension PostService {
         )
     }
 
+    /// Asks the gateway to transcribe (and translate) the voice of a comment
+    /// (#24200). The result arrives through `comment:media-updated`, never
+    /// through this response, which only says whether it was already there.
+    public func requestCommentVoiceTranscription(postId: String, commentId: String, force: Bool = false) async throws {
+        struct TranscribeCommentVoiceRequest: Encodable {
+            let force: Bool?
+        }
+        struct TranscribeCommentVoiceResponse: Decodable {
+            let status: String?
+            let mediaId: String?
+        }
+        let body = TranscribeCommentVoiceRequest(force: force ? true : nil)
+        let _: APIResponse<TranscribeCommentVoiceResponse> = try await api.post(
+            PostsEndpoint.byPostIdCommentsByCommentIdTranscribe(postId: postId, commentId: commentId), body: body
+        )
+    }
+
     public func likeComment(postId: String, commentId: String) async throws {
         let _: APIResponse<DiscardedResponseBody> = try await api.request(
             PostsEndpoint.byPostIdCommentsByCommentIdLike(postId: postId, commentId: commentId), method: "POST"
@@ -124,7 +141,7 @@ extension PostService {
     }
 
     public func getComments(postId: String, cursor: String? = nil, limit: Int = 20) async throws -> PaginatedAPIResponse<[APIPostComment]> {
-        try await api.paginatedRequest(PostsEndpoint.byPostIdComments(postId: postId), cursor: cursor, limit: limit)
+        try await identities.comments { try await api.paginatedRequest(PostsEndpoint.byPostIdComments(postId: postId), cursor: cursor, limit: limit) }
     }
 
     public func unlikeComment(postId: String, commentId: String) async throws {
@@ -142,6 +159,6 @@ extension PostService {
     // MARK: - Comment Replies
 
     public func getCommentReplies(postId: String, commentId: String, cursor: String? = nil, limit: Int = 20) async throws -> PaginatedAPIResponse<[APIPostComment]> {
-        try await api.paginatedRequest(PostsEndpoint.byPostIdCommentsByCommentIdReplies(postId: postId, commentId: commentId), cursor: cursor, limit: limit)
+        try await identities.comments { try await api.paginatedRequest(PostsEndpoint.byPostIdCommentsByCommentIdReplies(postId: postId, commentId: commentId), cursor: cursor, limit: limit) }
     }
 }

@@ -78,37 +78,31 @@
  *   fenêtre suivante lui offrirait un jeton qu'elle n'a jamais chargé.
  */
 import type { RateLimitConfig, RateLimitSpend } from '../../utils/socket-rate-limiter.js';
+import { spendUndoable, type UndoableBudget } from './undoable-socket-budget.js';
 
 /**
  * La part du limiteur que ce module emploie — un PORT, pas la classe : le
  * module est pur et ses témoins tournent contre le vrai limiteur, mais rien ne
  * doit dépendre du magasin (`Map` aujourd'hui, Redis par #21946).
+ *
+ * **Il s'ÉCRIT ici, il ne s'alias pas** (#23447). Un premier jet l'avait
+ * remplacé par `= UndoableBudgetLimiter`, ce qui est juste pour un lecteur et
+ * aveugle pour l'instrument : le cliquet de #22161 lit la DÉCLARATION d'un port
+ * pour dire ce qu'il INTERDIT et à qui, sa carte d'alias est PLATE, et un alias
+ * d'alias en sort `indécidable`. Même leçon que la clause de loi d'une audience
+ * — ce que les balayages du dépôt lisent, ce sont des littéraux.
  */
 export type ReactionBudgetLimiter = {
   spend(key: string, config: RateLimitConfig): Promise<RateLimitSpend>;
   giveBack(key: string, config: RateLimitConfig, spent: RateLimitSpend): Promise<void>;
 };
 
-export type UndoableReactionBudget = {
-  /** `false` ⇒ le geste est refusé ; l'appelant compose SON refus. */
-  readonly allowed: boolean;
-  /** Ce qu'il reste de la fenêtre, en MILLISECONDES (jamais en secondes). */
-  readonly resetInMs: number;
-  /**
-   * Rend le jeton de CE débit — à appeler quand, et seulement quand, la base
-   * n'a PAS bougé (`unchanged`, « already absent »). Idempotent : un second
-   * appel ne rendrait pas le débit d'un autre geste.
-   */
-  rendre(): Promise<void>;
-};
-
-/** Un débit ne se rend qu'UNE fois (même garde que `spendMessageSendBudget`). */
-const once = (give: () => Promise<void>): (() => Promise<void>) => {
-  let given: Promise<void> | null = null;
-  return () => (given ??= give());
-};
-
-const NOTHING_TO_GIVE_BACK = async (): Promise<void> => undefined;
+/**
+ * Le verdict, et son `rendre` — à appeler quand, et seulement quand, la base
+ * n'a PAS bougé (`unchanged`, « already absent »). Idempotent : un second
+ * appel ne rendrait pas le débit d'un autre geste. Forme du cœur (#23447).
+ */
+export type UndoableReactionBudget = UndoableBudget;
 
 /**
  * Dépense le seau d'un geste de réaction, et rend de quoi le RENDRE si la base
@@ -128,20 +122,5 @@ export async function spendReactionBudget(input: {
 }): Promise<UndoableReactionBudget> {
   const { limiter, actorKey, budget, replayAllowance } = input;
 
-  const spent = await limiter.spend(actorKey, budget);
-
-  if (!spent.allowed) {
-    return { allowed: false, resetInMs: spent.resetInMs, rendre: NOTHING_TO_GIVE_BACK };
-  }
-
-  return {
-    allowed: true,
-    resetInMs: spent.resetInMs,
-    rendre: once(async () => {
-      const allowance = await limiter.spend(actorKey, replayAllowance);
-      if (!allowance.allowed) return;
-
-      await limiter.giveBack(actorKey, budget, spent);
-    }),
-  };
+  return spendUndoable({ limiter, actorKey, budget, allowance: replayAllowance });
 }

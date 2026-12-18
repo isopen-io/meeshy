@@ -15,6 +15,7 @@ import type { HostMetricsSnapshot } from '@meeshy/shared/types/admin-ops';
 
 import { AdminOperationsActions } from './admin-operations-actions';
 import { AdminOperationsContainers } from './admin-operations-containers';
+import { AdminOperationsRateLimits } from './admin-rate-limit-reset';
 
 /**
  * **LES OPÉRATIONS DU SERVEUR** (#10391, #10396) — `/admin/operations` · `/adm/operations`.
@@ -26,7 +27,8 @@ import { AdminOperationsContainers } from './admin-operations-containers';
  * l'hôte est PARTAGÉ (staging et production sur la même machine). Sous les graphes, les
  * CONTENEURS de l'environnement (état, image et sa date, durée de marche ; au toucher, la
  * consommation et les réseaux — #11441), puis la sauvegarde et le nettoyage de Docker
- * (rang d'administration, confirmation qui nomme l'opération).
+ * (rang d'administration, confirmation qui nomme l'opération), et la remise à zéro de toutes
+ * les limites de débit (#24173).
  *
  * Rang d'administration (`requireAdminRank()` côté passerelle) : `adminRankOnly`.
  */
@@ -189,6 +191,7 @@ export function AdminOperationsPanel({
       )}
       <AdminOperationsContainers language={language} deps={deps} now={now} />
       <AdminOperationsActions language={language} deps={deps} now={now} />
+      <AdminOperationsRateLimits language={language} deps={deps} />
     </div>
   );
 }

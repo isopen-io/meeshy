@@ -21,7 +21,7 @@ import type { ContentPage } from './type';
  */
 export const PAGE_PRIVACY: ContentPage = {
   title: 'Politique de confidentialité',
-  mention: 'Dernière mise à jour : 7 décembre 2026',
+  mention: 'Dernière mise à jour : 15 décembre 2026',
   description: 'Chez Meeshy, nous prenons votre vie privée au sérieux. Cette politique explique comment nous collectons, utilisons et protégeons vos informations personnelles conformément au RGPD.',
   mee: { sticker: 'mee-rougit', caption: 'Mee se cache les yeux : vos conversations ne regardent que vous.' },
   sections: [
@@ -47,7 +47,7 @@ export const PAGE_PRIVACY: ContentPage = {
               items: [
                 "Nom, prénom et nom d'utilisateur",
                 'Adresse email',
-                'Numéro de téléphone (optionnel)',
+                "Numéro de téléphone (demandé à l'inscription ; un compte créé par la seule adresse e-mail n'en porte pas)",
                 'Date de naissance (facultative, voir « Âge et Mineurs »)',
                 'Photo de profil et bannière (optionnels)',
               ],
@@ -66,7 +66,7 @@ export const PAGE_PRIVACY: ContentPage = {
                 'Mot de passe chiffré de manière sécurisée',
                 'Double authentification (si activée)',
                 'Clés de chiffrement pour protéger vos conversations privées',
-                'Sessions actives sur vos appareils',
+                "Sessions actives sur vos appareils, ouvertes tant que vous vous en servez puis fermées après 30 à 365 jours sans utilisation",
                 'Journal des connexions pour votre sécurité',
               ],
             },
@@ -167,6 +167,10 @@ export const PAGE_PRIVACY: ContentPage = {
             "Si vous la déclarez, elle sert uniquement à calculer votre tranche d'âge, à chaque fois que c'est nécessaire, sans qu'aucun autre indicateur ne soit conservé : Meeshy Global n'est ouverte en écriture qu'à partir de 18 ans. De 13 à 17 ans, vous pouvez la lire sans y écrire, et l'écriture s'ouvre d'elle-même le jour de vos 18 ans.",
           ],
         },
+        {
+          kind: 'encadre',
+          rows: [{ text: 'Mineurs sur Meeshy : règles d’usage et informations pour les parents', href: '/minors' }],
+        },
       ],
     },
     {
@@ -251,6 +255,7 @@ export const PAGE_PRIVACY: ContentPage = {
             'Avec votre consentement explicite (export de données, partage de profil)',
             'Pour respecter nos obligations légales (réquisitions judiciaires)',
             'Avec nos sous-traitants techniques (hébergement, e-mails, SMS, notifications, assistant conversationnel), listés dans la section suivante, qui ne traitent vos données que pour notre compte',
+            'Avec les services tiers intégrés que votre appareil contacte lui-même (GIF et stickers animés de KLIPY), décrits dans la section « Services tiers intégrés »',
             'En cas de fusion ou acquisition (vous serez notifié au préalable)',
           ],
         },
@@ -301,6 +306,30 @@ export const PAGE_PRIVACY: ContentPage = {
         {
           kind: 'accent',
           body: "Votre localisation approximative (ville, pays) est déduite de votre adresse IP sur nos serveurs, à partir d'une base locale : votre adresse IP n'est envoyée à aucun service de géolocalisation.",
+        },
+      ],
+    },
+    {
+      title: 'Services tiers intégrés',
+      blocks: [
+        {
+          kind: 'paragraphes',
+          body: [
+            "Certaines fonctionnalités affichent un contenu que votre appareil va chercher directement chez un service tiers, sans passer par nos serveurs. Ce service n'est pas notre sous-traitant : il reçoit l'adresse IP de votre appareil et la requête faite, et il les traite selon sa propre politique de confidentialité.",
+          ],
+        },
+        {
+          kind: 'cartes',
+          cards: [
+            {
+              title: 'GIF et stickers animés',
+              body: "KLIPY fournit les GIF et les stickers animés que l'on cherche et que l'on envoie. Quand vous en cherchez un, en envoyez un ou affichez un GIF ou un sticker KLIPY reçu, KLIPY reçoit votre adresse IP, votre recherche, le média demandé et un identifiant tiré au hasard sur votre appareil, qui ne permet pas de vous identifier. Cela vaut aussi dans une conversation chiffrée de bout en bout : vos messages y restent chiffrés, mais le média est chargé chez KLIPY.",
+            },
+          ],
+        },
+        {
+          kind: 'accent',
+          body: "Cette information est donnée ici une fois pour toutes : l'application ne la répète pas à chaque utilisation de ces fonctionnalités.",
         },
       ],
     },
@@ -415,6 +444,7 @@ export const PAGE_PRIVACY: ContentPage = {
       { label: 'Contact', href: '/contact' },
       { label: 'Partenaires', href: '/partners' },
       { label: 'Sécurité des enfants', href: '/child-safety' },
+      { label: 'Mineurs', href: '/minors' },
     ],
   },
 };

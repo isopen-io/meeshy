@@ -35,6 +35,7 @@
  */
 import { z } from 'zod';
 import { e2eePaddedLength } from './e2ee-signals.js';
+import { readStickerRef, type EmojiStickerRef, type PackStickerRef, type ProviderMediaRef } from './sticker-ref.js';
 
 /** La version du contenu d'un message (clé `v`). */
 export const E2EE_CONTENT_VERSION = 1 as const;
@@ -43,7 +44,8 @@ export const E2EE_SIGNAL_VERSION = 1 as const;
 
 /**
  * La profondeur d'imbrication la plus grande d'un clair (#19112) : un contenu a
- * une profondeur de 1 (l'objet), un signal de 2 au plus. Elle se compte AVANT
+ * une profondeur de 3 au plus (l'objet, son sticker, les zones du sticker), un
+ * signal de 2 au plus. Elle se compte AVANT
  * l'analyse, hors des chaînes (`nestsWithin`) ; au-delà, le clair est illisible
  * (`not-json`), quelle que soit sa version. Sans borne, un pair qui scelle
  * 30 000 crochets faisait déborder un analyseur récursif (kotlinx) et se lisait
@@ -62,6 +64,10 @@ const uint32 = z.number().int().min(0).max(0xffffffff);
  * (`decodeIfPresent`) ; une clé inconnue est ignorée (une mention ou une pièce
  * d'un lot ultérieur ne casse pas la version 1) ; une clé connue du mauvais type
  * rend le contenu illisible.
+ *
+ * Il ne porte PAS `sticker` ni `stickerRevision` (#23431) : ils se lisent hors
+ * schéma, tolérants (`sealedStickerOf`). Ce schéma est donc ce qu'un lecteur
+ * ANTÉRIEUR admet ; `.parse` efface un sticker — lire par `readE2EEContent`.
  */
 export const e2eeContentV1Schema = z.object({
   v: z.literal(E2EE_CONTENT_VERSION),
@@ -80,7 +86,48 @@ export const e2eeContentV1Schema = z.object({
   authorDeviceId: uint32.optional(),
 });
 
-export type E2EEContentV1 = Readonly<z.infer<typeof e2eeContentV1Schema>>;
+/**
+ * Les genres de sticker qui voyagent SCELLÉS (#23431). Un sticker `user` garde le
+ * chemin d'aujourd'hui jusqu'à #10789 : scellé, il contournerait la règle d'accès
+ * de la passerelle (G3b), qui ne verrait jamais sa citation.
+ */
+export const E2EE_SEALABLE_STICKER_KINDS = ['pack', 'emoji', 'provider'] as const;
+
+/** Une référence de sticker scellable, lue par `readStickerRef` (copie champ par champ). */
+export type E2EESealedSticker = PackStickerRef | EmojiStickerRef | ProviderMediaRef;
+
+/**
+ * L'empreinte sha256, en hexadécimal minuscule, du manifeste de la version de pack
+ * citée : l'ancre du destinataire contre un serveur qui servirait un autre manifeste
+ * sous le même `(pack, rev)`. Un pack sans elle ne se vérifie contre rien.
+ */
+export const E2EE_STICKER_REVISION_PATTERN = /^[0-9a-f]{64}$/;
+
+type SealedStickerFields = {
+  /** La référence du sticker, DANS le chiffré : le type extérieur du message ne change pas. */
+  readonly sticker?: E2EESealedSticker;
+  /** L'empreinte du manifeste cité, pour un sticker `pack` seulement. */
+  readonly stickerRevision?: string;
+};
+
+/**
+ * Le contenu d'un message. `sticker` et `stickerRevision` se lisent hors du schéma
+ * Zod, TOLÉRANTS : un sticker illisible, d'un genre inconnu ou non scellable tombe
+ * et le message reste lisible par son `text` — un genre futur ne rend pas le
+ * message illisible, acquitté, perdu.
+ */
+export type E2EEContentV1 = Readonly<z.infer<typeof e2eeContentV1Schema>> & SealedStickerFields;
+
+const isSealableSticker = (ref: ReturnType<typeof readStickerRef>): ref is E2EESealedSticker =>
+  ref !== null && (E2EE_SEALABLE_STICKER_KINDS as readonly string[]).includes(ref.kind);
+
+/** La lecture tolérante : la copie de la référence, et l'empreinte d'un pack seulement — un pack sans empreinte valide tombe. */
+const sealedStickerOf = (sticker: unknown, revision: unknown): SealedStickerFields => {
+  const ref = readStickerRef(sticker);
+  if (!isSealableSticker(ref)) return {};
+  if (ref.kind !== 'pack') return { sticker: ref };
+  return typeof revision === 'string' && E2EE_STICKER_REVISION_PATTERN.test(revision) ? { sticker: ref, stickerRevision: revision } : {};
+};
 
 /** Ce que tout signal porte, quelle que soit son action (`E2EESignal.swift:103-110`). */
 const signalHeader = {
@@ -322,7 +369,8 @@ const readContent = (parsed: Parsed): E2EEContentReading => {
   const versioned = versionVerdict(object.record.v, E2EE_CONTENT_VERSION, object.text);
   if (versioned) return versioned;
   const result = e2eeContentV1Schema.safeParse(object.record);
-  return result.success ? { verdict: 'read', content: result.data } : unreadable('invalid-fields');
+  if (!result.success) return unreadable('invalid-fields');
+  return { verdict: 'read', content: { ...result.data, ...sealedStickerOf(object.record.sticker, object.record.stickerRevision) } };
 };
 
 const readSignal = (parsed: Parsed): E2EESignalReading => {
@@ -400,7 +448,6 @@ export function openE2EEPlaintext(plaintext: E2EEPlaintext, origin: E2EEEnvelope
  */
 const assertWellFormed = (value: unknown): void => {
   if (isIllFormed(value)) throw new TypeError('e2ee content: ill-formed UTF-16 string');
-  if (Array.isArray(value)) value.forEach(assertWellFormed);
 };
 
 /**
@@ -411,14 +458,21 @@ const assertWellFormed = (value: unknown): void => {
  * `\f`, `\n`, `\r`, `\t`, `\u00xx` en minuscules pour les autres contrôles, le
  * reste brut en UTF-8). Le tri par point de code coïncide avec celui de Swift
  * (sans casse, numérique) pour toutes les clés de ce contrat — un témoin le
- * garde.
+ * garde. Le tri est RÉCURSIF (RFC 8785, `.sortedKeys` de Swift) : les clés d'un
+ * sticker et de ses zones se trient comme celles du contenu.
  */
+const canonicalValue = (value: unknown): string => {
+  assertWellFormed(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalValue).join(',')}]`;
+  return isRecord(value) ? canonicalJson(value) : JSON.stringify(value);
+};
+
 const canonicalJson = (record: JsonRecord): string => {
   const keys = Object.keys(record)
     .filter((key) => record[key] !== undefined)
     .sort();
-  keys.forEach((key) => assertWellFormed(record[key]));
-  return `{${keys.map((key) => `${JSON.stringify(key)}:${JSON.stringify(record[key])}`).join(',')}}`;
+  keys.forEach(assertWellFormed);
+  return `{${keys.map((key) => `${JSON.stringify(key)}:${canonicalValue(record[key])}`).join(',')}}`;
 };
 
 /**
@@ -439,9 +493,41 @@ export function wellFormedE2EEText(text: string): string {
   return text.replace(PAIR_OR_SURROGATE, (match) => (match.length === 2 ? match : '\uFFFD'));
 }
 
-/** Le JSON canonique d'un contenu (`E2EEContent.encoded`). Lève sur un contenu hors contrat ; une clé inconnue n'est jamais écrite. */
+/** `null` et `{}` valent absent pour `lang` et `slots` (`readStickerRef`) : la comparaison à la copie ne les compte pas. */
+const withoutAbsentForms = (sticker: unknown): unknown => {
+  if (!isRecord(sticker)) return sticker;
+  const absent = (key: string): boolean =>
+    (key === 'lang' || key === 'slots') && (sticker[key] === null || (isRecord(sticker[key]) && Object.keys(sticker[key] as JsonRecord).length === 0));
+  return Object.fromEntries(Object.entries(sticker).filter(([key]) => !absent(key)));
+};
+
+/**
+ * Le sticker tel qu'il s'écrit, ou une levée : l'encodeur n'écrit jamais ce qu'un
+ * lecteur ferait tomber (genre `user` ou inconnu, pack sans empreinte, empreinte
+ * hors d'un pack, clé étrangère dans la référence).
+ */
+const writableSticker = ({ sticker, stickerRevision }: SealedStickerFields): SealedStickerFields => {
+  if (sticker === undefined && stickerRevision === undefined) return {};
+  const sealed = sealedStickerOf(sticker, stickerRevision);
+  const given = withoutAbsentForms(sticker);
+  const faithful =
+    sealed.sticker !== undefined && sealed.stickerRevision === stickerRevision && canonicalValue(sealed.sticker) === canonicalValue(given);
+  if (!faithful) throw new TypeError('e2ee content: sticker outside the sealed contract');
+  return sealed;
+};
+
+/**
+ * Le JSON canonique d'un contenu (`E2EEContent.encoded`). Lève sur un contenu hors contrat ; une clé inconnue
+ * n'est jamais écrite. Un sticker scellé exige son `text` de repli : un lecteur antérieur, qui ignore
+ * `sticker`, n'afficherait sinon qu'une bulle vide (#9223).
+ */
 export function encodeE2EEContent(content: E2EEContentV1): string {
-  return canonicalJson(e2eeContentV1Schema.parse(content));
+  const sticker = writableSticker(content);
+  const fields = e2eeContentV1Schema.parse(content);
+  if (sticker.sticker !== undefined && (fields.text ?? '').trim() === '') {
+    throw new TypeError('e2ee content: a sealed sticker carries its fallback text for older readers');
+  }
+  return canonicalJson({ ...fields, ...sticker });
 }
 
 /** Le JSON canonique d'un signal (`E2EESignal.encoded`). Lève sur un signal hors contrat. */

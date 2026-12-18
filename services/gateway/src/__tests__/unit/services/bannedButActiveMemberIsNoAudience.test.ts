@@ -197,7 +197,17 @@ describe("une édition qui ajoute une mention n'admet pas un membre banni", () =
         findMany: jest.fn<any>(async (args: any) =>
           'messageRequestAt' in (args?.where ?? {})
             ? honour(args?.where).filter((row: any) => row.messageRequestAt instanceof Date).map((row: any) => ({ userId: row.userId }))
-            : honour(args?.where).map((row) => ({ id: row.userId, userId: row.userId, historyFloorAt: null })),
+            // La ligne garde son `user` (#23587) : c'est la projection que la
+            // lecture des MENTIONNABLES consomme. Sans elle le chargeur JETAIT,
+            // et le `catch` déguisait ce défaut du double en « aucun membre
+            // mentionnable » — un vert sur le mode agnostique du parseur.
+            : honour(args?.where).map((row: any) => ({
+                id: row.userId,
+                userId: row.userId,
+                historyFloorAt: null,
+                displayName: null,
+                user: row.user ?? null,
+              })),
         ),
         findUnique: jest.fn<any>().mockResolvedValue({ userId: SENDER, isActive: true, bannedAt: null, conversationId: CONV }),
         findFirst: jest.fn<any>().mockResolvedValue({ id: SENDER_PART, userId: SENDER }),

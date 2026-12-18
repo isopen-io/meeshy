@@ -120,7 +120,7 @@ final class StoryComposerFoldTests: XCTestCase {
         XCTAssertTrue(sheet.contains("commentComposer.foldableComment(isReplying: replyingTo != nil)"))
         XCTAssertTrue(detail.contains("composer.foldableComment(isReplying: viewModel.replyingTo != nil)"))
         let bar = try String(contentsOf: root.appendingPathComponent(
-            "Meeshy/Features/Main/Components/UniversalComposerBar+Toolbar.swift"), encoding: .utf8)
+            "Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift"), encoding: .utf8)
         XCTAssertTrue(bar.contains("offersFold: resolvedFoldControl != nil"), "La barre lit aussi le repli confié par l'environnement.")
     }
 
@@ -169,10 +169,12 @@ final class StoryComposerFoldTests: XCTestCase {
 
         let toolbar = AppSourceGuard.stripComments(try String(
             contentsOf: components.appendingPathComponent("UniversalComposerBar+Toolbar.swift"), encoding: .utf8))
-        let trailing = try XCTUnwrap(toolbar.range(of: "} trailing: {"))
-        let bande = toolbar[trailing.upperBound...].prefix(900)
-        XCTAssertTrue(bande.contains("resolvedFoldControl"),
-                      "le ⌄ est au bout de la rangée d'outils, dans le verre")
+        // Sans rangée d'outils (#24353), le ⌄ survit dans la rangée des survivants, dans le verre.
+        let layout = AppSourceGuard.stripComments(try String(
+            contentsOf: components.appendingPathComponent("UniversalComposerBar+Layout.swift"), encoding: .utf8))
+        let survivors = try XCTUnwrap(layout.range(of: "ComposerToolbarSurvivorRow("))
+        XCTAssertTrue(layout[survivors.upperBound...].prefix(300).contains("if let fold = resolvedFoldControl { foldButton(fold) }"),
+                      "le ⌄ est au bout de la rangée, dans le verre")
         XCTAssertTrue(toolbar.contains("Image(systemName: fold.symbol)"), "le glyphe est celui que l'hôte déclare")
         XCTAssertTrue(layer.contains("symbol: StoryComposerFold.foldSymbol"))
     }

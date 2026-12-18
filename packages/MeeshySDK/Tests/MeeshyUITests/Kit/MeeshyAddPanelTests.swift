@@ -31,7 +31,7 @@ struct MeeshyAddPanelTests {
         }
     }
 
-    @Test("le verbe de l'hôte ne se montre qu'en feuille")
+    @Test("le verbe de l'hôte se montre dès qu'il en passe un, en feuille comme sous la barre")
     func verb_followsTheVectors() throws {
         for row in try KitAtomVectors.rows(Self.file, "verbe") {
             let raw = try #require(row["presentation"] as? String)
@@ -67,6 +67,12 @@ struct MeeshyAddPanelTests {
         #expect(tab.chip.accessibilityLabel == "Onglet Emoji")
         #expect(tab.defersMount)
         #expect(!MeeshyAddPanelTab(id: "files", title: "Fichiers").defersMount)
+    }
+
+    @Test("seule la rangée d'onglets fait glisser sa sélection ; la rangée de filtres la bascule sur place")
+    func glide_onlyTheTabRow() {
+        #expect(MeeshyAddPanelRule.selectionGlides(row: .tabs))
+        #expect(!MeeshyAddPanelRule.selectionGlides(row: .filters))
     }
 
     // MARK: - La sélection numérotée
@@ -154,6 +160,19 @@ struct MeeshyAddPanelTests {
         }
     }
 
+    /// Le pas VoiceOver part du repère que la liste MONTRE (`current`) : sans lui, chaque balayage
+    /// ramenait au premier ou au dernier repère (#22494, onglet Contact).
+    @MainActor
+    @Test("le pas VoiceOver part du repère courant des repères servis")
+    func marksStep_startsFromTheCurrentMark() {
+        let marks = MeeshyAddPanelMarks(marks: ["A", "B", "C"].map { MeeshyAddPanelMark(id: $0, label: $0) },
+                                        current: "B", label: "lettres") { _ in }
+        #expect(marks.stepped(forward: true)?.id == "C")
+        #expect(marks.stepped(forward: false)?.id == "A")
+        let atEnd = MeeshyAddPanelMarks(marks: marks.marks, current: "C", label: "lettres") { _ in }
+        #expect(atEnd.stepped(forward: true) == nil)
+    }
+
     /// Les repères d'une liste peuvent changer pendant le geste (la photothèque
     /// change, une section se vide) : un repère tiré qui n'existe plus ne se lit
     /// pas, sans quoi la valeur VoiceOver lisait hors du tableau.
@@ -181,6 +200,95 @@ struct MeeshyAddPanelTests {
         #expect(Double(MeeshyAddPanelScrollRule.thumbWidth) == metrics["curseur_largeur"] as? Double)
         #expect(Double(MeeshyAddPanelScrollRule.thumbHeight) == metrics["curseur_hauteur"] as? Double)
         #expect(Double(MeeshyAddPanelScrollRule.touchWidth) == metrics["zone"] as? Double)
+        #expect(Double(MeeshyAddPanelScrollRule.sectionGap) == metrics["ecart_sections"] as? Double)
+    }
+
+    @Test("les sections (les années) se posent le long de la piste, au premier repère de chacune, sans se chevaucher")
+    func sections_followTheVectors() throws {
+        for row in try #require(try Self.scroll()["sections_le_long"] as? [[String: Any]]) {
+            let sections = try #require(row["sections"] as? [Any]).map { $0 as? String }
+            let height = try #require(row["hauteur"] as? Double)
+            let expected = try #require(row["attendu"] as? [[String: Any]])
+            let placed = MeeshyAddPanelScrollRule.sections(sections, height: CGFloat(height))
+            #expect(placed.map(\.label) == expected.compactMap { $0["libelle"] as? String }, "\(row)")
+            for (got, want) in zip(placed, expected) {
+                #expect(KitAssemblyGuards.close(Double(got.fraction), try #require(want["fraction"] as? Double)), "\(row)")
+            }
+        }
+    }
+
+    @Test("la poignée vit dans une marge réservée à droite de la page, jamais posée sur elle")
+    func scroller_livesInAReservedMargin() throws {
+        let source = try KitAtomVectors.code("MeeshyAddPanel.swift")
+        #expect(!source.contains(".overlay(alignment: .trailing) { scroller("))
+        #expect(source.contains(".frame(width: MeeshyAddPanelScrollRule.touchWidth)"))
+    }
+
+    // MARK: - La géographie : les onglets au-dessus de l'indicateur, les filtres qui flottent (#23181)
+
+    @Test("sous les onglets : 60 % de la zone recouverte plus la demi-puce, jamais moins de xsPlus, la cible au-dessus de l'indicateur")
+    func tabRowBottomInset_clearsTheHomeIndicator() {
+        let chip = MeeshyChipRowSize.compact.height
+        let inset = { (chipHeight: CGFloat, safe: CGFloat) in
+            MeeshyAddPanelRule.tabRowBottomInset(chipHeight: chipHeight, safeAreaBottom: safe)
+        }
+        #expect(MeeshyAddPanelRule.tabRowLowering == 0.6)
+        #expect(abs(inset(chip, 34) - 28.8) < 0.001)
+        #expect(abs(inset(chip, 0) - 8.4) < 0.001)
+        #expect(abs(inset(chip, 34) - 0.6 * (34 + chip / 2)) < 0.001)
+        #expect(abs(inset(chip, 0) - 0.6 * chip / 2) < 0.001)
+        #expect(abs(inset(8, 34) - 0.6 * (34 + MeeshySpacing.xsPlus)) < 0.001)
+        #expect(inset(8, 0) == MeeshySpacing.xsPlus)
+        #expect(inset(0, -10) == MeeshySpacing.xsPlus)
+        let homeIndicatorTop: CGFloat = 13
+        #expect(inset(chip, 34) - MeeshyChipRowSize.compact.verticalSlack > homeIndicatorTop)
+    }
+
+    @Test("ce que le panneau recouvre de la zone de l'indicateur : rien en feuille, toute la zone sous la barre")
+    func homeIndicatorOverlap_measuresWhatThePanelCovers() {
+        #expect(MeeshyAddPanelRule.homeIndicatorOverlap(panelMaxY: 852, windowHeight: 852, windowSafeBottom: 34) == 34)
+        #expect(MeeshyAddPanelRule.homeIndicatorOverlap(panelMaxY: 830, windowHeight: 852, windowSafeBottom: 34) == 12)
+        #expect(MeeshyAddPanelRule.homeIndicatorOverlap(panelMaxY: 818, windowHeight: 852, windowSafeBottom: 34) == 0)
+        #expect(MeeshyAddPanelRule.homeIndicatorOverlap(panelMaxY: 600, windowHeight: 852, windowSafeBottom: 34) == 0)
+        #expect(MeeshyAddPanelRule.homeIndicatorOverlap(panelMaxY: 852, windowHeight: 852, windowSafeBottom: 0) == 0)
+        #expect(MeeshyAddPanelRule.homeIndicatorOverlap(panelMaxY: 900, windowHeight: 852, windowSafeBottom: 34) == 34)
+        #expect(MeeshyAddPanelRule.homeIndicatorOverlap(panelMaxY: 500, windowHeight: 0, windowSafeBottom: 0) == 0)
+    }
+
+    @Test("la bande des filtres, avant d'être mesurée : la capsule et sa marge de part et d'autre")
+    func filtersBandHeight_isTheCapsuleAndItsMargins() {
+        let chip = MeeshyChipRowSize.compact.height
+        #expect(MeeshyAddPanelRule.filtersBandHeight(chipHeight: chip) == chip + 2 * MeeshySpacing.xs)
+    }
+
+    @Test("une page ne descend sous la bande que si son onglet sert des filtres")
+    func pageTopInset_onlyUnderServedFilters() {
+        #expect(MeeshyAddPanelRule.pageTopInset(hasFilters: true, bandHeight: 36) == 36)
+        #expect(MeeshyAddPanelRule.pageTopInset(hasFilters: false, bandHeight: 36) == 0)
+        #expect(MeeshyAddPanelRule.pageTopInset(hasFilters: true, bandHeight: -4) == 0)
+    }
+
+    @Test("les filtres flottent sur le haut des pages, et chaque page monte sa marge, pas le pager")
+    func filters_floatOverThePages() throws {
+        let source = try KitAtomVectors.code("MeeshyAddPanel.swift")
+        #expect(source.contains("ZStack(alignment: .top)"))
+        #expect(source.contains(".safeAreaInset(edge: .top, spacing: 0)"))
+        #expect(source.contains("MeeshyAddPanelRule.pageTopInset("))
+        #expect(source.contains("MeeshyAddPanelRule.tabRowBottomInset("))
+        #expect(source.contains("MeeshyAddPanelRule.homeIndicatorOverlap("))
+        #expect(!source.contains(".padding(.vertical, MeeshySpacing.xsPlus)"))
+    }
+
+    @Test("la recherche des stickers flotte au-dessus de la liste, qui défile dessous")
+    func stickerSearch_floatsOverTheList() throws {
+        let url = KitAtomVectors.repositoryRoot
+            .appendingPathComponent("packages/MeeshySDK/Sources/MeeshyUI/Story/StickerPickerView+Flat.swift")
+        let source = try String(contentsOf: url, encoding: .utf8)
+        let inset = try #require(source.range(of: ".safeAreaInset(edge: .top, spacing: 0)"))
+        let field = try #require(source.range(of: "StickerFlatSearchField("))
+        let list = try #require(source.range(of: "LazyVStack("))
+        #expect(inset.lowerBound < field.lowerBound)
+        #expect(list.lowerBound < inset.lowerBound)
     }
 
     // MARK: - Les gardes de source

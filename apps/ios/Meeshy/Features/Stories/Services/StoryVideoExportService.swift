@@ -87,16 +87,21 @@ protocol StoryVideoExportServiceProviding {
     ///     Meeshy, puis la story. `nil` exporte la story sans interlude — mais
     ///     la CARTE DE FIN de marque, elle, est ajoutée dans tous les cas :
     ///     elle ne dépend d'aucune identité résolue.
+    ///   - outro: identité peinte sur la carte de FIN — avatar, pseudo et
+    ///     signature sonore de l'auteur. `nil` : la carte logo seule. Distincte
+    ///     d'`intro` depuis #22721 : un réel, un post, une scène de post n'ont
+    ///     pas d'interlude mais finissent sur le générique de leur auteur.
     ///   - inputs: ce que la slide ne porte pas (#8599, `StoryExportInputs`) —
     ///     les images des stickers appariées depuis les médias d'une story
     ///     publiée (#4852, `StoryExporter.stickerImageSources(for:media:)`), ou,
     ///     au composer, les bitmaps en mémoire et les sons de session
     ///     (`StoryComposerViewModel.exportInputs(for:)`). `.none` = 🖼️.
     /// - Parameter appendsBrandOutro: la carte de fin est-elle due ? `true`
-    ///   pour une STORY, `false` pour l'œuvre seule — scène de post (#7052),
-    ///   réel, post (#9681) —, que le porteur a voulue SANS habillage : ni
-    ///   interlude, ni carte, ni jingle. Les appelants ne choisissent ni cette
-    ///   valeur ni `intro` : ils les tiennent de `StoryExportDressing` (#10536).
+    ///   pour toute vidéo qui sort — story, réel, post, scène de post (décision
+    ///   porteur #22721, qui remplace l'œuvre seule de #7052 et
+    ///   #9681) ; `false` pour la seule tête d'une carte Imager, que la carte
+    ///   signe déjà. Les appelants ne choisissent ni cette valeur, ni `intro`,
+    ///   ni `outro` : ils les tiennent de `StoryExportDressing` (#10536).
     ///
     ///   Porté par l'EXIGENCE et non par un relais à défaut : le doc-comment
     ///   du relais ci-dessous dit pourquoi — « pour qu'aucun double de test ne
@@ -107,6 +112,7 @@ protocol StoryVideoExportServiceProviding {
         languages: [String],
         watermark: StoryExportWatermark?,
         intro: StoryExportIntroContent?,
+        outro: StoryExportIntroContent?,
         inputs: StoryExportInputs,
         appendsBrandOutro: Bool,
         onProgress: ((Double) -> Void)?,
@@ -126,7 +132,8 @@ extension StoryVideoExportServiceProviding {
     /// `StoryPhotoSaveService` ; le `⋯` du composer,
     /// `ComposerSceneExportController`) passent par la forme complète — ce
     /// relais ne sert qu'aux tests, dont les stickers image sortent sous leur
-    /// repli 🖼️. Un relais, pas une
+    /// repli 🖼️, et dont la carte de fin peint l'identité de l'interlude,
+    /// comme une story. Un relais, pas une
     /// seconde exigence de protocole — pour qu'aucun double de test ne puisse
     /// laisser tomber l'index en silence.
     func prepareExport(
@@ -138,7 +145,7 @@ extension StoryVideoExportServiceProviding {
         onPhaseChange: ((StoryExportPhase) -> Void)?
     ) async -> URL? {
         await prepareExport(slide: slide, languages: languages, watermark: watermark,
-                            intro: intro, inputs: .none, appendsBrandOutro: true,
+                            intro: intro, outro: intro, inputs: .none, appendsBrandOutro: true,
                             onProgress: onProgress, onPhaseChange: onPhaseChange)
     }
 }
@@ -183,13 +190,13 @@ final class StoryVideoExportService: StoryVideoExportServiceProviding {
         languages: [String] = [],
         watermark: StoryExportWatermark? = nil,
         intro: StoryExportIntroContent? = nil,
+        outro: StoryExportIntroContent? = nil,
         inputs: StoryExportInputs = .none,
         appendsBrandOutro: Bool = true,
         onProgress: ((Double) -> Void)? = nil,
         onPhaseChange: ((StoryExportPhase) -> Void)? = nil
     ) async -> URL? {
-        // Universal export — every slide goes through. Static slides
-        // (texte/sticker/image sans animation) bake via the synthetic
+        // Universal export — static slides bake via the synthetic
         // transparent track in `StoryExporter`.
         let outputURL: URL
         do {
@@ -273,7 +280,7 @@ final class StoryVideoExportService: StoryVideoExportServiceProviding {
             // compte (`StoryExportBrandingFallback`, #14488).
             let wrapStart = Date()
             let branding = await StoryExportBrandingFallback.deliver(bareStory: outputURL, path: .shareOrSave, slideId: slide.id) {
-                try await StoryExportBranding.wrap(storyURL: outputURL, intro: intro, outro: intro,
+                try await StoryExportBranding.wrap(storyURL: outputURL, intro: intro, outro: outro,
                                                    renderSize: renderSize, appendsBrandOutro: appendsBrandOutro)
             }
             guard case .branded(let finalURL) = branding else { return outputURL }

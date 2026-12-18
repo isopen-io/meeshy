@@ -3917,17 +3917,12 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun a_percent_encoded_draft_nav_argument_is_decoded() = runTest(dispatcher) {
-        val h = harness(syncedConversation(), currentUser = me, initialDraftArg = "Call%20me%20back")
+    fun the_draft_nav_argument_already_decoded_by_navigation_is_seeded_verbatim() = runTest(dispatcher) {
+        listOf("Call%20me%20back", "50%41", "a+b", "100% ready!", "&x=1", "On y va 🎉", "مرحبا بك", "שלום עולם").forEach { draft ->
+            val h = harness(syncedConversation(), currentUser = me, initialDraftArg = draft)
 
-        assertThat(h.vm.composerText.value.text).isEqualTo("Call me back")
-    }
-
-    @Test
-    fun a_malformed_percent_sequence_falls_back_to_the_raw_draft_text_instead_of_crashing() = runTest(dispatcher) {
-        val h = harness(syncedConversation(), currentUser = me, initialDraftArg = "100% ready!")
-
-        assertThat(h.vm.composerText.value.text).isEqualTo("100% ready!")
+            assertThat(h.vm.composerText.value.text).isEqualTo(draft)
+        }
     }
 
     @Test

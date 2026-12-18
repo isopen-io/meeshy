@@ -31,7 +31,6 @@ final class ConversationHeaderControlResponseTests: XCTestCase {
         views + "ConversationView+Header.swift",
         views + "ConversationHelperViews.swift",
         views + "ConversationHeaderFlame.swift",
-        "Meeshy/Features/Focal/Lens/ReadingModeChip.swift",
     ]
 
     // MARK: - Le gabarit partagé
@@ -127,17 +126,6 @@ final class ConversationHeaderControlResponseTests: XCTestCase {
     }
 
     // MARK: - L'appui long présente un Menu natif
-
-    func test_readingModeChip_tapCycles_longPressOpensANativeMenu() throws {
-        let chip = try source("Meeshy/Features/Focal/Lens/ReadingModeChip.swift")
-        XCTAssertTrue(chip.contains("Menu {") && chip.contains("primaryAction: {") && chip.contains("onCycle()"),
-                      "toucher la puce fait défiler les modes, l'appui long ouvre le menu — un seul contrôle, comme l'appel")
-        XCTAssertFalse(chip.contains(".contextMenu"),
-                       "un `.contextMenu` soulève un aperçu après un délai : l'appui long passe par le Menu")
-        XCTAssertTrue(chip.contains(".modifier(ConversationHeaderGlassSurface(shape: Capsule(), accentHex: model.accentHex))"),
-                      "la capsule de la puce est du verre interactif, teinté comme l'appel")
-        XCTAssertTrue(chip.contains(".meeshyTapTarget()"))
-    }
 
     func test_directTitle_tapOpensDetails_longPressOpensANativeMenu() throws {
         let controls = try source(Self.views + "ConversationView+HeaderControls.swift")

@@ -173,7 +173,11 @@ export class SeasonService {
       where: { userId, number: season, NOT: { claimedSteps: { has: step } } },
       data: { claimedSteps: { push: step } },
     });
-    if (claimed.count === 0) return this.alreadyClaimed(userId, season, step, state.sealOwned);
+    // `NOT has` n'apparie JAMAIS une saison SANS la liste (#8309) : un compte à
+    // zéro ne prouve donc pas « déjà réclamée ». La reprise départage (#23627).
+    if (claimed.count === 0 && !(await this.claimStepOnAbsentList(userId, season, step))) {
+      return this.alreadyClaimed(userId, season, step, state.sealOwned);
+    }
 
     try {
       await this.pay(userId, season, step, verdict.reward);
@@ -206,6 +210,43 @@ export class SeasonService {
       gloryGained,
       score: await this.score(userId),
     };
+  }
+
+  /**
+   * Réclame une étape sur une saison dont la liste des étapes réclamées est
+   * ABSENTE — une saison écrite avant la colonne, que `@default([])` ne pose pas
+   * sur l'existant (mesuré sur la liste jumelle d'un autre modèle : 796 des
+   * 1 214 `CallSession` sans `invitedUserIds` malgré son défaut, #22268 ; le
+   * schéma l'écrit de `creditedSteps`, « absent d'une saison d'avant le sceau »).
+   *
+   * **Aucun `where` ne peut nommer cette ligne** : `isSet` n'existe pas sur une
+   * liste scalaire, `equals: []` n'apparie que la liste PRÉSENTE et vide, et
+   * `isEmpty` devient un `$size` que MongoDB refuse quand la clé manque
+   * (#23626). La reprise LIT puis ÉCRIT la liste ENTIÈRE dans une transaction —
+   * la forme que le sceau du crédit emploie déjà dans ce fichier, et pour la
+   * même raison : deux reprises concurrentes s'y heurtent en conflit
+   * d'écriture, et celle qui rejoue relit l'étape déjà réclamée.
+   *
+   * Rend `false` quand l'étape est bien déjà réclamée, et quand la saison n'a
+   * pas de ligne : l'appelant répond alors « déjà réclamée », comme avant ce
+   * lot. Une ligne qui PORTE la liste ne passe donc pas par un autre chemin —
+   * la reprise ne rattrape que l'absence.
+   */
+  private async claimStepOnAbsentList(userId: string, season: number, step: number): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const row = await tx.gameSeason.findUnique({
+        where: { userId_number: { userId, number: season } },
+        select: { claimedSteps: true },
+      });
+      if (row == null) return false;
+      const current = row.claimedSteps ?? [];
+      if (current.includes(step)) return false;
+      await tx.gameSeason.update({
+        where: { userId_number: { userId, number: season } },
+        data: { claimedSteps: [...current, step] },
+      });
+      return true;
+    });
   }
 
   /**

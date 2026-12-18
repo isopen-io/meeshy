@@ -146,10 +146,10 @@ describe('MentionService.getUserSuggestionsForPost', () => {
   });
 
   describe('connaissances', () => {
-    it("un ami vient AVANT les intervenants, badgé « friend »", async () => {
+    it("un ami vient APRÈS les intervenants (#24357), badgé « friend »", async () => {
       const list = await suggestionsFor({ friends: [user(FRIEND_ID, 'friend_user')], commenters: [user(COMMENTER_ID, 'commenter')] });
-      expect(ids(list)).toEqual([FRIEND_ID, AUTHOR_ID, COMMENTER_ID]);
-      expect(list[0]).toMatchObject({ badge: 'friend', isFriend: true, group: 'known' });
+      expect(ids(list)).toEqual([AUTHOR_ID, COMMENTER_ID, FRIEND_ID]);
+      expect(list[2]).toMatchObject({ badge: 'friend', isFriend: true, group: 'known' });
     });
   });
 

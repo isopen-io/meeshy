@@ -218,16 +218,16 @@ describe('les actions selon le lien', () => {
 });
 
 describe('la densité par type allumé', () => {
-  const ALL = new Set(['POST', 'REEL', 'STORY'] as const);
+  const ALL = new Set(['POST', 'REEL', 'STORY', 'STATUS'] as const);
   const cell = (byType: { readonly POST: number; readonly REEL: number; readonly STORY: number } | undefined, count = 10): NearbyDensityCell =>
     byType === undefined ? { cellLat: 48.86, cellLng: 2.35, count } : { cellLat: 48.86, cellLng: 2.35, count, byType };
 
   test('une cellule mêlée se teinte à la part de chaque type', () => {
-    expect(densityPaint(cell({ POST: 2, REEL: 6, STORY: 2 }), 10, ALL)).toEqual({ kind: 'typed', shares: { POST: 0.2, REEL: 0.6, STORY: 0.2 }, intensity: 1 });
+    expect(densityPaint(cell({ POST: 2, REEL: 6, STORY: 2 }), 10, ALL)).toEqual({ kind: 'typed', shares: { POST: 0.2, REEL: 0.6, STORY: 0.2, STATUS: 0 }, intensity: 1 });
   });
 
   test('un type éteint sort du mélange et de l’intensité', () => {
-    expect(densityPaint(cell({ POST: 2, REEL: 6, STORY: 2 }), 4, new Set(['STORY'] as const))).toEqual({ kind: 'typed', shares: { POST: 0, REEL: 0, STORY: 1 }, intensity: 0.5 });
+    expect(densityPaint(cell({ POST: 2, REEL: 6, STORY: 2 }), 4, new Set(['STORY'] as const))).toEqual({ kind: 'typed', shares: { POST: 0, REEL: 0, STORY: 1, STATUS: 0 }, intensity: 0.5 });
   });
 
   test('une cellule qui n’a plus rien d’allumé ne se peint pas', () => {

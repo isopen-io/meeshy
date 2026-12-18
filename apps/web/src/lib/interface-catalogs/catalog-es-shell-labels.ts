@@ -237,6 +237,7 @@ const esShellLabels = {
   'story.viewer.error.body': 'No se pudo cargar esta historia. Inténtalo de nuevo o ciérrala.',
   'story.viewer.offline.body': 'Esta historia aparecerá al volver la conexión.',
   'story.viewer.position': 'Historia {index} de {total}',
+  'story.viewer.objectZoom.label': 'Vista ampliada',
   'post.detail.title': 'Publicación',
   'post.detail.error': 'No se pudo cargar la publicación',
   'post.detail.error.body': 'Inténtalo de nuevo en un momento.',

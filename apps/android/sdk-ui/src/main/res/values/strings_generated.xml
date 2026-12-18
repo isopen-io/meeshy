@@ -169,6 +169,12 @@
     <string name="common_done">Done</string>
     <string name="common_selected">Selected</string>
     <string name="components_characterCount_a11y">%1$d of %2$d characters</string>
+    <string name="composer_attach_camera_tile">Camera</string>
+    <string name="composer_attach_contact">Contact</string>
+    <string name="composer_attach_file_tile">File</string>
+    <string name="composer_attach_location">Location</string>
+    <string name="composer_attach_photo">Photos</string>
+    <string name="composer_attach_sticker_tile">Sticker</string>
     <string name="composer_recording_cancel">Cancel recording</string>
     <string name="composer_recording_send">Send voice message</string>
     <string name="composer_recording_stop_and_attach">Stop and add to attachments</string>

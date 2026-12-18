@@ -104,6 +104,10 @@ public interface MessageDao {
     @Query("SELECT * FROM messages WHERE id IN (:ids)")
     public suspend fun findAll(ids: List<String>): List<MessageEntity>
 
+    /** Combien de ces messages (par l'une de leurs deux clés) ont une ligne ; réémis quand la table bouge (#14618). */
+    @Query("SELECT COUNT(*) FROM messages WHERE id IN (:messageIds) OR serverId IN (:messageIds)")
+    public fun observeKnownCount(messageIds: List<String>): Flow<Int>
+
     /** Third level of the id lookup: a row whose primary key is still the local id but whose server id is known. */
     @Query("SELECT * FROM messages WHERE serverId = :serverId LIMIT 1")
     public suspend fun findByServerId(serverId: String): MessageEntity?

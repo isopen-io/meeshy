@@ -40,6 +40,7 @@
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { awaitCondition } from './lib/await-fact.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { reportFailures } from './lib/ci-annotation.mjs';
@@ -127,11 +128,15 @@ const lostFrames = (frames, from, to) => {
 /**
  * La seconde frappe, sous trace : le nombre d'éléments de chaque recalcul de style. Le processeur est libre — c'est
  * un compte, pas une durée — et le champ repart vide pour que le texte passe à la ligne de nouveau.
+ *
+ * Chaque attente est un FAIT (#7176) : le composeur revenu à une ligne avant la trace, puis grandi après la seconde
+ * frappe. Sans passage à la ligne, la seconde attente expire et `grew` reste faux : le témoin de non-vacuité rougit.
  */
-async function measureRecalc(page, cdp, field) {
+async function measureRecalc(page, cdp, field, singleLine) {
+  const handle = await field.elementHandle();
   await field.fill('');
   await page.keyboard.type('Une seconde ligne', { delay: 5 });
-  await page.waitForTimeout(300);
+  await awaitCondition(page, ([el, height]) => el.getBoundingClientRect().height <= height + 0.5, [handle, singleLine]);
   await page.evaluate(() => {
     window.__recalcPhase = true;
   });
@@ -142,7 +147,7 @@ async function measureRecalc(page, cdp, field) {
   await cdp.send('Tracing.start', { categories: 'devtools.timeline', transferMode: 'ReportEvents' });
   const before = await field.evaluate((el) => el.getBoundingClientRect().height);
   await page.keyboard.type(WRAP_TEXT, { delay: 30 });
-  await page.waitForTimeout(300);
+  await awaitCondition(page, ([el, height]) => el.getBoundingClientRect().height > height, [handle, before]);
   const after = await field.evaluate((el) => el.getBoundingClientRect().height);
   const complete = new Promise((resolve) => cdp.once('Tracing.tracingComplete', resolve));
   await cdp.send('Tracing.end');
@@ -200,7 +205,7 @@ try {
   console.log(`  cadence  frappe de ${Math.round(to - from)} ms : ${cadence.lost} image(s) perdue(s), pire écart ${cadence.worst} ms`);
   if (REQUIRE_CADENCE) expect(cadence.lost === 0, 'la frappe ne perd aucune image');
 
-  const recalc = await measureRecalc(page, cdp, field);
+  const recalc = await measureRecalc(page, cdp, field, heightBefore);
   console.log(`  style  ${recalc.threadElements} éléments dans l'écran du fil ; ${recalc.recalcs} recalcul(s) pendant la frappe, au plus ${recalc.worst} éléments`);
   expect(recalc.grew, `non-vacuité : la seconde frappe passe à la ligne (${recalc.heights.join(' → ')} px)`);
   expect(recalc.threadElements > RECALC_BUDGET * 2, `non-vacuité : le fil compte bien plus d'éléments que le budget (${recalc.threadElements})`);

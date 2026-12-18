@@ -211,6 +211,26 @@ Chaque banc lit les fichiers du dépôt par chemin relatif (aucune copie) et rej
 
 Chaque écart qui tombe au rejeu se corrige dans le client, jamais dans le fichier : le fichier est le contrat.
 
+## Le sticker scellé (`sticker.vectors.json`, #23431)
+
+Un contenu peut porter un sticker par référence : `sticker` (genres `pack`, `emoji`, `provider`) et, pour un pack seulement,
+`stickerRevision` (sha256 hexadécimal minuscule du manifeste cité). Les cas vivent dans un fichier À PART pour que
+`content.vectors.json` reste identique à l'octet : le banc Android réencode chacun de ses cas.
+
+- `cases[]` : la forme d'un cas d'aller-retour, plus `legacyExpected` — ce qu'un lecteur antérieur admet (le contenu sans
+  `sticker` ni `stickerRevision`, qu'il ignore comme toute clé inconnue).
+- `readings[]` : la lecture TOLÉRANTE — un sticker illisible, de genre `user` ou inconnu, un pack sans empreinte valide, une
+  empreinte hors d'un pack tombent ; le verdict reste `admitted` et `expected` dit ce qui reste. Une clé étrangère dans la
+  référence (une URL, une empreinte d'actif) n'est jamais recopiée.
+- `refusals[]` : ce que l'encodeur REFUSE d'écrire, parce qu'un lecteur le ferait tomber.
+
+Le tri des clés est RÉCURSIF : celles de `sticker` et de `slots` se trient comme celles du contenu. Les noms de zone des
+vecteurs sont en minuscules sans chiffre, pour trier pareil sous le tri par point de code et sous `.sortedKeys` de Swift
+(sans casse, numérique). Un nom de zone de manifeste peut porter capitales et chiffres : seuls les octets des vecteurs se
+comparent entre plateformes, jamais ceux d'un message.
+
+Rejeu : `packages/shared/__tests__/e2ee-content-sticker.test.ts` (TS) ; iOS et Android suivent (#23222, #23223).
+
 ## Faire évoluer le contrat
 
 - Ajouter un cas ne coûte rien et ne change aucun client.

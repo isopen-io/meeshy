@@ -324,7 +324,7 @@ extension MeeshyComposerHost {
     /// passer un rôle qu'elle n'accepte pas.
     func attachBorrowedBackgroundSound(_ sound: APISound, trim: ClosedRange<TimeInterval>?) {
         retireLeSonDeFondActuel()
-        viewModel.addBorrowedSound(sound, trim: trim)
+        BorrowedSound.add(sound, trim: trim, to: viewModel)
     }
 
     /// **Oublier ce qu'on éditait — les DEUX contextes, en un geste**.
@@ -608,7 +608,7 @@ extension MeeshyComposerHost {
     var soundLibrarySheet: some View {
         SoundLibraryPicker(
             onPick: { sound in
-                viewModel.addBorrowedSound(sound)
+                BorrowedSound.add(sound, to: viewModel)
                 presentedPortal = nil
                 HapticFeedback.light()
             },

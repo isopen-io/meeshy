@@ -1,15 +1,26 @@
 import CoreGraphics
 
 /// Un repère de la poignée de défilement rapide : une date, une période, une
-/// lettre, un pack. `label` est ce que la bulle annonce, déjà traduit.
+/// lettre, un pack. `label` est ce que la bulle annonce, déjà traduit ;
+/// `section` (l'année d'un mois, par exemple) se pose LE LONG de la piste, au
+/// premier repère qui la porte.
 public nonisolated struct MeeshyAddPanelMark: Identifiable, Equatable, Sendable {
     public let id: String
     public let label: String
+    public let section: String?
 
-    public init(id: String, label: String) {
+    public init(id: String, label: String, section: String? = nil) {
         self.id = id
         self.label = label
+        self.section = section
     }
+}
+
+/// Une section posée le long de la piste : son libellé et la place de son
+/// premier repère, de 0 (haut) à 1 (bas).
+public nonisolated struct MeeshyAddPanelSectionLabel: Equatable, Sendable {
+    public let label: String
+    public let fraction: CGFloat
 }
 
 /// **La loi de la poignée de défilement rapide (K56, loi 1)** : pure. La piste
@@ -21,8 +32,12 @@ public nonisolated enum MeeshyAddPanelScrollRule {
     public static let trackWidth: CGFloat = 5
     public static let thumbWidth: CGFloat = 9
     public static let thumbHeight: CGFloat = 36
-    /// La largeur que le doigt saisit, au bord droit de la liste.
+    /// La largeur que le doigt saisit : une MARGE réservée à droite de la
+    /// liste, que la piste ne partage avec aucune tuile ni aucun bouton.
     public static let touchWidth: CGFloat = 28
+    /// L'écart minimal entre deux sections posées le long de la piste ; une
+    /// section plus proche de la précédente se tait (la bulle la dit).
+    public static let sectionGap: CGFloat = 18
 
     public static func showsHandle(markCount: Int) -> Bool {
         markCount >= minimumMarks
@@ -57,5 +72,23 @@ public nonisolated enum MeeshyAddPanelScrollRule {
     public static func shown(dragged: Int?, current: Int?, count: Int) -> Int? {
         guard let dragged, (0..<count).contains(dragged) else { return current }
         return dragged
+    }
+
+    /// Les sections posées le long de la piste : une au premier repère de
+    /// chaque section, sauf si elle tombe à moins de `sectionGap` de la
+    /// précédente posée ; aucune sans section ou sans hauteur.
+    public static func sections(_ sections: [String?], height: CGFloat,
+                                gap: CGFloat = sectionGap) -> [MeeshyAddPanelSectionLabel] {
+        guard height > 0 else { return [] }
+        var placed: [MeeshyAddPanelSectionLabel] = []
+        var previous: String?
+        for (index, section) in sections.enumerated() {
+            defer { previous = section }
+            guard let section, section != previous else { continue }
+            let fraction = self.fraction(ofIndex: index, count: sections.count)
+            if let last = placed.last, (fraction - last.fraction) * height < gap { continue }
+            placed.append(MeeshyAddPanelSectionLabel(label: section, fraction: fraction))
+        }
+        return placed
     }
 }

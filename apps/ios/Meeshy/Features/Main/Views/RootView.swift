@@ -180,7 +180,7 @@ struct RootView: View {
 
             // 2. Main content -- NavigationStack
             NavigationStack(path: $router.path) {
-                CoveredFreeze(isCovered: reelsCoverScreen) { ConversationListView(
+                CoveredFreeze(isCovered: conversationListIsCovered) { ConversationListView(
                     isScrollingDown: $isScrollingDown,
                     feedIsVisible: $showFeed,
                     onSelect: { conversation in
@@ -442,6 +442,8 @@ struct RootView: View {
         // pour un tap de notification (#10543). Seules les conversations le
         // faisaient ; un lien vers un post, un tag, une communauté ou un profil
         // s'ouvrait SOUS la couverture, et le tap semblait sans effet.
+        ContentOpenTrace.postStage("root")
+        guard Router.rootClearsSurfaces(before: deepLink) else { return showDeepLink(deepLink) }
         router.clearPresentedSurfaces { _ in showDeepLink(deepLink) }
     }
 

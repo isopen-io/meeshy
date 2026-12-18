@@ -5,6 +5,8 @@ import { bloodLocationDepsOf } from '../../services/bloodLocation/bloodLocationD
 import { bloodLocationEnabledFor } from '../../services/bloodLocation/bloodLocationFlag';
 import { bloodLocationMapFor } from '../../services/bloodLocation/bloodLocationMap';
 import { composeRelativesMap } from '../../services/sharedLocation/relativesMap';
+import { locationKnownReadDepsOf } from '../../services/locationAsk/locationAskDeps';
+import { knownPositionsServedTo } from '../../services/locationAsk/locationKnownServed';
 import { sharedLocationRelayDepsOf } from '../../services/sharedLocation/sharedLocationDeps';
 import { ownSharedLocationFor, sharedLocationEndedFor, sharedLocationSnapshotFor, type SharedLocationBbox } from '../../services/sharedLocation/sharedLocationRelay';
 import { logError } from '../../utils/logger';
@@ -56,7 +58,19 @@ export const sharedLocationEndedItemSchema = {
   },
 } as const;
 
-/** La réponse de `GET /relations/locations` : `blood` et `ended` n'y figurent que si `include` les demande. */
+/** La dernière position connue (« Tu es où ? », #23174) : qui, où exactement, et QUAND. */
+export const locationKnownItemSchema = {
+  type: 'object',
+  properties: {
+    userId: { type: 'string' },
+    latitude: { type: 'number' },
+    longitude: { type: 'number' },
+    accuracy: { type: 'number' },
+    at: { type: 'string' },
+  },
+} as const;
+
+/** La réponse de `GET /relations/locations` : `blood`, `ended` et `known` n'y figurent que si `include` les demande. */
 export const relationLocationsResponseSchema = {
   type: 'object',
   properties: {
@@ -67,6 +81,7 @@ export const relationLocationsResponseSchema = {
         items: { type: 'array', items: sharedLocationItemSchema },
         blood: { type: 'array', items: sharedLocationBloodItemSchema },
         ended: { type: 'array', items: sharedLocationEndedItemSchema },
+        known: { type: 'array', items: locationKnownItemSchema },
       },
     },
   },
@@ -136,6 +151,7 @@ export function relativesMapAdmitsBlood(readerId: string, headers: Parameters<ty
  * dernier point de chaque Sang qui me l'a consenti (derrière le drapeau de la position du Sang et
  * le plancher de version des routes de cercles, jugé comme l'historique — sous le plancher, le
  * champ manque au lieu de refuser toute la carte) et les partages qui me visaient, terminés depuis moins d'un jour.
+ * `include=known` (#23174) y ajoute la dernière position connue de chaque ami, datée.
  *
  * `private, no-store` (#21322) : des positions ne survivent dans aucun cache, pas même celui de l'appareil.
  */
@@ -169,6 +185,7 @@ export function registerRelationLocations(fastify: FastifyInstance): void {
           blood: () => bloodLocationMapFor(bloodLocationDepsOf({ prisma: fastify.prisma, io: undefined }), readerId),
           ended: () => sharedLocationEndedFor(relay, readerId),
           bloodEnabled: relativesMapAdmitsBlood(readerId, request.headers),
+          known: () => knownPositionsServedTo(locationKnownReadDepsOf({ prisma: fastify.prisma }), readerId),
         },
         { bbox, include: parseSharedLocationIncludes(query?.include) },
       );

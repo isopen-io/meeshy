@@ -170,9 +170,16 @@ enum CallControlsDisposition: Equatable, Sendable {
     func unfoldsPill(for layer: CallScreenLayer) -> Bool {
         layer.pillPanel != nil || (self == .rows && layer.showsFamilyRows)
     }
+
+    /// #24246 — la rangée de base se légende dès que (…) est ouvert, en duo (rails) comme en
+    /// groupe (rangées) ; jamais au repos ni sous une option dessinée
+    /// dans la pilule (G3.2).
+    func captionsBaseRow(for layer: CallScreenLayer) -> Bool {
+        layer.captionsBaseRow && (unfoldsPill(for: layer) || layer.showsFamilyRows)
+    }
 }
 
-/// #17327 — la géométrie des rails : des boutons de 44 pt dans une capsule de
+/// #17327 — la géométrie des rails : des boutons légendés de 44 pt dans une capsule de
 /// verre, à `edgeInset` du bord (zone sûre en plus), centrée verticalement.
 enum CallRailsLayout {
     static let buttonSide: CGFloat = 44
@@ -181,10 +188,15 @@ enum CallRailsLayout {
     static let edgeInset: CGFloat = 8
     static let pillMaxWidth: CGFloat = CallPillWidth.resting
     static let pillSidePadding: CGFloat = 16
-    static let pillHeight: CGFloat = 68
+    /// La pilule LÉGENDÉE (#24246) : les rails n'apparaissent qu'avec (…) ouvert, qui la légende.
+    static let pillHeight: CGFloat = 88
     static let pillGap: CGFloat = 8
 
-    static var railWidth: CGFloat { buttonSide + 2 * padding }
+    /// #24186 — la cellule d'un bouton de rail : son glyphe de 44 pt et, dessous,
+    /// son libellé (« Sous-titres » tient sans réduction excessive).
+    static let cellWidth: CGFloat = 64
+
+    static var railWidth: CGFloat { cellWidth + 2 * padding }
 
     /// Ce que les rails laissent libre au pied de l'écran : rien quand la pilule
     /// tient ENTRE eux (paysage, tablette) — ils se centrent alors sur toute la

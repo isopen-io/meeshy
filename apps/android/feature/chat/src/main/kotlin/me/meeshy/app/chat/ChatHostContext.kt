@@ -81,7 +81,7 @@ internal class ChatSheetVisibility {
     /** La fiche Chiffrement (#13463). */
     var encryption by mutableStateOf(false)
 
-    /** La vérification du numéro de sécurité d'un groupe chiffré de bout en bout (#13463). */
+    /** Le numéro de sécurité du contact d'un tête-à-tête chiffré de bout en bout (#12520, #24451). */
     var securityVerification by mutableStateOf(false)
 
     /** « Imager » demandé hors du menu — la baguette du plein écran audio (#16334) : l'atelier s'ouvre sur ce message. */
@@ -107,6 +107,8 @@ internal class ChatChromeState(val listGate: ChatListUpdateGate? = null) {
     var isHeaderExpanded by mutableStateOf(false)
     /** Le geste en cours : clavier d'abord, puis repli du chrome (en-tête, barre de saisie). */
     val threadScroll = ThreadChromeScroll()
+    /** La distance défilée par le fil, que suit une tuile droite du fond (#24363) ; lue au dessin seulement. */
+    val backdropDrift = me.meeshy.app.chat.appearance.ThreadBackdropDrift()
     /** Ce qu'un contrôle de l'en-tête a à dire (le Bring) : posé dans la capsule de statut juste sous la bande. */
     var headerNotice by mutableStateOf<MeeshyStatusCapsuleItem?>(null)
     /** Ce que le fil a à dire près de la saisie (envoi refusé, sélection pleine, pièce non retirée) : la capsule au-dessus du composeur. */
@@ -172,6 +174,8 @@ internal class ChatHostContext(
     val expandedLongMessages: MutableSet<String> = mutableSetOf(),
     /** #20076 — le bandeau « ne peut pas recevoir de messages chiffrés » au-dessus du compositeur ; `null` sans contrôleur. */
     val peerWithoutDevice: EndToEndPeerWithoutDeviceController? = null,
+    /** #18982 — le bandeau « la clé de sécurité a changé » ; `null` sans contrôleur. */
+    val peerSecurityKey: PeerSecurityKeyController? = null,
 )
 
 /** Ce que l'en-tête lit du [ChatEngagementController], sans connaître le contrôleur. */
@@ -226,6 +230,7 @@ internal fun rememberChatHostContext(
     viewerRole: String? = null,
     unreadAtOpening: Int? = null,
     peerWithoutDevice: EndToEndPeerWithoutDeviceController? = null,
+    peerSecurityKey: PeerSecurityKeyController? = null,
 ): ChatHostContext {
     val sheets = remember { ChatSheetVisibility() }
     // A plain map, not snapshot state: written from onGloballyPositioned without forcing
@@ -233,7 +238,7 @@ internal fun rememberChatHostContext(
     val bubbleFrames = remember { mutableMapOf<String, Rect>() }
     val chrome = remember(listGate) { ChatChromeState(listGate) }
     val expandedLongMessages = remember { mutableSetOf<String>() }
-    return ChatHostContext(state, composerText, pending, accentColor, actions, navigation, sheets, bubbleFrames, header, chrome, readingMode, pendingPlace, selection, engagement, downloadedFileIds, takeLandingMessageId, landing, composerClosure, capabilities, viewerRole, unreadAtOpening, expandedLongMessages, peerWithoutDevice)
+    return ChatHostContext(state, composerText, pending, accentColor, actions, navigation, sheets, bubbleFrames, header, chrome, readingMode, pendingPlace, selection, engagement, downloadedFileIds, takeLandingMessageId, landing, composerClosure, capabilities, viewerRole, unreadAtOpening, expandedLongMessages, peerWithoutDevice, peerSecurityKey)
 }
 
 /** The ViewModel's user-intent entry points, as plain callbacks. */

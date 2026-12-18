@@ -17,6 +17,7 @@ import me.meeshy.sdk.model.call.IncomingCallPushRoute
 import me.meeshy.sdk.auth.SavedAccountsStore
 import me.meeshy.sdk.model.auth.SavedAccounts
 import me.meeshy.sdk.model.push.OtherAccountBanner
+import me.meeshy.sdk.call.RingIceServers
 import me.meeshy.sdk.model.push.PushRecipient
 import me.meeshy.sdk.net.TokenStore
 import me.meeshy.sdk.session.SessionRepository
@@ -76,6 +77,7 @@ class PushMessageDispatcher @Inject constructor(
     private val freshness: CallFreshnessChecker,
     observers: Set<@JvmSuppressWildcards PushObserver>,
     private val savedAccounts: SavedAccountsStore,
+    private val ringIceServers: RingIceServers = RingIceServers(),
 ) {
     private val observers: List<PushObserver> =
         observers.sortedWith(compareBy<PushObserver> { it.order }.thenBy { it.javaClass.name })
@@ -140,6 +142,8 @@ class PushMessageDispatcher @Inject constructor(
     private fun render(push: IncomingPush, nowMillis: Long) {
         when (val route = ringStore.route(push.data, nowMillis, selfUserId = session.currentUserId)) {
             is IncomingCallPushRoute.Ring -> if (isStillLive(route.push.callId)) {
+                // #13815 : les relais du push attendent l'écran d'appel, qui les remet à l'aperçu avant le décroché.
+                ringIceServers.remember(route.push.callId, route.push.iceServers)
                 callPresenter.show(route.push)
             } else {
                 ringStore.remember(route.push.callId, nowMillis)

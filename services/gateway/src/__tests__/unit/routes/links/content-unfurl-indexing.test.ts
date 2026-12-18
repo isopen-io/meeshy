@@ -6,8 +6,8 @@
  * `GET /posts/:postId/og` est aussi la page que lisent les MOTEURS (routeur
  * `*-content-unfurl`). Quand la loi de lecture anonyme sert le contenu et que le
  * déploiement est indexable, la page le dit (`index, follow`), nomme son adresse
- * canonique, sa date, son auteur, ses deux images et porte ses données
- * structurées. Tout le reste — contenu non servable, lien suivi `/l/<jeton>`,
+ * canonique, son auteur, ses deux images et porte ses données
+ * structurées — jamais sa date (#22628, décision porteur du 2026-12-06). Tout le reste — contenu non servable, lien suivi `/l/<jeton>`,
  * invitation, déploiement non indexable — garde `noindex, nofollow`.
  *
  * Les témoins lisent la page RENDUE et ses EN-TÊTES (`app.inject`).
@@ -152,10 +152,13 @@ describe('Un contenu public, à son adresse, sur un déploiement indexable', () 
     }
   });
 
-  it('un article porte sa date et son auteur ; aucun compte de marque n’est inventé', async () => {
+  it('un article porte son auteur, jamais sa date ; aucun compte de marque n’est inventé (#22628)', async () => {
     const { html } = await page();
     expect(meta(html, 'og:type')).toBe('article');
-    expect(meta(html, 'article:published_time')).toBe(PUBLIE.toISOString());
+    expect(meta(html, 'article:published_time')).toBeUndefined();
+    expect(html).not.toContain('published_time');
+    expect(html).not.toContain(PUBLIE.toISOString());
+    expect(html).not.toContain('2026-11-30');
     expect(meta(html, 'article:author')).toBe(`${ORIGIN}/u/amani`);
     expect(meta(html, 'twitter:site')).toBeUndefined();
   });
@@ -180,7 +183,7 @@ describe('Un contenu public, à son adresse, sur un déploiement indexable', () 
 });
 
 describe('Les données structurées d’un contenu public', () => {
-  it('un post est un SocialMediaPosting : titre, texte, auteur, date, images, adresse, langue, éditeur', async () => {
+  it('un post est un SocialMediaPosting : titre, texte, auteur, images, adresse, langue, éditeur — sans date (#22628)', async () => {
     const { html } = await page();
     expect(blocsLd(html)).toHaveLength(1);
     const images = metas(html, 'og:image').map(desechappe);
@@ -190,7 +193,6 @@ describe('Les données structurées d’un contenu public', () => {
       headline: 'Publication de Amani Diallo',
       articleBody: 'Coucher de soleil sur la Petite Côte.',
       author: { '@type': 'Person', name: 'Amani Diallo', url: `${ORIGIN}/u/amani` },
-      datePublished: PUBLIE.toISOString(),
       image: images,
       url: `${ORIGIN}/post/${POST_ID}`,
       mainEntityOfPage: { '@type': 'WebPage', '@id': `${ORIGIN}/post/${POST_ID}` },
@@ -213,8 +215,9 @@ describe('Les données structurées d’un contenu public', () => {
   it('ne dit rien de plus que la carte : ni compteur, ni coordonnée, ni audience', async () => {
     const { html } = await page();
     expect(html).not.toMatch(/1234|"99"|interactionStatistic|commentCount|amani@example\.org|\+33600000000/);
+    expect(html).not.toMatch(/viewCount|likeCount|bookmarkCount|shareCount|"56"|>56</);
     expect(Object.keys(ld(html)).sort()).toEqual([
-      '@context', '@type', 'articleBody', 'author', 'datePublished', 'headline', 'image', 'inLanguage', 'mainEntityOfPage', 'publisher', 'url',
+      '@context', '@type', 'articleBody', 'author', 'headline', 'image', 'inLanguage', 'mainEntityOfPage', 'publisher', 'url',
     ]);
   });
 
@@ -231,13 +234,17 @@ describe('Les données structurées d’un contenu public', () => {
     expect(ld(html).description).toBe(meta(html, 'og:description'));
   });
 
-  it('sans date lisible, aucune date n’est annoncée', async () => {
-    const { html } = await page({ ligne: contenu({ createdAt: undefined }) });
+  it.each([['POST', []], ['REEL', [video]], ['STORY', []], ['STATUS', []]] as const)('%s : ni datePublished, ni uploadDate, ni aucune date — même lisible (#22628)', async (type, media) => {
+    const { html } = await page({ ligne: contenu({ type, media: media as never, moodEmoji: type === 'STATUS' ? '🌅' : null }) });
     expect(ld(html).datePublished).toBeUndefined();
+    expect(ld(html).uploadDate).toBeUndefined();
+    expect(ld(html).dateCreated).toBeUndefined();
+    expect(ld(html).dateModified).toBeUndefined();
     expect(meta(html, 'article:published_time')).toBeUndefined();
+    expect(html).not.toContain(PUBLIE.toISOString());
   });
 
-  it('un réel est un VideoObject : vignette, date, durée, et le fichier que og:video annonce déjà', async () => {
+  it('un réel est un VideoObject : vignette, durée, et le fichier que og:video annonce déjà — sans uploadDate (#22628)', async () => {
     const { html } = await page({ ligne: contenu({ type: 'REEL', media: [video] }) });
     const images = metas(html, 'og:image').map(desechappe);
     expect(meta(html, 'og:type')).toBe('video.other');
@@ -248,7 +255,6 @@ describe('Les données structurées d’un contenu public', () => {
       name: 'Réel de Amani Diallo',
       description: 'Coucher de soleil sur la Petite Côte.',
       thumbnailUrl: images,
-      uploadDate: PUBLIE.toISOString(),
       duration: 'PT42S',
       contentUrl: meta(html, 'og:video'),
       author: { '@type': 'Person', name: 'Amani Diallo', url: `${ORIGIN}/u/amani` },

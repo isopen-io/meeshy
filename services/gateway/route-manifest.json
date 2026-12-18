@@ -22,7 +22,7 @@
       "authenticated-only": "Authentifié (onRequest/preHandler référence fastify.authenticate) sans requirePermission/requireHierarchy/requireSovereign détecté, donc S2 ou S3. Les deux ne se distinguent pas mécaniquement : l'appartenance à la ressource (S3) peut être vérifiée à l'intérieur du corps du handler, invisible depuis le serveur assemblé."
     }
   },
-  "routeCount": 963,
+  "routeCount": 991,
   "routes": [
     {
       "method": "DELETE",
@@ -1147,6 +1147,20 @@
     },
     {
       "method": "DELETE",
+      "path": "/api/v1/relations/:userId/location/known",
+      "module": "relationsRoutes",
+      "mountPrefix": "/api/v1/relations",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "DELETE",
       "path": "/api/v1/sounds/:id",
       "module": "anonyme~10",
       "mountPrefix": "/api/v1",
@@ -1164,6 +1178,20 @@
       "path": "/api/v1/sticker-packs/:slug/install",
       "module": "stickerPacksRoutes",
       "mountPrefix": "/api/v1/sticker-packs",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/stickers/:id",
+      "module": "stickersRoutes",
+      "mountPrefix": "/api/v1/stickers",
       "securityLevel": "inconnu",
       "securityLevelCandidates": [
         "S2",
@@ -3038,6 +3066,20 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/auth/phone/whatsapp-challenge/:challengeId",
+      "module": "whatsappVerificationRoutes",
+      "mountPrefix": "/api/v1",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S0",
+        "S1"
+      ],
+      "securityBasisKey": "no-standard-auth-hook",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/auth/reset-password/verify-token",
       "module": "passwordResetRoutes",
       "mountPrefix": "/api/v1/auth",
@@ -3516,6 +3558,20 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/conversations/:id/participants/banned",
+      "module": "anonyme~2",
+      "mountPrefix": "/api/v1",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/conversations/:id/pinned-messages",
       "module": "anonyme~2",
       "mountPrefix": "/api/v1",
@@ -3868,6 +3924,34 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/gifs/search",
+      "module": "gifsRoutes",
+      "mountPrefix": "/api/v1/gifs",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/gifs/trending",
+      "module": "gifsRoutes",
+      "mountPrefix": "/api/v1/gifs",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/hashtags/trending",
       "module": "anonyme~10",
       "mountPrefix": "/api/v1",
@@ -3919,6 +4003,20 @@
         "S1"
       ],
       "securityBasisKey": "no-standard-auth-hook",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/integrations",
+      "module": "clientIntegrationRoutes",
+      "mountPrefix": "/api/v1",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
       "hierarchyGated": false,
       "adminPrefixed": false
     },
@@ -5955,6 +6053,20 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/publishers/:slug/shops",
+      "module": "packPublisherRoutes",
+      "mountPrefix": "/api/v1/publishers",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/publishers/admin",
       "module": "packPublisherRoutes",
       "mountPrefix": "/api/v1/publishers",
@@ -6616,6 +6728,20 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/sticker-combinations",
+      "module": "stickerCombinationsRoutes",
+      "mountPrefix": "/api/v1/sticker-combinations",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/sticker-packs",
       "module": "stickerPacksRoutes",
       "mountPrefix": "/api/v1/sticker-packs",
@@ -6644,7 +6770,49 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/sticker-packs/:slug/revisions/:rev",
+      "module": "stickerPacksRoutes",
+      "mountPrefix": "/api/v1/sticker-packs",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S0",
+        "S1"
+      ],
+      "securityBasisKey": "no-standard-auth-hook",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sticker-packs/aliases",
+      "module": "stickerPacksRoutes",
+      "mountPrefix": "/api/v1/sticker-packs",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S0",
+        "S1"
+      ],
+      "securityBasisKey": "no-standard-auth-hook",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/sticker-packs/installed",
+      "module": "stickerPacksRoutes",
+      "mountPrefix": "/api/v1/sticker-packs",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sticker-packs/installed/revisions",
       "module": "stickerPacksRoutes",
       "mountPrefix": "/api/v1/sticker-packs",
       "securityLevel": "inconnu",
@@ -6681,6 +6849,48 @@
         "S3"
       ],
       "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sticker-packs/submissions/rules",
+      "module": "stickerPacksRoutes",
+      "mountPrefix": "/api/v1/sticker-packs",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/stickers/:id",
+      "module": "stickersRoutes",
+      "mountPrefix": "/api/v1/stickers",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/stickers/file/:token",
+      "module": "stickersRoutes",
+      "mountPrefix": "/api/v1/stickers",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S0",
+        "S1"
+      ],
+      "securityBasisKey": "no-standard-auth-hook",
       "hierarchyGated": false,
       "adminPrefixed": false
     },
@@ -7144,6 +7354,20 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/users/identities",
+      "module": "userRoutes",
+      "mountPrefix": "/api/v1",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/users/me/addresses",
       "module": "userRoutes",
       "mountPrefix": "/api/v1",
@@ -7461,6 +7685,20 @@
         "S3"
       ],
       "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/webhooks/whatsapp",
+      "module": "whatsappVerificationRoutes",
+      "mountPrefix": "/api/v1",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S0",
+        "S1"
+      ],
+      "securityBasisKey": "no-standard-auth-hook",
       "hierarchyGated": false,
       "adminPrefixed": false
     },
@@ -8647,6 +8885,36 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/admin/rate-limits/reset",
+      "module": "adminRateLimitRoutes",
+      "mountPrefix": "/api/v1/admin/rate-limits",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S4",
+        "S5",
+        "S6"
+      ],
+      "securityBasisKey": "admin-rank",
+      "hierarchyGated": false,
+      "adminPrefixed": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/rate-limits/users/:userId/reset",
+      "module": "adminRateLimitRoutes",
+      "mountPrefix": "/api/v1/admin/rate-limits",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S4",
+        "S5",
+        "S6"
+      ],
+      "securityBasisKey": "admin-rank",
+      "hierarchyGated": false,
+      "adminPrefixed": true
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/admin/reports",
       "module": "reportRoutes",
       "mountPrefix": "/api/v1/admin/reports",
@@ -9448,6 +9716,20 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/auth/phone/whatsapp-challenge",
+      "module": "whatsappVerificationRoutes",
+      "mountPrefix": "/api/v1",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/auth/refresh",
       "module": "authRoutes",
       "mountPrefix": "/api/v1/auth",
@@ -10167,6 +10449,20 @@
     {
       "method": "POST",
       "path": "/api/v1/directory/friend-requests",
+      "module": "directoryFriendRequestsRoutes",
+      "mountPrefix": "/api/v1/directory",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/directory/friend-requests/:id/remind",
       "module": "directoryFriendRequestsRoutes",
       "mountPrefix": "/api/v1/directory",
       "securityLevel": "inconnu",
@@ -11500,6 +11796,20 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/posts/:postId/comments/:commentId/transcribe",
+      "module": "anonyme~10",
+      "mountPrefix": "/api/v1",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/posts/:postId/comments/:commentId/translate",
       "module": "anonyme~10",
       "mountPrefix": "/api/v1",
@@ -11770,6 +12080,20 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/relations/:userId/location/ask",
+      "module": "relationsRoutes",
+      "mountPrefix": "/api/v1/relations",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/relations/:userId/location/request",
       "module": "relationsRoutes",
       "mountPrefix": "/api/v1/relations",
@@ -11813,6 +12137,20 @@
     {
       "method": "POST",
       "path": "/api/v1/relations/battery/asks/:askId/answer",
+      "module": "relationsRoutes",
+      "mountPrefix": "/api/v1/relations",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/relations/location/asks/:askId/answer",
       "module": "relationsRoutes",
       "mountPrefix": "/api/v1/relations",
       "securityLevel": "inconnu",
@@ -11929,6 +12267,48 @@
       "path": "/api/v1/sticker-packs/submissions",
       "module": "stickerPacksRoutes",
       "mountPrefix": "/api/v1/sticker-packs",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/stickers",
+      "module": "stickersRoutes",
+      "mountPrefix": "/api/v1/stickers",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/stickers/legacy-identities",
+      "module": "stickersRoutes",
+      "mountPrefix": "/api/v1/stickers",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/stickers/resolve",
+      "module": "stickersRoutes",
+      "mountPrefix": "/api/v1/stickers",
       "securityLevel": "inconnu",
       "securityLevelCandidates": [
         "S2",
@@ -12415,6 +12795,20 @@
         "S3"
       ],
       "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/webhooks/whatsapp",
+      "module": "whatsappVerificationRoutes",
+      "mountPrefix": "/api/v1",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S0",
+        "S1"
+      ],
+      "securityBasisKey": "no-standard-auth-hook",
       "hierarchyGated": false,
       "adminPrefixed": false
     },

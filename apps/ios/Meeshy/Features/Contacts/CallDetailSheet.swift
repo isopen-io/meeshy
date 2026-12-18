@@ -70,15 +70,16 @@ struct CallDetailSheet: View {
         let name = record.displayName(fallback: unknownCallerFallback)
         let peerUserId: String? = record.peer?.userId
         return VStack(spacing: MeeshySpacing.smPlus) {
-            LivePresence { MeeshyAvatar(
+            MeeshyKnownIdentity(peerUserId) { ring in LivePresence { MeeshyAvatar(
                 name: name,
                 context: .profileSheet,
                 accentColor: accentHex,
                 avatarURL: record.avatarURL,
                 moodEmoji: peerUserId.flatMap { moodEmojiResolver?($0) },
                 presenceState: peerUserId.flatMap { PresenceManager.shared.knownPresenceState(for: $0) },
+                ring: ring,
                 onMoodTap: peerUserId.flatMap { moodTapResolver?($0) }
-            ) }
+            ) } }
             Text(name)
                 .font(MeeshyFont.relative(MeeshyFont.title3Size, weight: .bold))
                 .foregroundStyle(theme.textPrimary)
@@ -197,12 +198,13 @@ struct CallDetailSheet: View {
                 .accessibilityAddTraits(.isHeader)
             ForEach(record.participants) { participant in
                 HStack(spacing: MeeshySpacing.md) {
-                    MeeshyAvatar(
+                    MeeshyKnownIdentity(participant.userId) { ring in MeeshyAvatar(
                         name: participant.displayName,
                         context: .userListItem,
                         accentColor: DynamicColorGenerator.colorForName(participant.displayName),
-                        avatarURL: participant.avatar
-                    )
+                        avatarURL: participant.avatar,
+                        ring: ring
+                    ) }
                     .accessibilityHidden(true)
                     Text(participant.displayName)
                         .font(.subheadline.weight(.medium))

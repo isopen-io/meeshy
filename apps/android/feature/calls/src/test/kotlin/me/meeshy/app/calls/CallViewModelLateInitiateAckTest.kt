@@ -1,5 +1,8 @@
 package me.meeshy.app.calls
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.every
@@ -254,5 +257,88 @@ class CallViewModelLateInitiateAckTest {
         assertThat(vm.activeCallId).isEqualTo("in-1")
         assertThat(vm.state.value.status).isEqualTo(CallStatus.INCOMING)
         verify(exactly = 0) { signalManager.emitEndAcked("in-1", any(), any()) }
+    }
+
+    private fun clearedWith(vm: CallViewModel) {
+        val store = ViewModelStore()
+        ViewModelProvider(store, object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = vm as T
+        })[CallViewModel::class.java]
+        store.clear()
+    }
+
+    @Test
+    fun `a screen torn down while the dial waits still ends the call its late ACK opens, once`() {
+        val vm = vm()
+        vm.start(outgoing)
+
+        clearedWith(vm)
+        verify(exactly = 0) { signalManager.emitEndAcked(any(), any(), any()) }
+        acks.removeFirst().complete(ack("call-1"))
+
+        endsSentFor("call-1")
+        verify(exactly = 1) { signalManager.emitEndAcked(any(), any(), any()) }
+        verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
+        mediaNeverOpened()
+    }
+
+    @Test
+    fun `a timeout, a refusal or a malformed ACK after the screen is torn down invents no end`() {
+        listOf(CallInitiateResult.Timeout, CallInitiateResult.ServerError("BUSY"), CallInitiateResult.Malformed).forEach { late ->
+            val vm = vm()
+            vm.start(outgoing)
+            clearedWith(vm)
+
+            acks.removeFirst().complete(late)
+        }
+        verify(exactly = 0) { signalManager.emitEndAcked(any(), any(), any()) }
+        verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
+        mediaNeverOpened()
+    }
+
+    @Test
+    fun `a screen torn down after the ACK leaves the identified call as today`() {
+        val vm = vm()
+        vm.start(outgoing)
+        acks.removeFirst().complete(ack("call-1"))
+
+        clearedWith(vm)
+
+        verify(exactly = 0) { signalManager.emitEndAcked(any(), any(), any()) }
+        verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
+    }
+
+    @Test
+    fun `a hang-up then a teardown before the ACK end that call once in all`() {
+        val vm = vm()
+        vm.start(outgoing)
+        vm.hangUp()
+        clearedWith(vm)
+
+        acks.removeFirst().complete(ack("call-1"))
+
+        endsSentFor("call-1")
+        verify(exactly = 1) { signalManager.emitEndAcked(any(), any(), any()) }
+        verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
+        mediaNeverOpened()
+    }
+
+    @Test
+    fun `a teardown while a redial and the first dial both wait ends each call its ACK opens, once`() {
+        val vm = vm()
+        vm.start(outgoing)
+        vm.hangUp()
+        vm.dismiss()
+        vm.start(outgoing)
+        clearedWith(vm)
+
+        acks.removeFirst().complete(ack("call-1"))
+        acks.removeFirst().complete(ack("call-2"))
+
+        endsSentFor("call-1")
+        endsSentFor("call-2")
+        verify(exactly = 2) { signalManager.emitEndAcked(any(), any(), any()) }
+        mediaNeverOpened()
     }
 }

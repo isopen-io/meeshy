@@ -20,6 +20,8 @@ import { ThreadReturnToBottom } from '@/components/thread-return-to-bottom';
 import { ThreadWriteLock } from '@/components/thread-write-lock';
 import { ThreadComposerChrome } from '@/components/thread-composer-chrome';
 import { ThreadError, ThreadRefused, ThreadSkeleton } from '@/components/thread-states';
+import { apiConfig } from '@/lib/api/config';
+import { appearanceReadingModeOf } from '@/lib/reading-mode/appearance-reading-mode';
 import { apiDeps } from '@/lib/api/deps';
 import { useConversationsSnapshot, useSealedThread, useThreadData } from '@/lib/api/query';
 import { markCaughtUp } from '@/lib/api/receipts';
@@ -37,7 +39,7 @@ import { useColorScheme } from '@/lib/use-color-scheme';
 import { conversationStore } from '@/lib/conversation-store';
 import { isGroup, titleOf, unreadOf } from '@/lib/view/conversation';
 import { useOptionalRoute } from '@/lib/router';
-import { mergeTimeline, place } from '@/lib/grouping';
+import { mergeTimeline } from '@/lib/grouping';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useDeviceTranslation } from '@/lib/device-translation/use-device-translation';
@@ -46,8 +48,8 @@ import { useTypistAvatar } from '@/lib/view/use-typist-avatar';
 import { useSend } from '@/lib/view/use-send';
 import { useHeaderMemory } from '@/lib/view/use-header-memory';
 import { useMessageMenu } from '@/lib/view/use-message-menu';
-import { menuConversationOf, menuViewerOf, webRepliesToMessage } from '@/lib/view/message-action-scope';
-import { useServedGlobalRole } from '@/lib/view/use-admin-access';
+import { webRepliesToMessage } from '@/lib/view/message-action-scope';
+import { useActionScope } from '@/lib/view/use-action-scope';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useOnline } from '@/lib/net/online';
 import { useThreadTyping } from '@/lib/view/use-thread-typing';
@@ -89,6 +91,7 @@ import { threadAnchorOf } from '@/lib/view/thread-anchor';
 import { useThreadJump } from '@/lib/view/use-thread-jump';
 import { summaryExits } from '@/lib/view/summary-exits';
 import { ThreadMediaContext, useThreadMediaValue } from '@/lib/view/thread-media-context';
+import { useThreadStickerDuos } from '@/lib/stickers/use-sticker-duos';
 import { ThreadMessageSheets } from './thread-sheets';
 import { ThreadModes } from './thread-modes';
 
@@ -322,10 +325,8 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
   const conversationEncryptionMode = conversation?.encryptionMode ?? null;
   useDeviceTranslation({ messages: threadData.messages, readerLanguages, viewerId: viewer.id ?? '', conversationEncryptionMode });
   useSharedTranslations({ conversationId, messages: threadData.messages, readerLanguages, viewerId: viewer.id ?? '', conversationEncryptionMode });
-  /* Les séparateurs de jour sont du CHROME : ils parlent la langue
-     d'interface, jamais celle du Prisme (#10817). */
   const interfaceLanguage = currentInterfaceLanguage();
-  const placed = useMemo(() => place(messages, { locale: interfaceLanguage }), [messages, interfaceLanguage]);
+  const { placed, stickerReplyTarget } = useThreadStickerDuos({ messages, interfaceLanguage, readerLanguage: readerLanguages[0], viewerId: viewer.id ?? '' });
   const group = conversation !== undefined && isGroup(conversation);
   /** LES TROIS QUI PARLENT LE PLUS dans ce qui est chargé (#7830) — groupe seulement. */
   const activeMembers = useMemo(() => (group ? topActiveMembers(messages, viewer.id ?? '') : []), [group, messages, viewer.id]);
@@ -472,8 +473,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
    * citation, d'où qu'elle vienne, ne monte que si la loi du menu l'admet
    * (`webRepliesToMessage`, #11372 : le même lecteur, la même conversation).
    */
-  const platformRole = useServedGlobalRole();
-  const actionScope = { viewer: menuViewerOf({ viewer, participants: conversation?.participants, conversation, platformRole }), conversation: menuConversationOf(conversation) };
+  const actionScope = useActionScope({ conversationId, viewer, conversation });
   const sendFailed = (id: string) => deliveryOf(id) === 'failed' && !permanentOf(id);
   const compose = useThreadCompose({
     store: draftStore,
@@ -484,6 +484,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     send,
     announce: announcer.announce,
     replyable: (m) => webRepliesToMessage(m, actionScope, { now: Date.now(), failed: sendFailed(m.id) }),
+    stickerReplyTarget,
   });
   const composeSend = compose.onSend;
   const returnToPresent = threadData.returnToPresent;
@@ -723,11 +724,8 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
         onDismissFlame={header.dismissFlame}
         flameReplay={flameReplay}
         onOpenDetails={openDetails}
-        currentRowTitle={reading.currentRow?.title ?? ''}
-        isAuto={reading.readingDecision.reason !== 'sticky'}
         readingMenuRows={reading.readingMenuRows}
         onSelectReadingMode={reading.selectReadingMode}
-        onResetReadingModeToAuto={reading.resetReadingModeToAuto}
         preview={preview !== undefined}
         onJumpToMessage={jump.requestJump}
         composing={chrome.composerEngaged}
@@ -976,6 +974,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
         onRequestDeparture={
           signedIn ? (kind) => requestDeparture({ conversationId: conversation.id, kind, returnToList: true }) : undefined
         }
+        readingMode={appearanceReadingModeOf(reading, apiConfig.readingModesEnabled)}
       />
 
       <ThreadMessageSheets

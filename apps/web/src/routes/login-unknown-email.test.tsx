@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import type { ApiResult } from '@/lib/api/http';
 import type { LoginRequest, LoginResponseData } from '@/lib/api/auth';
 import { forgetPendingVerification, pendingVerificationFor } from '@/lib/pending-verification';
-import { LoginDoors } from '@/routes/login';
+import { LoginForm } from '@/routes/login';
 import { typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -18,7 +18,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 beforeAll(() => {
-  ensureHappyDomRegistered({ url: 'http://localhost/login?methode=password' });
+  ensureHappyDomRegistered({ url: 'http://localhost/login' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
 });
 
@@ -36,7 +36,7 @@ afterEach(() => {
   });
   container.remove();
   forgetPendingVerification();
-  window.history.replaceState({}, '', '/login?methode=password');
+  window.history.replaceState({}, '', '/login');
 });
 
 function loginStub(response: ApiResult<LoginResponseData>) {
@@ -53,7 +53,7 @@ function mount(login: (request: LoginRequest) => Promise<ApiResult<LoginResponse
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => {
-    root.render(<LoginDoors method="password" next={next} passwordLogin={login} />);
+    root.render(<LoginForm next={next} passwordLogin={login} />);
   });
   return container;
 }
@@ -69,17 +69,17 @@ async function signInWith(el: HTMLElement, username: string, password: string) {
 
 const here = () => new URL(window.location.href);
 
-describe('/login?methode=password — e-mail inconnu ⇒ l’écran du code (#8034)', () => {
+describe('/login — mot de passe rempli, e-mail inconnu ⇒ l’écran du code (#8034)', () => {
   test('compte créé : on arrive sur /auth/verify-email avec l’adresse servie, le mot de passe est retenu', async () => {
     const stub = loginStub({ ok: true, status: 200, data: { status: 'verification-required', accountCreated: true, email: 'neuf@x.io' } });
     const el = mount(stub.login);
 
     await signInWith(el, 'Neuf@X.io', 'secret-1');
 
-    expect(stub.calls[0]).toEqual({ username: 'Neuf@X.io', password: 'secret-1' });
+    expect(stub.calls[0]).toEqual({ username: 'Neuf@X.io', password: 'secret-1', rememberDevice: true });
     expect(here().pathname).toBe('/auth/verify-email');
     expect(here().searchParams.get('email')).toBe('neuf@x.io');
-    expect(pendingVerificationFor('neuf@x.io')).toEqual({ email: 'neuf@x.io', password: 'secret-1', accountCreated: true });
+    expect(pendingVerificationFor('neuf@x.io')).toEqual({ email: 'neuf@x.io', password: 'secret-1', accountCreated: true, keepsSession: true });
   });
 
   test('le mot de passe ne voyage JAMAIS dans l’adresse', async () => {

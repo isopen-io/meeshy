@@ -28,7 +28,7 @@ import {
 } from '@/lib/send/attachments';
 import { releasePreviewUrl } from '@/lib/send/attachment-preview-url';
 import { guestKindsAllowMime, type GuestAttachments } from '@/lib/send/guest-attachment-policy';
-import { pastedContentOf, routePastedContent, textOriginAfterEdit, textOriginAfterPaste, type TextOrigin } from '@/lib/send/paste-route';
+import { textOriginAfterEdit, type TextOrigin } from '@/lib/send/paste-route';
 import {
   contactCardFile,
   contactFromVCardFile,
@@ -69,7 +69,9 @@ import { useMentionField } from '@/lib/view/use-mention-field';
 import { enterKeyIntent } from '@/lib/view/ime-enter';
 import { useWindowFileDrop } from '@/lib/view/use-window-file-drop';
 import { ComposerDropVeil } from './composer-drop-veil';
+import { handleComposerPaste } from './composer-paste';
 import { usePollComposer } from './composer-poll';
+import { registerBuiltStickerSender } from '@/lib/stickers/sticker-build-request';
 
 /**
  * LE PANNEAU D'EFFETS, CHARGÉ À LA DEMANDE (#6175, panneau inline depuis
@@ -673,11 +675,11 @@ export const Composer = memo(function Composer({
     });
   };
 
+  /* L'EMOJI S'ÉCRIT D'UN CLIC, LA FEUILLE RESTE OUVERTE (#23058) : le suivant s'écrit après lui. */
   const insertEmoji = (emoji: string) => {
     const el = field.current;
     const start = el?.selectionStart ?? text.length;
     const end = el?.selectionEnd ?? text.length;
-    setEmojiSheetOpen(false);
     mention.write(`${text.slice(0, start)}${emoji}${text.slice(end)}`, start + emoji.length);
   };
 
@@ -688,6 +690,13 @@ export const Composer = memo(function Composer({
    * jointe, le descripteur (`{ stickerId }`, ou `{ templateId: 'mee.…' }`
    * pour Mee et Meo, #9034) dans le champ `sticker` du corps.
    */
+  /* UN GIF CHOISI PART TOUT DE SUITE (#22997), comme un sticker : une pièce jointe animée, sans texte. Il se choisit dans
+     la puce « GIF » de la feuille des stickers (#23058), qui se referme. */
+  const sendGif = (file: File) => {
+    setStickerSheetOpen(false);
+    onSend({ text: '', attachments: [pendingAttachmentOf(file)], language: compose.language, protection: effective, place: null });
+  };
+
   const sendSticker = ({ file, sticker }: { readonly file: File; readonly sticker: MessageSticker }) => {
     setStickerSheetOpen(false);
     onSend({
@@ -699,6 +708,9 @@ export const Composer = memo(function Composer({
       sticker,
     });
   };
+  const sendStickerRef = useRef(sendSticker);
+  sendStickerRef.current = sendSticker;
+  useEffect(() => registerBuiltStickerSender((picked) => sendStickerRef.current(picked)), []);
 
   /**
    * RETIRER UNE PIÈCE AVANT L'ENVOI EST LE SEUL GESTE QUI SAIT QUE SON URL
@@ -854,15 +866,21 @@ export const Composer = memo(function Composer({
 
       {emojiSheetOpen ? (
         <Suspense fallback={null}>
-          <ComposerEmojiSheet onPick={insertEmoji} onClose={() => setEmojiSheetOpen(false)} />
+          <ComposerEmojiSheet onPick={insertEmoji} onClose={() => setEmojiSheetOpen(false)} restoreFocusTo={field.current} />
         </Suspense>
       ) : null}
 
       {stickerSheetOpen ? (
         <Suspense fallback={null}>
-          <ComposerStickerSheet onPick={sendSticker} onClose={() => setStickerSheetOpen(false)} />
+          <ComposerStickerSheet
+            draft={text}
+            onPick={sendSticker}
+            {...(guestAttachments === undefined ? { onPickGif: sendGif } : {})}
+            onClose={() => setStickerSheetOpen(false)}
+          />
         </Suspense>
       ) : null}
+
 
       {fileHovering ? <ComposerDropVeil language={uiLanguage} /> : null}
 
@@ -994,24 +1012,9 @@ export const Composer = memo(function Composer({
                 el.style.height = 'auto';
                 el.style.height = `${Math.min(el.scrollHeight, 5 * 22)}px`;
               }}
-              /* CE QU'ON COLLE PART TOUJOURS (#9037) — un fichier devient la
-                 pièce, un texte qui dépasserait la limite du serveur part en
-                 `.txt` ; le reste est laissé au navigateur (`paste-route.ts`). */
-              onPaste={(e) => {
-                const el = e.currentTarget;
-                const pasted = pastedContentOf(e.clipboardData);
-                const decision = routePastedContent({
-                  pasted,
-                  current: el.value,
-                  selection: { start: el.selectionStart, end: el.selectionEnd },
-                  now: new Date(),
-                  ...(maxLength === undefined ? {} : { maxLength }),
-                });
-                textOrigin.current = textOriginAfterPaste(textOrigin.current, decision, pasted.text);
-                if (decision.kind === 'native') return;
-                e.preventDefault();
-                addFiles(decision.files, 'pasted');
-              }}
+              onPaste={(e) =>
+                handleComposerPaste(e, { maxLength, textOrigin, addFiles, onSticker: sendSticker, insertText: insertEmoji, language: uiLanguage })
+              }
               onClick={(e) => mention.syncCaret(e.currentTarget)}
               onKeyUp={(e) => {
                 mention.syncCaret(e.currentTarget);

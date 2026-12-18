@@ -1,4 +1,4 @@
-import { NEARBY_DENSITY_TYPES, type NearbyDensityCell, type NearbyDensityType } from '@meeshy/shared/types/nearby-density';
+import { NEARBY_DENSITY_COUNTED_TYPES, type NearbyDensityCell, type NearbyDensityCountedType } from '@meeshy/shared/types/nearby-density';
 
 import type { FeedPost } from '@/lib/api/feed-pages';
 import { sharedLocationDistanceMeters } from '@/lib/shared-locations/shared-location-sending';
@@ -33,7 +33,8 @@ export const PUBLICATION_MODES = ['density', 'pins', 'list'] as const;
 export type PublicationMode = (typeof PUBLICATION_MODES)[number];
 export const DEFAULT_PUBLICATION_MODE: PublicationMode = 'density';
 
-export type PublicationKind = NearbyDensityType;
+export type PublicationKind = NearbyDensityCountedType;
+export const PUBLICATION_KINDS: readonly PublicationKind[] = NEARBY_DENSITY_COUNTED_TYPES;
 
 /** Une publication posée sur la carte, au point que son auteur a consenti à rendre trouvable. */
 export type MapPublication = {
@@ -126,7 +127,7 @@ export type DensityPaint = { readonly kind: 'neutral' } | { readonly kind: 'type
 const NEUTRAL_ALPHA = 0.22;
 
 /** Les types allumés par les puces (#22650) : tous, tant qu'aucun filtre n'est posé. */
-export const ALL_PUBLICATION_KINDS: ReadonlySet<PublicationKind> = new Set(NEARBY_DENSITY_TYPES);
+export const ALL_PUBLICATION_KINDS: ReadonlySet<PublicationKind> = new Set(PUBLICATION_KINDS);
 
 type KindCounts = Readonly<Record<PublicationKind, number>>;
 
@@ -134,12 +135,13 @@ type KindCounts = Readonly<Record<PublicationKind, number>>;
 const litCounts = (cell: NearbyDensityCell, enabled: ReadonlySet<PublicationKind>): KindCounts | null => {
   const byType = cell.byType;
   if (byType === undefined) return null;
-  return { POST: enabled.has('POST') ? Math.max(0, byType.POST) : 0, REEL: enabled.has('REEL') ? Math.max(0, byType.REEL) : 0, STORY: enabled.has('STORY') ? Math.max(0, byType.STORY) : 0 };
+  const lit = (kind: PublicationKind): number => (enabled.has(kind) ? Math.max(0, byType[kind] ?? 0) : 0);
+  return { POST: lit('POST'), REEL: lit('REEL'), STORY: lit('STORY'), STATUS: lit('STATUS') };
 };
 
-const sumOf = (counts: KindCounts | null): number => (counts === null ? 0 : counts.POST + counts.REEL + counts.STORY);
+const sumOf = (counts: KindCounts | null): number => (counts === null ? 0 : PUBLICATION_KINDS.reduce((sum, kind) => sum + counts[kind], 0));
 
-const allLit = (enabled: ReadonlySet<PublicationKind>): boolean => NEARBY_DENSITY_TYPES.every((type) => enabled.has(type));
+const allLit = (enabled: ReadonlySet<PublicationKind>): boolean => PUBLICATION_KINDS.every((type) => enabled.has(type));
 
 /** Le compte le plus fourni parmi les cellules typées, sur les types allumés seulement : l'intensité se renormalise au filtre. */
 export const densityPeak = (cells: readonly NearbyDensityCell[], enabled: ReadonlySet<PublicationKind> = ALL_PUBLICATION_KINDS): number =>
@@ -155,7 +157,7 @@ export function densityPaint(cell: NearbyDensityCell, peak: number, enabled: Rea
   if (counts === null) return allLit(enabled) ? { kind: 'neutral' } : null;
   const sum = sumOf(counts);
   if (sum <= 0) return null;
-  const shares: DensityShares = { POST: counts.POST / sum, REEL: counts.REEL / sum, STORY: counts.STORY / sum };
+  const shares: DensityShares = { POST: counts.POST / sum, REEL: counts.REEL / sum, STORY: counts.STORY / sum, STATUS: counts.STATUS / sum };
   return { kind: 'typed', shares, intensity: peak > 0 ? Math.min(1, sum / peak) : 1 };
 }
 
@@ -163,7 +165,7 @@ export function densityPaint(cell: NearbyDensityCell, peak: number, enabled: Rea
 export function dominantKind(cell: NearbyDensityCell, enabled: ReadonlySet<PublicationKind> = ALL_PUBLICATION_KINDS): PublicationKind | null {
   const counts = litCounts(cell, enabled);
   if (counts === null) return null;
-  const [first, second] = NEARBY_DENSITY_TYPES.filter((type) => counts[type] > 0).sort((left, right) => counts[right] - counts[left]);
+  const [first, second] = PUBLICATION_KINDS.filter((type) => counts[type] > 0).sort((left, right) => counts[right] - counts[left]);
   if (first === undefined) return null;
   return second !== undefined && counts[second] === counts[first] ? null : first;
 }
@@ -175,19 +177,25 @@ const TOKEN: Readonly<Record<PublicationKind | 'neutral', string>> = {
   POST: 'var(--map-publication-post)',
   REEL: 'var(--map-publication-reel)',
   STORY: 'var(--map-publication-story)',
+  STATUS: 'var(--map-publication-status)',
   neutral: 'var(--map-publication-neutral)',
 };
 
 const percent = (value: number): string => `${Math.round(value * 1000) / 10}%`;
 
+const restShares = (shares: DensityShares, head: PublicationKind, weight: number): DensityShares => {
+  const share = (kind: PublicationKind): number => (kind === head ? 0 : shares[kind] / weight);
+  return { POST: share('POST'), REEL: share('REEL'), STORY: share('STORY'), STATUS: share('STATUS') };
+};
+
 /** Le mélange des types allumés, pondéré par leur part : `color-mix` imbriqués, un type pur reste son jeton. */
 function mixedTint(shares: DensityShares): string {
-  const present = NEARBY_DENSITY_TYPES.filter((type) => shares[type] > 0);
+  const present = PUBLICATION_KINDS.filter((type) => shares[type] > 0);
   const [head, ...rest] = present;
   if (head === undefined) return TOKEN.neutral;
   if (rest.length === 0) return TOKEN[head];
   const restWeight = rest.reduce((sum, type) => sum + shares[type], 0);
-  const restTint = mixedTint(Object.fromEntries(NEARBY_DENSITY_TYPES.map((type) => [type, type === head ? 0 : shares[type] / restWeight])) as DensityShares);
+  const restTint = mixedTint(restShares(shares, head, restWeight));
   return `color-mix(in srgb, ${TOKEN[head]} ${percent(shares[head])}, ${restTint})`;
 }
 
@@ -244,7 +252,7 @@ export const publicationsNearestFirst = (publications: readonly MapPublication[]
     .map((item) => ({ ...item, distanceMeters: sharedLocationDistanceMeters(center, item.point) }))
     .sort((a, b) => a.distanceMeters - b.distanceMeters || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
-const PUBLICATION_PATH: Readonly<Record<PublicationKind, string>> = { POST: '/post/', REEL: '/reel/', STORY: '/story/' };
+const PUBLICATION_PATH: Readonly<Record<PublicationKind, string>> = { POST: '/post/', REEL: '/reel/', STORY: '/story/', STATUS: '/mood/' };
 
 export const publicationHref = (publication: Pick<MapPublication, 'id' | 'kind'>): string => `${PUBLICATION_PATH[publication.kind]}${encodeURIComponent(publication.id)}`;
 

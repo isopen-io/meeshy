@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import Meeshy
 import MeeshySDK
 
@@ -20,6 +21,24 @@ final class ConversationComposerStateTests: XCTestCase {
         ]
         state.pendingMediaFiles[attachmentId] = originalURL
         return state
+    }
+
+    /// Retirer une pièce de la zone l'ôte avec sa vignette et sa marque de Kernel, et rend le fichier à effacer ;
+    /// les autres pièces restent intactes.
+    func test_detach_dropsThePieceWithItsThumbnailAndKernelMark_andHandsBackItsFile() {
+        var state = makeStateWithAudio(attachmentId: "audio-1", originalURL: URL(fileURLWithPath: "/tmp/a.m4a"))
+        state.pendingAttachments.append(MessageAttachment(id: "audio-2", mimeType: "audio/mp4", duration: 1000, channels: 1))
+        state.pendingMediaFiles["audio-2"] = URL(fileURLWithPath: "/tmp/b.m4a")
+        state.pendingThumbnails["audio-1"] = UIImage()
+        state.kernelPieceIds = ["audio-1", "audio-2"]
+
+        let files = state.detach(["audio-1"])
+
+        XCTAssertEqual(files, [URL(fileURLWithPath: "/tmp/a.m4a")])
+        XCTAssertEqual(state.pendingAttachments.map(\.id), ["audio-2"])
+        XCTAssertEqual(Array(state.pendingMediaFiles.keys), ["audio-2"])
+        XCTAssertNil(state.pendingThumbnails["audio-1"])
+        XCTAssertEqual(state.kernelPieceIds, ["audio-2"])
     }
 
     func test_openDoor_camera_presentsTheCamera() {

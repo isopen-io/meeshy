@@ -49,6 +49,11 @@ public data class UniversalComposerSpec(
     val onRemovePlace: () -> Unit = {},
     /** #14661 — un panneau du composeur (pièces, emojis, effets, caméra, stickers, lieu) ou un vocal est ouvert : l'hôte se retient. */
     val onPanelOpenChange: (Boolean) -> Unit = {},
+    /**
+     * #22970 — le sticker choisi part d'un geste avec sa recette (web `onSendSticker`) ; absent, son image rejoint les pièces
+     * par [onAttachFile]. La porte sticker reste gouvernée par la réception des pièces.
+     */
+    val onSendSticker: ((ComposerStickerPick) -> Unit)? = null,
 ) {
     /** Le réglage effectif : celui de la surface, sans les portes qu'elle ne sait pas servir. */
     val effectiveConfiguration: ComposerConfiguration

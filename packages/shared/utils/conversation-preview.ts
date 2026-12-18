@@ -283,16 +283,19 @@ export function composeConversationPreview(input: ConversationPreviewInput): Con
   return messageLine(lastMessage, input, str);
 }
 
+/**
+ * #24305, #24312 — logo d'appel + ce qu'il est (« En appel vidéo ») ; au-delà de
+ * deux participants, le compteur s'ajoute : « En appel vidéo 3 👥 ». Aucune
+ * durée : le bandeau d'appel la porte. La pastille « Joindre » / « Dedans » dit le reste.
+ */
 function activeCallLine(call: ConversationActiveCall, str: Str): ConversationPreview {
   const count = Math.max(0, Math.floor(call.participantCount));
+  const named = str(call.kind === 'video' ? 'call.live.video' : 'call.live.audio');
   return preview({
     kind: 'active-call',
     tone: 'success',
     icon: call.kind === 'video' ? 'call-video' : 'call-audio',
-    segments: [
-      label(str('call.active')),
-      ...(count > 0 ? [label(str(count === 1 ? 'call.participants.one' : 'call.participants.other', { count }))] : []),
-    ],
+    segments: [label(count > 2 ? `${named} ${count} 👥` : named)],
     action: 'join',
   });
 }

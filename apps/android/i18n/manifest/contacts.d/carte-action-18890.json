@@ -37,14 +37,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "location_map_fresh_live",
-          "status": "android-only"
-        },
-        {
-          "androidName": "location_map_fresh_stale",
-          "status": "android-only"
-        },
-        {
           "androidName": "location_map_directions",
           "status": "android-only"
         },

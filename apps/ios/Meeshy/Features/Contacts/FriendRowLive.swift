@@ -12,6 +12,8 @@ struct FriendLiveSignals: Equatable {
     var battery: BatteryReaderState?
     var distance: BloodDistanceState?
     var position: SharedLocationEntry?
+    /// Sa dernière position connue (« Tu es où ? », #23175) : la mini-carte la montre quand il ne partage rien en direct.
+    var known: LocationKnownPosition?
 }
 
 /// Abonne la ligne d'un ami aux flux que l'en-tête et la carte lisent déjà (`ListeningCenter`, `BatteryLiveState`,
@@ -54,6 +56,12 @@ struct FriendLive<Content: View>: View {
                 signals.position = nil
                 for await next in FriendPreviewPlace.position(of: userId).values {
                     signals.position = next
+                }
+            }
+            .task(id: userId) {
+                signals.known = nil
+                for await next in FriendPreviewKnownMap.known(of: userId).values {
+                    signals.known = next
                 }
             }
             .task(id: signals.distance?.expiresAt) { await expireDistance() }
@@ -124,11 +132,6 @@ final class FriendFlameDirectory: ObservableObject {
         guard let entry = entries[userId] else { return nil }
         return store.displayed(for: entry.conversationId, seed: entry.seed, at: now)
     }
-
-    /// Les séries de mes amis, pour la pastille du bouton Amis.
-    func snapshots(of friendIds: Set<String>, at now: Date = Date()) -> [ConversationEngagementSnapshot?] {
-        friendIds.map { snapshot(for: $0, at: now) }
-    }
 }
 
 // MARK: - La ligne posée par les listes
@@ -187,11 +190,14 @@ struct FriendFlamePill: View, Equatable {
     }
 }
 
-/// La ligne de détail : le cercle, la distance d'un Sang, « Vu il y a … », séparés par « · ». Décorative pour
-/// VoiceOver : le libellé de la ligne la dit.
+/// La ligne de détail : « (flèche) 3,2 km » d'un Sang, « (horloge) il y a 2 h », séparés par « · ». Le cercle n'y est
+/// plus écrit : la pastille de l'avatar le porte. Décorative pour VoiceOver : le libellé de la ligne dit tout.
 struct FriendRowDetailLine: View, Equatable {
-    let parts: [FriendRowDetail.Part]
+    let parts: [FriendRowDetail.Shown]
     let isDark: Bool
+
+    /// L'horloge qui remplace « Vu ».
+    static let lastSeenSymbol = "clock"
 
     var body: some View {
         HStack(spacing: MeeshySpacing.xs) {
@@ -209,20 +215,11 @@ struct FriendRowDetailLine: View, Equatable {
     }
 
     @ViewBuilder
-    private func item(_ part: FriendRowDetail.Part) -> some View {
+    private func item(_ part: FriendRowDetail.Shown) -> some View {
         switch part {
-        case .circle(let level):
-            Label {
-                Text(CircleLevelNames.title(of: level))
-            } icon: {
-                Image(meeshySymbol: AvatarCircleBadge.glyph(level))
-            }
-            .labelStyle(.titleAndIcon)
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(isDark ? MeeshyColors.indigo300 : MeeshyColors.indigo700)
         case .distance(let value):
             Label {
-                Text(BloodDistanceWording.line(value))
+                Text(BloodDistanceWording.figure(value))
             } icon: {
                 Image(systemName: BloodDistanceWording.iconName)
             }
@@ -230,8 +227,13 @@ struct FriendRowDetailLine: View, Equatable {
             .font(.caption2.weight(.semibold))
             .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))
         case .lastSeen(let date):
-            Text(FriendRowDetail.lastSeenText(date))
-                .foregroundStyle(MeeshyColors.textMuted(isDark: isDark))
+            Label {
+                Text(FriendRowDetail.lastSeenShown(date))
+            } icon: {
+                Image(systemName: FriendRowDetailLine.lastSeenSymbol)
+            }
+            .labelStyle(.titleAndIcon)
+            .foregroundStyle(MeeshyColors.textMuted(isDark: isDark))
         }
     }
 }

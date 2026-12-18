@@ -14,12 +14,18 @@ import { mediaCoordinator, type MediaCoordinator } from './media-coordinator';
 const coordinated = new WeakSet<HTMLMediaElement>();
 const nativeKeys = { next: 0 };
 
-export function coordinateNativeMedia(element: HTMLMediaElement | null, coordinator: MediaCoordinator = mediaCoordinator): void {
+export type NativeMediaCoordination = {
+  /** Joue PAR-DESSUS le média en cours, qui reprend quand celui-ci se tait (le vocal d'un commentaire, #24200). */
+  readonly over?: boolean | undefined;
+};
+
+export function coordinateNativeMedia(element: HTMLMediaElement | null, coordinator: MediaCoordinator = mediaCoordinator, { over = false }: NativeMediaCoordination = {}): void {
   if (element === null || coordinated.has(element)) return;
   coordinated.add(element);
   nativeKeys.next += 1;
   const key = `native#${nativeKeys.next}`;
-  const claim = (): void => coordinator.claim(key, () => element.pause(), () => void (element.isConnected ? element.play().catch(() => undefined) : undefined));
+  const take = over ? coordinator.claimOver : coordinator.claim;
+  const claim = (): void => take(key, () => element.pause(), () => void (element.isConnected ? element.play().catch(() => undefined) : undefined));
   const release = (): void => coordinator.release(key);
   element.addEventListener('play', claim);
   element.addEventListener('enterpictureinpicture', claim);

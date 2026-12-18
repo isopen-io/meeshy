@@ -99,16 +99,6 @@ jest.mock('@meeshy/shared/types/api-schemas', () => ({
   errorResponseSchema: {},
 }));
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    REACTION_ADDED: 'reaction:added',
-    REACTION_REMOVED: 'reaction:removed',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-  },
-}));
-
 // ─── Import SUT after mocks ────────────────────────────────────────────────────
 import reactionRoutes from '../../../routes/reactions';
 import { PARTICIPATION_VIVANTE } from '../../../routes/conversations/utils/access-control';

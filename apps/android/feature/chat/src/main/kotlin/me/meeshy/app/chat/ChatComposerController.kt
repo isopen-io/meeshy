@@ -3,6 +3,7 @@ package me.meeshy.app.chat
 import me.meeshy.sdk.model.composer.ComposerDraftOrigin
 import me.meeshy.sdk.model.ContentOrigin
 import me.meeshy.sdk.model.media.UploadProvenance
+import me.meeshy.sdk.e2ee.libsignal.EndToEndGesture
 import me.meeshy.sdk.e2ee.libsignal.EndToEndThreadAccess
 import androidx.work.WorkManager
 import java.io.File
@@ -326,11 +327,11 @@ internal class ChatComposerController(
     private fun startTypingEmission() {
         if (!isEmittingTyping) {
             isEmittingTyping = true
-            messageSocketManager.emitTypingStart(conversationId)
+            emitTyping(active = true)
             typingReemitJob = scope.launch {
                 while (true) {
                     delay(TYPING_REEMIT_MS)
-                    messageSocketManager.emitTypingStart(conversationId)
+                    emitTyping(active = true)
                 }
             }
         }
@@ -341,6 +342,18 @@ internal class ChatComposerController(
         }
     }
 
+    /** In an end-to-end conversation the typing is an encrypted signal (#14618): it never says in clear who writes to whom. */
+    private fun emitTyping(active: Boolean) {
+        val screen = state.value
+        when {
+            !screen.isEndToEnd && active -> messageSocketManager.emitTypingStart(conversationId)
+            !screen.isEndToEnd -> messageSocketManager.emitTypingStop(conversationId)
+            else -> screen.directPeerUserId?.takeIf { screen.endToEndTextOpen }?.let { peer ->
+                endToEnd.perform(conversationId, peer, EndToEndGesture.Typing(active))
+            }
+        }
+    }
+
     private fun stopTypingEmission() {
         typingReemitJob?.cancel()
         typingReemitJob = null
@@ -348,7 +361,7 @@ internal class ChatComposerController(
         typingIdleJob = null
         if (!isEmittingTyping) return
         isEmittingTyping = false
-        messageSocketManager.emitTypingStop(conversationId)
+        emitTyping(active = false)
     }
 
     /** Ends the typing emission when the screen is torn down — the peers must not see a ghost. */

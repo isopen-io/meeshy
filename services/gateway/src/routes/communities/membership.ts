@@ -22,7 +22,7 @@ import {
   sendBadRequest
 } from '../../utils/response.js';
 import { CommunityRole } from './types';
-import { communityTextAsWritten, joinLinkStateFor } from './serialization';
+import { activeMembershipOf, communityTextAsWritten, COMMUNITY_NOT_FOUND, hiddenFromViewer, joinLinkStateFor } from './serialization';
 import { communityGuardsItsSalons, exitCommunitySalons } from '../../services/conversations/communitySalonExit';
 import { isAddableUser } from './addable-user';
 import {
@@ -176,7 +176,7 @@ export async function registerMembershipRoutes(
   fastify.post('/communities/:id/join', {
     onRequest: [fastify.authenticate],
     schema: {
-      description: 'Join a public community. The authenticated user is added as a member with the "member" role. Private communities cannot be joined directly - use an invite instead. Optional body `{ via: "link" }` records an entry through the community link (#19429). A public community that validates each entry (`requiresJoinApproval`) records a join request instead: a client that sends `{ acceptsPending: true }` gets 202 with the pending request, an older client gets 409 `COMMUNITY_JOIN_PENDING`; a request within 7 days of a refusal gets 403 `COMMUNITY_JOIN_COOLDOWN`; joining `via: "link"` while a steward paused the link gets 403 `COMMUNITY_LINK_PAUSED` (#19661).',
+      description: 'Join a public community. The authenticated user is added as a member with the "member" role. Private communities cannot be joined directly - use an invite instead; a stranger gets the same 404 as an unknown id (#21978), a member 403. Optional body `{ via: "link" }` records an entry through the community link (#19429). A public community that validates each entry (`requiresJoinApproval`) records a join request instead: a client that sends `{ acceptsPending: true }` gets 202 with the pending request, an older client gets 409 `COMMUNITY_JOIN_PENDING`; a request within 7 days of a refusal gets 403 `COMMUNITY_JOIN_COOLDOWN`; joining `via: "link"` while a steward paused the link gets 403 `COMMUNITY_LINK_PAUSED` (#19661).',
       tags: ['communities'],
       summary: 'Join a public community',
       params: {
@@ -261,11 +261,23 @@ export async function registerMembershipRoutes(
       const community = await fastify.prisma.community.findFirst({
         // #8876 — on ne rejoint pas une communauté désactivée par l'administration.
         where: { id, isActive: true },
-        select: { id: true, isPrivate: true, createdBy: true, requiresJoinApproval: true, joinLinkPausedAt: true }
+        select: {
+          id: true,
+          isPrivate: true,
+          createdBy: true,
+          requiresJoinApproval: true,
+          joinLinkPausedAt: true,
+          members: { where: activeMembershipOf(userId), select: { role: true }, take: 1 }
+        }
       });
 
       if (!community) {
-        return sendNotFound(reply, 'Community not found');
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
+      }
+
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+      if (hiddenFromViewer(community, userId)) {
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
       }
 
       // Une communauté privée reste sur invitation (#19429) : la validation
@@ -402,8 +414,9 @@ export async function registerMembershipRoutes(
         where: { communityId: id, userId, isActive: true }
       });
 
+      // #21978 — l'étranger d'une communauté privée lit le refus d'un identifiant inventé, mot pour mot.
       if (!activeMembership) {
-        return sendNotFound(reply, 'You are not a member of this community');
+        return sendNotFound(reply, community.isPrivate ? COMMUNITY_NOT_FOUND : 'You are not a member of this community');
       }
 
       const leftAt = new Date();
@@ -523,6 +536,11 @@ export async function registerMembershipRoutes(
 
       if (!community) {
         return sendNotFound(reply, 'Community not found');
+      }
+
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+      if (hiddenFromViewer(community, userId)) {
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
       }
 
       const inviterMember = community.members[0];

@@ -115,7 +115,7 @@ class CommunityCacheRepositoryTest {
         coEvery { api.get("c1") } returns ApiResponse(success = true, data = community("c1"))
         coEvery { api.getMembers("c1", any(), any()) } returns
             ApiResponse(success = true, data = listOf(ApiCommunityMember(id = "m1", userId = "u1")))
-        coEvery { api.getConversations("c1") } returns ApiResponse(success = true, data = emptyList())
+        coEvery { api.getConversations("c1", 0, 20) } returns ApiResponse(success = true, data = emptyList())
         val repository = repository()
 
         val detail = repository.detail("c1").take(2).toList().last()

@@ -7,13 +7,17 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.model.relation.LocationAskStatus
 import me.meeshy.sdk.model.relation.SharedLocationPointReplacement
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
 import me.meeshy.sdk.model.relation.SharedLocationRoster
 import me.meeshy.sdk.model.relation.SharedLocationShareDuration
+import me.meeshy.sdk.relation.LocationAskGateway
 import me.meeshy.sdk.relation.SharedLocationKnownPeople
 import me.meeshy.sdk.relation.SharedLocationShareProblem
 import me.meeshy.sdk.relation.SharedLocationSharing
@@ -58,17 +62,23 @@ data class ProfileShareChoice(val precision: SharedLocationPrecision, val durati
 /**
  * « Partager ma position » sur la fiche d'un Ami (#16985), iso `ProfileShareLocationRow.swift` (#16983). La ligne ne
  * paraît que dès Ami (`SharedLocationOfferRule`) ; la passerelle rejuge la loi à chaque envoi. Le partage lui-même vit
- * dans [SharedLocationSharing], un par compte : quitter la fiche ne l'arrête pas.
+ * dans [SharedLocationSharing], un par compte : quitter la fiche ne l'arrête pas. « Tu es où ? » (#23317) se pose à côté :
+ * la demande part par [LocationAskGateway], et son issue se dit sous les gestes ([askStatus]).
  */
 @HiltViewModel
 class ProfileShareLocationViewModel @Inject constructor(
     private val sharing: SharedLocationSharing,
     private val knownPeople: SharedLocationKnownPeople = SharedLocationKnownPeople.NONE,
+    private val asking: LocationAskGateway = LocationAskGateway.NONE,
 ) : ViewModel() {
 
     private val userId = MutableStateFlow<String?>(null)
     private val problem = MutableStateFlow<SharedLocationShareProblem?>(null)
     private val replacing = MutableStateFlow<ProfileShareReplacement?>(null)
+    private val ask = MutableStateFlow(LocationAskStatus())
+
+    /** « Tu es où ? » : « Demande envoyée » dès le geste, puis ce que la passerelle en a dit. */
+    val askStatus: StateFlow<LocationAskStatus> = ask.asStateFlow()
 
     val state: StateFlow<ProfileShareLocationState> =
         combine(userId, sharing.roster, sharing.isBusy, problem, replacing) { id, roster, busy, notice, pending ->
@@ -124,5 +134,17 @@ class ProfileShareLocationViewModel @Inject constructor(
 
     fun consumeProblem() {
         problem.value = null
+    }
+
+    /** « Tu es où ? » : une demande à la fois ; le geste se voit avant la réponse de la passerelle. */
+    fun askLocation() {
+        val id = userId.value ?: return
+        if (ask.value.isSending) return
+        ask.value = ask.value.begin()
+        viewModelScope.launch { ask.value = ask.value.settle(asking.ask(id)) }
+    }
+
+    fun consumeAskNotice() {
+        ask.update { if (it.isSending) it else it.dismissed() }
     }
 }

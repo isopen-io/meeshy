@@ -23,6 +23,7 @@ public enum UsersEndpoint: MeeshyEndpoint, Sendable {
     case emailByEmail(email: String)
     case friendRequests
     case idById(id: String)
+    case identities
     case me
     case meAddresses
     case meAddressesById(id: String)
@@ -74,6 +75,7 @@ public enum UsersEndpoint: MeeshyEndpoint, Sendable {
         case .emailByEmail(let email): return "/api/v1/users/email/\(email)"
         case .friendRequests: return "/api/v1/users/friend-requests"
         case .idById(let id): return "/api/v1/users/id/\(id)"
+        case .identities: return "/api/v1/users/identities"
         case .me: return "/api/v1/users/me"
         case .meAddresses: return "/api/v1/users/me/addresses"
         case .meAddressesById(let id): return "/api/v1/users/me/addresses/\(id)"

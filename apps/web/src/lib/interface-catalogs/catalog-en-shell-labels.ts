@@ -237,6 +237,7 @@ const enShellLabels = {
   'story.viewer.error.body': 'Couldn’t load this story. Try again or close.',
   'story.viewer.offline.body': 'This story will appear once you’re back online.',
   'story.viewer.position': 'Story {index} of {total}',
+  'story.viewer.objectZoom.label': 'Enlarged view',
   'post.detail.title': 'Post',
   'post.detail.error': 'Couldn’t load the post',
   'post.detail.error.body': 'Try again in a moment.',

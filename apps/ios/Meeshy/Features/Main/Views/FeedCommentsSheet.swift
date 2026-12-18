@@ -103,22 +103,16 @@ struct CommentsSheetView: View {
     @State var commentLibrary = CommentLibraryLink()
     /// La détente de la feuille : elle grandit quand le composeur déborde (`CommentSheetFit`).
     @State var sheetDetent: PresentationDetent = .medium
-    @State var showCommentPhotoPicker: Bool = false
-    @State var commentPhotoItems: [PhotosPickerItem] = []
-    /// True while `commentPhotoItems` is being primed with the recent-media
-    /// strip's multi-selection before presenting the PhotosPicker — swallows
-    /// the priming onChange echo so only a user confirmation ingests items.
-    @State var commentPhotoPickerPriming: Bool = false
+    /// La demande d'ouverture de la photothèque : les assets choisis dans la grille (`CommentLibraryDoor`, #23055).
+    @State var commentLibraryOpening: [String]? = nil
     @State var showCommentFilePicker: Bool = false
-    @State var showCommentLocationPicker: Bool = false
-    /// Lieu choisi via le picker, en attente d'envoi (Task 11/12).
+    /// Lieu choisi dans l'onglet Position du panneau, en attente d'envoi (#23056).
     /// `SharedPlace` porte le nom ; la fabrique `ComposerAttachment.location`
     /// ne le portait pas, n'était plus le véhicule, et a été retirée (248i).
     @State var commentPendingPlace: SharedPlace? = nil
     /// "Éditer" from the recent-media strip — the editor opens before staging;
     /// the edited output is ingested, never the original.
-    @State var commentRecentImageToEdit: UIImage? = nil
-    @State var commentRecentVideoToEdit: URL? = nil
+    @State var commentRecentEdit: RecentMediaPick? = nil
 
     /// Enregistreur vocal parent-managed — MÊME composant que les conversations
     /// (`ConversationView`). Produit un vrai fichier audio (pas un timer) déposé
@@ -515,7 +509,7 @@ struct CommentsSheetView: View {
         case .send:
             break
         }
-        let media = CommentComposerStaging.pendingMedia(in: staged)
+        let (media, sticker) = CommentStickerWire.outgoing(zone: staged, carriesPlaceOrCitation: commentPendingPlace != nil)
         commentAttachments = []
         // La SOURCE du champ se vide avec la barre : si l'envoi échoue, la
         // remettre la change, et la barre ré-affiche le texte (#9743).
@@ -553,7 +547,7 @@ struct CommentsSheetView: View {
         let me = AuthManager.shared.currentUser
         thread.insertOptimistic(.optimistic(
             id: tempId, by: me, content: trimmed, parentId: parentId,
-            effectFlags: effectFlags, originalLanguage: lang, media: media.map(\.optimistic)))
+            effectFlags: effectFlags, originalLanguage: lang, media: media.map(\.optimistic), sticker: sticker))
         liveCommentCount = (liveCommentCount ?? post.commentCount) + 1
 
         // La charge est bâtie UNE fois, avec son auteur relevé ICI, avant toute
@@ -563,7 +557,7 @@ struct CommentsSheetView: View {
             parentCommentId: parentId, content: trimmed,
             originalLanguage: lang, authorId: me?.id,
             location: place, effectFlags: effectFlags,
-            mobileTranscription: media.first?.mobileTranscription
+            mobileTranscription: media.first?.mobileTranscription, sticker: sticker
         )
         Task {
             switch await thread.deliver(payload, media: media) {

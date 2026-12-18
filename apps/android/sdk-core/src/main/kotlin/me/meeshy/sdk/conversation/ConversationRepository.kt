@@ -1,6 +1,7 @@
 package me.meeshy.sdk.conversation
 
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
+import me.meeshy.sdk.e2ee.PlaintextErasureLedger
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -35,6 +36,7 @@ import me.meeshy.sdk.model.MemberRosterPage
 import me.meeshy.sdk.model.UpdateConversationResponse
 import me.meeshy.sdk.model.UpdateConversationSettingsRequest
 import me.meeshy.sdk.model.ConversationReorderItem
+import me.meeshy.sdk.model.ConversationVaultErasure
 import me.meeshy.sdk.model.UserPreferencesConversationUpdatedSocketData
 import me.meeshy.sdk.model.withMemberCount
 import me.meeshy.sdk.model.conversationlist.ConversationLiveFacet
@@ -59,6 +61,7 @@ import me.meeshy.sdk.outbox.OutboxMutation
 import me.meeshy.sdk.outbox.OutboxRepository
 import me.meeshy.sdk.outbox.ReadReceiptPayload
 import me.meeshy.core.database.dao.SearchIndexDao
+import me.meeshy.sdk.identity.ConversationIdentities
 import me.meeshy.sdk.session.AccountFence
 import me.meeshy.sdk.session.commitOrWrite
 import me.meeshy.sdk.socket.ServedPresenceSink
@@ -86,6 +89,10 @@ class ConversationRepository @Inject constructor(
     private val liveJournal: ConversationLiveJournal = ConversationLiveJournal(),
     /** #21923 — chaque conversation décodée ici, gardée pour l'image d'ouverture de son fil. */
     private val openingMemory: ConversationOpeningMemory = ConversationOpeningMemory(),
+    /** #23241 / #23275 — le cache de personnes que la liste alimente, et qui complète ses personnes réduites. */
+    identities: ConversationIdentities = ConversationIdentities.None,
+    /** #24409 — où MON geste de suppression ou de fermeture, une fois répondu, inscrit le vidage du coffre e2ee. */
+    private val plaintextErasures: PlaintextErasureLedger? = null,
 ) {
     /** conversationId → instant this client created it ([RecentlyCreatedMerge]); guarded by itself. */
     private val recentlyCreated = mutableMapOf<String, Long>()
@@ -112,6 +119,7 @@ class ConversationRepository @Inject constructor(
         journal = liveJournal,
         pendingGestures = OutboxPendingConversationGestures(database.outboxDao()),
         decoded = openingMemory::rememberConversations,
+        identities = identities,
     )
 
     /**
@@ -463,6 +471,13 @@ class ConversationRepository @Inject constructor(
     }
 
     /**
+     * Une page brute de mes conversations telle que la passerelle la sert (`GET /conversations?offset=…&limit=…`),
+     * miroir de `ConversationService.list(offset:limit:)` iOS. Rien n'est écrit au cache : l'appelant choisit.
+     */
+    suspend fun listPage(offset: Int, limit: Int): NetworkResult<List<ApiConversation>> =
+        apiCall { conversationApi.list(offset = offset, limit = limit) }
+
+    /**
      * Les conversations que je partage avec [userId] (miroir de `ConversationService.listSharedWith`
      * iOS) : `GET /conversations?withUserId=…&limit=…`. Chaque ligne servie est rangée dans le cache
      * pour que l'écran de discussion l'ait sous la main — et que son rang LRU soit rafraîchi.
@@ -557,25 +572,42 @@ class ConversationRepository @Inject constructor(
         apiCall { conversationApi.leave(id) }
 
     /**
-     * Permanently hides [id] for the calling user only (destructive, confirmed
-     * by the caller UI). No local cache mutation here: the gateway broadcasts
-     * `conversation:deleted` to every one of the caller's own devices, and
-     * [ConversationPurge.onConversationDeleted] ([me.meeshy.app.conversations])
-     * already drops the row once that event round-trips.
+     * « Supprimer pour moi » (destructif, confirmé par l'écran). La ligne quitte la liste à l'écho `conversation:deleted`
+     * ([ConversationPurge.onConversationDeleted]) ; le coffre e2ee, lui, ne se vide que sur la réponse à CETTE demande.
      */
-    suspend fun deleteForMe(id: String): NetworkResult<Unit> =
-        apiCall { conversationApi.deleteForMe(id) }
+    suspend fun deleteForMe(id: String): NetworkResult<Unit> = ownRemoval(id) { conversationApi.deleteForMe(id) }
 
     /**
-     * Ends [id] for EVERY participant (destructive, confirmed by the caller UI;
-     * server-enforced creator-only — the client only gates the affordance). No
-     * local cache mutation here: the gateway broadcasts `conversation:closed` to
-     * every participant's devices, including the closer's own, and
-     * [ConversationPurge.onConversationClosed] ([me.meeshy.app.conversations])
-     * drops the row once that event round-trips — same shape as [deleteForMe].
+     * « Terminer pour tous » (destructif, confirmé par l'écran ; la passerelle fait respecter le droit du créateur). La
+     * ligne quitte la liste à l'écho `conversation:closed` ; le coffre e2ee ne se vide que sur la réponse à CETTE demande.
      */
-    suspend fun deleteForAll(id: String): NetworkResult<Unit> =
-        apiCall { conversationApi.deleteForAll(id) }
+    suspend fun deleteForAll(id: String): NetworkResult<Unit> = ownRemoval(id) { conversationApi.deleteForAll(id) }
+
+    /**
+     * #24409 — mon geste, et la réponse de la passerelle à MA requête : seule voie qui vide le coffre d'une conversation.
+     * #24493 — et seule voie qui retire les lignes d'un fil scellé : l'écho `conversation:deleted` / `closed`, que
+     * personne ne signe, ne retire plus que la ligne de la liste ([ConversationLivePatcher.remove]).
+     */
+    private suspend fun ownRemoval(id: String, call: suspend () -> ApiResponse<Unit>): NetworkResult<Unit> =
+        apiCall(call).also { answer ->
+            plaintextErasures?.recordOwnConversationRemoval(id, answer)
+            val refusal = (answer as? NetworkResult.Failure)?.error
+            val applied = ConversationVaultErasure.erases(
+                ConversationVaultErasure.Origin.OWN_GESTURE, answer is NetworkResult.Success, refusal?.httpStatus, refusal?.code,
+            )
+            if (applied) clearOwnRemovedThread(id)
+        }
+
+    /** Le retrait des lignes ne fait jamais échouer le geste : la passerelle l'a déjà accepté. */
+    private suspend fun clearOwnRemovedThread(id: String) {
+        try {
+            database.withTransaction { database.clearThreadCache(id) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return
+        }
+    }
 
     /**
      * One cursor page of [id]'s member roster, optionally filtered server-side by

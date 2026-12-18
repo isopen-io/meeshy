@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.call.CallAudioStageLayout
+import me.meeshy.sdk.model.call.CallStateIcon
+import me.meeshy.sdk.model.call.CallStateIcons
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -47,9 +49,9 @@ internal val TIGHT_BADGE_MIN = 20.dp
 
 /**
  * La disposition AUDIO de l'appel établi (miroir de iOS `audioCallLayout`) : la paire d'avatars de
- * 120 dp (le correspondant et, en pastille, soi), son nom, la durée, puis les pastilles de statut —
- * reconnexion, contact en sourdine, « Réseau faible (contact) » et « Serveur déconnecté ». Les
- * pastilles n'existent que tant que leur cause dure.
+ * 120 dp (le correspondant et, en pastille, soi), son nom, la durée, puis la rangée des états — reconnexion, contact
+ * en sourdine, serveur déconnecté —, chacun dit par son ICÔNE seule (#24129), sa phrase restant à TalkBack. Une icône
+ * n'existe que tant que sa cause dure.
  *
  * [signalingDegraded] vient de la couture de signalisation (`false` tant que rien ne l'alimente).
  */
@@ -149,44 +151,78 @@ internal fun CallStageDuration(fixedClock: String, fixedSeconds: Long, live: Boo
     )
 }
 
+/** #24129 — la rangée des états sous la durée : une icône par état ([CallStateIcons.stage]), aucune phrase écrite. */
 @Composable
 internal fun CallStagePills(
     state: CallUiState,
     signalingDegraded: Boolean,
     horizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
 ) {
-    val warning = MeeshyTheme.tokens.warning
-    Column(
-        horizontalAlignment = horizontalAlignment,
-        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
+    val icons = CallStateIcons.stage(
+        isReconnecting = state.status == CallStatus.RECONNECTING,
+        isPeerMuted = state.isPeerMuted,
+        isSignalingDegraded = signalingDegraded,
+    )
+    if (icons.isEmpty()) return
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm, horizontalAlignment),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (state.status == CallStatus.RECONNECTING) {
-            CallStatusPill(Icons.Filled.Sync, stringResource(R.string.call_status_reconnecting, state.reconnectAttempt), warning)
-        }
-        if (state.isPeerMuted) {
-            CallStatusPill(Icons.Filled.MicOff, stringResource(R.string.call_stage_peer_muted), CallPalette.InkSecondary)
-        }
-        if (signalingDegraded) {
-            CallStatusPill(Icons.Filled.CloudOff, stringResource(R.string.call_stage_signaling), warning)
+        icons.forEach { icon ->
+            val tint = callStateIconTint(icon)
+            CallStateIconBadge(icon, state.reconnectAttempt, tint, background = tint.copy(alpha = PILL_BACKGROUND_ALPHA))
         }
     }
 }
 
-/** Une pastille de statut : icône et texte teintés, sur une capsule à 15 % de la même teinte. */
+/**
+ * #24129 — un état de l'appel dit par son icône seule, sur un disque : TalkBack lit sa phrase entière ([callStateIconSpeech]).
+ * La scène audio et la vignette de l'appel réduit (#24128) la posent toutes deux.
+ */
 @Composable
-internal fun CallStatusPill(icon: ImageVector, text: String, color: Color) {
-    Row(
-        modifier = Modifier
-            .background(color.copy(alpha = PILL_BACKGROUND_ALPHA), CircleShape)
-            .padding(horizontal = MeeshySpacing.smPlus, vertical = MeeshySpacing.xs)
-            .semantics(mergeDescendants = true) { },
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
+internal fun CallStateIconBadge(
+    icon: CallStateIcon,
+    reconnectAttempt: Int,
+    tint: Color,
+    background: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = STATE_ICON_BADGE,
+) {
+    val speech = callStateIconSpeech(icon, reconnectAttempt)
+    Box(
+        modifier = modifier
+            .size(size)
+            .background(background, CircleShape)
+            .clearAndSetSemantics { contentDescription = speech },
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
-        Text(text = text, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = color)
+        Icon(callStateIconVector(icon), contentDescription = null, tint = tint, modifier = Modifier.size(size * STATE_ICON_RATIO))
     }
 }
+
+internal fun callStateIconVector(icon: CallStateIcon): ImageVector = when (icon) {
+    CallStateIcon.RECONNECTING -> Icons.Filled.Sync
+    CallStateIcon.SIGNALING_DEGRADED -> Icons.Filled.CloudOff
+    CallStateIcon.PEER_MUTED -> Icons.Filled.MicOff
+}
+
+/** La phrase que l'icône remplace à l'écran, et que TalkBack lit toujours. */
+@Composable
+internal fun callStateIconSpeech(icon: CallStateIcon, reconnectAttempt: Int): String = when (icon) {
+    CallStateIcon.RECONNECTING -> stringResource(R.string.call_status_reconnecting, reconnectAttempt)
+    CallStateIcon.SIGNALING_DEGRADED -> stringResource(R.string.call_stage_signaling)
+    CallStateIcon.PEER_MUTED -> stringResource(R.string.call_stage_peer_muted)
+}
+
+/** La teinte d'un état : l'ambre d'alerte pour le lien, l'encre secondaire pour le micro de l'autre (iOS `CallStateIcon.tone`). */
+@Composable
+internal fun callStateIconTint(icon: CallStateIcon): Color = when (icon) {
+    CallStateIcon.RECONNECTING, CallStateIcon.SIGNALING_DEGRADED -> MeeshyTheme.tokens.warning
+    CallStateIcon.PEER_MUTED -> CallPalette.InkSecondary
+}
+
+private val STATE_ICON_BADGE = 28.dp
+private const val STATE_ICON_RATIO = 0.57f
 
 /**
  * #17945 (B) et son extension, loi 11 — le fond de la scène : derrière l'avatar d'un duo audio (l'avatar regrandit à

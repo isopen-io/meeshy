@@ -55,14 +55,13 @@ struct StoryComposerBarView: View {
     /// top-level sur la story. `pendingMedia` non-nil = commentaire avec UN média.
     /// `place` non-nil = un lieu a été choisi via le picker et voyage jusqu'à
     /// l'envoi, exactement comme n'importe quel autre message/commentaire.
-    let sendComment: (_ text: String, _ effectFlags: Int?, _ parentId: String?, _ pendingMedia: PendingCommentMedia?, _ place: SharedPlace?) -> Void
+    let sendComment: (_ text: String, _ effectFlags: Int?, _ parentId: String?, _ pendingMedia: PendingCommentMedia?, _ place: SharedPlace?, _ sticker: MessageSticker?) -> Void
 
     // Comment attachments + real voice capture (parity with feed/reels composer).
     @State private var commentAttachments: [ComposerAttachment] = []
     @State private var showCommentPhotoPicker: Bool = false
     @State private var commentPhotoItems: [PhotosPickerItem] = []
     @State private var showCommentFilePicker: Bool = false
-    @State private var showCommentLocationPicker: Bool = false
     @State private var pendingPlace: SharedPlace? = nil
     /// Ce que la barre dit de SON contenu (texte, enregistrement).
     @State private var barHasContent: Bool = false
@@ -108,7 +107,7 @@ struct StoryComposerBarView: View {
             barHasContent: barHasContent,
             zoneHasPieces: !commentAttachments.isEmpty || pendingPlace != nil,
             attachmentPanelOpen: attachmentPanelOpen,
-            pickerPresented: showCommentPhotoPicker || showCommentFilePicker || showCommentLocationPicker
+            pickerPresented: showCommentPhotoPicker || showCommentFilePicker
         )
     }
 
@@ -214,7 +213,6 @@ struct StoryComposerBarView: View {
             // La ZONE de la story fait foi, jamais la copie interne de la barre,
             // qui reste vide : la photo partait sans elle (#9743).
             onSendMessage: { text, _, _ in submitStoryComment(text: text) },
-            onLocationRequest: { showCommentLocationPicker = true },
             textBinding: $commentText,
             replyBanner: hasReplyBanner ? AnyView(replyBannerContent) : nil,
             customAttachmentsPreview: (commentAttachments.isEmpty && pendingPlace == nil)
@@ -228,16 +226,20 @@ struct StoryComposerBarView: View {
             },
             onStartRecording: { audioRecorder.startRecording(); HapticFeedback.medium() },
             onStopRecordingToAttachment: { stopRecordingToAttachment() },
-            onSendRecording: { if stopRecordingToAttachment() { submitStoryComment(text: "") } },
+            onSendRecording: { sendStoryRecording() },
             onCancelRecording: { audioRecorder.cancelRecording() },
             externalIsRecording: audioRecorder.isRecording,
             externalRecordingDuration: audioRecorder.duration,
+            addPanelSeed: .storyReply,
+            emojiBandAtRest: false,
             externalAudioLevels: audioRecorder.audioLevels,
             externalHasContent: !commentAttachments.isEmpty || audioRecorder.isRecording || pendingPlace != nil,
             onPhotoLibrary: { showCommentPhotoPicker = true },
             onFilePicker: { showCommentFilePicker = true },
             onShowAttachments: { attachmentPanelOpen = true },
             onAttachmentsVisibilityChange: { open in attachmentPanelOpen = open },
+            // La Galerie montre ses médias sur place ; la réponse n'en porte qu'un (#23056).
+            onRecentMediaSelected: { CommentAttachmentIntake.ingest($0, into: &commentAttachments, limit: Self.mediaLimit) },
             injectedEmoji: $emojiToInject,
             isBlurEnabled: $commentBlurEnabled,
             pendingEffects: $commentEffects,
@@ -266,13 +268,15 @@ struct StoryComposerBarView: View {
             onHasContentChange: { hasContent in
                 barHasContent = hasContent
             }
-        ))
+        ).modifier(ComposerBarHostDeclaration(host: .storyViewer))
+        // Le lieu se choisit dans l'onglet Position du panneau, sur place : le seul sélecteur de lieu (#23056).
+        .environment(\.composerDrawerPages, .place(accentColor: accentColor) { pendingPlace = $0 }))
         .adaptiveOnChange(of: holdsStory) { _, holds in hasComposerContent = holds }
         .adaptiveOnChange(of: audioRecorder.isRecording) { _, recording in isRecordingVoice = recording }
     }
 
     /// Les portes de pièces jointes de la barre : sélecteurs (photothèque,
-    /// fichiers, lieu), retouche, caméra, sticker, et la pièce d'un envoi refusé.
+    /// fichiers), retouche, caméra, sticker, et la pièce d'un envoi refusé.
     private func attachmentDoors<Bar: View>(on bar: Bar) -> some View {
         bar
         .photosPicker(
@@ -288,12 +292,6 @@ struct StoryComposerBarView: View {
         ) { result in
             if case .success(let urls) = result {
                 CommentAttachmentIntake.admit(CommentComposerStaging.fileAttachments(from: urls), into: &commentAttachments, limit: Self.mediaLimit)
-            }
-        }
-        .sheet(isPresented: $showCommentLocationPicker) {
-            LocationPickerView(accentColor: accentColor) { place in
-                pendingPlace = place
-                showCommentLocationPicker = false
             }
         }
         .adaptiveOnChange(of: commentPhotoItems) { _, items in
@@ -371,10 +369,12 @@ struct StoryComposerBarView: View {
         case .send:
             break
         }
-        let media = CommentComposerStaging.firstPendingMedia(in: staged)
+        let place = pendingPlace
+        // #23513 — le sticker de la zone part comme sticker, sa référence seule s'il est seul.
+        let outgoing = CommentStickerWire.outgoing(zone: staged, carriesPlaceOrCitation: place != nil)
+        let media = outgoing.media.first
         commentAttachments = []
         CommentSendTrace.log("story : envoi, texte=\(!trimmed.isEmpty), pièce=\(media != nil)/\(staged.count)")
-        let place = pendingPlace
         pendingPlace = nil
         let effects = commentEffects
         let blur = commentBlurEnabled
@@ -388,7 +388,7 @@ struct StoryComposerBarView: View {
         // à l'ouverture de la réponse (cf. makeStoryCommentRow).
         let parentId = replyingToStoryComment?.parentId ?? replyingToStoryComment?.id
         replyingToStoryComment = nil
-        sendComment(trimmed, effectFlags, parentId, media, place)
+        sendComment(trimmed, effectFlags, parentId, media, place, outgoing.sticker)
     }
 
     /// Le message part vers l'auteur ; le lecteur reste, la citation tombe. Un échec rend le texte et la citation.
@@ -405,6 +405,13 @@ struct StoryComposerBarView: View {
         guard !text.isEmpty else { return }
         commentText = ""
         DispatchQueue.main.async { commentText = CommentUnsent.resuming(text, into: commentText) }
+    }
+
+    /// Le texte écrit pendant la prise part avec le vocal (I8).
+    private func sendStoryRecording() {
+        guard stopRecordingToAttachment() else { return }
+        submitStoryComment(text: commentText)
+        commentText = ""
     }
 
     @discardableResult

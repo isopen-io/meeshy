@@ -171,7 +171,7 @@ final class FixedFontSizeGuardTests: XCTestCase {
         // colonne montent les briques du chrome plein écran de MeeshyUI
         // (`FullscreenCloseButton`, `FullscreenMoreMenu`, `FullscreenActionButton`),
         // qui portent LEURS glyphes figés dans leur disque.
-        "Features/Main/Views/ConversationMediaGalleryView+Pages.swift",
+        "Features/Main/Views/ConversationMediaGalleryView+PagesVideo.swift",
         // #9736 — RELOCALISATION pure : la tuile d'une pièce en attente quitte
         // `ConversationView+ComposerAttachments.swift` pour le composant que
         // le message et les commentaires montent ensemble. Ses glyphes figés
@@ -605,8 +605,10 @@ final class FixedFontSizeGuardTests: XCTestCase {
         // garde un classifieur VIVANT, pas un compte.
         XCTAssertGreaterThan(sites.filter { $0.receiver == .glyph }.count, 60,
                              "les glyphes sont la population majoritaire (207 au 264i, 125 au #15628, 78 au #17297)")
-        XCTAssertGreaterThan(sites.filter { $0.receiver == .text }.count, 15,
-                             "le texte figé existe (36 au 264i, 20 au #14620) — un 0 ici signerait un classifieur mort")
+        // #23850 — 15 : le Kernel parcouru comme une photothèque a rendu un
+        // texte figé à Dynamic Type. Une baisse est un PROGRÈS : la borne suit.
+        XCTAssertGreaterThan(sites.filter { $0.receiver == .text }.count, 10,
+                             "le texte figé existe (36 au 264i, 20 au #14620, 15 au #23850) — un 0 ici signerait un classifieur mort")
     }
 
     /// Témoins synthétiques : la question dont la réponse est connue d'avance.

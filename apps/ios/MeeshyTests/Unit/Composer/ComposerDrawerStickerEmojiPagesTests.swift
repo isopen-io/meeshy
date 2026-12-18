@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import MeeshySDK
 import MeeshyUI
 @testable import Meeshy
 
@@ -32,7 +33,7 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
     }
 
     func test_isMounted_stickersPage_staysBuiltAfterItsFirstVisit() {
-        XCTAssertTrue(isMounted(.stickers, current: .meeshy, visited: [.stickers]))
+        XCTAssertTrue(isMounted(.stickers, current: .kernel, visited: [.stickers]))
     }
 
     /// Un balayage depuis Récents sautait Stickers et tombait sur Emoji — la
@@ -40,16 +41,26 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
     /// pagination. La voisine se construit dès que le panneau est posé, avant
     /// tout balayage.
     func test_isMounted_theNeighbourPage_isBuiltOnceThePanelHasSettled() {
-        XCTAssertFalse(isMounted(.stickers, current: .files, settled: false),
+        XCTAssertFalse(isMounted(.stickers, current: .meeshy, settled: false),
                        "à l'ouverture, la feuille des stickers ne se construit pas")
         XCTAssertFalse(isMounted(.stickers, current: .recents, settled: true), "une page à trois crans attend")
-        XCTAssertTrue(isMounted(.stickers, current: .files, settled: true))
+        XCTAssertTrue(isMounted(.stickers, current: .meeshy, settled: true))
         XCTAssertTrue(isMounted(.emoji, current: .contact, settled: true))
     }
 
-    func test_isMounted_doorPages_areAlwaysBuilt_soTheSwipeShowsThem() {
-        for tab in [ComposerDrawerTab.recents, .gallery, .files, .poll, .location, .contact, .meeshy] {
+    func test_isMounted_lightPages_areAlwaysBuilt_soTheSwipeShowsThem() {
+        for tab in [ComposerDrawerTab.recents, .gallery, .meeshy] {
             XCTAssertTrue(isMounted(tab, current: .emoji), "\(tab)")
+        }
+    }
+
+    /// Le carnet, la carte (et sa demande de position), le coffre Meeshy et le
+    /// sondage ne se construisent pas à l'ouverture du (+) (#22694) : à leur
+    /// première visite, ou comme voisins d'un panneau posé.
+    func test_isMounted_heavyPages_waitForTheirVisit_orToBeTheSettledNeighbour() {
+        for tab in [ComposerDrawerTab.poll, .location, .contact, .kernel] {
+            XCTAssertFalse(isMounted(tab, current: .recents, settled: true), "\(tab) à l'ouverture")
+            XCTAssertTrue(isMounted(tab, current: tab), "\(tab) visité")
         }
     }
 
@@ -73,6 +84,42 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
         XCTAssertEqual(received, ["🎉"])
         XCTAssertEqual(picked, 1, "Le choix donne son retour (haptique, interaction).")
         XCTAssertEqual(closed, 0, "Choisir un sticker ne referme pas le tiroir.")
+    }
+
+    /// #23147 — la page du tiroir rebâtit la destination : elle garde ce que devient un sticker choisi PAR SA
+    /// RÉFÉRENCE, sans quoi la scène ne recevrait jamais les packs installés.
+    func test_stickerPage_forwardsTheReferencePick_andGivesItsFeedback() throws {
+        var received: [StickerReferencePick] = []
+        var picked = 0
+        let destination = StickerSheetDestination(diesCut: false) { _ in }.receivingReferences { received.append($0) }
+        let page = ComposerDrawerStickerPage(destination: destination, accentColor: "#6366F1",
+                                             onPicked: { picked += 1 }, onClose: {})
+        let pick = StickerReferencePick(reference: .emoji(try XCTUnwrap(EmojiStickerRef(glyph: "🎉"))))
+
+        page.servedDestination.onReference?(pick)
+
+        XCTAssertEqual(received, [pick])
+        XCTAssertEqual(picked, 1)
+    }
+
+    func test_sceneWiring_posesByReference_withTheScaleTheSheetRead() throws {
+        var received: [StickerReferencePick] = []
+        let wiring = ComposerAddPanelWiring.scene(pose: { choice in
+            if case .reference(let pick) = choice { received.append(pick) }
+        }, open: { _ in })
+        let pick = StickerReferencePick(reference: .emoji(try XCTUnwrap(EmojiStickerRef(glyph: "🔥"))),
+                                        sceneScale: StorySticker.referenceScale)
+
+        wiring.stickers?.onReference?(pick)
+
+        XCTAssertEqual(received, [pick])
+        XCTAssertEqual(wiring.stickers?.diesCut, false)
+    }
+
+    func test_stickerPage_withoutReferenceHost_servesNone() {
+        let page = ComposerDrawerStickerPage(destination: StickerSheetDestination(diesCut: true) { _ in },
+                                             accentColor: "#6366F1", onPicked: {}, onClose: {})
+        XCTAssertNil(page.servedDestination.onReference, "une conversation garde l'étagère par référence éteinte")
     }
 
     func test_stickerPage_keepsTheHostFlags_soTheShopLinkFollowsTheHost() {
@@ -101,15 +148,26 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
         XCTAssertEqual(staged, ["🔥"])
     }
 
-    /// Recette du 2026-12-06 : chaque toucher dans l'onglet Stickers ENVOYAIT
-    /// un message (trois messages partis, compte de pièces inchangé). Ce qu'on
-    /// choisit dans le tiroir rejoint la zone d'attachement ; la porte de la
-    /// barre du haut, elle, envoie toujours.
-    func test_theConversationDrawer_stagesTheSticker_theTopBarSheetSendsIt() throws {
+    /// **Retour porteur 27 (2026-12-08), qui remplace la recette du 2026-12-06** :
+    /// toucher un sticker dans l'onglet Stickers l'ENVOIE aussitôt — plus de
+    /// sélection puis Envoyer. Même chemin que la porte de la barre du haut.
+    func test_theConversationDrawer_sendsTheStickerAtOnce() throws {
         let composer = AppSourceGuard.stripComments(try String(
             contentsOf: Self.appRoot.appendingPathComponent("Features/Main/Views/ConversationView+Composer.swift"), encoding: .utf8))
-        XCTAssertTrue(composer.contains("ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia) { stageStickerChoice($0) }"),
-                      "Le tiroir de la conversation envoie encore le sticker au lieu de le poser dans la zone.")
+        XCTAssertTrue(composer.contains("ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia, conversationId: viewModel.conversationId, encryptionMode: liveConversation.map(\\.encryptionMode)) { sendStickerChoice($0) }"),
+                      "Le tiroir de la conversation pose encore le sticker dans la zone au lieu de l'envoyer.")
+        XCTAssertFalse(composer.contains("stageStickerChoice"))
+    }
+
+    /// Retour porteur 27 : choisir une position dans l'onglet Position l'ENVOIE.
+    func test_theInlineLocationPage_sendsThePlaceAtOnce() throws {
+        let layers = AppSourceGuard.stripComments(try String(
+            contentsOf: Self.appRoot.appendingPathComponent("Features/Main/Views/ConversationLayers/ConversationComposerLayers.swift"), encoding: .utf8))
+        XCTAssertTrue(layers.contains("LocationPickerView(accentColor: accentColor, inline: true) { onLocationSend($0) }"),
+                      "La position choisie en ligne doit partir aussitôt.")
+        let composer = AppSourceGuard.stripComments(try String(
+            contentsOf: Self.appRoot.appendingPathComponent("Features/Main/Views/ConversationView+Composer.swift"), encoding: .utf8))
+        XCTAssertTrue(composer.contains("onLocationSend: { sendLocationNow($0) }"))
     }
 
     // MARK: - La zone garde les stickers jusqu'à l'envoi
@@ -166,7 +224,7 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
         let recents = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { recents.removePersistentDomain(forName: suite) }
         var written: [String] = []
-        let page = ComposerDrawerEmojiPage(isDark: false, onPick: { written.append($0) }, recents: recents)
+        let page = ComposerDrawerEmojiPage(emojis: ["🙂"], onPick: { written.append($0) }, recents: recents)
 
         page.pick("🙂")
 
@@ -204,7 +262,9 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
     func test_hostEmojiPanels_areGone_theDrawerTabIsTheOnlyGrid() {
         XCTAssertEqual(appFiles(containing: "showTextEmojiPicker"), [])
         XCTAssertEqual(appFiles(containing: "closeComposerEmojiPanel"), [])
-        XCTAssertEqual(appFiles(containing: "EmojiKeyboardPanel("), ["ComposerDrawerPages.swift"],
-                       "la feuille des emojis rapides est partie avec leur rangée (#22692)")
+        XCTAssertEqual(appFiles(containing: "EmojiKeyboardPanel("), [],
+                       "la feuille des emojis rapides est partie avec leur rangée (#22692) ; ses catégories sont devenues les puces du panneau (écran P5, #22112)")
+        XCTAssertEqual(appFiles(containing: "EmojiGridPage("), ["ComposerDrawerPages.swift"],
+                       "une seule grille d'emojis dans l'app : celle de l'onglet Emoji du panneau")
     }
 }
