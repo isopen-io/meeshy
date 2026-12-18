@@ -692,7 +692,6 @@
     <string name="security_verify_standing_partial">بقي جهاز بحاجة إلى التحقق</string>
     <string name="security_verify_standing_unverified">غير موثَّق</string>
     <string name="security_verify_standing_verified">موثَّق</string>
-    <string name="security_verify_title">التشفير التام بين الطرفين</string>
     <string name="security_verify_unavailable_description">سيتوفر التحقق من رقم الأمان بعد تبادل الطرفين مفاتيح التشفير.</string>
     <string name="security_verify_unavailable_title">التحقق غير متاح</string>
     <string name="sentiment_very_negative">سلبي جدًا</string>
