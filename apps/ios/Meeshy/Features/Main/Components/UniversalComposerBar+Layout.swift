@@ -78,7 +78,8 @@ extension UniversalComposerBar {
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
                 HStack(alignment: .bottom, spacing: ComposerBarMetrics.rowSpacing) {
-                    // Ce qui monte quand le texte grandit, au-dessus de (+) (B2, B3) ; glisser (+) vers le bas réduit (D1).
+                    // Ce qui monte quand le texte grandit, au-dessus de (+) (B2, B3) ; glisser (+) vers le bas réduit (D1),
+                    // et (+) seul, jamais le sticker ni Envoyer (#24546).
                     VStack(spacing: MeeshySpacing.xs) {
                         aboveAddColumn
                         if ComposerVoiceBandLaw.plusCancels(recording: effectiveIsRecording) {
@@ -87,7 +88,9 @@ extension UniversalComposerBar {
                     }
 
                     // Le champ : texte, puis (@) et (FR) en colonne (loi 10) ; panneau ouvert, toucher le texte rend le clavier.
+                    // Sa hauteur dit combien de portes tiennent au-dessus de (+) au focus.
                     textInputField
+                        .onGeometryChange(for: Int.self) { ComposerOneLineLayout.aboveAddRoom(fieldHeight: $0.size.height) } action: { oneLine.aboveAddRoom = $0 }
 
                     // Loi 11, #23151 et C1 : le sticker à droite, Envoyer dès qu'il y a du contenu, le compteur au-dessus (B4).
                     VStack(spacing: MeeshySpacing.xxs) {
@@ -97,7 +100,6 @@ extension UniversalComposerBar {
                             sticker: shownSticker, stickerDoor: linePlacement.stickerOnRight, tint: servedAccent, secondary: servedSecondary, isEnabled: !characterBudget.blocksSend, onOpenSticker: { shownSticker == nil ? openLargeEmojis() : openStickerDrawer() }, onInstants: { openStickerDrawer(instants: true) },
                             onEmojiRail: { meeshyWithMotion(.rise, reduceMotion: reduceMotion) { oneLine.emojiRail.toggle() } },
                             onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil, scalesText: !resolvedHideEffects, textScale: pendingEffects.flags.textScaleStep, onSend: sendFromTrailingSlot)
-                        .modifier(reduceSwipe)
                     }
                 }
                 .meeshyMotion(.rise, value: shownSticker?.sticker.id)
@@ -130,9 +132,9 @@ extension UniversalComposerBar {
             // du texte (#22483) — une chose à la fois, rien quand (+) s'ouvre ; une prise y pose son onde (I1, I2).
             if effectiveIsRecording { voiceBand }
             ComposerFieldBand(text: text, reading: textReading, fallbackEmojis: quickSendEmojis, armed: armedProtections, reduceMotion: reduceMotion,
-                              recording: effectiveIsRecording, panelOpen: showAttachOptions, optionsOpen: toolOptionsOpen,
+                              recording: effectiveIsRecording, panelOpen: showAttachOptions,
                               mentions: mentionSource, emojisAtRest: emojiBandAtRest || oneLine.emojiRail, engaged: isFocused || hasText || oneLine.emojiRail, railOpen: oneLine.emojiRail,
-                              onMoreEmojis: openLargeEmojis, onInsertEmoji: insertAtCaret) { toolOptions }
+                              onMoreEmojis: openLargeEmojis, onInsertEmoji: insertAtCaret)
 
             let survivors = ComposerToolbarRowLaw.survivors( // décision 19, #9893 ; plus de rangée d'outils (A1, #24353)
                 recording: effectiveIsRecording, panelOpen: showAttachOptions, hasCounter: false,
@@ -220,6 +222,7 @@ extension UniversalComposerBar {
             }
             if focused && showAttachOptions { panelMeetsFocusedField() }
             onFocusChange?(focused)
+            lineFocusChanged(focused)
         }
         .modifier(ComposerLanguageDetectionTriggers(confidence: textAnalyzer.languageConfidence,
                                                     override: textAnalyzer.languageOverride?.code, analyzer: textAnalyzer,
@@ -305,14 +308,6 @@ extension UniversalComposerBar {
             attachmentsPreview
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         }
-    }
-
-    /// Un outil a ses options ouvertes dans la bande.
-    var toolOptionsOpen: Bool { oneLine.wandOpen }
-
-    /// Le menu de la baguette et la durée de l'éphémère (#24355), dans le verre, avec la marge des rails (#7966).
-    var toolOptions: some View {
-        wandMenu.padding(.top, Self.railTopInset)
     }
 
     static let bannerShape = RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous)

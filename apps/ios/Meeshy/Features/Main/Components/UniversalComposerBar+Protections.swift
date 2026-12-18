@@ -19,90 +19,9 @@ import MeeshySDK
 
 extension UniversalComposerBar {
 
-    // ========================================================================
-    // MARK: - Ephemeral Duration Picker
-    // ========================================================================
-
-    /// La flamme-œil, 15 s, puis les durées existantes (#8303).
-    var ephemeralDurationPicker: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: MeeshySpacing.sm) {
-                Button {
-                    HapticFeedback.light()
-                    ephemeralChoice.wrappedValue = nil
-                } label: {
-                    Text(String(localized: "composer.ephemeral.off", defaultValue: "Désactivé", bundle: .main))
-                        .font(.caption).fontWeight(.semibold)
-                        .foregroundStyle(ephemeralChoice.wrappedValue == nil ? Color.white : iconTint)
-                        .padding(.horizontal, MeeshySpacing.mdPlus)
-                        .padding(.vertical, MeeshySpacing.xsPlus)
-                        .background(
-                            Capsule()
-                                .fill(ephemeralChoice.wrappedValue == nil
-                                      ? servedAccent
-                                      : style == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.04))
-                        )
-                }
-
-                ForEach(EphemeralChoice.menu) { choice in
-                    ephemeralChoiceChip(choice)
-                }
-            }
-            .padding(.horizontal, ComposerFieldBandEmojiRow.edgeInset)
-            .padding(.vertical, MeeshySpacing.sm)
-        }
-        .mask(ComposerFieldBandEmojiRow.edgeFade)
-        .background(
-            RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                .fill(railSurface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                        .stroke(ComposerProtection.ephemeral.tint.opacity(0.2), lineWidth: MeeshyBorder.hairline)
-                )
-        )
-        .padding(.horizontal, MeeshySpacing.sm)
-    }
-
     /// Le rail qui s'ouvre au-dessus de la barre d'outils garde cette marge
     /// avec le bord HAUT du verre (#7966).
     static let railTopInset: CGFloat = 8
-
-    /// Le fond commun des rails du composeur — durée éphémère, effets.
-    var railSurface: Color {
-        style == .dark || isDark ? Color.black.opacity(0.3) : Color.white.opacity(0.9)
-    }
-
-    /// Une pastille du sélecteur : la flamme-œil porte son pictogramme et son
-    /// libellé, une durée porte la flamme et ses secondes.
-    func ephemeralChoiceChip(_ choice: EphemeralChoice) -> some View {
-        let isSelected = ephemeralChoice.wrappedValue == choice
-        let tint = ComposerProtection.ephemeral.tint
-        return Button {
-            HapticFeedback.light()
-            ephemeralChoice.wrappedValue = choice
-        } label: {
-            HStack(spacing: MeeshySpacing.xs) {
-                if choice == .afterRead {
-                    FlameEyeGlyph(size: 13, tint: isSelected ? .white : tint)
-                } else {
-                    Image(systemName: MessageProtectionSymbols.ephemeralFilled)
-                        .font(.caption2)
-                }
-                Text(EphemeralChoiceCopy.chipLabel(choice))
-                    .font(.caption).fontWeight(.semibold)
-            }
-            .foregroundColor(isSelected ? .white : tint)
-            .padding(.horizontal, MeeshySpacing.mdPlus)
-            .padding(.vertical, MeeshySpacing.xsPlus)
-            .background(
-                Capsule()
-                    .fill(isSelected ? tint : tint.opacity(0.1))
-                    .overlay(Capsule().stroke(tint.opacity(0.3), lineWidth: MeeshyBorder.hairline))
-            )
-        }
-        .accessibilityLabel(EphemeralChoiceCopy.displayLabel(choice))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
 
     // ========================================================================
     // MARK: - La teinte de la barre (#7667)

@@ -11,6 +11,8 @@ struct ComposerLanguageMenu: View {
     let tint: Color
     let glassTint: Color?
     let onChoose: (LanguageOption) -> Void
+    /// L'ouverture et la fermeture du menu, que la barre lit pour garder le focus du champ.
+    var onPresentationChange: ((Bool) -> Void)? = nil
 
     /// Ses choix sont construits ici, le `ForEach` ne fait que les relire :
     /// la pastille vit dans les candidats d'un `ViewThatFits` (#9456, `AsyncRenderRow`).
@@ -18,6 +20,8 @@ struct ComposerLanguageMenu: View {
         let choices = options.map { AsyncRenderRow(id: $0.id, content: choice($0)) }
         return Menu {
             ForEach(choices, content: asyncRenderRowContent)
+                .onAppear { onPresentationChange?(true) }
+                .onDisappear { onPresentationChange?(false) }
         } label: {
             ComposerLanguagePillLabel(flag: current.flag, code: current.code, showsFlag: false)
                 .adaptiveLiquidGlass(in: Capsule(), tint: glassTint)

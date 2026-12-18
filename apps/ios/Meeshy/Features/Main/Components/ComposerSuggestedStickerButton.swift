@@ -15,11 +15,10 @@ struct ComposerSuggestedStickerButton: View {
 
     static let side: CGFloat = ComposerBarMetrics.controlSide
 
+    @State private var hold = ComposerHoldLatch()
+
     var body: some View {
-        Button {
-            HapticFeedback.light()
-            onOpen()
-        } label: {
+        Button(action: tap) {
             MeeStickerFilmView(sticker: pick.sticker, side: Self.side, animates: false,
                                pixelCap: MeeStickerFilmView.gridPixelCap)
                 .frame(width: Self.side, height: Self.side)
@@ -27,16 +26,25 @@ struct ComposerSuggestedStickerButton: View {
         }
         .buttonStyle(MeeshyGlassPressStyle())
         .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                HapticFeedback.medium()
-                onInstants()
-            }
+            LongPressGesture(minimumDuration: 0.45)
+                .onChanged { _ in hold.pressBegan() }
+                .onEnded { _ in
+                    hold.fire()
+                    HapticFeedback.medium()
+                    onInstants()
+                }
         )
         .accessibilityAction(named: Text(Self.instantsActionName), onInstants)
         .id(pick.sticker.id)
         .transition(.composerTourbillon)
         .accessibilityLabel(Self.accessibilityLabel(for: pick.sticker))
         .accessibilityShowsLargeContentViewer()
+    }
+
+    /// Le relâcher de l'appui long qui a ouvert les Instants n'ouvre pas AUSSI les stickers.
+    private func tap() {
+        guard !hold.consumesTap() else { return }
+        onOpen()
     }
 
     static var instantsActionName: String {

@@ -16,9 +16,9 @@ final class ComposerMentionBandTests: XCTestCase {
         return try String(contentsOf: iosRoot.appendingPathComponent(path), encoding: .utf8)
     }
 
-    private func occupant(recording: Bool = false, panel: Bool = false, options: Bool = false, mentions: Bool = false,
+    private func occupant(recording: Bool = false, panel: Bool = false, mentions: Bool = false,
                           notice: Bool = false, emojis: [String] = []) -> ComposerFieldBandOccupant {
-        .resolve(recording: recording, panelOpen: panel, optionsOpen: options, mentionsOpen: mentions, noticeShowing: notice, textEmojis: emojis)
+        .resolve(recording: recording, panelOpen: panel, mentionsOpen: mentions, noticeShowing: notice, textEmojis: emojis)
     }
 
     func test_mentionsOuvertes_prennentLaBande() {
@@ -28,10 +28,6 @@ final class ComposerMentionBandTests: XCTestCase {
 
     // MARK: - Une seule bande, arbitrée (décision du 2026-12-07, #22692)
 
-    func test_resolve_optionsOuvertes_passentAvantTout() {
-        XCTAssertEqual(occupant(options: true, mentions: true, notice: true, emojis: ["🎂"]), .toolOptions)
-    }
-
     func test_resolve_mentions_passentAvantLeDetailEtLesEmojis() {
         XCTAssertEqual(occupant(mentions: true, notice: true, emojis: ["🎂"]), .mentions)
     }
@@ -40,8 +36,7 @@ final class ComposerMentionBandTests: XCTestCase {
     /// (commentaires d'un post) — « @Ma » tapé ne fait pas paraître les
     /// emojis de repli par-dessus : une seule bande à la fois.
     func test_resolve_mentionTapeeSansChipsDeLaBarre_laBandeResteVide() {
-        let typed = ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: false,
-                                                      mentionsOpen: false, mentionTyped: true,
+        let typed = ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, mentionsOpen: false, mentionTyped: true,
                                                       noticeShowing: true, textEmojis: ["🎂"])
         XCTAssertEqual(typed, .empty)
     }
@@ -61,11 +56,11 @@ final class ComposerMentionBandTests: XCTestCase {
     /// Loi 5 : pendant une prise vocale, toute la plaque est l'enregistreur —
     /// rien ne s'affiche au-dessus, rien n'écrit dans un champ caché.
     func test_resolve_enregistrement_videLaBande() {
-        XCTAssertEqual(occupant(recording: true, options: true, mentions: true, notice: true, emojis: ["🎂"]), .empty)
+        XCTAssertEqual(occupant(recording: true, mentions: true, notice: true, emojis: ["🎂"]), .empty)
     }
 
     func test_resolve_panneauOuvert_fermeLaBande() {
-        XCTAssertEqual(occupant(panel: true, options: true, mentions: true, notice: true, emojis: ["🎂"]), .empty)
+        XCTAssertEqual(occupant(panel: true, mentions: true, notice: true, emojis: ["🎂"]), .empty)
     }
 
     // MARK: - Membres d'abord, sans libellé (F3, #24357)
@@ -255,10 +250,7 @@ final class ComposerMentionBandTests: XCTestCase {
         }
         XCTAssertTrue(band.lowerBound < line.lowerBound, "La bande se pose AU-DESSUS de la ligne.")
         XCTAssertEqual(layout.components(separatedBy: "ComposerFieldBand(").count, 2, "Une seule bande.")
-        let options = try XCTUnwrap(layout.range(of: "var toolOptions: some View {"), "Les options d'outil sont confiées à la bande.")
-        let sites = layout.ranges(of: "wandMenu")
-        XCTAssertEqual(sites.count, 1, "Le menu de la baguette ne se monte qu'une fois.")
-        XCTAssertTrue(sites.allSatisfy { $0.lowerBound > options.lowerBound }, "Le menu de la baguette passe par la bande.")
+        XCTAssertFalse(layout.contains("wandMenu"), "Le menu de la baguette est le menu système, jamais dans la bande.")
         XCTAssertFalse(layout.contains("topToolbar"), "Plus de rangée d'outils (A1).")
     }
 

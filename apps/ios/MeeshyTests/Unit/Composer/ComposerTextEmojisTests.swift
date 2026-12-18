@@ -42,12 +42,10 @@ final class ComposerTextEmojisTests: XCTestCase {
         XCTAssertTrue(layout.contains("railOpen: oneLine.emojiRail"))
     }
 
-    func test_bandOccupant_atRest_showsTheEmojis_untilEffectsOpen() {
+    func test_bandOccupant_atRest_showsTheEmojis() {
         let rest = ComposerTextEmojis.suggestions(for: "", recents: recents, defaults: [])
-        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: false, mentionsOpen: false,
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, mentionsOpen: false,
                                                          noticeShowing: false, textEmojis: rest), .textEmojis(rest))
-        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: true, mentionsOpen: false,
-                                                         noticeShowing: false, textEmojis: rest), .toolOptions)
     }
 
     /// Les emojis aux extrémités ne touchent pas les coins arrondis de la plaque.
@@ -164,7 +162,7 @@ final class ComposerTextEmojisTests: XCTestCase {
     /// Décision 2 du 2026-12-07 : mentions > détail de protection > emojis du texte.
     func test_priorite_mentionsAvantDetailAvantEmojis() {
         func resolve(mentions: Bool, notice: Bool, emojis: [String]) -> ComposerFieldBandOccupant {
-            .resolve(recording: false, panelOpen: false, optionsOpen: false, mentionsOpen: mentions, noticeShowing: notice, textEmojis: emojis)
+            .resolve(recording: false, panelOpen: false, mentionsOpen: mentions, noticeShowing: notice, textEmojis: emojis)
         }
         XCTAssertEqual(resolve(mentions: true, notice: true, emojis: ["🎂"]), .mentions)
         XCTAssertEqual(resolve(mentions: false, notice: true, emojis: ["🎂"]), .protectionNotice)
@@ -210,19 +208,19 @@ final class ComposerTextEmojisTests: XCTestCase {
     // MARK: - Décision 20 : la rangée au repos, selon l'hôte
 
     func test_resolve_hostOverMedia_atRest_bandStaysEmpty() {
-        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: false, mentionsOpen: false,
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, mentionsOpen: false,
                                                          noticeShowing: false, textEmojis: ["😂"],
                                                          emojisAtRest: false, engaged: false), .empty)
     }
 
     func test_resolve_hostOverMedia_engaged_showsTheEmojis() {
-        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: false, mentionsOpen: false,
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, mentionsOpen: false,
                                                          noticeShowing: false, textEmojis: ["😂"],
                                                          emojisAtRest: false, engaged: true), .textEmojis(["😂"]))
     }
 
     func test_resolve_hostOverMedia_atRest_stillShowsAnArmedProtection() {
-        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: false, mentionsOpen: false,
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, mentionsOpen: false,
                                                          noticeShowing: true, textEmojis: ["😂"],
                                                          emojisAtRest: false, engaged: false), .protectionNotice)
     }
@@ -243,12 +241,11 @@ final class ComposerTextEmojisTests: XCTestCase {
         XCTAssertFalse(emojis.contains("😡"), "\(emojis)")
     }
 
-    /// Retour porteur du 2026-12-18 : les rangées d'infos de la bande — mentions, durées de l'éphémère —
-    /// se fondent à leurs bords comme les emojis, par le MÊME fondu.
+    /// Retour porteur du 2026-12-18 : les rangées d'infos de la bande — les mentions — se fondent à leurs
+    /// bords comme les emojis, par le MÊME fondu. Les durées de l'éphémère vivent dans le menu de la baguette (#24546).
     func test_everyBandRail_fadesAtItsEdges_likeTheEmojis() throws {
         for path in ["Meeshy/Features/Main/Components/ComposerFieldBand.swift",
-                     "Meeshy/Features/Main/Components/ComposerMentionBand.swift",
-                     "Meeshy/Features/Main/Components/UniversalComposerBar+Protections.swift"] {
+                     "Meeshy/Features/Main/Components/ComposerMentionBand.swift"] {
             let source = AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
             XCTAssertTrue(source.contains(".mask(ComposerFieldBandEmojiRow.edgeFade)"), path)
             XCTAssertTrue(source.contains(".padding(.horizontal, ComposerFieldBandEmojiRow.edgeInset)"), path)

@@ -10,6 +10,10 @@ import MeeshyUI
 /// - **long** : le micro part, la baguette monte au-dessus de (+), l'emoji devient le sticker à droite ;
 /// - **très long** : @ monte à son tour, le champ ne porte plus que du texte.
 ///
+/// **Au focus, le champ ne porte que FR/EN** (#24546) : micro, baguette, emoji et @
+/// le quittent ; la baguette puis @ reviennent au-dessus de (+) dès que le champ, en grandissant, leur fait
+/// la place (`aboveAddRoom`), et le sticker à droite au palier long.
+///
 /// La loi décide, les vues lisent (J3) : aucune vue ne recompte le texte ni ne compare un seuil.
 nonisolated enum ComposerOneLineLayout {
 
@@ -82,6 +86,8 @@ nonisolated enum ComposerOneLineLayout {
         var hasText = false
         /// Un message déjà envoyé est en cours de modification : sa langue reste modifiable (H2).
         var editing = false
+        /// Le nombre de portes que la hauteur du champ laisse tenir au-dessus de (+), au focus.
+        var aboveAddRoom = 0
         var offer: Offer = .everything
     }
 
@@ -133,14 +139,33 @@ nonisolated enum ComposerOneLineLayout {
         let offer = context.offer
         let short = context.stage == .short
         let veryLong = context.stage == .veryLong
+        let focused = context.fieldFocused && !context.recording
+        let risen = focused ? focusedAboveAdd(context) : []
         return Placement(
-            mic: offer.voice && short && !context.recording && !(context.audioAttached && context.hasText),
-            wand: offer.effects ? (short ? .field : .aboveAdd) : .absent,
-            emoji: offer.emoji && short,
-            mention: offer.mentions ? (veryLong ? .aboveAdd : .field) : .absent,
+            mic: offer.voice && short && !focused && !context.recording && !(context.audioAttached && context.hasText),
+            wand: offer.effects ? spot(.wand, focused: focused, risen: risen, resting: short ? .field : .aboveAdd) : .absent,
+            emoji: offer.emoji && short && !focused,
+            mention: offer.mentions ? spot(.mention, focused: focused, risen: risen, resting: veryLong ? .aboveAdd : .field) : .absent,
             // Très long, le champ n'a plus d'icône — sauf la langue d'un message qu'on modifie (H2).
             fieldEnd: veryLong && !(context.editing && context.fieldFocused) ? .none : fieldEnd(context),
             stickerOnRight: offer.emoji && !short)
+    }
+
+    private static func spot(_ item: AboveAdd, focused: Bool, risen: [AboveAdd], resting: Spot) -> Spot {
+        guard focused else { return resting }
+        return risen.contains(item) ? .aboveAdd : .absent
+    }
+
+    /// Au focus, ce qui tient au-dessus de (+) : la baguette d'abord, la plus proche de (+), puis @.
+    private static func focusedAboveAdd(_ context: Context) -> [AboveAdd] {
+        let byPriority: [AboveAdd] = (context.offer.effects ? [.wand] : []) + (context.offer.mentions ? [.mention] : [])
+        return Array(byPriority.prefix(max(0, context.aboveAddRoom)))
+    }
+
+    /// Les portes de la colonne au-dessus de (+) que la hauteur du champ laisse tenir sans grandir la ligne.
+    static func aboveAddRoom(fieldHeight: CGFloat) -> Int {
+        let slot = ComposerBarMetrics.aboveAddDoorHeight + ComposerBarMetrics.aboveAddSpacing
+        return max(0, Int(((fieldHeight - ComposerBarMetrics.controlSide) / slot).rounded(.down)))
     }
 
     private static func fieldEnd(_ context: Context) -> FieldEnd {

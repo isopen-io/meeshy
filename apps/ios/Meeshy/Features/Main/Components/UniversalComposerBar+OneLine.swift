@@ -12,9 +12,9 @@ extension UniversalComposerBar {
 
     var linePlacement: ComposerOneLineLayout.Placement {
         ComposerOneLineLayout.placement(.init(
-            stage: oneLine.stage, fieldFocused: isFocused, wordCount: ComposerOneLineLayout.wordCount(text),
+            stage: oneLine.stage, fieldFocused: oneLine.menuFocus.engaged(fieldFocused: isFocused), wordCount: ComposerOneLineLayout.wordCount(text),
             recording: effectiveIsRecording, audioAttached: hostHoldsVoice || allAttachments.contains { $0.type == .voice },
-            hasText: hasText, editing: isEditMode, offer: lineOffer))
+            hasText: hasText, editing: isEditMode, aboveAddRoom: oneLine.aboveAddRoom, offer: lineOffer))
     }
 
     var wandOffer: ComposerWandMenu.Offer {
@@ -27,34 +27,41 @@ extension UniversalComposerBar {
               imposed: imposedProtection, scope: wandScope)
     }
 
-    @ViewBuilder
+    /// La baguette : le menu système, comme la langue (#24546).
     var wandButton: some View {
         let wand = wand
-        ComposerWandButton(count: wand.combo.count, tint: iconTint, isOpen: oneLine.wandOpen,
-                           onTap: toggleWandMenu, onReapply: wand.recents.first.map { combo in { onAnyInteraction?(); wand.apply(combo) } })
+        return ComposerWandMenuButton(
+            count: wand.combo.count, tint: iconTint,
+            rows: { ComposerWandMenu.rows(page: $0, current: wand.combo, recents: wand.recents, offer: wandOffer) },
+            ephemeral: wand.ephemeral.wrappedValue,
+            onRow: { row in onAnyInteraction?(); wand.handle(row) },
+            onEphemeral: { choice in onAnyInteraction?(); wand.choose(ephemeral: choice) },
+            onReapply: wand.recents.first.map { combo in { onAnyInteraction?(); wand.apply(combo) } },
+            onPresentationChange: lineMenuPresented)
     }
 
-    @ViewBuilder
-    var wandMenu: some View {
-        if let page = oneLine.wandPage {
-            let wand = wand
-            VStack(spacing: MeeshySpacing.xs) {
-                if ComposerWandMenu.showsOptionsBar(menuOpen: true, current: wand.combo) { ephemeralDurationPicker }
-                ComposerWandMenuPanel(page: page, rows: ComposerWandMenu.rows(page: page, current: wand.combo, recents: wand.recents, offer: wandOffer),
-                                      tint: servedAccent, muted: mutedColor, surface: railSurface, onRow: handleWandRow)
-            }
+    /// Une rangée d'un menu de la ligne paraît ou s'en va : le menu garde le focus du champ, et le lui rend
+    /// quand plus rien ne se montre.
+    func lineMenuPresented(_ open: Bool) {
+        guard !open else { return oneLine.menuFocus.rowAppeared(fieldFocused: isFocused) }
+        oneLine.menuFocus.rowDisappeared()
+        Task { @MainActor in
+            try await Task.sleep(for: ComposerLineMenuFocus.settle)
+            guard oneLine.menuFocus.handsFocusBack else { return }
+            focusTextField()
+            try await Task.sleep(for: ComposerLineMenuFocus.handBack)
+            oneLine.menuFocus.release()
         }
     }
 
-    func toggleWandMenu() {
-        onAnyInteraction?()
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { oneLine.wandPage = oneLine.wandOpen ? nil : .root }
-    }
-
-    func handleWandRow(_ row: ComposerWandMenu.Row) {
-        HapticFeedback.light()
-        onAnyInteraction?()
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { oneLine.wandPage = wand.handle(row, page: oneLine.wandPage) }
+    /// Le focus du champ change : perdu, il reste tenu le temps qu'un menu de la ligne le retienne.
+    func lineFocusChanged(_ focused: Bool) {
+        oneLine.menuFocus.focusChanged(focused)
+        guard !focused else { return }
+        Task { @MainActor in
+            try await Task.sleep(for: ComposerLineMenuFocus.echo)
+            oneLine.menuFocus.echoEnded()
+        }
     }
 
     /// La fin du champ : la photo sans focus, la langue avec le focus (A2, A3), rien au-delà (A4, B3).
@@ -69,7 +76,7 @@ extension UniversalComposerBar {
             } else if let openCamera = resolvedOnCamera {
                 ComposerCameraDoorButton(tint: iconTint, onInteraction: onAnyInteraction, onCamera: openCamera, onLongPress: onPhotoLibrary)
             }
-        case .language: languageSelectorPill
+        case .language: languageSelectorPill(onPresentationChange: lineMenuPresented)
         case .none: EmptyView()
         }
     }
@@ -96,8 +103,8 @@ extension UniversalComposerBar {
     /// L'appui long sur (+) ouvre la caméra, directement (G5) ; VoiceOver l'a en action nommée.
     var plusHold: ComposerHoldGesture {
         ComposerHoldGesture(name: String(localized: "composer.attach.camera", defaultValue: "Caméra", bundle: .main),
-                            onBegan: { oneLine.plusHeld = false },
-                            onHold: resolvedOnCamera.map { open in { oneLine.plusHeld = true; onAnyInteraction?(); open() } })
+                            onBegan: { oneLine.plusHold.pressBegan() },
+                            onHold: resolvedOnCamera.map { open in { oneLine.plusHold.fire(); onAnyInteraction?(); open() } })
     }
 
     /// Le glissé vers le bas réduit la barre, là où l'hôte sait la replier (D1, D2, D4).
@@ -124,7 +131,10 @@ extension UniversalComposerBar {
         ForEach(linePlacement.aboveAdd, id: \.self) { item in
             switch item {
             case .mention:
-                ComposerMentionDoor(accent: servedAccent, mostActive: mostActiveMentions) { text = ComposerMentionTrigger.opening(text); focusTextField() }
+                ComposerMentionDoor(accent: servedAccent, mostActive: mostActiveMentions, onMenuPresentation: lineMenuPresented) {
+                    text = ComposerMentionTrigger.opening(text); focusTextField()
+                }
+                .padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.aboveAddDoorHeight) / 2)
             case .wand: wandButton
             }
         }

@@ -11,6 +11,9 @@ nonisolated enum ComposerBarMetrics {
     static let fieldDoorWidth: CGFloat = 32
     /// L'écart entre (+), le champ et le bouton de droite (était 12 pt).
     static let rowSpacing: CGFloat = MeeshySpacing.xs
+    /// La hauteur d'une porte posée au-dessus de (+), et l'écart entre elles : la place que le champ doit leur faire.
+    static let aboveAddDoorHeight: CGFloat = 30
+    static let aboveAddSpacing: CGFloat = MeeshySpacing.xs
     static let fieldMinHeight: CGFloat = controlSide
     static let fieldVerticalPadding: CGFloat = 4
     static let textSize: CGFloat = 16
