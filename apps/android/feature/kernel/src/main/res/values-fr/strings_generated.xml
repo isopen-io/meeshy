@@ -49,8 +49,10 @@
     <string name="kernel_keep_filedIn">Se range dans %1$s.</string>
     <string name="kernel_keep_interrupted">Garde interrompue : tu es sorti du Kernel.</string>
     <string name="kernel_keep_mediaCount">%1$d médias</string>
+    <string name="kernel_keep_offline">Pas de connexion. Réessaie une fois en ligne.</string>
     <string name="kernel_keep_open">Ouvrir</string>
     <string name="kernel_keep_partial">%1$d sur %2$d déjà gardés</string>
+    <string name="kernel_keep_preparing">Préparation…</string>
     <string name="kernel_keep_tooLarge">Ce fichier est trop volumineux pour le Kernel.</string>
     <string name="kernel_keep_unreadable">Fichier introuvable</string>
     <string name="kernel_loading">Ouverture du Kernel</string>

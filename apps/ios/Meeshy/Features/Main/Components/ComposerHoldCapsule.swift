@@ -46,9 +46,6 @@ nonisolated enum ComposerHoldCapsuleLaw {
 /// Pose la capsule sur la rangée pendant le maintien ; la rangée reste dans l'arbre, transparente, pour que le
 /// champ garde son focus et la barre sa hauteur.
 struct ComposerHoldCapsuleMorph: ViewModifier {
-    let duration: TimeInterval
-    let limit: TimeInterval?
-    let levels: [CGFloat]?
     let accent: Color
     let textColor: Color
     let mutedColor: Color
@@ -62,8 +59,8 @@ struct ComposerHoldCapsuleMorph: ViewModifier {
             .opacity(morphed ? 0 : 1)
             .overlay {
                 if morphed {
-                    ComposerHoldCapsule(hold: hold, duration: duration, limit: limit, levels: levels, accent: accent,
-                                        textColor: textColor, mutedColor: mutedColor, reduceMotion: reduceMotion)
+                    ComposerHoldCapsule(hold: hold, accent: accent, textColor: textColor, mutedColor: mutedColor,
+                                        reduceMotion: reduceMotion)
                         .transition(Self.transition(anchor: ComposerHoldCapsuleLaw.anchor(startX: hold.startX, rowSpan: hold.rowSpan),
                                                     reduceMotion: reduceMotion))
                 }
@@ -89,12 +86,10 @@ private struct ComposerHoldStretch: ViewModifier {
     }
 }
 
-/// La longue barre du maintien : compteur, onde, indice d'annulation, et le reflet sous le doigt.
+/// La longue barre translucide du maintien : le reflet scintille sous le doigt, « vers le haut pour garder »
+/// à gauche, « glisser pour annuler » à droite. L'onde et le compteur restent dans la bande, juste au-dessus.
 struct ComposerHoldCapsule: View {
     let hold: RecordingGestureTrack
-    let duration: TimeInterval
-    let limit: TimeInterval?
-    let levels: [CGFloat]?
     let accent: Color
     let textColor: Color
     let mutedColor: Color
@@ -105,15 +100,11 @@ struct ComposerHoldCapsule: View {
     @State private var span: ClosedRange<CGFloat> = 0...0
     @State private var twinkles = false
 
-    private var wave: [Double] {
-        ComposerVoiceBandLaw.levels(levels?.map { Double($0) }, reduceMotion: reduceMotion)
-    }
-
     var body: some View {
         let progress = hold.cancelProgress
         HStack(spacing: MeeshySpacing.sm) {
-            ComposerRecordingTimer(duration: duration, limit: limit, isRecording: true, timerColor: textColor)
-            waveform
+            lockHint(hold.lockProgress)
+            Spacer(minLength: MeeshySpacing.sm)
             cancelHint(progress)
         }
         .padding(.leading, MeeshySpacing.md)
@@ -129,15 +120,16 @@ struct ComposerHoldCapsule: View {
         .accessibilityIdentifier(Self.accessibilityID)
     }
 
-    private var waveform: some View {
-        let values = wave
-        return ComposerRecordingWaveShape(levels: ComposerWaveLevels(values))
-            .fill(accent.opacity(0.85))
-            .animation(reduceMotion ? nil : .linear(duration: 0.08), value: values)
-            .frame(maxWidth: .infinity)
-            .frame(height: 20)
-            .layoutPriority(-1)
-            .accessibilityHidden(true)
+    private func lockHint(_ progress: CGFloat) -> some View {
+        HStack(spacing: MeeshySpacing.xxs) {
+            Image(systemName: "chevron.up").font(.caption.weight(.bold))
+            Image(systemName: "lock.fill").font(.footnote.weight(.semibold))
+        }
+        .foregroundStyle(progress > 0 ? accent : mutedColor)
+        .opacity(0.6 + 0.4 * Double(progress))
+        .offset(y: -6 * progress)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.lockLabel)
     }
 
     private func cancelHint(_ progress: CGFloat) -> some View {
@@ -175,6 +167,10 @@ struct ComposerHoldCapsule: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear { twinkles = !reduceMotion }
+    }
+
+    static var lockLabel: String {
+        String(localized: "composer.recording.slideUpToKeep", defaultValue: "Glisser vers le haut pour garder", bundle: .main)
     }
 
     static var hintLabel: String {

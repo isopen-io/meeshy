@@ -3,6 +3,8 @@ package me.meeshy.app.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.navigation.NavHostController
 import dagger.Binds
 import dagger.Module
@@ -13,6 +15,7 @@ import javax.inject.Inject
 import me.meeshy.app.kernel.KernelKeepCoordinator
 import me.meeshy.app.kernel.KernelKeepNavigation
 import me.meeshy.app.kernel.KernelKeepNavigator
+import me.meeshy.app.kernel.KernelKeepPreparingIndicator
 import me.meeshy.app.navigation.graph.KernelDestinations
 import me.meeshy.app.startup.AppLocalsProvider
 import me.meeshy.app.startup.AppOverlay
@@ -28,19 +31,26 @@ class KernelKeepLocalsProvider @Inject constructor(
     }
 }
 
-/** Présente ce que la garde demande : la feuille G6 par-dessus l'écran en cours, ou le Kernel (« Ouvrir » du toast vert). */
+/**
+ * Présente ce que la garde demande : « Préparation… » tant qu'elle lit ses médias, puis la feuille G6 par-dessus l'écran
+ * en cours, ou le Kernel (« Ouvrir » du toast vert). La demande est un ÉTAT : une activité recréée la retrouve.
+ */
 class KernelKeepOverlay @Inject constructor(
     private val navigator: KernelKeepNavigator,
+    private val coordinator: KernelKeepCoordinator,
 ) : AppOverlay {
     @Composable
     override fun Content(navController: NavHostController) {
-        LaunchedEffect(navController) {
-            navigator.navigation.collect { destination ->
-                when (destination) {
-                    KernelKeepNavigation.SHEET -> navController.navigateSingleTop(KernelDestinations.KEEP_ROUTE)
-                    KernelKeepNavigation.KERNEL -> navController.navigateSingleTop(KernelDestinations.ROUTE)
-                }
+        val preparing by coordinator.isPreparing.collectAsState()
+        KernelKeepPreparingIndicator(preparing)
+        val destination by navigator.navigation.collectAsState()
+        LaunchedEffect(navController, destination) {
+            val target = destination ?: return@LaunchedEffect
+            when (target) {
+                KernelKeepNavigation.SHEET -> navController.navigateSingleTop(KernelDestinations.KEEP_ROUTE)
+                KernelKeepNavigation.KERNEL -> navController.navigateSingleTop(KernelDestinations.ROUTE)
             }
+            navigator.presented(target)
         }
     }
 }

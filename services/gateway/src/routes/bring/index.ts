@@ -185,11 +185,16 @@ export async function bringRoutes(fastify: FastifyInstance): Promise<void> {
 /**
  * Un blocage utilisateur vient d'être posé (`routes/directory/blocks.ts`) : les
  * Brings en vol entre les deux s'arrêtent chez leur destinataire, sans rien
- * apprendre au bloqué. Best-effort : le blocage est déjà écrit.
+ * apprendre au bloqué. La route l'ATTEND avant de répondre (#23427) : l'acquittement
+ * du blocage ne précède plus l'arrêt. Ne rejette jamais : le blocage est déjà écrit,
+ * un arrêt en échec se journalise.
  */
-export function stopBringsAfterUserBlock(fastify: FastifyInstance, blockerId: string, blockedId: string): void {
-  const stop = async () => stopBringsOnBlock(bringDepsOf(fastify, bringQuotaOf(fastify)), { blockerId, blockedId, scope: 'user' });
-  stop().catch((error: unknown) => logError(fastify.log, 'Bring not stopped after block:', error));
+export async function stopBringsAfterUserBlock(fastify: FastifyInstance, blockerId: string, blockedId: string): Promise<void> {
+  try {
+    await stopBringsOnBlock(bringDepsOf(fastify, bringQuotaOf(fastify)), { blockerId, blockedId, scope: 'user' });
+  } catch (error: unknown) {
+    logError(fastify.log, 'Bring not stopped after block:', error);
+  }
 }
 
 /**

@@ -76,7 +76,7 @@ class KernelKeepViewModel @Inject constructor(
         val vault = vault ?: return
         if (isHandedOff) return
         isHandedOff = true
-        background.keep(items, from = 0, vault = vault) { rest -> coordinator.present(KernelKeepBatch(rest)) }
+        background.keep(items, from = 0, vault = vault, retry = coordinator.resumer)
     }
 
     fun retry() {

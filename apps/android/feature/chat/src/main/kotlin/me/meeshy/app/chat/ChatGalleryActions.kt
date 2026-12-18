@@ -2,6 +2,7 @@ package me.meeshy.app.chat
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ComposerClosure
 import me.meeshy.sdk.model.ConversationClearance
@@ -81,6 +82,13 @@ internal class ChatGalleryActions(
     override fun imager(page: Int) {
         val target = target(page) ?: return
         if (offer(page).imager) openCard?.invoke(target.messageId)
+    }
+
+    /** #24445 — la pièce de la page, par l'adresse que la visionneuse charge, sous la loi du menu et de l'aperçu. */
+    override fun kernelKeepRequest(page: Int): KernelKeepRequest? {
+        val target = target(page) ?: return null
+        val carrier = target.carrier ?: return null
+        return carrier.fullscreenKernelKeepRequest(target.attachmentId, gallery.pages.getOrNull(page)?.url, state.isEndToEnd)
     }
 }
 

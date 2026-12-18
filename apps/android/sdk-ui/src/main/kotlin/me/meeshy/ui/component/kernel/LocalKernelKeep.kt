@@ -10,7 +10,7 @@ import me.meeshy.core.kernel.keep.KernelKeeping
 
 /**
  * « Ajouter au Kernel » (#24445), fourni à tout l'arbre par l'application : chaque hôte du verbe — menu d'un message,
- * aperçu d'une pièce — le lit ici et ne sait rien du coffre. Absent hors de l'application (aperçus, tests) : le verbe
+ * aperçu d'une pièce, plein écran d'une photo, d'une vidéo ou d'un son — le lit ici et ne sait rien du coffre. Absent hors de l'application (aperçus, tests) : le verbe
  * n'existe alors nulle part, jamais grisé.
  */
 public val LocalKernelKeep: ProvidableCompositionLocal<KernelKeeping> = staticCompositionLocalOf { KernelKeeping.Absent }

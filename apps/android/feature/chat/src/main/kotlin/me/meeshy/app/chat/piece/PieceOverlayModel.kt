@@ -2,12 +2,14 @@ package me.meeshy.app.chat.piece
 
 import androidx.compose.runtime.Immutable
 import me.meeshy.app.chat.kernelKeepRequest
+import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.MessageExitOffer
 import me.meeshy.sdk.model.MimeTypeResolver
 import me.meeshy.sdk.model.ObjectIdGuard
 import me.meeshy.sdk.model.exitOffer
 import me.meeshy.sdk.model.piece.MessagePieceTarget
+import me.meeshy.sdk.model.piece.PieceClearAddress
 import me.meeshy.sdk.model.piece.PieceDeletion
 
 /** Une page de l'aperçu d'une pièce : une tuile du message, à son ratio. [url] est nulle pour une pièce protégée (aucun pixel chargé). */
@@ -73,7 +75,13 @@ internal data class PieceOverlayModel(
     private val canReply: Boolean,
     private val exits: MessageExitOffer = MessageExitOffer.Unrestricted,
     private val capabilities: PieceCapabilities = PieceCapabilities(),
+    /** [PieceClearAddress] du message : la même réponse que son menu. Faux par défaut — échec fermé. */
+    private val servesInClear: Boolean = false,
 ) {
+    /** « Ajouter au Kernel » de la page [attachmentId] : son adresse en clair, ou `null` — alors le verbe n'existe pas. */
+    fun kernelKeepRequest(attachmentId: String): KernelKeepRequest? =
+        pages.firstOrNull { it.attachmentId == attachmentId }?.takeIf { servesInClear }?.kernelKeepRequest
+
     private fun menuFor(index: Int, kernelOffered: Boolean = false) = MessagePieceTarget.MenuContext(
         isProtected = pages.getOrNull(index)?.isProtected ?: true,
         exits = exits,
@@ -82,7 +90,7 @@ internal data class PieceOverlayModel(
         canReply = canReply,
         canReact = capabilities.canReact,
         canCopy = capabilities.canCopy,
-        offersKernel = kernelOffered && pages.getOrNull(index)?.kernelKeepRequest != null,
+        offersKernel = kernelOffered && pages.getOrNull(index)?.let { kernelKeepRequest(it.attachmentId) } != null,
     )
 
     /** [kernelOffered] : le Kernel est là pour garder (#24445) ; la page doit encore avoir une adresse en clair. */
@@ -121,7 +129,15 @@ internal data class PieceOverlayModel(
                 )
             }
             val start = pages.indexOfFirst { it.attachmentId == attachmentId }.coerceAtLeast(0)
-            return PieceOverlayModel(message.id, pages, start, canReply, message.exitOffer(conversationIsEncrypted = conversationIsEndToEnd), capabilities)
+            return PieceOverlayModel(
+                messageId = message.id,
+                pages = pages,
+                startIndex = start,
+                canReply = canReply,
+                exits = message.exitOffer(conversationIsEncrypted = conversationIsEndToEnd),
+                capabilities = capabilities,
+                servesInClear = PieceClearAddress.isReadable(message, conversationIsEndToEnd),
+            )
         }
 
         private fun ratioOf(width: Int?, height: Int?): Float =

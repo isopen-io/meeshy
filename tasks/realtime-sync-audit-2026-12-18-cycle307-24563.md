@@ -148,40 +148,52 @@ fichier — donc ce lot CÈDE, par le corollaire d'asymétrie : celui qui n'a ri
 `needs: [quality, changes]`, donc ce rouge-là **saute** toute la matrice des
 suites en aval, sur chaque branche du dépôt.
 
-### Un vert local de plus qui ne valait rien — et la cause n'est dans aucun des cinq tableaux
+### CORRECTION (même jour) — le vert local ne venait PAS du clone shallow
 
-En cherchant si « Gate des mots visibles » était de ce lot, le gate a rendu
-**VERT en local** (« 99 vues sous leur budget ») et **ROUGE en CI**, sur le même
-arbre, à la même seconde. Le `CLAUDE.md` racine énumère cinq espèces de ce
-désaccord — artefact périmé, binaire absent, runner différent, saturation
-mémoire, et leur sens inverse. **Ce n'en est aucune.**
+**Ce paragraphe remplace une analyse FAUSSE, écrite plus tôt dans ce même rapport
+et fusionnée dans `dev` par la PR #24636.** Elle affirmait que le clone shallow
+d'un conteneur de session faisait rendre `null` à `readBase`, et que la moitié
+« plafond » du gate des mots visibles ne s'exécutait donc pas. **C'est faux, et
+cela se vérifie en une commande** :
 
-`check-verbosity.mjs` lit le plafond de la BASE (`readBase(SOCLE_PATH)`), et
-`socleProblems` ne compare rien quand cette lecture rend `null` :
-
-```js
-export const socleProblems = ({ socle, previousSocle }) =>
-  previousSocle === null ? [] : …
+```
+$ git show origin/dev:apps/web/verbosity-socle.json   # dans un clone SHALLOW
+{ "settings-confidentialite": { "total": 149, "firstScreen": 99 }, … }
 ```
 
-Or **le dépôt d'un conteneur de session est SHALLOW** (`git rev-parse
---is-shallow-repository` → `true`). La base n'est pas lisible, donc la moitié
-« plafond » du gate **ne s'exécute pas**, et elle ne le dit pas : elle rend un
-tableau vide, que l'appelant additionne à ses autres problèmes sans distinguer
-« aucun problème » de « aucune mesure ».
+`readBase` lit `git show origin/dev:<chemin>` — une lecture de REF, pas de
+l'historique —, et un clone shallow la sert parfaitement. Le repli `--depth=1`
+sous `CI !== 'true'` n'était même pas atteint. L'erreur a consisté à prendre une
+cause plausible (le dépôt EST shallow, c'est mesuré) pour la cause réelle, sans
+exécuter la lecture qu'elle prétendait impossible.
 
-> **C'est la leçon #21126 — une suite sautée est VERTE — déplacée du saut d'une
-> SUITE au saut d'une MOITIÉ de gate, et sa cause n'est ni un paquet ni un
-> artefact : c'est la PROFONDEUR DU CLONE.** Aucune des commandes de préparation
-> de l'arbre ne l'efface, aucun binaire ne manque, et le verdict local est vert
-> avec une assertion de moins. Le discriminant est
-> `git rev-parse --is-shallow-repository` — et comme les cinq autres espèces, il
-> ne se lit nulle part dans le code du gate.
+**La vraie cause, reproduite sur la fonction PURE, sans navigateur :**
 
-Le rouge qu'il cachait est réel et **n'appartient pas à ce lot** : le plafond de
-`settings-confidentialite` vaut `145/99` dans l'arbre contre `149/99` à la base,
-et un plafond **ne baisse jamais** (#17584). L'arbre de cette branche est
-byte-identique à `origin/dev` sur `verbosity-socle.json` et
-`verbosity-budgets.json` — c'est donc un rouge de `dev`, du ressort de **#21879**
-(« dev est rouge sur Playwright tranche 2 »), qui est ouverte et libre. Ce lot ne
-la prend pas : elle mérite sa branche, et celle-ci porte déjà une PR.
+| | arbre | base lue | verdict |
+|---|---|---|---|
+| ce que la CI a fait | `6deb998a8` → **145/99** | `origin/dev` **frais** → **149/99** | `« le budget d'avant l'épure (149/99) ne se réécrit pas »` — **le message EXACT de la CI** |
+| ce que le local a fait | 145/99 | `origin/dev` **de mon fetch** → 145/99 | **vert** — l'arbre se compare à lui-même |
+
+`31cb598e8` (#11507) a relevé le plafond de 145 à 149 **après** que cette branche
+avait fusionné `dev`. La branche était donc EN RETARD sur ce fichier, et le gate
+disait exactement cela.
+
+> **Un cliquet qui compare à une RÉF VIVANTE rougit quand la branche est en
+> retard — et il est vert en local pour la MÊME raison qu'il est rouge en CI.**
+> En local, la base est ce que votre dernier `fetch` a ramené : une branche qui a
+> fusionné `dev` il y a une heure se compare à ce `dev` d'il y a une heure, et
+> tombe d'accord avec elle-même. La CI, elle, relit la base à l'instant du run.
+> La directive #18654 — *fusionner `dev` dans sa branche avant de proposer une
+> PR* — n'est pas de l'hygiène pour ce gate : c'est la **précondition de la
+> mesure**, au même titre que `bun run build` dans `packages/shared`.
+
+C'est la septième espèce de désaccord local/CI, et elle tombe du côté que le
+`CLAUDE.md` racine appelle le pire des deux : **un rouge pose une question, un
+vert n'en pose aucune.**
+
+**Et la conclusion qui en découlait était fausse aussi.** Ce rapport et la PR
+#24636 imputaient ce rouge à `dev` et le renvoyaient à **#21879**. Non : sur la
+tête de `dev`, l'arbre et la base portent tous deux 149/99, donc le cliquet du
+plafond **passe**. Le rouge était celui d'une branche en retard — le mien. #21879
+reste ouverte sur SES propres dépassements, mesurés en novembre, qui sont une
+autre affaire et se remesurent avant d'être cités (leçon 261).
