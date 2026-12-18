@@ -3694,9 +3694,9 @@ export class CallEventsHandler {
           return;
         }
 
-        await this.callService.updateCallStatus(data.callId, CallStatus.active).catch((err) => logger.warn('call:status update failed (active on reconnect)', { callId: data.callId, err }));
+        const reopened = await this.callService.updateCallStatus(data.callId, CallStatus.active).catch((err) => { logger.warn('call:status update failed (active on reconnect)', { callId: data.callId, err }); return null; });
 
-        relayPeerReconnected(socket, { callId: data.callId, participantId: membership, userId });
+        if (reopened?.status === CallStatus.active) relayPeerReconnected(socket, { callId: data.callId, participantId: membership, userId });
 
         logger.info('Call reconnected', {
           callId: data.callId,

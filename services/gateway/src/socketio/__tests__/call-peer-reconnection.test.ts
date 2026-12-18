@@ -152,6 +152,22 @@ describe('call:peer-reconnecting / call:peer-reconnected (#24471)', () => {
     expect(relayed(SERVER_EVENTS.CALL_PEER_RECONNECTED)).toEqual([]);
   });
 
+  it('relays no end when the call ended between the check and the write', async () => {
+    const { handlers, relayed } = setup({ status: 'reconnecting', statusAfterUpdate: 'ended' });
+
+    await handlers[CALL_EVENTS.RECONNECTED]({ callId: CALL_ID, participantId: PARTICIPANT_ID });
+
+    expect(relayed(SERVER_EVENTS.CALL_PEER_RECONNECTED)).toEqual([]);
+  });
+
+  it('relays no end when the server could not write the transition', async () => {
+    const { handlers, relayed } = setup({ status: 'reconnecting', statusAfterUpdate: null });
+
+    await handlers[CALL_EVENTS.RECONNECTED]({ callId: CALL_ID, participantId: PARTICIPANT_ID });
+
+    expect(relayed(SERVER_EVENTS.CALL_PEER_RECONNECTED)).toEqual([]);
+  });
+
   it('relays no end to a non participant', async () => {
     const { handlers, relayed } = setup({ status: 'reconnecting', statusAfterUpdate: 'active', participants: [] });
 
