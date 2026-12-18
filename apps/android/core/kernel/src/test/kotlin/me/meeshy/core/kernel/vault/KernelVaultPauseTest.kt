@@ -59,7 +59,7 @@ class KernelVaultPauseTest {
     }
 
     @Test
-    fun `en ligne, la passerelle a le dernier mot : une pause prolongée reste une pause`() = runTest {
+    fun `en ligne, la passerelle a le dernier mot, et une pause prolongée reste une pause`() = runTest {
         val gateway = FakeGateway()
         val clock = Clock()
         val vault = pausedVault(gateway, clock, pauseMs = 60_000)
