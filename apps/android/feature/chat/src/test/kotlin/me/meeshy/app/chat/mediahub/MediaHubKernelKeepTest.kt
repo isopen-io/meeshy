@@ -96,9 +96,10 @@ class MediaHubKernelKeepTest {
     fun `a view-once piece is never kept from the hub`() = runTest(dispatcher) {
         val once = ApiMessageAttachment(id = "a1", mimeType = "image/jpeg", fileUrl = "/api/v1/attachments/file/o.jpg", isViewOnce = true)
         val vm = hub(carrier(piece = once))
-        val item = vm.state.value.items.single()
+        val sameRowInClear = hub(carrier(piece = once.copy(isViewOnce = null))).state.value.items.single()
 
-        assertThat(vm.kernelKeepRequest(item, item.attachment?.url, isEndToEnd = false)).isNull()
+        assertThat(vm.state.value.items).isEmpty()
+        assertThat(vm.kernelKeepRequest(sameRowInClear, sameRowInClear.attachment?.url, isEndToEnd = false)).isNull()
     }
 
     @Test

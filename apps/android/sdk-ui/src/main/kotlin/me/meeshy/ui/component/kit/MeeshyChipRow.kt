@@ -1,8 +1,5 @@
 package me.meeshy.ui.component.kit
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
@@ -31,10 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.MeeshySpacing
@@ -228,19 +222,8 @@ internal class ChipRowGeometry<T> {
 
 /** Les estompes d'une rangée qui défile, au seuil de [MeeshyScrollEdges] : celles de K04, que K24 reprend sans les recopier. */
 @Composable
-internal fun rememberEdgeFades(scroll: ScrollState, reduceMotion: Boolean): EdgeFades {
-    val fades = remember { EdgeFades(Animatable(0f), Animatable(0f)) }
-    LaunchedEffect(scroll, reduceMotion) {
-        val spec: AnimationSpec<Float> = if (reduceMotion) snap() else tween(durationMillis = MeeshyChipRecipe.EDGE_FADE_MILLIS)
-        snapshotFlow { scrollEdgesOf(scroll.value, scroll.maxValue) }.collectLatest { edges ->
-            coroutineScope {
-                launch { fades.start.animateTo(if (edges.start) 1f else 0f, spec) }
-                launch { fades.end.animateTo(if (edges.end) 1f else 0f, spec) }
-            }
-        }
-    }
-    return fades
-}
+internal fun rememberEdgeFades(scroll: ScrollState, reduceMotion: Boolean): EdgeFades =
+    rememberEdgeFadesOf(scroll, reduceMotion) { scrollEdgesOf(scroll.value, scroll.maxValue) }
 
 /** Les bords d'un défilement : la course (`maxValue`) vaut le contenu moins la fenêtre, l'inconnu (`Int.MAX_VALUE`) ne cache rien. */
 internal fun scrollEdgesOf(value: Int, maxValue: Int): MeeshyScrollEdges =
