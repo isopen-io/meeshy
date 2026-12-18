@@ -80,6 +80,8 @@ struct ComposerFieldBand<Options: View>: View {
     let reading: ComposerTextReading
     let fallbackEmojis: [String]
     let armed: ComposerArmedProtections
+    /// L'accent de la conversation : la teinte du détail d'un effet armé (#24592).
+    var effectTint: Color = .accentColor
     let reduceMotion: Bool
     let recording: Bool
     let panelOpen: Bool
@@ -89,6 +91,8 @@ struct ComposerFieldBand<Options: View>: View {
     var engaged = true
     /// L'icône emoji a été touchée : la rangée paraît même sans mot qui appelle un emoji.
     var railOpen = false
+    /// Le clavier que la barre observe : le clavier emoji ouvert pose la rangée d'emojis (#24592).
+    @ObservedObject var keyboard: KeyboardObserver = .idle
     /// Le (+) fixe au bout de la rangée d'emojis, qui ouvre le panneau d'emojis (#24356, F1) ; `nil` : aucun.
     var onMoreEmojis: (() -> Void)? = nil
     let onInsertEmoji: (String) -> Void
@@ -112,14 +116,14 @@ struct ComposerFieldBand<Options: View>: View {
     }
 
     private func content(mentionsOpen: Bool, memberIds: Set<String>) -> ComposerFieldBandContent<Options> {
-        let emojis = ComposerTextEmojis.band(reading: reading, railOpen: railOpen, recents: fallbackEmojis,
+        let emojis = ComposerTextEmojis.band(reading: reading, railOpen: railOpen || keyboard.isEmojiKeyboard, recents: fallbackEmojis,
                                              defaults: ComposerTextEmojis.everyday)
         return ComposerFieldBandContent(
             occupant: .resolve(recording: recording, panelOpen: panelOpen, optionsOpen: optionsOpen, mentionsOpen: mentionsOpen,
                                mentionTyped: ComposerMentionQuery.trailingHandle(in: text) != nil,
                                noticeShowing: notice != nil, textEmojis: emojis,
                                emojisAtRest: emojisAtRest, engaged: engaged),
-            notice: notice, still: still, mentions: mentions, memberIds: memberIds,
+            notice: notice, effectTint: effectTint, still: still, mentions: mentions, memberIds: memberIds,
             onMoreEmojis: onMoreEmojis, onInsertEmoji: onInsertEmoji, options: options)
     }
 }
@@ -129,6 +133,7 @@ struct ComposerFieldBand<Options: View>: View {
 struct ComposerFieldBandContent<Options: View>: View {
     let occupant: ComposerFieldBandOccupant
     let notice: ComposerProtectionNotice?
+    let effectTint: Color
     let still: Bool
     let mentions: ComposerMentionSource?
     let memberIds: Set<String>
@@ -153,7 +158,7 @@ struct ComposerFieldBandContent<Options: View>: View {
             case .toolOptions:
                 options.transition(transition)
             case .protectionNotice:
-                if let notice { ComposerProtectionNoticeChip(notice: notice).id(notice).transition(transition) }
+                if let notice { ComposerProtectionNoticeChip(notice: notice, effectTint: effectTint).id(notice).transition(transition) }
             case .textEmojis(let emojis):
                 emojiRow(emojis).padding(.top, MeeshySpacing.xs).transition(transition)
             case .empty:

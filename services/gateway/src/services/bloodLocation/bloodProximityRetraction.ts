@@ -11,7 +11,8 @@
  *   propre cloche reste (elle dit où sont les autres, pas où il est) ;
  * - `at` — X retire `location.proximity` à Y, par le réglage ou parce que le lien tombe sous le Sang
  *   (`withdrawRitualSharesBetween`), se cache de Y (fantôme ciblé), perd un accord d'équipe hors rituel
- *   (`withdrawSharesTheLinkDoesNotOpen`), ou Y coupe la réception de sa position (#20697) : les alertes
+ *   (`withdrawSharesTheLinkDoesNotOpen`), confirme le rituel du Sang en refusant la proximité
+ *   (`writeConsents`, #23353), ou Y coupe la réception de sa position (#20697) : les alertes
  *   qui nomment X chez Y, et elles seules ;
  * - l'ÉCHÉANCE (2 h) : l'index TTL partiel de `2026-11-27-notification-blood-proximity-ttl.mongodb.js`
  *   la tient une fois posé ; d'ici là, et partout où il ne l'est pas, `purgeExpiredBloodProximityNotices`

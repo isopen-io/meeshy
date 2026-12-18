@@ -85,6 +85,9 @@ internal fun MessagePieceOverlay(
     onWholeMessage: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (attachmentId: String) -> Unit = {},
+    /** #24445 — le Kernel est là pour garder ; la page affichée doit encore avoir une adresse en clair. */
+    kernelOffered: Boolean = false,
+    onKeepInKernel: (attachmentId: String) -> Unit = {},
     onForward: (attachmentId: String) -> Unit = {},
     onCopy: (attachmentId: String) -> Unit = {},
     onDelete: (attachmentId: String) -> Unit = {},
@@ -95,7 +98,7 @@ internal fun MessagePieceOverlay(
     var pendingDelete by remember { mutableStateOf<String?>(null) }
     val pager = rememberPagerState(initialPage = model.startIndex) { model.pages.size }
     val index = pager.currentPage.coerceIn(0, model.pages.lastIndex)
-    val actions = remember(model, index) { model.actionsFor(index) }
+    val actions = remember(model, index, kernelOffered) { model.actionsFor(index, kernelOffered) }
     val reduce = LocalReduceMotion.current
     val scope = rememberCoroutineScope()
     val veil = remember { Animatable(if (reduce) 1f else 0f) }
@@ -164,6 +167,7 @@ internal fun MessagePieceOverlay(
                         when (action) {
                             MessagePieceTarget.Action.REPLY -> { onReply(); onDismiss() }
                             MessagePieceTarget.Action.SAVE -> { onSave(model.pages[index].attachmentId); onDismiss() }
+                            MessagePieceTarget.Action.KEEP_IN_KERNEL -> { onKeepInKernel(model.pages[index].attachmentId); onDismiss() }
                             MessagePieceTarget.Action.FORWARD -> { onForward(model.pages[index].attachmentId); onDismiss() }
                             MessagePieceTarget.Action.COPY -> { onCopy(model.pages[index].attachmentId); onDismiss() }
                             MessagePieceTarget.Action.DELETE -> pendingDelete = model.pages[index].attachmentId
@@ -232,6 +236,7 @@ private fun PieceActionRow(action: MessagePieceTarget.Action, accent: Color, mod
         MessagePieceTarget.Action.REPLY -> stringResource(R.string.chat_action_reply)
         MessagePieceTarget.Action.FORWARD -> stringResource(R.string.chat_action_forward)
         MessagePieceTarget.Action.SAVE -> stringResource(R.string.piece_action_save)
+        MessagePieceTarget.Action.KEEP_IN_KERNEL -> stringResource(R.string.chat_action_keep_in_kernel)
         MessagePieceTarget.Action.COPY -> stringResource(R.string.chat_action_copy)
         MessagePieceTarget.Action.DELETE -> stringResource(R.string.piece_action_delete)
         MessagePieceTarget.Action.WHOLE_MESSAGE -> stringResource(R.string.piece_whole_message)
@@ -255,6 +260,7 @@ private fun pieceActionIcon(action: MessagePieceTarget.Action) = when (action) {
     MessagePieceTarget.Action.REPLY -> MeeshyIcons.Reply
     MessagePieceTarget.Action.FORWARD -> MeeshyIcons.ForwardMessage
     MessagePieceTarget.Action.SAVE -> MeeshyIcons.Download
+    MessagePieceTarget.Action.KEEP_IN_KERNEL -> MeeshyIcons.Lock
     MessagePieceTarget.Action.COPY -> MeeshyIcons.Copy
     MessagePieceTarget.Action.DELETE -> MeeshyIcons.Delete
     MessagePieceTarget.Action.WHOLE_MESSAGE -> MeeshyIcons.Article

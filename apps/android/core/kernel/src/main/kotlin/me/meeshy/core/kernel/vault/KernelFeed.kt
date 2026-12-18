@@ -37,6 +37,16 @@ public class KernelIncoming(
     public val clientItemId: String = UUID.randomUUID().toString().uppercase()
     internal val itemKey: ByteArray = KernelCrypto.randomKey()
 
+    /**
+     * La clé quitte la mémoire une fois l'élément CONFIRMÉ déposé, par celui qui DÉTIENT l'instance (#24445) — jamais à la
+     * fin d'un `add` : un second `add` de la même instance (reprise) en serait scellé sous une clé nulle.
+     */
+    internal fun release() {
+        itemKey.fill(0)
+    }
+
+    internal val isReleased: Boolean get() = itemKey.all { it == 0.toByte() }
+
     override fun toString(): String = "KernelIncoming($mimeType, ${source.size} o)"
 }
 

@@ -3,21 +3,37 @@ import UIKit
 import MeeshySDK
 import MeeshyUI
 
-/// Ce que la barre a d'armé — l'éphémère, et un voile (flou ou vue unique).
+/// Ce que la barre a d'armé — l'éphémère, un voile (flou ou vue unique), et les effets d'apparition ou
+/// en continu (#24592).
 struct ComposerArmedProtections: Equatable {
     var ephemeral: EphemeralChoice?
     var blurred: Bool
     var viewOnce: Bool
+    var effects: MessageEffectFlags = []
 }
 
-/// **Le détail d'une protection armée s'affiche quelques secondes, puis
-/// disparaît** (#22489, loi 12 de `docs/product/barre-de-saisie-vue-finale.md`).
+/// **Le détail d'une protection ou d'un effet armé s'affiche quelques secondes, puis
+/// disparaît** (#22489, loi 12 de `docs/product/barre-de-saisie-vue-finale.md` ; tout effet depuis #24592).
 ///
-/// Ensuite seule la couleur de l'outil, dans la rangée, dit que la protection
-/// est armée. Désarmer retire le détail tout de suite.
+/// Ensuite seule la couleur de l'outil, dans la rangée, dit ce qui est armé.
+/// Désarmer retire le détail tout de suite.
 struct ComposerProtectionNotice: Hashable {
-    let protection: ComposerProtection
+    /// La protection annoncée ; `nil` pour un effet d'apparition ou en continu, qui prend l'accent.
+    let protection: ComposerProtection?
     let text: String
+    private var effectSymbol: String? = nil
+
+    init(protection: ComposerProtection, text: String) {
+        self.protection = protection
+        self.text = text
+    }
+
+    init(effect: ComposerWandMenu.Effect) {
+        protection = nil
+        text = String(format: String(localized: "composer.effect.notice", defaultValue: "Effet armé · %@", bundle: .main),
+                      ComposerWandCopy.label(effect))
+        effectSymbol = effect.symbol
+    }
 
     /// « Quelques secondes » : le détail paraît, puis part seul — sans décompte (#24574).
     nonisolated static let displayDuration: Duration = .seconds(3)
@@ -39,7 +55,11 @@ struct ComposerProtectionNotice: Hashable {
                          text: String(localized: "composer.protection.notice.blurred",
                                       defaultValue: "Flou armé", bundle: .main))
         }
-        return nil
+        let armedNow = next.effects.subtracting(previous.effects)
+        return ComposerWandMenu.orderedEffects.first { effect in
+            guard case .flag(let flag, _) = effect else { return false }
+            return armedNow.contains(flag)
+        }.map(ComposerProtectionNotice.init(effect:))
     }
 
     var symbol: String {
@@ -47,7 +67,13 @@ struct ComposerProtectionNotice: Hashable {
         case .ephemeral: return MessageProtectionSymbols.ephemeralFilled
         case .viewOnce: return MessageProtectionSymbols.viewOnceFilled
         case .blurred: return MessageProtectionSymbols.blurredFilled
+        case nil: return effectSymbol ?? ComposerWandMenu.wandSymbol
         }
+    }
+
+    /// La teinte du détail : celle de la protection, l'accent de la conversation pour un effet.
+    func tint(effectTint: Color) -> Color {
+        protection?.tint ?? effectTint
     }
 
     private static func ephemeralText(_ choice: EphemeralChoice) -> String {
@@ -98,6 +124,7 @@ struct ComposerProtectionNoticeTimer: ViewModifier {
 /// l'accompagne (#24574), la minuterie le retire.
 struct ComposerProtectionNoticeChip: View {
     let notice: ComposerProtectionNotice
+    let effectTint: Color
 
     var body: some View {
         HStack(spacing: MeeshySpacing.xs) {
@@ -108,10 +135,10 @@ struct ComposerProtectionNoticeChip: View {
                 .font(.footnote.weight(.semibold))
                 .lineLimit(1)
         }
-        .foregroundStyle(notice.protection.tint)
+        .foregroundStyle(notice.tint(effectTint: effectTint))
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.vertical, MeeshySpacing.xs)
-        .background(Capsule().fill(notice.protection.tint.opacity(0.15)))
+        .background(Capsule().fill(notice.tint(effectTint: effectTint).opacity(0.15)))
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.top, MeeshySpacing.xs)

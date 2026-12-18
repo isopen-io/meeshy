@@ -12,12 +12,8 @@ const frEphemeral = {
   'composer.ephemeral.duration.300': '5 minutes',
   'composer.ephemeral.duration.3600': '1 heure',
   'composer.ephemeral.duration.86400': '24 heures',
-  'composer.ephemeral.activate': 'Activer le mode éphémère',
-  'composer.ephemeral.active': 'Mode éphémère actif : {duration}',
   'composer.ephemeral.off': 'Désactivé',
   'composer.ephemeral.rail': 'Durée avant disparition du message',
-  'composer.protection.imposed.blur': 'Flou imposé par le message cité',
-  'composer.protection.imposed.ephemeral': 'Mode éphémère imposé par le message cité : {duration}',
   /* #8635 — ce que le lecteur d'écran dit de la protection d'un message. */
   'message.afterRead.a11y': 'Message éphémère, disparaît après lecture',
   'message.ephemeral.label.a11y': 'Message éphémère',

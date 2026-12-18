@@ -47,8 +47,8 @@ extension UniversalComposerBar {
                     }
                 }
 
-            // L'emoji, (@) puis la photo ou la langue, en COLONNE du champ (loi 10, A1).
-            if placement.emoji { emojiDoor.meeshyPopTransition() }
+            // (@) puis la photo ou la langue, en COLONNE du champ (loi 10, A1). Plus de porte emoji (#24592) :
+            // la rangée d'emojis naît du texte tapé ou du clavier emoji.
             ComposerFieldTrailingDoors(offersMentions: placement.mention == .field, accent: servedAccent,
                                        mostActive: mostActiveMentions, onMention: { text = ComposerMentionTrigger.opening(text); focusTextField() }) { fieldEnd }
         }

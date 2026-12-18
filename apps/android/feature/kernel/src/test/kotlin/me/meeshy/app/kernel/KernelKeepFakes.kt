@@ -1,0 +1,125 @@
+package me.meeshy.app.kernel
+
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import me.meeshy.core.kernel.keep.KernelKeepIncoming
+import me.meeshy.core.kernel.keep.KernelKeepRefusal
+import me.meeshy.core.kernel.keep.KernelKeepRequest
+import me.meeshy.core.kernel.keep.KernelKeepSource
+import me.meeshy.core.kernel.opaque.KernelOpaqueClient
+import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.service.KernelService
+import me.meeshy.core.kernel.service.KernelServiceError
+import me.meeshy.core.kernel.service.KernelServiceProviding
+import me.meeshy.core.kernel.vault.KernelIncoming
+import me.meeshy.core.kernel.vault.KernelProblem
+
+internal const val KEEP_CODE = "246813"
+
+/** Le compte de la session, qu'un témoin change ou déconnecte. */
+internal class FakeKeepAccount(initial: String? = "me") : KernelKeepAccount {
+    val state = MutableStateFlow(initial)
+    override val owners: Flow<String?> = state
+
+    override fun current(): String? = state.value
+}
+
+/** Ce que la garde dit à sa fin, retenu pour les témoins. */
+internal class RecordingAnnouncer : KernelKeepAnnouncing {
+    class Stop(val problem: KernelProblem?, val kept: Int, val total: Int, val retry: () -> Unit)
+
+    val kept = CopyOnWriteArrayList<List<KernelIncoming>>()
+    val stops = CopyOnWriteArrayList<Stop>()
+    val refusals = CopyOnWriteArrayList<KernelKeepRefusal>()
+
+    override fun kept(items: List<KernelIncoming>) {
+        kept += items
+    }
+
+    override fun stopped(problem: KernelProblem?, kept: Int, total: Int, retry: () -> Unit) {
+        stops += Stop(problem, kept, total, retry)
+    }
+
+    override fun refused(reason: KernelKeepRefusal) {
+        refusals += reason
+    }
+
+    val anything: Boolean get() = kept.isNotEmpty() || stops.isNotEmpty() || refusals.isNotEmpty()
+}
+
+internal object PlainLabels : KernelKeepLabels {
+    override fun untitled(category: KernelCategory): String = "Photo"
+
+    override fun stamp(epochMs: Long): String = "2026-12-18 09.41.07"
+}
+
+/** Les médias qu'un hôte montre, par adresse : ses octets, ou le refus qu'une lecture rendrait. */
+internal class MapFetcher(private val bodies: Map<String, KernelKeepFetch>) : KernelKeepFetching {
+    val reads = AtomicInteger(0)
+
+    override suspend fun fetch(request: KernelKeepRequest): KernelKeepFetch {
+        reads.incrementAndGet()
+        return bodies[request.url] ?: KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
+    }
+}
+
+internal object NoClient : KernelClientProviding {
+    override suspend fun client(): KernelOpaqueClient? = null
+}
+
+/**
+ * La passerelle de l'hôte, dont le dépôt d'un élément peut ÉCHOUER à partir du [failFrom]-ième, ou ATTENDRE ([hold]) :
+ * la garde est alors en vol, et un témoin la coupe.
+ */
+internal class KeepGateway(
+    val inner: HostGateway = HostGateway(),
+    private val failFrom: Int = Int.MAX_VALUE,
+) : KernelServiceProviding by inner {
+    val created = CopyOnWriteArrayList<String>()
+    @Volatile var hold: CompletableDeferred<Unit>? = null
+
+    override suspend fun createItem(
+        clientItemId: String,
+        category: KernelCategory,
+        encryptedManifest: String,
+        wrappedDek: String,
+        cipherSize: Long,
+        partCount: Int,
+        session: String,
+    ): KernelService.CreatedItem {
+        hold?.await()
+        if (created.size + 1 >= failFrom) throw KernelServiceError.Unavailable
+        created += clientItemId
+        return inner.createItem(clientItemId, category, encryptedManifest, wrappedDek, cipherSize, partCount, session)
+    }
+}
+
+internal fun keepRequest(url: String, name: String? = null, mimeType: String? = null) =
+    KernelKeepRequest(url = url, source = KernelKeepSource.CONVERSATION, name = name, mimeType = mimeType)
+
+internal fun keptMedia(name: String, mimeType: String = "image/jpeg", size: Int = 32): KernelIncoming =
+    KernelKeepIncoming.of(ByteArray(size) { it.toByte() }, keepRequest("https://cdn.meeshy.me/$name", name, mimeType), "stamp", { "Photo" })
+
+/** La garde de toute l'application, câblée sur une passerelle et un compte de témoin. */
+internal class KeepParts(
+    val gateway: KernelServiceProviding,
+    val appScope: CoroutineScope,
+    val account: FakeKeepAccount = FakeKeepAccount(),
+    val fetcher: KernelKeepFetching = MapFetcher(emptyMap()),
+    val clients: KernelClientProviding = HostClients(),
+) {
+    val announcer = RecordingAnnouncer()
+    val navigator = KernelKeepNavigator()
+    val coordinator = KernelKeepCoordinator(
+        gateway, clients, account, fetcher, PlainLabels, announcer, navigator, SystemKernelClock(), appScope,
+    )
+    val background = KernelBackgroundKeep(account, announcer, SilentStateEvents, StillForeground, appScope)
+
+    fun viewModel() = KernelKeepViewModel(
+        gateway, clients, SilentStateEvents, StillForeground, coordinator, background, appScope, SystemKernelClock(),
+    )
+}

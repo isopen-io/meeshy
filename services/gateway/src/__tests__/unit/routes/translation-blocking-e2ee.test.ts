@@ -26,7 +26,7 @@ jest.mock('../../../services/message-translation/MessageTranslationService', () 
   MessageTranslationService: jest.fn().mockImplementation(() => ({})),
 }));
 
-import type { MessageActionInput, MessageActions } from '@meeshy/shared/utils/message-action-policy';
+import { messageActionsFor, type MessageActionInput, type MessageActions } from '@meeshy/shared/utils/message-action-policy';
 import { translationRoutes } from '../../../routes/translation';
 
 const MSG_ID = '507f1f77bcf86cd799439011';
@@ -103,11 +103,24 @@ type MessageVector = { readonly _label: string; readonly input: MessageActionInp
 
 const FIXTURES = resolve(__dirname, '../../../../../../packages/shared/fixtures/action-policy');
 const vectors: readonly MessageVector[] = JSON.parse(readFileSync(resolve(FIXTURES, 'message-actions.vectors.json'), 'utf-8')).vectors;
-const translatable = vectors.filter((vector) => vector.expected.verdicts.translate !== null);
+/**
+ * Le refus serveur ne dépend PAS de l'appareil (#24612) : un vecteur que la loi
+ * traduirait sur un appareil CAPABLE est un message que le serveur ne doit pas
+ * lire, même quand le vecteur déclare un appareil incapable (et que « Traduire »
+ * est alors absent du menu).
+ */
+const onDeviceIfCapable = (vector: MessageVector): boolean =>
+  messageActionsFor({ ...vector.input, deviceTranslation: 'available' }).verdicts.translate === 'device';
+const translatable = vectors.filter((vector) => vector.expected.verdicts.translate !== null || onDeviceIfCapable(vector));
 
 describe('parité — « Traduire » (loi des actions) et POST /translate-blocking', () => {
   it('les vecteurs couvrent la traduction servie ET la traduction sur l’appareil', () => {
-    expect(new Set(translatable.map((vector) => vector.expected.verdicts.translate))).toEqual(new Set(['served-switch', 'device']));
+    expect(new Set(translatable.map((vector) => vector.expected.verdicts.translate))).toEqual(new Set(['served-switch', 'device', null]));
+  });
+
+  it('les cas de casse et de régime inconnu restent gardés par le refus serveur', () => {
+    const labels = translatable.filter(onDeviceIfCapable).map((vector) => vector._label);
+    expect(labels).toEqual(expect.arrayContaining(['e2ee-regime-en-majuscules', 'e2ee-regime-inconnu-ferme', 'e2ee-regime-de-message-en-majuscules']));
   });
 
   it.each(translatable.map((vector) => [vector._label, vector] as const))('%s', async (_label, vector) => {
@@ -120,7 +133,7 @@ describe('parité — « Traduire » (loi des actions) et POST /translate-blocki
 
     const res = await translate(app);
 
-    const onDevice = vector.expected.verdicts.translate === 'device';
+    const onDevice = onDeviceIfCapable(vector);
     expect(res.statusCode).toBe(onDevice ? 400 : 200);
     if (onDevice) expect(translationService.getTranslation).not.toHaveBeenCalled();
     await app.close();

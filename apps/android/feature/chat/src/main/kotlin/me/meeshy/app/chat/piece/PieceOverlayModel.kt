@@ -1,6 +1,7 @@
 package me.meeshy.app.chat.piece
 
 import androidx.compose.runtime.Immutable
+import me.meeshy.app.chat.kernelKeepRequest
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.MessageExitOffer
 import me.meeshy.sdk.model.MimeTypeResolver
@@ -20,6 +21,9 @@ internal data class PiecePage(
     val alt: String?,
     /** Les emojis que CE lecteur a déjà posés sur la pièce — la bande de réactions les marque. */
     val ownReactions: Set<String> = emptySet(),
+    /** Le nom d'origine et le type déclaré de la pièce : « Ajouter au Kernel » les scelle avec elle (#24445). */
+    val name: String? = null,
+    val mimeType: String? = null,
 )
 
 /**
@@ -70,7 +74,7 @@ internal data class PieceOverlayModel(
     private val exits: MessageExitOffer = MessageExitOffer.Unrestricted,
     private val capabilities: PieceCapabilities = PieceCapabilities(),
 ) {
-    private fun menuFor(index: Int) = MessagePieceTarget.MenuContext(
+    private fun menuFor(index: Int, kernelOffered: Boolean = false) = MessagePieceTarget.MenuContext(
         isProtected = pages.getOrNull(index)?.isProtected ?: true,
         exits = exits,
         canDelete = capabilities.canDelete,
@@ -78,9 +82,12 @@ internal data class PieceOverlayModel(
         canReply = canReply,
         canReact = capabilities.canReact,
         canCopy = capabilities.canCopy,
+        offersKernel = kernelOffered && pages.getOrNull(index)?.kernelKeepRequest != null,
     )
 
-    fun actionsFor(index: Int): List<MessagePieceTarget.Action> = MessagePieceTarget.actions(menuFor(index))
+    /** [kernelOffered] : le Kernel est là pour garder (#24445) ; la page doit encore avoir une adresse en clair. */
+    fun actionsFor(index: Int, kernelOffered: Boolean = false): List<MessagePieceTarget.Action> =
+        MessagePieceTarget.actions(menuFor(index, kernelOffered))
 
     /** La bande de réactions de la pièce AFFICHÉE : même verdict que celle du message, jamais sur une pièce protégée. */
     fun offersReaction(index: Int): Boolean = MessagePieceTarget.offersReaction(menuFor(index))
@@ -109,6 +116,8 @@ internal data class PieceOverlayModel(
                     isProtected = protected,
                     alt = piece.alt?.takeIf { it.isNotBlank() },
                     ownReactions = piece.currentUserReactions.orEmpty().toSet(),
+                    name = piece.originalName?.takeIf { it.isNotBlank() },
+                    mimeType = piece.mimeType?.takeIf { it.isNotBlank() },
                 )
             }
             val start = pages.indexOfFirst { it.attachmentId == attachmentId }.coerceAtLeast(0)

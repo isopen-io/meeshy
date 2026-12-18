@@ -17,6 +17,8 @@ struct ComposerPanelGrabHandle: View {
     let onClose: () -> Void
 
     @GestureState private var isTouching = false
+    /// L'en-tête de l'hôte, qui s'efface quand le panneau prend tout l'écran (#24592).
+    @Environment(\.composerHostHeader) private var hostHeader
 
     var body: some View {
         VStack(spacing: MeeshySpacing.xxs) {
@@ -38,8 +40,19 @@ struct ComposerPanelGrabHandle: View {
             .highPriorityGesture(handleDrag)
             .adaptiveOnChange(of: isTouching) { _, touching in
                 guard !touching, drag.track != ComposerPanelHandleTrack() else { return }
-                meeshyWithMotion(.rise, reduceMotion: reduceMotion) { drag.track.interrupt() }
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+                    drag.track.interrupt()
+                    hostHeader?.cover.follow(ComposerPanelHostReach.headerYield(settled: detent))
+                }
             }
+            // Une détente posée d'ailleurs (clavier, page qui monte le panneau) ou le panneau fermé rendent l'en-tête.
+            .adaptiveOnChange(of: detent) { _, settled in
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+                    hostHeader?.cover.follow(ComposerPanelHostReach.headerYield(settled: settled))
+                }
+            }
+            .onAppear { hostHeader?.cover.follow(ComposerPanelHostReach.headerYield(settled: detent)) }
+            .onDisappear { meeshyWithMotion(.rise, reduceMotion: reduceMotion) { hostHeader?.cover.follow(0) } }
             .accessibilityElement()
             .accessibilityLabel(String(localized: "composer.a11y.panelHandle", defaultValue: "Poignée du panneau", bundle: .main))
             .accessibilityValue(Self.spokenDetent(detent))
@@ -65,13 +78,18 @@ struct ComposerPanelGrabHandle: View {
     private var handleDrag: some Gesture {
         DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .updating($isTouching) { _, touching, _ in touching = true }
-            .onChanged { drag.track.drag($0.translation.height) }
+            .onChanged { drag.track.drag($0.translation.height); headerFollowsFinger() }
             .onEnded { value in
                 var settled = drag.track
                 let outcome = settled.release(from: detent, translation: value.translation.height,
                                               predicted: value.predictedEndTranslation.height, in: detents)
                 settle(outcome, releasing: settled)
             }
+    }
+
+    /// Au-delà de la grande hauteur, l'en-tête de l'hôte s'efface sous le doigt, 1 pour 1 (#24592).
+    private func headerFollowsFinger() {
+        hostHeader?.cover.follow(ComposerPanelHostReach.headerYield(height: drag.track.height(from: detent, in: detents), in: detents))
     }
 
     /// La hauteur sous le doigt et la détente choisie se posent dans UN ressort :
@@ -83,9 +101,11 @@ struct ComposerPanelGrabHandle: View {
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 if let released { drag.track = released }
                 detent = next
+                hostHeader?.cover.follow(ComposerPanelHostReach.headerYield(settled: next))
             }
         case .close:
             if let released { drag.track = released }
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { hostHeader?.cover.follow(0) }
             onClose()
         }
     }

@@ -50,6 +50,22 @@ export const COMPOSE_FALLBACK_LANGUAGE = 'fr';
  */
 const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
+/** `TextAnalyzer.languageLockWordCount` (`TextAnalyzer.swift:103`) — à ce nombre de mots, la langue détectée est
+ * FIGÉE pour ce message, et la pastille de la barre part (§ H1 de `barre-de-saisie-une-ligne`). Une constante pour
+ * le verrou du détecteur et pour la loi de la ligne, jamais deux littéraux. */
+export const COMPOSE_LOCK_WORDS = 10;
+
+/** Les mots d'un texte, séparés par les espaces et les retours — ceux que le verrou et la pastille comptent. */
+export function composeWordCount(text: string): number {
+  const trimmed = text.trim();
+  return trimmed === '' ? 0 : trimmed.split(/\s+/u).length;
+}
+
+/** Le nombre de GRAPHÈMES d'un texte — un emoji composé compte pour un, comme `String.count` sur iOS. */
+export function graphemeCount(text: string): number {
+  return text === '' ? 0 : [...GRAPHEMES.segment(text)].length;
+}
+
 /**
  * Le nombre de LETTRES (`\p{L}`) d'un texte, par grapheme Unicode — jamais un
  * `[a-z]` qui manquerait toute écriture non latine (arabe, japonais, coréen,

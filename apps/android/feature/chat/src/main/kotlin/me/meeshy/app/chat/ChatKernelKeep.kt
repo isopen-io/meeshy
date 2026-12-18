@@ -1,0 +1,64 @@
+package me.meeshy.app.chat
+
+import me.meeshy.app.chat.piece.PiecePage
+import me.meeshy.core.kernel.keep.KernelKeepAddress
+import me.meeshy.core.kernel.keep.KernelKeepRequest
+import me.meeshy.core.kernel.keep.KernelKeepSource
+import me.meeshy.ui.component.bubble.BubbleAudio
+import me.meeshy.ui.component.bubble.BubbleContent
+import me.meeshy.ui.component.bubble.BubbleFile
+import me.meeshy.ui.component.bubble.BubbleImage
+
+/**
+ * « Ajouter au Kernel » de la SEULE pièce d'une bulle (#24445, G1 et G8, miroir de `MessageExitTransport.keepInKernel`,
+ * iOS) : son adresse EN CLAIR sur le réseau et ce que la bulle en sait. `null` — donc aucun verbe — pour plusieurs pièces,
+ * une pièce scellée, protégée ou encore sur l'appareil : la garde ne lit que ce que le lecteur voit déjà. Une pièce
+ * CHIFFRÉE n'a pas d'adresse en clair : le réseau n'en sert que le chiffré, que le Kernel garderait illisible.
+ */
+internal val BubbleContent.onlyKernelKeepRequest: KernelKeepRequest?
+    get() {
+        if (menuPieces.size != 1 || isDeleted || isCiphered) return null
+        val request = images.singleOrNull()?.let(::imageRequest)
+            ?: files.singleOrNull()?.let(::fileRequest)
+            ?: audios.singleOrNull()?.let(::audioRequest)
+        return request?.takeIf { KernelKeepAddress.isFetchable(it.url) }
+    }
+
+private val BubbleContent.isCiphered: Boolean
+    get() = isEndToEndSealed || isEndToEndOpened || exitOffer.isEncrypted
+
+/** La requête de la page AFFICHÉE de l'aperçu d'une pièce ; `null` pour une page protégée ou sans adresse en clair. */
+internal val PiecePage.kernelKeepRequest: KernelKeepRequest?
+    get() {
+        if (isProtected) return null
+        val address = url?.takeIf(KernelKeepAddress::isFetchable) ?: return null
+        val kind = mimeType ?: if (isVideo) VIDEO_KIND else IMAGE_KIND
+        return KernelKeepRequest(address, KernelKeepSource.CONVERSATION, name = name, mimeType = kind)
+    }
+
+private fun imageRequest(image: BubbleImage): KernelKeepRequest? {
+    if (image.isProtected || image.isBlurred || image.isViewOnce) return null
+    return KernelKeepRequest(image.url, KernelKeepSource.CONVERSATION, mimeType = IMAGE_KIND, width = image.width, height = image.height)
+}
+
+private fun fileRequest(file: BubbleFile): KernelKeepRequest? {
+    if (file.isSealed || file.isProtected || file.isContactCard) return null
+    val url = file.url ?: return null
+    val kind = file.mimeType ?: if (file.isVideo) VIDEO_KIND else null
+    return KernelKeepRequest(url, KernelKeepSource.CONVERSATION, name = file.name, mimeType = kind, width = file.width, height = file.height)
+}
+
+/** Un son se garde par sa voix d'ORIGINE, jamais par la piste traduite que la bulle joue. */
+private fun audioRequest(audio: BubbleAudio): KernelKeepRequest? {
+    if (audio.isProtected) return null
+    val url = audio.originalUrl ?: audio.url ?: return null
+    return KernelKeepRequest(
+        url, KernelKeepSource.CONVERSATION, name = audio.fileName, mimeType = AUDIO_KIND,
+        durationMs = audio.durationSeconds?.let { it * MILLIS_PER_SECOND },
+    )
+}
+
+private const val IMAGE_KIND = "image/*"
+private const val VIDEO_KIND = "video/*"
+private const val AUDIO_KIND = "audio/*"
+private const val MILLIS_PER_SECOND = 1000L

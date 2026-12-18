@@ -118,7 +118,6 @@ nonisolated enum ComposerOneLineLayout {
     struct Placement: Equatable, Sendable {
         let mic: Bool
         let wand: Spot
-        let emoji: Bool
         let mention: Spot
         let fieldEnd: FieldEnd
         /// L'emoji du champ est devenu le sticker à droite du champ (B2, C1).
@@ -131,7 +130,7 @@ nonisolated enum ComposerOneLineLayout {
 
         /// Le champ ne porte plus que du texte (B3).
         var fieldHasNoIcon: Bool {
-            !mic && wand != .field && !emoji && mention != .field && fieldEnd == .none
+            !mic && wand != .field && mention != .field && fieldEnd == .none
         }
     }
 
@@ -144,7 +143,6 @@ nonisolated enum ComposerOneLineLayout {
         return Placement(
             mic: offer.voice && short && !focused && !context.recording && !(context.audioAttached && context.hasText),
             wand: offer.effects ? spot(.wand, focused: focused, risen: risen, resting: short ? .field : .aboveAdd) : .absent,
-            emoji: offer.emoji && short && !focused,
             mention: offer.mentions ? spot(.mention, focused: focused, risen: risen, resting: veryLong ? .aboveAdd : .field) : .absent,
             // Très long, le champ n'a plus d'icône — sauf la langue d'un message qu'on modifie (H2).
             fieldEnd: veryLong && !(context.editing && context.fieldFocused) ? .none : fieldEnd(context),
