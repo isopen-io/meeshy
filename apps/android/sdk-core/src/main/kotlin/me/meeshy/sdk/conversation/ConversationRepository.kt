@@ -36,6 +36,7 @@ import me.meeshy.sdk.model.MemberRosterPage
 import me.meeshy.sdk.model.UpdateConversationResponse
 import me.meeshy.sdk.model.UpdateConversationSettingsRequest
 import me.meeshy.sdk.model.ConversationReorderItem
+import me.meeshy.sdk.model.ConversationVaultErasure
 import me.meeshy.sdk.model.UserPreferencesConversationUpdatedSocketData
 import me.meeshy.sdk.model.withMemberCount
 import me.meeshy.sdk.model.conversationlist.ConversationLiveFacet
@@ -582,9 +583,31 @@ class ConversationRepository @Inject constructor(
      */
     suspend fun deleteForAll(id: String): NetworkResult<Unit> = ownRemoval(id) { conversationApi.deleteForAll(id) }
 
-    /** #24409 — mon geste, et la réponse de la passerelle à MA requête : seule voie qui vide le coffre d'une conversation. */
+    /**
+     * #24409 — mon geste, et la réponse de la passerelle à MA requête : seule voie qui vide le coffre d'une conversation.
+     * #24493 — et seule voie qui retire les lignes d'un fil scellé : l'écho `conversation:deleted` / `closed`, que
+     * personne ne signe, ne retire plus que la ligne de la liste ([ConversationLivePatcher.remove]).
+     */
     private suspend fun ownRemoval(id: String, call: suspend () -> ApiResponse<Unit>): NetworkResult<Unit> =
-        apiCall(call).also { answer -> plaintextErasures?.recordOwnConversationRemoval(id, answer) }
+        apiCall(call).also { answer ->
+            plaintextErasures?.recordOwnConversationRemoval(id, answer)
+            val refusal = (answer as? NetworkResult.Failure)?.error
+            val applied = ConversationVaultErasure.erases(
+                ConversationVaultErasure.Origin.OWN_GESTURE, answer is NetworkResult.Success, refusal?.httpStatus, refusal?.code,
+            )
+            if (applied) clearOwnRemovedThread(id)
+        }
+
+    /** Le retrait des lignes ne fait jamais échouer le geste : la passerelle l'a déjà accepté. */
+    private suspend fun clearOwnRemovedThread(id: String) {
+        try {
+            database.withTransaction { database.clearThreadCache(id) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return
+        }
+    }
 
     /**
      * One cursor page of [id]'s member roster, optionally filtered server-side by

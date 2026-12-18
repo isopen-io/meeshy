@@ -40,6 +40,7 @@ import { isConversationClosed } from './messaging/conversationWriteAdmission';
 import type { CallHistoryItem } from './callHistory';
 import { listCallHistory } from './calls/callHistoryList';
 import { unrespondedParticipantUserIds } from './calls/unrespondedParticipants';
+import { clearRingJoin, isRingJoinOnly, ringJoinStamp } from './calls/ringJoin';
 import { preAnswerEndOutcome, leaveEffectiveReason, reporterIsCallInitiator } from './calls/preAnswerPickup';
 import { resolveCallSummaryParticipantIds } from './calls/callSummaryParticipants';
 import { assertDirectCalleeReachable } from './calls/callRingPolicy';
@@ -216,6 +217,8 @@ interface JoinCallData {
   userId: string;
   participantId: string;
   isAnonymous?: boolean;
+  /** #24453 — le client rejoint pendant la sonnerie : sa ligne ne prouve pas un décroché. */
+  onRing?: boolean;
   settings?: {
     audioEnabled?: boolean;
     videoEnabled?: boolean;
@@ -1522,6 +1525,7 @@ export class CallService {
 
     if (existingParticipant) {
       logger.warn('⚠️ User already in call', { callId, userId });
+      await clearRingJoin(this.prisma, existingParticipant, data.onRing);
       // CVE-005: Return current state with dynamic ICE servers
       const iceServers = this.turnCredentialService.generateCredentials(userId);
       const callSession = await this.getCallSession(callId);
@@ -1557,6 +1561,7 @@ export class CallService {
     // CallSession.version so a concurrent joiner can't silently slip past
     // the cap check above (see joinCallAttempt's doc comment).
     const versionConflict = Symbol('versionConflict');
+    const ringJoinedAt = ringJoinStamp(data.onRing);
     const outcome = await this.prisma.$transaction(async (tx) => {
       // Create participant. See the C5 note on the initiator's `create` above
       // — `leftAt: null` must be explicit or later `findFirst({ leftAt: null })`
@@ -1568,6 +1573,7 @@ export class CallService {
           role: ParticipantRole.participant,
           leftAt: null,
           answeredAt: null,
+          ringJoinedAt,
           isAudioEnabled: settings?.audioEnabled ?? true,
           isVideoEnabled: isVideoCall ? (settings?.videoEnabled ?? true) : false
         }
@@ -1868,12 +1874,13 @@ export class CallService {
       wasPreAnswered,
       effectiveReason: leaveEffectiveReason(endReasonHint),
       pickup: {
-        // TAUTOLOGIE assumée, et c'est ce qui rend la loi juste ici : on
-        // n'atteint cette branche QUE si le `findFirst` du haut a rendu la
-        // ligne VIVANTE de l'émetteur. Un appelé qui n'a jamais décroché n'a
-        // aucune ligne, donc il part par la branche idempotente, où la preuve
-        // est fausse — par la même tautologie, dans l'autre sens.
+        // On n'atteint cette branche QUE si le `findFirst` du haut a rendu la
+        // ligne VIVANTE de l'émetteur. Cette ligne ne prouve le décroché que
+        // si elle n'est pas une jointure de SONNERIE déclarée (`onRing`,
+        // #24453) : iOS rejoint la room dès la sonnerie, donc « avoir une
+        // ligne » ne vaut plus « avoir décroché » pour un client qui le dit.
         reporterHoldsLiveRow: true,
+        reporterIsRingJoinOnly: isRingJoinOnly(callParticipant),
         reporterIsInitiator: reporterIsCallInitiator({ participants: call.participants, participantId }),
         isDirectCall
       }
@@ -2351,6 +2358,7 @@ export class CallService {
       effectiveReason,
       pickup: {
         reporterHoldsLiveRow: !!userParticipant,
+        reporterIsRingJoinOnly: isRingJoinOnly(userParticipant),
         reporterIsInitiator,
         isDirectCall
       }
