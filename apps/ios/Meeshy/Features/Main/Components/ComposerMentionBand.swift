@@ -190,7 +190,7 @@ struct ComposerMentionDoor: View {
             .foregroundStyle(ink(isDark: colorScheme == .dark).inkColor)
             .opacity(Self.restingOpacity)
             .frame(width: Self.diameter, height: Self.diameter)
-            .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+            .frame(width: ComposerBarMetrics.fieldDoorWidth, height: MeeshyControlSize.tapTarget)
             .contentShape(Rectangle())
     }
 }
@@ -240,9 +240,10 @@ struct ComposerMentionChips: View {
                 }
                 ForEach(ComposerMentionOrder.ordered(controller.suggestions, memberIds: memberIds)) { chip($0) }
             }
-            .padding(.horizontal, MeeshySpacing.md)
+            .padding(.horizontal, ComposerFieldBandEmojiRow.edgeInset)
             .padding(.vertical, MeeshySpacing.xs)
         }
+        .composerBandEdgeFade()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "composer.mention.row", defaultValue: "Personnes à mentionner", bundle: .main))
     }
