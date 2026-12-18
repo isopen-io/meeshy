@@ -32,6 +32,9 @@ interface CallFeatureController {
 
     fun onRemoteEvent(event: CallEvent, session: CallSessionInfo) {}
 
+    /** Le lien est jugé dégradé de façon soutenue (deux relevés consécutifs) : un appel qui a souffert. */
+    fun onLinkDegraded(session: CallSessionInfo) {}
+
     fun onCleared() {}
 }
 
@@ -53,6 +56,8 @@ class CallFeatureControllerRegistry @Inject constructor(
 
     fun notifyRemoteEvent(event: CallEvent, session: CallSessionInfo) =
         each("onRemoteEvent") { it.onRemoteEvent(event, session) }
+
+    fun notifyLinkDegraded(session: CallSessionInfo) = each("onLinkDegraded") { it.onLinkDegraded(session) }
 
     fun notifyCleared() = each("onCleared") { it.onCleared() }
 

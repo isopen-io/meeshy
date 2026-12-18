@@ -1010,6 +1010,7 @@ class CallViewModel @Inject constructor(
             qualitySampler.samples.collect { sample ->
                 connectionQuality = ConnectionQuality.from(sample.level())
                 analytics.onSample(sample)
+                if (analytics.isLinkDegraded) extensions.controllers.notifyLinkDegraded(session())
                 publish()
             }
         }

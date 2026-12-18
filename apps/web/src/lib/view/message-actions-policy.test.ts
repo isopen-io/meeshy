@@ -37,8 +37,12 @@ beforeAll(async () => {
 const NOW = Date.parse('2026-10-20T12:00:00.000Z');
 
 const scopeOf = (
-  options: { readonly viewer?: Partial<MenuViewer>; readonly conversation?: Partial<ActionConversation> } = {},
-): ActionScope => menuScope(options.viewer, options.conversation);
+  options: {
+    readonly viewer?: Partial<MenuViewer>;
+    readonly conversation?: Partial<ActionConversation>;
+    readonly deviceTranslation?: ActionScope['deviceTranslation'];
+  } = {},
+): ActionScope => ({ ...menuScope(options.viewer, options.conversation), ...(options.deviceTranslation === undefined ? {} : { deviceTranslation: options.deviceTranslation }) });
 
 const row = (overrides: Partial<Message> = {}): Message =>
   message({
@@ -103,7 +107,14 @@ describe('les RÔLES viennent de la loi partagée, jamais d’une règle locale'
 });
 
 describe('le chiffrement de bout en bout retire ce que le serveur lirait', () => {
-  const e2ee = scopeOf({ conversation: { encryptionMode: 'e2ee' } });
+  const e2ee = scopeOf({ conversation: { encryptionMode: 'e2ee' }, deviceTranslation: 'available' });
+
+  test('#24612 — appareil incapable : ni « Traduire » ni « Traduire sur l’appareil », même avec le feu vert de l’hôte', () => {
+    const incapable = scopeOf({ conversation: { encryptionMode: 'e2ee' }, deviceTranslation: 'unavailable' });
+    const all = ids(messageMenuItems(ctxOf(row({ translations: [] }), incapable, { deviceTranslationWanted: true })));
+    expect(all).not.toContain('translateOnDevice');
+    expect(all).not.toContain('translate');
+  });
 
   test('sans traduction encore, « Traduire sur l’appareil » est offert — même d’une seule langue (#11210, revue)', () => {
     const all = ids(messageMenuItems(ctxOf(row({ translations: [] }), e2ee, { deviceTranslationWanted: true })));
