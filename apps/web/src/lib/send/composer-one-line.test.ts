@@ -174,3 +174,18 @@ describe('le compte de mots est celui du détecteur de langue (H1)', () => {
     expect(composeWordCount('un deux\ntrois')).toBe(3);
   });
 });
+
+describe('la ligne sur un écran étroit (320 px)', () => {
+  const base = { stage: 'short', fieldFocused: false, wordCount: 0, recording: false, audioAttached: false, hasText: false, offer: LINE_OFFER_EVERYTHING } as const;
+
+  test('sans focus, la baguette et @ montent au-dessus du (+) pour que le champ garde un doigt de large', () => {
+    const placement = linePlacement({ ...base, narrow: true });
+    expect([placement.wand, placement.mention]).toEqual(['aboveAdd', 'aboveAdd']);
+    expect(placement.mic && placement.emoji).toBe(true);
+  });
+
+  test('sur un écran large, rien ne change', () => {
+    const placement = linePlacement({ ...base });
+    expect([placement.wand, placement.mention]).toEqual(['field', 'field']);
+  });
+});

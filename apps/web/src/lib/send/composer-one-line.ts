@@ -68,6 +68,8 @@ export type LineContext = {
   readonly audioAttached: boolean;
   readonly hasText: boolean;
   readonly offer: LineOffer;
+  /** Un écran de moins de 360 px : le champ garde un doigt de large, la baguette et @ montent au-dessus du (+) dès le palier court. */
+  readonly narrow?: boolean;
 };
 
 /** Où une icône se pose. */
@@ -98,11 +100,12 @@ export function linePlacement(context: LineContext): LinePlacement {
   const { offer } = context;
   const short = context.stage === 'short';
   const veryLong = context.stage === 'veryLong';
+  const fieldRoom = short && context.narrow !== true;
   return {
     mic: offer.voice && short && !context.recording && !(context.audioAttached && context.hasText),
-    wand: offer.effects ? (short ? 'field' : 'aboveAdd') : 'absent',
+    wand: offer.effects ? (fieldRoom ? 'field' : 'aboveAdd') : 'absent',
     emoji: offer.emoji && short,
-    mention: offer.mentions ? (veryLong ? 'aboveAdd' : 'field') : 'absent',
+    mention: offer.mentions ? (veryLong || context.narrow === true ? 'aboveAdd' : 'field') : 'absent',
     fieldEnd: veryLong ? 'none' : fieldEndOf(context),
     stickerOnRight: offer.emoji && !short,
   };

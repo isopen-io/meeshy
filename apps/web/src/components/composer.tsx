@@ -710,6 +710,7 @@ export const Composer = memo(function Composer({
     recording: isRecording,
     audioAttached: pending.some((piece) => piece.file.type.startsWith('audio/')),
     hasText,
+    narrow: typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 359px)').matches,
     offer: { voice: canRecord, effects: true, emoji: true, mentions: true, camera: canPhoto, language: true },
   });
   const keyboard = useVirtualKeyboard(focused);
