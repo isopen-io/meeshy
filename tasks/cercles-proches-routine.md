@@ -3761,3 +3761,20 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   (expiration portée par la charge, NSE / service worker / Android) semble la bonne, à trancher.
 - Prochain : l'échéance de #23359 (décision), puis #23353 (re-confirmation du rituel, témoin du vrai producteur,
   décision écrite), puis #23347 (sans doute soldée par #23343 : fermeture par preuve).
+
+## 2026-12-18 — réveil de 17 h 13 UTC : un rituel du Sang qui refuse la proximité retire ses alertes (#23353)
+
+- Reprise : aucune PR cercles ouverte. #23347 fermée par preuve (livrée par #23343, PR #23972). Lot pris : #23353
+  (`lot-libre.mjs` : LIBRE).
+- Correctif : `writeConsents` (`services/relations/bloodRitual.ts`) retire, APRÈS l'écriture, les alertes
+  `blood_proximity` qui nommaient l'émetteur chez l'autre quand la confirmation ferme la proximité (ligne allumée
+  par un accord d'équipe hors rituel). Retrait après l'écriture : une panne ne bloque pas la fermeture.
+- Témoin du vrai producteur : `bloodProximityNotice.real-producer.test.ts` fait écrire l'alerte par
+  `bloodProximityNotifierOf` → `NotificationService.createNotification` et joue chaque portée de retrait (8 verts ;
+  un `actor.id` déplacé les rend tous rouges).
+- Décision écrite : `services/gateway/decisions/2026-12-18-une-alerte-de-proximite-retiree-disparait-aussi-chez-l-autre-23353.md`.
+- Gates : suites relations + bloodLocation (78 suites, 809 verts), `tsc` vert ; `gates-transverses.mjs gateway`
+  224/229 PARTIEL — binaires absents + `route-auth-coverage` et `caller-keyed-door-sweep`, rouges aussi sur `dev` nu.
+- PR #24590. Le point « échéance » de #23353 est porté par #23359.
+- Prochain : la décision d'échéance de #23359 (voie client : expiration portée par la charge), puis le jalon 2 de la
+  spec (écoute + titre défilant, position temporaire #14109).
