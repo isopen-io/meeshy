@@ -41,6 +41,7 @@ import type { ParsedVCard } from '@meeshy/shared/types/contact-card';
 import { characterCounterOf, type ComposeProtection } from '@/lib/send/compose-protection';
 import { composeWordCount } from '@/lib/send/compose-language';
 import { lineCharacterCount, linePlacement, nextLineStage, offersSticker, pendingDot, sendVisible, type LineStage } from '@/lib/send/composer-one-line';
+import { useElementSize } from '@/lib/view/use-element-size';
 import { sendsWhileRecording, voiceMark, voiceRelease } from '@/lib/send/composer-voice-band';
 import type { ComposerDraft } from '@/lib/send/draft-store';
 import type { ComposerRefill } from '@/lib/send/composer-refill';
@@ -697,6 +698,7 @@ export const Composer = memo(function Composer({
   };
 
   /* LA LIGNE (#24424) — le palier suit le texte avec hystérésis ; la loi pure place chaque porte. */
+  const [observeRow, rowSize] = useElementSize();
   const stageRef = useRef<LineStage>('short');
   const stage = nextLineStage({ characterCount: lineCharacterCount(text), previous: stageRef.current });
   stageRef.current = stage;
@@ -710,8 +712,8 @@ export const Composer = memo(function Composer({
     recording: isRecording,
     audioAttached: pending.some((piece) => piece.file.type.startsWith('audio/')),
     hasText,
-    narrow: typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 359px)').matches,
     offer: { voice: canRecord, effects: true, emoji: true, mentions: true, camera: canPhoto, language: true },
+    rowWidth: rowSize.width,
   });
   const keyboard = useVirtualKeyboard(focused);
   const right: ComposerLineRight = isRecording
@@ -937,6 +939,7 @@ export const Composer = memo(function Composer({
         sendSlotRef={sendSlot}
         animateSlot={slotSettled.current}
         counter={characterCounterOf({ text, ...(maxLength === undefined ? {} : { maxLength }) })}
+        rowRef={observeRow}
       />
       <input
         ref={library}

@@ -116,7 +116,7 @@ class KernelKeepPreparingTest {
     }
 
     @Test
-    fun `a sheet asked while nobody presents it waits for the app to come back, then is presented once`() = runBlocking {
+    fun `a sheet asked while nobody presents it waits for the app to come back, then is presented once`() = runBlocking<Unit> {
         val parts = KeepParts(HostGateway(), appScope)
 
         parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("late.jpg"))))

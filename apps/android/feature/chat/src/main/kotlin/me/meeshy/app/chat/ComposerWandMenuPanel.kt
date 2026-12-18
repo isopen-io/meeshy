@@ -37,14 +37,44 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.feature.chat.R
+import me.meeshy.sdk.model.EphemeralChoice
 import me.meeshy.sdk.model.EphemeralDuration
+import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.MessageEffectOption
+import me.meeshy.sdk.model.composer.ComposerConfiguration
 import me.meeshy.sdk.model.composer.ComposerWandMenu
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyControlSize
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
+
+/**
+ * **Ce que la baguette pose dans la bande unique** ([ComposerFieldBand], occupant « options d'outil ») : les durées de
+ * l'éphémère quand il est armé, puis le menu de la page ouverte. Les deux vont ensemble : la bande les entre et les sort
+ * d'un seul geste.
+ */
+@Composable
+internal fun ComposerWandBand(
+    page: ComposerWandMenu.Page,
+    effects: MessageEffects,
+    configuration: ComposerConfiguration,
+    accentColor: Color,
+    onPickEphemeral: (EphemeralChoice?) -> Unit,
+    onRow: (ComposerWandMenu.Row) -> Unit,
+) {
+    Column {
+        if (ComposerWandMenu.showsOptionsBar(menuOpen = true, effects = effects)) {
+            ComposerEphemeralRail(selected = EphemeralChoice.of(effects), accentColor = accentColor, onPick = onPickEphemeral)
+        }
+        ComposerWandMenuPanel(
+            rows = ComposerWandMenu.rows(page, effects, wandOffer(configuration)),
+            maxHeight = composerBandCeiling(),
+            accentColor = accentColor,
+            onRow = onRow,
+        )
+    }
+}
 
 /**
  * **Le menu de la baguette**, posé dans la bande au-dessus du champ (iOS `ComposerWandMenuPanel`, E1, E2). Il ne décide
@@ -190,7 +220,7 @@ internal fun panelEffectLabel(option: MessageEffectOption): Int = when (option) 
     MessageEffectOption.VIEW_ONCE -> R.string.chat_effect_view_once
 }
 
-private fun effectIcon(option: MessageEffectOption, checked: Boolean): ImageVector = when (option) {
+internal fun effectIcon(option: MessageEffectOption, checked: Boolean): ImageVector = when (option) {
     MessageEffectOption.EPHEMERAL -> if (checked) MeeshyIcons.FlameFilled else MeeshyIcons.Flame
     MessageEffectOption.BLURRED -> if (checked) MeeshyIcons.EyeOffFilled else MeeshyIcons.EyeOff
     MessageEffectOption.SHAKE -> MeeshyIcons.Vibration
