@@ -120,6 +120,7 @@ const READS_THE_LAW = /resolveAvatarAdornments|AVATAR_ADORNMENT_LAW|railMoodBadg
 
 /** Un marqueur homonyme qui n'est pas un badge d'avatar : dit pourquoi, fichier par fichier. */
 const NOT_A_BADGE_HOST: Readonly<Record<string, string>> = {
+  'components/composer-catalogue-stickers.tsx': '`data-mood` y dit l’AMBIANCE d’un sticker du catalogue (sa catégorie de tri), pas l’humeur d’une personne',
   'components/kit/meeshy-glass-pill.tsx': '`data-presence` y dit si la PILULE est montée ou rangée, pas la présence d’une personne',
   'lib/export/scene/scene-export-branding-identity.ts': 'résout la COULEUR du point servi ; sa géométrie est peinte par scene-export-branding-paint.ts',
 };
