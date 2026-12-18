@@ -49,4 +49,17 @@ class CallVignetteWiringTest {
         assertThat(vignette).contains("R.string.call_reduced_stop_share")
         assertThat(vignette).contains("R.string.call_reduced_sharing_a11y")
     }
+
+    @Test
+    fun `the vignette is resizable by pinch, by a TalkBack action, and docks as an edge pill (#24472)`() {
+        val gestures = source("../feature/calls/src/main/kotlin/me/meeshy/app/calls/CallVignetteGestures.kt")
+        val sizeUi = source("../feature/calls/src/main/kotlin/me/meeshy/app/calls/CallVignetteSizeUi.kt")
+        assertThat(gestures).contains("calculateZoom()")
+        assertThat(vignette).contains("CallVignetteSize.nextTier(")
+        assertThat(vignette).contains("CallEdgePill.becomesPill(")
+        assertThat(vignette).contains("CallEdgePill.leavesEdge(")
+        assertThat(vignette).contains("customActions = sizeActions")
+        assertThat(sizeUi).contains("CustomAccessibilityAction(")
+        assertThat(vignette).doesNotContain("VIGNETTE_WIDTH")
+    }
 }

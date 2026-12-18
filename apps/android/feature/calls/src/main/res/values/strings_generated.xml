@@ -300,6 +300,9 @@
     <string name="call_unknown_peer">Unknown</string>
     <string name="call_video_hold_blocked">Video unavailable while the call is on hold</string>
     <string name="call_video_permission_denied">Camera: access denied — tap to open Settings</string>
+    <string name="call_vignette_size_large">Large</string>
+    <string name="call_vignette_size_medium">Medium</string>
+    <string name="call_vignette_size_small">Small</string>
     <string name="call_waiting_banner_a11y">Incoming call from %1$s</string>
     <string name="call_waiting_subtitle">Incoming call…</string>
     <string name="call_zoom_cycle_hint">Tap to switch to the next zoom factor</string>

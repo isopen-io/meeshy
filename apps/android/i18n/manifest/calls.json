@@ -405,6 +405,32 @@
           "iosKey": "call.waiting.incoming",
           "androidName": "call_waiting_subtitle",
           "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.bubble.size.small",
+          "androidName": "call_vignette_size_small",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.bubble.size.medium",
+          "androidName": "call_vignette_size_medium",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.bubble.size.large",
+          "androidName": "call_vignette_size_large",
+          "status": "adopted"
+        },
+        {
+          "androidName": "call_vignette_size_grow",
+          "status": "android-only"
+        },
+        {
+          "androidName": "call_vignette_size_shrink",
+          "status": "android-only"
         }
       ]
     }

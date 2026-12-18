@@ -5,7 +5,6 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,13 +34,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -50,7 +53,10 @@ import me.meeshy.sdk.model.call.CallHeaderNames
 import me.meeshy.sdk.model.call.CallReducedCaption
 import me.meeshy.sdk.model.call.CallReducedFrame
 import me.meeshy.sdk.model.call.CallStateIcon
+import me.meeshy.sdk.model.call.CallEdgePill
 import me.meeshy.sdk.model.call.CallVignetteGlide
+import me.meeshy.sdk.model.call.CallVignetteSize
+import me.meeshy.sdk.model.call.CallVignetteTier
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.icons.MeeshyIcons
@@ -59,17 +65,17 @@ import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 
-private val VIGNETTE_WIDTH = 90.dp
-private val VIGNETTE_HEIGHT = 160.dp
-private val VIGNETTE_RADIUS = 20.dp
-private val VIGNETTE_MARGIN = 12.dp
+private val VIGNETTE_RADIUS = CallVignetteSize.CORNER_RADIUS_DP.dp
+private val VIGNETTE_MARGIN = CallVignetteSize.EDGE_MARGIN_DP.dp
 
 /**
  * #19701 — l'appel réduit flotte en UNE vignette rectangulaire, en audio comme en vidéo (iOS `CallBubbleView`, web
  * `CallBubble`). Elle ne porte AUCUN bouton d'appel (#19696) et, depuis #24128, aucun texte : la personne — sa vidéo si
  * sa caméra tourne, sinon son avatar —, ma caméra quand elle tourne, et des icônes ([CallVignette]). Un toucher rouvre l'appel ; le doigt la porte image par image et, au lâcher, l'élan la fait
- * glisser puis la pose au bord le plus proche ([CallVignetteGlide]). Montée par l'hôte en DERNIER calque de l'app, elle
- * reste au-dessus de tout ce qui se voit.
+ * glisser puis la pose au bord le plus proche ([CallVignetteGlide]).
+ * #24472 — le pincement la règle sur trois tailles ([CallVignetteSize]), TalkBack propose « Agrandir » / « Réduire », et
+ * poussée de 28 dp contre un bord elle devient la pastille de bord ([CallEdgePill]) que 72 dp de traction rendent en
+ * vignette. Montée par l'hôte en DERNIER calque de l'app, elle reste au-dessus de tout ce qui se voit.
  */
 @Composable
 fun CallVignetteLayer(
@@ -88,26 +94,32 @@ fun CallVignetteLayer(
 ) {
     BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         val density = LocalDensity.current
+        var tierIndex by rememberSaveable { mutableStateOf(0) }
+        var pinchProgress by remember { mutableStateOf<Float?>(null) }
+        var pillEdge by remember { mutableStateOf<CallEdgePill.Edge?>(null) }
+        val tier = CallVignetteTier.values()[tierIndex]
+        val dims = CallVignetteSize.interpolated(pinchProgress ?: tierIndex.toFloat())
         val bounds = with(density) {
             val margin = VIGNETTE_MARGIN.toPx()
             CallVignetteGlide.Bounds(
                 minX = margin,
-                maxX = maxOf(margin, maxWidth.toPx() - VIGNETTE_WIDTH.toPx() - margin),
+                maxX = maxOf(margin, maxWidth.toPx() - dims.width.dp.toPx() - margin),
                 minY = margin,
-                maxY = maxOf(margin, maxHeight.toPx() - VIGNETTE_HEIGHT.toPx() - margin),
+                maxY = maxOf(margin, maxHeight.toPx() - dims.height.dp.toPx() - margin),
             )
         }
         val maxGlide = with(density) { CallVignetteGlide.MAX_GLIDE_DP.dp.toPx() }
         val position = remember { Animatable(Offset(bounds.maxX, bounds.minY), Offset.VectorConverter) }
         val scope = rememberCoroutineScope()
-        LaunchedEffect(bounds) {
-            val kept = CallVignetteGlide.landing(position.value.x, position.value.y, 0f, 0f, bounds, maxGlide)
-            position.snapTo(Offset(kept.x, kept.y))
+        val containerWidthDp = maxWidth.value
+        val containerHeightDp = maxHeight.value
+        fun pillTarget(edge: CallEdgePill.Edge, centerY: Float): Offset {
+            val (x, y) = CallEdgePill.topLeft(edge, centerY / density.density, containerWidthDp, containerHeightDp)
+            return Offset(x * density.density, y * density.density)
         }
-        fun settle(velocity: Offset) {
-            val landing = CallVignetteGlide.landing(position.value.x, position.value.y, velocity.x, velocity.y, bounds, maxGlide)
-            val target = Offset(landing.x, landing.y)
+        fun animateTo(target: Offset, velocity: Offset, from: Offset? = null) {
             scope.launch {
+                from?.let { position.snapTo(it) }
                 if (reduceMotion) {
                     position.snapTo(target)
                 } else {
@@ -119,42 +131,97 @@ fun CallVignetteLayer(
                 }
             }
         }
-        CallVignette(
-            state = state,
-            onClick = onClick,
-            peerAvatarUrl = peerAvatarUrl,
-            peerUserId = peerUserId,
-            names = names,
-            video = video,
-            selfVideo = selfVideo,
-            isSharingScreen = isSharingScreen,
-            onStopScreenShare = onStopScreenShare,
-            signalingDegraded = signalingDegraded,
-            modifier = Modifier
-                .offset { IntOffset(position.value.x.roundToInt(), position.value.y.roundToInt()) }
-                .pointerInput(bounds, maxGlide, reduceMotion) {
-                    val tracker = VelocityTracker()
-                    var travelled = Offset.Zero
-                    detectDragGestures(
-                        onDragStart = {
-                            tracker.resetTracking()
-                            travelled = Offset.Zero
-                            scope.launch { position.stop() }
-                        },
-                        onDrag = { change, drag ->
-                            change.consume()
-                            travelled += drag
-                            tracker.addPosition(change.uptimeMillis, travelled)
-                            scope.launch { position.snapTo(position.value + drag) }
-                        },
-                        onDragEnd = {
-                            val velocity = tracker.calculateVelocity()
-                            settle(Offset(velocity.x, velocity.y))
-                        },
-                        onDragCancel = { settle(Offset.Zero) },
-                    )
-                },
-        )
+        LaunchedEffect(bounds) {
+            val edge = pillEdge
+            if (edge != null) {
+                position.snapTo(pillTarget(edge, position.value.y + with(density) { (CallEdgePill.HEIGHT_DP / 2).dp.toPx() }))
+            } else {
+                val kept = CallVignetteGlide.landing(position.value.x, position.value.y, 0f, 0f, bounds, maxGlide)
+                position.snapTo(Offset(kept.x, kept.y))
+            }
+        }
+        fun settle(velocity: Offset) {
+            val landing = CallVignetteGlide.landing(position.value.x, position.value.y, velocity.x, velocity.y, bounds, maxGlide)
+            animateTo(Offset(landing.x, landing.y), velocity)
+        }
+        fun endPillGesture(edge: CallEdgePill.Edge, velocity: Offset) {
+            val centerY = position.value.y + with(density) { (CallEdgePill.HEIGHT_DP / 2).dp.toPx() }
+            val restX = pillTarget(edge, centerY).x
+            val moved = (position.value.x - restX) / density.density
+            val predicted = moved + velocity.x * CallVignetteGlide.PROJECTION_SECONDS / density.density
+            if (CallEdgePill.leavesEdge(CallEdgePill.away(moved, edge), CallEdgePill.away(predicted, edge))) {
+                pillEdge = null
+                val top = with(density) { centerY - (dims.height / 2).dp.toPx() }
+                val landing = CallVignetteGlide.landing(position.value.x, top, velocity.x, velocity.y, bounds, maxGlide)
+                animateTo(Offset(landing.x, landing.y), velocity, from = Offset(position.value.x, top))
+            } else {
+                animateTo(pillTarget(edge, centerY), Offset.Zero)
+            }
+        }
+        fun endVignetteGesture(velocity: Offset) {
+            val left = position.value.x / density.density
+            val now = CallEdgePill.overshoot(left, dims.width, containerWidthDp)
+            val ahead = left + velocity.x * CallVignetteGlide.PROJECTION_SECONDS / density.density
+            val predicted = CallEdgePill.overshoot(ahead, dims.width, containerWidthDp)
+            if (CallEdgePill.becomesPill(now.amount, if (predicted.edge == now.edge) predicted.amount else 0f)) {
+                pillEdge = now.edge
+                animateTo(pillTarget(now.edge, position.value.y + with(density) { (dims.height / 2).dp.toPx() }), Offset.Zero)
+            } else {
+                settle(velocity)
+            }
+        }
+        val sizeActions = callVignetteSizeActions(tier) { stepped ->
+            tierIndex = stepped.ordinal
+        }
+        val gestureModifier = Modifier
+            .offset { IntOffset(position.value.x.roundToInt(), position.value.y.roundToInt()) }
+            .pointerInput(bounds, maxGlide, reduceMotion, tierIndex) {
+                detectVignetteGestures(
+                    onStart = { scope.launch { position.stop() } },
+                    onPan = { drag -> scope.launch { position.snapTo(position.value + drag) } },
+                    onPinch = { scale -> if (pillEdge == null) pinchProgress = CallVignetteSize.progress(tier, scale) },
+                    onEnd = { velocity, pinchVelocity, pinched ->
+                        val edge = pillEdge
+                        when {
+                            pinched && edge == null -> {
+                                val progress = pinchProgress ?: tierIndex.toFloat()
+                                tierIndex = CallVignetteSize.nextTier(progress, pinchVelocity).ordinal
+                                pinchProgress = null
+                            }
+                            edge != null -> endPillGesture(edge, velocity)
+                            else -> endVignetteGesture(velocity)
+                        }
+                    },
+                )
+            }
+        val edge = pillEdge
+        if (edge != null) {
+            CallEdgePillTab(
+                state = state,
+                edge = edge,
+                onClick = onClick,
+                names = names,
+                modifier = gestureModifier,
+            )
+        } else {
+            CallVignette(
+                state = state,
+                onClick = onClick,
+                peerAvatarUrl = peerAvatarUrl,
+                peerUserId = peerUserId,
+                names = names,
+                video = video,
+                selfVideo = selfVideo,
+                isSharingScreen = isSharingScreen,
+                onStopScreenShare = onStopScreenShare,
+                signalingDegraded = signalingDegraded,
+                width = dims.width.dp,
+                height = dims.height.dp,
+                sizeLabel = stringResource(callVignetteTierLabel(tier)),
+                sizeActions = sizeActions,
+                modifier = gestureModifier,
+            )
+        }
     }
 }
 
@@ -177,6 +244,10 @@ fun CallVignette(
     isSharingScreen: Boolean = false,
     onStopScreenShare: () -> Unit = {},
     signalingDegraded: Boolean = false,
+    width: Dp = 90.dp,
+    height: Dp = 160.dp,
+    sizeLabel: String? = null,
+    sizeActions: List<CustomAccessibilityAction> = emptyList(),
 ) {
     val frame = CallReducedFrame.resolve(
         CallReducedFrame.Input(
@@ -201,7 +272,7 @@ fun CallVignette(
     val accent = hexColor(CallTileRim.peerAvatar(peerUserId, state.peerName))
     val rim = CallTileRim.reducedRim(peerUserId, state.peerName, MeeshyTheme.tokens.warning)
     val shape = RoundedCornerShape(VIGNETTE_RADIUS)
-    Box(modifier = modifier.size(VIGNETTE_WIDTH, VIGNETTE_HEIGHT)) {
+    Box(modifier = modifier.size(width, height)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -209,7 +280,11 @@ fun CallVignette(
                 .background(MeeshyTheme.tokens.backgroundSecondary)
                 .border(rim, shape)
                 .clickable(onClickLabel = reopenLabel, onClick = onClick)
-                .semantics { contentDescription = spoken },
+                .semantics {
+                    contentDescription = spoken
+                    sizeLabel?.let { stateDescription = it }
+                    if (sizeActions.isNotEmpty()) customActions = sizeActions
+                },
             contentAlignment = Alignment.Center,
         ) {
             if (frame.showsPeerVideo && video != null) {
@@ -217,7 +292,7 @@ fun CallVignette(
             } else {
                 MeeshyAvatar(
                     name = state.peerName,
-                    size = 56.dp,
+                    size = width * AVATAR_SHARE,
                     containerColor = accent,
                     imageUrl = peerAvatarUrl,
                     modifier = Modifier.clearAndSetSemantics { },
@@ -228,7 +303,7 @@ fun CallVignette(
                     Modifier
                         .align(Alignment.BottomEnd)
                         .padding(INSET_MARGIN)
-                        .size(INSET_WIDTH, INSET_HEIGHT)
+                        .size(width * INSET_SHARE, width * INSET_SHARE * 4f / 3f)
                         .clip(RoundedCornerShape(INSET_RADIUS))
                         .border(1.dp, Color.White.copy(alpha = INSET_RIM_ALPHA), RoundedCornerShape(INSET_RADIUS))
                         .clearAndSetSemantics { },
@@ -288,8 +363,8 @@ private fun CallVignetteShareBadge(onStopScreenShare: () -> Unit, modifier: Modi
     }
 }
 
-private val INSET_WIDTH = VIGNETTE_WIDTH * 0.34f
-private val INSET_HEIGHT = INSET_WIDTH * 4f / 3f
+private const val AVATAR_SHARE = 0.62f
+private const val INSET_SHARE = 0.34f
 private val INSET_MARGIN = 6.dp
 private val INSET_RADIUS = 8.dp
 private const val INSET_RIM_ALPHA = 0.8f
