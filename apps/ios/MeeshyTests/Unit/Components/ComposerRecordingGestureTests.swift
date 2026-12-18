@@ -10,7 +10,7 @@ final class ComposerRecordingGestureTests: XCTestCase {
     private static let barPath = "Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift"
     private static let layoutPath = "Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift"
     private static let holdPath = "Meeshy/Features/Main/Components/ComposerRecordingHold.swift"
-    private static let platePath = "Meeshy/Features/Main/Components/ComposerRecordingPlate.swift"
+    private static let bandPath = "Meeshy/Features/Main/Components/ComposerVoiceBand.swift"
 
     private func held() -> (RecordingGestureTrack, RecordingGestureEffect?) {
         var track = RecordingGestureTrack()
@@ -113,11 +113,12 @@ final class ComposerRecordingGestureTests: XCTestCase {
         XCTAssertEqual(track.lockProgress, 0)
     }
 
-    func test_plate_followsTheFingerTowardTheLock_andSpringsBackOnRelease() throws {
-        let plate = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.platePath))
-        XCTAssertTrue(plate.contains("hold.lockProgress"), "le verrou se montre à mesure que le doigt monte")
-        XCTAssertTrue(plate.contains(".meeshyMotion(.rise, value: hold.isFingerDown)"),
-                      "relâcher rend la ligne d'aide et le verrou à leur place par le ressort du kit")
+    /// #24360 — la bande lit le doigt : point rouge tant qu'il tient, ■ mains libres, et elle pâlit vers l'annulation.
+    func test_band_readsTheFinger_andFadesTowardTheCancel() throws {
+        let band = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.bandPath))
+        XCTAssertTrue(band.contains("ComposerVoiceBandLaw.mark(fingerDown: hold.isFingerDown, phase: hold.phase)"),
+                      "le point rouge et le ■ se lisent sur le doigt posé, par la loi")
+        XCTAssertTrue(band.contains("hold.cancelProgress"), "glisser hors du micro fait pâlir l'onde avant d'annuler")
     }
 
     // MARK: - Glisser vers le haut
@@ -188,13 +189,14 @@ final class ComposerRecordingGestureTests: XCTestCase {
         XCTAssertTrue(hold.contains(".accessibilityAction"), "le lecteur d'écran démarre une prise mains libres")
     }
 
-    func test_plate_saysLockedAndHowToHold_andNamesItsOutcomes() throws {
-        let plate = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.platePath))
-        for key in ["composer.recording.locked", "composer.recording.holdHint",
-                    "composer.recording.cancel.short", "composer.recording.keep"] {
-            XCTAssertTrue(plate.contains(key), "la plaque porte « \(key) »")
+    /// #24360 — l'ancien bloc « Garder · corbeille » disparaît (I10) : le ■ se nomme, l'issue est dite.
+    func test_band_namesItsStop_andTheOldPlateIsGone() throws {
+        let band = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.bandPath))
+        XCTAssertTrue(band.contains("composer.recording.stop\""), "le ■ se nomme au lecteur d'écran")
+        XCTAssertTrue(band.contains("composer.recording.stopAndAttach.hint"), "le ■ dit qu'il joint l'audio au message")
+        for gone in ["composer.recording.keep", "composer.recording.holdHint", "composer.recording.locked"] {
+            XCTAssertFalse(band.contains(gone), "« \(gone) » appartenait à la plaque retirée")
         }
-        XCTAssertTrue(plate.contains("MeeshyButton("), "Annuler et Garder sont des boutons libellés du kit")
     }
 
     func test_micDoor_neverTellsVoiceOverToHold_itStartsAHandsFreeTake() throws {
@@ -204,9 +206,9 @@ final class ComposerRecordingGestureTests: XCTestCase {
                        "VoiceOver active la porte comme un bouton : lui dire « maintenez, relâchez » décrit un geste qu'il ne fait pas")
     }
 
-    func test_plate_offsetsAreTypedCGFloat_soXcode26ResolvesTheirOperators() throws {
-        let plate = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.platePath))
-        XCTAssertFalse(plate.contains("? 0 : -"), "un moins unaire dans un ternaire à littéral est ambigu sous Xcode 26")
-        XCTAssertFalse(plate.contains("? 0 : (1 -"), "même forme : le décalage du cadenas se type avant le ternaire")
+    func test_band_offsetsAreTypedCGFloat_soXcode26ResolvesTheirOperators() throws {
+        let band = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.bandPath))
+        XCTAssertFalse(band.contains("? 0 : -"), "un moins unaire dans un ternaire à littéral est ambigu sous Xcode 26")
+        XCTAssertFalse(band.contains("? 0 : (1 -"), "même forme : le décalage se type avant le ternaire")
     }
 }

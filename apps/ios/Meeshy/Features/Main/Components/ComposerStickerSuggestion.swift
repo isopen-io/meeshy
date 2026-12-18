@@ -100,7 +100,7 @@ nonisolated enum ComposerStickerSuggestion {
 /// d'envoi a quitté la barre (retour porteur 10). En ÉDITION, le sticker
 /// s'efface et la coche « Enregistrer les modifications » prend sa place :
 /// une édition a une action visible, pas seulement la touche Retour.
-/// Pendant une prise, la plaque prend tout.
+/// Pendant une prise, seul Envoyer peut paraître, quand du texte ou une image accompagne l'audio (#24360, I6).
 nonisolated enum ComposerTrailingSlot {
     enum Item: Equatable, Sendable {
         case sticker
@@ -111,7 +111,7 @@ nonisolated enum ComposerTrailingSlot {
     /// #23151 : du contenu à envoyer fait de l'ancien bouton Envoyer la place du sticker ; l'affichage le retire
     /// tant que le clavier logiciel est à l'écran (`ComposerSendVisibility`, #23181).
     static func items(isRecording: Bool, hasSticker: Bool, isEditing: Bool = false, canSend: Bool = false) -> [Item] {
-        guard !isRecording else { return [] }
+        guard !isRecording else { return canSend ? [.send] : [] }
         if isEditing { return [.saveEdit] }
         if canSend { return [.send] }
         return hasSticker ? [.sticker] : []

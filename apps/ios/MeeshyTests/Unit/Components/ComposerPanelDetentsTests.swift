@@ -174,9 +174,10 @@ final class ComposerPanelDetentsTests: XCTestCase {
     // MARK: - Le (+) ouvre à mi-hauteur, la poignée monte toute la zone à 90 % (#23181)
 
     private func bar(window: CGFloat = 874, top: CGFloat = 62, bottom: CGFloat = 34, chrome: CGFloat = 60,
-                     keyboard: CGFloat = 336) -> ComposerPanelDetents {
+                     keyboard: CGFloat = 336, gallery: Bool = false) -> ComposerPanelDetents {
         ComposerPanelDetents.forComposer(lastKeyboardHeight: keyboard, contentFloor: 324, windowHeight: window,
-                                         safeAreaTop: top, safeAreaBottom: bottom, measuredChrome: chrome)
+                                         safeAreaTop: top, safeAreaBottom: bottom, measuredChrome: chrome,
+                                         offersGallery: gallery)
     }
 
     func test_forComposer_compactStaysTheKeyboard_forTheHandBackToTyping() {
@@ -205,5 +206,52 @@ final class ComposerPanelDetentsTests: XCTestCase {
         let landscape = bar(window: 400, top: 0, bottom: 21, chrome: 60, keyboard: 200)
         XCTAssertEqual(landscape.opening, landscape.offered.contains(.medium) ? .medium : .compact)
         XCTAssertGreaterThanOrEqual(landscape.height(landscape.opening), landscape.height(.compact))
+    }
+
+    // MARK: - Au plus haut, continuer de glisser mène à toute la galerie (G3, G4, #24358)
+
+    func test_gallery_offeredAboveTheLargeDetent_onlyWhenTheBarServesTheGallery() {
+        XCTAssertEqual(bar(gallery: true).offered, [.compact, .medium, .large, .gallery])
+        XCTAssertFalse(bar(gallery: false).offered.contains(.gallery), "un hôte sans galerie garde trois hauteurs")
+        XCTAssertFalse(phone().offered.contains(.gallery))
+    }
+
+    func test_gallery_takesTheWholeWindowUnderTheTopSafeArea() {
+        XCTAssertEqual(bar(gallery: true).height(.gallery), 874 - 62)
+    }
+
+    func test_gallery_shortWindow_isNotOffered() {
+        let landscape = bar(window: 400, top: 0, bottom: 21, chrome: 60, keyboard: 200, gallery: true)
+        XCTAssertFalse(landscape.offered.contains(.gallery))
+    }
+
+    func test_height_pastTheLargeDetent_keepsFollowingTheFinger_untilTheZoneFillsTheWindow() {
+        let detents = bar(gallery: true)
+        let large = detents.height(.large)
+        XCTAssertEqual(dragged(-10).height(from: .large, in: detents), large + 10, "G3 : continu, 1 pour 1")
+        XCTAssertEqual(dragged(-2000).height(from: .large, in: detents), 874 - 62 - 60,
+                       "la barre reste à l'écran tant que le doigt la porte")
+        XCTAssertEqual(ComposerPanelHandleTrack().height(from: .gallery, in: detents), detents.height(.gallery))
+    }
+
+    func test_settle_continuingUpFromTheLargeDetent_landsOnTheWholeGallery() {
+        XCTAssertEqual(bar(gallery: true).settle(from: .large, translation: -26, predicted: -90), .detent(.gallery))
+    }
+
+    func test_settle_aSmallNudgeAtTheTop_staysLarge() {
+        XCTAssertEqual(bar(gallery: true).settle(from: .large, translation: -6, predicted: -8), .detent(.large))
+    }
+
+    func test_settle_downFromTheWholeGallery_bringsThePanelBackUnderTheField() {
+        let detents = bar(gallery: true)
+        XCTAssertEqual(detents.settle(from: .gallery, translation: 120, predicted: 140), .detent(.large), "G4")
+        XCTAssertEqual(detents.settle(from: .gallery, translation: 400, predicted: 900), .detent(.medium),
+                       "un lancé ne franchit qu'une détente de plus que sous le doigt")
+    }
+
+    func test_step_voiceOverReachesTheGalleryAndComesBack() {
+        let detents = bar(gallery: true)
+        XCTAssertEqual(detents.step(from: .large, up: true), .gallery)
+        XCTAssertEqual(detents.step(from: .gallery, up: false), .large)
     }
 }

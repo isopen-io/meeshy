@@ -207,13 +207,13 @@ final class ComposerToolbarRowLawTests: XCTestCase {
     private func conversationSurvivors(hasCounter: Bool) -> [ComposerToolbarRowLaw.Survivor] {
         ComposerToolbarRowLaw.survivors(
             recording: false, panelOpen: true, hasCounter: hasCounter,
-            offersFold: ConversationComposerFold.offersFoldButton(presentation: .expanded, isComposing: false),
+            offersFold: ConversationComposerFold.offersFoldButton(presentation: .expanded),
             foldSurvivesRecording: false, foldSurvivesPanel: ConversationComposerFold.foldSurvivesPanel)
     }
 
     /// Le panneau retire toujours le focus : le ⌄ de la conversation EST offert à cet instant.
     func test_conversationFold_panelOpen_isOffered_soTheLawMustDecide() {
-        XCTAssertTrue(ConversationComposerFold.offersFoldButton(presentation: .expanded, isComposing: false))
+        XCTAssertTrue(ConversationComposerFold.offersFoldButton(presentation: .expanded))
     }
 
     /// Conversation : texte à −12, panneau ouvert ⇒ le compteur reste rendu, raison de l'envoi
@@ -255,28 +255,13 @@ final class ComposerToolbarRowLawTests: XCTestCase {
         XCTAssertTrue(body.contains("closeAttachMenu()"), "panneau ouvert, le repli le ferme")
     }
 
-    // MARK: - Le champ ne change pas de disposition panneau ouvert (sans saut)
+    // MARK: - Le micro et la baguette du champ se lisent de la ligne (#24353, B1, B2)
 
-    func test_fieldMic_atRest_shows() {
-        XCTAssertTrue(ComposerFieldMic.shows(voiceOffered: true, fieldFocused: false, panelOpen: false))
-    }
-
-    func test_fieldMic_keyboardUp_hides() {
-        XCTAssertFalse(ComposerFieldMic.shows(voiceOffered: true, fieldFocused: true, panelOpen: false))
-    }
-
-    /// Écran 10 : le panneau tient la place du clavier, le champ garde la disposition de la saisie.
-    func test_fieldMic_panelOpen_hides_likeTheKeyboard() {
-        XCTAssertFalse(ComposerFieldMic.shows(voiceOffered: true, fieldFocused: false, panelOpen: true))
-    }
-
-    func test_fieldMic_voiceNotOffered_neverShows() {
-        XCTAssertFalse(ComposerFieldMic.shows(voiceOffered: false, fieldFocused: false, panelOpen: false))
-    }
-
-    func test_field_readsTheMicFromTheLaw() throws {
+    func test_field_readsTheMicAndTheWandFromTheLine() throws {
         let field = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift")
-        XCTAssertTrue(field.contains("ComposerFieldMic.shows(voiceOffered: resolvedShowVoice, fieldFocused: isFocused, panelOpen: showAttachOptions)"))
+        XCTAssertTrue(field.contains("let micShown = placement.mic"), "le micro suit le palier du texte")
+        XCTAssertTrue(field.contains("if placement.wand == .field { wandButton"), "la baguette vit dans le champ au palier court")
+        XCTAssertTrue(field.contains("if placement.emoji { emojiDoor"), "l'emoji vit dans le champ au palier court")
         XCTAssertFalse(field.contains("resolvedShowVoice && !isFocused"), "plus de micro décidé par le seul focus")
     }
 
@@ -292,7 +277,7 @@ final class ComposerToolbarRowLawTests: XCTestCase {
 
     func test_bar_mountsTheSurvivorRow_fromTheLaw_withCounterAndFold() throws {
         let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
-        XCTAssertTrue(layout.contains("ComposerToolbarRowLaw.shows(recording: effectiveIsRecording, panelOpen: showAttachOptions)"))
+        XCTAssertFalse(layout.contains("topToolbar"), "plus de rangée d'outils au repos (A1)")
         XCTAssertTrue(layout.contains("ComposerToolbarRowLaw.survivors("), "la rangée de secours se lit de la loi")
         XCTAssertFalse(layout.contains("ComposerFoldPlacement.rowDuringRecording("),
                        "plus de rang de secours propre à la prise : la loi les tient tous")
@@ -303,8 +288,7 @@ final class ComposerToolbarRowLawTests: XCTestCase {
         XCTAssertTrue(body.contains("survivors.contains(.counter)") && body.contains("ComposerCharacterCounter("),
                       "panneau ouvert + budget dépassé ⇒ compteur rendu")
         XCTAssertTrue(body.contains("survivors.contains(.fold)"), "panneau ouvert ⇒ ⌄ rendu")
-        let toolbar = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Toolbar.swift")
-        XCTAssertTrue(toolbar.contains("ComposerCharacterCounter(budget: characterBudget"), "un seul compteur, rangée ou secours")
+        XCTAssertTrue(layout.contains("ComposerCharacterCounter(budget: characterBudget"), "le compteur au-dessus du bouton de droite (B4)")
     }
 
     /// Loi 10 : (FR) vit DANS le champ, juste après (@), y compris panneau ouvert (écrans 10 et 11).
@@ -313,12 +297,12 @@ final class ComposerToolbarRowLawTests: XCTestCase {
     func test_field_carriesTheLanguagePill_afterTheMentionDoor_besideThePanelTapCatcher() throws {
         let field = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift")
         guard let catcher = field.range(of: "if showAttachOptions {\n"),
-              let doors = field.range(of: "ComposerFieldTrailingDoors(offersMentions: mentionSource != nil") else {
+              let doors = field.range(of: "ComposerFieldTrailingDoors(offersMentions: placement.mention == .field") else {
             return XCTFail("le capteur du panneau ou les portes du champ manquent")
         }
         XCTAssertLessThan(catcher.lowerBound, doors.lowerBound,
                           "les portes suivent le texte et son capteur : (@) et (FR) restent touchables panneau ouvert")
-        XCTAssertTrue(field[doors.lowerBound...].prefix(300).contains("languageSelectorPill"), "(FR) dans le champ")
+        XCTAssertTrue(field[doors.lowerBound...].prefix(300).contains("fieldEnd"), "(FR) ou la photo au bout du champ")
         let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
         XCTAssertFalse(layout.contains("ComposerFieldTrailingDoors("), "plus de portes posées en calque sur le champ")
         let survivors = try source("Meeshy/Features/Main/Components/ComposerToolbarSurvivors.swift")
@@ -330,10 +314,7 @@ final class ComposerToolbarRowLawTests: XCTestCase {
             return XCTFail("(@) et (FR) doivent être dans le champ")
         }
         XCTAssertLessThan(mention.lowerBound, pill.lowerBound, "(@) juste AVANT (FR)")
-        let toolbar = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Toolbar.swift")
-        guard let strip = toolbar.range(of: "var topToolbar: some View {"),
-              let stripEnd = toolbar.range(of: "func trailingGlassDoor(") else { return XCTFail("topToolbar introuvable") }
-        XCTAssertFalse(toolbar[strip.upperBound..<stripEnd.lowerBound].contains("languageSelectorPill"),
-                       "la rangée d'outils ne double plus la langue")
+        let line = try source("Meeshy/Features/Main/Components/UniversalComposerBar+OneLine.swift")
+        XCTAssertEqual(line.components(separatedBy: "languageSelectorPill").count - 1, 1, "la langue n'a qu'une place : la fin du champ")
     }
 }

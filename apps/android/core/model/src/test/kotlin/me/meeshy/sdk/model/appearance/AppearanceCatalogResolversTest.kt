@@ -119,7 +119,7 @@ class AppearanceCatalogResolversTest {
         assertThat(defaults.map { it.packSlug }.distinct()).containsExactly("essentiels", "animes").inOrder()
         assertThat(defaults.map { it.design.key })
             .containsAtLeast("monogramme", "chevrons", "aurore", "maille", "bulles-legeres", "pluie-de-petales")
-        assertThat(defaults).hasSize(7)
+        assertThat(defaults).hasSize(18)
     }
 
     @Test

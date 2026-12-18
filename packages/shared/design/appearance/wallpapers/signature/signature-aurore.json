@@ -1,0 +1,53 @@
+{
+  "key": "signature-aurore",
+  "style": "gradient",
+  "palettes": {
+    "light": {
+      "base": "#F5F4FA",
+      "ink": "#3730A3",
+      "soft": "#E9E7F4"
+    },
+    "dark": {
+      "base": "#08070F",
+      "ink": "#C7D2FE",
+      "soft": "#13121E"
+    }
+  },
+  "gradient": {
+    "angle": 180,
+    "stops": [
+      {
+        "role": "base",
+        "at": 0
+      },
+      {
+        "role": "soft",
+        "at": 1
+      }
+    ],
+    "blobs": [
+      {
+        "x": 0.2,
+        "y": 0,
+        "r": 0.7,
+        "role": "accent",
+        "opacity": 0.16
+      },
+      {
+        "x": 0.55,
+        "y": 0.02,
+        "r": 0.65,
+        "role": "accent-next",
+        "opacity": 0.13
+      },
+      {
+        "x": 0.9,
+        "y": 0,
+        "r": 0.6,
+        "role": "accent-prev",
+        "opacity": 0.11
+      }
+    ]
+  },
+  "fit": "fill"
+}

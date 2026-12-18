@@ -1713,6 +1713,16 @@ jobs:
           cd apps/web
           node scripts/check-peek-backdrop.mjs
 
+      # #24363 — le fond en tuile défile en profondeur sous le fil : défiler de
+      # D fait glisser la couche de D × 0,25 modulo une tuile, par `translate`
+      # (compositeur), et rien ne bouge sous « Réduire les animations » —
+      # mesuré dans Chromium avec la feuille du dépôt.
+      - name: Gate profondeur du fond du fil (dérive à ×0,25)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-thread-backdrop-drift.mjs
+
       # #6458 — le barreau « Administration » du menu flottant, sur un dist
       # gateway (l'administration n'a pas de fixtures) : sept barreaux dans
       # l'écran aux deux poses (deux schémas, 390×844 et 320×568), parcours

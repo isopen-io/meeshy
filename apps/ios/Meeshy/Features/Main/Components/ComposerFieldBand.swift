@@ -7,8 +7,8 @@ import MeeshyUI
 /// options, au-dessus de la rangée d'outils, et UNE chose l'occupe à la fois :
 /// les options ouvertes d'un outil, puis les mentions, puis le détail d'une
 /// protection qui vient d'être armée, puis les emojis tirés du texte. Le
-/// panneau du (+) ouvert la ferme, et une prise vocale aussi : pendant
-/// l'enregistrement, toute la plaque est l'enregistreur (loi 5).
+/// panneau du (+) ouvert la ferme, et une prise vocale aussi : la bande du
+/// vocal prend alors sa place (`ComposerVoiceBand`, #24360).
 nonisolated enum ComposerFieldBandOccupant: Equatable {
     case toolOptions
     case mentions
@@ -86,6 +86,8 @@ struct ComposerFieldBand<Options: View>: View {
     let mentions: ComposerMentionSource?
     var emojisAtRest = true
     var engaged = true
+    /// Le (+) fixe au bout de la rangée d'emojis, qui ouvre le panneau d'emojis (#24356, F1) ; `nil` : aucun.
+    var onMoreEmojis: (() -> Void)? = nil
     let onInsertEmoji: (String) -> Void
     @ViewBuilder let options: Options
 
@@ -114,7 +116,7 @@ struct ComposerFieldBand<Options: View>: View {
                                noticeShowing: notice != nil, textEmojis: emojis,
                                emojisAtRest: emojisAtRest, engaged: engaged),
             notice: notice, still: still, mentions: mentions, memberIds: memberIds,
-            onInsertEmoji: onInsertEmoji, options: options)
+            onMoreEmojis: onMoreEmojis, onInsertEmoji: onInsertEmoji, options: options)
     }
 }
 
@@ -126,6 +128,7 @@ struct ComposerFieldBandContent<Options: View>: View {
     let still: Bool
     let mentions: ComposerMentionSource?
     let memberIds: Set<String>
+    let onMoreEmojis: (() -> Void)?
     let onInsertEmoji: (String) -> Void
     let options: Options
 
@@ -157,6 +160,24 @@ struct ComposerFieldBandContent<Options: View>: View {
     }
 
     private func emojiRow(_ emojis: [String]) -> some View {
+        HStack(spacing: 0) {
+            emojiScroller(emojis)
+            if let onMoreEmojis {
+                Button(action: onMoreEmojis) {
+                    Image(systemName: "plus")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, MeeshySpacing.sm)
+                .accessibilityLabel(String(localized: "composer.emoji.large", defaultValue: "Ouvrir les emojis en grand", bundle: .main))
+            }
+        }
+    }
+
+    private func emojiScroller(_ emojis: [String]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
                 ForEach(emojis, id: \.self) { emoji in

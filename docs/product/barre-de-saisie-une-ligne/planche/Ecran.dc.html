@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Barre sur une ligne — écran</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; display: flex; flex-direction: column; background: #F1F2FB; overflow: hidden; font-family: -apple-system, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif; color: #1E1B4B">
+
+<sc-if value="{{ v.camera }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; z-index: 5; background: #0B0B12; display: flex; flex-direction: column; color: #FFFFFF">
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 16px">
+<button onClick="{{ go.repos }}" aria-label="Fermer la caméra" style="width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255,255,255,0.14); color: #FFFFFF; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+<span style="font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 14px; background: rgba(255,255,255,0.14)">Vers Famille Diallo</span>
+<span style="width: 44px"></span>
+</div>
+<div style="flex: 1 1 0; margin: 0 8px; border-radius: 28px; background: #23233A; display: flex; align-items: center; justify-content: center; font-size: 14px; color: #A5A7C7">Aperçu de la caméra</div>
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 24px 32px 32px">
+<span style="width: 44px; height: 44px; border-radius: 10px; background: #A5B4FC"></span>
+<button onClick="{{ go.repos }}" aria-label="Prendre la photo" style="width: 76px; height: 76px; border-radius: 50%; border: 4px solid #FFFFFF; background: transparent; padding: 4px; cursor: pointer"><span style="display: block; width: 100%; height: 100%; border-radius: 50%; background: #FFFFFF"></span></button>
+<button aria-label="Changer de caméra" style="width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255,255,255,0.14); color: #FFFFFF; display: flex; align-items: center; justify-content: center; padding: 0"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"/></svg></button>
+</div>
+</div>
+</sc-if>
+
+<div style="display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid #D9DCF3; background: #FFFFFF; flex: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1E1B4B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+<div style="width: 36px; height: 36px; border-radius: 50%; background: #C7CBF7; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px">FD</div>
+<div style="display: flex; flex-direction: column"><span style="font-weight: 600; font-size: 16px">Famille Diallo</span><span style="font-size: 12px; color: #565A85">12 membres</span></div>
+</div>
+
+<div style="{{ st.fil }}">
+<div style="align-self: flex-start; max-width: 260px; padding: 10px 14px; border-radius: 18px; background: #FFFFFF; font-size: 15px; line-height: 1.35">Tu arrives vers quelle heure samedi ?</div>
+<div style="align-self: flex-end; max-width: 260px; padding: 10px 14px; border-radius: 18px; background: #4F46E5; color: #FFFFFF; font-size: 15px; line-height: 1.35">Vers 15 h, je prends le train de 13 h 40.</div>
+<div style="align-self: flex-start; max-width: 260px; padding: 10px 14px; border-radius: 18px; background: #FFFFFF; font-size: 15px; line-height: 1.35">Parfait. Tu peux apporter les photos du week-end ?</div>
+<div style="align-self: flex-end; max-width: 260px; padding: 10px 14px; border-radius: 18px; background: #4F46E5; color: #FFFFFF; font-size: 15px; line-height: 1.35">Oui, je te les envoie tout de suite.</div>
+<div style="align-self: flex-start; max-width: 260px; padding: 10px 14px; border-radius: 18px; background: #FFFFFF; font-size: 15px; line-height: 1.35">Super, merci !</div>
+<sc-if value="{{ v.sent }}" hint-placeholder-val="{{ false }}">
+<div style="align-self: flex-end; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 18px; background: #4F46E5; color: #FFFFFF">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+<span aria-hidden="true" style="display: flex; align-items: center; gap: 2px; height: 22px"><sc-for list="{{ ondeBulle }}" as="b" hint-placeholder-count="18"><span style="{{ b }}"></span></sc-for></span>
+<span style="font-size: 13px; font-variant-numeric: tabular-nums">0:04</span>
+</div>
+</sc-if>
+<sc-if value="{{ v.sentPhoto }}" hint-placeholder-val="{{ false }}">
+<div style="align-self: flex-end; width: 150px; height: 110px; border-radius: 18px; background: linear-gradient(135deg, #FDE68A, #F9A8D4 55%, #A5B4FC)"></div>
+</sc-if>
+<sc-if value="{{ v.sentText }}" hint-placeholder-val="{{ false }}">
+<div style="align-self: flex-end; max-width: 260px; padding: 10px 14px; border-radius: 18px; background: #4F46E5; color: #FFFFFF; font-size: 15px; line-height: 1.35">{{ sentText }}</div>
+</sc-if>
+</div>
+
+<sc-if value="{{ v.reduit }}" hint-placeholder-val="{{ false }}">
+<button onClick="{{ go.focus }}" aria-label="Rouvrir la barre de saisie, un brouillon est prêt à partir" style="position: absolute; right: 16px; bottom: 24px; width: 56px; height: 56px; border-radius: 50%; border: 1px solid #D9DCF3; background: #FFFFFF; box-shadow: 0 8px 24px rgba(30,27,75,0.16); display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4F46E5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>
+<span style="position: absolute; top: 9px; right: 9px; width: 10px; height: 10px; border-radius: 50%; background: #7C3AED; border: 2px solid #FFFFFF"></span>
+</button>
+</sc-if>
+
+<sc-if value="{{ v.menu }}" hint-placeholder-val="{{ false }}">
+<div role="menu" aria-label="Les plus actifs ici" style="position: absolute; right: 12px; bottom: 82px; z-index: 3; width: 250px; padding: 8px; border-radius: 24px; background: rgba(255,255,255,0.88); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); border: 1px solid rgba(255,255,255,0.8); box-shadow: 0 18px 48px rgba(30,27,75,0.22); display: flex; flex-direction: column">
+<span style="font-size: 12px; font-weight: 700; color: #565A85; padding: 6px 10px 6px">Les plus actifs ici</span>
+<sc-for list="{{ actifs }}" as="p" hint-placeholder-count="10">
+<button role="menuitem" onClick="{{ p.pick }}" style="height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 14px; background: transparent; text-align: left; cursor: pointer; font-family: inherit">
+<span style="{{ p.avatar }}">{{ p.ini }}</span>
+<span style="flex: 1 1 0; font-size: 15px; color: #1E1B4B">{{ p.n }}</span>
+<span style="font-size: 12px; color: #565A85">@{{ p.pseudo }}</span>
+</button>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ v.galerie }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; z-index: 4; background: #FFFFFF; display: flex; flex-direction: column">
+<button onClick="{{ go.poignee }}" aria-label="Poignée : glisser vers le bas pour revenir au panneau sous le champ" style="height: 30px; flex: none; margin-top: 12px; border: 0; background: transparent; padding: 0; display: flex; align-items: center; justify-content: center; cursor: grab"><span style="width: 36px; height: 5px; border-radius: 3px; background: #C9CCE6"></span></button>
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 0 16px 10px">
+<span style="font-size: 17px; font-weight: 600">Galerie</span>
+<span style="font-size: 13px; color: #8A8DB0">Toutes les photos</span>
+</div>
+<div style="flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; overflow: hidden; align-content: start">
+<sc-for list="{{ photosGalerie }}" as="t" hint-placeholder-count="36"><span style="{{ t }}"></span></sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ v.picker }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; z-index: 4; background: rgba(15,15,30,0.35); display: flex; flex-direction: column; justify-content: flex-end">
+<div style="height: 700px; background: #FFFFFF; border-radius: 14px 14px 0 0; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px">
+<button onClick="{{ go.repos }}" style="height: 44px; border: 0; background: transparent; color: #4F46E5; font-size: 16px; padding: 0; cursor: pointer; font-family: inherit">Annuler</button>
+<span style="font-size: 16px; font-weight: 600">Photos</span>
+<button onClick="{{ go.repos }}" style="height: 44px; border: 0; background: transparent; color: #4F46E5; font-size: 16px; font-weight: 600; padding: 0; cursor: pointer; font-family: inherit">Ajouter</button>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; overflow: hidden">
+<sc-for list="{{ photos }}" as="t" hint-placeholder-count="18"><span style="{{ t }}"></span></sc-for>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ v.plate }}" hint-placeholder-val="{{ true }}">
+<div style="{{ st.plate }}">
+<sc-if value="{{ v.astuce }}" hint-placeholder-val="{{ false }}">
+<div role="dialog" aria-label="Astuces de la barre de saisie" style="position: absolute; left: 0; bottom: calc(100% + 12px); z-index: 4; width: 300px; padding: 14px 16px; border-radius: 18px; background: #1E1B4B; color: #FFFFFF; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 12px 30px rgba(30,27,75,0.30)">
+<span style="font-size: 15px; font-weight: 700">Chaque bouton cache un raccourci</span>
+<span style="font-size: 13px; line-height: 1.45; color: #D9DCF3">Maintenir (+) : la caméra<br>Maintenir le micro : dicter, relâcher envoie<br>Maintenir la baguette : les derniers effets<br>Maintenir l’emoji : le panneau en grand<br>Maintenir @ : les plus actifs ici<br>Glisser (+) vers le bas : réduire la barre</span>
+<button onClick="{{ go.repos }}" style="align-self: flex-end; height: 32px; padding: 0 14px; border: 0; border-radius: 16px; background: #FFFFFF; color: #1E1B4B; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer">Compris</button>
+<span aria-hidden="true" style="position: absolute; left: 22px; bottom: -6px; width: 12px; height: 12px; background: #1E1B4B; transform: rotate(45deg)"></span>
+</div>
+</sc-if>
+<sc-if value="{{ v.glisse }}" hint-placeholder-val="{{ false }}">
+<span style="position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); z-index: 3; white-space: nowrap; height: 30px; padding: 0 14px; border-radius: 15px; background: #1E1B4B; color: #FFFFFF; font-size: 13px; font-weight: 600; display: flex; align-items: center">Relâcher avant la fin : la barre revient</span>
+<span aria-hidden="true" style="position: absolute; left: 0; bottom: 0; z-index: 3; width: 56px; height: 56px; border-radius: 50%; background: rgba(79,70,229,0.18); border: 2px solid rgba(79,70,229,0.55)"></span>
+<svg aria-hidden="true" width="22" height="34" viewBox="0 0 22 34" style="position: absolute; left: 17px; bottom: calc(100% - 4px); z-index: 3" fill="none" stroke="#4F46E5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2v28M4 23l7 7 7-7"/></svg>
+</sc-if>
+
+<sc-if value="{{ v.effetsMenu }}" hint-placeholder-val="{{ false }}">
+<div role="menu" aria-label="Effets du message" style="position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 3; width: 270px; padding: 6px; border-radius: 24px; background: rgba(255,255,255,0.88); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); border: 1px solid rgba(255,255,255,0.85); box-shadow: 0 18px 48px rgba(30,27,75,0.22); display: flex; flex-direction: column">
+<sc-for list="{{ menuEffets }}" as="m" hint-placeholder-count="8">
+<sc-if value="{{ m.isHeader }}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; font-weight: 700; color: #565A85; padding: 8px 12px 4px">{{ m.label }}</span></sc-if>
+<sc-if value="{{ m.isSep }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="height: 1px; margin: 4px 10px; background: rgba(30,27,75,0.12)"></span></sc-if>
+<sc-if value="{{ m.isRow }}" hint-placeholder-val="{{ true }}">
+<button role="{{ m.role }}" aria-checked="{{ m.check }}" onClick="{{ m.onClick }}" style="{{ m.style }}">
+<sc-if value="{{ m.back }}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M15 5l-7 7 7 7"/></svg></sc-if>
+<sc-if value="{{ m.hasIcon }}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="{{ m.d }}"/></svg></sc-if>
+<span style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2"><span>{{ m.label }}</span><sc-if value="{{ m.hasSub }}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; color: #565A85; font-weight: 400">{{ m.sub }}</span></sc-if></span>
+<sc-if value="{{ m.check }}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M5 12l5 5 9-10"/></svg></sc-if>
+<sc-if value="{{ m.nav }}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#565A85" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M9 5l7 7-7 7"/></svg></sc-if>
+</button>
+</sc-if>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ v.ephRail }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; border-radius: 22px; background: #FFF7ED">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C2410C" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/></svg>
+<span style="font-size: 13px; font-weight: 600; color: #9A3412; margin-right: 2px">Durée</span>
+<sc-for list="{{ durees }}" as="d" hint-placeholder-count="5">
+<button onClick="{{ d.pick }}" aria-pressed="{{ d.on }}" style="{{ d.style }}">{{ d.label }}</button>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ v.detail }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 18px; background: #FFF7ED">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C2410C" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/></svg>
+<span style="flex: 1 1 0; min-width: 0; font-size: 13px; font-weight: 600; color: #9A3412">{{ detailLabel }}</span>
+</div>
+</sc-if>
+
+<sc-if value="{{ v.emoji }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 4px">
+<div style="flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 2px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent)">
+<sc-for list="{{ emojis }}" as="e" hint-placeholder-count="8">
+<button aria-label="Insérer {{ e }}" style="width: 40px; height: 44px; flex: none; border: 0; background: transparent; font-size: 24px; line-height: 1; padding: 0">{{ e }}</button>
+</sc-for>
+</div>
+<span aria-hidden="true" style="width: 1px; height: 28px; background: #D9DCF3; flex: none"></span>
+<button onClick="{{ go.emojiGrand }}" aria-label="Tous les emojis et stickers" style="width: 44px; height: 44px; flex: none; border: 0; border-radius: 50%; background: #EEF0FD; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4F46E5" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+</div>
+</sc-if>
+
+<sc-if value="{{ v.mentions }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; padding: 2px 4px 0">
+<div style="display: flex; gap: 8px; overflow: hidden">
+<sc-for list="{{ personnes }}" as="p" hint-placeholder-count="3">
+<button onClick="{{ p.pick }}" aria-label="Mentionner {{ p.n }}" style="{{ p.chip }}">
+<span style="position: relative; width: 32px; height: 32px; flex: none">
+<span style="{{ p.avatar }}">{{ p.ini }}</span>
+<sc-if value="{{ p.online }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: #34D399; border: 2px solid #FFFFFF"></span></sc-if>
+</span>
+<span style="display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15"><span style="font-size: 14px; font-weight: 600; color: #1E1B4B; white-space: nowrap">{{ p.n }}</span><span style="font-size: 11px; color: #565A85">{{ p.g }}</span></span>
+</button>
+</sc-for>
+<span aria-label="Chargement de la suite" style="height: 48px; width: 120px; flex: none; border-radius: 24px; background: #F1F2FB"></span>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ v.langue }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 2px 4px 0">
+<div style="display: flex; align-items: center">
+<span style="font-size: 15px; font-weight: 700">Langue du message</span>
+<span style="flex: 1 1 0"></span>
+<button onClick="{{ go.focus }}" aria-label="Fermer les langues" style="width: 36px; height: 36px; border: 0; border-radius: 50%; background: #F1F2FB; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#565A85" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">
+<sc-for list="{{ langues }}" as="l" hint-placeholder-count="7">
+<button onClick="{{ l.pick }}" aria-pressed="{{ l.on }}" style="{{ l.style }}"><span style="font-size: 11px; font-weight: 700; width: 22px; color: #565A85">{{ l.c }}</span><span dir="{{ l.dir }}" style="flex: 1 1 0; text-align: left">{{ l.n }}</span><sc-if value="{{ l.on }}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4F46E5" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></sc-if></button>
+</sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ v.joints }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 8px; padding: 2px 2px 0">
+<sc-if value="{{ v.audioJoint }}" hint-placeholder-val="{{ false }}">
+<span style="height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 12px; border-radius: 16px; background: #EEF0FD; color: #3730A3">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+<span aria-hidden="true" style="display: flex; align-items: center; gap: 2px; height: 24px"><sc-for list="{{ ondeJointe }}" as="b" hint-placeholder-count="16"><span style="{{ b }}"></span></sc-for></span>
+<span style="font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums">0:24</span>
+<button onClick="{{ go.mainsLibresPhoto }}" aria-label="Retirer l'audio" style="width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; color: #565A85; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</span>
+</sc-if>
+<sc-if value="{{ v.photoJointe }}" hint-placeholder-val="{{ false }}">
+<span style="position: relative; width: 52px; height: 52px; flex: none; border-radius: 12px; background: linear-gradient(135deg, #FDE68A, #F9A8D4 55%, #A5B4FC)">
+<span aria-label="Retirer la photo" style="position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: #1E1B4B; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span>
+</span>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ v.band }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 6px">
+<div style="position: relative; flex: 1 1 0; min-width: 0; height: 56px; border-radius: 22px; background: #EEF0FD; display: flex; align-items: center; justify-content: center; overflow: hidden">
+<div aria-hidden="true" style="position: absolute; inset: 0 12px; display: flex; align-items: center; justify-content: space-between">
+<sc-for list="{{ spectre }}" as="b" hint-placeholder-count="40"><span style="{{ b }}"></span></sc-for>
+</div>
+<sc-if value="{{ v.rec }}" hint-placeholder-val="{{ false }}">
+<button onClick="{{ go.stopRec }}" aria-label="Arrêter et garder l’audio en pièce jointe, {{ compteurAudio }}" style="position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 4px; border: none; border-radius: 20px; background: #FFFFFF; box-shadow: 0 4px 14px rgba(79,70,229,0.22); font: inherit; font-size: 17px; font-weight: 700; color: #1E1B4B; font-variant-numeric: tabular-nums; cursor: pointer"><span style="display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: #DC2626"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="#FFFFFF"><rect x="3" y="3" width="18" height="18" rx="4"/></svg></span>{{ compteurAudio }}</button>
+</sc-if>
+<sc-if value="{{ v.notRec }}" hint-placeholder-val="{{ true }}"><span style="position: relative; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 18px; background: #FFFFFF; box-shadow: 0 4px 14px rgba(79,70,229,0.22); font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums"><span style="width: 9px; height: 9px; border-radius: 50%; background: #DC2626"></span>{{ compteurAudio }}</span>
+</sc-if>
+</div>
+</div>
+<span style="font-size: 12px; color: #565A85; text-align: center">{{ bandHint }}</span>
+</div>
+</sc-if>
+
+<sc-if value="{{ v.line }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; align-items: flex-end; gap: 6px">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px; flex: none">
+<sc-if value="{{ v.colAt }}" hint-placeholder-val="{{ false }}">
+<button onPointerDown="{{ lp.at.down }}" onPointerUp="{{ lp.at.up }}" onPointerLeave="{{ lp.at.leave }}" onClick="{{ lp.at.click }}" onContextMenu="{{ noMenu }}" aria-label="Mentionner ; maintenir pour les plus actifs" style="{{ st.atCol }}"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.6"/><path d="M15.6 12v1.6a2.4 2.4 0 0 0 4.8 0V12a8.4 8.4 0 1 0-3.3 6.7"/></svg></button>
+</sc-if>
+<sc-if value="{{ v.colWand }}" hint-placeholder-val="{{ false }}">
+<button onPointerDown="{{ lp.wand.down }}" onPointerUp="{{ lp.wand.up }}" onPointerLeave="{{ lp.wand.leave }}" onClick="{{ lp.wand.click }}" onContextMenu="{{ noMenu }}" aria-label="Effets{{ wandA11y }} ; maintenir pour reprendre les derniers effets de la conversation" style="{{ st.wandCol }}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19L16 8M14 6l4 4M18 3v3M16.5 4.5h3M7 4v2M6 5h2"/></svg><sc-if value="{{ v.badge }}" hint-placeholder-val="{{ false }}"><span style="{{ st.badgeCol }}">{{ selCount }}</span></sc-if></button>
+</sc-if>
+<button onPointerDown="{{ lp.plus.down }}" onPointerUp="{{ lp.plus.up }}" onPointerLeave="{{ lp.plus.leave }}" onClick="{{ lp.plus.click }}" onContextMenu="{{ noMenu }}" aria-label="{{ plusLabel }}" style="{{ st.plus }}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" style="{{ st.plusRot }}"><path d="M12 5v14M5 12h14"/></svg></button>
+</div>
+<div style="{{ st.field }}">
+<sc-if value="{{ v.micInField }}" hint-placeholder-val="{{ true }}">
+<button onPointerDown="{{ lp.mic.down }}" onPointerUp="{{ lp.mic.up }}" onPointerLeave="{{ lp.mic.leave }}" onClick="{{ lp.mic.click }}" onContextMenu="{{ noMenu }}" aria-label="{{ micLabel }}" style="{{ st.mic }}"><sc-if value="{{ v.rec }}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="3"/></svg></sc-if><sc-if value="{{ v.notRec }}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></sc-if></button>
+</sc-if>
+<sc-if value="{{ v.inField }}" hint-placeholder-val="{{ true }}">
+<button onPointerDown="{{ lp.wand.down }}" onPointerUp="{{ lp.wand.up }}" onPointerLeave="{{ lp.wand.leave }}" onClick="{{ lp.wand.click }}" onContextMenu="{{ noMenu }}" aria-label="Effets{{ wandA11y }} ; maintenir pour reprendre les derniers effets de la conversation" style="{{ st.wand }}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19L16 8M14 6l4 4M18 3v3M16.5 4.5h3M7 4v2M6 5h2"/></svg><sc-if value="{{ v.badge }}" hint-placeholder-val="{{ false }}"><span style="{{ st.badge }}">{{ selCount }}</span></sc-if></button>
+</sc-if>
+<button onClick="{{ go.focusHere }}" aria-label="Message" style="{{ st.text }}">
+<sc-if value="{{ v.hasText }}" hint-placeholder-val="{{ false }}"><span style="{{ st.textSpan }}">{{ texte }}<span style="{{ st.caret }}"></span></span></sc-if>
+<sc-if value="{{ v.noText }}" hint-placeholder-val="{{ true }}"><span style="color: #565A85; white-space: nowrap"><span style="{{ st.caret }}"></span>{{ placeholder }}</span></sc-if>
+</button>
+<sc-if value="{{ v.inField }}" hint-placeholder-val="{{ true }}">
+<button onPointerDown="{{ lp.emoji.down }}" onPointerUp="{{ lp.emoji.up }}" onPointerLeave="{{ lp.emoji.leave }}" onClick="{{ lp.emoji.click }}" onContextMenu="{{ noMenu }}" aria-label="Emojis ; maintenir pour tous les emojis" style="{{ st.emoji }}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/></svg></button>
+</sc-if>
+<sc-if value="{{ v.fieldAt }}" hint-placeholder-val="{{ true }}">
+<button onPointerDown="{{ lp.at.down }}" onPointerUp="{{ lp.at.up }}" onPointerLeave="{{ lp.at.leave }}" onClick="{{ lp.at.click }}" onContextMenu="{{ noMenu }}" aria-label="Mentionner ; maintenir pour les plus actifs" style="{{ st.at }}"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.6"/><path d="M15.6 12v1.6a2.4 2.4 0 0 0 4.8 0V12a8.4 8.4 0 1 0-3.3 6.7"/></svg></button>
+</sc-if>
+<sc-if value="{{ v.fr }}" hint-placeholder-val="{{ false }}">
+<button onClick="{{ tg.langue }}" aria-label="Langue du message : {{ langNom }}" style="width: 44px; height: 44px; flex: none; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; padding: 0; margin-right: 2px; cursor: pointer"><span style="{{ st.fr }}">{{ lang }}</span></button>
+</sc-if>
+<sc-if value="{{ v.photo }}" hint-placeholder-val="{{ true }}">
+<button onPointerDown="{{ lp.photo.down }}" onPointerUp="{{ lp.photo.up }}" onPointerLeave="{{ lp.photo.leave }}" onClick="{{ lp.photo.click }}" onContextMenu="{{ noMenu }}" aria-label="Photo : toucher pour la caméra, maintenir pour la photothèque" style="width: 42px; height: 44px; flex: none; border: 0; background: transparent; color: #565A85; display: flex; align-items: center; justify-content: center; padding: 0; margin-right: 2px; cursor: pointer; -webkit-touch-callout: none; user-select: none; touch-action: manipulation; "><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+</sc-if>
+</div>
+<sc-if value="{{ v.right }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none">
+<sc-if value="{{ v.compteur }}" hint-placeholder-val="{{ false }}"><span aria-label="47 caractères restants" style="font-size: 12px; font-weight: 700; color: #565A85; font-variant-numeric: tabular-nums">47</span></sc-if>
+<sc-if value="{{ v.send }}" hint-placeholder-val="{{ false }}">
+<button onClick="{{ sendText }}" aria-label="Envoyer" style="width: 44px; height: 44px; border-radius: 50%; border: 0; background: #4F46E5; color: #FFFFFF; display: flex; align-items: center; justify-content: center; padding: 0; box-shadow: 0 4px 12px rgba(79,70,229,0.35); cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+</sc-if>
+<sc-if value="{{ v.sticker }}" hint-placeholder-val="{{ false }}">
+<button onPointerDown="{{ lp.emoji.down }}" onPointerUp="{{ lp.emoji.up }}" onPointerLeave="{{ lp.emoji.leave }}" onClick="{{ lp.emoji.click }}" onContextMenu="{{ noMenu }}" aria-label="{{ stickerLabel }}" style="{{ st.sticker }}">
+<sc-if value="{{ v.suggest }}" hint-placeholder-val="{{ false }}"><span style="font-size: 28px; line-height: 1">{{ suggestion }}</span></sc-if>
+<sc-if value="{{ v.noSuggest }}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6z"/><path d="M13 20v-4a3 3 0 0 1 3-3h4"/><path d="M8.5 13.5a3.5 3.5 0 0 0 4.5 1M9 9.5h.01M14 9.5h.01"/></svg></sc-if>
+</button>
+</sc-if>
+</div>
+</sc-if>
+</div>
+</sc-if>
+
+</div>
+</sc-if>
+
+<sc-if value="{{ v.clavier }}" hint-placeholder-val="{{ false }}">
+<div aria-hidden="true" style="height: 252px; flex: none; background: #D3D5DC; padding: 8px 4px 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px">
+<sc-for list="{{ clavier }}" as="r" hint-placeholder-count="3">
+<div style="display: flex; justify-content: center; gap: 6px">
+<sc-for list="{{ r }}" as="k" hint-placeholder-count="10"><span style="width: 32px; height: 42px; border-radius: 6px; background: #FFFFFF; box-shadow: 0 1px 0 #9A9CA3; display: flex; align-items: center; justify-content: center; font-size: 18px; color: #1E1B4B">{{ k }}</span></sc-for>
+</div>
+</sc-for>
+<div style="display: flex; gap: 6px; padding: 0 2px">
+<span style="width: 88px; height: 42px; border-radius: 6px; background: #ABAEB8; display: flex; align-items: center; justify-content: center; font-size: 15px; color: #1E1B4B">123</span>
+<span style="flex: 1 1 0; height: 42px; border-radius: 6px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 15px; color: #565A85">espace</span>
+<span style="width: 96px; height: 42px; border-radius: 6px; background: #4F46E5; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; color: #FFFFFF">Envoyer</span>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ v.panneau }}" hint-placeholder-val="{{ false }}">
+<div style="{{ st.panneau }}">
+<sc-if value="{{ v.poignee }}" hint-placeholder-val="{{ false }}">
+<button onClick="{{ go.poignee }}" aria-label="{{ poigneeLabel }}" style="height: 22px; flex: none; border: 0; background: transparent; padding: 0; display: flex; align-items: center; justify-content: center; cursor: grab"><span style="width: 36px; height: 5px; border-radius: 3px; background: #C9CCE6"></span></button>
+</sc-if>
+<sc-if value="{{ v.plusGrand }}" hint-placeholder-val="{{ false }}">
+<span style="flex: none; text-align: center; font-size: 12px; color: #8A8DB0; margin-top: -4px">Glisser encore : toute la galerie</span>
+</sc-if>
+<sc-if value="{{ v.panneauEmoji }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 0; flex: 1 1 0; min-height: 0">
+<span style="height: 36px; flex: none; border-radius: 12px; background: #F1F2FB; display: flex; align-items: center; padding: 0 12px; font-size: 15px; color: #565A85">Rechercher un emoji</span>
+<div style="display: flex; gap: 6px; font-size: 13px; white-space: nowrap; overflow: hidden; flex: none">
+<span style="height: 30px; padding: 0 12px; border-radius: 15px; background: #EEF0FD; color: #3730A3; font-weight: 600; display: flex; align-items: center">Récents</span>
+<span style="height: 30px; padding: 0 12px; border-radius: 15px; background: #F1F2FB; color: #565A85; display: flex; align-items: center">Smileys</span>
+<span style="height: 30px; padding: 0 12px; border-radius: 15px; background: #F1F2FB; color: #565A85; display: flex; align-items: center">Gestes</span>
+<span style="height: 30px; padding: 0 12px; border-radius: 15px; background: #F1F2FB; color: #565A85; display: flex; align-items: center">Fête</span>
+<span style="height: 30px; padding: 0 12px; border-radius: 15px; background: #F1F2FB; color: #565A85; display: flex; align-items: center">Nature</span>
+</div>
+<div style="flex: 1 1 0; min-height: 0; overflow: hidden; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; align-content: start">
+<sc-for list="{{ grandsEmojis }}" as="e" hint-placeholder-count="21"><button aria-label="Insérer {{ e }}" style="height: 46px; border: 0; background: transparent; font-size: 32px; line-height: 1; padding: 0">{{ e }}</button></sc-for>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ v.panneauRecents }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; gap: 6px; padding: 10px 12px 8px">
+<span style="height: 30px; padding: 0 12px; border-radius: 15px; background: #EEF0FD; color: #3730A3; font-size: 13px; font-weight: 600; display: flex; align-items: center">Tout</span>
+<span style="height: 30px; padding: 0 12px; border-radius: 15px; background: #F1F2FB; color: #565A85; font-size: 13px; display: flex; align-items: center">Photos</span>
+<span style="height: 30px; padding: 0 12px; border-radius: 15px; background: #F1F2FB; color: #565A85; font-size: 13px; display: flex; align-items: center">Vidéos</span>
+</div>
+<div style="flex: 1 1 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 0 3px; overflow: hidden; align-content: start">
+<button onClick="{{ go.camera }}" aria-label="Caméra" style="aspect-ratio: 1 / 1; border: 0; background: #1E1B4B; color: #FFFFFF; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 600; padding: 0; font-family: inherit; cursor: pointer"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Caméra</button>
+<sc-for list="{{ tuiles }}" as="t" hint-placeholder-count="7"><span style="{{ t }}"></span></sc-for>
+</div>
+</sc-if>
+<div style="display: flex; gap: 18px; padding: 10px 16px 14px; border-top: 1px solid #ECEDF8; font-size: 12px; white-space: nowrap; overflow: hidden; flex: none">
+<sc-for list="{{ onglets }}" as="o" hint-placeholder-count="8"><span style="{{ o.style }}">{{ o.n }}</span></sc-for>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"etat":{"editor":"enum","options":["repos","focus","moyen","long","brouillon","glisse","reduit","effets","ephemere","apparition","continu","recents","arme","rappel","emoji","emojiGrand","mentions","menu","langue","plus","camera","phototheque","mainsLibres","mainsLibresTexte","mainsLibresPhoto","audioJoint","ptt"],"default":"repos"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  press(tap, long, onRelease, onLeave) {
+    return {
+      down: () => { this._fired = false; clearTimeout(this._t); this._t = setTimeout(() => { this._fired = true; long(); }, 450); },
+      up: () => { clearTimeout(this._t); if (this._fired && onRelease) onRelease(); },
+      leave: () => { clearTimeout(this._t); if (this._fired && onLeave) onLeave(); },
+      click: () => { if (this._fired) { this._fired = false; return; } tap(); }
+    };
+  }
+
+  componentWillUnmount() { clearTimeout(this._t); clearTimeout(this._flashT); }
+
+  renderVals() {
+    const s = this.state || {};
+    const etat = s.etat || this.props.etat || 'repos';
+    const set = (o) => this.setState(o);
+    const go = {};
+    ['repos','focus','moyen','long','brouillon','glisse','reduit','effets','ephemere','apparition','continu','recents','arme','rappel','emoji','emojiGrand','mentions','menu','langue','plus','plusGrand','galerie','astuce','camera','phototheque','mainsLibres','mainsLibresTexte','mainsLibresPhoto','audioJoint','ptt']
+      .forEach((k) => { go[k] = () => set({ etat: k }); });
+    const tg = { langue: () => set({ etat: etat === 'langue' ? 'focus' : 'langue' }) };
+
+    const defaults = { effets: ['flou'], ephemere: ['eph', 'confettis'], apparition: ['eph', 'confettis'], continu: ['eph', 'confettis'], recents: ['flou'], arme: ['eph', 'confettis'], rappel: ['eph', 'confettis'] };
+    const sel = s.sel || defaults[etat] || [];
+    const duree = s.duree || '1 h';
+    const lang = s.lang || 'FR';
+    const toggleSel = (id) => () => set({ sel: sel.includes(id) ? sel.filter((x) => x !== id) : sel.concat([id]) });
+
+    const anniv = 'Joyeux anniversaire Awa !';
+    const textes = {
+      focus: 'Salut !', mainsLibresTexte: 'Code : 4512', audioJoint: 'Code : 4512', moyen: 'On se voit samedi vers 15 h ?', brouillon: 'On se voit samedi vers 15 h ?', glisse: 'On se voit samedi vers 15 h ?',
+      long: 'Je passe te prendre vers 15 h, on dépose les valises chez ta sœur puis on file au marché avant la fermeture, ça te va ?',
+      effets: anniv, ephemere: anniv, apparition: anniv, continu: anniv, recents: anniv, arme: anniv, rappel: anniv,
+      emoji: anniv, emojiGrand: anniv, mentions: 'Tu viens samedi @Ma', menu: 'Tu viens samedi ', langue: 'On se voit samedi ?'
+    };
+    const texte = s.texte !== undefined && ['focus', 'moyen'].includes(etat) ? s.texte : (s.sentText && etat === 'repos' ? '' : (textes[etat] || ''));
+    const focused = ['focus', 'moyen', 'long', 'mentions', 'langue', 'emoji', 'mainsLibresTexte'].includes(etat);
+    const rec = ['mainsLibres', 'mainsLibresTexte', 'mainsLibresPhoto'].includes(etat);
+    const audioJoint = etat === 'audioJoint';
+    const photoJointe = ['mainsLibresPhoto', 'audioJoint'].includes(etat);
+    const effetsOpen = ['effets', 'ephemere', 'apparition', 'continu', 'recents'].includes(etat);
+    const stage = texte.length <= 12 ? 0 : texte.length <= 60 ? 1 : 2;
+    const mots = texte.trim() ? texte.trim().split(/\s+/).length : 0;
+    const suggestion = /anniv/i.test(texte) ? '🎂' : /bravo/i.test(texte) ? '👏' : '';
+    const emojiPanel = etat === 'emojiGrand';
+    const sendShown = rec ? (texte.length > 0 || photoJointe) : audioJoint || (texte.length > 0 && etat !== 'reduit' && (!focused || emojiPanel));
+    const stickerShown = !sendShown && focused && (stage >= 1 || !!suggestion);
+    go.focusHere = () => (focused ? null : rec ? set({ etat: 'mainsLibresTexte' }) : set({ etat: stage === 0 ? 'focus' : 'moyen', texte: texte || undefined }));
+    go.stopRec = () => set({ etat: 'audioJoint' });
+    go.poignee = () => set({ etat: etat === 'plus' ? 'plusGrand' : etat === 'plusGrand' ? 'galerie' : 'plus' });
+    const flash = (o) => { set(Object.assign({ flash: true }, o)); clearTimeout(this._flashT); this._flashT = setTimeout(() => set({ flash: false }), 2500); };
+    const closeMenu = () => (sel.length ? flash({ etat: 'arme' }) : set({ etat: 'repos' }));
+
+    const sendAudio = () => set({ etat: 'repos', sent: true });
+    const sendText = () => set({ etat: 'repos', sentText: texte, sel: [], texte: undefined, sent: rec || audioJoint, sentPhoto: photoJointe });
+    const lp = {
+      plus: this.press(() => set({ etat: rec ? 'repos' : ['plus', 'plusGrand', 'galerie', 'emojiGrand'].includes(etat) ? 'repos' : 'plus', texte: undefined }), () => set({ etat: rec ? 'mainsLibresPhoto' : 'camera' })),
+      photo: this.press(() => set({ etat: rec ? 'mainsLibresPhoto' : 'camera' }), () => set({ etat: rec ? 'mainsLibresPhoto' : 'phototheque' })),
+      mic: this.press(() => set({ etat: rec ? 'audioJoint' : 'mainsLibres' }), () => (rec ? null : set({ etat: 'ptt' })), () => (rec ? null : sendAudio()), () => (rec ? null : set({ etat: 'repos' }))),
+      wand: this.press(() => (effetsOpen ? closeMenu() : set({ etat: 'effets' })), () => flash({ etat: 'rappel', sel: ['eph', 'confettis'], duree: '1 h' })),
+      emoji: this.press(() => set({ etat: etat === 'emoji' ? 'moyen' : 'emoji' }), () => set({ etat: 'emojiGrand' })),
+      at: this.press(() => set({ etat: etat === 'mentions' ? 'moyen' : 'mentions' }), () => set({ etat: 'menu' }))
+    };
+
+    const iconBtn = (on, color, fill) => 'width: 38px; height: 44px; flex: none; border: 0; border-radius: 19px; position: relative; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; -webkit-touch-callout: none; user-select: none; touch-action: manipulation; background: ' + (fill || (on ? '#E0E3FB' : 'transparent')) + '; color: ' + (color || (on ? '#3730A3' : '#565A85')) + ';';
+    const flameArmed = sel.includes('eph');
+    const wandColor = sel.length ? (flameArmed ? '#C2410C' : '#4F46E5') : null;
+
+    const famille = {
+      apparition: [['shake', 'Secousse'], ['zoom', 'Zoom'], ['explode', 'Explosion'], ['confettis', 'Confettis'], ['fireworks', "Feu d'artifice"], ['waoo', 'Waoo']],
+      continu: [['glow', 'Lueur'], ['pulse', 'Pulsation'], ['rainbow', 'Arc-en-ciel'], ['sparkle', 'Scintillement']]
+    };
+    const nomsCourts = { eph: 'Éphémère', flou: 'Flou', once: 'Vue unique', shake: 'Secousse', zoom: 'Zoom', explode: 'Explosion', confettis: 'Confettis', fireworks: "Feu d'artifice", waoo: 'Waoo', glow: 'Lueur', pulse: 'Pulsation', rainbow: 'Arc-en-ciel', sparkle: 'Scintillement' };
+    const ICON = {
+      eph: 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z',
+      flou: 'M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 4v1M12 19v1M4 12h1M19 12h1M6.5 6.5l.7.7M16.8 16.8l.7.7M6.5 17.5l.7-.7M16.8 7.2l.7-.7',
+      once: 'M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M11 9l1.5-1v8',
+      apparition: 'M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z',
+      continu: 'M7 9a3 3 0 1 0 0 6c2.5 0 7.5-6 10-6a3 3 0 1 1 0 6c-2.5 0-7.5-6-10-6z',
+      recents: 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4M12 8v4l3 2',
+      trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+      shake: 'M9 6v12M15 6v12M5 9v6M19 9v6',
+      zoom: 'M4 10a6 6 0 1 0 12 0a6 6 0 1 0-12 0M14.5 14.5L20 20M10 7v6M7 10h6',
+      explode: 'M12 2l1.8 5.5L19 5l-2.5 5.2L22 12l-5.5 1.8L19 19l-5.2-2.5L12 22l-1.8-5.5L5 19l2.5-5.2L2 12l5.5-1.8L5 5l5.2 2.5z',
+      confettis: 'M4 20l4-11 7 7zM14 4l1 2M18 6l2-1M17 10h3M11 3v2',
+      fireworks: 'M12 3v5M12 16v5M3 12h5M16 12h5M5.6 5.6l3.5 3.5M14.9 14.9l3.5 3.5M5.6 18.4l3.5-3.5M14.9 9.1l3.5-3.5',
+      waoo: 'M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M9 9.5h.01M15 9.5h.01M10.5 15a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0',
+      glow: 'M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0',
+      pulse: 'M3 12h4l2-5 4 10 2-5h6',
+      rainbow: 'M3 17a9 9 0 0 1 18 0M6.5 17a5.5 5.5 0 0 1 11 0M10 17a2 2 0 0 1 4 0',
+      sparkle: 'M10 4l1.5 4.5L16 10l-4.5 1.5L10 16l-1.5-4.5L4 10l4.5-1.5zM18 14l.8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8z'
+    };
+    const rowStyle = (color, strong) => 'min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 6px 12px; border: 0; border-radius: 14px; background: transparent; text-align: left; font-size: 15px; cursor: pointer; font-family: inherit; color: ' + (color || '#1E1B4B') + '; font-weight: ' + (strong ? '600' : '400') + ';';
+    const row = (o) => Object.assign({ isRow: true, isHeader: false, isSep: false, role: 'menuitem', check: false, back: false, nav: false }, o, { hasSub: !!o.sub, sub: o.sub || '', hasIcon: !!o.d, d: o.d || '', style: rowStyle(o.color, o.strong) });
+    const header = (label) => ({ isHeader: true, isSep: false, isRow: false, label });
+    const sep = { isHeader: false, isSep: true, isRow: false };
+    const toggleRow = (id, label) => row({
+      label, role: 'menuitemcheckbox', check: sel.includes(id), d: ICON[id], onClick: toggleSel(id),
+      color: id === 'eph' && sel.includes('eph') ? '#9A3412' : null, sub: id === 'eph' && sel.includes('eph') ? 'Durée : ' + duree : ''
+    });
+    const chosen = (k) => famille[k].filter(([id]) => sel.includes(id)).map(([, n]) => n).join(', ');
+    const derniers = [['eph', 'confettis'], ['flou', 'glow'], ['once']];
+    const menus = {
+      root: [
+        header('Protection'),
+        toggleRow('eph', 'Éphémère'), toggleRow('flou', 'Flou'), toggleRow('once', 'Vue unique'),
+        sep,
+        row({ label: 'Apparition', d: ICON.apparition, nav: true, sub: chosen('apparition'), onClick: () => set({ etat: 'apparition' }) }),
+        row({ label: 'En continu', d: ICON.continu, nav: true, sub: chosen('continu'), onClick: () => set({ etat: 'continu' }) }),
+        sep,
+        row({ label: 'Récemment ici', d: ICON.recents, nav: true, sub: '3 dernières combinaisons', onClick: () => set({ etat: 'recents' }) })
+      ].concat(sel.length ? [row({ label: 'Tout effacer', d: ICON.trash, color: '#B91C1C', onClick: () => set({ sel: [], etat: 'repos' }) })] : []),
+      apparition: [row({ label: 'Apparition', back: true, strong: true, onClick: () => set({ etat: 'effets' }) }), sep].concat(famille.apparition.map(([id, n]) => toggleRow(id, n))),
+      continu: [row({ label: 'En continu', back: true, strong: true, onClick: () => set({ etat: 'effets' }) }), sep].concat(famille.continu.map(([id, n]) => toggleRow(id, n))),
+      recents: [row({ label: 'Récemment ici', back: true, strong: true, onClick: () => set({ etat: 'effets' }) }), sep].concat(derniers.map((c, i) => row({
+        label: c.map((x) => nomsCourts[x] + (x === 'eph' ? ' 1 h' : '')).join(' · '), sub: ['hier', 'il y a 3 jours', 'la semaine dernière'][i],
+        d: ICON[c[0]], onClick: () => flash({ etat: 'arme', sel: c, duree: '1 h' })
+      })))
+    };
+    const menuKey = ['apparition', 'continu', 'recents'].includes(etat) ? etat : 'root';
+    const menuEffets = menus[menuKey];
+
+    const durees = ['30 s', '5 min', '1 h', '24 h', '7 j'].map((label) => ({
+      label, on: label === duree, pick: () => set({ duree: label }),
+      style: 'height: 32px; padding: 0 10px; border-radius: 16px; border: 0; font-size: 13px; cursor: pointer; font-family: inherit; flex: none; background: ' + (label === duree ? '#C2410C' : '#FFFFFF') + '; color: ' + (label === duree ? '#FFFFFF' : '#9A3412') + '; font-weight: ' + (label === duree ? '700' : '500') + ';'
+    }));
+    const detailLabel = (etat === 'rappel' ? 'Comme la dernière fois : ' : '') + sel.map((x) => nomsCourts[x] + (x === 'eph' ? ' ' + duree : '')).join(' · ');
+
+    const couleurs = ['#DB2777', '#0E7490', '#7C3AED', '#047857', '#B45309', '#4F46E5', '#BE123C', '#0369A1', '#6D28D9', '#15803D'];
+    const avatar = (c, size) => 'width: ' + size + 'px; height: ' + size + 'px; flex: none; border-radius: 50%; background: ' + c + '; color: #FFFFFF; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center;';
+    const insert = (pseudo) => () => set({ etat: 'focus', texte: 'Tu viens samedi @' + pseudo + ' ' });
+    const personnes = [
+      { n: 'Maman', ini: 'M', online: true, pseudo: 'maman_d' },
+      { n: 'Marc Ndiaye', ini: 'MN', online: false, pseudo: 'marc.ndiaye' },
+      { n: 'Malika', ini: 'MK', online: true, pseudo: 'malika' },
+      { n: 'Mamadou', ini: 'MA', online: false, pseudo: 'mamadou' }
+    ].map((p, i) => Object.assign({}, p, {
+      g: '@' + p.pseudo,
+      pick: insert(p.pseudo),
+      chip: 'height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 6px; border-radius: 24px; border: 1px solid ' + couleurs[i] + '33; background: ' + couleurs[i] + '14; cursor: pointer; font-family: inherit;',
+      avatar: avatar(couleurs[i], 32)
+    }));
+    const actifs = [['Maman', 'M', 'maman_d'], ['Awa Diallo', 'AD', 'awa'], ['Marc Ndiaye', 'MN', 'marc.ndiaye'], ['Fatou', 'F', 'fatou.d'], ['Ibrahima', 'I', 'ibou'], ['Aïcha', 'A', 'aicha'], ['Moussa', 'MO', 'moussa_d'], ['Khady', 'K', 'khady'], ['Ousmane', 'O', 'ousmane'], ['Seynabou', 'S', 'seyna']]
+      .map(([n, ini, pseudo], i) => ({ n, ini, pseudo, pick: insert(pseudo), avatar: avatar(couleurs[i], 28) }));
+
+    const langues = [['FR', 'Français'], ['EN', 'English'], ['ES', 'Español'], ['DE', 'Deutsch'], ['PT', 'Português'], ['AR', 'العربية', 'rtl'], ['ZH', '中文']].map(([c, n, dir]) => ({
+      c, n, dir: dir || 'ltr', on: c === lang, pick: () => set({ lang: c, etat: 'focus' }),
+      style: 'height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 12px; cursor: pointer; font-family: inherit; font-size: 14px; color: #1E1B4B; border: 1px solid ' + (c === lang ? '#4F46E5' : '#E4E6F6') + '; background: ' + (c === lang ? '#EEF0FD' : '#FFFFFF') + ';'
+    }));
+    const langNom = (langues.find((l) => l.c === lang) || {}).n;
+
+    const h = (i, amp) => Math.round(6 + Math.abs(Math.sin(i * 0.9) * Math.cos(i * 0.37)) * amp);
+    const ondePrise = Array.from({ length: 44 }, (_, i) => 'width: 3px; flex: none; border-radius: 2px; height: ' + h(i, 40) + 'px; background: ' + (i >= 39 ? '#A5B4FC; box-shadow: 0 0 8px rgba(99,102,241,0.6)' : '#4F46E5') + ';');
+    const spectre = Array.from({ length: 44 }, (_, i) => {
+      const d = Math.abs(i - 21.5) / 21.5;
+      const mid = d < 0.28;
+      return 'width: 3px; flex: none; border-radius: 2px; height: ' + h(i, (1 - d * 0.75) * 40) + 'px; background: ' + (mid ? 'transparent' : '#4F46E5') + '; opacity: ' + (0.35 + (1 - d) * 0.65).toFixed(2) + ';';
+    });
+    const ondeBulle = Array.from({ length: 18 }, (_, i) => 'width: 2px; border-radius: 1px; height: ' + Math.max(4, Math.round(h(i, 18) * 0.8)) + 'px; background: rgba(255,255,255,0.9);');
+
+    const teintes = ['#C7CBF7', '#A5B4FC', '#FDE68A', '#99F6E4', '#FBCFE8', '#E0E3FB', '#BAE6FD', '#D9F99D', '#FECACA', '#C4B5FD', '#FDBA74'];
+    const tuiles = (etat === 'plusGrand' ? teintes.concat(teintes) : teintes).map((c) => 'aspect-ratio: 1 / 1; background: ' + c + ';');
+    const photosGalerie = Array.from({ length: 36 }, (_, i) => 'aspect-ratio: 1 / 1; background: ' + ['#BAE6FD', '#FBCFE8', '#C7CBF7', '#D9F99D', '#FDE68A', '#FECACA', '#99F6E4'][i % 7] + ';');
+    const photos = Array.from({ length: 21 }, (_, i) => 'aspect-ratio: 1 / 1; background: ' + ['#C7CBF7', '#FDE68A', '#99F6E4', '#FBCFE8', '#BAE6FD', '#D9F99D', '#FECACA'][i % 7] + ';');
+    const ongletActif = etat === 'emojiGrand' ? 'Emoji' : 'Récents';
+    const onglets = ['Récents', 'Galerie', 'Fichiers', 'Stickers', 'Sondage', 'Position', 'Contact', 'Emoji', 'Meeshy'].map((n) => ({ n, style: n === ongletActif ? 'color: #3730A3; font-weight: 700' : 'color: #565A85' }));
+
+    const v = {
+      camera: etat === 'camera', picker: etat === 'phototheque', poignee: etat === 'plus' || etat === 'plusGrand', menu: etat === 'menu',
+      reduit: etat === 'reduit', plate: etat !== 'reduit',
+      inField: stage === 0, micInField: etat === 'ptt' || (stage === 0 && !rec && !(audioJoint && texte)), rec, notRec: !rec, band: rec || etat === 'ptt',
+      joints: photoJointe || audioJoint, audioJoint, photoJointe, sentPhoto: !!s.sentPhoto, colWand: stage >= 1, fieldAt: stage < 2, colAt: stage === 2,
+      glisse: etat === 'glisse',
+      effetsMenu: effetsOpen,
+      ephRail: effetsOpen && sel.includes('eph'),
+      detail: etat === 'rappel' ? s.flash !== false : etat === 'arme' && s.flash === true,
+      emoji: etat === 'emoji', mentions: etat === 'mentions', langue: etat === 'langue', ptt: etat === 'ptt',
+      line: true,
+      hasText: texte.length > 0, noText: texte.length === 0,
+      badge: sel.length > 0,
+      fr: focused && stage < 2 && mots <= 10, photo: !focused && stage < 2, compteur: etat === 'long',
+      send: sendShown, sticker: stickerShown, suggest: !!suggestion, noSuggest: !suggestion,
+      right: sendShown || stickerShown, sentText: !!s.sentText,
+      clavier: focused,
+      panneau: etat === 'plus' || etat === 'plusGrand' || etat === 'emojiGrand', panneauEmoji: etat === 'emojiGrand', panneauRecents: etat === 'plus' || etat === 'plusGrand', plusGrand: etat === 'plusGrand', galerie: etat === 'galerie', astuce: etat === 'astuce',
+      sent: !!s.sent
+    };
+    const plusOn = ['plus', 'plusGrand', 'galerie', 'emojiGrand'].includes(etat) || rec;
+    const TOUCHCSS = '-webkit-touch-callout: none; user-select: none; touch-action: manipulation; ';
+    const st = {
+      fil: 'flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 16px 16px ' + (etat === 'reduit' ? '96px' : '16px') + ';',
+      plus: 'width: 44px; height: 44px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; -webkit-touch-callout: none; user-select: none; touch-action: manipulation; border: 1px solid ' + (rec ? '#FCA5A5' : plusOn ? '#4F46E5' : '#D9DCF3') + '; background: ' + (rec ? '#FEF2F2' : plusOn ? '#EEF0FD' : '#FFFFFF') + '; color: ' + (rec ? '#B91C1C' : plusOn ? '#3730A3' : '#565A85') + ';',
+      plusRot: plusOn ? 'transform: rotate(45deg)' : '',
+      panneau: 'height: ' + (etat === 'plusGrand' ? 560 : 300) + 'px; flex: none; background: #FFFFFF; border-top: 1px solid #D9DCF3; border-radius: 16px 16px 0 0; display: flex; flex-direction: column; overflow: hidden;',
+      plate: 'position: relative; margin: 0 8px 10px; padding: 6px; border-radius: 28px; background: #FFFFFF; border: 1px solid #D9DCF3; box-shadow: 0 6px 20px rgba(30,27,75,0.10); display: flex; flex-direction: column; gap: 6px; flex: none;' + (etat === 'glisse' ? ' transform: translateY(40px); opacity: 0.82;' : ''),
+      field: 'flex: 1 1 0; min-width: 0; min-height: 44px; display: flex; align-items: flex-end; border-radius: 22px; background: #F1F2FB; border: 1.5px solid ' + (focused ? '#A5B4FC' : '#D9DCF3') + ';',
+      text: 'flex: 1 1 0; min-width: 0; align-self: stretch; border: 0; background: transparent; text-align: left; font-size: 16px; line-height: 22px; cursor: text; font-family: inherit; display: flex; align-items: center; overflow: hidden; padding: ' + (stage === 0 ? '11px 2px' : '11px 8px 11px 14px') + ';',
+      textSpan: 'color: #1E1B4B; ' + (stage === 0 ? 'white-space: nowrap;' : 'white-space: normal; overflow-wrap: anywhere;'),
+      wandCol: iconBtn(effetsOpen, wandColor).replace('width: 38px; height: 44px', 'width: 40px; height: 40px').replace('border-radius: 19px', 'border-radius: 50%') + (effetsOpen || sel.length ? '' : ' background: #F1F2FB;'),
+      atCol: iconBtn(etat === 'mentions' || etat === 'menu').replace('width: 38px; height: 44px', 'width: 40px; height: 40px').replace('border-radius: 19px', 'border-radius: 50%') + (etat === 'mentions' || etat === 'menu' ? '' : ' background: #F1F2FB;'),
+      sticker: 'width: 44px; height: 44px; flex: none; border: 0; border-radius: 14px; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; ' + TOUCHCSS + 'color: #565A85; background: ' + (suggestion ? '#FFF7E6; box-shadow: 0 1px 4px rgba(30,27,75,0.18)' : (etat === 'emoji' ? '#E0E3FB' : 'transparent')) + ';',
+      badgeCol: 'position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; border-radius: 8px; padding: 0 3px; box-sizing: border-box; font-size: 10px; font-weight: 700; line-height: 16px; color: #FFFFFF; border: 1.5px solid #FFFFFF; background: ' + (flameArmed ? '#C2410C' : '#4F46E5') + ';',
+      mic: etat === 'ptt' ? iconBtn(true, '#FFFFFF', '#4F46E5') : rec ? iconBtn(true, '#FFFFFF', '#DC2626') : iconBtn(false),
+      wand: iconBtn(effetsOpen, wandColor),
+      emoji: iconBtn(etat === 'emoji' || etat === 'emojiGrand'),
+      at: iconBtn(etat === 'mentions' || etat === 'menu'),
+      fr: 'font-size: 12px; font-weight: 700; border-radius: 10px; padding: 4px 7px; ' + (etat === 'langue' ? 'background: #4F46E5; color: #FFFFFF; border: 1px solid #4F46E5;' : 'color: #565A85; border: 1px solid #D9DCF3;'),
+      badge: 'position: absolute; top: 5px; right: 1px; min-width: 16px; height: 16px; border-radius: 8px; padding: 0 3px; box-sizing: border-box; font-size: 10px; font-weight: 700; line-height: 16px; color: #FFFFFF; border: 1.5px solid #F1F2FB; background: ' + (flameArmed ? '#C2410C' : '#4F46E5') + ';',
+      caret: focused ? 'display: inline-block; width: 2px; height: 18px; margin: 0 1px; vertical-align: -3px; background: #4F46E5;' : 'display: none'
+    };
+
+    return {
+      v, go, tg, lp, st, photosGalerie, texte, durees, menuEffets, personnes, actifs, langues, lang, langNom, tuiles, photos, onglets, spectre, ondePrise, ondeBulle, detailLabel, sendAudio, sendText,
+      compteurAudio: { ptt: '0:04', mainsLibres: '0:12', mainsLibresTexte: '0:18', mainsLibresPhoto: '0:21' }[etat] || '0:00',
+      bandHint: rec ? '■ dans le compteur : l’audio rejoint le message · × annule' : 'Relâcher : envoyé aussitôt · glisser hors du micro : annuler',
+      placeholder: rec ? 'Écrire…' : 'Message…',
+      micLabel: rec ? 'Arrêter et garder l’audio en pièce jointe' : 'Micro : toucher pour enregistrer mains libres, maintenir pour dicter et envoyer au relâcher',
+      ondeJointe: Array.from({ length: 16 }, (_, i) => 'width: 2px; border-radius: 1px; background: #4F46E5; height: ' + Math.max(4, Math.round(h(i, 18) * 0.9)) + 'px;'), suggestion, sentText: s.sentText || '',
+      stickerLabel: suggestion ? 'Sticker suggéré ; toucher pour les emojis et stickers, maintenir pour le panneau' : 'Emojis et stickers ; maintenir pour le panneau',
+      noMenu: (e) => e.preventDefault(),
+      emojis: ['🎂', '🎉', '🥳', '🎁', '🎈', '❤️', '😍', '🙏', '🔥', '😂'],
+      grandsEmojis: ['🎂', '🎉', '🥳', '🎁', '😂', '❤️', '👍', '🙏', '🔥', '😍', '😊', '🤣', '😘', '🥰', '😎', '🤩', '😢', '😮', '👏', '🙌', '💪', '✨', '🌹', '☀️', '🍰', '🎈', '🎊', '💐'],
+      clavier: [['A','Z','E','R','T','Y','U','I','O','P'], ['Q','S','D','F','G','H','J','K','L','M'], ['W','X','C','V','B','N','’']],
+      selCount: String(sel.length),
+      wandA11y: sel.length ? ', ' + sel.length + ' actifs' : '',
+      poigneeLabel: etat === 'plus' ? 'Poignée : glisser vers le haut pour agrandir le panneau' : 'Poignée : glisser encore vers le haut pour toute la galerie, vers le bas pour revenir',
+      plusLabel: rec ? 'Annuler l’enregistrement' : plusOn ? 'Fermer le panneau d’ajout' : 'Ajouter ; maintenir pour la caméra'
+    };
+  }
+}
+</script>
+</body>
+</html>

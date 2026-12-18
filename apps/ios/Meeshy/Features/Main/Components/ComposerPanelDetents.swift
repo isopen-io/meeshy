@@ -1,13 +1,16 @@
 import CoreGraphics
 
-/// Les trois hauteurs du panneau d'ajout (#22694, écran P de
-/// `panneau-d-ajout-vue-finale.md`).
+/// Les hauteurs du panneau d'ajout (#22694, écran P de
+/// `panneau-d-ajout-vue-finale.md`), et au-dessus d'elles toute la galerie (#24358).
 nonisolated enum ComposerPanelDetent: Int, CaseIterable, Comparable, Sendable {
     /// La hauteur du clavier : la rangée du champ ne bouge pas au va-et-vient.
     case compact
     case medium
     /// Le composeur reste visible au-dessus (`chromeReserve`).
     case large
+    /// **Toute la galerie** (G3, #24358) : au plus haut, continuer de glisser la fait paraître sur
+    /// toute la fenêtre, sans la barre ni les onglets — la poignée et « Galerie » seulement.
+    case gallery
 
     static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
 
@@ -30,6 +33,10 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
     private let largeHeight: CGFloat
     /// La moyenne posée par l'hôte (la barre : la moitié du viewport, #23181) ; `nil`, le milieu des deux autres.
     private var mediumHeight: CGFloat?
+    /// La fenêtre sous sa zone sûre du haut, quand l'hôte sert la galerie (#24358) ; `nil`, pas de galerie entière.
+    private var galleryZone: CGFloat?
+    /// La barre mesurée, qui reste au-dessus du panneau tant que le doigt le porte.
+    private var chrome: CGFloat = 0
 
     /// Le (+) ouvre le panneau à la MOITIÉ du viewport : la barre remonte au-dessus et la
     /// navigation dans les pièces garde de la place (#23181).
@@ -61,8 +68,12 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
     /// **La barre (#23181)** : la compacte reste le clavier (le retour à la frappe s'y pose), la
     /// moyenne est la moitié du viewport (le (+) y ouvre), la grande porte la zone ENTIÈRE à 90 %
     /// du viewport sans jamais passer la barre sous la zone sûre du haut.
+    ///
+    /// **Toute la galerie (#24358)** : quand la barre sert la grille des médias, une quatrième
+    /// hauteur couvre la fenêtre sous sa zone sûre du haut, la barre retirée.
     static func forComposer(lastKeyboardHeight: CGFloat, contentFloor: CGFloat, windowHeight: CGFloat,
-                            safeAreaTop: CGFloat, safeAreaBottom: CGFloat, measuredChrome: CGFloat) -> Self {
+                            safeAreaTop: CGFloat, safeAreaBottom: CGFloat, measuredChrome: CGFloat,
+                            offersGallery: Bool = false) -> Self {
         let resting = ComposerPanelHeightLaw.restingHeight(
             lastKeyboardHeight: max(lastKeyboardHeight, 260), contentFloor: contentFloor,
             windowHeight: windowHeight, safeAreaTop: safeAreaTop, safeAreaBottom: safeAreaBottom)
@@ -71,6 +82,8 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
         var detents = Self(compact: resting, windowHeight: windowHeight, safeAreaTop: 0, safeAreaBottom: 0,
                            chromeReserve: windowHeight - large)
         detents.mediumHeight = min(max((windowHeight * openingViewportRatio).rounded(), resting), detents.largeHeight)
+        detents.chrome = measuredChrome
+        detents.galleryZone = offersGallery ? windowHeight - safeAreaTop : nil
         return detents
     }
 
@@ -78,7 +91,17 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
     var opening: ComposerPanelDetent { offered.contains(.medium) ? .medium : .compact }
 
     var offered: [ComposerPanelDetent] {
-        largeHeight - compact < Self.minimumSpan ? [.compact] : ComposerPanelDetent.allCases
+        guard largeHeight - compact >= Self.minimumSpan else { return [.compact] }
+        let panel: [ComposerPanelDetent] = [.compact, .medium, .large]
+        guard let galleryZone, galleryZone - largeHeight >= ComposerPanelHandleLaw.closeThreshold else { return panel }
+        return panel + [.gallery]
+    }
+
+    /// Le plus haut que le doigt porte le panneau depuis `detent` : la grande, ou — la galerie
+    /// offerte — la zone qui remplit la fenêtre, barre comprise (G3 : le geste reste continu).
+    func reach(from detent: ComposerPanelDetent) -> CGFloat {
+        guard offered.contains(.gallery), let galleryZone else { return height(.large) }
+        return detent == .gallery ? galleryZone : max(height(.large), galleryZone - chrome)
     }
 
     func height(_ detent: ComposerPanelDetent) -> CGFloat {
@@ -87,6 +110,7 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
         case .compact: return compact
         case .medium: return mediumHeight ?? ((compact + largeHeight) / 2).rounded()
         case .large: return largeHeight
+        case .gallery: return galleryZone ?? largeHeight
         }
     }
 

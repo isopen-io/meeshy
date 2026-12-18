@@ -57,6 +57,16 @@ enum ConversationMessageProjector {
         return candidates
     }
 
+    /// Un auteur par message reçu, dans l'ordre du fil : ce que l'appui long
+    /// sur (@) départage (F5, `ComposerMostActiveMention`).
+    static func senders(of messages: [Message]) -> [MentionCandidate] {
+        messages.compactMap { msg in
+            guard !msg.isMe, let username = msg.senderUsername else { return nil }
+            return MentionCandidate(id: msg.viewingKey.isEmpty ? username : msg.viewingKey, username: username,
+                                    displayName: msg.senderName ?? username, avatarURL: msg.senderAvatarURL, ring: msg.senderRing)
+        }
+    }
+
     /// La fiche d'auteur vient de `ConversationMediaRules.senderInfo(of:)` —
     /// la même règle que l'index des médias (#8095) applique aux porteurs que
     /// la fenêtre n'a pas chargés.

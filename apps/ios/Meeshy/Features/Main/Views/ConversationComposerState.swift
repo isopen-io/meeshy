@@ -150,6 +150,10 @@ struct ConversationComposerState {
     /// Posé UNE fois par `beginEdit` (jamais réécrit tant qu'une édition est
     /// en cours), consommé et effacé par `cancelEdit`.
     var draftBeforeEdit: String? = nil
+    /// #24359 (H2) — la langue sur laquelle l'édition s'est ouverte (celle du
+    /// message), et celle du brouillon, rendue quand l'édition se termine.
+    var editingOpenedLanguage: String? = nil
+    var languageBeforeEdit: String? = nil
 
     // Reply attachment preview
     var previewMedia: PreviewMedia? = nil
@@ -187,6 +191,46 @@ extension ConversationComposerState {
     /// que l'auteur composait avant d'entrer en édition — rien s'il n'avait rien.
     func persistedDraftText(composing text: String) -> String {
         editingMessageId == nil ? text : (draftBeforeEdit ?? "")
+    }
+
+    /// **Le point d'entrée UNIQUE en mode édition (#4003).** Le brouillon en
+    /// cours et sa langue sont sauvegardés une seule fois, même quand on passe
+    /// d'un message édité à un autre ; la pastille s'ouvre sur la langue du
+    /// MESSAGE (#24359, H2).
+    mutating func beginEdit(_ messageId: String, content: String, language: String?, draft: String) {
+        if editingMessageId == nil {
+            draftBeforeEdit = draft
+            languageBeforeEdit = selectedLanguage
+        }
+        let opened = ComposerEditLanguage.opening(messageLanguage: language, current: selectedLanguage)
+        editingMessageId = messageId
+        editingOriginalContent = content
+        editingOpenedLanguage = opened
+        selectedLanguage = opened
+    }
+
+    /// Termine l'édition et rend le brouillon d'avant (#4003) ; la langue du
+    /// brouillon revient avec lui (#24359).
+    mutating func endEdit() -> String {
+        let draft = draftBeforeEdit ?? ""
+        if let languageBeforeEdit { selectedLanguage = languageBeforeEdit }
+        editingMessageId = nil
+        editingOriginalContent = nil
+        draftBeforeEdit = nil
+        languageBeforeEdit = nil
+        editingOpenedLanguage = nil
+        return draft
+    }
+
+    /// La langue que l'édition déclare : celle choisie, si elle a changé.
+    var declaredEditLanguage: String? {
+        ComposerEditLanguage.declared(chosen: selectedLanguage, opened: editingOpenedLanguage)
+    }
+
+    /// L'édition part si le texte OU la langue a changé.
+    func editSubmits(_ content: String) -> Bool {
+        ComposerEditLanguage.submits(content: content, originalContent: editingOriginalContent,
+                                     declaredLanguage: declaredEditLanguage)
     }
 
     /// Les pièces de la zone d'attachement, prêtes puis en préparation.

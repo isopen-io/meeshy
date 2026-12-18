@@ -303,9 +303,23 @@ final class ConversationRecentMessagesPreviewTests: XCTestCase {
         ConversationPreviewRenderer.backdrop(for: conversation(appearance: appearance), computedAccentHex: "#123456", isDark: isDark)
     }
 
+    /// #24350 — sans choix, le fil peint le fond signature de son TYPE (Bulles pour ce groupe),
+    /// et la carte garde son propre fond : c'est le CHOIX qui décide, comme sur le web.
     func test_backdrop_signature_keepsTheCardsOwnBackground() {
-        XCTAssertEqual(backdrop(nil).resolution, .signature)
+        guard case .design(let design) = backdrop(nil).resolution else {
+            return XCTFail("le fil d'un groupe sans choix peint Bulles")
+        }
+        XCTAssertEqual(design.key, "signature-bulles")
         XCTAssertFalse(backdrop(nil).paintsOverTheCard)
+        XCTAssertFalse(backdrop(.default).paintsOverTheCard)
+    }
+
+    /// Un fond signature CHOISI est un choix : il se peint sur la carte.
+    func test_backdrop_chosenSignatureDesign_paintsOverTheCard() {
+        let chosen = backdrop(ConversationAppearance(background: .design(pack: "essentiels", design: "signature-prisme")))
+        guard case .design(let design) = chosen.resolution else { return XCTFail("le modèle choisi se peint") }
+        XCTAssertEqual(design.key, "signature-prisme")
+        XCTAssertTrue(chosen.paintsOverTheCard)
     }
 
     func test_backdrop_solid_paintsTheConversationsColor_inBothSchemes() {
@@ -332,7 +346,13 @@ final class ConversationRecentMessagesPreviewTests: XCTestCase {
     /// Un choix illisible (motif inconnu, couleur hors gamme) retombe sur la
     /// carte, jamais sur un fond vide.
     func test_backdrop_unreadableChoice_fallsBackToTheCard() {
-        XCTAssertEqual(backdrop(ConversationAppearance(background: .solid(color: "fuchsia"))).resolution, .signature)
+        let unreadable = backdrop(ConversationAppearance(background: .solid(color: "fuchsia")))
+        XCTAssertFalse(unreadable.paintsOverTheCard)
+        guard case .design(let design) = unreadable.resolution else {
+            return XCTFail("le fil, lui, retombe sur le fond signature de son type")
+        }
+        XCTAssertEqual(design.key, "signature-bulles")
+        XCTAssertFalse(backdrop(ConversationAppearance(background: .design(pack: "heritages", design: "futur"))).paintsOverTheCard)
     }
 
     /// Le fil ouvert relève l'apparence la plus récente : l'aperçu la suit

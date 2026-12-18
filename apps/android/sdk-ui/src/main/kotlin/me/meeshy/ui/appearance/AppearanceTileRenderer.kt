@@ -4,6 +4,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.Shader
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -21,6 +24,9 @@ import me.meeshy.sdk.model.appearance.AppearanceTilePlan
  * Le rendu d'une tuile de motif (spec § 8.2) : hors écran, déterministe, depuis les MÊMES chemins que le web
  * et iOS. Les nombres du contrat sont en unités de tuile ; l'échelle du modèle agrandit la
  * tuile, jamais l'épaisseur seule.
+ *
+ * La tuile se rend au plus à ×2 (#24363, [AppearanceTilePlan.renderDensity]) ; [shader] l'agrandit au dessin
+ * ([AppearanceTilePlan.drawScale]) pour qu'elle couvre sa taille d'écran.
  */
 internal object AppearanceTileRenderer {
 
@@ -32,8 +38,17 @@ internal object AppearanceTileRenderer {
         cache: AppearanceTileCache = AppearanceTileCache.shared,
     ): ImageBitmap? {
         val tile = design.tile ?: return null
-        val key = AppearanceTilePlan.key(design, scheme, accentHex, density.toDouble())
-        return cache.image(key) { render(tile, design.palette(scheme), accentHex, density) }
+        val renderDensity = AppearanceTilePlan.renderDensity(density.toDouble())
+        val key = AppearanceTilePlan.key(design, scheme, accentHex, renderDensity)
+        return cache.image(key) { render(tile, design.palette(scheme), accentHex, renderDensity.toFloat()) }
+    }
+
+    /** Le shader répété d'une tuile rendue par [tileImage], agrandi de [AppearanceTilePlan.drawScale] pour la [density] d'écran. */
+    fun shader(image: ImageBitmap, density: Float): Shader {
+        val shader = ImageShader(image, TileMode.Repeated, TileMode.Repeated)
+        val upscale = AppearanceTilePlan.drawScale(density.toDouble()).toFloat()
+        if (upscale != 1f) shader.setLocalMatrix(android.graphics.Matrix().apply { setScale(upscale, upscale) })
+        return shader
     }
 
     private fun render(tile: AppearanceDesignTile, palette: AppearanceDesignPalette, accentHex: String, density: Float): ImageBitmap {
