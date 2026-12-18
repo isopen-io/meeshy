@@ -17,6 +17,7 @@ import me.meeshy.sdk.call.inboundAudioLevel
 import me.meeshy.sdk.model.call.CallMediaTogglePayload
 import me.meeshy.sdk.model.call.CallParticipantArrival
 import me.meeshy.sdk.model.call.CallParticipantLeftPayload
+import me.meeshy.sdk.model.call.CallPreviewIce
 import me.meeshy.sdk.model.call.CallVideoFallback
 import me.meeshy.sdk.model.call.SocketIceServer
 import me.meeshy.sdk.model.call.ThermalState
@@ -24,6 +25,7 @@ import me.meeshy.sdk.model.phonecall.MeeshyCallRinging
 import me.meeshy.sdk.model.call.WebRtcError
 import me.meeshy.sdk.playback.CallHandoff
 import me.meeshy.sdk.socket.CallSignalManager
+import timber.log.Timber
 import javax.inject.Inject
 
 /**
@@ -211,7 +213,7 @@ class WebRtcCallCoordinator @Inject constructor(
     private fun begin(
         scope: CoroutineScope,
         callId: String,
-        iceServers: List<SocketIceServer>,
+        servedIceServers: List<SocketIceServer>,
         peerId: String,
         selfId: String,
         isVideo: Boolean,
@@ -222,12 +224,17 @@ class WebRtcCallCoordinator @Inject constructor(
         conversationId: String,
         isGroupConversation: Boolean,
     ) {
+        val iceServers = CallPreviewIce.orDefault(servedIceServers)
+        CallPreviewIce.turnFault(iceServers)?.let { Timber.w("call %s: %s", callId, it) }
         val mutedBeforeTrack = userMuted
         teardown()
         handoff?.onCallStarted()
         userMuted = mutedBeforeTrack
         negotiator.begin(callId, peerId, selfId, isCaller)
-        iceMonitor.begin(callId, selfId, onMediaConnected, onMediaStalled)
+        iceMonitor.begin(callId, selfId, onMediaConnected = {
+            videoEncoding.mediaConnected()
+            onMediaConnected()
+        }, onMediaStalled = onMediaStalled)
         val cs = scope + SupervisorJob(scope.coroutineContext[Job])
         callScope = cs
         // Parity iOS `CallManager` (`isSpeaker = isVideo`): a video call defaults to
@@ -406,9 +413,9 @@ class WebRtcCallCoordinator @Inject constructor(
 
     /**
      * Le budget d'une tentative de reconnexion a expiré (escalade du VM) :
-     * force un restart ICE frais — couvre le stall DISCONNECTED qui ne dégénère
-     * jamais en FAILED (donc jamais restarté spontanément) et l'offre de
-     * restart perdue en route. Inerte hors stall.
+     * force un restart ICE frais — couvre le pair resté DISCONNECTED après la
+     * relance de l'échéance (le moniteur n'en relance pas d'autre pendant un
+     * cycle ouvert) et l'offre de restart perdue en route. Inerte hors stall.
      */
     fun retryIceRestart() {
         if (!iceMonitor.stalled) return

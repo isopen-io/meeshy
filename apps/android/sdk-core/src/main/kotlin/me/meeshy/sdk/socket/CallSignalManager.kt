@@ -1,6 +1,7 @@
 package me.meeshy.sdk.socket
 
 import me.meeshy.sdk.model.socket.SocketEventNames
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -227,6 +228,25 @@ class CallSignalManager internal constructor(
     }
 
     /**
+     * iOS `emitCallForceLeave` : `call:force-leave` par conversation, sans `callId`. La passerelle clôt toute ligne où
+     * ce compte est resté participant (crash, kill de l'app), sinon `call:initiate` répond `CALL_ALREADY_ACTIVE`.
+     * Idempotent : sans zombie, rien ne change.
+     */
+    fun emitForceLeave(conversationId: String) =
+        socketManager.emit(SocketEventNames.CALL_FORCE_LEAVE, JSONObject().put("conversationId", conversationId))
+
+    /**
+     * Pré-vol d'un nouvel appel (iOS `CallOutgoingDial`) : [emitForceLeave], puis [FORCE_LEAVE_SETTLE_MS] pour laisser la
+     * passerelle valider le nettoyage avant `call:initiate`. La socket n'est PAS attendue ici : `call:initiate` l'attend
+     * déjà ([CONNECT_WAIT_MS]), et une seconde attente doublerait l'échec rapide d'un appel hors ligne. Socket coupée, socket.io
+     * met l'émission en tampon et la vide à la reconnexion, avant `call:initiate` ; sans socket, elle se perd comme sur iOS.
+     */
+    suspend fun clearStaleLines(conversationId: String) {
+        emitForceLeave(conversationId)
+        delay(FORCE_LEAVE_SETTLE_MS)
+    }
+
+    /**
      * Join the call room and AWAIT the gateway ACK (parity with iOS
      * `emitCallJoinWithAck`). The ACK confirms room membership — so the follow-up
      * media setup is not rejected `NOT_A_PARTICIPANT` ("Not in call room") — and it
@@ -314,6 +334,34 @@ class CallSignalManager internal constructor(
     /** Send the local SDP offer (caller, after the peer joins). iOS payload parity. */
     fun emitOffer(callId: String, sdp: String, to: String, from: String, negotiationId: Int) =
         emitSignal(callId, sdpSignal("offer", sdp, to, from, negotiationId))
+
+    /**
+     * Comme [emitOffer], avec l'accusé de la passerelle (iOS `emitCallSignalWithAck`, 3 s) : `true` quand elle a pris
+     * l'offre en compte. `false` : socket jamais revenue, refus ou accusé absent (une ancienne passerelle) — l'appelant
+     * renvoie selon `CallSignalRetryPolicy`, avec le MÊME `negotiationId`. Une socket qui se reconnecte est ATTENDUE
+     * (bornée) plutôt que comptée comme un échec : sur un réseau qui vacille, l'offre part au retour au lieu de brûler
+     * ses essais dans le vide.
+     */
+    suspend fun emitOfferAcked(callId: String, sdp: String, to: String, from: String, negotiationId: Int): Boolean =
+        emitSignalAcked(callId, sdpSignal("offer", sdp, to, from, negotiationId))
+
+    /** Comme [emitOfferAcked], pour la réponse. */
+    suspend fun emitAnswerAcked(callId: String, sdp: String, to: String, from: String, negotiationId: Int): Boolean =
+        emitSignalAcked(callId, sdpSignal("answer", sdp, to, from, negotiationId))
+
+    private suspend fun emitSignalAcked(callId: String, signal: JSONObject): Boolean {
+        if (!awaitSocketConnected()) return false
+        val payload = JSONObject().put("callId", callId).put("signal", signal)
+        return withTimeoutOrNull(SIGNAL_ACK_TIMEOUT_MS) {
+            suspendCancellableCoroutine { continuation ->
+                socketManager.emit(SocketEventNames.CALL_SIGNAL, payload) { args ->
+                    if (continuation.isActive) {
+                        continuation.resume((args.firstOrNull() as? JSONObject)?.optBoolean("success", false) == true)
+                    }
+                }
+            }
+        } == true
+    }
 
     /** Send the local SDP answer (callee, in response to the remote offer). */
     fun emitAnswer(callId: String, sdp: String, to: String, from: String, negotiationId: Int) =
@@ -527,6 +575,9 @@ class CallSignalManager internal constructor(
         /** Matches the iOS `emitCallInitiate` 10 s ACK budget. */
         const val INITIATE_ACK_TIMEOUT_MS = 10_000L
 
+        /** Budget d'accusé d'un `call:signal` d'offre/réponse : iOS `MessageSocketManager+CallSignaling` (3 s). */
+        const val SIGNAL_ACK_TIMEOUT_MS = 3_000L
+
         /** ACK budget for `call:join`; a bit above the iOS 3 s to tolerate the emulator. */
         const val JOIN_ACK_TIMEOUT_MS = 5_000L
 
@@ -539,6 +590,9 @@ class CallSignalManager internal constructor(
          * de perdre un appel qu'un connect à 12 s aurait sauvé.
          */
         const val CONNECT_WAIT_MS = 30_000L
+
+        /** iOS : 250 ms entre le force-leave et `call:initiate`, le temps du commit côté passerelle. */
+        const val FORCE_LEAVE_SETTLE_MS = 250L
 
         /** Message du fast-fail quand la socket n'a jamais connecté dans la fenêtre. */
         const val SOCKET_OFFLINE = "socket not connected"

@@ -1,5 +1,6 @@
 package me.meeshy.app.kernel
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -266,7 +267,10 @@ internal fun KernelDestroyed(atEpochMs: Long?, byFailures: Boolean, onRecreate: 
     }
 }
 
-/** N14 — détruire : le mot tapé est vérifié ici, le mot de passe du compte par la passerelle. */
+/**
+ * N14 — détruire : le mot tapé est vérifié ici, le mot de passe du compte par la passerelle. Le retour système referme
+ * la confirmation (la feuille d'iOS) ; pendant l'envoi, il est intercepté sans effet.
+ */
 @Composable
 internal fun KernelDestroyConfirm(
     isWorking: Boolean,
@@ -281,6 +285,7 @@ internal fun KernelDestroyConfirm(
     var failed by remember { mutableStateOf(false) }
     var submitting by remember { mutableStateOf(false) }
     val mayDestroy = KernelConfirmLaw.mayDestroy(word, expected, password, submitting || isWorking)
+    BackHandler { if (!submitting && !isWorking) onClose() }
     GateColumn {
         GateTitle(stringResource(R.string.kernel_destroy_title))
         GateBody(stringResource(R.string.kernel_destroy_body))

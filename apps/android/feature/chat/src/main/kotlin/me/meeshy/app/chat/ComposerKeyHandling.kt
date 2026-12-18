@@ -18,8 +18,8 @@ import me.meeshy.sdk.model.composer.ComposerReturnKey
  *
  * Clavier matériel : Entrée envoie, Maj+Entrée (ou Alt+Entrée) insère un saut de ligne — le saut de
  * ligne qui en résulte arrive ensuite par la frappe et ne doit pas être pris pour un Retour du clavier
- * logiciel ([pendingLiteralNewline]). Clavier logiciel : un texte de 7 mots ou moins qui grandit d'EXACTEMENT
- * un caractère finissant par un saut de ligne envoie (jamais un collage multi-lignes).
+ * logiciel ([pendingLiteralNewline]). Clavier logiciel : un texte qui grandit d'EXACTEMENT un caractère finissant
+ * par un saut de ligne envoie, quelle que soit sa longueur (décision 16) ; jamais un collage multi-lignes.
  */
 @Stable
 internal class ComposerReturnKeyHandler {
@@ -50,9 +50,7 @@ internal class ComposerReturnKeyHandler {
     fun resolve(previous: TextFieldValue, typed: TextFieldValue): Resolution {
         val literal = pendingLiteralNewline && typed.text != previous.text
         if (literal) pendingLiteralNewline = false
-        val sends = !literal &&
-            ComposerReturnKey.imeSends(previous.text) &&
-            ComposerReturnKey.submits(previous.text, typed.text)
+        val sends = !literal && ComposerReturnKey.submits(previous.text, typed.text)
         if (!sends) return Resolution(typed, sends = false)
         val stripped = ComposerReturnKey.stripped(typed.text)
         return Resolution(TextFieldValue(stripped, TextRange(stripped.length)), sends = true)

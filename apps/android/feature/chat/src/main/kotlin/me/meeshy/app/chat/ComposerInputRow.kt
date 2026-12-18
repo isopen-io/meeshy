@@ -9,92 +9,105 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import me.meeshy.feature.chat.R
+import me.meeshy.sdk.model.composer.ComposerCounterState
+import me.meeshy.sdk.model.composer.ComposerOneLineLayout
+import me.meeshy.sdk.model.composer.ComposerTrailingSlot
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.kit.MeeshyBadge
 import me.meeshy.ui.component.kit.MeeshyBadgeAnchor
 import me.meeshy.ui.component.kit.MeeshyBadgeContent
 import me.meeshy.ui.component.kit.MeeshyBadgeKind
 import me.meeshy.ui.component.kit.MeeshyBadgeSize
 import me.meeshy.ui.component.kit.MeeshyBadgeSurface
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import me.meeshy.feature.chat.R
-import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.message.MessageComposerSendButton
+import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
-import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
+/** Ce que la ligne sait ouvrir ; une porte nulle n'est pas posée (loi 8). */
+internal class ComposerLineActions(
+    val onToggleTray: () -> Unit,
+    val onRequestVoice: () -> Unit,
+    val onWand: () -> Unit,
+    val onMention: () -> Unit,
+    val onEmojiRail: () -> Unit,
+    val onLargeEmojis: () -> Unit,
+    val onPickLanguage: (String) -> Unit,
+    val onSend: () -> Unit,
+    val onCamera: (() -> Unit)? = null,
+    val onLibrary: (() -> Unit)? = null,
+    val onSticker: (() -> Unit)? = null,
+    val reduce: ComposerReduce? = null,
+)
+
 /**
- * La rangée de saisie (iOS `inputRow`) : [ (+) de verre 44 ] [ champ de verre, micro dedans ]
- * [ emplacement d'action 44 : bande d'emojis rapides si rien à envoyer, sinon l'envoi ].
- * Alignée en bas, espacement 12, marges h12 v10. Tout arrive en paramètre.
+ * **La ligne de saisie** (iOS `composerRow`, planche du 2026-12-17, A1–C2) : [ ce qui monte au-dessus de (+) · (+) ]
+ * [ champ : micro · baguette · texte · emoji · @ · photo ou langue ] [ compteur au-dessus · sticker, Envoyer ou coche ].
+ * Elle ne décide rien : [placement] et [trailing] viennent des lois ([ComposerOneLineLayout], [ComposerTrailingSlot]).
  */
 @Composable
 internal fun ComposerInputRow(
-    isEditing: Boolean,
-    hasAttachmentTiles: Boolean,
-    attachmentTrayOpen: Boolean,
     fieldValue: TextFieldValue,
-    showMic: Boolean,
+    onFieldChange: (TextFieldValue) -> Unit,
+    placement: ComposerOneLineLayout.Placement,
+    trailing: List<ComposerTrailingSlot.Item>,
+    showsPlus: Boolean,
+    attachmentTrayOpen: Boolean,
     hasSomethingToSend: Boolean,
     sendEnabled: Boolean,
     accentColor: Color,
-    onToggleTray: () -> Unit,
-    onFieldChange: (TextFieldValue) -> Unit,
-    onRequestVoice: () -> Unit,
-    onSend: () -> Unit,
+    actions: ComposerLineActions,
     secondaryColor: Color = MeeshyPalette.Indigo600,
     iconTint: Color = MeeshyTheme.tokens.textSecondary,
     protectionTint: Color? = null,
-    quickEmojis: List<String> = emptyList(),
-    onQuickEmoji: ((String) -> Unit)? = null,
-    onQuickEmojiLongPress: () -> Unit = {},
+    languageCode: String = "",
+    wandCount: Int = 0,
+    wandOpen: Boolean = false,
+    counter: ComposerCounterState = ComposerCounterState.Hidden,
     focusRequester: FocusRequester = remember { FocusRequester() },
     onFocusChange: (Boolean) -> Unit = {},
     placeholder: String? = null,
     fieldModifier: Modifier = Modifier,
     attachmentCount: Int = 0,
 ) {
+    val wand: @Composable () -> Unit = { ComposerWandButton(wandCount, iconTint, wandOpen, actions.onWand) }
+    val mention: @Composable () -> Unit = { ComposerMentionDoor(accentColor, actions.onMention) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -102,51 +115,187 @@ internal fun ComposerInputRow(
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
     ) {
-        if (!isEditing && hasAttachmentTiles) {
-            ComposerAttachButton(
-                trayOpen = attachmentTrayOpen,
-                tint = iconTint,
-                count = attachmentCount,
-                accentColor = accentColor,
-                onClick = onToggleTray,
-            )
+        if (showsPlus || placement.aboveAdd.isNotEmpty()) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                placement.aboveAdd.forEach { item ->
+                    when (item) {
+                        ComposerOneLineLayout.AboveAdd.MENTION -> mention()
+                        ComposerOneLineLayout.AboveAdd.WAND -> wand()
+                    }
+                }
+                if (showsPlus) {
+                    ComposerAttachButton(
+                        trayOpen = attachmentTrayOpen,
+                        tint = iconTint,
+                        count = attachmentCount,
+                        accentColor = accentColor,
+                        onClick = actions.onToggleTray,
+                        onCamera = actions.onCamera,
+                        reduce = actions.reduce,
+                    )
+                }
+            }
         }
         ComposerInputCapsule(
             value = fieldValue,
             onValueChange = onFieldChange,
             accentColor = accentColor,
-            onSend = { if (hasSomethingToSend && sendEnabled) onSend() },
+            onSend = { if (hasSomethingToSend && sendEnabled) actions.onSend() },
             modifier = Modifier.weight(1f),
-            showMic = showMic,
+            showMic = placement.mic,
+            fieldWand = if (placement.wand == ComposerOneLineLayout.Spot.FIELD) wand else null,
+            fieldTrailing = fieldTrailing(placement, iconTint, accentColor, languageCode, actions, mention),
             iconTint = iconTint,
             protectionTint = protectionTint,
-            onRequestVoice = onRequestVoice,
+            onRequestVoice = actions.onRequestVoice,
             focusRequester = focusRequester,
             onFocusChange = onFocusChange,
             placeholder = placeholder,
             fieldModifier = fieldModifier,
         )
-        val showQuickEmoji = !isEditing && !hasSomethingToSend && onQuickEmoji != null && quickEmojis.isNotEmpty()
-        ComposerActionSlot(
-            showQuickEmoji = showQuickEmoji,
-            quickEmojis = quickEmojis,
-            onQuickEmoji = { onQuickEmoji?.invoke(it) },
-            onQuickEmojiLongPress = onQuickEmojiLongPress,
-            isEditing = isEditing,
-            sendReady = hasSomethingToSend && sendEnabled,
-            accentColor = protectionTint ?: accentColor,
-            secondaryColor = if (protectionTint != null) protectionTint.copy(alpha = 0.75f) else secondaryColor,
-            onSend = onSend,
-        )
+        if (trailing.isNotEmpty() || counter is ComposerCounterState.Visible) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ComposerCharacterCounter(counter)
+                ComposerTrailingAction(
+                    item = trailing.firstOrNull(),
+                    sendEnabled = sendEnabled,
+                    accentColor = protectionTint ?: accentColor,
+                    secondaryColor = if (protectionTint != null) protectionTint.copy(alpha = 0.75f) else secondaryColor,
+                    iconTint = iconTint,
+                    actions = actions,
+                )
+            }
+        }
+    }
+}
+
+/** La fin du champ (A2, A3, B1) : l'emoji, (@), puis la photo sans focus ou la langue avec le focus. */
+private fun fieldTrailing(
+    placement: ComposerOneLineLayout.Placement,
+    iconTint: Color,
+    accentColor: Color,
+    languageCode: String,
+    actions: ComposerLineActions,
+    mention: @Composable () -> Unit,
+): (@Composable () -> Unit)? {
+    val camera = actions.onCamera
+    val end = placement.fieldEnd.takeUnless { it == ComposerOneLineLayout.FieldEnd.PHOTO && camera == null }
+        ?: ComposerOneLineLayout.FieldEnd.NONE
+    val hasAny = placement.emoji || placement.mention == ComposerOneLineLayout.Spot.FIELD ||
+        end != ComposerOneLineLayout.FieldEnd.NONE
+    if (!hasAny) return null
+    return {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (placement.emoji) {
+                ComposerHoldDoor(
+                    icon = MeeshyIcons.Emoji,
+                    label = stringResource(R.string.composer_emoji_door),
+                    tint = iconTint,
+                    onTap = actions.onEmojiRail,
+                    holdLabel = stringResource(R.string.composer_emoji_large),
+                    onHold = actions.onLargeEmojis,
+                )
+            }
+            if (placement.mention == ComposerOneLineLayout.Spot.FIELD) mention()
+            when (end) {
+                ComposerOneLineLayout.FieldEnd.PHOTO -> camera?.let { ComposerCameraDoor(iconTint, it, actions.onLibrary) }
+                ComposerOneLineLayout.FieldEnd.LANGUAGE -> Box(Modifier.padding(end = MeeshySpacing.sm)) {
+                    ComposerLanguagePill(
+                        languageCode = languageCode,
+                        tint = iconTint,
+                        accentColor = accentColor,
+                        onPick = actions.onPickLanguage,
+                    )
+                }
+                ComposerOneLineLayout.FieldEnd.NONE -> Unit
+            }
+        }
+    }
+}
+
+/**
+ * Le bouton de droite (C1, C2, décision 21) : le sticker, Envoyer ou la coche d'édition, un seul à la fois, qui se
+ * remplacent en « tourbillon » (échelle 0,6 + fondu). Chacun sait réduire la barre (D1).
+ */
+@Composable
+private fun ComposerTrailingAction(
+    item: ComposerTrailingSlot.Item?,
+    sendEnabled: Boolean,
+    accentColor: Color,
+    secondaryColor: Color,
+    iconTint: Color,
+    actions: ComposerLineActions,
+) {
+    val reduceMotion = LocalReduceMotion.current
+    AnimatedContent(
+        targetState = item,
+        transitionSpec = {
+            val spec = spring<Float>(dampingRatio = 0.86f, stiffness = MeeshyMotion.stiffnessForResponse(0.3f))
+            if (reduceMotion) {
+                fadeIn() togetherWith fadeOut()
+            } else {
+                (scaleIn(spec, initialScale = 0.6f) + fadeIn()) togetherWith (scaleOut(spec, targetScale = 0.6f) + fadeOut())
+            }
+        },
+        contentAlignment = Alignment.BottomEnd,
+        label = "composer-trailing-action",
+    ) { shown ->
+        when (shown) {
+            ComposerTrailingSlot.Item.STICKER -> ComposerHoldDoor(
+                icon = MeeshyIcons.Sticker,
+                label = stringResource(R.string.composer_attach_sticker),
+                tint = iconTint,
+                onTap = actions.onSticker ?: actions.onEmojiRail,
+                holdLabel = stringResource(R.string.composer_emoji_large),
+                onHold = actions.onLargeEmojis,
+                reduce = actions.reduce,
+            )
+            ComposerTrailingSlot.Item.SEND -> ComposerSendButton(
+                enabled = sendEnabled,
+                accentColor = accentColor,
+                secondaryColor = secondaryColor,
+                onSend = actions.onSend,
+                reduce = actions.reduce,
+            )
+            ComposerTrailingSlot.Item.SAVE_EDIT -> ComposerSaveEditButton(
+                accentColor = accentColor,
+                enabled = sendEnabled,
+                onSave = actions.onSend,
+                reduce = actions.reduce,
+            )
+            null -> Unit
+        }
     }
 }
 
 /**
  * Le (+) des pièces jointes : rond de VERRE de 44, glyphe 20 qui tourne d'un quart de tour à
- * chaque ouverture ; carrousel ouvert, il devient le clavier qui le referme.
+ * chaque ouverture ; carrousel ouvert, il devient le clavier qui le referme. L'appui long ouvre la caméra (G5) et le
+ * glissé vers le bas réduit la barre (D1), chacun avec son action TalkBack nommée (J1, D4).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ComposerAttachButton(trayOpen: Boolean, tint: Color, count: Int, accentColor: Color, onClick: () -> Unit) {
+private fun ComposerAttachButton(
+    trayOpen: Boolean,
+    tint: Color,
+    count: Int,
+    accentColor: Color,
+    onClick: () -> Unit,
+    onCamera: (() -> Unit)?,
+    reduce: ComposerReduce?,
+) {
+    val haptics = rememberMeeshyHaptics()
+    val cameraLabel = stringResource(R.string.composer_attach_camera)
+    val actions = listOfNotNull(
+        onCamera?.let { open -> CustomAccessibilityAction(cameraLabel) { open(); true } },
+        reduceAction(reduce),
+    )
     var turns by remember { mutableIntStateOf(0) }
     LaunchedEffect(trayOpen) { if (trayOpen) turns += 1 }
     val reduceMotion = LocalReduceMotion.current
@@ -180,8 +329,17 @@ private fun ComposerAttachButton(trayOpen: Boolean, tint: Color, count: Int, acc
             modifier = Modifier
                 .size(44.dp)
                 .composerInnerGlass(CircleShape)
-                .clickable(role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = label },
+                .composerReduceDrag(reduce)
+                .combinedClickable(
+                    role = Role.Button,
+                    onClick = onClick,
+                    onLongClickLabel = onCamera?.let { cameraLabel },
+                    onLongClick = onCamera?.let { open -> { haptics.medium(); open() } },
+                )
+                .semantics {
+                    contentDescription = label
+                    if (actions.isNotEmpty()) customActions = actions
+                },
             contentAlignment = Alignment.Center,
         ) {
             if (trayOpen) {
@@ -194,117 +352,28 @@ private fun ComposerAttachButton(trayOpen: Boolean, tint: Color, count: Int, acc
 }
 
 /**
- * L'emplacement d'action, toujours monté à 44 de haut (iOS `ComposerActionSlot`) : la bande
- * d'emojis rapides quand rien n'est à envoyer, sinon le bouton d'envoi ; bascule en
- * « tourbillon » (échelle 0,6 + rotation ±40° + fondu).
+ * Envoyer (iOS `sendButton`, A5, C2) : cercle plein de 44 au dégradé accent -> secondaire, ombre de l'accent à 40 %,
+ * avion en papier blanc. Il ne paraît que s'il y a quelque chose à envoyer ; bloqué (mode lent), il reste estompé.
+ * Un toucher rebondit (1,08) ; le glissé vers le bas réduit la barre (D1).
  */
 @Composable
-private fun ComposerActionSlot(
-    showQuickEmoji: Boolean,
-    quickEmojis: List<String>,
-    onQuickEmoji: (String) -> Unit,
-    onQuickEmojiLongPress: () -> Unit,
-    isEditing: Boolean,
-    sendReady: Boolean,
-    accentColor: Color,
-    secondaryColor: Color,
-    onSend: () -> Unit,
-) {
-    val reduceMotion = LocalReduceMotion.current
-    AnimatedContent(
-        targetState = showQuickEmoji,
-        transitionSpec = {
-            val spec = spring<Float>(dampingRatio = 0.86f, stiffness = MeeshyMotion.stiffnessForResponse(0.3f))
-            if (reduceMotion) {
-                fadeIn() togetherWith fadeOut()
-            } else {
-                (scaleIn(spec, initialScale = 0.6f) + fadeIn()) togetherWith (scaleOut(spec, targetScale = 0.6f) + fadeOut())
-            }
-        },
-        contentAlignment = Alignment.BottomEnd,
-        label = "composer-action-slot",
-    ) { quick ->
-        if (quick) {
-            ComposerQuickEmojiBand(quickEmojis, onQuickEmoji, onQuickEmojiLongPress)
-        } else {
-            ComposerSendButton(
-                isEditing = isEditing,
-                enabled = sendReady,
-                accentColor = accentColor,
-                secondaryColor = secondaryColor,
-                onSend = onSend,
-            )
-        }
-    }
-}
-
-/**
- * La bande d'emojis rapides (iOS `QuickEmojiGrid`) : cadre de verre 110 × 44, rayon 16, 3,5
- * emojis visibles. Un toucher envoie l'emoji (garde de 0,5 s après l'arrivée de la bande), un
- * appui long ouvre la feuille d'emojis.
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun ComposerQuickEmojiBand(
-    emojis: List<String>,
-    onPick: (String) -> Unit,
-    onLongPress: () -> Unit,
-) {
-    var arrivedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { arrivedAt = System.currentTimeMillis() }
-    LazyRow(
-        modifier = Modifier
-            .width(110.dp)
-            .height(44.dp)
-            .composerInnerGlass(RoundedCornerShape(MeeshyRadius.lg)),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = MeeshySpacing.xs),
-    ) {
-        items(emojis, key = { it }) { emoji ->
-            val label = stringResource(R.string.composer_quick_emoji_send, emoji)
-            Box(
-                modifier = Modifier
-                    .size(width = 27.dp, height = 36.dp)
-                    .clip(RoundedCornerShape(MeeshyRadius.xs))
-                    .combinedClickable(
-                        role = Role.Button,
-                        onClickLabel = label,
-                        onLongClick = onLongPress,
-                        onClick = {
-                            if (System.currentTimeMillis() - arrivedAt >= QUICK_EMOJI_ARRIVAL_GUARD_MS) onPick(emoji)
-                        },
-                    )
-                    .semantics { contentDescription = label },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(text = emoji, fontSize = 20.sp)
-            }
-        }
-    }
-}
-
-private const val QUICK_EMOJI_ARRIVAL_GUARD_MS = 500L
-
-/**
- * Le bouton d'envoi (iOS `sendButton`) : cercle plein de 44 au dégradé accent -> secondaire,
- * ombre de l'accent à 40 %, avion en papier blanc ; en édition, la coche sur le dégradé
- * d'alerte. Pas prêt, il s'efface (opacité 0) au lieu de griser. Un toucher rebondit (1,08).
- */
-@Composable
-internal fun ComposerSendButton(
-    isEditing: Boolean,
+private fun ComposerSendButton(
     enabled: Boolean,
     accentColor: Color,
     secondaryColor: Color,
     onSend: () -> Unit,
+    reduce: ComposerReduce?,
 ) {
+    val actions = listOfNotNull(reduceAction(reduce))
     MessageComposerSendButton(
         enabled = enabled,
         accentColor = accentColor,
         secondaryColor = secondaryColor,
         contentDescription = stringResource(R.string.chat_send),
         onSend = onSend,
-        isEditing = isEditing,
+        restsVisible = true,
+        modifier = Modifier
+            .composerReduceDrag(reduce)
+            .semantics { if (actions.isNotEmpty()) customActions = actions },
     )
 }

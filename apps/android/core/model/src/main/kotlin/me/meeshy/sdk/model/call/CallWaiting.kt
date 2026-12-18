@@ -34,6 +34,8 @@ data class WaitingCall(
      * tête-à-tête, un titre absent (passerelle antérieure), nul ou blanc — la sonnerie reste alors celle d'avant (#23709).
      */
     val groupTitle: String? = null,
+    /** Les relais que la sonnerie a servis à l'appelé (écartés : identifiants > 1 024 caractères) ; vide d'une passerelle antérieure. */
+    val iceServers: List<SocketIceServer> = emptyList(),
 ) {
     companion object {
         /**
@@ -56,6 +58,7 @@ data class WaitingCall(
                 conversationId = payload.conversationId.orEmpty(),
                 isGroupConversation = isGroupConversation,
                 groupTitle = GroupCallEvidence.declaredGroupTitle(payload.conversationTitle, isGroupConversation),
+                iceServers = CallTurnCredentialsLaw.fromRing(payload.iceServers),
             )
         }
 
