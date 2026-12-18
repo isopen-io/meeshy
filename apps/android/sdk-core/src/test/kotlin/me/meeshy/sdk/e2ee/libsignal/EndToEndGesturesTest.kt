@@ -33,7 +33,7 @@ class EndToEndGesturesTest {
         }
         override suspend fun pending(userId: String): List<E2eeReceivedSignal> = emptyList()
         override suspend fun settle(userId: String, signalIds: Collection<String>) = Unit
-        override suspend fun eraseDeleted(userId: String, signal: E2eeReceivedSignal) = Unit
+        override suspend fun eraseDeleted(userId: String, signal: E2eeReceivedSignal): Boolean = true
         override suspend fun rememberDeleted(userId: String, conversationId: String, messageId: String) { remembered += messageId }
         override suspend fun plaintexts(userId: String, messageIds: Collection<String>): Map<String, E2eePlaintextEntry> = emptyMap()
     }

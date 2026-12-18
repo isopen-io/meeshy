@@ -36,6 +36,9 @@ import me.meeshy.sdk.socket.RealtimeBinding
 import me.meeshy.sdk.socket.SocketManager
 import timber.log.Timber
 
+/** Ce que devient un signal jugé applicable : appliqué, en attente de sa ligne, ou retenu sans rien détruire. */
+private enum class SignalApplication { DONE, WAITING, HELD }
+
 /** Ce qu'une réaction a fait de la ligne locale : sans ligne, rien n'est gardé. */
 internal enum class ReactionWrite { NO_ROW, UNCHANGED, MOVED }
 
@@ -65,7 +68,8 @@ internal interface EndToEndSignalStore {
  * Une suppression pour tous d'un CONTACT dont un changement d'identité (clé remplacée, appareil ajouté) n'est pas encore lu
  * MASQUE la bulle sans vider le coffre, et reste en attente jusqu'à ce que l'utilisateur ait lu l'alerte (#24341, iOS
  * `EndToEndSignalErasure`) : une paire substituée par un serveur compromis ne détruit pas un clair avant d'avoir été montrée.
- * Mes propres appareils ne sont pas retenus ; un coffre illisible retient.
+ * Mes propres appareils ne sont pas retenus ; un coffre illisible retient. Alerte lue ou absente, le coffre retient encore
+ * le clair qu'un AUTRE appareil du contact, non vérifié, demande d'effacer (#24493) : même masque, même attente.
  *
  * La modification, les accusés et la progression de lecture sont reconnus et réglés sans effet, comme sur iOS.
  * Journal : jamais d'identifiant ni de contenu, des motifs et des classes d'erreur.
@@ -136,12 +140,13 @@ internal class EndToEndSignalApplier internal constructor(
             val done = when {
                 target != null && target in waiting -> false
                 else -> when (val verdict = E2eeSignalAuthority.verdict(received, me, target?.let(entries::get), rows::get)) {
-                    E2eeSignalVerdict.Apply -> when {
-                        holdsBack(received, me) -> {
+                    E2eeSignalVerdict.Apply -> when (applied(received, me)) {
+                        SignalApplication.DONE -> true
+                        SignalApplication.WAITING -> false
+                        SignalApplication.HELD -> {
                             target?.let(held::add)
                             false
                         }
-                        else -> applied(received, me)
                     }
                     E2eeSignalVerdict.AwaitTarget -> false
                     is E2eeSignalVerdict.Reject -> {
@@ -154,21 +159,24 @@ internal class EndToEndSignalApplier internal constructor(
             done || nowMillis() - received.storedAt > AWAIT_LIMIT_MILLIS
         }
         signaling.settle(me, settled.map { it.signalId })
-        // Une suppression retenue n'attend pas une ligne : elle se rejuge quand l'alerte d'identité a été lue.
+        // Une suppression retenue n'attend pas une ligne : elle se rejuge quand l'alerte d'identité a été lue, ou l'appareil vérifié.
         awaited.value = (waiting - held).take(MAX_AWAITED_TARGETS).toSet()
     }
 
     private fun targetsOf(received: E2eeReceivedSignal): List<String> =
         (received.signal.action as? E2eeSignalAction.Receipt)?.targets ?: listOfNotNull(received.target)
 
-    /** `false` quand la ligne manque encore ou que la base a refusé « pas maintenant » : le signal reste en attente. */
-    private suspend fun applied(received: E2eeReceivedSignal, me: String): Boolean = try {
-        apply(received, me)
+    /** [SignalApplication.WAITING] quand la ligne manque encore ou que la base a refusé « pas maintenant » : le signal reste en attente. */
+    private suspend fun applied(received: E2eeReceivedSignal, me: String): SignalApplication = try {
+        when {
+            holdsBack(received, me) -> SignalApplication.HELD
+            else -> apply(received, me)
+        }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (failure: Exception) {
         Timber.w("e2ee signal not applied: %s", failure.javaClass.simpleName)
-        false
+        SignalApplication.WAITING
     }
 
     /**
@@ -187,6 +195,11 @@ internal class EndToEndSignalApplier internal constructor(
             true
         }
         if (!unsettled) return false
+        mask(action, received)
+        return true
+    }
+
+    private suspend fun mask(action: E2eeSignalAction.DeleteForEveryone, received: E2eeReceivedSignal) {
         try {
             store.maskDeleted(action.target, received.conversationId, sentAtIso(received))
         } catch (cancelled: CancellationException) {
@@ -194,22 +207,30 @@ internal class EndToEndSignalApplier internal constructor(
         } catch (failure: Exception) {
             Timber.w("e2ee held deletion not masked: %s", failure.javaClass.simpleName)
         }
-        return true
+    }
+
+    /**
+     * Le coffre décide DANS sa transaction : il efface, ou retient le clair d'un message que l'appareil du signal n'a pas
+     * écrit et que je n'ai pas vérifié (#24493). Retenu, la bulle se masque et le signal attend, comme sous une alerte non lue.
+     */
+    private suspend fun delete(action: E2eeSignalAction.DeleteForEveryone, received: E2eeReceivedSignal, me: String): SignalApplication {
+        if (!signaling.eraseDeleted(me, received)) {
+            mask(action, received)
+            return SignalApplication.HELD
+        }
+        store.markDeleted(action.target, received.conversationId, sentAtIso(received))
+        return SignalApplication.DONE
     }
 
     /** L'heure est celle que l'expéditeur a écrite : elle ne dépasse jamais la mienne. */
     private fun sentAtIso(received: E2eeReceivedSignal): String =
         Instant.ofEpochMilli(minOf(received.signal.sentAt, nowMillis())).toString()
 
-    private suspend fun apply(received: E2eeReceivedSignal, me: String): Boolean {
+    private suspend fun apply(received: E2eeReceivedSignal, me: String): SignalApplication {
         val conversation = received.conversationId
         val sentAt = sentAtIso(received)
-        return when (val action = received.signal.action) {
-            is E2eeSignalAction.DeleteForEveryone -> {
-                signaling.eraseDeleted(me, received)
-                store.markDeleted(action.target, conversation, sentAt)
-                true
-            }
+        val written = when (val action = received.signal.action) {
+            is E2eeSignalAction.DeleteForEveryone -> return delete(action, received, me)
             is E2eeSignalAction.ViewOnceOpened -> store.markViewOnceOpened(action.target, conversation, received.senderUserId)
             is E2eeSignalAction.Reaction ->
                 store.react(action.target, conversation, action.emoji, !action.removed, received.senderUserId) != ReactionWrite.NO_ROW
@@ -226,6 +247,7 @@ internal class EndToEndSignalApplier internal constructor(
             }
             is E2eeSignalAction.Edit, is E2eeSignalAction.Receipt, is E2eeSignalAction.ReadProgress, is E2eeSignalAction.Unknown -> true
         }
+        return if (written) SignalApplication.DONE else SignalApplication.WAITING
     }
 
     private suspend fun guarded(work: suspend () -> Unit) {
