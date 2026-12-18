@@ -664,7 +664,6 @@
     <string name="security_verify_standing_partial">Ein Gerät ist noch nicht verifiziert</string>
     <string name="security_verify_standing_unverified">Nicht verifiziert</string>
     <string name="security_verify_standing_verified">Verifiziert</string>
-    <string name="security_verify_title">Ende-zu-Ende-Verschlüsselung</string>
     <string name="security_verify_unavailable_description">Die Überprüfung der Sicherheitsnummer ist verfügbar, sobald beide Teilnehmer ihre Schlüssel ausgetauscht haben.</string>
     <string name="security_verify_unavailable_title">Überprüfung nicht verfügbar</string>
     <string name="sentiment_very_negative">Sehr negativ</string>

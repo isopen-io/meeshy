@@ -671,7 +671,6 @@
     <string name="security_verify_standing_partial">Un dispositivo resta da verificare</string>
     <string name="security_verify_standing_unverified">Non verificato</string>
     <string name="security_verify_standing_verified">Verificato</string>
-    <string name="security_verify_title">Crittografia end-to-end</string>
     <string name="security_verify_unavailable_description">La verifica del numero di sicurezza sarà disponibile quando entrambi i partecipanti avranno scambiato le chiavi di crittografia.</string>
     <string name="security_verify_unavailable_title">Verifica non disponibile</string>
     <string name="sentiment_very_negative">Molto negativo</string>

@@ -34,6 +34,7 @@ import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.model.call.CallVideoFallback
 import me.meeshy.sdk.model.call.CallVideoNotice
 import me.meeshy.sdk.model.call.CallStateMachine
+import me.meeshy.sdk.call.RingIceServers
 import me.meeshy.sdk.model.call.CallTurnCredentialsLaw
 import me.meeshy.sdk.model.call.IceServersRefreshedPayload
 import me.meeshy.sdk.model.call.TurnRefreshIceAction
@@ -91,6 +92,7 @@ class CallViewModel @Inject constructor(
     private val hold: CallHolding = CallHolding.Inert,
     private val ringSilencer: CallRingSilencing = CallRingSilencing.Inert,
     private val conversationBinding: CallConversationBinding = CallConversationBinding(),
+    private val ringIceServers: RingIceServers = RingIceServers(),
 ) : ViewModel() {
 
     /** Appel établi, socket de signalisation tombée : la bannière « Signalisation interrompue » (le média tient). */
@@ -265,6 +267,7 @@ class CallViewModel @Inject constructor(
         ringGuard.attach(host)
         reliability.attach(host, coordinator)
         analytics.attach(host)
+        reliability.observeNetworkEdges(analytics::onNetworkEdge)
         turnCredentials.attach(host)
         errors.attach(host)
         ongoing.attach(viewModelScope, state, onHangUp = ::hangUp, onToggleMute = ::toggleMute, onAnswer = ::accept, onDecline = ::decline)
@@ -475,6 +478,8 @@ class CallViewModel @Inject constructor(
         videoUpgradedMidCall = false
         localCameraPending = false
         this.callId = config.callId
+        // #13815 : les relais que la sonnerie a servis à l'appelé partent à l'aperçu AVANT le décroché (iOS arme TURN dès la sonnerie).
+        if (!config.isOutgoing) preview.adoptIceServers(callId, ringIceServers.servers(callId))
         this.elapsedSeconds = 0L
         this.mediaReleased = false
         this.mediaEstablished = false
@@ -594,14 +599,16 @@ class CallViewModel @Inject constructor(
             }
             when (result) {
                 is CallJoinResult.Success -> {
+                    // Un ACK sans relais ne retire pas ceux de la sonnerie : le lien réel garde ce qu'on tenait déjà.
+                    val iceServers = CallTurnCredentialsLaw.effective(result.iceServers, ringIceServers.servers(callId))
                     coordinator.startIncoming(
-                        viewModelScope, callId, result.iceServers, config.peerId, selfId, opensCamera,
+                        viewModelScope, callId, iceServers, config.peerId, selfId, opensCamera,
                         ::onMediaConnected, ::onMediaStalled, speakerOn = media.isSpeakerOn,
                         conversationId = config.conversationId, isGroupConversation = config.isGroupConversation,
                     )
                     if (config.isVideo && !opensCamera) announceVideo(false)
                     applyAnswerMuted()
-                    if (callState.isActive) turnCredentials.afterConfigure(callId, result.iceServers)
+                    if (callState.isActive) turnCredentials.afterConfigure(callId, iceServers)
                 }
                 is CallJoinResult.Failure -> {
                     releaseMedia()
