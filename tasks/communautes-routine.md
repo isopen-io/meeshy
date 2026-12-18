@@ -1765,3 +1765,12 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 
 - Le run `ios.yml` 49325126694 de #23968 a rendu trois rouges, aucun sur les écrans du lot : `test_appSources_neverReformulateRelativeTime` (partage en direct, suivi #23970), `test_send_announcesThePieceAtOnce_thenDeliversIt` (envoi de pièce jointe, hors communautés) et `test_join_unDoubleToucher_nEnvoieQuUneAdhesion`, témoin de cette routine (#18290 N4). Le SDK n'a pas eu de runner macOS.
 - #23976 : la garde du ViewModel est juste, le témoin ne l'était pas — le double de `join` ne se suspendait jamais, donc la première adhésion pouvait finir avant le second toucher. Le double tient désormais la première adhésion en vol (`onJoin`, `JoinInFlight`) : verdict déterministe, et une garde cassée rougit au lieu de bloquer.
+
+## 2026-12-18 — réveil 13:01 UTC (reprise d'un run coupé le 2026-12-15)
+
+- Début du run : #23977 (#23976) fusionnée le 2026-12-15 à 04:46 UTC, #23976 fermée ; aucune PR de la routine ouverte. `node scripts/ci/lot-libre.mjs 18318` : libre.
+- Lot : #18318, M1 « Création d'une communauté » (web) — les pastilles des personnes choisies et la liste des candidats.
+- Mise en œuvre (`apps/web/src/routes/community-new-members.tsx`) : la rangée des pastilles et la liste des candidats entrent et sortent en fondu (`useLayerPresence`, `INFORM_FADE`), inertes pendant la sortie ; chaque pastille entre en mouvement et, retirée, se replie à sa place avant de partir (`ExitPresence` + `useExitMotion`, comme les lignes des Membres). La liste qui sort garde les personnes qu'elle montrait, plutôt que d'afficher « aucune personne » pendant son fondu. Miroir iOS : `springFast` sur `memberSearch.isEmpty` (`CommunityCreateScreen`). Sous « Réduire les animations », tout part tout de suite.
+- Témoins : `community-new-members-motion.test.tsx` (6, poussés rouges : 5 rouges sur l'arbre d'avant). Le témoin existant de `community-new-members.test.tsx` accepte désormais une pastille sortante (inerte) au lieu d'exiger son retrait au même tour.
+- Gates locaux : `tsc --noEmit` web 0 ; suites des communautés 225/225 ; cliquets transverses web 1 033/1 033 ; `check-animated-properties` vert.
+- Reste de #18318 : N5 (invitation en route ou décision D-n), « Rejoindre » → « Quitter » sans fondu, les fondus de `Sheet` / `ConfirmDialog` (écarts sans fiche). La feuille « Inviter » réutilise les pastilles mais retire sa rangée hôte d'un coup à la dernière pastille (à porter avec N5).

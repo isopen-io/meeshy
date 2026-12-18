@@ -73,10 +73,13 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
-function Host() {
+const amina: PersonSummary = { id: 'u-amina', username: 'amina', displayName: 'Amina Diallo', avatar: null };
+const kwame: PersonSummary = { id: 'u-kwame', username: 'kwame', displayName: 'Kwame Mensah', avatar: null };
+
+function Host({ initial = [] }: { readonly initial?: readonly PersonSummary[] }) {
   const queryClient = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }))[0];
   const deps = { source: 'fixtures' as const, transport: {} as HttpTransport, queryClient, isOnline: () => true };
-  const [chosen, setChosen] = useState<ReadonlyMap<string, PersonSummary>>(new Map());
+  const [chosen, setChosen] = useState<ReadonlyMap<string, PersonSummary>>(() => new Map(initial.map((person) => [person.id, person])));
   const toggle = (person: PersonSummary) =>
     setChosen((current) => {
       const next = new Map(current);
@@ -94,8 +97,8 @@ const chip = (userId: string) => document.querySelector<HTMLButtonElement>(`[dat
 const chipsRow = () => document.querySelector<HTMLElement>('[data-community-new-members-chips]');
 const candidates = () => document.querySelector<HTMLElement>('[data-community-new-members-candidates]');
 
-async function openWith(query: string) {
-  const host = await mounter.mount(<Host />);
+async function openWith(query: string, initial: readonly PersonSummary[] = []) {
+  const host = await mounter.mount(<Host initial={initial} />);
   typeInto(search(host), query);
   await mounter.settle();
   return host;
@@ -111,19 +114,18 @@ describe('les pastilles des personnes choisies', () => {
   });
 
   test('retirée, une pastille se replie à sa place, inerte, puis quitte la rangée', async () => {
-    await openWith('b');
-    await mounter.click(candidate('u-bruno'));
-    const other = [...document.querySelectorAll<HTMLButtonElement>('[data-community-new-members-candidate]')].find((node) => node.getAttribute('data-community-new-members-candidate') !== 'u-bruno');
-    await mounter.click(other ?? null);
-    await mounter.click(chip('u-bruno'));
+    await openWith('', [amina, kwame]);
+    await mounter.click(chip('u-amina'));
 
-    const leaving = chipItem('u-bruno');
+    const leaving = chipItem('u-amina');
     expect(leaving?.hasAttribute(EXIT_ATTRIBUTE)).toBe(true);
     expect(leaving?.hasAttribute('inert')).toBe(true);
+    expect(chipItem('u-kwame')?.hasAttribute(EXIT_ATTRIBUTE)).toBe(false);
     expect(chipsRow()?.hasAttribute('data-leaving')).toBe(false);
 
     await tick(REORDER_FLIP_DURATION_MS * 2 + 50);
-    expect(chipItem('u-bruno')).toBeNull();
+    expect(chipItem('u-amina')).toBeNull();
+    expect(chipItem('u-kwame')).not.toBeNull();
   });
 
   test('la dernière retirée, la rangée sort en fondu, inerte, puis disparaît', async () => {
