@@ -49,9 +49,7 @@ extension CallManager {
         }
         Task { @MainActor [weak self] in
             guard let self else { return }
-            if self.transcriptionService.permission != .authorized {
-                _ = await self.transcriptionService.requestPermission()
-            }
+            guard await TranscriptionPermissionRoute.settle(localLanguage: localLang, service: self.transcriptionService, controls: self.controls, retry: { [weak self] in self?.toggleTranscription() }) else { return }
             // Audit gateway-calls (2026-08-15) — re-valider APRÈS l'await.
             // `requestPermission()` suspend sur l'alerte système de
             // reconnaissance vocale, que l'utilisateur peut laisser ouverte
