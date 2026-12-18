@@ -72,6 +72,7 @@ public fun UniversalComposerHost(
             onClearEffects = spec.onClearEffects,
             onLocationRequest = spec.onPickPlace?.let { { placePickerOpen = true } },
             onSendSticker = spec.onSendSticker,
+            stickerCarriesDraft = spec.stickerCarriesDraft,
             onPanelOpenChange = { composerPanelOpen = it },
         )
     }
