@@ -648,11 +648,13 @@ final class CommentCameraDoorMountingGuardTests: XCTestCase {
     }
 
     func test_theDoor_isTheMessageBarsOwn_notACopy() throws {
-        let toolbar = try source("Components/UniversalComposerBar+Toolbar.swift")
-        XCTAssertTrue(toolbar.contains("offersCamera: resolvedOnCamera != nil"),
+        // Sur une ligne (#24353), la caméra est la porte photo du champ et l'appui long sur (+).
+        let line = try source("Components/UniversalComposerBar+OneLine.swift")
+        XCTAssertTrue(line.contains("camera: resolvedOnCamera != nil"),
                       "La porte caméra de la barre ne lit plus ce que l'hôte lui confie par l'environnement.")
-        XCTAssertTrue(toolbar.contains("if let openCamera = resolvedOnCamera"))
-        XCTAssertTrue(toolbar.contains("\"composer.attach.camera\""), "La porte se nomme « Caméra » pour VoiceOver.")
+        XCTAssertTrue(line.contains("} else if let openCamera = resolvedOnCamera {"))
+        XCTAssertTrue(line.contains("onHold: resolvedOnCamera.map"))
+        XCTAssertTrue(line.contains("\"composer.attach.camera\""), "La porte se nomme « Caméra » pour VoiceOver.")
         XCTAssertTrue(try source("Components/UniversalComposerBar.swift")
             .contains("onCamera ?? environmentCameraDoor?.open"))
     }
@@ -737,8 +739,8 @@ final class CommentStickerDoorMountingGuardTests: XCTestCase {
     func test_theBar_readsTheStickerDoorFromTheEnvironment() throws {
         XCTAssertTrue(try source("Components/UniversalComposerBar.swift")
             .contains("onRequestStickerPicker ?? environmentStickerDoor?.open"))
-        XCTAssertTrue(try source("Components/UniversalComposerBar+Toolbar.swift")
-            .contains("let openStickers = resolvedOnStickerPicker {"))
+        XCTAssertTrue(try source("Components/UniversalComposerBar+OneLine.swift")
+            .contains("resolvedOnStickerPicker?()"))
     }
 
     func test_theDoors_poseTheCameraAndTheSticker_andTheStickerLandsInTheZone() throws {
