@@ -92,6 +92,8 @@ import type {
   CallQualityAlertEvent,
   CallQualityFeedbackEvent,
   CallQualityReportEvent,
+  CallPeerReconnectedEvent,
+  CallPeerReconnectingEvent,
   CallReconnectedEvent,
   CallReconnectingEvent,
   CallRequestIceServersEvent,
@@ -442,6 +444,8 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.CALL_INVITE_EXPIRED]: (data: CallInviteSettledEvent) => void;
   [SERVER_EVENTS.CALL_MUTED_BY_MODERATOR]: (data: CallMutedByModeratorEvent) => void;
   [SERVER_EVENTS.CALL_REACTION_RECEIVED]: (data: CallReactionReceivedEvent) => void;
+  [SERVER_EVENTS.CALL_PEER_RECONNECTING]: (data: CallPeerReconnectingEvent) => void;
+  [SERVER_EVENTS.CALL_PEER_RECONNECTED]: (data: CallPeerReconnectedEvent) => void;
   [SERVER_EVENTS.CALL_FRAME_SELECTED]: (data: CallLiveFrameSelectedEvent) => void;
   [SERVER_EVENTS.CALL_PREVIEW_REQUESTED]: (data: CallPreviewRequestedEvent) => void;
   [SERVER_EVENTS.CALL_PREVIEW_SIGNAL]: (data: CallSignalEvent) => void;

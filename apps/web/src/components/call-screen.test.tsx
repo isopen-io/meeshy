@@ -43,6 +43,15 @@ beforeAll(async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
 });
 
+const signalingAvant = callSignalingStore.getState();
+const recordingAvant = callRecordingStore.getState();
+const chromeAvant = callChromeStore.getState();
+afterAll(() => {
+  callSignalingStore.setState(signalingAvant);
+  callRecordingStore.setState(recordingAvant);
+  callChromeStore.setState(chromeAvant);
+});
+
 /**
  * L'ÉCRAN D'APPEL DESSINÉ (#6382, #8045) — miroir `CallView.swift` : chaque
  * phase montre SES commandes et rien d'autre. Rendu sans DOM : ce que ces
