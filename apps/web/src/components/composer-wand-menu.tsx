@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 import {
   WAND_APPEARANCES,
@@ -170,6 +170,7 @@ export function ComposerWandMenu({
   onClose,
   trigger,
   returnFocusTo,
+  companion = null,
 }: {
   readonly id: string;
   readonly page: WandPage;
@@ -180,6 +181,11 @@ export function ComposerWandMenu({
   /** La baguette : l'appui qui la touche n'est pas un appui « hors du menu », c'est elle qui le referme. */
   readonly trigger: () => HTMLButtonElement | null;
   readonly returnFocusTo: () => HTMLElement | null;
+  /**
+   * La barre d'options de l'éphémère, posée sous le menu : un appui sur une durée est un appui DANS le menu, il ne le
+   * referme pas. Elle garde son propre clavier — les flèches du menu ne la parcourent pas.
+   */
+  readonly companion?: ReactNode;
 }) {
   const headerId = useId();
   const sections = sectionsOf(rows);
@@ -212,34 +218,37 @@ export function ComposerWandMenu({
   });
   const offsets = sections.map((_, at) => sections.slice(0, at).reduce((sum, section) => sum + section.rows.length, 0));
   return (
-    <div ref={roving.menuRef} className="contents" onKeyDown={roving.onMenuKeyDown}>
-      <MeeshyGlass
-        as="div"
-        tone="theme"
-        tint="card"
-        id={id}
-        role="menu"
-        aria-label={page === 'root' ? translate(language, 'composer.wand.label') : translate(language, PAGE_TITLE_KEYS[page])}
-        data-composer-wand-menu={page}
-        className="mx-2 mt-2 flex flex-col gap-0.5 rounded-[18px] p-1.5"
-        style={{ boxShadow: 'inset 0 0 0 0.5px color-mix(in srgb, var(--accent) 25%, transparent)' }}
-      >
-        {sections.map((section, at) => {
-          const buttons = section.rows.map((row, index) => (
-            <WandRowButton key={rowKey(row, index)} row={row} item={itemOf((offsets[at] ?? 0) + index)} language={language} onRow={onRow} />
-          ));
-          return section.header ? (
-            <div key="protection" role="group" aria-labelledby={headerId} className="flex flex-col gap-0.5">
-              <span id={headerId} aria-hidden className="px-3 pb-0.5 pt-1 text-[12px] font-semibold" style={{ color: 'var(--color-ios-ink-2)' }}>
-                {translate(language, 'composer.wand.protection')}
-              </span>
-              {buttons}
-            </div>
-          ) : (
-            <Fragment key={`section-${at}`}>{buttons}</Fragment>
-          );
-        })}
-      </MeeshyGlass>
+    <div ref={roving.menuRef} className="contents">
+      <div className="contents" onKeyDown={roving.onMenuKeyDown}>
+        <MeeshyGlass
+          as="div"
+          tone="theme"
+          tint="card"
+          id={id}
+          role="menu"
+          aria-label={page === 'root' ? translate(language, 'composer.wand.label') : translate(language, PAGE_TITLE_KEYS[page])}
+          data-composer-wand-menu={page}
+          className="mx-2 mt-2 flex flex-col gap-0.5 rounded-[18px] p-1.5"
+          style={{ boxShadow: 'inset 0 0 0 0.5px color-mix(in srgb, var(--accent) 25%, transparent)' }}
+        >
+          {sections.map((section, at) => {
+            const buttons = section.rows.map((row, index) => (
+              <WandRowButton key={rowKey(row, index)} row={row} item={itemOf((offsets[at] ?? 0) + index)} language={language} onRow={onRow} />
+            ));
+            return section.header ? (
+              <div key="protection" role="group" aria-labelledby={headerId} className="flex flex-col gap-0.5">
+                <span id={headerId} aria-hidden className="px-3 pb-0.5 pt-1 text-[12px] font-semibold" style={{ color: 'var(--color-ios-ink-2)' }}>
+                  {translate(language, 'composer.wand.protection')}
+                </span>
+                {buttons}
+              </div>
+            ) : (
+              <Fragment key={`section-${at}`}>{buttons}</Fragment>
+            );
+          })}
+        </MeeshyGlass>
+      </div>
+      {companion}
     </div>
   );
 }

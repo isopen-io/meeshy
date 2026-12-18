@@ -755,14 +755,16 @@ export const Composer = memo(function Composer({
             onClose={wand.close}
             trigger={band.wandDoor}
             returnFocusTo={band.returnFocusTo}
+            companion={
+              wand.optionsBar ? (
+                <ComposerEphemeralRail
+                  {...(shield.shown.ephemeralSeconds === null ? {} : { ephemeralSeconds: shield.shown.ephemeralSeconds })}
+                  onSelectEphemeral={(seconds) => wand.setEphemeralSeconds(seconds ?? null)}
+                />
+              ) : null
+            }
           />
         </Suspense>
-      ) : null}
-      {band.occupant === 'wand' && wand.optionsBar ? (
-        <ComposerEphemeralRail
-          {...(shield.shown.ephemeralSeconds === null ? {} : { ephemeralSeconds: shield.shown.ephemeralSeconds })}
-          onSelectEphemeral={(seconds) => wand.setEphemeralSeconds(seconds ?? null)}
-        />
       ) : null}
       {band.occupant === 'emojiRail' ? <ComposerEmojiRail language={uiLanguage} onPick={insertEmoji} onMore={() => setEmojiSheetOpen(true)} /> : null}
 

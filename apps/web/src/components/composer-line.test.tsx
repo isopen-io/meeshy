@@ -291,6 +291,28 @@ describe('E — la baguette', () => {
     expect(typeof sent[0]?.protection.ephemeralSeconds).toBe('number');
   });
 
+  test('toucher une durée de la barre d’options garde le menu ouvert : la barre fait partie du menu', () => {
+    const el = mount();
+    press(el.querySelector('[data-composer-door="wand"]'));
+    press(el.querySelector('[data-composer-ephemeral]'));
+    const choice = el.querySelector<HTMLButtonElement>('[data-composer-ephemeral-picker] button[aria-pressed]');
+    act(() => {
+      choice?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, button: 0 }));
+      choice?.click();
+    });
+    expect(el.querySelector('[data-composer-wand-menu]')).not.toBeNull();
+    expect(el.querySelector('[data-composer-blur]')).not.toBeNull();
+  });
+
+  test('toucher hors du menu et de sa barre le referme', () => {
+    const el = mount();
+    press(el.querySelector('[data-composer-door="wand"]'));
+    act(() => {
+      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, button: 0 }));
+    });
+    expect(el.querySelector('[data-composer-wand-menu]')).toBeNull();
+  });
+
   test('un effet d’apparition part avec le message, et repart à zéro après l’envoi', () => {
     const sent: Sent[] = [];
     const el = mount((payload) => sent.push(payload));
