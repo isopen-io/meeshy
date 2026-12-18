@@ -171,10 +171,6 @@ final class ComposerLanguagePillReachTests: XCTestCase {
         String(localized: "composer.attach.camera", defaultValue: "Caméra", bundle: .main)
     }
 
-    private static var emojiLabel: String {
-        String(localized: "composer.emoji.door", defaultValue: "Emojis", bundle: .main)
-    }
-
     private static var stickerLabel: String {
         String(localized: "composer.attach.sticker", defaultValue: "Sticker", bundle: .main)
     }
@@ -307,15 +303,16 @@ final class ComposerLanguagePillReachTests: XCTestCase {
 
     /// #22113, revue du lot : une porte ne disparaît parce qu'un AUTRE chemin
     /// existe que si cet autre chemin est atteignable sur l'hôte. L'aperçu de
-    /// conversation cache le (+) mais confie une destination sticker : l'emoji
-    /// du champ reste, et son appui long ouvre la feuille de l'hôte (F2, loi 1).
-    func test_rowWithoutTheDrawer_keepsAnEmojiDoorLeadingToStickers() throws {
+    /// conversation cache le (+) mais confie une destination sticker : le champ
+    /// n'a plus de porte emoji (#24592), la porte Sticker du bout de ligne reste
+    /// le chemin des stickers (F2, loi 1).
+    func test_rowWithoutTheDrawer_keepsTheStickerDoorLeadingToStickers() throws {
         let screen = RenderedScreen(Harness(width: 402, protectionsActive: false,
                                             servesStickerTab: true, hidesAttachment: true, focused: false),
                                     size: CGSize(width: 402, height: 874))
         screens.append(screen)
-        XCTAssertNotNil(posed(Self.emojiLabel, in: screen),
-                        "Le (+) caché, le champ garde l'emoji, chemin des stickers — libellés : \(screen.labels)")
+        XCTAssertNotNil(posed(Self.stickerLabel, in: screen),
+                        "Le (+) caché, la porte Sticker reste le chemin des stickers — libellés : \(screen.labels)")
     }
 }
 

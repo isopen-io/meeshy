@@ -27,18 +27,15 @@ extension UniversalComposerBar {
         let borderFocused: [Color] = protection.map { [$0.tint.opacity(0.8), $0.tint.opacity(0.6)] }
             ?? [accent.opacity(0.55), MeeshyColors.indigo600.opacity(0.45)]
 
-        // La ligne décide (#24353) : micro et baguette au palier court, puis seulement du texte.
+        // La ligne décide (#24353) : le micro puis la baguette au début du champ, au palier court (#24651).
         let placement = linePlacement
-        let micShown = placement.mic
         return HStack(alignment: .bottom, spacing: 0) {
-            if micShown {
-                ComposerMicHoldDoor(tint: iconTint, onStart: startRecording)
-                    .meeshyPopTransition()
-            }
-            if placement.wand == .field { wandButton.meeshyPopTransition() }
+            // Sa cible de 44 pt déborde du champ sans le grandir, comme celle du (@).
+            if placement.mic { ComposerMicHoldDoor(tint: iconTint, onStart: startRecording).meeshyPopTransition() }
+            if placement.wand == .field { wandButton.padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.controlSide) / 2).meeshyPopTransition() }
 
             // Panneau ouvert, le champ n'a pas le focus : toucher le TEXTE rend le clavier, les portes restent à elles.
-            fieldTextArea(micShown: micShown)
+            fieldTextArea(leadingDoor: placement.wand == .field || placement.mic)
                 .overlay {
                     if showAttachOptions {
                         Color.clear
@@ -75,14 +72,14 @@ extension UniversalComposerBar {
     }
 
     /// Le texte et son placeholder ; panneau ouvert, le champ sans focus.
-    private func fieldTextArea(micShown: Bool) -> some View {
+    private func fieldTextArea(leadingDoor: Bool) -> some View {
         ZStack(alignment: .leading) {
             if text.isEmpty {
                 Text(fieldPlaceholder)
                     .font(MeeshyFont.relative(ComposerBarMetrics.placeholderSize))
                     .lineLimit(1)
                     .foregroundColor(placeholderColor)
-                    .padding(.leading, micShown ? 2 : 16)
+                    .padding(.leading, leadingDoor ? 2 : 16)
                     .padding(.trailing, MeeshySpacing.xs)
             }
 
@@ -91,7 +88,7 @@ extension UniversalComposerBar {
                 .background { composerPasteInterceptor }.background(ComposerKeyboardStickerReader(acceptsKeyboardStickers: stickerDrawer != nil) { ComposerKeyboardStickers.deliver($0, to: stickerDrawer) })
                 .focused($isFocused)
                 .foregroundColor(textColor)
-                .padding(.leading, micShown ? 2 : 16)
+                .padding(.leading, leadingDoor ? 2 : 16)
                 .padding(.trailing, MeeshySpacing.xs)
                 .lineLimit(textLineRange)
                 .font(MeeshyFont.relative(ComposerBarMetrics.textSize * MessageTextScale.factor(pendingEffects.wrappedValue.flags.textScaleStep))) // #23152
