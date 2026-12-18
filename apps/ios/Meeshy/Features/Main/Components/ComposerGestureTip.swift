@@ -99,6 +99,8 @@ struct ComposerGestureTipCard: View {
         .onTapGesture(perform: onDismiss)
         .padding(.horizontal, MeeshySpacing.md)
         .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onDismiss() }
         .accessibilityAction(.escape, onDismiss)
     }
 }
