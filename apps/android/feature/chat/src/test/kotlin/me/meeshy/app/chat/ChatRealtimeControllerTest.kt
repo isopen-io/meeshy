@@ -30,6 +30,7 @@ import me.meeshy.sdk.model.MessageArrived
 import me.meeshy.sdk.model.MessageAttachmentUpdatedEvent
 import me.meeshy.sdk.model.MessageCountdownStartedEvent
 import me.meeshy.sdk.model.MessagePinChanged
+import me.meeshy.sdk.model.MessageRemoved
 import me.meeshy.sdk.model.MessageRestoredForMeEvent
 import me.meeshy.sdk.model.PersonalMessageVisibilityRef
 import me.meeshy.sdk.model.SharedTranslationArrived
@@ -318,14 +319,28 @@ class ChatRealtimeControllerTest {
     fun `the end-to-end guard leaves the other events of the thread alone`() = runTest {
         val rig = Rig(this)
         rig.ledger.learn("c1")
-        val pin = MessagePinChanged("m1", "c1", pinned = true)
-        pin.isDelta(rig, handled = true)
+        val removed = MessageRemoved("m1", "c1", "2026-10-24T10:00:00Z")
+        removed.isDelta(rig, handled = true)
         runCurrent()
 
-        rig.events.emit(pin)
+        rig.events.emit(removed)
         runCurrent()
         rig.controller.awaitPendingEvents()
 
-        coVerify(exactly = 1) { rig.deltas.apply(pin, "me") }
+        coVerify(exactly = 1) { rig.deltas.apply(removed, "me") }
+    }
+
+    /** #24341 — in a conversation learned as end-to-end a pin only comes as an encrypted signal: one announced in clear is made up. */
+    @Test
+    fun `a pin announced in clear is not written in a conversation learned as end-to-end encrypted`() = runTest {
+        val rig = Rig(this)
+        rig.ledger.learn("c1")
+        runCurrent()
+
+        rig.events.emit(MessagePinChanged("m1", "c1", pinned = true, pinnedAt = "2026-10-24T10:00:00Z", pinnedBy = "alice"))
+        runCurrent()
+        rig.controller.awaitPendingEvents()
+
+        coVerify(exactly = 0) { rig.deltas.apply(any(), any()) }
     }
 }

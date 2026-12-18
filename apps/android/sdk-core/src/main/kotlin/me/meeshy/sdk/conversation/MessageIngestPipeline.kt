@@ -11,6 +11,7 @@ import me.meeshy.sdk.model.ConversationEventDeltas
 import me.meeshy.sdk.model.MessageMergeGuards
 import me.meeshy.sdk.model.MessageMergePolicy
 import me.meeshy.sdk.model.ReplyReferenceBuilder
+import me.meeshy.sdk.model.ServedSignalAdmission
 import me.meeshy.sdk.model.PendingRowEventReplay
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.sdk.net.MeeshyApi
@@ -102,9 +103,16 @@ internal class MessageIngestPipeline(
             val base = direct ?: optimistic
             // La citation se grave à la PREMIÈRE ingestion : un écho allégé ne dégrade jamais une citation riche déjà gravée.
             // Une vue unique déjà ouverte par ce lecteur entre scellée, même à sa première ingestion (#15897).
-            val incoming = if (base == null) sealedIfOpened(ReplyReferenceBuilder.engrave(served), openedHere = false) else served
+            // Un message chiffré de bout en bout entre sans les réactions ni l'épingle que la charge lui prête (#24341).
+            val incoming = if (base == null) {
+                ServedSignalAdmission.firstServed(sealedIfOpened(ReplyReferenceBuilder.engrave(served), openedHere = false))
+            } else {
+                served
+            }
             val fresh = MessageEntityFactory.cached(incoming, cachedAt = nowMillis, conversationId = filedUnder)
-            val merge = base?.let { merged(it, incoming, fresh, pending.guardsFor(incoming.id), heldBefore?.movedSince(it) == true) }
+            // Conversation apprise chiffrée : réactions et épingle de chaque ligne sont locales, celles d'avant l'activation aussi (#24343).
+            val guards = pending.guardsFor(incoming.id).copy(signalsAreLocal = regime?.isSealed(filedUnder) == true)
+            val merge = base?.let { merged(it, incoming, fresh, guards, heldBefore?.movedSince(it) == true) }
             val row = merge?.row ?: fresh
             if (merge?.disavowed == true) disavowed += incoming.id
             rowIdOfMessage[incoming.id] = row.id

@@ -23,7 +23,10 @@ class ReactionReadStatusApplierTest {
     private val added = MutableSharedFlow<ReactionUpdateEvent>()
     private val removed = MutableSharedFlow<ReactionUpdateEvent>()
     private val readStatus = MutableSharedFlow<ReadStatusUpdatedEvent>()
-    private val rows = mockk<ReactionRowStore> { coEvery { rows(any()) } returns emptyList() }
+    private val rows = mockk<ReactionRowStore> {
+        coEvery { rows(any()) } returns emptyList()
+        coEvery { admitsServedEcho(any(), any()) } returns true
+    }
     private val messages = mockk<MessageRepository>(relaxed = true)
 
     private fun registrar(open: OpenConversationLookup = OpenConversationLookup.None) = RecordingRegistrar().also {
@@ -59,6 +62,16 @@ class ReactionReadStatusApplierTest {
         coEvery { rows.record("m1", "🔥", false, any(), "bob", "me", any()) } returns true
         registrar().deliver(removed, reaction())
         coVerify(exactly = 1) { messages.applyReactionDelta("m1", "🔥", -1) }
+    }
+
+    /** #24341 — la passerelle ne sait rien des réactions d'une ligne chiffrée de bout en bout : celle qu'elle annonce est fabriquée. */
+    @Test
+    fun `une reaction annoncee en clair n atteint pas une ligne chiffree de bout en bout`() = runTest {
+        coEvery { rows.admitsServedEcho("m1", any()) } returns false
+        registrar().deliver(added, reaction())
+        registrar().deliver(removed, reaction())
+        coVerify(exactly = 0) { rows.record(any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { messages.applyReactionDelta(any(), any(), any()) }
     }
 
     @Test

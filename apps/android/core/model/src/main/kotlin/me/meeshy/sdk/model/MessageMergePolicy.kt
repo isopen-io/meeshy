@@ -31,6 +31,11 @@ data class MessageMergeGuards(
     val pendingDelete: Boolean = false,
     val pendingReaction: Boolean = false,
     val pendingPin: Boolean = false,
+    /**
+     * La conversation est apprise chiffrée de bout en bout : les réactions et l'épingle de TOUTES ses lignes, celles écrites
+     * avant l'activation comprises, voyagent en signaux (#24343, iso iOS `MergeGuards.signalsAreLocal`).
+     */
+    val signalsAreLocal: Boolean = false,
 )
 
 /**
@@ -74,7 +79,7 @@ object MessageMergePolicy {
         incoming: ApiMessage,
         guards: MessageMergeGuards = MessageMergeGuards(),
     ): MessageMergeOutcome {
-        val kept = if (signalsAreLocal(existing, incoming)) guards.copy(pendingReaction = true, pendingPin = true) else guards
+        val kept = if (guards.signalsAreLocal || signalsAreLocal(existing, incoming)) guards.copy(pendingReaction = true, pendingPin = true) else guards
         var next = incoming
         next = mergedEdit(next, existing, incoming, guards)
         next = mergedDeletion(next, existing, incoming, guards)

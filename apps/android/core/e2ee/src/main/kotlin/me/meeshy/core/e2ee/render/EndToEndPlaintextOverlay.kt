@@ -7,8 +7,6 @@ import me.meeshy.core.e2ee.store.isSameAccount
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.EndToEndSeal
-import me.meeshy.sdk.model.MessageEffectFlags
-import me.meeshy.sdk.model.isoToEpochMillisOrNull
 
 /**
  * **Le clair d'un message chiffré de bout en bout ne s'écrit que dans le coffre E2EE** (miroir de
@@ -26,6 +24,8 @@ import me.meeshy.sdk.model.isoToEpochMillisOrNull
  * reste scellé, et dit POURQUOI ([EndToEndSeal], #18983) : en attente, illisible, à lire après une mise à jour (#18980),
  * ou écrit sur un autre de mes appareils. Un message que son auteur authentifié a supprimé pour tous (#18981) se rend
  * supprimé, sans plus aucun clair au coffre.
+ *
+ * La projection ne dit jamais quoi EFFACER (#24341) : l'état d'une ligne (échue, vue une fois) vient de la passerelle.
  */
 public object EndToEndPlaintextOverlay {
 
@@ -55,22 +55,6 @@ public object EndToEndPlaintextOverlay {
             encryptionMode = E2eeWire.MODE,
         )
     }
-
-    /**
-     * Les clés à retirer du coffre pour un message échu ou vu une fois (#14633) : son clair n'a plus rien à faire sur
-     * l'appareil. Vide pour un message vivant, et pour une pierre tombale (#14656) : celle d'une suppression lancée ici
-     * peut encore être refusée par le serveur, et le coffre est la seule copie du clair. Une suppression CONFIRMÉE passe
-     * par la file durable `e2ee_plaintext_erasures`, comme sur iOS (`markDeletedAwaitingConfirmation`).
-     */
-    public fun erasableKeys(message: ApiMessage, readerUserId: String, nowMillis: Long): List<String> =
-        if (isEndToEnd(message) && isGone(message, nowMillis)) keysOf(message, readerUserId) else emptyList()
-
-    private fun isEndToEnd(message: ApiMessage): Boolean =
-        message.isEncrypted == true || EndToEndRegime.isEndToEnd(message.encryptionMode)
-
-    private fun isGone(message: ApiMessage, nowMillis: Long): Boolean =
-        isoToEpochMillisOrNull(message.expiresAt)?.let { it <= nowMillis } == true ||
-            (message.consumedByMe == true && message.effects.has(MessageEffectFlags.VIEW_ONCE))
 
     private fun isInPlace(content: E2eeContent, senderUserId: String, message: ApiMessage, conversationId: String): Boolean {
         val author = announcedAuthor(message) ?: return false

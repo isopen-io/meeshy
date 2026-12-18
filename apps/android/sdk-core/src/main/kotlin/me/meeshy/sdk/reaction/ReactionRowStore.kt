@@ -8,6 +8,7 @@ import me.meeshy.sdk.conversation.CachedMessageUpdater
 import me.meeshy.sdk.model.MessageReactionRows
 import me.meeshy.sdk.model.ReactionLedger
 import me.meeshy.sdk.model.ReactionRow
+import me.meeshy.sdk.model.ServedSignalAdmission
 import me.meeshy.sdk.session.AccountFence
 
 /**
@@ -24,6 +25,14 @@ class ReactionRowStore internal constructor(private val updater: CachedMessageUp
 
     /** Les lignes gardées du message, `null` si le message ou ses lignes sont inconnus. */
     suspend fun rows(messageId: String): List<ReactionRow>? = updater.find(messageId)?.reactionRows
+
+    /**
+     * Un `reaction:added|removed` annoncé EN CLAIR par la passerelle peut-il toucher ce message (#24341) ? Jamais une ligne
+     * chiffrée de bout en bout, ni une ligne d'une conversation apprise chiffrée ([conversationSealed]) : leurs réactions
+     * ne viennent que de signaux chiffrés. Un message encore inconnu se juge à son arrivée (`PendingRowEventReplay`).
+     */
+    suspend fun admitsServedEcho(messageId: String, conversationSealed: Boolean): Boolean =
+        ServedSignalAdmission.applies(conversationSealed, updater.find(messageId)?.encryptionMode)
 
     /**
      * Range l'écho socket d'une réaction. Rend `true` quand les LIGNES ont bougé (faux : doublon, borne atteinte ou

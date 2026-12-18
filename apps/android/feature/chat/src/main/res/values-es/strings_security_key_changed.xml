@@ -5,4 +5,8 @@
     <string name="chat_security_key_changed_anonymous">La clave de seguridad de tu contacto ha cambiado</string>
     <string name="chat_security_key_changed_detail">Teléfono nuevo o aplicación reinstalada. En caso de duda, pregúntale por otro medio.</string>
     <string name="chat_security_key_changed_read">Entendido</string>
+    <!-- Un appareil s'est ajouté au compte d'un contact (#24342). -->
+    <string name="chat_security_device_added">%1$s ha añadido un nuevo dispositivo</string>
+    <string name="chat_security_device_added_anonymous">Tu contacto ha añadido un nuevo dispositivo</string>
+    <string name="chat_security_device_added_detail">Tus mensajes llegan ahora también a ese dispositivo. En caso de duda, pregúntale por otro medio.</string>
 </resources>

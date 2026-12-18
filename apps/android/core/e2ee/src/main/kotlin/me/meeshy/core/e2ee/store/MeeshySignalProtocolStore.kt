@@ -23,9 +23,10 @@ import org.signal.libsignal.protocol.state.SignedPreKeyRecord
  * store se construit pour une transaction et ne lui survit pas : un déchiffrement et le nouvel état du ratchet partent
  * ensemble ou pas du tout (l'API Java de libsignal n'a pas de contexte de transaction, la transaction est le store).
  *
- * Confiance : TOFU avec alerte (spec § 4.1 et § 7.3) pour un CONTACT : sa clé remplacée laisse une trace que le fil dit
- * ([E2eeIdentityChanges], #18982). Un ENVOI vers un de MES autres appareils n'est
- * permis que sous la clé épinglée à son approbation, vérifiée ici, dans la transaction même de libsignal.
+ * Confiance : TOFU avec alerte (spec § 4.1 et § 7.3) pour un CONTACT : sa clé remplacée (#18982) et un appareil ajouté
+ * sous un numéro jamais vu (#24342) laissent une trace que le fil dit ([E2eeIdentityChanges]). Un ENVOI vers un de MES
+ * autres appareils n'est permis que sous la clé épinglée à son approbation, vérifiée ici, dans la transaction même de
+ * libsignal ; mes appareils ne se disent jamais « ajoutés ».
  */
 public class MeeshySignalProtocolStore(
     private val identity: E2eeLocalIdentity,
@@ -35,6 +36,8 @@ public class MeeshySignalProtocolStore(
 ) : SignalProtocolStore {
 
     private fun key(address: SignalProtocolAddress): String = "${address.name}.${address.deviceId}"
+
+    private fun isOwn(address: SignalProtocolAddress): Boolean = ownUserId != null && isSameAccount(address.name, ownUserId)
 
     // IdentityKeyStore
 
@@ -46,13 +49,13 @@ public class MeeshySignalProtocolStore(
         val serialized = identityKey.serialize()
         val previous = transaction.load(RecordKind.REMOTE_IDENTITY, key(address))
         transaction.save(RecordKind.REMOTE_IDENTITY, key(address), serialized)
-        if (previous == null || previous.contentEquals(serialized)) return IdentityKeyStore.IdentityChange.NEW_OR_UNCHANGED
-        E2eeIdentityChanges.record(address.name, address.deviceId, nowMillis(), transaction)
-        return IdentityKeyStore.IdentityChange.REPLACED_EXISTING
+        val change = E2eeIdentityChanges.observe(address.name, address.deviceId, previous, serialized, !isOwn(address), nowMillis(), transaction)
+        if (change == E2eeIdentityChangeKind.KEY_REPLACED) return IdentityKeyStore.IdentityChange.REPLACED_EXISTING
+        return IdentityKeyStore.IdentityChange.NEW_OR_UNCHANGED
     }
 
     override fun isTrustedIdentity(address: SignalProtocolAddress, identityKey: IdentityKey, direction: IdentityKeyStore.Direction): Boolean {
-        if (direction != IdentityKeyStore.Direction.SENDING || ownUserId == null || !isSameAccount(address.name, ownUserId)) return true
+        if (direction != IdentityKeyStore.Direction.SENDING || !isOwn(address)) return true
         return E2eeOwnDeviceApprovals.pinned(address.deviceId, transaction)?.contentEquals(identityKey.serialize()) == true
     }
 

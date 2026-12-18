@@ -365,8 +365,6 @@ class ServedPlaintextErasureTest {
         val vault = mapOf("m1" to E2eePlaintextEntry.Readable(E2eeContent.compose("Bonjour", "fr", null, "c1", "cid_1", 1L), "me"))
 
         writer.deleteOptimistic("m1")
-        val tombstone = harness.cachedMessage("m1")
-        assertThat(EndToEndPlaintextOverlay.erasableKeys(tombstone, "me", harness.clock.now)).isEmpty()
         assertThat(erasures.keys()).isEmpty()
 
         writer.markUndeleted("m1")

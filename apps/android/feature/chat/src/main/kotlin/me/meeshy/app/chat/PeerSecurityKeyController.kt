@@ -1,5 +1,6 @@
 package me.meeshy.app.chat
 
+import androidx.annotation.StringRes
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -15,16 +16,39 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import me.meeshy.feature.chat.R
 import me.meeshy.sdk.e2ee.libsignal.PeerSecurityKeyAlerts
 import me.meeshy.sdk.e2ee.libsignal.PeerSecurityKeyChanges
+import me.meeshy.sdk.e2ee.libsignal.PeerSecurityKeyEvent
 import me.meeshy.sdk.model.e2ee.PeerFirstName
 
-/** « La clé de sécurité de X a changé » : le prénom du pair (vide : la phrase sans nom) et ce qui est montré. */
-data class PeerSecurityKeyBanner(val peerFirstName: String, val changes: PeerSecurityKeyChanges)
+/** Les phrases de la bannière : le titre avec le prénom, le titre sans nom, et ce que cela veut dire. */
+data class PeerSecurityKeyWording(@StringRes val named: Int, @StringRes val anonymous: Int, @StringRes val detail: Int)
 
 /**
- * #18982 — dans un tête-à-tête chiffré de bout en bout, une clé de contact remplacée se DIT, et reste dite jusqu'à ce que
- * l'utilisateur la lise : c'est un nouveau téléphone, ou quelqu'un qui se fait passer pour ce contact.
+ * « La clé de sécurité de X a changé » ou « X a ajouté un nouvel appareil » : le prénom du pair (vide : la phrase sans nom)
+ * et ce qui est montré. Une clé remplacée l'emporte sur un appareil ajouté.
+ */
+data class PeerSecurityKeyBanner(val peerFirstName: String, val changes: PeerSecurityKeyChanges) {
+    val wording: PeerSecurityKeyWording
+        get() = when (changes.event) {
+            PeerSecurityKeyEvent.KEY_REPLACED -> PeerSecurityKeyWording(
+                named = R.string.chat_security_key_changed,
+                anonymous = R.string.chat_security_key_changed_anonymous,
+                detail = R.string.chat_security_key_changed_detail,
+            )
+            PeerSecurityKeyEvent.DEVICE_ADDED -> PeerSecurityKeyWording(
+                named = R.string.chat_security_device_added,
+                anonymous = R.string.chat_security_device_added_anonymous,
+                detail = R.string.chat_security_device_added_detail,
+            )
+        }
+}
+
+/**
+ * #18982, #24342 — dans un tête-à-tête chiffré de bout en bout, une clé de contact remplacée ou un appareil ajouté à son
+ * compte se DIT, et reste dit jusqu'à ce que l'utilisateur le lise : c'est un nouveau téléphone, ou quelqu'un qui se fait
+ * passer pour ce contact.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PeerSecurityKeyController @Inject constructor(private val alerts: PeerSecurityKeyAlerts) : ChatController {

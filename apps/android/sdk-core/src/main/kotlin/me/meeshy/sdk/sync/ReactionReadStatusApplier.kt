@@ -4,6 +4,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.conversation.OpenConversationLookup
+import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.model.ReactionLedger
 import me.meeshy.sdk.model.ReactionUpdateEvent
 import me.meeshy.sdk.model.isOwnEcho
@@ -20,6 +21,9 @@ import me.meeshy.sdk.socket.MessageSocketManager
  * garde la main sur ses réactions (son contrôleur ajoute l'animation et la feuille « qui a réagi ») : le
  * relais ne compte pas une seconde fois ce que l'écran compte déjà. Un accusé de lecture ne fait monter
  * que les coches de MES messages, jamais ne les baisse.
+ *
+ * Une réaction annoncée en clair n'atteint jamais une ligne chiffrée de bout en bout, ni une conversation apprise
+ * chiffrée (#24341) : la passerelle n'en sait rien, celle-là serait fabriquée.
  */
 @Singleton
 class ReactionReadStatusApplier @Inject constructor(
@@ -28,6 +32,7 @@ class ReactionReadStatusApplier @Inject constructor(
     private val rows: ReactionRowStore,
     private val session: SessionRepository,
     private val openConversations: OpenConversationLookup,
+    private val regime: EndToEndRegimeLedger = EndToEndRegimeLedger.None,
 ) : RealtimeCacheApplier {
 
     override fun subscribe(registrar: RelayRegistrar) {
@@ -39,6 +44,7 @@ class ReactionReadStatusApplier @Inject constructor(
 
     internal suspend fun react(event: ReactionUpdateEvent, adding: Boolean) {
         if (openConversations.isOpen(event.conversationId)) return
+        if (!rows.admitsServedEcho(event.messageId, regime.isSealed(event.conversationId))) return
         val me = session.currentUser.value?.id
         val moved = rows.record(
             messageId = event.messageId,
