@@ -557,6 +557,23 @@ class CallSignalManagerTest {
     // --- Outbound: the WebRTC-plumbing emits (iOS payload-key parity) ---
 
     @Test
+    fun `clearStaleLines emits force-leave by conversation then waits 250 ms`() = runTest {
+        val (managerAndSocket, _) = managerWithHandlers()
+        val (manager, socket) = managerAndSocket
+        val payload = slot<JSONObject>()
+
+        val settled = async { manager.clearStaleLines("conv-7") }
+        runCurrent()
+
+        verify(exactly = 1) { socket.emit("call:force-leave", capture(payload)) }
+        assertThat(payload.captured.getString("conversationId")).isEqualTo("conv-7")
+        assertThat(settled.isCompleted).isFalse()
+        testScheduler.advanceTimeBy(CallSignalManager.FORCE_LEAVE_SETTLE_MS)
+        runCurrent()
+        assertThat(settled.isCompleted).isTrue()
+    }
+
+    @Test
     fun `emitRequestIceServers sends call request-ice-servers with the callId payload`() {
         val (managerAndSocket, _) = managerWithHandlers()
         val (manager, socket) = managerAndSocket

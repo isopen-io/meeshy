@@ -1,6 +1,7 @@
 package me.meeshy.sdk.socket
 
 import me.meeshy.sdk.model.socket.SocketEventNames
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -224,6 +225,24 @@ class CallSignalManager internal constructor(
             }
         }
         return raw?.let(CallInitiateAckParser::parse) ?: CallInitiateResult.Timeout
+    }
+
+    /**
+     * iOS `emitCallForceLeave` : `call:force-leave` par conversation, sans `callId`. La passerelle clôt toute ligne où
+     * ce compte est resté participant (crash, kill de l'app), sinon `call:initiate` répond `CALL_ALREADY_ACTIVE`.
+     * Idempotent : sans zombie, rien ne change.
+     */
+    fun emitForceLeave(conversationId: String) =
+        socketManager.emit(SocketEventNames.CALL_FORCE_LEAVE, JSONObject().put("conversationId", conversationId))
+
+    /**
+     * Pré-vol d'un nouvel appel (iOS `CallOutgoingDial`) : [emitForceLeave], puis [FORCE_LEAVE_SETTLE_MS] pour laisser la
+     * passerelle valider le nettoyage avant `call:initiate`. La socket est attendue d'abord : un emit sans socket est jeté.
+     */
+    suspend fun clearStaleLines(conversationId: String) {
+        if (!awaitSocketConnected()) return
+        emitForceLeave(conversationId)
+        delay(FORCE_LEAVE_SETTLE_MS)
     }
 
     /**
@@ -570,6 +589,9 @@ class CallSignalManager internal constructor(
          * de perdre un appel qu'un connect à 12 s aurait sauvé.
          */
         const val CONNECT_WAIT_MS = 30_000L
+
+        /** iOS : 250 ms entre le force-leave et `call:initiate`, le temps du commit côté passerelle. */
+        const val FORCE_LEAVE_SETTLE_MS = 250L
 
         /** Message du fast-fail quand la socket n'a jamais connecté dans la fenêtre. */
         const val SOCKET_OFFLINE = "socket not connected"
