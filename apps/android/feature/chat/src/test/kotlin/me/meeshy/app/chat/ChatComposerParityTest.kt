@@ -84,6 +84,7 @@ class ChatComposerParityTest {
         onDraftChange: (String) -> Unit = {},
         offersMentions: Boolean = false,
         onPanelOpenChange: (Boolean) -> Unit = {},
+        configuration: me.meeshy.sdk.model.composer.ComposerConfiguration = me.meeshy.sdk.model.composer.ComposerConfiguration.CONVERSATION,
     ) {
         MeeshyTheme(darkTheme = false) {
             ChatComposer(
@@ -97,6 +98,7 @@ class ChatComposerParityTest {
                 effects = effects, onToggleEffect = onToggleEffect, onSelectEphemeralChoice = onSelectEphemeralChoice,
                 offersMentions = offersMentions,
                 onPanelOpenChange = onPanelOpenChange,
+                configuration = configuration,
             )
         }
     }
@@ -414,5 +416,29 @@ class ChatComposerParityTest {
             R.string.composer_emoji_door,
             R.string.composer_mention_door,
         )
+    }
+
+    @Test
+    fun `#24432 a draft past the limit keeps every character and the counter goes negative`() {
+        val over = "a".repeat(2_012)
+        compose.setContent { Composer(draft = over, configuration = me.meeshy.sdk.model.composer.ComposerConfiguration.COMMENT) }
+        compose.onNodeWithText("\u221212").assertExists()
+        assertThat(compose.onNode(hasSetTextAction()).fetchSemanticsNode().config[SemanticsProperties.EditableText].text).hasLength(2_012)
+    }
+
+    @Test
+    fun `#24432 the counter appears fifty characters from the limit and counts what is left`() {
+        compose.setContent {
+            Composer(draft = "a".repeat(1_953), configuration = me.meeshy.sdk.model.composer.ComposerConfiguration.COMMENT)
+        }
+        compose.onNodeWithText("47").assertExists()
+    }
+
+    @Test
+    fun `#24432 far from the limit the counter stays hidden`() {
+        compose.setContent {
+            Composer(draft = "a".repeat(1_000), configuration = me.meeshy.sdk.model.composer.ComposerConfiguration.COMMENT)
+        }
+        compose.onNodeWithText("1000").assertDoesNotExist()
     }
 }

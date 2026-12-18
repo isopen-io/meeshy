@@ -13,8 +13,8 @@ import me.meeshy.sdk.model.composer.ComposerCounterState
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
- * Le compteur « n/max » de la bande de fin (iOS `topToolbar`) : monospace semibold 11, muet
- * puis rouge à la limite, apparition et disparition en fondu. La loi vit dans
+ * Le compteur de la bande de fin (iOS `topToolbar`) : monospace semibold 11, qui compte ce qui reste
+ * puis rouge en négatif, apparition et disparition en fondu. La loi vit dans
  * [me.meeshy.sdk.model.composer.ComposerCounterLaw].
  */
 @Composable
@@ -24,7 +24,7 @@ internal fun ComposerCharacterCounter(state: ComposerCounterState, modifier: Mod
         if (visible != null) {
             Text(
                 text = visible.label,
-                color = if (visible.atLimit) MeeshyTheme.tokens.error else MeeshyTheme.tokens.textSecondary,
+                color = if (visible.overLimit) MeeshyTheme.tokens.error else MeeshyTheme.tokens.textSecondary,
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.SemiBold,

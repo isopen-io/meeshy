@@ -67,7 +67,7 @@ public data class ComposerConfiguration(
                 (if (picksPlace) emptySet() else setOf(ComposerCapability.LOCATION)),
         )
 
-    public fun bounded(text: String): String = maxLength?.let(text::take) ?: text
+    public fun exceeds(text: String): Boolean = ComposerCounterLaw.blocksSend(text.length, maxLength)
 
     public fun without(capability: ComposerCapability): ComposerConfiguration = copy(capabilities = capabilities - capability)
 

@@ -266,7 +266,6 @@ internal fun ChatComposer(
         val start = ComposerTextFormat.graphemeIndex(text, fieldValue.selection.min)
         val end = ComposerTextFormat.graphemeIndex(text, fieldValue.selection.max)
         val r = ComposerTextFormat.toggle(text, start, end, style)
-        if (configuration.bounded(r.text) != r.text) return
         fieldValue = TextFieldValue(
             r.text,
             TextRange(ComposerTextFormat.utf16Offset(r.text, r.start), ComposerTextFormat.utf16Offset(r.text, r.end)),
@@ -376,8 +375,13 @@ internal fun ChatComposer(
         }
         reportLaunchConsumed()
     }
+    val overLimit = configuration.exceeds(draft)
     fun sendFromKeyboard() {
         if (!(hasContent || isEditing) || !(canSend && (isEditing || slowMode.canSend))) return
+        if (overLimit) {
+            haptics.error()
+            return
+        }
         interact()
         haptics.light()
         awaitingHostEmpty = true
@@ -593,7 +597,7 @@ internal fun ChatComposer(
                             attachmentCount = ComposerPlusBadge.count(pendingAttachmentCount),
                             attachmentTrayOpen = attachmentTrayOpen,
                             hasSomethingToSend = hasContent || isEditing,
-                            sendEnabled = canSend && (isEditing || slowMode.canSend),
+                            sendEnabled = canSend && !overLimit && (isEditing || slowMode.canSend),
                             accentColor = accentColor,
                             secondaryColor = secondaryColor,
                             iconTint = iconTint,
@@ -626,7 +630,7 @@ internal fun ChatComposer(
                                 onMention = {
                                     interact()
                                     haptics.light()
-                                    val opened = configuration.bounded(MentionComposer.opening(fieldValue.text))
+                                    val opened = MentionComposer.opening(fieldValue.text)
                                     fieldValue = TextFieldValue(opened, TextRange(opened.length))
                                     onDraftChange(opened)
                                     runCatching { focusRequester.requestFocus() }
@@ -660,8 +664,7 @@ internal fun ChatComposer(
                             onFieldChange = { typed ->
                                 val resolved = returnKey.resolve(fieldValue, typed)
                                 val kept = resolved.value
-                                val bounded = configuration.bounded(kept.text)
-                                val newValue = if (bounded == kept.text) kept else TextFieldValue(bounded, TextRange(bounded.length))
+                                val newValue = kept
                                 if (newValue.text != fieldValue.text && dock.state.isPanelOpen) dock.fieldFocused()
                                 if (newValue.text != fieldValue.text) awaitingHostEmpty = false
                                 fieldValue = newValue
