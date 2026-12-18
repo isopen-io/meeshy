@@ -488,7 +488,6 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Share/ShareContentZone.swift",
         "apps/ios/Meeshy/Features/Navigation/Router.swift",  // 27
         "apps/ios/Meeshy/Features/Navigation/Router+DeepLinks.swift",
-        "apps/ios/Meeshy/Features/Main/Components/EffectsPickerView.swift",  // 24
         "apps/ios/Meeshy/Features/Links/Views/CreateTrackingLinkView.swift",  // 24
         "apps/ios/Meeshy/Features/Profile/Views/ProfileUserPostsList.swift",  // 10
         "apps/ios/Meeshy/Features/Profile/ViewModels/ProfileUserPostsViewModel.swift",  // 14

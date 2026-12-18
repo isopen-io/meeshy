@@ -26,6 +26,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import me.meeshy.sdk.mediahub.BackgroundPhotoSource
 import me.meeshy.sdk.model.appearance.AppearanceCatalog
+import me.meeshy.sdk.model.appearance.AppearanceDesign
 import me.meeshy.sdk.model.appearance.ConversationAppearance
 import me.meeshy.sdk.model.appearance.ConversationBackgroundPhotoVerdict
 import me.meeshy.sdk.model.appearance.ConversationBackgroundResolution
@@ -41,6 +42,10 @@ import me.meeshy.ui.theme.hexColor
 /**
  * Ce que le fil lit du choix personnel du lecteur : l'accent EFFECTIF (le personnel s'il est choisi, sinon l'accent
  * calculé de la conversation) et le fond à peindre. Immuable pour la composition ; un nouveau choix en crée un neuf.
+ *
+ * Sans choix, ou quand le choix ne se peint pas, le fond est le fond signature du TYPE de la conversation
+ * ([conversationType], #24350, miroir de `backdropViewOf` web) ; [signature] (le fond Signature animé d'avant) ne se
+ * peint que si ce dessin manque.
  */
 @Stable
 internal class ConversationAppearanceHost(
@@ -51,16 +56,28 @@ internal class ConversationAppearanceHost(
     val photoHeaders: (BackgroundPhotoSource) -> Map<String, String>,
     val isDark: Boolean,
     val signature: SignatureBackground? = null,
+    /** `null` tant que la conversation n'est pas lue : rien ne se devine, Signature reste. */
+    val conversationType: String? = null,
 ) {
-    val resolution: ConversationBackgroundResolution
-        get() = catalog?.let { ConversationBackgroundResolution.resolve(appearance, isDark, it) } ?: ConversationBackgroundResolution.Signature
+    /** Le fond signature du type de la conversation, s'il est connu et que le catalogue le porte. */
+    val typeSignature: AppearanceDesign? by lazy(LazyThreadSafetyMode.NONE) {
+        conversationType?.let { type -> catalog?.conversationDefaultWallpaper(type) }
+    }
+
+    val resolution: ConversationBackgroundResolution by lazy(LazyThreadSafetyMode.NONE) {
+        catalog?.let { ConversationBackgroundResolution.resolve(appearance, isDark, it, typeSignature) } ?: ConversationBackgroundResolution.Signature
+    }
+
+    /** Ce qui se peint à la place d'un choix qui ne se peint plus (photo disparue) : le fond du type, sinon Signature. */
+    val fallbackResolution: ConversationBackgroundResolution
+        get() = ConversationBackgroundResolution.signatureOf(typeSignature)
 
     /** L'accent PERSONNEL choisi (jamais le calculé) : il colore la bulle envoyée ; `null` = indigo de marque. */
     val personalAccentHex: String?
         get() = catalog?.let { ConversationBackgroundResolution.personalAccentHex(appearance, isDark, it) }
 
     fun withSignature(signature: SignatureBackground?): ConversationAppearanceHost =
-        ConversationAppearanceHost(accentHex, appearance, catalog, photoSource, photoHeaders, isDark, signature)
+        ConversationAppearanceHost(accentHex, appearance, catalog, photoSource, photoHeaders, isDark, signature, conversationType)
 
     companion object {
         val NONE = ConversationAppearanceHost(null, ConversationAppearance.DEFAULT, null, { BackgroundPhotoSource(null, "") }, { emptyMap() }, false)
@@ -77,20 +94,25 @@ internal fun rememberConversationAppearance(
     val ui by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(conversationId) { if (conversationId.isNotBlank()) viewModel.start(conversationId) }
     val isDark = MeeshyTheme.isDark
-    return remember(ui.appearance, ui.catalog, computedAccentHex, isDark) {
+    return remember(ui.appearance, ui.catalog, ui.conversationType, computedAccentHex, isDark) {
         val accent = if (computedAccentHex == null) null else {
             ui.catalog?.let { ConversationBackgroundResolution.effectiveAccentHex(ui.appearance, computedAccentHex, isDark, it) } ?: computedAccentHex
         }
-        ConversationAppearanceHost(accent, ui.appearance, ui.catalog, viewModel::photoSource, viewModel::photoHeaders, isDark)
+        ConversationAppearanceHost(accent, ui.appearance, ui.catalog, viewModel::photoSource, viewModel::photoHeaders, isDark, conversationType = ui.conversationType)
     }
 }
 
-/** Le fond choisi, posé sous le fil : Signature ne peint rien (le fond de marque est dessous), le reste fond en 180 ms. */
+/**
+ * Le fond posé sous le fil : le choix du lecteur, sinon le fond signature du type ; Signature sans dessin ne peint rien
+ * (le fond de marque est dessous). Un changement fond en 180 ms. [drift] (#24363) : la distance défilée par le fil, que
+ * suit une tuile droite — `null` la garde fixe.
+ */
 @Composable
-internal fun ConversationBackgroundLayer(host: ConversationAppearanceHost) {
-    if (host.appearance.isDefault && host.signature == null) return
-    Crossfade(targetState = host.resolution, animationSpec = tween(180), label = "conversation-background") { resolution ->
-        ConversationBackgroundPaint(resolution, host)
+internal fun ConversationBackgroundLayer(host: ConversationAppearanceHost, drift: ThreadBackdropDrift? = null) {
+    val shown = host.resolution
+    if (shown == ConversationBackgroundResolution.Signature && host.signature == null) return
+    Crossfade(targetState = shown, animationSpec = tween(180), label = "conversation-background") { resolution ->
+        ConversationBackgroundPaint(resolution, host, drift)
     }
 }
 
@@ -99,13 +121,21 @@ internal fun ConversationBackgroundLayer(host: ConversationAppearanceHost) {
  * repeint à chaque pas du voile et du flou (#24154) — un fondu par pas de curseur ferait clignoter l'aperçu.
  */
 @Composable
-internal fun ConversationBackgroundPaint(resolution: ConversationBackgroundResolution, host: ConversationAppearanceHost) {
+internal fun ConversationBackgroundPaint(
+    resolution: ConversationBackgroundResolution,
+    host: ConversationAppearanceHost,
+    drift: ThreadBackdropDrift? = null,
+) {
     val base = Modifier.fillMaxSize().clearAndSetSemantics { }
     when (resolution) {
         ConversationBackgroundResolution.Signature -> host.signature?.let { ConversationAnimatedBackground(it.plan, hexColor(it.accentHex), hexColor(it.secondaryHex)) }
         // Dessin et couche se taisent chacun pour TalkBack : la boîte ne recouvre pas leur sémantique (#13952).
         is ConversationBackgroundResolution.Designed -> Box(Modifier.fillMaxSize().clipToBounds()) {
-            AppearanceDesignView(resolution.design, host.isDark, host.accentHex ?: "#6366F1", Modifier.fillMaxSize())
+            // « Réduire les animations » : la tuile reste fixe, comme sur le web (`prefers-reduced-motion`).
+            val reduceMotion = LocalReduceMotion.current
+            val follows = drift?.takeUnless { reduceMotion }
+            val scrolled = remember(follows) { follows?.let { tracked -> { tracked.distancePx } } }
+            AppearanceDesignView(resolution.design, host.isDark, host.accentHex ?: "#6366F1", Modifier.fillMaxSize(), scrolled)
             PackLottieLayer(
                 resolution.design.lottie,
                 Modifier.fillMaxSize(),
@@ -114,12 +144,12 @@ internal fun ConversationBackgroundPaint(resolution: ConversationBackgroundResol
             )
         }
         is ConversationBackgroundResolution.Solid -> Box(base.background(me.meeshy.ui.theme.hexColor(resolution.hex)))
-        is ConversationBackgroundResolution.Photo -> PhotoLayer(resolution, host, base)
+        is ConversationBackgroundResolution.Photo -> PhotoLayer(resolution, host, base, drift)
     }
 }
 
 @Composable
-private fun PhotoLayer(photo: ConversationBackgroundResolution.Photo, host: ConversationAppearanceHost, modifier: Modifier) {
+private fun PhotoLayer(photo: ConversationBackgroundResolution.Photo, host: ConversationAppearanceHost, modifier: Modifier, drift: ThreadBackdropDrift?) {
     val source = remember(photo.attachmentId) { host.photoSource(photo.attachmentId) }
     val context = LocalContext.current
     val request = remember(source) {
@@ -127,9 +157,12 @@ private fun PhotoLayer(photo: ConversationBackgroundResolution.Photo, host: Conv
             host.photoHeaders(source).forEach { (name, value) -> addHeader(name, value) }
         }.build()
     }
-    // Une pièce disparue ou refusée (403/404/410) rend Signature ; une panne passagère garde la couche (verdict iOS).
+    // Une pièce disparue ou refusée (403/404/410) rend le fond du type ; une panne passagère garde la couche (verdict iOS).
     var failed by remember(photo.attachmentId) { mutableStateOf(false) }
-    if (failed) return
+    if (failed) {
+        ConversationBackgroundPaint(host.fallbackResolution, host, drift)
+        return
+    }
     val backdrop = MeeshyTheme.tokens.backgroundPrimary
     Box(modifier.background(backdrop).clipToBounds()) {
         AsyncImage(

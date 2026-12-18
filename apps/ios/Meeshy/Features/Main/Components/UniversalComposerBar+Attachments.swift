@@ -37,7 +37,7 @@ extension UniversalComposerBar {
             ComposerAddPanelView(seed: addPanelSeed, wiring: addPanelWiring(gallery: gallery), verb: panelSendVerb,
                                  selection: $drawerSelection.tab,
                                  surface: style == .dark ? .onMedia : .theme, tint: servedAccent,
-                                 accentHex: servedAccentHex, isDark: style == .dark,
+                                 accentHex: servedAccentHex, isDark: style == .dark, wholeGallery: panelDetent == .gallery,
                                  onClosePanel: { closeAttachMenu() }) {
                 mediaPanelGrabHandle
             } recents: {
@@ -177,6 +177,7 @@ extension UniversalComposerBar {
     var attachButton: some View {
         ComposerPlusButton(isOpen: showAttachOptions, count: plusCount, tint: servedAccent, iconColor: iconTint,
                            rotation: attachRotation) {
+            guard ComposerCameraPress.tapOpensCamera(longPressFired: oneLine.plusHeld) else { return oneLine.plusHeld = false }
             onAnyInteraction?()
             HapticFeedback.light()
             guard !showAttachOptions else { return handPanelToKeyboard() }
@@ -194,16 +195,15 @@ extension UniversalComposerBar {
     func showAttachmentCarousel(_ show: Bool) {
         let keyboardShown = isFocused || ownKeyboard.observer(host: hostKeyboard).isVisible // le clavier tient encore la place
         let arrival = attachmentPanelDetents.opening == .compact ? panelBar.seam.arrival(keyboardShown: keyboardShown) : .rises // #22694, #23181
-        if show {
-            panelKeyboard.forget()
-            if !showAttachOptions { panelDetent = attachmentPanelDetents.opening; panelFieldFocused = false; drawerSelection.recents = .opening() }
-            attachRotation += 90
-            isFocused = false
-            // Let the host dismiss any other bottom surface (e.g. an emoji
-            // panel) so the carousel never stacks on top of it.
-            onShowAttachments?()
-        }
         guard show else { return closeAttachMenu() }
+        ContentOpenTrace.shared.noteLink(.panel)
+        panelKeyboard.forget()
+        if !showAttachOptions { panelDetent = attachmentPanelDetents.opening; panelFieldFocused = false; drawerSelection.recents = .opening() }
+        attachRotation += 90
+        isFocused = false
+        // Let the host dismiss any other bottom surface (e.g. an emoji
+        // panel) so the carousel never stacks on top of it.
+        onShowAttachments?()
         setPanel(open: true, arrival: arrival)
     }
 

@@ -21,9 +21,11 @@ protocol ConversationCommandProviding: AnyObject {
     ) async -> ConversationCommandFailure?
     func removeAttachment(messageId: String, attachmentId: String, original: [MeeshyMessageAttachment]) async -> ConversationCommandFailure?
     func togglePin(messageId: String, serverId: String, previous: MessagePinState, currentUserId: String?) async -> ConversationCommandFailure?
+    /// #24359 (H2) — `originalLanguage` est la langue DÉCLARÉE à l'édition ;
+    /// `nil` ⇒ la langue du message n'est pas réécrite.
     func editMessage(
         messageId: String, serverId: String, content: String, originalContent: String?,
-        beforeOptimisticWrite: () -> Void
+        originalLanguage: String?, beforeOptimisticWrite: () -> Void
     ) async -> ConversationCommandFailure?
     func compensate(_ payload: OfflineRetryExhausted, currentUserId: String, serverId: (String) -> String) async
 }
@@ -326,7 +328,7 @@ final class ConversationCommandHandler: ConversationCommandProviding {
 
     func editMessage(
         messageId: String, serverId: String, content: String, originalContent: String?,
-        beforeOptimisticWrite: () -> Void
+        originalLanguage: String? = nil, beforeOptimisticWrite: () -> Void
     ) async -> ConversationCommandFailure? {
         let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -337,12 +339,13 @@ final class ConversationCommandHandler: ConversationCommandProviding {
         let editedAt = try? await persistence.markEditedLocally(localId: messageId, newContent: trimmed, now: now())
         guard networkMonitor.isOnline else {
             try? await offlineQueue.enqueueEdit(OfflineEditPayload(
-                messageId: serverId, clientMessageId: messageId, content: trimmed, conversationId: conversationId
+                messageId: serverId, clientMessageId: messageId, content: trimmed, conversationId: conversationId,
+                originalLanguage: originalLanguage
             ))
             return nil
         }
         do {
-            _ = try await messageService.edit(messageId: serverId, content: trimmed)
+            _ = try await messageService.edit(messageId: serverId, content: trimmed, originalLanguage: originalLanguage)
             return nil
         } catch {
             if let original = originalContent, let editedAt {

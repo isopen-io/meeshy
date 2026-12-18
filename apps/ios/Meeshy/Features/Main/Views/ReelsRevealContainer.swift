@@ -158,9 +158,13 @@ nonisolated enum ReelsCover {
 /// `ConversationListView`), sur le fil principal, pendant que l'écran de la conversation se bâtissait.
 /// Recouverte, la liste ne suit plus les rendus de la racine ; ce qu'elle observe elle-même (non-lus,
 /// stories) reste vrai, et elle se remet à jour dès que la pile se vide.
+///
+/// La feuille d'un post (détente `.large`, #24213) la recouvre aussi : mesuré sur l'iPhone, chaque
+/// ouverture de post réévaluait la liste sept fois et ses rangées quarante-quatre (≈ 15 ms de fil
+/// principal) pendant que le post se bâtissait.
 nonisolated enum ConversationListCover {
-    static func isCovered(reelsCoverScreen: Bool, routeIsEmpty: Bool) -> Bool {
-        reelsCoverScreen || !routeIsEmpty
+    static func isCovered(reelsCoverScreen: Bool, routeIsEmpty: Bool, postSheetIsPresented: Bool) -> Bool {
+        reelsCoverScreen || !routeIsEmpty || postSheetIsPresented
     }
 }
 

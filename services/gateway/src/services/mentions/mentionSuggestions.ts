@@ -1,14 +1,17 @@
 /**
  * Suggestions d'autocomplete de mention — conversation et post.
  *
- * L'ORDRE (#14052, directive porteur 2026-10-31) : les CONNAISSANCES d'abord
- * (lien ≥ ACQUAINTANCE, du plus proche au plus lointain), puis les personnes du
- * CONTEXTE (auteur, commentateurs et réacteurs d'un post ; membres d'une
- * conversation), puis les CONTACTS de tout cercle (lien sous la connaissance,
- * carnet d'adresses apparié), puis l'annuaire. Une conversation FERMÉE ne
- * propose que ses membres, connaissances en tête. Chaque suggestion dit son
- * `group` ; `badge`, `inConversation` et `isFriend` gardent leur sens d'avant
- * (une personne du contexte, connaissance comprise, est badgée `conversation`).
+ * L'ORDRE (#24357, décision porteur 2026-12-17, qui retourne celui de #14052) :
+ * les personnes du CONTEXTE d'abord (membres d'une conversation ; auteur,
+ * commentateurs et réacteurs d'un post), puis les CONNAISSANCES (lien
+ * ≥ ACQUAINTANCE, du plus proche au plus lointain), puis les CONTACTS de tout
+ * cercle (lien sous la connaissance, carnet d'adresses apparié), puis
+ * l'annuaire — et l'annuaire seulement dans un contexte PUBLIC : une story
+ * réservée à un cercle n'y descend pas (`postReachesDirectory`). Une
+ * conversation FERMÉE ne propose que ses membres, connaissances en tête. Chaque
+ * suggestion dit son `group` ; `badge`, `inConversation` et `isFriend` gardent
+ * leur sens d'avant. La liste ne porte aucun libellé de groupe : le client
+ * l'affiche d'un seul tenant.
  *
  * Ce que la liste ne doit JAMAIS devenir (#14057, audit de #14055) : un oracle.
  * Qui a RÉAGI ne sort que pour le lecteur à qui `viewerListAccess` ouvre cette
@@ -50,7 +53,16 @@ import { AVATAR_RING_COLUMN, authorProfileDecor } from '../appearance/authorProf
 const logger = enhancedLogger.child({ module: 'MentionSuggestions' });
 
 /** D'où vient une suggestion — l'ordre de la liste suit l'ordre de cette énumération. */
-export type MentionSuggestionGroup = 'known' | 'context' | 'contact' | 'directory';
+export type MentionSuggestionGroup = 'context' | 'known' | 'contact' | 'directory';
+
+/**
+ * Un post descend-il jusqu'à l'annuaire ? Un post, un réel ou un mood oui ; une
+ * STORY seulement si elle est PUBLIQUE (#24357) — réservée à un cercle, elle
+ * ne propose que ses intervenants, les connaissances et les contacts.
+ */
+export function postReachesDirectory(post: { readonly type?: string | null; readonly visibility?: string | null }): boolean {
+  return post.type !== 'STORY' || post.visibility === 'PUBLIC';
+}
 
 export interface MentionSuggestion {
   id: string;
@@ -213,11 +225,6 @@ type Ties = {
   readonly below: readonly CompteLie[];
   readonly levelOf: ReadonlyMap<string, RelationLevel>;
 };
-
-/** Une connaissance qui est AUSSI du contexte en porte le drapeau et le badge. */
-function inContextIf(suggested: MentionSuggestion, contextIds: ReadonlySet<string>): MentionSuggestion {
-  return contextIds.has(suggested.id) ? { ...suggested, inConversation: true, badge: 'conversation' } : suggested;
-}
 
 function splitTies(ties: readonly CompteLie[]): Ties {
   return {
@@ -448,7 +455,7 @@ export class MentionSuggestionFinder {
     );
   }
 
-  /** Conversation OUVERTE : connaissances, membres, contacts de tout cercle, annuaire. */
+  /** Conversation OUVERTE : membres, connaissances, contacts de tout cercle, annuaire. */
   private async openConversation(
     conversationId: string,
     currentUserId: string,
@@ -460,18 +467,39 @@ export class MentionSuggestionFinder {
       this.rankedMembers(conversationId, currentUserId),
       this.tiesOf(currentUserId)
     ]);
-    const memberIds = new Set(members.map(m => m.id));
-    const known = (await this.knownSuggestions(ties, currentUserId, matches)).map(s => inContextIf(s, memberIds));
-    const withKnown = appendUnique([], known);
     const withMembers = appendUnique(
-      withKnown,
+      [],
       members
         .filter(matches)
         .map(user => suggestion(user, { group: 'context', level: ties.levelOf.get(user.id), inContext: true }))
     );
-    if (withMembers.length >= MAX_SUGGESTIONS) return withMembers;
-    const withContacts = appendUnique(withMembers, await this.contactSuggestions(ties, currentUserId, matches));
-    return this.appendDirectory(withContacts, query, currentUserId, blocked);
+    return this.afterContext(withMembers, { ties, currentUserId, query, blocked, matches, reachesDirectory: true });
+  }
+
+  /** Après le contexte : connaissances, contacts de tout cercle, puis l'annuaire si le contexte est public. */
+  private async afterContext(
+    withContext: readonly MentionSuggestion[],
+    {
+      ties,
+      currentUserId,
+      query,
+      blocked,
+      matches,
+      reachesDirectory
+    }: {
+      readonly ties: Ties;
+      readonly currentUserId: string;
+      readonly query: string;
+      readonly blocked: ReadonlySet<string>;
+      readonly matches: (user: SuggestedUser) => boolean;
+      readonly reachesDirectory: boolean;
+    }
+  ): Promise<MentionSuggestion[]> {
+    if (withContext.length >= MAX_SUGGESTIONS) return [...withContext];
+    const withKnown = appendUnique(withContext, await this.knownSuggestions(ties, currentUserId, matches));
+    if (withKnown.length >= MAX_SUGGESTIONS) return withKnown;
+    const withContacts = appendUnique(withKnown, await this.contactSuggestions(ties, currentUserId, matches));
+    return reachesDirectory ? this.appendDirectory(withContacts, query, currentUserId, blocked) : withContacts;
   }
 
   async forConversation(conversationId: string, currentUserId: string, query: string): Promise<MentionSuggestion[]> {
@@ -550,8 +578,9 @@ export class MentionSuggestionFinder {
   }
 
   /**
-   * Contexte post (story, réel et mood compris — tous des `Post`) : connaissances,
-   * puis intervenants, puis contacts de tout cercle, puis l'annuaire. La garde est
+   * Contexte post (story, réel et mood compris — tous des `Post`) : intervenants,
+   * puis connaissances, puis contacts de tout cercle, puis l'annuaire si le post
+   * est un contexte public (`postReachesDirectory`). La garde est
    * celle du FIL (`resolveConsumptionTarget`) : un post — ou l'original d'une
    * republication simple — que l'appelant ne peut pas lire ne livre personne, et un
    * id malformé est un refus. Les réacteurs ne sortent que pour qui en lit la liste
@@ -602,17 +631,19 @@ export class MentionSuggestionFinder {
       this.threadParticipants(commentThreadOf(target), [thread.authorId, target.authorId], currentUserId, withReactors)
     ]);
 
-    const participantIds = new Set(participants.map(user => user.id));
-    const known = (await this.knownSuggestions(ties, currentUserId, matches)).map(s => inContextIf(s, participantIds));
-    const withKnown = appendUnique([], known);
     const withContext = appendUnique(
-      withKnown,
+      [],
       participants
         .filter(matches)
         .map(user => suggestion(user, { group: 'context', level: ties.levelOf.get(user.id), inContext: true }))
     );
-    if (withContext.length >= MAX_SUGGESTIONS) return withContext;
-    const withContacts = appendUnique(withContext, await this.contactSuggestions(ties, currentUserId, matches));
-    return this.appendDirectory(withContacts, query, currentUserId, blocked);
+    return this.afterContext(withContext, {
+      ties,
+      currentUserId,
+      query,
+      blocked,
+      matches,
+      reachesDirectory: postReachesDirectory(target)
+    });
   }
 }

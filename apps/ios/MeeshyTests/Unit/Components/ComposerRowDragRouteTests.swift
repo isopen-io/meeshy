@@ -9,7 +9,7 @@ final class ComposerRowDragRouteTests: XCTestCase {
 
     private static let layoutPath = "Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift"
     private static let holdPath = "Meeshy/Features/Main/Components/ComposerRecordingHold.swift"
-    private static let platePath = "Meeshy/Features/Main/Components/ComposerRecordingPlate.swift"
+    private static let bandPath = "Meeshy/Features/Main/Components/ComposerVoiceBand.swift"
     private static let barPath = "Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift"
 
     // MARK: - Qui prend le doigt
@@ -73,20 +73,18 @@ final class ComposerRowDragRouteTests: XCTestCase {
         XCTAssertLessThan(column.lowerBound, formatBar.lowerBound, "la barre de format et la rangée partagent une colonne")
     }
 
-    /// Le bouton libellé du kit joue déjà son retour : la plaque n'en ajoute pas.
-    func test_eachPlateButton_playsOneHaptic() throws {
-        let plate = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.platePath))
-        XCTAssertFalse(plate.contains("HapticFeedback.medium()"), "envoyer joue son retour dans la barre, une seule fois")
-        let bar = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.barPath))
-        XCTAssertTrue(bar.contains("onKeep: keepRecordingFromPlate"), "Garder depuis la plaque ne rejoue pas le retour du kit")
+    /// #24360 — la rangée RESTE pendant la prise : la zone de maintien ne perd jamais la vue qui la porte,
+    /// et (+) devient × qui annule (I3).
+    func test_theRowStaysDuringATake_andPlusBecomesCancel() throws {
+        let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
+        XCTAssertFalse(layout.contains("recordingPlate"), "aucune plaque ne remplace plus la rangée")
+        XCTAssertTrue(layout.contains("ComposerRecordingCancelDoor(onCancel: cancelRecording"), "(+) devient × et annule")
+        XCTAssertTrue(layout.contains("if effectiveIsRecording { voiceBand }"), "l'onde vit dans la bande au-dessus du champ")
     }
 
-    /// La plaque garde sa hauteur quand le doigt la quitte, et ses issues
-    /// passent en disques quand le texte agrandi ne tient plus.
-    func test_thePlate_keepsItsHeight_andFitsLargeText() throws {
-        let plate = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.platePath))
-        XCTAssertFalse(plate.contains("if gesture == .holding { holdHint }"), "la ligne d'aide garde sa place au verrouillage")
-        XCTAssertTrue(plate.contains("ViewThatFits(in: .horizontal)"), "les libellés longs ou agrandis ne débordent pas")
-        XCTAssertTrue(plate.contains("MeeshyGlassButton("), "la forme compacte garde les teintes des issues, en disques")
+    /// Le ■ refuse en silence une prise trop courte : un retour d'erreur, rien ne part (I11).
+    func test_theStop_underTheMinimum_attachesNothing() throws {
+        let band = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.bandPath))
+        XCTAssertTrue(band.contains("guard ComposerVoiceBandLaw.outlasts(duration: duration) else { return HapticFeedback.error() }"))
     }
 }

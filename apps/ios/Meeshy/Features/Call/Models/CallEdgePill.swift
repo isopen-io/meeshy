@@ -11,12 +11,17 @@ nonisolated enum CallEdgePill {
     static let size = CGSize(width: 104, height: 36)
     static var cornerRadius: CGFloat { size.height / 2 }
 
-    /// La course, au-delà du bord, qui change la vignette en pilule.
-    static let pushCourse: CGFloat = 48
+    /// La course, au-delà du bord, qui change la vignette en pilule. #24371 — le doigt s'arrête au bord de l'écran :
+    /// la petite vignette (90 pt) tenue près de son centre ne le dépasse que d'une demi-largeur. À 48, une poussée
+    /// lente n'atteignait jamais la pilule et la vignette revenait au lâcher.
+    static let pushCourse: CGFloat = 28
     /// La course, hors du bord, qui rend la vignette.
     static let pullOffCourse: CGFloat = 72
     /// Un jet qui emmènerait la forme aussi loin décide sans forcer.
     static let flickCourse: CGFloat = 160
+    /// #24371 — la part du morphe que le doigt porte ; le ressort du lâcher joue le reste. Le doigt menait la forme
+    /// jusqu'au bout, et le lâcher n'avait plus rien à animer.
+    static let fingerShare: CGFloat = 0.5
 
     /// Le bord le plus proche et de combien la vignette le dépasse (0 tant qu'elle est dans l'écran).
     static func overshoot(of frame: CGRect, containerWidth: CGFloat) -> (edge: BubbleHorizontalEdge, amount: CGFloat) {
@@ -27,7 +32,7 @@ nonisolated enum CallEdgePill {
     }
 
     static func pushProgress(overshoot: CGFloat) -> CGFloat {
-        clamped(overshoot / pushCourse)
+        clamped(overshoot / pushCourse) * fingerShare
     }
 
     static func becomesPill(overshoot: CGFloat, predictedOvershoot: CGFloat) -> Bool {
@@ -55,7 +60,7 @@ nonisolated enum CallEdgePill {
     }
 
     static func pullOffProgress(away: CGFloat) -> CGFloat {
-        clamped(away / pullOffCourse)
+        clamped(away / pullOffCourse) * fingerShare
     }
 
     static func leavesEdge(away: CGFloat, predictedAway: CGFloat) -> Bool {

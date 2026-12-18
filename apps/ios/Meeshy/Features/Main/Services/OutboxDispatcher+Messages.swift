@@ -475,7 +475,8 @@ extension OutboxDispatcher {
         }
         _ = try await MessageService.shared.edit(
             messageId: payload.messageId,
-            content: payload.content
+            content: payload.content,
+            originalLanguage: payload.originalLanguage
         )
         logger.info("Edit dispatched for message \(payload.messageId, privacy: .public)")
     }

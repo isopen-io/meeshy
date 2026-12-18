@@ -9,14 +9,19 @@ import MeeshyUI
 struct ComposerMentionSource {
     let controller: MentionComposerController
     let pick: (MentionCandidate) -> Void
+    /// Les membres les plus actifs, pour l'appui long sur (@) (F5) ; `nil` ⇒ pas de menu.
+    var mostActive: (() -> [MentionCandidate])? = nil
 
     /// La conversation : le candidat choisi s'insère dans SON texte, comme le
     /// faisait le panneau posé au-dessus de la barre.
     @MainActor static func conversation(_ viewModel: ConversationViewModel,
                                         text: ConversationComposerTextModel) -> ComposerMentionSource {
-        .init(controller: viewModel.mentionController) { candidate in
+        let offered = ComposerMostActiveMention.offered(conversationType: viewModel.mentionController.target?.conversationType)
+        return .init(controller: viewModel.mentionController, pick: { candidate in
             text.text = viewModel.insertMention(candidate, into: text.text)
-        }
+        }, mostActive: offered ? { [weak viewModel] in
+            ComposerMostActiveMention.ranked(senders: ConversationMessageProjector.senders(of: viewModel?.messages ?? []))
+        } : nil)
     }
 
     /// Les autres hôtes (commentaires, détail d'un post, réponse à un média,
@@ -52,16 +57,13 @@ nonisolated enum ComposerMentionTrigger {
     }
 }
 
-/// **Les membres de la conversation d'abord, puis les contacts** (loi 14) :
-/// le partage garde l'ordre que la règle des suggestions a fixé dans chaque
-/// groupe.
-nonisolated struct ComposerMentionSections: Equatable {
-    let members: [MentionCandidate]
-    let contacts: [MentionCandidate]
-
-    init(_ suggestions: [MentionCandidate], memberIds: Set<String>) {
-        members = suggestions.filter { memberIds.contains($0.id) }
-        contacts = suggestions.filter { !memberIds.contains($0.id) }
+/// **Les membres d'abord, puis les autres, d'un seul tenant** (F3, #24357) :
+/// la rangée garde l'ordre que la règle des suggestions a fixé dans chaque
+/// groupe, et ne porte aucun libellé (« Membres », « Contacts ») — la place
+/// d'une personne dans la rangée suffit à dire d'où elle vient.
+nonisolated enum ComposerMentionOrder {
+    static func ordered(_ suggestions: [MentionCandidate], memberIds: Set<String>) -> [MentionCandidate] {
+        suggestions.filter { memberIds.contains($0.id) } + suggestions.filter { !memberIds.contains($0.id) }
     }
 }
 
@@ -138,6 +140,8 @@ nonisolated struct ComposerMentionDoorInk: Equatable {
 /// (`ComposerMentionDoorInk`), atténuée par `restingOpacity`.
 struct ComposerMentionDoor: View {
     let accent: Color
+    /// L'appui long : les membres les plus actifs (F5) ; `nil` ⇒ un simple bouton.
+    var mostActive: ComposerMostActiveMentions? = nil
     let action: () -> Void
     @Environment(\.colorScheme) private var colorScheme
 
@@ -150,22 +154,44 @@ struct ComposerMentionDoor: View {
     }
 
     var body: some View {
-        let ink = ink(isDark: colorScheme == .dark)
-        Button {
-            HapticFeedback.light()
-            action()
-        } label: {
-            Image(systemName: "at")
-                .font(MeeshyGlassButtonRecipe.resolve(kind: .normal, size: .s32).glyphFont)
-                .foregroundStyle(ink.inkColor)
-                .opacity(Self.restingOpacity)
-                .frame(width: Self.diameter, height: Self.diameter)
-                .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-                .contentShape(Rectangle())
+        door
+            .buttonStyle(ComposerMentionDoorPressStyle())
+            .accessibilityLabel(String(localized: "composer.mention.door", defaultValue: "Mentionner", bundle: .main))
+            .modifier(ComposerMostActiveAccessibility(mentions: mostActive))
+            .accessibilityShowsLargeContentViewer()
+    }
+
+    /// Toucher ouvre la liste ; avec `mostActive`, l'appui long ouvre le menu
+    /// système (verre liquide là où l'iOS le dessine).
+    @ViewBuilder private var door: some View {
+        if let mostActive {
+            Menu {
+                ComposerMostActiveMenuItems(mentions: mostActive)
+            } label: {
+                glyph
+            } primaryAction: {
+                HapticFeedback.light()
+                action()
+            }
+            .menuStyle(.button)
+        } else {
+            Button {
+                HapticFeedback.light()
+                action()
+            } label: {
+                glyph
+            }
         }
-        .buttonStyle(ComposerMentionDoorPressStyle())
-        .accessibilityLabel(String(localized: "composer.mention.door", defaultValue: "Mentionner", bundle: .main))
-        .accessibilityShowsLargeContentViewer()
+    }
+
+    private var glyph: some View {
+        Image(systemName: "at")
+            .font(MeeshyGlassButtonRecipe.resolve(kind: .normal, size: .s32).glyphFont)
+            .foregroundStyle(ink(isDark: colorScheme == .dark).inkColor)
+            .opacity(Self.restingOpacity)
+            .frame(width: Self.diameter, height: Self.diameter)
+            .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+            .contentShape(Rectangle())
     }
 }
 
@@ -202,7 +228,6 @@ struct ComposerMentionChips: View {
     }
 
     var body: some View {
-        let sections = ComposerMentionSections(controller.suggestions, memberIds: memberIds)
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: MeeshySpacing.sm) {
                 if controller.suggestions.isEmpty {
@@ -213,27 +238,13 @@ struct ComposerMentionChips: View {
                         .foregroundStyle(.secondary)
                         .frame(minHeight: MeeshyControlSize.tapTarget)
                 }
-                section(String(localized: "composer.mention.section.members", defaultValue: "Membres", bundle: .main),
-                        sections.members)
-                section(String(localized: "composer.mention.section.contacts", defaultValue: "Contacts", bundle: .main),
-                        sections.contacts)
+                ForEach(ComposerMentionOrder.ordered(controller.suggestions, memberIds: memberIds)) { chip($0) }
             }
             .padding(.horizontal, MeeshySpacing.md)
             .padding(.vertical, MeeshySpacing.xs)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "composer.mention.row", defaultValue: "Personnes à mentionner", bundle: .main))
-    }
-
-    @ViewBuilder
-    private func section(_ title: String, _ people: [MentionCandidate]) -> some View {
-        if !people.isEmpty {
-            Text(title.uppercased())
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(.secondary)
-                .accessibilityAddTraits(.isHeader)
-            ForEach(people) { chip($0) }
-        }
     }
 
     private func chip(_ candidate: MentionCandidate) -> some View {

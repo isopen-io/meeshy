@@ -109,6 +109,8 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     var tint: Color = MeeshyColors.brandPrimary
     var accentHex: String = MeeshyColors.brandPrimaryHex
     var isDark = false
+    /// Toute la galerie (G3, #24358) : la Galerie seule, sans onglets ni puces.
+    var wholeGallery = false
     let onClosePanel: () -> Void
     @ViewBuilder let header: () -> Header
     /// La grille des médias, que seul l'hôte sait alimenter : sur Récents, ou
@@ -197,7 +199,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     }
 
     var body: some View {
-        let tabs = Self.tabs(seed: seed, wired: wiring.wired)
+        let tabs = ComposerWholeGallery.tabs(Self.tabs(seed: seed, wired: wiring.wired), whole: wholeGallery)
         ComposerStickerShelfServing(state: tabs.contains(.stickers) ? wiring.stickerState : nil) { stickers in
             MeeshyAddPanel(
                 label: String(localized: "composer.a11y.attachCarousel", defaultValue: "Types de pièces jointes", bundle: .main),
@@ -210,15 +212,18 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 verb: verb,
                 surface: surface,
                 tint: tint,
-                filters: Self.filters(tabs: tabs, wiring: wiring, stickers: stickers),
+                filters: wholeGallery ? [:] : Self.filters(tabs: tabs, wiring: wiring, stickers: stickers),
                 marks: Self.marks(tabs: tabs, wiring: wiring)
                     .merging(tabs.contains(.emoji) ? wiring.emojiState?.marks.map { [.emoji: $0] } ?? [:] : [:]) { $1 },
                 header: header
             ) { tab in
                 page(tab, stickers: stickers, tabs: tabs)
+                    .onAppear { ContentOpenTrace.shared.noteShown(.panel) }
             }
         }
         .adaptiveOnChange(of: selection) { old, _ in previousTab = old ?? seed.openingTab(among: tabs) }
+        // G4 : la galerie entière revient sous le champ sur la Galerie.
+        .adaptiveOnChange(of: wholeGallery) { _, whole in if whole, tabs.contains(.gallery) { selection = .gallery } }
     }
 
     /// Récents, Stickers et Emoji portent leur contenu (la Galerie aussi quand

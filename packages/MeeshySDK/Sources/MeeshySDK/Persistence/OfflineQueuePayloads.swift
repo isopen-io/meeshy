@@ -11,12 +11,19 @@ public struct OfflineEditPayload: Codable, Sendable {
     public let clientMessageId: String
     public let content: String
     public let conversationId: String
+    /// #24359 (H2) — la langue déclarée à l'édition ; absente des fiches
+    /// écrites avant elle, qui se relisent sans elle.
+    public let originalLanguage: String?
 
-    public init(messageId: String, clientMessageId: String, content: String, conversationId: String) {
+    public init(
+        messageId: String, clientMessageId: String, content: String, conversationId: String,
+        originalLanguage: String? = nil
+    ) {
         self.messageId = messageId
         self.clientMessageId = clientMessageId
         self.content = content
         self.conversationId = conversationId
+        self.originalLanguage = originalLanguage
     }
 }
 

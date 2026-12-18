@@ -135,8 +135,9 @@ internal fun ConversationAppearanceSheet(
     val photo = appearance.background as? ConversationBackground.Photo
     var veilDraft by remember(photo?.attachmentId, photo?.veil) { mutableFloatStateOf(photo?.veil?.toFloat() ?: 0f) }
     var blurDraft by remember(photo?.attachmentId, photo?.blur) { mutableFloatStateOf(photo?.blur?.toFloat() ?: 0f) }
-    val previewHost = remember(appearance, catalog, effectiveHex, isDark) {
-        ConversationAppearanceHost(effectiveHex, appearance, catalog, viewModel::photoSource, viewModel::photoHeaders, isDark)
+    // L'aperçu peint ce que le fil peindra : sans choix, le fond signature du type de la conversation (#24350, web idem).
+    val previewHost = remember(appearance, catalog, effectiveHex, isDark, ui.conversationType) {
+        ConversationAppearanceHost(effectiveHex, appearance, catalog, viewModel::photoSource, viewModel::photoHeaders, isDark, conversationType = ui.conversationType)
             .withSignature(signatureOf(effectiveHex))
     }
     val previewResolution = previewHost.resolution.previewing(veilDraft.toDouble(), blurDraft)
