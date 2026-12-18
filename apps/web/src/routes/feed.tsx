@@ -13,7 +13,8 @@ import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { PullIndicator } from '@/components/pull-indicator';
 import { FriendsDoor } from '@/components/friends-door';
-import { RailTitleSlot } from '@/components/rail-title-slot';
+import { LargeTitle } from '@/components/large-title';
+import { PinnedRailBand } from '@/components/pinned-rail-band';
 import { SceneFullscreenGallery } from '@/components/scene-fullscreen-gallery';
 import { StoryRail, type StoryRailProps } from '@/components/story-rail';
 import { apiDeps } from '@/lib/api/deps';
@@ -32,7 +33,7 @@ import { useSceneGallery } from '@/lib/feed/use-scene-gallery';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
-import { PINNED_RAIL_RELEASE_RATIO, PINNED_RAIL_REVEAL_RATIO } from '@/lib/lens/pinned-rail';
+import { PINNED_BAND_INSET, PINNED_RAIL_RELEASE_RATIO, PINNED_RAIL_REVEAL_RATIO, pinnedBandInset } from '@/lib/lens/pinned-rail';
 import { READING_COLUMN_STYLE } from '@/lib/view/reading-column';
 import { useOnline } from '@/lib/net/online';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -61,7 +62,7 @@ import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 /**
  * LE FIL DES PUBLICATIONS (#5893, #6104, #6277) — destination du bouton
  * flottant de GAUCHE, miroir réduit de `FeedView.swift` (D-1) : le plateau des
- * stories en tête du contenu défilant, un en-tête qui s'escamote, puis les
+ * stories en tête du contenu défilant, un en-tête qui RESTE (#24573), puis les
  * cartes — auteur + heure relative sur la même ligne, corps via le Prisme
  * (`resolveFeedCardModel`, `lib/feed/card-model.ts` — JAMAIS de descente
  * réécrite ici, D-14), média avec placeholder ThumbHash puis chargement
@@ -69,11 +70,18 @@ import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
  * enregistrer et partager écrivent — commenter et repartager restent des
  * statistiques tant qu'ils n'ont pas d'effet (loi 4).
  *
- * LE PLATEAU ET L'EN-TÊTE ESCAMOTABLE SONT CEUX DE LA LISTE (#6277) — iOS
- * monte le même `StoryTrayView` et la même `PinnedStoryTrailBand` sur les deux
- * écrans (`FeedView.swift:1124-1126`, `:610-634`). Ici aussi : `StoryRail`,
- * `RailTitleSlot` et `useStoryRailProps`, les MÊMES composants avec la MÊME
- * cote (#6133) — jamais une seconde tuile ni une seconde bascule.
+ * LE PLATEAU, LE TITRE ET LA BANDE ÉPINGLÉE SONT CEUX DE LA LISTE (#6277) —
+ * iOS monte le même `StoryTrayView` et la même `PinnedStoryTrailBand` sur les
+ * deux écrans (`FeedView.swift`). Ici aussi : `StoryRail`, `LargeTitle`,
+ * `PinnedRailBand` et `useStoryRailProps`, les MÊMES composants avec la MÊME
+ * cote (#6133) — jamais une seconde tuile ni une seconde révélation.
+ *
+ * LA RANGÉE D'EN-TÊTE NE CÈDE RIEN (#24573, directive porteur du 2026-12-18) :
+ * « Feed » et ses portes restent peints, lus et atteignables à toute position
+ * de défilement ; c'est le rail qui se réduit, en une bande révélée SOUS eux.
+ * Ce qui flotte sous l'en-tête (la bannière des nouveautés) et ce que le
+ * scrollport ramène en vue (`scroll-padding-top`) comptent la bande par
+ * `--pinned-band-inset`, posée sur la racine de l'écran.
  *
  * CE QUI N'EST PAS REPRIS, ASSUMÉ (§ 1.5 de la spécification) : le bouton rond
  * « À proximité » de l'en-tête (celui des Réels l'a rejoint avec son lecteur,
@@ -154,8 +162,11 @@ export function scrollFeedToTop(frame: HTMLElement | null): void {
 export function FeedHeader({ pinned, railProps }: { readonly pinned: boolean; readonly railProps: StoryRailProps }) {
   const language = currentInterfaceLanguage();
   return (
-    <header className="flex shrink-0 items-center gap-2 px-3" style={{ height: FEED_HEADER_HEIGHT }}>
-      <RailTitleSlot title="Feed" pinned={pinned} railProps={railProps} />
+    /* `relative` : le repère de la bande épinglée, DERNIÈRE enfant de l'en-tête
+       — elle s'accroche à son bord bas sans rien pousser, et vient après le
+       titre et les portes dans l'ordre lu (`PinnedRailBand`). */
+    <header className="relative flex shrink-0 items-center gap-2 px-3" style={{ height: FEED_HEADER_HEIGHT }}>
+      <LargeTitle title="Feed" />
       {/* LA CARTE (#22651) — la carte unifiée, ouverte côté publications : la
           porte du Feed d'iOS (`UnifiedMapEntry.feed`), avant celle des Amis
           comme sur Chats. */}
@@ -193,6 +204,7 @@ export function FeedHeader({ pinned, railProps }: { readonly pinned: boolean; re
       >
         <GlyphSvg glyph={FEED_GLYPHS.monitorPlay} size={22} />
       </Link>
+      <PinnedRailBand pinned={pinned} railProps={railProps} />
     </header>
   );
 }
@@ -202,8 +214,8 @@ export function FeedHeader({ pinned, railProps }: { readonly pinned: boolean; re
  * défilement comme tout contenu (#6103), posé sur la réserve du couloir.
  * `-mx-3` neutralise le `px-3` du scrollport : le plateau court de bord à bord,
  * comme sur la liste. `observe` est la réf de rappel de `useOutOfView` ; `inert`
- * retire le plateau des deux arbres pendant que la bande de l'en-tête le
- * remplace (voir `StoryRail`).
+ * retire le plateau des deux arbres pendant que la bande épinglée le relaie
+ * sous l'en-tête (voir `StoryRail`).
  */
 export function FeedTopChrome({
   railProps,
@@ -299,8 +311,9 @@ export default function FeedScreen() {
   const session = useStore(sessionStore, (s) => s.session);
   const viewer = useMemo(() => resolveViewer({ source: apiDeps.source, session }), [session]);
   const railProps = useStoryRailProps(viewer.id ?? undefined, viewer.avatar, viewer.displayName);
-  /** La bande de l'en-tête prend la place du titre quand le grand plateau est
-   * SORTI du scrollport — mêmes seuils que la liste (`lib/lens/pinned-rail.ts`). */
+  /** La bande épinglée se révèle SOUS la rangée d'en-tête quand le grand
+   * plateau est SORTI du scrollport — mêmes seuils que la liste
+   * (`lib/lens/pinned-rail.ts`). Le titre, lui, ne bouge plus (#24573). */
   const { pinned, observe: observeGrandRail } = useOutOfView({
     root: frame,
     revealRatio: PINNED_RAIL_REVEAL_RATIO,
@@ -384,11 +397,15 @@ export default function FeedScreen() {
   const language = currentInterfaceLanguage();
 
   return (
-    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe">
+    /* `pinnedBandInset` : la hauteur que la bande ajoute au chrome collant,
+       posée UNE fois sur la racine — la bannière et le scrollport la lisent. */
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe" style={pinnedBandInset(pinned)}>
       <FeedHeader pinned={pinned} railProps={railProps} />
       {/* ELLE FLOTTE — exception à D-50 arbitrée par le porteur le 2026-09-20 :
           dans le flux, elle n'aurait été visible qu'en haut du fil, là où son
-          information est déjà sous les yeux et son geste sans objet. */}
+          information est déjà sous les yeux et son geste sans objet.
+          Sous l'en-tête ; elle descend d'elle-même sous la bande quand celle-ci
+          est révélée, jamais par-dessus ses anneaux (#24573). */}
       <FeedNewPostsBanner count={newPosts.data ?? 0} topPx={FEED_HEADER_HEIGHT + 8} onTap={onSeeNewPosts} />
       <LiveAnnouncement text={announcement} tone={tone} marker="feed" />
       <PullIndicator phase={pull.phase} offsetPx={pull.offsetPx} reducedMotion={pull.reducedMotion} />
@@ -396,7 +413,9 @@ export default function FeedScreen() {
         ref={frame}
         id="contenu"
         className="scrollbar-none overscroll-contain flex flex-1 flex-col gap-3 overflow-y-auto px-3 pb-safe"
-        style={pullTransform(pull.phase, pull.offsetPx)}
+        /* `scrollPaddingTop` : un focus ou une ancre ramenés en vue se posent
+           SOUS la bande révélée, jamais derrière elle (WCAG 2.4.11). */
+        style={{ scrollPaddingTop: PINNED_BAND_INSET, ...pullTransform(pull.phase, pull.offsetPx) }}
         {...(loading ? { 'aria-busy': true, 'aria-label': translate(language, 'feed.loading') } : {})}
       >
         <FeedTopChrome railProps={railProps} inert={pinned} observe={observeGrandRail} />

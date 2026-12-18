@@ -55,9 +55,11 @@ import { Link } from '@/routes/route-table';
  *   regroupement par auteur, le plafond de six entrées ;
  * - **#6103 (livré sur `dev` à 04:58) a corrigé la GÉOGRAPHIE** — le grand
  *   rail vit DANS la vue défilante et en sort normalement, une BANDE compacte
- *   prend la place du titre dans l'en-tête (`components/list-header.tsx`), avec
- *   son observateur de visibilité (`useOutOfView`, `lib/lens/pinned-rail.ts`)
- *   et sa garde d'accessibilité.
+ *   le relaie dans l'en-tête, avec son observateur de visibilité
+ *   (`useOutOfView`, `lib/lens/pinned-rail.ts`) et sa garde d'accessibilité.
+ *   La bande prenait alors la place du TITRE ; depuis #24573 elle a sa rangée,
+ *   SOUS celle du titre, qui ne cède plus rien
+ *   (`components/pinned-rail-band.tsx`).
  *
  * Ce composant porte les deux. Ce qui a été PORTÉ depuis `conversation-rail.tsx`
  * (supprimé, sa valeur étant ici) :
@@ -95,8 +97,8 @@ import { Link } from '@/routes/route-table';
  *
  * **L'ÉCART EST TRANCHÉ PAR #6133** : la cote iOS gouverne l'AVATAR, jamais la
  * cellule. `RAIL_TILE_GRANDE` = 88 (anneau 94 posé autour, cellule 96) et
- * `RAIL_TILE_COMPACT` = 36 (anneau et cellule 42, dans la fente de 44 de
- * l'en-tête) — la loi et son pourquoi vivent dans `rail-tile.tsx`, les bornes
+ * `RAIL_TILE_COMPACT` = 36 (anneau et cellule 42, dans la rangée de 48 de la
+ * bande, `PINNED_BAND_HEIGHT`) — la loi et son pourquoi vivent dans `rail-tile.tsx`, les bornes
  * absolues dans `check-lens.mjs` et `check-floating-clearance.mjs`. Ce rail est
  * le MÊME composant avec la MÊME cote sur la liste et sur le Flux (#6277).
  *
@@ -125,9 +127,10 @@ const RAIL_END_RESERVE = FLOATING_BUTTON + FLOATING_SIDE + RAIL.padding;
 /**
  * LA BANDE ÉPINGLÉE NE PORTE NI LÉGENDE NI BOUTONS — les trois absences sont
  * des décisions iOS explicites, pas des oublis : `PinnedStoryTrailBand` rend
- * des anneaux seuls dans une barre repliée de 60 pt, et le ＋ survit sur le
- * grand plateau. Y remettre un libellé ferait déborder la barre ; y remettre
- * les disques d'action doublerait deux contrôles déjà atteignables.
+ * des anneaux seuls dans une rangée de 48 pt (`pinnedBandHeight`), et le ＋
+ * survit sur le grand plateau. Y remettre un libellé ferait déborder la
+ * rangée ; y remettre les disques d'action doublerait deux contrôles déjà
+ * atteignables.
  */
 function StoryTile({
   group,
@@ -167,7 +170,7 @@ function StoryTile({
 
      `data-story-author` — L'IDENTITÉ DE LA TUILE EST PORTÉE PAR L'ÉLÉMENT
      FOCALISABLE (porté de #6103, où elle s'appelait `data-conversation`) :
-     `ListHeader` retient celle que la bande épinglée avait sous le focus, puis
+     `PinnedRailBand` retient celle que la bande épinglée avait sous le focus, puis
      rend le focus à sa JUMELLE du grand plateau quand la bande se retire. Sans
      cet attribut, la reprise ne trouve rien et le focus reste sur `<body>`.
 
@@ -327,7 +330,7 @@ function RailSeeAll({ size, language }: { readonly size: number; readonly langua
  *
  * Trois raisons, dont une de correction :
  *
- * 1. **Les deux géographies doivent voir le MÊME corpus.** `ListHeader` rend le
+ * 1. **Les deux géographies doivent voir le MÊME corpus.** `PinnedRailBand` rend le
  *    focus à la tuile JUMELLE du grand plateau quand la bande se retire : deux
  *    abonnements indépendants pourraient, à l'instant de la bascule, ne pas
  *    porter les mêmes auteurs — et la jumelle n'existerait pas. Une seule prop,
@@ -361,7 +364,7 @@ export const StoryRail = forwardRef<
   HTMLUListElement,
   StoryRailProps & {
     readonly variant: StoryRailVariant;
-    /** Porté par le GRAND rail, et seulement pendant que la bande le remplace
+    /** Porté par le GRAND rail, et seulement pendant que la bande le relaie
      * — voir la garde d'accessibilité ci-dessous. */
     readonly inert?: boolean;
   }
@@ -373,9 +376,9 @@ export const StoryRail = forwardRef<
    * **MA CELLULE N'EXISTE QUE SUR LE GRAND PLATEAU** (#6150) — et son retrait
    * de la bande épinglée n'est pas une économie, c'est la décision d'iOS déjà
    * écrite plus haut : « LA BANDE ÉPINGLÉE NE PORTE NI LÉGENDE NI BOUTONS »
-   * (`PinnedStoryTrailBand` rend des anneaux seuls dans une barre repliée de
-   * 60 pt). Deux pastilles de plus y doubleraient deux contrôles déjà
-   * atteignables, dans une barre qui n'a pas la place de les toucher.
+   * (`PinnedStoryTrailBand` rend des anneaux seuls dans une rangée de 48 pt).
+   * Deux pastilles de plus y doubleraient deux contrôles déjà atteignables,
+   * dans une rangée qui n'a pas la place de les toucher.
    *
    * **Et c'est pourquoi le retrait de mon groupe est LIÉ à la cellule, jamais
    * inconditionnel** : la bande ne peignant pas ma cellule, retirer mon groupe
@@ -406,7 +409,7 @@ export const StoryRail = forwardRef<
 
   /**
    * LA GARDE D'ACCESSIBILITÉ, portée de #6103 — tant que la bande épinglée le
-   * remplace, le grand rail ne quitte pas le DOM (il défile simplement hors du
+   * relaie, le grand rail ne quitte pas le DOM (il défile simplement hors du
    * scrollport). Sans `inert`, ses liens restaient à la fois dans l'ordre de
    * TABULATION et dans l'arbre D'ACCESSIBILITÉ à côté des liens IDENTIQUES de
    * la bande : un lecteur d'écran annonçait la liste deux fois, et un `Tab`
@@ -433,15 +436,14 @@ export const StoryRail = forwardRef<
           ? 'scrollbar-none flex items-start overflow-x-auto'
           : 'scrollbar-none flex h-full items-center overflow-x-auto'
       }
+      /* LA BANDE N'A PLUS DE DÉGAGEMENT DE FIN (#24573) : dans sa rangée, sous
+         l'en-tête, elle ne passe sous aucune porte ni aucun disque — la marge
+         du plateau des deux côtés, et rien d'autre. La réserve et le voile
+         restent au grand rail, qui croise, lui, le couloir des disques. */
       style={{
         gap: RAIL.gap,
-        ...(grande
-          ? {
-              paddingInline: RAIL.padding,
-              paddingInlineEnd: RAIL_END_RESERVE,
-              paddingBlock: RAIL.paddingBlock,
-            }
-          : {}),
+        paddingInline: RAIL.padding,
+        ...(grande ? { paddingInlineEnd: RAIL_END_RESERVE, paddingBlock: RAIL.paddingBlock } : {}),
       }}
     >
       {/* MA CELLULE OUVRE LE RAIL, et elle survit au squelette : c'est l'ordre
@@ -466,10 +468,10 @@ export const StoryRail = forwardRef<
     </ul>
   );
 
-  /* La bande épinglée est montée DANS l'en-tête, qui porte déjà sa région :
-     l'envelopper d'un second conteneur étiqueté ajouterait un repère de
-     navigation en double. Le grand plateau, lui, garde le sien : c'est la prise
-     de `inert` (ci-dessous). */
+  /* La bande épinglée est montée DANS l'en-tête (`PinnedRailBand`, dernière
+     de ses enfants), qui porte déjà sa région : l'envelopper d'un second
+     conteneur étiqueté ajouterait un repère de navigation en double. Le grand
+     plateau, lui, garde le sien : c'est la prise de `inert` (ci-dessous). */
   if (!grande) return rail;
 
   /**

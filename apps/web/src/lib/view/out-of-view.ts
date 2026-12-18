@@ -3,10 +3,10 @@
  * seul point de bascule (#6103).
  *
  * Miroir réduit à un booléen de `CollapsibleHeaderMetrics.pinnedAccessoryReveal`
- * (`packages/MeeshySDK/Sources/MeeshyUI/Navigation/CollapsibleHeader.swift:58-77`) :
- * là-bas la fente du titre se remplit sur une RAMPE continue [0, 1] pilotée par
- * l'offset de défilement ; ici l'en-tête web est STATIQUE (aucune rampe à
- * animer), et ce qui reste à décider est un booléen — « la bande épinglée
+ * (`packages/MeeshySDK/Sources/MeeshyUI/Navigation/CollapsibleHeader.swift`) :
+ * là-bas la rangée posée SOUS la barre se révèle sur une RAMPE continue [0, 1]
+ * pilotée par l'offset de défilement ; ici l'en-tête web est STATIQUE (aucune
+ * rampe à animer), et ce qui reste à décider est un booléen — « la bande épinglée
  * est-elle DEDANS ou DEHORS ? ». Le calcul se fait sur la fraction VISIBLE de
  * l'élément observé (`visibleRatio`, 0 = entièrement hors champ, 1 =
  * entièrement dans le champ) plutôt que sur une distance de défilement : c'est

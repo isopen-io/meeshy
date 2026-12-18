@@ -3,6 +3,7 @@ import { useRef, type ReactNode } from 'react';
 import lentilleTokens from '@meeshy/shared/design/lentille-tokens.json';
 
 import { lensSectionAccessibleName } from '@/lib/lens/folded-unread';
+import { PINNED_BAND_INSET } from '@/lib/lens/pinned-rail';
 import type { LensSectionId } from '@/lib/lens/sections';
 import { lensSectionLabel } from '@/lib/lens/sections';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -70,6 +71,14 @@ export const SECTION_TOGGLE_MIN_HEIGHT = 44;
  * SEMAINE » collés l'un sous l'autre, deux bandes mangées à la liste, six
  * avec toutes les sections. La cible iOS n'en montre jamais qu'un
  * (`targets/lentille.scrolled.{light,dark}.png`).
+ *
+ * IL COLLE SOUS LE CHROME, BANDE COMPRISE (#24573). Sa ligne d'épinglage
+ * n'est plus `top-0` : c'est `--pinned-band-inset`, que l'écran pose à la
+ * hauteur de la bande du rail quand elle est révélée et à zéro sinon
+ * (`lib/lens/pinned-rail.ts`). La bande se pose PAR-DESSUS le haut du
+ * scrollport ; collé à zéro, l'en-tête de section passerait dessous. Miroir
+ * de `CollapsibleHeaderMetrics.pinnedChromeHeight` — « la cote sous laquelle
+ * une ligne d'épinglage doit se poser pour ne jamais passer sous la bande ».
  */
 export function LensSticker({
   id,
@@ -86,8 +95,9 @@ export function LensSticker({
   return (
     <h2
       data-sticker={id}
-      className="sticky top-0 z-10 -mx-2 px-4 uppercase"
+      className="sticky z-10 -mx-2 px-4 uppercase"
       style={{
+        top: PINNED_BAND_INSET,
         backgroundColor: 'var(--color-ios-card)',
         fontSize: sticker.size,
         fontWeight: sticker.weight,
@@ -161,8 +171,9 @@ function FoldToggle({ id, label, fold }: { readonly id: LensSectionId; readonly 
  * le premier enfant d'un conteneur qui établit son propre contexte de mise
  * en page — `overflow-y-auto` en fait un — ne collapse pas dans son parent
  * ET n'entre pas dans le repère de `position: sticky`, qui ne connaît QUE la
- * boîte de padding) ouvre le même espace SANS déplacer ce repère : `top-0`
- * s'immobilise enfin à `y = 0`, pile au bord de clip du scrollport.
+ * boîte de padding) ouvre le même espace SANS déplacer ce repère : l'en-tête
+ * s'immobilise enfin à `y = 0`, pile au bord de clip du scrollport — ou à la
+ * hauteur de la bande du rail quand elle est révélée (#24573, `LensSticker`).
  */
 export function LensSection({
   id,

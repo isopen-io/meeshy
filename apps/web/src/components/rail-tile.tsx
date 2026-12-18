@@ -8,8 +8,8 @@
  * `MeeshyAvatar.swift:165`), et la cellule se COMPOSE ensuite : l'anneau plus
  * la respiration de son libellé au grand plateau (`StoryRingCell`,
  * `.frame(width: 96)`, `StoryTrayView.swift:289`), l'anneau seul dans la bande
- * épinglée (« 36pt avatar + 6pt story ring plus breathing »,
- * `CollapsibleHeader.swift:80`).
+ * épinglée (« avatar de 36 pt + 6 pt d'anneau de story et sa respiration »,
+ * `CollapsibleHeaderMetrics.pinnedBandHeight`).
  *
  * **Pourquoi l'écrire ici, une fois.** La première écriture du web faisait
  * valoir la cote iOS sur la CELLULE — `round(size × 1.222)`, avatar 72 →
@@ -18,7 +18,9 @@
  * bande. Deux sessions l'ont rederivé à chaque revue, jusqu'au conflit de
  * #6100. Le grief de #6080 contre un grand avatar (« un huitième de l'écran pour
  * trois entrées ») ne tient plus depuis #6103 : le plateau SORT du champ au
- * défilement, et c'est la bande compacte qui prend la fente du titre.
+ * défilement, et c'est la bande compacte qui le relaie — dans sa propre
+ * rangée, sous celle du titre, depuis #24573 (`PINNED_BAND_HEIGHT`,
+ * `lib/lens/pinned-rail.ts`).
  *
  * **Ce fichier ne peint rien.** `StoryTile` (`story-rail.tsx`) peint la loi,
  * dans les deux géographies, sur le Flux comme sur la liste — le MÊME
@@ -41,12 +43,6 @@ const RING_OUTSET = 6;
 
 /** `StoryRingCell` — la largeur du libellé sous l'anneau du grand plateau. */
 const GRANDE_LABEL_FRAME = 96;
-
-/**
- * La fente du titre de l'en-tête (`min-h-11`, `components/rail-title-slot.tsx`)
- * — la bande y est `absolute` et ne pousse rien : son anneau doit y tenir.
- */
-export const RAIL_TITLE_SLOT = 44;
 
 /** Charte, dimension 5 — cibles de 44 px au moins. */
 export const MIN_TOUCH_TARGET = 44;

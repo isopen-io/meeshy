@@ -24,7 +24,7 @@ import { listBodyState } from '@/lib/view/list-body-state';
 import { PullIndicator } from '@/components/pull-indicator';
 import { useListReorderFlip, useScene } from '@/lib/lens/scene';
 import { useListDepartures } from '@/lib/view/list-departures';
-import { PINNED_RAIL_RELEASE_RATIO, PINNED_RAIL_REVEAL_RATIO } from '@/lib/lens/pinned-rail';
+import { PINNED_BAND_INSET, PINNED_RAIL_RELEASE_RATIO, PINNED_RAIL_REVEAL_RATIO, pinnedBandInset } from '@/lib/lens/pinned-rail';
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
 import { publicWebOrigin } from '@/lib/links/public-origin';
 import { apiDeps } from '@/lib/api/deps';
@@ -188,13 +188,14 @@ export default function ConversationsScreen() {
   }, []);
 
   /**
-   * **LA BANDE ÉPINGLÉE PREND LA PLACE DU TITRE QUAND LE GRAND RAIL EST
-   * SORTI DU SCROLLPORT** (#6103, décision #6070) — voir `ListHeader` et
-   * `StoryRail` pour la géographie complète, et `pinned-rail.ts` pour les deux
-   * seuils. `useOutOfView` délègue la mesure à un `IntersectionObserver` :
-   * aucun `scrollTop` lu à la main ici, contrairement à `useScene` juste en
-   * dessous, qui a besoin d'une valeur CONTINUE (la perspective) là où cette
-   * bascule n'est qu'un booléen.
+   * **LA BANDE ÉPINGLÉE SE RÉVÈLE SOUS LA RANGÉE D'EN-TÊTE QUAND LE GRAND RAIL
+   * EST SORTI DU SCROLLPORT** (#6103, géographie retournée par #24573 : elle
+   * prenait la place du titre, elle a désormais sa rangée) — voir
+   * `PinnedRailBand` et `StoryRail` pour la géographie complète, et
+   * `pinned-rail.ts` pour les deux seuils et la hauteur. `useOutOfView`
+   * délègue la mesure à un `IntersectionObserver` : aucun `scrollTop` lu à la
+   * main ici, contrairement à `useScene` juste en dessous, qui a besoin d'une
+   * valeur CONTINUE (la perspective) là où cette bascule n'est qu'un booléen.
    *
    * `observeGrandRail` est une réf de RAPPEL, jamais un `RefObject` : le grand
    * rail QUITTE le DOM sur le chemin d'échec (cache vide + erreur) et y
@@ -213,8 +214,13 @@ export default function ConversationsScreen() {
    * issue compagnon pour la bande ; #6103 l'a livrée. Les deux branches
    * disaient la même chose, l'une en la constatant, l'autre en la construisant.
    *
-   * Le doc-comment iOS de cette bande nomme même la forme abandonnée : « it used
-   * to render as a second row BELOW a title that stayed on screen for nothing ».
+   * **ET LA RANGÉE SOUS LE TITRE EST REVENUE, PAR DIRECTIVE** (porteur,
+   * 2026-12-18, #24573) : « la barre header où on lit Chats et Feeds avec les
+   * boutons à droite doit toujours rester visible. C'est la barre des stories
+   * qui doit se réduire. » La bande est une seconde rangée SOUS un titre qui
+   * reste, sur iOS comme ici. Ce que #6103 avait retiré ne revient pas pour
+   * autant : la bande ne réserve aucune hauteur dans le flux (elle se pose
+   * par-dessus le haut du scrollport), donc aucune rangée ne bouge.
    */
   const { pinned, observe: observeGrandRail } = useOutOfView({
     root: frame,
@@ -354,7 +360,7 @@ export default function ConversationsScreen() {
    * LE CORPUS DU RAIL — une seule prop, partagée par les DEUX géographies
    * (grande et épinglée) pour qu'elles ne puissent PAS diverger.
    *
-   * Ce n'est pas une commodité : `ListHeader` rend le focus à la tuile JUMELLE
+   * Ce n'est pas une commodité : `PinnedRailBand` rend le focus à la tuile JUMELLE
    * du grand plateau quand la bande se retire, et deux abonnements indépendants
    * pourraient, à l'instant de la bascule, ne pas porter les mêmes auteurs — la
    * jumelle n'existerait pas et le focus resterait sur `<body>`. Un seul calcul,
@@ -512,8 +518,12 @@ export default function ConversationsScreen() {
   return (
     /* `pt-safe` : l'encoche HAUTE est portee par le CADRE de l'ecran, dans ses
        100dvh (box-sizing: border-box) — jamais par `<body>`, qui l'AJOUTAIT
-       et poussait la barre de recherche hors du cadre (#5604, app.css). */
-    <div className="relative flex h-app flex-col overflow-hidden pt-safe">
+       et poussait la barre de recherche hors du cadre (#5604, app.css).
+
+       `pinnedBandInset` (#24573) : la hauteur que la bande du rail ajoute au
+       chrome collant, posée UNE fois sur la racine de l'écran — les en-têtes
+       de section collants et le scrollport la lisent, jamais un 48 recopié. */
+    <div className="relative flex h-app flex-col overflow-hidden pt-safe" style={pinnedBandInset(pinned)}>
       <ListHeader pinned={pinned} railProps={railProps} conversations={conversations} viewerId={viewer.id ?? ''} />
       <PullIndicator phase={pull.phase} offsetPx={pull.offsetPx} reducedMotion={pull.reducedMotion} />
 
@@ -556,8 +566,13 @@ export default function ConversationsScreen() {
            INVARIANT pendant le tirer (l'invariant que `check-lens.mjs` § 9
            mesure) et `useScene`/`useOutOfView` ne voient aucun changement de
            géométrie. La loi porte les DEUX régimes — doigt posé sans
-           transition, retour animé — voir son doc-comment. */
-        style={{ paddingBottom: searchBarHeight, ...pullTransform(pull.phase, pull.offsetPx) }}
+           transition, retour animé — voir son doc-comment.
+
+           `scrollPaddingTop` (#24573) : une rangée que le focus ou une ancre
+           ramènent en vue se pose SOUS la bande révélée, jamais derrière elle
+           (WCAG 2.4.11). Ce n'est PAS le `padding-top` proscrit plus haut : il
+           ne déplace ni le contenu ni le repère de `position: sticky`. */
+        style={{ paddingBottom: searchBarHeight, scrollPaddingTop: PINNED_BAND_INSET, ...pullTransform(pull.phase, pull.offsetPx) }}
         {...(loading ? { 'aria-busy': true, 'aria-label': translate(interfaceLanguage, 'list.loading') } : {})}
         /* LE TOTAL QUE LA LISTE PORTE (#11228) — virtualisée, elle n'en monte qu'une fenêtre : les gardes lisent ce compte, jamais des nœuds `[data-row]`. */
         data-row-count={shownRows}
@@ -572,15 +587,15 @@ export default function ConversationsScreen() {
           `StoryRail`/le `<nav>` posent leur propre `px-4`.
 
           Le rail GRANDE ne compacte plus JAMAIS lui-même : seule la bande
-          `pinned` de `ListHeader`, ailleurs dans le DOM, prend cette forme.
+          `pinned` de `PinnedRailBand`, sous l'en-tête, prend cette forme.
           `check-lens.mjs` mesure les deux faces : la bande compacte bien
           quand le grand rail sort du champ, et pourtant AUCUNE rangée de la
           Lentille ne bouge.
 
           `inert={pinned}` (#6103, revue-correction) — LE MÊME booléen qui
-          fait apparaître la bande dans `ListHeader` retire le grand rail de
+          fait apparaître la bande sous l'en-tête retire le grand rail de
           l'ordre de tabulation et de l'arbre d'accessibilité pendant qu'elle
-          le remplace : sans lui, ses neuf liens restaient DOUBLÉS avec ceux
+          le relaie : sans lui, ses neuf liens restaient DOUBLÉS avec ceux
           de la bande (même corpus, même `aria-label`), et un `Tab` depuis la
           dernière tuile de la bande y retombait — forçant le navigateur à
           faire défiler ce rail hors champ DANS la vue, ce qui ramenait la
