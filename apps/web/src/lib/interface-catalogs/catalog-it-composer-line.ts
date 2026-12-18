@@ -25,8 +25,6 @@ const itComposerLine = {
   'composer.wand.effect.pulse': 'Pulsazione',
   'composer.wand.effect.rainbow': 'Arcobaleno',
   'composer.wand.effect.sparkle': 'Scintillio',
-  'composer.line.emoji': 'Emoji',
-  'composer.line.emoji.hold': 'Pressione prolungata o Maiusc+F10: emoji a schermo intero',
   'composer.line.emojiRail': 'Emoji da inserire',
   'composer.line.mention': 'Menziona qualcuno',
   'composer.line.photo': 'Scatta una foto',
