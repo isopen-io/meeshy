@@ -882,6 +882,7 @@ const ar = {
   'story.action.views': 'المشاهدات',
   'story.action.share': 'إرسال',
   'story.action.save': 'حفظ',
+  'story.action.bookmark': 'المفضلة',
   'story.viewer.fullscreen.enter': 'ملء الشاشة',
   'story.viewer.fullscreen.exit': 'الخروج من ملء الشاشة',
   'story.action.comments': 'التعليقات',

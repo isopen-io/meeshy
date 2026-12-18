@@ -18,7 +18,7 @@ import { commentsQueryKey } from './publication-comments';
 import { postQueryKey } from './publication-detail';
 import { reelsQueryKey } from './reels';
 import { createRealtimeConnection, type RealtimeDeps } from './socket';
-import { STORY_FEED_QUERY_KEY, type StoryFeedPost } from './stories';
+import { STORY_FEED_QUERY_KEY, storyPostQueryKey, type StoryFeedPost } from './stories';
 import { createTypingStore } from './typing-store';
 
 /**
@@ -641,5 +641,126 @@ describe('les réactions d’une PIÈCE sont écoutées (#7894)', () => {
     socket.fire(SERVER_EVENTS.ATTACHMENT_REACTION_ADDED, payload('add', { '🔥': 2 }));
     socket.fire(SERVER_EVENTS.ATTACHMENT_REACTION_REMOVED, payload('remove', { '🔥': 1 }));
     expect(summaryOf(queryClient)).toBe(undefined);
+  });
+});
+
+/**
+ * **LE LECTEUR DE STORIES APPREND LE CŒUR POSÉ AILLEURS (#22635).** Le
+ * lecteur lit son corpus (`STORY_FEED_QUERY_KEY`) et sa fiche
+ * (`storyPostQueryKey`) — la forme des stories, `currentUserReactions` et
+ * `reactionCount`. `post:liked`/`post:unliked` et leurs jumeaux de réaction
+ * n'écrivaient que les caisses de CARTES : un cœur posé depuis un autre
+ * appareil laissait le lecteur dire « pas aimée » au compte d'avant.
+ */
+describe('`post:liked` / `post:unliked` et leurs jumeaux de réaction atteignent le LECTEUR de stories (#22635)', () => {
+  const corpusStory = (queryClient: QueryClient) =>
+    queryClient.getQueryData<readonly StoryFeedPost[]>(STORY_FEED_QUERY_KEY)?.find((s) => s.id === 'st-1');
+  const ficheStory = (queryClient: QueryClient) => queryClient.getQueryData<StoryFeedPost>(storyPostQueryKey('st-1'));
+
+  test('mon cœur posé sur un AUTRE appareil remplit le corpus ET la fiche, au compte servi', async () => {
+    const { deps, socket, queryClient } = buildDeps();
+    queryClient.setQueryData(STORY_FEED_QUERY_KEY, [story()]);
+    queryClient.setQueryData(storyPostQueryKey('st-1'), story());
+    createRealtimeConnection({ token: 't', sessionToken: 's' }, deps);
+
+    socket.fire(SERVER_EVENTS.POST_LIKED, { postId: 'st-1', userId: 'u-viewer', emoji: '❤️', likeCount: 3, reactionSummary: {} });
+    await flush(() => corpusStory(queryClient)?.reactionCount === 3 && ficheStory(queryClient)?.reactionCount === 3);
+
+    expect(corpusStory(queryClient)).toMatchObject({ reactionCount: 3, currentUserReactions: ['❤️'] });
+    expect(ficheStory(queryClient)).toMatchObject({ reactionCount: 3, currentUserReactions: ['❤️'] });
+  });
+
+  test('mon cœur retiré sur un AUTRE appareil vide le corpus ET la fiche', async () => {
+    const { deps, socket, queryClient } = buildDeps();
+    queryClient.setQueryData(STORY_FEED_QUERY_KEY, [story({ currentUserReactions: ['❤️'], reactionCount: 3 })]);
+    queryClient.setQueryData(storyPostQueryKey('st-1'), story({ currentUserReactions: ['❤️'], reactionCount: 3 }));
+    createRealtimeConnection({ token: 't', sessionToken: 's' }, deps);
+
+    socket.fire(SERVER_EVENTS.POST_UNLIKED, { postId: 'st-1', userId: 'u-viewer', emoji: '❤️', likeCount: 2, reactionSummary: {} });
+    await flush(() => corpusStory(queryClient)?.reactionCount === 2 && ficheStory(queryClient)?.reactionCount === 2);
+
+    expect(corpusStory(queryClient)).toMatchObject({ reactionCount: 2, currentUserReactions: [] });
+    expect(ficheStory(queryClient)).toMatchObject({ reactionCount: 2, currentUserReactions: [] });
+  });
+
+  test('le cœur d’un AUTRE lecteur pose le compte servi sans remplir le mien', async () => {
+    const { deps, socket, queryClient } = buildDeps();
+    queryClient.setQueryData(STORY_FEED_QUERY_KEY, [story()]);
+    createRealtimeConnection({ token: 't', sessionToken: 's' }, deps);
+
+    socket.fire(SERVER_EVENTS.POST_LIKED, { postId: 'st-1', userId: 'u-other', emoji: '❤️', likeCount: 5, reactionSummary: {} });
+    await flush(() => corpusStory(queryClient)?.reactionCount === 5);
+
+    expect(corpusStory(queryClient)).toMatchObject({ reactionCount: 5, currentUserReactions: [] });
+  });
+
+  test('ma réaction posée par la voie socket sur un autre appareil entre au lecteur, une seule fois', async () => {
+    const { deps, socket, queryClient } = buildDeps();
+    queryClient.setQueryData(STORY_FEED_QUERY_KEY, [story()]);
+    createRealtimeConnection({ token: 't', sessionToken: 's' }, deps);
+    const added = {
+      postId: 'st-1',
+      userId: 'u-viewer',
+      emoji: '🔥',
+      action: 'add',
+      aggregation: { emoji: '🔥', count: 1 },
+      timestamp: '2026-09-21T10:00:00.000Z',
+    };
+
+    socket.fire(SERVER_EVENTS.POST_REACTION_ADDED, added);
+    socket.fire(SERVER_EVENTS.POST_REACTION_ADDED, added);
+    await flush(() => corpusStory(queryClient)?.reactionCount === 3);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(corpusStory(queryClient)).toMatchObject({ reactionCount: 3, currentUserReactions: ['🔥'] });
+  });
+
+  test('un corpus jamais chargé n’est pas fabriqué', async () => {
+    const { deps, socket, queryClient } = buildDeps();
+    createRealtimeConnection({ token: 't', sessionToken: 's' }, deps);
+
+    socket.fire(SERVER_EVENTS.POST_LIKED, { postId: 'st-1', userId: 'u-viewer', emoji: '❤️', likeCount: 3, reactionSummary: {} });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(queryClient.getQueryData(STORY_FEED_QUERY_KEY)).toBeUndefined();
+    expect(ficheStory(queryClient)).toBeUndefined();
+  });
+});
+
+/**
+ * **LE LECTEUR DE STORIES APPREND LE SIGNET POSÉ AILLEURS (#22636).**
+ * `post:bookmarked` (personnel : un AUTRE de mes appareils) n'écrivait que les
+ * caisses de CARTES ; le corpus et la fiche du lecteur gardaient leur
+ * marque-page d'avant (iOS : `StoryViewerParticipation.applyServer`).
+ */
+describe('`post:bookmarked` atteint le LECTEUR de stories (#22636)', () => {
+  const corpusStory = (queryClient: QueryClient) =>
+    queryClient.getQueryData<readonly StoryFeedPost[]>(STORY_FEED_QUERY_KEY)?.find((s) => s.id === 'st-1');
+  const ficheStory = (queryClient: QueryClient) => queryClient.getQueryData<StoryFeedPost>(storyPostQueryKey('st-1'));
+
+  test('le signet posé ailleurs remplit le corpus ET la fiche, au compte servi', async () => {
+    const { deps, socket, queryClient } = buildDeps();
+    queryClient.setQueryData(STORY_FEED_QUERY_KEY, [story({ isBookmarkedByMe: false, bookmarkCount: 3 })]);
+    queryClient.setQueryData(storyPostQueryKey('st-1'), story({ isBookmarkedByMe: false, bookmarkCount: 3 }));
+    createRealtimeConnection({ token: 't', sessionToken: 's' }, deps);
+
+    socket.fire(SERVER_EVENTS.POST_BOOKMARKED, { postId: 'st-1', bookmarked: true, bookmarkCount: 9 });
+    await flush(() => corpusStory(queryClient)?.bookmarkCount === 9 && ficheStory(queryClient)?.bookmarkCount === 9);
+
+    expect(corpusStory(queryClient)).toMatchObject({ isBookmarkedByMe: true, bookmarkCount: 9 });
+    expect(ficheStory(queryClient)).toMatchObject({ isBookmarkedByMe: true, bookmarkCount: 9 });
+  });
+
+  test('retiré ailleurs SANS compte servi (passerelle ancienne) : le signet se vide et le chiffre suit d’un cran, une fois', async () => {
+    const { deps, socket, queryClient } = buildDeps();
+    queryClient.setQueryData(STORY_FEED_QUERY_KEY, [story({ isBookmarkedByMe: true, bookmarkCount: 4 })]);
+    createRealtimeConnection({ token: 't', sessionToken: 's' }, deps);
+
+    socket.fire(SERVER_EVENTS.POST_BOOKMARKED, { postId: 'st-1', bookmarked: false });
+    socket.fire(SERVER_EVENTS.POST_BOOKMARKED, { postId: 'st-1', bookmarked: false });
+    await flush(() => corpusStory(queryClient)?.isBookmarkedByMe === false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(corpusStory(queryClient)).toMatchObject({ isBookmarkedByMe: false, bookmarkCount: 3 });
   });
 });
