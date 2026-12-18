@@ -19,13 +19,15 @@
  *
  * Les lignes retirées sont SUPPRIMÉES puis ANNONCÉES (`notification:deleted` sur les appareils du
  * lecteur, révocation push sinon) par `retractedNotificationOf`, le site unique qui lit
- * `delivery.pushSent` : la copie quitte aussi l'écran du lecteur. Une panne de la base LÈVE — le
+ * `delivery.pushSent`, par `retractNotificationsMatching` — le geste « filtre puis retrait » que partagent
+ * les alertes de paire (#23359) : la copie quitte aussi l'écran du lecteur. Une panne de la base LÈVE — le
  * geste qui l'appelle répond en erreur et le rejeu le solde ; une panne de l'annonce, non.
  */
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { BLOOD_PROXIMITY_NOTIFICATION_TYPE } from '@meeshy/shared/types/blood-location';
 import { getSharedNotificationService } from '../notifications/notification-service-registry';
-import { retractedNotificationOf, type RetractedNotification } from '../notifications/retractedNotifications';
+import type { RetractedNotification } from '../notifications/retractedNotifications';
+import { retractNotificationsMatching } from '../notifications/retractNotificationsMatching';
 
 export type BloodProximityRetraction =
   | { readonly kind: 'everywhere'; readonly ownerId: string }
@@ -45,10 +47,8 @@ export type BloodProximityRetractionAnnouncer = {
   readonly announceNotificationsRetracted: (rows: readonly RetractedNotification[]) => Promise<void>;
 };
 
-type RawId = { readonly $oid?: string } | string | null | undefined;
-type RawRow = { readonly _id?: RawId; readonly userId?: RawId; readonly type?: unknown; readonly context?: unknown; readonly delivery?: unknown };
-
-const idOf = (value: RawId): string | null => (typeof value === 'string' ? value : value?.$oid ?? null);
+const writtenOf = (scope: BloodProximityRetraction): { readonly id: string; readonly userId: string } | undefined =>
+  scope.kind === 'at' && scope.writtenId ? { id: scope.writtenId, userId: scope.readerId } : undefined;
 
 export function bloodProximityRetractionFilter(scope: BloodProximityRetraction): Prisma.InputJsonObject {
   const type = BLOOD_PROXIMITY_NOTIFICATION_TYPE;
@@ -57,31 +57,14 @@ export function bloodProximityRetractionFilter(scope: BloodProximityRetraction):
   return { type, $or: [{ 'actor.id': scope.ownerId }, { userId: { $oid: scope.ownerId } }] };
 }
 
-const writtenOf = (scope: BloodProximityRetraction): string | null => (scope.kind === 'at' ? scope.writtenId ?? null : null);
-
-/** Supprime puis annonce ; rend le nombre de lignes retirées. Une panne de la base LÈVE. */
-export async function retractBloodProximityNotices(
+/** Supprime puis annonce, par le geste partagé (#23359) ; rend le nombre de lignes retirées. Une panne de la base LÈVE. */
+export function retractBloodProximityNotices(
   prisma: Pick<PrismaClient, 'notification'>,
   announcer: BloodProximityRetractionAnnouncer | null,
   scope: BloodProximityRetraction,
 ): Promise<number> {
-  const raw = (await prisma.notification.findRaw({
-    filter: bloodProximityRetractionFilter(scope),
-    options: { projection: { _id: 1, userId: 1, type: 1, context: 1, delivery: 1 } },
-  })) as unknown as readonly RawRow[];
-  const rows = raw.flatMap((row) => {
-    const id = idOf(row._id);
-    const userId = idOf(row.userId);
-    if (!id || !userId) return [];
-    const retracted = retractedNotificationOf({ id, userId, type: row.type, context: row.context, delivery: row.delivery });
-    return [id === writtenOf(scope) ? { ...retracted, pushSent: true } : retracted];
-  });
   const written = writtenOf(scope);
-  const announced = written === null || rows.some((row) => row.id === written) || scope.kind !== 'at' ? rows : [...rows, { id: written, userId: scope.readerId, pushSent: true }];
-  if (announced.length === 0) return 0;
-  if (rows.length > 0) await prisma.notification.deleteMany({ where: { id: { in: rows.map((row) => row.id) } } });
-  await announcer?.announceNotificationsRetracted(announced).catch(() => undefined);
-  return rows.length;
+  return retractNotificationsMatching(prisma, announcer, { filter: bloodProximityRetractionFilter(scope), ...(written ? { written } : {}) });
 }
 
 /** Le retrait câblé au service de notifications partagé (absent : les lignes partent sans annonce). */

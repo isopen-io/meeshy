@@ -122,6 +122,21 @@ describe('#16814 — le consentement entre collègues tombe avec le rôle ou le 
     expect(app.notifications().map((row) => row.id)).toEqual(['ailleurs']);
   });
 
+  it('#23359 : une alerte écrite PENDANT l\'extinction (entre le premier retrait et l\'écriture du réglage) est rattrapée', async () => {
+    const app = await appli(collegues());
+    await accorderLesDeux(app);
+    app.users.get(MOI)!.role = 'USER';
+    const ecrire = app.prisma.relationFeatureSetting.updateMany.getMockImplementation()!;
+    app.prisma.relationFeatureSetting.updateMany.mockImplementation(async (args) => {
+      if (args.data.proximityShared === false) app.insertNotification({ id: `en-course-${args.where.otherId}`, userId: args.where.otherId, type: 'blood_proximity', actor: { id: args.where.ownerId }, expiresAt: null });
+      return ecrire(args);
+    });
+    await revokeTeamSharesOf(app.prisma, { userId: MOI, now: NOW });
+    await app.close();
+
+    expect(app.notifications().map((row) => row.id)).toEqual([]);
+  });
+
   it('#20697 : ce que le lien Sang garde ouvert garde aussi ses alertes', async () => {
     const app = await appli({ ...collegues(), liens: [], notifications: [{ id: 'chez-autre', userId: AUTRE, type: 'blood_proximity', actor: { id: MOI }, expiresAt: null }] });
     await lier(app, 'BLOOD');
