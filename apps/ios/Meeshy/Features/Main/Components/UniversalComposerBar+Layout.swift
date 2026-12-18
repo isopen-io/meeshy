@@ -77,7 +77,7 @@ extension UniversalComposerBar {
                         .padding(.top, MeeshySpacing.xsPlus)
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
-                HStack(alignment: .bottom, spacing: MeeshySpacing.md) {
+                HStack(alignment: .bottom, spacing: ComposerBarMetrics.rowSpacing) {
                     // Ce qui monte quand le texte grandit, au-dessus de (+) (B2, B3) ; glisser (+) vers le bas réduit (D1).
                     VStack(spacing: MeeshySpacing.xs) {
                         aboveAddColumn
@@ -108,7 +108,7 @@ extension UniversalComposerBar {
                     }
                     stickerPick = stickerSuggestion
                 }
-                .padding(.horizontal, MeeshySpacing.md)
+                .padding(.horizontal, MeeshySpacing.sm)
                 .padding(.vertical, MeeshySpacing.smPlus)
             }
             .transition(.opacity)
@@ -131,7 +131,7 @@ extension UniversalComposerBar {
             if effectiveIsRecording { voiceBand }
             ComposerFieldBand(text: text, reading: textReading, fallbackEmojis: quickSendEmojis, armed: armedProtections, reduceMotion: reduceMotion,
                               recording: effectiveIsRecording, panelOpen: showAttachOptions, optionsOpen: toolOptionsOpen,
-                              mentions: mentionSource, emojisAtRest: emojiBandAtRest || oneLine.emojiRail, engaged: isFocused || hasText || oneLine.emojiRail,
+                              mentions: mentionSource, emojisAtRest: emojiBandAtRest || oneLine.emojiRail, engaged: isFocused || hasText || oneLine.emojiRail, railOpen: oneLine.emojiRail,
                               onMoreEmojis: openLargeEmojis, onInsertEmoji: insertAtCaret) { toolOptions }
 
             let survivors = ComposerToolbarRowLaw.survivors( // décision 19, #9893 ; plus de rangée d'outils (A1, #24353)
