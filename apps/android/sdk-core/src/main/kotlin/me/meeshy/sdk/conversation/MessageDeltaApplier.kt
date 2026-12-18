@@ -26,6 +26,7 @@ import me.meeshy.sdk.model.MessagePinChanged
 import me.meeshy.sdk.model.PendingTombstone
 import me.meeshy.sdk.model.MessageRemoved
 import me.meeshy.sdk.model.MessageViewOncePurgedEvent
+import me.meeshy.sdk.model.ServedSignalAdmission
 import me.meeshy.sdk.model.SharedTranslationDeltas
 import me.meeshy.sdk.model.translation.SharedTranslation
 import me.meeshy.sdk.net.MeeshyApi
@@ -41,6 +42,12 @@ import me.meeshy.sdk.net.MeeshyApi
  * La ligne est modifiée SUR PLACE (même clé, même rang) : la bulle ne saute pas. Une transformation
  * inerte ([ConversationEventDeltas] rend l'instance reçue) n'écrit rien, donc le fil ne recompose pas.
  * Les règles elles-mêmes vivent dans `:core:model` ; cette classe ne fait que lire, transformer, écrire.
+ *
+ * **Une annonce de la passerelle ne vide jamais le coffre E2EE** (#24341, iso iOS #13060) : [apply] MASQUE la ligne
+ * (pierre tombale, retrait, scellement) et laisse le clair où il est ; seuls un signal chiffré jugé par
+ * `E2eeSignalAuthority` ([applyAuthenticated]) et un geste de CET appareil ([expireLocally], [erasePlaintexts]) inscrivent
+ * son effacement. Une épingle ou une réaction de pièce annoncée en clair n'atteint pas une ligne scellée. Modèle de menace :
+ * serveur compromis, qui annoncerait une suppression pour détruire la seule copie d'un clair, ou fabriquerait une épingle.
  */
 @Singleton
 class MessageDeltaApplier internal constructor(
@@ -73,26 +80,33 @@ class MessageDeltaApplier internal constructor(
      * courant : il départage l'échéance d'un éphémère (expéditeur ou destinataire) et la consommation
      * d'une vue unique (soi ou un autre).
      */
-    suspend fun apply(event: ConversationSocketEvent, viewerId: String?): Boolean {
+    suspend fun apply(event: ConversationSocketEvent, viewerId: String?): Boolean = applied(event, viewerId, authenticated = false)
+
+    /**
+     * [apply] pour un signal chiffré AUTHENTIFIÉ, ou un geste scellé de cet appareil que la passerelle a accepté (#14618) :
+     * le clair du message parti quitte le coffre, une vue unique supprimée pour tous se dit supprimée, et l'épingle
+     * atteint la ligne chiffrée.
+     */
+    internal suspend fun applyAuthenticated(event: ConversationSocketEvent, viewerId: String?): Boolean =
+        applied(event, viewerId, authenticated = true)
+
+    private suspend fun applied(event: ConversationSocketEvent, viewerId: String?, authenticated: Boolean): Boolean {
         when (event) {
-            is MessageRemoved -> erasing(listOf(event.messageId)) { remove(event) }
-            is MessagePinChanged -> transform(event.messageId) { pin(it, event) }
+            is MessageRemoved -> erasing(listOf(event.messageId), authenticated) { remove(event, sparingOpenedViewOnce = !authenticated) }
+            is MessagePinChanged -> transform(event.messageId) { message ->
+                if (authenticated || ServedSignalAdmission.applies(conversationSealed = false, message)) pin(message, event) else message
+            }
             is MessageCountdownStartedEvent -> transform(event.messageId) { message ->
                 ConversationEventDeltas.servedDeadline(message, event.expiresAt, viewerIsSender = message.isFrom(viewerId))
             }
-            is MessageHiddenForMeEvent -> event.messages.map { it.messageId }.let { ids -> erasing(ids) { purge(ids) } }
-            is MessageConsumedEvent -> consumed(event, viewerId)
-            is MessageViewOncePurgedEvent -> erasing(listOf(event.messageId)) {
+            is MessageHiddenForMeEvent -> event.messages.map { it.messageId }.let { ids -> erasing(ids, authenticated) { purge(ids) } }
+            is MessageConsumedEvent -> consumed(event, viewerId, authenticated)
+            is MessageViewOncePurgedEvent -> erasing(listOf(event.messageId), authenticated) {
                 transform(event.messageId) { ConversationEventDeltas.viewOncePurged(it) }
             }
             is MessageCitedPostWithdrawnEvent -> withdrawCitedPost(event)
-            is AttachmentReactionUpdateEvent -> transform(event.messageId) {
-                val mine = viewerId != null && event.userId == viewerId
-                ConversationEventDeltas.attachmentReactions(
-                    it, event.attachmentId, event.reactionSummary,
-                    ownEmoji = event.emoji.takeIf { mine },
-                    ownAdding = !event.isRemoval,
-                )
+            is AttachmentReactionUpdateEvent -> transform(event.messageId) { message ->
+                if (authenticated || ServedSignalAdmission.applies(conversationSealed = false, message)) pieceReaction(message, event, viewerId) else message
             }
             is AttachmentStatusUpdatedEvent -> transform(event.messageId) { AttachmentLiveDeltas.status(it, event, viewerId) }
             is MessageAttachmentUpdatedEvent -> enrich(event.messageId, event.conversationId, event.servedAttachmentId, event.attachment)
@@ -101,6 +115,14 @@ class MessageDeltaApplier internal constructor(
         }
         return true
     }
+
+    /** Le résumé servi remplace le local ; « ma réaction » suit quand l'auteur est ce lecteur. */
+    private fun pieceReaction(message: ApiMessage, event: AttachmentReactionUpdateEvent, viewerId: String?): ApiMessage =
+        ConversationEventDeltas.attachmentReactions(
+            message, event.attachmentId, event.reactionSummary,
+            ownEmoji = event.emoji.takeIf { viewerId != null && event.userId == viewerId },
+            ownAdding = !event.isRemoval,
+        )
 
     /**
      * Réaction OPTIMISTE de ce lecteur sur une pièce ; [adding] opposé est son retour arrière. Rend
@@ -140,11 +162,14 @@ class MessageDeltaApplier internal constructor(
         updater.update(messageId, requireSynced = false, openedAt = clock.nowMillis(), transform = delta)
     }
 
-    /** Une suppression pour tous laisse une pierre tombale ; une expiration retire la ligne. */
-    private suspend fun remove(event: MessageRemoved) {
+    /**
+     * Une suppression pour tous laisse une pierre tombale ; une expiration retire la ligne. [sparingOpenedViewOnce] tombe
+     * pour une suppression AUTHENTIFIÉE : son auteur l'a voulue, la vue unique se dit « supprimée » comme sur iOS (#24343).
+     */
+    private suspend fun remove(event: MessageRemoved, sparingOpenedViewOnce: Boolean) {
         database.editRevisionDao().deleteForMessage(event.messageId)
         val deletedAt = event.deletedAt ?: nowIso()
-        // Une vue unique ouverte garde son enveloppe (« déjà ouverte ») : le serveur la détruit quand tous
+        // Annoncée par le serveur, une vue unique ouverte garde son enveloppe (« déjà ouverte ») : il la détruit quand tous
         // l'ont ouverte, ce n'est pas une suppression pour qui la voit passer. Un message encore inconnu
         // garde sa pierre tombale, rejouée à l'arrivée de sa ligne ; une expiration retire la ligne.
         if (event.expired) {
@@ -152,7 +177,7 @@ class MessageDeltaApplier internal constructor(
                 events?.rememberTombstone(event.messageId, PendingTombstone(deletedAt, sparingOpenedViewOnce = true, expired = true))
             }
         } else {
-            tombstones.markDeleted(event.messageId, deletedAt, sparingOpenedViewOnce = true)
+            tombstones.markDeleted(event.messageId, deletedAt, sparingOpenedViewOnce = sparingOpenedViewOnce)
         }
     }
 
@@ -173,30 +198,34 @@ class MessageDeltaApplier internal constructor(
      * La flamme-œil consommée par CE lecteur (#13995) : le même effet local qu'un `message:expired`
      * servi — la ligne quitte le cache, ses révisions avec elle.
      */
-    suspend fun expireLocally(messageIds: List<String>) = erasing(messageIds) { purge(messageIds) }
+    suspend fun expireLocally(messageIds: List<String>) = erasing(messageIds, authenticated = true) { purge(messageIds) }
 
     /**
      * La vue unique que CE lecteur vient de refermer : son clair E2EE quitte le coffre sans attendre l'écho (#14633), et
      * la ligne Room se scelle comme à un `message:consumed` par soi (contenu, traductions, pièces vidés, #15897).
      */
-    suspend fun erasePlaintexts(messageIds: List<String>) = erasing(messageIds) {
+    suspend fun erasePlaintexts(messageIds: List<String>) = erasing(messageIds, authenticated = true) {
         messageIds.forEach { id -> transform(id) { ConversationEventDeltas.sealedAsOpened(it) } }
     }
 
-    /** Une vue unique ouverte par CE lecteur (ici ou sur un autre de ses appareils) : son clair quitte le coffre. */
-    private suspend fun consumed(event: MessageConsumedEvent, viewerId: String?) {
+    /**
+     * Une vue unique ouverte par CE lecteur (ici ou sur un autre de ses appareils) : la ligne se scelle. Son clair ne quitte
+     * le coffre que si l'ouverture est authentifiée — le signal d'un de MES appareils, jamais l'annonce de la passerelle.
+     */
+    private suspend fun consumed(event: MessageConsumedEvent, viewerId: String?, authenticated: Boolean) {
         val openedByViewer = viewerId != null && (event.userId == viewerId || event.participantId == viewerId)
         val update: suspend () -> Unit = { transform(event.messageId) { ConversationEventDeltas.consumed(it, event, viewerId) } }
-        if (openedByViewer) erasing(listOf(event.messageId), update) else update()
+        if (openedByViewer) erasing(listOf(event.messageId), authenticated, update) else update()
     }
 
     /**
      * Inscrit l'effacement dans la file durable DANS la transaction de [change], et AVANT lui : une expiration retire la
      * ligne, et avec elle le `cid_` et l'auteur de mon envoi. Le coffre se vide ensuite pour le compte de la session
-     * (`EndToEndPlaintextJanitor`), fil ouvert ou non, coffre verrouillé ou non.
+     * (`EndToEndPlaintextJanitor`), fil ouvert ou non, coffre verrouillé ou non. Sans [authenticated], rien ne s'inscrit :
+     * [change] masque la ligne, le clair reste au coffre (#24341).
      */
-    private suspend fun erasing(messageIds: List<String>, change: suspend () -> Unit) {
-        val ledger = erasures ?: return change()
+    private suspend fun erasing(messageIds: List<String>, authenticated: Boolean, change: suspend () -> Unit) {
+        val ledger = erasures?.takeIf { authenticated } ?: return change()
         database.withTransaction {
             ledger.recordNamed(messageIds)
             change()

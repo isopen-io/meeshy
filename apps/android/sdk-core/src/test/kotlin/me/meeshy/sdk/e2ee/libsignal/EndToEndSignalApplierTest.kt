@@ -46,6 +46,7 @@ class EndToEndSignalApplierTest {
         override suspend fun conversationOf(messageId: String): String? = "c1".takeIf { messageId in rows.value }
         override fun arrivals(messageIds: Set<String>) = rows.filter { known -> messageIds.any(known::contains) }.map { }
         override suspend fun markDeleted(messageId: String, conversationId: String, deletedAtIso: String) = write("delete $messageId")
+        override suspend fun maskDeleted(messageId: String, conversationId: String, deletedAtIso: String) = write("mask $messageId")
         override suspend fun markViewOnceOpened(messageId: String, conversationId: String, openedBy: String): Boolean {
             write("opened $messageId by $openedBy")
             return messageId in rows.value
@@ -68,14 +69,30 @@ class EndToEndSignalApplierTest {
 
     private fun message(author: String) = E2eePlaintextEntry.Readable(E2eeContent.compose("salut", null, null, "c1", null, 1L), author)
 
-    private class Rig(val signaling: FakeSignaling, val store: FakeStore, account: String?) {
+    /** Les contacts dont un changement d'identité n'est pas lu ; [unreadable] : le coffre ne se lit pas. */
+    private class FakeStandings(val unsettled: MutableSet<String> = mutableSetOf(), val unreadable: Boolean = false) {
+        val asked = mutableListOf<String>()
+
+        fun isUnsettled(sender: String): Boolean {
+            asked += sender
+            return unreadable || sender in unsettled
+        }
+    }
+
+    private class Rig(val signaling: FakeSignaling, val store: FakeStore, account: String?, val standings: FakeStandings) {
         val applier = EndToEndSignalApplier(
-            signaling, store, { account }, emptyFlow(), emptyFlow(), CoroutineScope(Dispatchers.Unconfined), nowMillis = { NOW },
+            signaling, store, { account }, emptyFlow(), emptyFlow(), CoroutineScope(Dispatchers.Unconfined),
+            senderUnsettled = { _, sender -> standings.isUnsettled(sender) }, nowMillis = { NOW },
         )
     }
 
-    private fun rig(vararg signals: E2eeReceivedSignal, entries: Map<String, E2eePlaintextEntry> = emptyMap(), store: FakeStore = FakeStore(), account: String? = "me") =
-        Rig(FakeSignaling(signals.toMutableList(), entries), store, account)
+    private fun rig(
+        vararg signals: E2eeReceivedSignal,
+        entries: Map<String, E2eePlaintextEntry> = emptyMap(),
+        store: FakeStore = FakeStore(),
+        account: String? = "me",
+        standings: FakeStandings = FakeStandings(),
+    ) = Rig(FakeSignaling(signals.toMutableList(), entries), store, account, standings)
 
     @Test
     fun `a peer reaction and a pin reach their message, once`() = runTest {
@@ -105,6 +122,87 @@ class EndToEndSignalApplierTest {
         assertThat(rig.store.writes).containsExactly("delete hers")
         assertThat(rig.signaling.erased).containsExactly("hers")
         assertThat(rig.signaling.settled).containsExactly("s1", "s2")
+    }
+
+    /** Parité iOS (`EndToEndSignalErasure`) : une clé remplacée ou un appareil ajouté non lus, et la suppression ne détruit rien. */
+    @Test
+    fun `a deletion from a contact whose identity change is unread masks the row and keeps the plaintext`() = runTest {
+        val standings = FakeStandings(unsettled = mutableSetOf("peer"))
+        val rig = rig(
+            received("s1", E2eeSignalAction.DeleteForEveryone("hers")),
+            received("s2", E2eeSignalAction.Pin("hers", pinned = true)),
+            entries = mapOf("hers" to message("peer")), standings = standings,
+        )
+
+        rig.applier.drain()
+
+        assertThat(rig.store.writes).containsExactly("mask hers")
+        assertThat(rig.signaling.erased).isEmpty()
+        assertThat(rig.signaling.settled).isEmpty()
+
+        standings.unsettled.clear()
+        rig.applier.drain()
+
+        assertThat(rig.store.writes).containsExactly("mask hers", "delete hers", "pin hers peer").inOrder()
+        assertThat(rig.signaling.erased).containsExactly("hers")
+        assertThat(rig.signaling.settled).containsExactly("s1", "s2")
+    }
+
+    @Test
+    fun `a deletion from a contact with nothing unread erases the plaintext`() = runTest {
+        val rig = rig(received("s1", E2eeSignalAction.DeleteForEveryone("hers")), entries = mapOf("hers" to message("peer")))
+
+        rig.applier.drain()
+
+        assertThat(rig.standings.asked).containsExactly("peer")
+        assertThat(rig.store.writes).containsExactly("delete hers")
+        assertThat(rig.signaling.erased).containsExactly("hers")
+        assertThat(rig.signaling.settled).containsExactly("s1")
+    }
+
+    @Test
+    fun `a deletion from one of my own devices is never held back, whatever the case of my account`() = runTest {
+        val standings = FakeStandings(unsettled = mutableSetOf("ME", "me"), unreadable = true)
+        val rig = rig(
+            received("s1", E2eeSignalAction.DeleteForEveryone("mine"), from = "ME"),
+            entries = mapOf("mine" to message("me")), standings = standings,
+        )
+
+        rig.applier.drain()
+
+        assertThat(standings.asked).isEmpty()
+        assertThat(rig.store.writes).containsExactly("delete mine")
+        assertThat(rig.signaling.erased).containsExactly("mine")
+        assertThat(rig.signaling.settled).containsExactly("s1")
+    }
+
+    @Test
+    fun `a vault that cannot say whether the contact changed keeps the plaintext`() = runTest {
+        val rig = rig(
+            received("s1", E2eeSignalAction.DeleteForEveryone("hers")),
+            entries = mapOf("hers" to message("peer")), standings = FakeStandings(unreadable = true),
+        )
+
+        rig.applier.drain()
+
+        assertThat(rig.store.writes).containsExactly("mask hers")
+        assertThat(rig.signaling.erased).isEmpty()
+        assertThat(rig.signaling.settled).isEmpty()
+    }
+
+    /** Passé la rétention, le signal se règle sur la ligne masquée : le clair n'a jamais été détruit sur la parole d'une identité non lue. */
+    @Test
+    fun `a held deletion is settled after thirty days without ever erasing`() = runTest {
+        val rig = rig(
+            received("s1", E2eeSignalAction.DeleteForEveryone("hers"), storedAt = NOW - EndToEndSignalApplier.AWAIT_LIMIT_MILLIS - 1),
+            entries = mapOf("hers" to message("peer")), standings = FakeStandings(unsettled = mutableSetOf("peer")),
+        )
+
+        rig.applier.drain()
+
+        assertThat(rig.store.writes).containsExactly("mask hers")
+        assertThat(rig.signaling.erased).isEmpty()
+        assertThat(rig.signaling.settled).containsExactly("s1")
     }
 
     @Test

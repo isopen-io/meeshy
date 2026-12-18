@@ -72,6 +72,7 @@ public final class E2EEMessageSealer: E2EEMessageSealing, E2EESignalSealing {
     /// UN scellement à la fois pour cet appareil, messages et signaux, frappe
     /// comprise, mes appareils compris (IOS-08, #18946).
     private let queue: E2EESealingQueue
+    private let logger = MeeshyLog.logger(.e2ee, subsystem: .sdk)
 
     public init(
         local: E2EELocalDevice,
@@ -138,7 +139,11 @@ public final class E2EEMessageSealer: E2EEMessageSealing, E2EESignalSealing {
                 // La passerelle a accepté cette liste d'appareils (Sesame) : ce
                 // sont ceux qu'on connaît au contact, un numéro jamais vu ensuite
                 // se dira (#24342). Un coffre qui refuse ne fait pas échouer l'envoi.
-                _ = try? cipher.rememberDevicesAsKnown(of: peerUserId)
+                do {
+                    try cipher.rememberDevicesAsKnown(of: peerUserId)
+                } catch {
+                    logger.warning("e2ee peer devices not remembered: \(String(describing: type(of: error)), privacy: .public)")
+                }
                 return delivered
             } catch let mismatch as E2EEDevicesMismatch {
                 // Dans la file (R-2) : un scellement qui a déjà retenu cet

@@ -45,10 +45,23 @@ typealias ConversationEncryptionModeChoice = ConversationCreationEncryption.Mode
 /// groupe ne s'active pas depuis iOS (#12844).
 enum ConversationSecurityRowContent: Equatable {
     case directEntry(offersToggle: Bool)
-    case groupEntry(showsSafetyNumber: Bool)
+    case groupEntry
 
-    static func resolve(isDirect: Bool, isEncrypted: Bool, mayToggle: Bool) -> ConversationSecurityRowContent {
-        isDirect ? .directEntry(offersToggle: mayToggle) : .groupEntry(showsSafetyNumber: isEncrypted)
+    static func resolve(isDirect: Bool, mayToggle: Bool) -> ConversationSecurityRowContent {
+        isDirect ? .directEntry(offersToggle: mayToggle) : .groupEntry
+    }
+}
+
+/// L'entrée « Numéro de sécurité » de la fiche (#12520) : dans un tête-à-tête
+/// chiffré de bout en bout dont le contact est connu, et là seulement. Tout
+/// membre la voit : comparer un numéro ne change rien au régime de la
+/// conversation, que seul le rôle autorisé active (#12517). Un groupe n'en a
+/// pas : il n'a pas UN contact, et rien n'y affiche un numéro sans comparaison
+/// possible.
+enum ConversationSafetyNumberEntry {
+    static func peer(isDirect: Bool, regime: ConversationEncryptionRegime, peer: ConversationEncryptionPeer?) -> ConversationEncryptionPeer? {
+        guard isDirect, regime == .endToEnd, let peer, !peer.userId.isEmpty else { return nil }
+        return peer
     }
 }
 

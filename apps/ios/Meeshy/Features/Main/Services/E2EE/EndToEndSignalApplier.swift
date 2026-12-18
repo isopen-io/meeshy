@@ -41,13 +41,15 @@ nonisolated struct EndToEndTypingSignal: Equatable, Sendable {
 /// effacements AUTHENTIFIÉS : elles vident le coffre (la file de #13001). Un
 /// signal qui devance son message attend, au plus `awaitLimit`.
 ///
-/// **Une suppression pour tous ne vide pas le coffre tant qu'un changement chez
-/// son expéditeur n'est pas lu** (#13196). libsignal authentifie la clé de
-/// l'appareil, et le TOFU avec alerte accepte une clé remplacée ou un appareil
-/// ajouté : un serveur qui se fait passer pour le contact signerait donc une
-/// suppression « de l'auteur ». Tant que l'utilisateur n'a pas lu l'alerte, la
-/// ligne se MASQUE et le clair reste au coffre, comme pour une annonce de la
-/// passerelle (#13060) ; un coffre qui ne répond pas vaut « non lu ».
+/// **Une suppression pour tous ne vide le coffre que si les appareils de son
+/// expéditeur sont connus ET qu'aucun changement chez lui n'attend d'être lu**
+/// (#13196, #24342). libsignal authentifie la clé de l'appareil, et le TOFU avec
+/// alerte accepte une clé remplacée ou un appareil ajouté : un serveur qui se
+/// fait passer pour le contact signerait donc une suppression « de l'auteur ».
+/// Sinon la ligne se MASQUE et le clair reste au coffre, comme pour une annonce
+/// de la passerelle (#13060) ; un coffre qui ne répond pas ne vaut rien
+/// d'acquis. Le signal RETENU reste dans la boîte : dès que l'utilisateur a lu
+/// l'alerte, il se rejuge et vide le coffre ; au-delà de `awaitLimit`, il s'oublie.
 ///
 /// Ce lot applique la suppression pour tous, la vue unique, la réaction,
 /// l'épinglage et la frappe. La modification, les accusés et la progression de
@@ -72,6 +74,9 @@ actor EndToEndSignalApplier {
     private let typing: @MainActor @Sendable (EndToEndTypingSignal) -> Void
     private let peerSecurity: any EndToEndPeerSecurityProviding
     private let now: @Sendable () -> Date
+    /// Les suppressions retenues déjà MASQUÉES par ce processus : la ligne ne
+    /// se remasque pas à chaque passage tant que le signal attend.
+    private var masked: Set<String> = []
 
     init(
         signaling: any EndToEndSignalingProviding,
@@ -98,14 +103,18 @@ actor EndToEndSignalApplier {
         let store = await persistence()
         // Une base illisible ne situe aucun message : chaque signal visé attend ou se rejette, rien ne s'applique ailleurs.
         let rows = (try? await store.conversationIds(of: targetIds)) ?? [:]
-        let unsettled = await unsettledSenders(of: pending, as: account)
+        let standings = await standings(of: pending, as: account)
         var settled: [String] = []
         for received in pending {
             let target = received.signal.action.target.flatMap { entries[$0] }
             switch E2EESignalAuthority.verdict(for: received, localUserId: account, target: target, conversationOf: { rows[$0] }) {
             case .apply:
-                let erasure = EndToEndSignalErasure.origin(senderHasUnsettledChange: unsettled.contains(received.senderUserId))
-                if await apply(received, to: store, erasure: erasure) { settled.append(received.signalId) }
+                let erasure = EndToEndSignalErasure.origin(standings[received.senderUserId] ?? .settled)
+                guard EndToEndSignalErasure.isGuarded(received, localUserId: account), erasure == .announced else {
+                    if await apply(received, to: store, erasure: erasure) { settled.append(received.signalId) }
+                    continue
+                }
+                if await retain(received, in: store) { settled.append(received.signalId) }
             case .reject(let reason):
                 Logger.e2ee.warning("e2ee signal refused id=\(received.signalId, privacy: .public) reason=\(reason.rawValue, privacy: .public)")
                 settled.append(received.signalId)
@@ -116,17 +125,25 @@ actor EndToEndSignalApplier {
         await signaling.settleSignals(settled, as: account)
     }
 
-    /// Les expéditeurs d'une suppression pour tous dont un changement de clé ou
-    /// d'appareil n'est pas lu. Mes propres appareils n'y sont jamais : ils
-    /// passent par l'épingle, pas par l'alerte.
-    private func unsettledSenders(of pending: [E2EEReceivedSignal], as account: String) async -> Set<String> {
+    /// Ce que le coffre sait des expéditeurs d'une suppression pour tous. Mes
+    /// propres appareils n'y sont jamais : ils passent par l'épingle, pas par l'alerte.
+    private func standings(of pending: [E2EEReceivedSignal], as account: String) async -> [String: EndToEndPeerStanding] {
         let senders = Set(pending.filter { EndToEndSignalErasure.isGuarded($0, localUserId: account) }.map(\.senderUserId))
-        var unsettled: Set<String> = []
+        var standings: [String: EndToEndPeerStanding] = [:]
         for sender in senders {
-            guard await peerSecurity.hasUnsettledSecurityChange(of: sender, as: account) else { continue }
-            unsettled.insert(sender)
+            standings[sender] = await peerSecurity.securityStanding(of: sender, as: account)
         }
-        return unsettled
+        return standings
+    }
+
+    /// Une suppression RETENUE : la ligne se masque une fois, le clair reste au
+    /// coffre et le signal attend dans la boîte que son expéditeur soit réglé.
+    /// `true` quand il a trop attendu : il s'oublie, la ligne reste masquée.
+    private func retain(_ received: E2EEReceivedSignal, in store: any EndToEndSignalPersisting) async -> Bool {
+        if !masked.contains(received.signalId), await apply(received, to: store, erasure: .announced) {
+            masked.insert(received.signalId)
+        }
+        return age(of: received) > Self.awaitLimit
     }
 
     /// Les messages qu'un signal nomme : sa cible, ou les messages d'un accusé.
@@ -182,12 +199,13 @@ actor EndToEndSignalApplier {
     }
 }
 
-/// Ce qu'une suppression pour tous fait du CLAIR (#13196) : authentifiée, elle
-/// vide le coffre ; signée d'un contact dont un changement de clé ou d'appareil
-/// n'est pas lu, elle masque la ligne et laisse le clair où il est.
+/// Ce qu'une suppression pour tous fait du CLAIR (#13196, #24342) :
+/// authentifiée, elle vide le coffre. Elle ne l'est que d'un contact aux
+/// appareils CONNUS et sans changement non lu ; sinon elle masque la ligne et
+/// laisse le clair où il est.
 nonisolated enum EndToEndSignalErasure {
-    static func origin(senderHasUnsettledChange: Bool) -> PlaintextErasureOrigin {
-        senderHasUnsettledChange ? .announced : .authenticated
+    static func origin(_ sender: EndToEndPeerStanding) -> PlaintextErasureOrigin {
+        sender.isSettled ? .authenticated : .announced
     }
 
     /// Seule la suppression pour tous d'un CONTACT est gardée : la vue unique ne

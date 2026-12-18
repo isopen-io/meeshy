@@ -7,14 +7,30 @@ import Foundation
 /// les clés d'identité par un autre canal, rien ne distingue le contact d'un
 /// serveur qui présente sa propre paire. Signal répond par le numéro de sécurité
 /// et par la ligne « le numéro de sécurité a changé » (politique par défaut :
-/// accepter et alerter). Le numéro comparable arrive avec #12520 ; ceci est la
+/// accepter et alerter). Le numéro comparable est `E2EESafetyNumbers` (#12520) ; ceci est la
 /// ligne.
 ///
 /// Modèle de menace : serveur compromis ACTIF. Il présente une autre clé sous
 /// l'adresse d'un appareil connu (`keyReplaced`), ou annonce un appareil de
 /// plus sur le compte du contact (`deviceAdded`, puisque chaque appareil a sa
-/// propre identité, spec § 3.1). Il ne peut ni empêcher la trace ni l'effacer :
-/// elle s'écrit dans la transaction du coffre où libsignal range la clé.
+/// propre identité, spec § 3.1). Une clé REMPLACÉE laisse toujours sa trace,
+/// qu'il ne peut ni empêcher ni effacer : elle s'écrit dans la transaction du
+/// coffre où libsignal range la clé.
+///
+/// La fenêtre réelle d'un appareil AJOUTÉ. Les appareils d'un contact se
+/// connaissent sur deux chemins, chacun son état :
+/// - EN RÉCEPTION, depuis sa première enveloppe ouverte sur cet appareil, ma
+///   première remise acceptée, ou une clé de lui déjà au coffre quand cette
+///   version s'est lancée : un numéro jamais vu qui m'ÉCRIT ensuite se dit ;
+/// - À L'ENVOI, depuis ma première remise acceptée (ou la même reprise) : un
+///   numéro jamais vu que l'annuaire sert ensuite se dit.
+/// Avant, un appareil entre SANS trace : à l'envoi, tous ceux que l'annuaire
+/// sert pour ma première remise (un appareil glissé là n'est pas signalé, et
+/// recevra mes messages) ; en réception, celui qui m'écrit le tout premier. Ce
+/// que cette fenêtre ne doit jamais permettre — faire vider le coffre — est
+/// gardé à part : une suppression pour tous n'est authentifiée que si les
+/// appareils du contact sont connus EN RÉCEPTION et sans changement non lu
+/// (`devicesAreKnown`, côté app `EndToEndSignalErasure`).
 public struct E2EEPeerIdentityChange: Codable, Equatable, Sendable, Identifiable {
     public enum Kind: String, Codable, Sendable {
         /// La clé d'un appareil DÉJÀ connu a été remplacée : réinstallation sous
@@ -49,7 +65,7 @@ enum E2EEPeerIdentityRecords {
     private static func key(_ userId: String, _ deviceId: UInt32) -> String { "\(userId).\(deviceId)" }
 
     /// Le compte et le numéro d'appareil d'une clé `compte.numéro`.
-    private static func parts(of key: String) -> (userId: String, device: Substring)? {
+    static func parts(of key: String) -> (userId: String, device: Substring)? {
         guard let dot = key.lastIndex(of: ".") else { return nil }
         return (String(key[..<dot]), key[key.index(after: dot)...])
     }
@@ -60,6 +76,8 @@ enum E2EEPeerIdentityRecords {
         _ kind: E2EEPeerIdentityChange.Kind, userId: String, deviceId: UInt32, at date: Date,
         in transaction: any E2EERecordTransaction
     ) throws {
+        // Un appareil ajouté n'écrase pas une trace que l'utilisateur n'a pas lue.
+        if kind == .deviceAdded, try transaction.load(.remoteIdentityChange, key(userId, deviceId)) != nil { return }
         let change = E2EEPeerIdentityChange(id: UUID().uuidString, kind: kind, deviceId: deviceId, changedAt: date)
         try transaction.save(try JSONEncoder().encode(change), as: .remoteIdentityChange, key(userId, deviceId))
     }
@@ -101,16 +119,68 @@ enum E2EEPeerIdentityRecords {
 
     // MARK: - Les appareils connus d'un contact (#24342)
 
-    /// Les appareils de ce contact sont-ils connus ? Ils le sont depuis la
-    /// première remise qui les a tous servis (`E2EEMessageSealer`). Avant, les
-    /// appareils d'un contact s'apprennent un à un sans rien signaler : le tout
-    /// premier, et ceux qu'il avait déjà quand la conversation a commencé.
-    static func devicesAreKnown(of userId: String, in transaction: any E2EERecordTransaction) throws -> Bool {
-        try transaction.load(.peerDevicesKnown, E2EEAccountId.normalized(userId)) != nil
+    /// Le chemin par lequel une clé arrive : l'annuaire à l'envoi, ou une
+    /// enveloppe à la réception. Chacun a son état « appareils connus ».
+    enum Path: CaseIterable {
+        case sending
+        case receiving
+
+        var kind: E2EERecordKind {
+            switch self {
+            case .sending: .peerDevicesKnown
+            case .receiving: .peerReceivingDevicesKnown
+            }
+        }
     }
 
-    static func rememberDevices(of userId: String, in transaction: any E2EERecordTransaction) throws {
-        try transaction.save(Data([1]), as: .peerDevicesKnown, E2EEAccountId.normalized(userId))
+    /// Les appareils de ce contact sont-ils connus sur ce chemin ? Avant, ils
+    /// s'y apprennent un à un sans rien signaler : à l'envoi, ceux qu'il avait
+    /// déjà quand je lui ai écrit pour la première fois ; en réception, celui
+    /// qui m'écrit le tout premier.
+    static func devicesAreKnown(of userId: String, on path: Path, in transaction: any E2EERecordTransaction) throws -> Bool {
+        try transaction.load(path.kind, E2EEAccountId.normalized(userId)) != nil
+    }
+
+    /// Les marque connus sur ces chemins, là où ils ne l'étaient pas : une
+    /// écriture par contact et par chemin, pas par message.
+    static func rememberDevices(of userId: String, on paths: [Path], in transaction: any E2EERecordTransaction) throws {
+        for path in paths {
+            if try devicesAreKnown(of: userId, on: path, in: transaction) { continue }
+            try transaction.save(Data([1]), as: path.kind, E2EEAccountId.normalized(userId))
+        }
+    }
+
+    /// La clé d'identité connue pour cet appareil. Sous la clé exacte d'abord ;
+    /// sinon sous le même compte écrit dans une AUTRE CASSE et le même numéro :
+    /// une adresse `BOB.1` servie à la place de `bob.1` désigne le même appareil,
+    /// et une autre clé sous elle est une clé remplacée.
+    static func knownIdentity(of userId: String, deviceId: UInt32, in transaction: any E2EERecordTransaction) throws -> Data? {
+        if let exact = try transaction.load(.remoteIdentity, key(userId, deviceId)) { return exact }
+        let alias = try transaction.keys(of: .remoteIdentity).first { candidate in
+            guard let parts = parts(of: candidate) else { return false }
+            return String(parts.device) == String(deviceId) && E2EEAccountId.same(parts.userId, userId)
+        }
+        return try alias.flatMap { try transaction.load(.remoteIdentity, $0) }
+    }
+
+    // MARK: - Les contacts d'avant le suivi des appareils (#24342)
+
+    /// Jamais un identifiant de compte : aucun compte ne s'écrit avec « : ».
+    static let adoptionMarker = "adoption:v1"
+
+    /// Une fois par coffre : tout contact dont une clé est déjà là est tenu pour
+    /// connu sur les DEUX chemins. Sans cela, un contact de longue date resterait hors suivi jusqu'à
+    /// la prochaine remise, et un appareil glissé d'ici là n'aurait aucune trace.
+    /// Rend `false` quand c'était déjà fait.
+    @discardableResult
+    static func adoptExistingContacts(ownUserId: String, in transaction: any E2EERecordTransaction) throws -> Bool {
+        guard try transaction.load(.peerDevicesKnown, adoptionMarker) == nil else { return false }
+        let contacts = Set(try transaction.keys(of: .remoteIdentity).compactMap { parts(of: $0)?.userId })
+        for contact in contacts where !E2EEAccountId.same(contact, ownUserId) {
+            try rememberDevices(of: contact, on: Path.allCases, in: transaction)
+        }
+        try transaction.save(Data([1]), as: .peerDevicesKnown, adoptionMarker)
+        return true
     }
 }
 
@@ -123,6 +193,10 @@ public protocol E2EEPeerSecurityAlertProviding: Sendable {
     func unread(of peerUserId: String) throws -> [E2EEPeerIdentityChange]
     /// Marque lus ces changements-là, et eux seuls.
     func acknowledge(_ ids: Set<String>, of peerUserId: String) throws
+    /// Les appareils de `peerUserId` sont connus EN RÉCEPTION : un appareil de
+    /// plus qui m'écrirait laisserait une trace. C'est l'état que lit la garde
+    /// d'un geste destructeur. `false` aussi pour le coffre d'un autre compte.
+    func devicesAreKnown(of peerUserId: String) throws -> Bool
 }
 
 /// `owner` : le compte de la session ouverte (#13000). Les traces d'un coffre
@@ -148,6 +222,13 @@ public final class E2EEPeerSecurityAlerts: E2EEPeerSecurityAlertProviding {
         try vault.write { transaction in
             guard try serves(in: transaction) else { throw E2EEPlaintextVaultError.foreignAccount }
             try E2EEPeerIdentityRecords.acknowledge(ids, of: peerUserId, in: transaction)
+        }
+    }
+
+    public func devicesAreKnown(of peerUserId: String) throws -> Bool {
+        try vault.read { transaction in
+            guard try serves(in: transaction) else { return false }
+            return try E2EEPeerIdentityRecords.devicesAreKnown(of: peerUserId, on: .receiving, in: transaction)
         }
     }
 

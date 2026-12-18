@@ -50,9 +50,11 @@ public protocol E2EESessionCipherProviding: Sendable {
     /// La clé d'identité que cet appareil connaît pour l'adresse (TOFU).
     func remoteIdentity(of address: E2EEDeviceAddress) throws -> Data?
     func deleteSession(with address: E2EEDeviceAddress) throws
-    /// Les appareils de ce contact sont désormais CONNUS (#24342) : une remise
-    /// vient de les servir tous. Un numéro d'appareil jamais vu ensuite laisse
-    /// une trace « appareil ajouté » (`E2EEPeerIdentityChange`).
+    /// Les appareils de ce contact sont désormais CONNUS, à l'envoi comme en
+    /// réception (#24342) : une remise vient de les servir tous. Un numéro
+    /// d'appareil jamais vu ensuite laisse une trace « appareil ajouté »
+    /// (`E2EEPeerIdentityChange`). Une enveloppe de lui ouverte avec succès
+    /// (`decrypt`) ne les rend connus qu'EN RÉCEPTION.
     func rememberDevicesAsKnown(of userId: String) throws
     func encrypt(_ plaintext: Data, for address: E2EEDeviceAddress) throws -> E2EECiphertext
     func decrypt(_ ciphertext: E2EECiphertext, from address: E2EEDeviceAddress) throws -> Data
@@ -116,11 +118,26 @@ public final class E2EESessionCipher: E2EESessionCipherProviding {
         try underLock { transaction in try store.deleteSession(for: remote, context: transaction) }
     }
 
-    /// Écrit une fois par contact : la lecture qui précède épargne une écriture à chaque envoi.
+    /// Écrit une fois par contact, sous le verrou inter-processus comme toute
+    /// écriture du chiffreur ; la lecture qui précède épargne le verrou à chaque envoi.
     public func rememberDevicesAsKnown(of userId: String) throws {
-        let known = try vault.read { transaction in try E2EEPeerIdentityRecords.devicesAreKnown(of: userId, in: transaction) }
+        let paths = E2EEPeerIdentityRecords.Path.allCases
+        let known = try vault.read { transaction in
+            try paths.allSatisfy { try E2EEPeerIdentityRecords.devicesAreKnown(of: userId, on: $0, in: transaction) }
+        }
         guard !known else { return }
-        try vault.write { transaction in try E2EEPeerIdentityRecords.rememberDevices(of: userId, in: transaction) }
+        try underLock { transaction in try E2EEPeerIdentityRecords.rememberDevices(of: userId, on: paths, in: transaction) }
+    }
+
+    /// Au premier lancement de cette version : les contacts dont une clé est
+    /// déjà au coffre sont tenus pour connus (#24342). Sans effet ensuite.
+    public func adoptContactsKnownBeforeDeviceTracking() throws {
+        let adopted = try vault.read { transaction in try transaction.load(.peerDevicesKnown, E2EEPeerIdentityRecords.adoptionMarker) != nil }
+        guard !adopted else { return }
+        let ownUserId = local.userId
+        try underLock { transaction in
+            _ = try E2EEPeerIdentityRecords.adoptExistingContacts(ownUserId: ownUserId, in: transaction)
+        }
     }
 
     public func encrypt(_ plaintext: Data, for address: E2EEDeviceAddress) throws -> E2EECiphertext {
@@ -143,8 +160,18 @@ public final class E2EESessionCipher: E2EESessionCipherProviding {
     ) throws -> T {
         let remote = try address.protocolAddress()
         let ours = try local.protocolAddress()
+        let ownUserId = local.userId
         return try underLock { transaction in
-            try persist(try open(ciphertext, from: remote, ours: ours, transaction: transaction), transaction)
+            // libsignal reçoit la transaction d'OUVERTURE : `saveIdentity` y lit
+            // qu'une clé neuve arrive par réception.
+            let plaintext = try open(ciphertext, from: remote, ours: ours, transaction: E2EEReceivingTransaction(base: transaction))
+            // APRÈS le `saveIdentity` de cette ouverture : l'appareil qui vient
+            // d'écrire entre sans trace s'il est le premier, et tout appareil
+            // de plus qui m'écrira au nom de ce contact se dira (#24342).
+            if !E2EEAccountId.same(address.userId, ownUserId) {
+                try E2EEPeerIdentityRecords.rememberDevices(of: address.userId, on: [.receiving], in: transaction)
+            }
+            return try persist(plaintext, transaction)
         }
     }
 
