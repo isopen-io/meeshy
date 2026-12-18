@@ -54,8 +54,13 @@ extension UniversalComposerBar {
         }
     }
 
-    /// Le focus du champ change : perdu, il reste tenu le temps qu'un menu de la ligne le retienne.
-    func lineFocusChanged(_ focused: Bool) {
+    /// Le focus du champ change : le rebond, le panneau qui laisse la place au clavier, l'hôte prévenu ; perdu,
+    /// il reste tenu le temps qu'un menu de la ligne le retienne.
+    func fieldFocusChanged(_ focused: Bool) {
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { focusBounce = focused }
+        if focused { onAnyInteraction?() }
+        if focused && showAttachOptions { panelMeetsFocusedField() }
+        onFocusChange?(focused)
         oneLine.menuFocus.focusChanged(focused)
         guard !focused else { return }
         Task { @MainActor in

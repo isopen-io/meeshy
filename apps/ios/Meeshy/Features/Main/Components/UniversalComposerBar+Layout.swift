@@ -213,17 +213,7 @@ extension UniversalComposerBar {
         }
         .modifier(ComposerBarTriggers(focus: focusTrigger, attachments: attachmentsTrigger, onFocus: { isFocused = true },
                                       onAttachments: { if resolvedShowAttachment { showAttachmentCarousel(true) } }))
-        .adaptiveOnChange(of: isFocused) { _, focused in
-            meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
-                focusBounce = focused
-            }
-            if focused {
-                onAnyInteraction?()
-            }
-            if focused && showAttachOptions { panelMeetsFocusedField() }
-            onFocusChange?(focused)
-            lineFocusChanged(focused)
-        }
+        .adaptiveOnChange(of: isFocused) { _, focused in fieldFocusChanged(focused) }
         .modifier(ComposerLanguageDetectionTriggers(confidence: textAnalyzer.languageConfidence,
                                                     override: textAnalyzer.languageOverride?.code, analyzer: textAnalyzer,
                                                     editedLanguage: isEditMode ? selectedLanguage : nil, apply: applyDetectedLanguage))
