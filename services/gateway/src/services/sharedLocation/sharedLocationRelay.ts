@@ -26,6 +26,7 @@
  * ses servis, tenu par empreintes avant chaque envoi, rattrapage compris).
  */
 import {
+  SHARED_LOCATION_ARRIVAL_DISTANCE_STEP_METERS,
   SHARED_LOCATION_BLUR_RADIUS_METERS,
   SHARED_LOCATION_CELL_HOLD_MARGIN,
   SHARED_LOCATION_CIRCLES,
@@ -42,6 +43,7 @@ import {
   type SharedLocationErrorCode,
   type SharedLocationOwnSnapshot,
   type SharedLocationPrecision,
+  type SharedLocationServedArrival,
   type SharedLocationSnapshot,
   type SharedLocationStopAck,
 } from '@meeshy/shared/types/shared-location';
@@ -141,6 +143,18 @@ const snap = (value: number, step: number, bound: number): number =>
 /** Un lecteur flouté n'a pas d'horloge fine : l'heure servie tombe sur le quart d'heure. */
 const BLUR_CLOCK_BUCKET_MS = 15 * 60_000;
 
+/**
+ * L'arrivée servie à un lecteur EXACT (#24706) : l'heure datée sur le point, la minute entamée comptée, et la
+ * distance à 10 m près. Un lecteur flouté n'en reçoit jamais rien (voir {@link projectSharedLocation}).
+ */
+const servedArrival = (state: Pick<SharedLocationState, 'position' | 'updatedAt'>): { readonly arrival?: SharedLocationServedArrival } => {
+  const arrival = state.position.arrival;
+  if (arrival === undefined) return {};
+  const arrivesAt = Math.ceil((Date.parse(state.updatedAt) + arrival.etaSeconds * 1000) / 60_000) * 60_000;
+  const remainingMeters = Math.round(arrival.remainingMeters / SHARED_LOCATION_ARRIVAL_DISTANCE_STEP_METERS) * SHARED_LOCATION_ARRIVAL_DISTANCE_STEP_METERS;
+  return { arrival: { arrivesAt: new Date(arrivesAt).toISOString(), remainingMeters } };
+};
+
 const roundedClock = (iso: string): string => new Date(Math.floor(Date.parse(iso) / BLUR_CLOCK_BUCKET_MS) * BLUR_CLOCK_BUCKET_MS).toISOString();
 
 const cellOf = (position: Pick<SharedLocationState['position'], 'latitude' | 'longitude'>, step: number): SharedLocationCell => ({
@@ -182,7 +196,7 @@ export function projectSharedLocation(
   const startedAt = state.startedAt === undefined ? {} : { startedAt: state.startedAt };
   if (access.precision === 'exact') {
     const radiusMeters = Math.max(SHARED_LOCATION_EXACT_MIN_RADIUS_METERS, Math.round(state.position.accuracy ?? 0));
-    return { userId, latitude: round(state.position.latitude), longitude: round(state.position.longitude), precision: 'exact', radiusMeters, ...circle, updatedAt: state.updatedAt, expiresAt: deadlineOf(state, readerId), ...startedAt, ...(state.position.motion ? { motion: state.position.motion } : {}) };
+    return { userId, latitude: round(state.position.latitude), longitude: round(state.position.longitude), precision: 'exact', radiusMeters, ...circle, updatedAt: state.updatedAt, expiresAt: deadlineOf(state, readerId), ...startedAt, ...(state.position.motion ? { motion: state.position.motion } : {}), ...servedArrival(state) };
   }
   const held = readerId === undefined ? undefined : recipientOf(state, readerId)?.cell;
   const cell = held ?? cellOf(state.position, SHARED_LOCATION_GRID_DEGREES[access.precision]);
@@ -281,7 +295,9 @@ const sameServed = (a: SharedLocationChangedEventData | null, b: SharedLocationC
   a.precision === b.precision &&
   a.radiusMeters === b.radiusMeters &&
   a.circle === b.circle &&
-  a.motion === b.motion;
+  a.motion === b.motion &&
+  a.arrival?.arrivesAt === b.arrival?.arrivesAt &&
+  a.arrival?.remainingMeters === b.arrival?.remainingMeters;
 
 /** Deux projections identiques, champ pour champ (heure, échéance et début compris). */
 const sameProjection = (a: SharedLocationChangedEventData, b: SharedLocationChangedEventData | null): boolean => {

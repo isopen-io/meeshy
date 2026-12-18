@@ -13,12 +13,16 @@
  * illisible ou échue vaut « rien ».
  */
 import {
+  SHARED_LOCATION_ARRIVAL_DISTANCE_MAX_METERS,
+  SHARED_LOCATION_ARRIVAL_ETA_MAX_SECONDS,
   SHARED_LOCATION_MOTIONS,
   SHARED_LOCATION_PRECISIONS,
   type SharedLocationMotion,
   type SharedLocationPosition,
   type SharedLocationPrecision,
 } from '@meeshy/shared/types/shared-location';
+
+type SharedLocationArrival = NonNullable<SharedLocationPosition['arrival']>;
 import { createHmac } from 'node:crypto';
 import { RETIRING_TTL_SECONDS, type SharedLocationKv } from './sharedLocationKv';
 import { readerKeySecret } from '../posts/readerKey';
@@ -105,13 +109,26 @@ function parseRecipient(value: unknown): SharedLocationRecipient | null {
   return { userId: row.userId, precision: row.precision, ...(cell ? { cell } : {}), ...expiresAt };
 }
 
+const isCount = (value: unknown, max: number): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max;
+
+/** L'arrivée rangée (#24706) : illisible, elle vaut « aucune », et la position reste servie. */
+function parseArrival(value: unknown): SharedLocationArrival | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const row = value as Record<string, unknown>;
+  return isCount(row.etaSeconds, SHARED_LOCATION_ARRIVAL_ETA_MAX_SECONDS) && isCount(row.remainingMeters, SHARED_LOCATION_ARRIVAL_DISTANCE_MAX_METERS)
+    ? { etaSeconds: row.etaSeconds, remainingMeters: row.remainingMeters }
+    : null;
+}
+
 function parsePosition(value: unknown): SharedLocationPosition | null {
   if (typeof value !== 'object' || value === null) return null;
   const row = value as Record<string, unknown>;
   if (!isCoordinate(row.latitude, 90) || !isCoordinate(row.longitude, 180)) return null;
   const accuracy = typeof row.accuracy === 'number' && Number.isFinite(row.accuracy) && row.accuracy >= 0 ? row.accuracy : undefined;
   const motion = (SHARED_LOCATION_MOTIONS as readonly unknown[]).includes(row.motion) ? { motion: row.motion as SharedLocationMotion } : {};
-  return { latitude: row.latitude, longitude: row.longitude, ...(accuracy === undefined ? {} : { accuracy }), ...motion };
+  const arrival = parseArrival(row.arrival);
+  return { latitude: row.latitude, longitude: row.longitude, ...(accuracy === undefined ? {} : { accuracy }), ...motion, ...(arrival ? { arrival } : {}) };
 }
 
 function parseState(raw: string): SharedLocationState | null {
