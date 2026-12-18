@@ -39,6 +39,8 @@ describe('appel sortant', () => {
     h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina', displayName: 'Amina', isAudioEnabled: true, isVideoEnabled: false } });
     expect(h.links).toHaveLength(1);
     expect(h.links[0]?.offers).toBe(1);
+    expect(h.call()?.phase.kind).toBe('outgoing');
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'answer', from: PEER, to: ME, sdp: 'v=0', negotiationId: 1 } });
     expect(h.call()?.phase.kind).toBe('connecting');
     h.linkState(h.links[0] as FakeLink, 'connected');
     expect(h.call()?.phase.kind).toBe('connected');

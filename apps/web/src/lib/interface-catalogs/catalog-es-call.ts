@@ -17,6 +17,7 @@ const esCall = {
   'call.decline': 'Rechazar',
   'call.outgoing.ringing': 'Llamando…',
   'call.outgoing.waiting': 'Esperando a la otra persona…',
+  'call.outgoing.peerRinging': 'Sonando…',
   'call.connecting': 'Conectando…',
   'call.reconnecting': 'Reconectando…',
   'call.mic.mute': 'Silenciar micrófono',

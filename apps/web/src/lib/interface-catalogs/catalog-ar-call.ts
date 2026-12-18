@@ -17,6 +17,7 @@ const arCall = {
   'call.decline': 'رفض',
   'call.outgoing.ringing': 'جارٍ الاتصال…',
   'call.outgoing.waiting': 'بانتظار الطرف الآخر…',
+  'call.outgoing.peerRinging': 'يرن…',
   'call.connecting': 'جارٍ الاتصال بالشبكة…',
   'call.reconnecting': 'جارٍ إعادة الاتصال…',
   'call.mic.mute': 'كتم الميكروفون',

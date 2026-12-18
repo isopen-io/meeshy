@@ -105,9 +105,10 @@ describe('décodage', () => {
 describe('ce que l’écran dit', () => {
   const base = { callId: null, direction: 'outgoing' as const, media: 'audio' as const };
 
-  test('sortant : « Appel… » avant le callId, « Sonnerie » après', () => {
+  test('sortant : « Appel… » puis « En attente du correspondant… » après six secondes', () => {
     expect(callStatusKey({ ...base, phase: { kind: 'outgoing' } })).toBe('call.outgoing.ringing');
-    expect(callStatusKey({ ...base, callId: 'c', phase: { kind: 'outgoing' } })).toBe('call.outgoing.waiting');
+    expect(callStatusKey({ ...base, callId: 'c', phase: { kind: 'outgoing' } })).toBe('call.outgoing.ringing');
+    expect(callStatusKey({ ...base, callId: 'c', waitedLong: true, phase: { kind: 'outgoing' } })).toBe('call.outgoing.waiting');
     expect(callStatusKey({ ...base, phase: { kind: 'connected' } })).toBeNull();
   });
 

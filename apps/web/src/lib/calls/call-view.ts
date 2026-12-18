@@ -38,12 +38,18 @@ const REFUSAL_KEYS: ReadonlyMap<string, PlainCallKey> = new Map<CallErrorCode | 
 const refusalKeyOf = (detail: string | null): PlainCallKey | null => (detail === null ? null : (REFUSAL_KEYS.get(detail) ?? null));
 
 /** Le libellé sous le nom — `nil` une fois connecté : c'est la durée qui parle. */
-export function callStatusKey(call: Pick<ActiveCall, 'phase' | 'media' | 'callId' | 'direction'>): PlainCallKey | null {
+/** Appelant (#24240, `CallOutgoingStatus.of`) : l'autre appareil sonne dès que son `participant-joined` est là ; sinon « Appel… », puis « En attente… » après six secondes. */
+const outgoingKey = (call: Pick<ActiveCall, 'callId'> & Partial<Pick<ActiveCall, 'members' | 'waitedLong'>>): PlainCallKey => {
+  if (Object.values(call.members ?? {}).some((member) => member.link === 'connecting')) return 'call.outgoing.peerRinging';
+  return call.callId !== null && call.waitedLong === true ? 'call.outgoing.waiting' : 'call.outgoing.ringing';
+};
+
+export function callStatusKey(call: Pick<ActiveCall, 'phase' | 'media' | 'callId' | 'direction'> & Partial<Pick<ActiveCall, 'members' | 'waitedLong'>>): PlainCallKey | null {
   switch (call.phase.kind) {
     case 'incoming':
       return call.media === 'video' ? 'call.incoming.title.video' : 'call.incoming.title.audio';
     case 'outgoing':
-      return call.callId === null ? 'call.outgoing.ringing' : 'call.outgoing.waiting';
+      return outgoingKey(call);
     case 'connecting':
       return 'call.connecting';
     case 'reconnecting':

@@ -78,6 +78,8 @@ import type { LinkState, OutgoingSignal, PeerLink, PeerLinkDeps } from './peer-l
  */
 
 export const OUTGOING_RING_TIMEOUT_MS = 45_000;
+/** Passé ce délai sans `participant-joined`, l'appelant lit « En attente du correspondant… » (`waitedLong`, iOS). */
+export const OUTGOING_WAIT_LONG_MS = 6_000;
 export { INCOMING_RING_SAFETY_MS } from './engine-ring';
 export const ACK_TIMEOUT_MS = 10_000;
 
@@ -229,6 +231,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
 
   const stopTimers = (): void => {
     session.ringTimer = clear(session.ringTimer);
+    session.waitTimer = clear(session.waitTimer);
+    session.answeredBy.clear();
     session.lostTimer = clear(session.lostTimer);
     if (session.heartbeat !== null) deps.stopRepeat(session.heartbeat);
     session.heartbeat = null;
@@ -336,6 +340,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       deps.tones.stop();
       if (call.connectedAt === null) deps.tones.cue('connected');
       session.ringTimer = clear(session.ringTimer);
+      session.waitTimer = clear(session.waitTimer);
       session.lostTimer = clear(session.lostTimer);
       write({ ...call, phase: { kind: 'connected' }, connectedAt: call.connectedAt ?? deps.now() });
       preview.close();
@@ -350,9 +355,10 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       write({ ...call, phase: { kind: 'reconnecting' } });
       return;
     }
-    if (mesh === 'connecting' && call.phase.kind === 'outgoing') {
+    if (mesh === 'connecting' && call.phase.kind === 'outgoing' && session.answeredBy.size > 0) {
       deps.tones.stop();
       session.ringTimer = clear(session.ringTimer);
+      session.waitTimer = clear(session.waitTimer);
       write({ ...call, phase: { kind: 'connecting' } });
     }
   };
@@ -631,6 +637,10 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     update((call) => ({ ...call, callId, initiatorId: deps.viewerId() }));
     deps.tones.start('ringback');
     startHeartbeat(callId);
+    session.waitTimer = deps.schedule(() => {
+      session.waitTimer = null;
+      update((current) => (current.callId === callId && current.phase.kind === 'outgoing' ? { ...current, waitedLong: true } : current));
+    }, OUTGOING_WAIT_LONG_MS);
     session.ringTimer = deps.schedule(() => {
       session.ringTimer = null;
       const call = read();
@@ -670,6 +680,10 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     if (call.phase.kind === 'incoming' && !ring.holds(call, signal.from)) return;
     if (signal.to !== deps.viewerId() || signal.from === deps.viewerId()) return;
     if (call.members[signal.from] === undefined) remember({ userId: signal.from, name: '', avatar: null }, null);
+    if (signal.kind === 'description') {
+      session.answeredBy.add(signal.from);
+      refreshPhase();
+    }
     if (isFreshLinkOffer(signal, call.members[signal.from]?.link)) dropLink(signal.from);
     const link = linkTo(signal.from);
     if (link === null) return;

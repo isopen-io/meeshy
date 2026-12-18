@@ -17,6 +17,7 @@ const deCall = {
   'call.decline': 'Ablehnen',
   'call.outgoing.ringing': 'Anruf läuft…',
   'call.outgoing.waiting': 'Warten auf die andere Person…',
+  'call.outgoing.peerRinging': 'Klingelt …',
   'call.connecting': 'Verbinden…',
   'call.reconnecting': 'Neu verbinden…',
   'call.mic.mute': 'Mikrofon stummschalten',
