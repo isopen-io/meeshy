@@ -572,7 +572,7 @@ describe('MessageMenu — les groupes (#11210)', () => {
   test('« Traduire sur l’appareil » DEMANDE la traduction (l’hôte agit) — jamais le sous-menu des langues présentes', () => {
     const actions: string[] = [];
     const items = messageMenuItems({
-      ...messageMenuContextOf(subject('u-autre'), { now: Date.now(), scope: menuScope({}, { encryptionMode: 'e2ee' }) }),
+      ...messageMenuContextOf(subject('u-autre'), { now: Date.now(), scope: { ...menuScope({}, { encryptionMode: 'e2ee' }), deviceTranslation: 'available' } }),
       piecesLabels: true,
       deviceTranslationWanted: true,
     });
