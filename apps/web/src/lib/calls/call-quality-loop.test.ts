@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { profiledEncoding } from './call-data-profile';
 import { TIER_ENCODING } from './call-quality';
-import type { DataProfile, PathProfile } from './call-data-profile';
+import type { PathProfile } from './call-data-profile';
 import { qualityReport } from './call-analytics-report';
 import { createQualityLoop } from './call-quality-loop';
 import { FREEZE_AFTER_MS, RESUME_AFTER_MS, SUSPEND_AFTER_MS } from './call-survival';
@@ -199,7 +199,7 @@ describe('la boucle de qualité d’un appel (#8047)', () => {
   });
 
   test('un profil qui change en cours d’appel réapplique la vidéo sans attendre un changement de palier (#8697)', async () => {
-    let profile: DataProfile = 'wifi';
+    let profile: PathProfile = 'wifi';
     const h = harness({ profile: () => profile });
     h.add('a');
     await h.advance(2_000);

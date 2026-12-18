@@ -627,7 +627,7 @@ describe('partage d’écran (#8063)', () => {
 });
 
 describe('la qualité d’un appel se mesure, s’adapte et se voit (#8047)', () => {
-  const total = (overrides: Partial<QualityTick['total']> = {}): QualityTick['total'] => ({ level: 'good', packetLoss: 1, rtt: 120, jitter: 8, audioKbps: 32, videoKbps: 480, bytesSent: 10_000, bytesReceived: 20_000, ...overrides });
+  const total = (overrides: Partial<QualityTick['total']> = {}): QualityTick['total'] => ({ level: 'good', ladder: 'good', packetLoss: 1, rtt: 120, jitter: 8, audioKbps: 32, videoKbps: 480, bytesSent: 10_000, bytesReceived: 20_000, ...overrides });
   const connected = async (ticks: ReadonlyArray<QualityTick | null> = []) => {
     let index = 0;
     const h = harness({ quality: () => ticks[Math.min(index++, ticks.length - 1)] ?? null });

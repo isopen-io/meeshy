@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 
 import { audioLadderBitrate, bweLevel, effectiveLevel, foldLevel, initialJitterCap, ladderLevel, stepJitterCap, worseLevel } from './call-quality-ladder';
 
 describe('ladderLevel — VideoQualityLevel.from(rtt:packetLoss:) d\'iOS', () => {
-  it('lit les frontières par le haut : SUR la borne, le meilleur niveau', () => {
+  test('lit les frontières par le haut : SUR la borne, le meilleur niveau', () => {
     expect(ladderLevel({ rtt: 100, packetLoss: 1 })).toBe('excellent');
     expect(ladderLevel({ rtt: 101, packetLoss: 0 })).toBe('good');
     expect(ladderLevel({ rtt: 0, packetLoss: 1.01 })).toBe('good');
@@ -18,13 +18,13 @@ describe('ladderLevel — VideoQualityLevel.from(rtt:packetLoss:) d\'iOS', () =>
     expect(ladderLevel({ rtt: 0, packetLoss: 10.5 })).toBe('critical');
   });
 
-  it('un lien intercontinental sain (250-450 ms, sans perte) reste « fair », pas orange vif', () => {
+  test('un lien intercontinental sain (250-450 ms, sans perte) reste « fair », pas orange vif', () => {
     expect(ladderLevel({ rtt: 450, packetLoss: 0 })).toBe('fair');
   });
 });
 
 describe('bweLevel — VideoQualityLevel.from(availableOutgoingBitrateBps:)', () => {
-  it('lit chaque frontière de débit, et 0 comme critique', () => {
+  test('lit chaque frontière de débit, et 0 comme critique', () => {
     expect(bweLevel(2_000_000)).toBe('excellent');
     expect(bweLevel(1_999_999)).toBe('good');
     expect(bweLevel(1_000_000)).toBe('good');
@@ -39,32 +39,32 @@ describe('bweLevel — VideoQualityLevel.from(availableOutgoingBitrateBps:)', ()
 
 describe('effectiveLevel — le BWE ne contraint que vidéo envoyée et convergé', () => {
   const base = { heuristic: 'excellent', bwe: 'fair', sendingVideo: true, sinceStartMs: 30_000 } as const;
-  it('prend le pire des deux une fois convergé', () => {
+  test('prend le pire des deux une fois convergé', () => {
     expect(effectiveLevel(base)).toBe('fair');
   });
-  it('ignore le BWE avant 30 s, sans vidéo, ou sans estimation', () => {
+  test('ignore le BWE avant 30 s, sans vidéo, ou sans estimation', () => {
     expect(effectiveLevel({ ...base, sinceStartMs: 29_999 })).toBe('excellent');
     expect(effectiveLevel({ ...base, sendingVideo: false })).toBe('excellent');
     expect(effectiveLevel({ ...base, bwe: null })).toBe('excellent');
   });
-  it('ne relève jamais un niveau que l\'heuristique a baissé', () => {
+  test('ne relève jamais un niveau que l\'heuristique a baissé', () => {
     expect(effectiveLevel({ ...base, heuristic: 'poor', bwe: 'good' })).toBe('poor');
   });
 });
 
 describe('niveaux', () => {
-  it('range critical avec poor pour l\'écran et le fil', () => {
+  test('range critical avec poor pour l\'écran et le fil', () => {
     expect(foldLevel('critical')).toBe('poor');
     expect(foldLevel('fair')).toBe('fair');
   });
-  it('worseLevel garde le pire', () => {
+  test('worseLevel garde le pire', () => {
     expect(worseLevel('good', 'critical')).toBe('critical');
     expect(worseLevel('poor', 'good')).toBe('poor');
   });
 });
 
 describe('audioLadderBitrate — adjustBitrate (iOS)', () => {
-  it('128 / 64 / 24 kb/s sur les seuils 100-250 ms et 1-5 %', () => {
+  test('128 / 64 / 24 kb/s sur les seuils 100-250 ms et 1-5 %', () => {
     expect(audioLadderBitrate({ rtt: 100, packetLoss: 1 })).toBe(128_000);
     expect(audioLadderBitrate({ rtt: 101, packetLoss: 0 })).toBe(64_000);
     expect(audioLadderBitrate({ rtt: 250, packetLoss: 5 })).toBe(64_000);
@@ -74,16 +74,16 @@ describe('audioLadderBitrate — adjustBitrate (iOS)', () => {
 });
 
 describe('stepJitterCap — JitterBitrateCapTracker (iOS)', () => {
-  it('plafonne au deuxième relevé consécutif au-dessus de 30 ms, jamais au premier', () => {
+  test('plafonne au deuxième relevé consécutif au-dessus de 30 ms, jamais au premier', () => {
     const one = stepJitterCap(initialJitterCap(), 31);
     expect(one.capped).toBe(false);
     expect(stepJitterCap(one, 31).capped).toBe(true);
   });
-  it('lève le plafond au premier relevé sous le seuil, et 30 ms pile n\'est pas haut', () => {
+  test('lève le plafond au premier relevé sous le seuil, et 30 ms pile n\'est pas haut', () => {
     const capped = stepJitterCap(stepJitterCap(initialJitterCap(), 40), 40);
     expect(stepJitterCap(capped, 30)).toEqual(initialJitterCap());
   });
-  it('un relevé sous le seuil entre deux hauts remet le compte à zéro', () => {
+  test('un relevé sous le seuil entre deux hauts remet le compte à zéro', () => {
     const afterDip = stepJitterCap(stepJitterCap(stepJitterCap(initialJitterCap(), 40), 10), 40);
     expect(afterDip.capped).toBe(false);
   });
