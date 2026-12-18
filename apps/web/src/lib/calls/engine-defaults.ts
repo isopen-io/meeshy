@@ -26,6 +26,7 @@ import { callStore } from './call-store';
 import { playCue, primeTones, startTone, stopTone } from './call-tones';
 import { currentCallTransport } from './call-transport';
 import type { CallEngineDeps } from './engine';
+import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
 import { createPeerLink } from './peer-link';
 import { selfZoomStore, sentZoom } from './self-zoom';
 import { browserColorSupport, videoEffectsStore } from './video-effects';
@@ -103,6 +104,41 @@ function lazyCaptions(ctx: CaptionsContext): CaptionsPort {
 }
 
 /**
+ * Les contrôles d'un appel en cours et les alertes des pairs sont un chunk à part
+ * (`budgets.json` › `call_engine_extras`, #24454), chargé dès que le moteur se
+ * construit — bien avant qu'un appel soit établi. Ce qui arrive avant lui attend,
+ * dans l'ordre ; `react` rend `false` tant qu'il manque (la réaction est un geste
+ * d'appel établi, et le débit la refuse de toute façon) ; remettre à zéro vide
+ * l'attente, qui concernait l'appel d'avant.
+ */
+export function lazyExtras(ctx: EngineExtrasDeps): EngineExtras {
+  let ready: EngineExtras | null = null;
+  let waiting: Array<(port: EngineExtras) => void> = [];
+  void import('./engine-extras').then((module) => {
+    ready = module.createEngineExtras(ctx);
+    const queue = waiting;
+    waiting = [];
+    for (const use of queue) use(ready);
+  });
+  const run = (use: (port: EngineExtras) => void): void => (ready === null ? void waiting.push(use) : use(ready));
+  const ask = <T>(use: (port: EngineExtras) => Promise<T>): Promise<T> => new Promise((resolve, reject) => run((port) => use(port).then(resolve, reject)));
+  return {
+    invite: (person) => ask((port) => port.invite(person)),
+    muteParticipant: (userId) => ask((port) => port.muteParticipant(userId)),
+    react: (emoji) => ready?.react(emoji) ?? false,
+    receive: (event, payload) => run((port) => port.receive(event, payload)),
+    reset: () => (ready === null ? void (waiting = []) : ready.reset()),
+    onPeerAlert: (event, payload) => run((port) => port.onPeerAlert(event, payload)),
+    onRecordingNote: (event, payload) => run((port) => port.onRecordingNote(event, payload)),
+    toggleCamera: () => ask((port) => port.toggleCamera()),
+    switchCamera: () => ask((port) => port.switchCamera()),
+    selectCamera: (deviceId) => ask((port) => port.selectCamera(deviceId)),
+    toggleScreen: () => ask((port) => port.toggleScreen()),
+    releaseShareCamera: () => ready?.releaseShareCamera(),
+  };
+}
+
+/**
  * Les effets de ma vidéo (#8442) : le traitement des images est un chunk à
  * part (`budgets.json` › `call_video_effects`), chargé au premier effet qui
  * change l'image — couleur, visage, flou sans caméra qui le fasse, zoom
@@ -149,6 +185,7 @@ export function loadDefaultEngineDeps(): Omit<CallEngineDeps, 'store'> {
     platform: () => (__SHELL__ ? 'android-shell' : 'web'),
     reports,
     createCaptions: lazyCaptions,
+    createExtras: lazyExtras,
     onJoinRefusedEnded: (ended) => repairEndedCall(appQueryClient, ended),
   };
 }
