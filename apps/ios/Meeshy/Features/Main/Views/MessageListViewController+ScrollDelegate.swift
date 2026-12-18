@@ -36,7 +36,6 @@ extension MessageListViewController: UICollectionViewDelegate {
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         let offset = scrollView.contentOffset.y
-
         setScrollingActive(scrollView.isDragging || scrollView.isDecelerating)
         keyboardFirst.noteScroll(offsetY: offset, isTracking: scrollView.isTracking)
         // Chrome caché tant que le doigt est posé, puis tant que la décélération est LOIN de son offset d'arrivée (`FocalChromeReturn`).
@@ -61,6 +60,7 @@ extension MessageListViewController: UICollectionViewDelegate {
         noteScrollTimePillActivity()
         updateStickyDayLabel(visibleIndexPaths: visibleIndexPaths)
         noteNearBottomTransition(distanceFromVisualBottom: MessageListOffsetCompensationLaw.distanceFromVisualBottom(contentOffsetY: offset, bottomInset: scrollView.contentInset.top))
+        conversationViewModel?.stateStore.backdropDrift.move(to: ThreadBackdropDepth.travel(contentOffsetY: offset, bottomInset: scrollView.contentInset.top))
         loadOlderIfNeeded(scrollView)
     }
 

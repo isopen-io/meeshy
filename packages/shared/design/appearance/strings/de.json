@@ -2,7 +2,7 @@
   "packs": {
     "essentiels": {
       "name": "Essentials",
-      "description": "Die Grundmuster und Verläufe."
+      "description": "Die Grundmuster und Verläufe und die elf Signatur-Hintergründe von Meeshy."
     },
     "heritages": {
       "name": "Erbe",
@@ -331,7 +331,18 @@
     "fond-artifice-vif": "Ferne Funken",
     "fond-confettis-vif": "Fallendes Konfetti",
     "fond-minuit-vif": "Sternenklare Mitternacht",
-    "fond-champagne-vif": "Aufsteigende Perlen"
+    "fond-champagne-vif": "Aufsteigende Perlen",
+    "signature-prisme": "Prisma",
+    "signature-alphabets": "Alphabete",
+    "signature-facettes": "Facetten",
+    "signature-bulles": "Blasen",
+    "signature-voix": "Stimmen",
+    "signature-trame": "Raster",
+    "signature-constellation": "Sternbild",
+    "signature-plume": "Feder",
+    "signature-routes": "Routen",
+    "signature-aurore": "Morgengrauen",
+    "signature-diffusion": "Sendung"
   },
   "rings": {
     "filet": "Haarlinie",

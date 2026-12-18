@@ -40,6 +40,8 @@ class AppearanceCatalog private constructor(
     private val embeddedRingPacks: List<AvatarRingPack>,
     private val embeddedBannerFramePacks: List<BannerFramePack>,
     private val strings: Map<String, AppearanceCatalogStrings>,
+    /** Le fond signature de chaque type de conversation (#24350) ; `null` pour un catalogue qui ne le déclare pas. */
+    private val conversationDefaults: ConversationDefaultWallpapers? = null,
     /** Les contrats servis des packs non embarqués (#16265) ; vide pour le catalogue de l'APK seul. */
     private val served: ServedAppearanceContracts = ServedAppearanceContracts.EMPTY,
 ) {
@@ -63,7 +65,7 @@ class AppearanceCatalog private constructor(
         if (contracts.isEmpty) return this
         return AppearanceCatalog(
             version, gamut, embeddedWallpaperPacks, embeddedBannerPacks, embeddedRingPacks, embeddedBannerFramePacks, strings,
-            served.plus(contracts),
+            conversationDefaults, served.plus(contracts),
         )
     }
 
@@ -103,6 +105,17 @@ class AppearanceCatalog private constructor(
     fun wallpaper(pack: String, design: String): WallpaperDesign {
         val found = wallpaperPacks.firstOrNull { it.slug == pack }?.designs?.firstOrNull { it.key == design }
         return found?.let { WallpaperDesign.Designed(packSlug = pack, design = it) } ?: WallpaperDesign.Signature
+    }
+
+    /**
+     * Le fond signature d'une conversation de type [type] (#24350, miroir de `defaultWallpaperFor`) : un type inconnu ou
+     * absent se lit `direct`. `null` quand le catalogue ne déclare pas de fonds par défaut ou ne contient pas le modèle :
+     * le fil garde alors le fond Signature d'avant.
+     */
+    fun conversationDefaultWallpaper(type: String?): AppearanceDesign? {
+        val defaults = conversationDefaults ?: return null
+        val key = defaults.designKeyFor(type) ?: return null
+        return (wallpaper(defaults.pack, key) as? WallpaperDesign.Designed)?.design
     }
 
     /** Une bannière de design ; `null` pour un modèle inconnu. */
@@ -234,6 +247,7 @@ class AppearanceCatalog private constructor(
                 embeddedRingPacks = JSON.decodeLossyList(root["rings"], AvatarRingPack.serializer()).byOrder(),
                 embeddedBannerFramePacks = JSON.decodeLossyList(root["bannerFrames"], BannerFramePack.serializer()).byOrder(),
                 strings = AppearanceCatalogStrings.byLanguage(root["strings"]),
+                conversationDefaults = ConversationDefaultWallpapers.decode(root["conversationDefaults"]),
             )
         }
 

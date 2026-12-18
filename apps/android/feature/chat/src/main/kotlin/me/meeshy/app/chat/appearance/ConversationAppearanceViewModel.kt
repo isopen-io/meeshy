@@ -32,6 +32,8 @@ data class ConversationAppearanceUiState(
     val catalog: AppearanceCatalog? = null,
     val packs: List<AppearanceDesignPack> = emptyList(),
     val saveFailed: Boolean = false,
+    /** Le type de la conversation (`direct`, `group`…), qui choisit son fond signature (#24350) ; `null` tant qu'elle n'est pas lue. */
+    val conversationType: String? = null,
 )
 
 /**
@@ -70,7 +72,7 @@ class ConversationAppearanceViewModel @Inject constructor(
             conversations.conversationStream(id).collect { conversation ->
                 val raw = conversation?.resolvedPreferences?.appearance
                 val appearance = ConversationAppearance.read(raw) { key -> catalog?.gamut?.contains(key) ?: true }
-                _state.update { it.copy(appearance = appearance) }
+                _state.update { it.copy(appearance = appearance, conversationType = conversation?.type ?: it.conversationType) }
             }
         }
         viewModelScope.launch { refreshPacks() }
