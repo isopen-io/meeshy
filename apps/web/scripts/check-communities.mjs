@@ -52,7 +52,7 @@ import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { chipContrastOf, contrastOf } from './lib/contrast.mjs';
 import { syncPillOverlap } from './lib/sync-pill-clearance.mjs';
-import { reachAtRest, resumeExclusions } from './lib/reach-at-rest.mjs';
+import { ciblesAuRepos, reachAtRest, resumeCibles, resumeExclusions } from './lib/reach-at-rest.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
 /* Le serveur vit dans `lib/` depuis #6988 : celui qui était écrit ici
@@ -638,25 +638,28 @@ try {
         (await page.getAttribute('[data-community-new-members-chosen="u-bruno"]', 'aria-label')) === 'Retirer Bruno Laurent',
         `${label} : et sa pastille dit comment la retirer`,
       );
-      // #24558 — LA CIBLE SE MESURE AU REPOS, et c'est `dev` qui a tranché COMMENT.
+      // #24558 puis #24563 — LA CIBLE SE MESURE AU REPOS, ET SUR LA BOÎTE RENDUE.
       //
       // La pastille qui vient de naître du clic ci-dessus entre en `pop`
-      // (`--layer-scale: 0.85`, #18318) ; `getBoundingClientRect()` rendait la
-      // boîte TRANSFORMÉE — 44 × 0,85 = 37 — et faisait rougir quatre invariants
-      // sur une cible qui est bien à 44 au repos.
+      // (`--layer-scale: 0.85`, #18318) : mesurer tout de suite rend la boîte
+      // TRANSFORMÉE — 44 × 0,85 = 37 — et faisait rougir quatre invariants sur
+      // une cible qui est bien à 44 au repos.
       //
-      // `offsetHeight` est la taille de MISE EN PAGE, qu'aucune transformation ne
-      // fait varier : la mesure n'a plus à attendre la fin du mouvement. C'est la
-      // correction déjà sur `dev` (`5d0f6682d`), donc celle qui se garde — la
-      // branche portait `auRepos(page)` + le rect, qui rend la même chose ici.
+      // #24558 a d'abord répondu par `offsetHeight`, la taille de MISE EN PAGE,
+      // qu'aucune transformation ne fait varier. Juste pour ce défaut-là, mais
+      // aveugle à l'autre moitié de la classe : une cible DURABLEMENT réduite
+      // (un `scale` posé en CSS, pas en entrée) y passe à 44 en mesurant 35 sous
+      // le doigt. La loi des 44 pt porte sur ce que le DOIGT atteint, donc sur la
+      // boîte RENDUE — relevé en #24563, et tranché là-bas.
       //
-      // CE QUE CE CHOIX NE VOIT PLUS, écrit parce qu'un arbitrage non écrit se
-      // redécouvre : une cible DURABLEMENT transformée (un `scale` posé en CSS,
-      // pas en entrée) passe désormais à 44 en mesurant 35 à l'écran. La loi des
-      // 44 pt porte sur ce que le doigt atteint, donc sur la boîte RENDUE —
-      // l'écart est relevé en #24563.
-      const memberTargets = await page.$$eval('[data-community-new-members] button', (els) => els.map((el) => el.offsetHeight));
-      check(memberTargets.every((h) => h >= 44), `${label} : chaque cible d'« Ajouter des membres » fait au moins 44 — ${JSON.stringify(memberTargets)}`);
+      // `ciblesAuRepos` compose les trois choses qu'un gate oublie : l'attente du
+      // repos, la boîte rendue, et la tolérance sous-pixel sans laquelle une
+      // cible à `min-h-11` rougit une passe sur deux (#18607).
+      const memberTargets = await ciblesAuRepos(page, '[data-community-new-members] button');
+      check(
+        memberTargets.length >= 2 && memberTargets.every((c) => c.ok),
+        `${label} : chaque cible d'« Ajouter des membres » fait au moins 44 — ${resumeCibles(memberTargets)}`,
+      );
       await capture(page, `communaute-creation-membres-${slug}`);
       await page.click('[data-community-submit]');
       await page.waitForURL(/\/communities\/m-[^/]+$/);
