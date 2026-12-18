@@ -363,8 +363,19 @@ async function claimPair(deps: BringDeps, state: BringState): Promise<boolean | 
     await deps.cache.setStrict(phaseKey(state.bringId), PHASE_WAITING, WINDOW_SECONDS);
     return await deps.cache.setnxStrict(pairKey(state.fromUserId, state.toUserId), JSON.stringify(state), WINDOW_SECONDS);
   } catch {
+    await releasePairIfMine(deps, state).catch(() => undefined);
     return 'mute';
   }
+}
+
+/**
+ * Efface la paire si elle porte CE Bring, relue sur Redis (#23427) : un `SET NX` qui a écrit puis perdu sa réponse ne
+ * laisse pas un fantôme de deux minutes, qu'un second appui rendrait comme « le même » sans qu'il ait sonné. Une
+ * lecture locale (cache froid, repli mémoire) ne la voyait pas. La paire d'un autre Bring n'est jamais touchée.
+ */
+async function releasePairIfMine(deps: BringDeps, state: BringState): Promise<void> {
+  const key = pairKey(state.fromUserId, state.toUserId);
+  if (parseState(await deps.cache.getStrict(key))?.bringId === state.bringId) await deps.cache.del(key);
 }
 
 /** La paire est-elle encore la sienne, lue sur Redis (#23346) ? `mute` quand Redis n'a pas répondu. */
@@ -380,9 +391,7 @@ async function pairStillMine(deps: BringDeps, state: BringState): Promise<boolea
 async function withdraw(deps: BringDeps, state: BringState, counted: boolean): Promise<void> {
   await deps.cache.del(stateKey(state.bringId));
   await deps.cache.del(rangKey(state.bringId));
-  if (parseState(await deps.cache.get(pairKey(state.fromUserId, state.toUserId)))?.bringId === state.bringId) {
-    await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
-  }
+  await releasePairIfMine(deps, state);
   await deps.cache.del(phaseKey(state.bringId));
   if (counted && state.perDay !== null) await deps.quota.release(state.perDay, state.quotaKey);
 }
