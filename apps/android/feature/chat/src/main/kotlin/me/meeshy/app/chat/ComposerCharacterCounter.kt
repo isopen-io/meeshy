@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -15,6 +16,9 @@ import androidx.compose.ui.unit.sp
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.composer.ComposerCounterState
 import me.meeshy.ui.theme.MeeshyTheme
+
+/** Le compteur à l'écran : un témoin le désigne sans dépendre de ce qu'il affiche. */
+internal const val COMPOSER_CHARACTER_COUNTER_TAG: String = "composer-character-counter"
 
 /**
  * Le compteur de la bande de fin (iOS `topToolbar`) : monospace semibold 11, qui compte ce qui reste
@@ -34,7 +38,7 @@ internal fun ComposerCharacterCounter(state: ComposerCounterState, modifier: Mod
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                modifier = Modifier.semantics { contentDescription = spoken },
+                modifier = Modifier.testTag(COMPOSER_CHARACTER_COUNTER_TAG).semantics { contentDescription = spoken },
             )
         }
     }

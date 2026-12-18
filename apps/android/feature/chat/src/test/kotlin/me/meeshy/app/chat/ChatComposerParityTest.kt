@@ -470,12 +470,43 @@ class ChatComposerParityTest {
         )
     }
 
+    private fun fieldLength(): Int =
+        compose.onNode(hasSetTextAction()).fetchSemanticsNode().config[SemanticsProperties.EditableText].text.length
+
     @Test
-    fun `#24432 a draft past the limit keeps every character and the counter goes negative`() {
-        val over = "a".repeat(2_012)
-        compose.setContent { Composer(draft = over, configuration = ComposerConfiguration.COMMENT) }
+    fun `#24432 typing past the limit keeps every character and turns the counter negative`() {
+        val drafts = mutableListOf<String>()
+        compose.setContent {
+            var text by remember { mutableStateOf("a".repeat(1_990)) }
+            Composer(draft = text, configuration = ComposerConfiguration.COMMENT, onDraftChange = { text = it; drafts += it })
+        }
+        compose.onNode(hasSetTextAction()).requestFocus()
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextInput("b".repeat(22))
+        compose.waitForIdle()
+        assertThat(fieldLength()).isEqualTo(2_012)
+        assertThat(drafts.last()).hasLength(2_012)
         compose.onNodeWithText("\u221212").assertExists()
-        assertThat(compose.onNode(hasSetTextAction()).fetchSemanticsNode().config[SemanticsProperties.EditableText].text).hasLength(2_012)
+    }
+
+    @Test
+    fun `#24432 a comment past the limit keeps its text, and Send is visible but off`() {
+        var sent = 0
+        compose.setContent { Composer(draft = "a".repeat(2_012), configuration = ComposerConfiguration.COMMENT, onSend = { sent += 1 }) }
+        assertThat(fieldLength()).isEqualTo(2_012)
+        compose.onNodeWithText("\u221212").assertExists()
+        compose.onNodeWithContentDescription(string(R.string.chat_send)).assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithContentDescription(string(R.string.chat_send)).performClick()
+        assertThat(sent).isEqualTo(0)
+    }
+
+    @Test
+    fun `#24432 an edit past the limit keeps its check visible but off`() {
+        var saved = 0
+        compose.setContent { Composer(isEditing = true, draft = "a".repeat(2_012), onSend = { saved += 1 }) }
+        compose.onNodeWithContentDescription(string(R.string.composer_save_edit)).assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithContentDescription(string(R.string.composer_save_edit)).performClick()
+        assertThat(saved).isEqualTo(0)
     }
 
     @Test
@@ -560,10 +591,15 @@ class ChatComposerParityTest {
     }
 
     @Test
-    fun `#24432 far from the limit the counter stays hidden`() {
-        compose.setContent {
-            Composer(draft = "a".repeat(1_000), configuration = ComposerConfiguration.COMMENT)
-        }
-        compose.onNodeWithText("1000").assertDoesNotExist()
+    fun `#24432 fifty-one characters from the limit the counter stays hidden`() {
+        compose.setContent { Composer(draft = "a".repeat(1_949), configuration = ComposerConfiguration.COMMENT) }
+        compose.onNodeWithTag(COMPOSER_CHARACTER_COUNTER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `#24432 fifty characters from the limit the counter shows`() {
+        compose.setContent { Composer(draft = "a".repeat(1_950), configuration = ComposerConfiguration.COMMENT) }
+        compose.onNodeWithTag(COMPOSER_CHARACTER_COUNTER_TAG).assertExists()
+        compose.onNodeWithText("50").assertExists()
     }
 }
