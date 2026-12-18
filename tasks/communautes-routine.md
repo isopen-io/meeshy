@@ -56,6 +56,16 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-13 | L'onglet Conversations d'une communauté dit le chargement et l'échec de sa première page, jamais « aucune conversation » (iOS) | voir réveil du 2026-12-13 19:37 | #21900 | voir réveil du 2026-12-13 19:37 |
 | 2026-12-14 | Sur l'écran Membres, le panneau des gestes entre et sort en fondu, et la ligne d'un membre retiré se replie (web) | voir réveil du 2026-12-14 17:37 | #18318 (M1 « Membres ») | voir réveil du 2026-12-14 17:37 |
 | 2026-12-14 | Les messages d'état du détail et des Membres entrent et sortent en fondu, et Publications attend sous un squelette (web) | voir réveil du 2026-12-14 19:37 | #18318 (M1 « Détail : messages d'état et onglets ») | voir réveil du 2026-12-14 19:37 |
+| 2026-12-18 | Les pastilles de création d'une communauté entrent et se replient, et la liste des candidats entre et sort en fondu (web) | voir réveil du 2026-12-18 13:00 | #18318 (M1 « Création d'une communauté ») | voir réveil du 2026-12-18 13:00 |
+
+## 2026-12-18 — réveil 13:00 UTC
+
+- Début du run : aucune PR de la routine ouverte (#23977 et #23978 fusionnées ; aucun réveil journalisé du 15 au 17). `lot-libre.mjs 18318` : LIBRE. `dev-verte.mjs` : rouge étranger (« Qualité TS (bun) », run 50295536031).
+- Lot : #18318, constat M1 « Création d'une communauté », web seul.
+- Une personne cochée entre en pastille par un léger rebond (`layerMotion`, échelle 0,85) ; retirée, sa pastille reste à sa place, inerte, le temps de se replier (`ExitPresence` + `useExitMotion`). La rangée vidée part en fondu (`useLayerPresence`). La liste des candidats entre et sort en fondu, et garde pendant sa sortie les personnes qu'elle montrait (au lieu d'afficher « Aucune personne trouvée » le temps du fondu). La feuille « Inviter », qui partage `ChosenPeopleChips`, en profite. Sous « Réduire les animations », tout part tout de suite.
+- Témoins : `community-new-members-motion.test.tsx` (7 ; poussé rouge, 6 rouges avant le code). Le témoin existant « la pastille retire » lit désormais une pastille inerte en sortie. `tsc --noEmit` vert, `check-animated-properties` vert, cliquets transverses web 1 033/1 033, voie de parité + suites des communautés 2 673/2 673.
+- Reste de #18318 : N5 (invitation en route ou décision D-n), le passage « Rejoindre » → « Quitter » sans fondu, les fondus de `Sheet` / `ConfirmDialog` (écarts sans fiche).
+- Prochain lot recommandé : #18318 « Rejoindre → Quitter » en fondu (web), ou backlog 3 (modération communautaire, #3703).
 
 ## 2026-12-14 — réveil 19:37 UTC
 
