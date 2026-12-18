@@ -201,6 +201,17 @@ describe('en appel', () => {
     expect(h.links[0]?.received).toEqual(['answer']);
   });
 
+  test('une offre ou un candidat hors gabarit est écarté sans toucher au lien : l’appel tient (#24470)', async () => {
+    const h = await connected();
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'offer', from: PEER, to: ME, sdp: 'm=audio 9', negotiationId: 7 } });
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'ice-candidate', from: PEER, to: ME, candidate: 'c'.repeat(10_001), negotiationId: 7 } });
+    await flush();
+    expect(h.links).toHaveLength(1);
+    expect(h.links[0]?.closed).toBe(false);
+    expect(h.links[0]?.received).toEqual([]);
+    expect(h.call()?.phase.kind).toBe('connected');
+  });
+
   test('un signal adressé à quelqu’un d’autre est écarté', async () => {
     const h = await connected();
     h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'answer', from: PEER, to: 'u-other', sdp: 'v=0' } });
