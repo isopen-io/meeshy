@@ -59,6 +59,21 @@ final class ComposerBarMetricsTests: XCTestCase {
         XCTAssertGreaterThan(Self.height(of: field), ComposerBarMetrics.controlSide + 20)
     }
 
+    /// Retour porteur du 2026-12-18 : les icônes de la ligne se serrent — les portes du champ font 32 pt
+    /// de large (44 de haut), et (+), le champ et le bouton de droite ne sont plus qu'à 4 pt.
+    func test_lineIcons_sitClose() throws {
+        XCTAssertLessThanOrEqual(ComposerBarMetrics.fieldDoorWidth, 32)
+        XCTAssertLessThanOrEqual(ComposerBarMetrics.rowSpacing, 4)
+        let doors = [("Meeshy/Features/Main/Components/ComposerOneLineControls.swift", "ComposerWandMenu.wandSymbol, tint: tint, width: ComposerBarMetrics.fieldDoorWidth"),
+                     ("Meeshy/Features/Main/Components/UniversalComposerBar+OneLine.swift", "\"face.smiling\", tint: iconTint, width: ComposerBarMetrics.fieldDoorWidth"),
+                     ("Meeshy/Features/Main/Components/ComposerRecordingHold.swift", ".frame(width: ComposerBarMetrics.fieldDoorWidth, height: ComposerBarMetrics.controlSide)"),
+                     ("Meeshy/Features/Main/Components/ComposerMentionBand.swift", ".frame(width: ComposerBarMetrics.fieldDoorWidth, height: MeeshyControlSize.tapTarget)"),
+                     ("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift", "HStack(alignment: .bottom, spacing: ComposerBarMetrics.rowSpacing)")]
+        for (path, needle) in doors {
+            XCTAssertTrue(AppSourceGuard.stripComments(try AppSourceGuard.unit(path)).contains(needle), path)
+        }
+    }
+
     @MainActor
     private static func height(of view: some View) -> CGFloat {
         UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 300, height: 1000)).height
