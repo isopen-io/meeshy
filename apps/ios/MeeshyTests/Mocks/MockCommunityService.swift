@@ -31,6 +31,13 @@ enum CommunityStubs {
         return JSONStub.decode(json)
     }
 
+    static func searchResult(id: String, name: String, isPrivate: Bool = false, memberCount: Int = 3) -> APICommunitySearchResult {
+        JSONStub.decode("""
+        {"id":"\(id)","name":"\(name)","identifier":"mshy_\(id)","isPrivate":\(isPrivate),
+         "memberCount":\(memberCount),"conversationCount":1,"createdAt":"2026-09-01T10:00:00.000Z"}
+        """)
+    }
+
     static func member(id: String, userId: String, role: String) -> APICommunityMember {
         JSONStub.decode("""
         {"id":"\(id)","communityId":"c1","userId":"\(userId)","role":"\(role)"}
@@ -107,8 +114,12 @@ final class MockCommunityService: CommunityServiceProviding, @unchecked Sendable
         return try served.get()
     }
 
+    var searchResult: Result<OffsetPaginatedAPIResponse<[APICommunitySearchResult]>, Error> = .success(CommunityStubs.page([APICommunitySearchResult]()))
+    private(set) var searchQueries: [String] = []
+
     func search(query: String, offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[APICommunitySearchResult]> {
-        CommunityStubs.page([APICommunitySearchResult]())
+        searchQueries.append(query)
+        return try searchResult.get()
     }
 
     private(set) var getCallCount = 0

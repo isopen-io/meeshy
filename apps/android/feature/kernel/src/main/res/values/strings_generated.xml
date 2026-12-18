@@ -62,6 +62,13 @@
         <item quantity="other">Delete %1$d items from the Kernel?</item>
     </plurals>
     <string name="kernel_selection_empty">Tap the items to choose</string>
+    <string name="kernel_settings">Kernel settings</string>
+    <string name="kernel_settings_categoryCode">%1$s code</string>
+    <string name="kernel_settings_changeCode">Change the Kernel code</string>
+    <string name="kernel_settings_destroy">Destroy now</string>
+    <string name="kernel_settings_journal">Attempt log</string>
+    <string name="kernel_settings_newCode">New code</string>
+    <string name="kernel_settings_ownCodes">Own code per category</string>
     <string name="kernel_setup_close">Close</string>
     <string name="kernel_setup_code_digitsHint">6 digits, neither a sequence nor a date.</string>
     <string name="kernel_setup_code_title">Create your code</string>
