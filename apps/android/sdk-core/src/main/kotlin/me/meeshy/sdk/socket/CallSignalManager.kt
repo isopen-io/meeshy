@@ -1,6 +1,7 @@
 package me.meeshy.sdk.socket
 
 import me.meeshy.sdk.model.socket.SocketEventNames
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -224,6 +225,25 @@ class CallSignalManager internal constructor(
             }
         }
         return raw?.let(CallInitiateAckParser::parse) ?: CallInitiateResult.Timeout
+    }
+
+    /**
+     * iOS `emitCallForceLeave` : `call:force-leave` par conversation, sans `callId`. La passerelle clôt toute ligne où
+     * ce compte est resté participant (crash, kill de l'app), sinon `call:initiate` répond `CALL_ALREADY_ACTIVE`.
+     * Idempotent : sans zombie, rien ne change.
+     */
+    fun emitForceLeave(conversationId: String) =
+        socketManager.emit(SocketEventNames.CALL_FORCE_LEAVE, JSONObject().put("conversationId", conversationId))
+
+    /**
+     * Pré-vol d'un nouvel appel (iOS `CallOutgoingDial`) : [emitForceLeave], puis [FORCE_LEAVE_SETTLE_MS] pour laisser la
+     * passerelle valider le nettoyage avant `call:initiate`. La socket n'est PAS attendue ici : `call:initiate` l'attend
+     * déjà ([CONNECT_WAIT_MS]), et une seconde attente doublerait l'échec rapide d'un appel hors ligne. Socket coupée, socket.io
+     * met l'émission en tampon et la vide à la reconnexion, avant `call:initiate` ; sans socket, elle se perd comme sur iOS.
+     */
+    suspend fun clearStaleLines(conversationId: String) {
+        emitForceLeave(conversationId)
+        delay(FORCE_LEAVE_SETTLE_MS)
     }
 
     /**
@@ -570,6 +590,9 @@ class CallSignalManager internal constructor(
          * de perdre un appel qu'un connect à 12 s aurait sauvé.
          */
         const val CONNECT_WAIT_MS = 30_000L
+
+        /** iOS : 250 ms entre le force-leave et `call:initiate`, le temps du commit côté passerelle. */
+        const val FORCE_LEAVE_SETTLE_MS = 250L
 
         /** Message du fast-fail quand la socket n'a jamais connecté dans la fenêtre. */
         const val SOCKET_OFFLINE = "socket not connected"

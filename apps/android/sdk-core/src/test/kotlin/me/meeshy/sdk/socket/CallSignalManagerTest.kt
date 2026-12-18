@@ -253,6 +253,16 @@ class CallSignalManagerTest {
     }
 
     @Test
+    fun `a force-leave frame republishes an identity-carrying RemoteHangUp on endedCalls`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.endedCalls.test {
+            deliver(handlers, "call:force-leave", """{"callId":"c9","reason":"removed"}""")
+            assertThat(awaitItem()).isEqualTo(CallEndedSignal("c9", CallEvent.RemoteHangUp))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `a non-teardown frame emits nothing on endedCalls`() = runTest {
         val (managerAndSocket, handlers) = managerWithHandlers()
         managerAndSocket.first.endedCalls.test {
@@ -555,6 +565,38 @@ class CallSignalManagerTest {
     }
 
     // --- Outbound: the WebRTC-plumbing emits (iOS payload-key parity) ---
+
+    @Test
+    fun `clearStaleLines emits force-leave by conversation then waits 250 ms`() = runTest {
+        val (managerAndSocket, _) = managerWithHandlers()
+        val (manager, socket) = managerAndSocket
+        val payload = slot<JSONObject>()
+
+        val settled = async { manager.clearStaleLines("conv-7") }
+        runCurrent()
+
+        verify(exactly = 1) { socket.emit("call:force-leave", capture(payload)) }
+        assertThat(payload.captured.getString("conversationId")).isEqualTo("conv-7")
+        assertThat(settled.isCompleted).isFalse()
+        testScheduler.advanceTimeBy(250L)
+        runCurrent()
+        assertThat(settled.isCompleted).isTrue()
+    }
+
+    @Test
+    fun `a pre-flight on a socket that is down holds call initiate back by the settle only, never by a second connect wait`() = runTest {
+        val state = MutableStateFlow(SocketConnectionState.DISCONNECTED)
+        val (managerAndSocket, _) = managerWithHandlers(state)
+        val (manager, socket) = managerAndSocket
+
+        val settled = async { manager.clearStaleLines("conv-7") }
+        runCurrent()
+
+        verify(exactly = 1) { socket.emit("call:force-leave", any()) }
+        testScheduler.advanceTimeBy(250L)
+        runCurrent()
+        assertThat(settled.isCompleted).isTrue()
+    }
 
     @Test
     fun `emitRequestIceServers sends call request-ice-servers with the callId payload`() {
