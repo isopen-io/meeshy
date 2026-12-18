@@ -51,6 +51,8 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     var failUploads = 0
     val aborted = mutableListOf<String>()
     val origins = mutableListOf<String?>()
+    var attemptRows: List<KernelAttemptRow> = emptyList()
+    val attemptSessions = mutableListOf<String>()
     var onUnlockFinish: suspend () -> Unit = {}
     var onDownloadPart: suspend (Int) -> Unit = {}
     private var sessions = 0
@@ -158,7 +160,7 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
 
     override suspend fun deleteItem(itemId: String, session: String) { items.removeAll { it.id == itemId } }
 
-    override suspend fun attempts(session: String): List<KernelAttemptRow> = emptyList()
+    override suspend fun attempts(session: String): List<KernelAttemptRow> = attemptRows.also { attemptSessions += session }
 
     override suspend fun destroy(accountPassword: String) {
         if (accountPassword != "pw") throw KernelServiceError.InvalidPassword

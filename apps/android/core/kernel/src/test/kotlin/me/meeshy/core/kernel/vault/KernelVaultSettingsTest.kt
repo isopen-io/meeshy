@@ -1,0 +1,124 @@
+package me.meeshy.core.kernel.vault
+
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import me.meeshy.core.kernel.KernelPlainSource
+import me.meeshy.core.kernel.service.KernelAttemptRow
+import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.service.KernelCategoryMode
+import org.junit.Test
+
+/**
+ * Les réglages du coffre (N12 à N14, miroir de `KernelVaultModel+Settings` d'iOS) et le verrouillage, prouvés par un
+ * client OPAQUE et une passerelle simulés : changer le code ne rechiffre rien, retirer un code propre rend le dossier
+ * au code du Kernel, le journal se lit sous la session du coffre, et verrouiller RÉVOQUE la session serveur.
+ */
+class KernelVaultSettingsTest {
+
+    private class Clock(var now: Long = 1_800_000_000_000L)
+
+    private fun TestScope.vault(gateway: FakeGateway = FakeGateway()) =
+        KernelVault(gateway, FakeOpaque(), scope = this as CoroutineScope, clock = { Clock().now },
+            crypto = UnconfinedTestDispatcher(testScheduler))
+
+    private fun photo(bytes: ByteArray) =
+        KernelIncoming(source = KernelPlainSource.of(bytes), name = "photo.jpg", mimeType = "image/jpeg", category = KernelCategory.IMAGE,
+            thumbnail = byteArrayOf(1))
+
+    @Test
+    fun `changer le code ouvre au nouveau, plus a l'ancien, et ce qui etait range se relit sans rechiffrement`() = runTest {
+        val gateway = FakeGateway()
+        val vault = vault(gateway)
+        vault.create("246813")
+        val bytes = ByteArray(2_000) { (it * 3).toByte() }
+        vault.library.add(photo(bytes))
+        val cipherBefore = gateway.parts.values.map { it.toList() }
+
+        assertThat(vault.changeVaultCode("975318")).isTrue()
+        vault.leave().join()
+
+        assertThat(vault.unlock("246813")).isInstanceOf(KernelUnlockOutcome.Wrong::class.java)
+        assertThat(vault.unlock("975318")).isEqualTo(KernelUnlockOutcome.Opened)
+        vault.library.loadEntries(KernelCategory.IMAGE)
+        val entry = vault.library.state.value.entries.getValue(KernelCategory.IMAGE).single()
+        assertThat(vault.library.content(entry)).isEqualTo(bytes)
+        assertThat(gateway.parts.values.map { it.toList() }).isEqualTo(cipherBefore)
+    }
+
+    @Test
+    fun `retirer le code propre d'un dossier le rend au code du Kernel`() = runTest {
+        val gateway = FakeGateway()
+        val vault = vault(gateway)
+        vault.create("246813")
+        vault.setOwnCode("975318", KernelCategory.VIDEO)
+
+        assertThat(vault.removeOwnCode(KernelCategory.VIDEO)).isTrue()
+        vault.leave().join()
+        vault.unlock("246813")
+
+        assertThat(vault.mode(KernelCategory.VIDEO)).isEqualTo(KernelCategoryMode.INHERITED)
+        assertThat(vault.isReadable(KernelCategory.VIDEO)).isTrue()
+    }
+
+    @Test
+    fun `un dossier a code propre encore ferme ne change pas de code et le dit`() = runTest {
+        val gateway = FakeGateway()
+        val vault = vault(gateway)
+        vault.create("246813")
+        vault.setOwnCode("975318", KernelCategory.VIDEO)
+        vault.leave().join()
+        vault.unlock("246813")
+
+        assertThat(vault.removeOwnCode(KernelCategory.VIDEO)).isFalse()
+        assertThat(vault.state.value.lastError).isEqualTo(KernelProblem.CATEGORY_CLOSED)
+        assertThat(vault.mode(KernelCategory.VIDEO)).isEqualTo(KernelCategoryMode.OWN_CODE)
+    }
+
+    @Test
+    fun `le journal des tentatives se lit sous la session du coffre, et jamais coffre ferme`() = runTest {
+        val gateway = FakeGateway().apply {
+            attemptRows = listOf(KernelAttemptRow(kind = "unlock", success = false, at = "2026-12-13T10:00:00.000Z", device = "Pixel 9", location = "Lyon", ip = "81.2.x.x"))
+        }
+        val vault = vault(gateway)
+        vault.create("246813")
+
+        assertThat(vault.attempts().single().location).isEqualTo("Lyon")
+        assertThat(gateway.attemptSessions).hasSize(1)
+
+        vault.leave().join()
+        assertThat(vault.attempts()).isEmpty()
+        assertThat(gateway.attemptSessions).hasSize(1)
+        assertThat(vault.state.value.lastError).isEqualTo(KernelProblem.LOCKED)
+    }
+
+    @Test
+    fun `verrouiller efface les cles puis revoque la session serveur, et la porte se referme`() = runTest {
+        val gateway = FakeGateway()
+        val vault = vault(gateway)
+        vault.create("246813")
+
+        vault.lock()
+
+        assertThat(gateway.revoked).hasSize(1)
+        assertThat(vault.isOpen).isFalse()
+        KernelCategory.entries.forEach { assertThat(vault.isReadable(it)).isFalse() }
+        assertThat(vault.state.value.phase).isInstanceOf(KernelPhase.Locked::class.java)
+        assertThat(vault.state.value.openedCategories).isEmpty()
+    }
+
+    @Test
+    fun `detruire efface les cles et rend le coffre a creer`() = runTest {
+        val gateway = FakeGateway()
+        val vault = vault(gateway)
+        vault.create("246813")
+
+        assertThat(vault.destroy("pw")).isTrue()
+
+        KernelCategory.entries.forEach { assertThat(vault.isReadable(it)).isFalse() }
+        assertThat(vault.library.state.value.entries).isEmpty()
+        assertThat(vault.state.value.phase).isEqualTo(KernelPhase.Intro)
+    }
+}
