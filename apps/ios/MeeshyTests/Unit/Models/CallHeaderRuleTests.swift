@@ -283,7 +283,7 @@ final class CallReducedWiringTests: XCTestCase {
 
     func test_banner_andBubble_drawTheSameVisual() throws {
         XCTAssertTrue(try code("FloatingCallPillView.swift").contains("CallParticipantVisual(diameter: 44, callManager: callManager)"))
-        XCTAssertTrue(try code("CallBubbleView.swift").contains("CallDockMorphFace(size: size, cornerRadius: cornerRadius, progress: dockProgress, callManager: callManager)"))
+        XCTAssertTrue(try code("CallBubbleView.swift").contains("CallDockMorphFace(size: size, cornerRadius: corners.smallest, progress: dockProgress, callManager: callManager)"))
         XCTAssertTrue(try code("CallDockMorphFace.swift").contains("CallParticipantVisual(width: size.width, height: size.height, cornerRadius: cornerRadius, callManager: callManager"))
     }
 
