@@ -26,6 +26,11 @@ internal data class PiecePage(
     /** Le nom d'origine et le type déclaré de la pièce : « Ajouter au Kernel » les scelle avec elle (#24445). */
     val name: String? = null,
     val mimeType: String? = null,
+    /**
+     * [url] est celle du FICHIER, pas de sa vignette : seule une telle page se garde au Kernel — une vignette rangée sous
+     * le nom et le type du média entier serait un faux succès. Faux par défaut, échec fermé.
+     */
+    val showsOriginal: Boolean = false,
 )
 
 /**
@@ -115,7 +120,8 @@ internal data class PieceOverlayModel(
             val pieces = MessagePieceTarget.pieces(message)
             val pages = pieces.map { piece ->
                 val protected = MessagePieceTarget.isProtected(piece, message)
-                val source = piece.fileUrl?.takeIf { it.isNotBlank() } ?: piece.thumbnailUrl
+                val original = piece.fileUrl?.takeIf { it.isNotBlank() }
+                val source = original ?: piece.thumbnailUrl
                 PiecePage(
                     attachmentId = piece.id,
                     url = if (protected) null else source?.let(resolveUrl),
@@ -126,6 +132,7 @@ internal data class PieceOverlayModel(
                     ownReactions = piece.currentUserReactions.orEmpty().toSet(),
                     name = piece.originalName?.takeIf { it.isNotBlank() },
                     mimeType = piece.mimeType?.takeIf { it.isNotBlank() },
+                    showsOriginal = original != null,
                 )
             }
             val start = pages.indexOfFirst { it.attachmentId == attachmentId }.coerceAtLeast(0)
