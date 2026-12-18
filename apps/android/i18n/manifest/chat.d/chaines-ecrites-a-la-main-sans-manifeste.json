@@ -33,14 +33,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "chat_effects_panel_section_entry",
-          "status": "android-only"
-        },
-        {
-          "androidName": "chat_effects_panel_section_permanent",
-          "status": "android-only"
-        },
-        {
           "androidName": "chat_effects_panel_shake",
           "status": "android-only"
         },

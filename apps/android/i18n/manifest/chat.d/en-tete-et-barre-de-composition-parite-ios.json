@@ -61,14 +61,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "composer_fold",
-          "status": "android-only"
-        },
-        {
-          "androidName": "composer_quick_emoji_send",
-          "status": "android-only"
-        },
-        {
           "androidName": "composer_show_keyboard",
           "status": "android-only"
         },

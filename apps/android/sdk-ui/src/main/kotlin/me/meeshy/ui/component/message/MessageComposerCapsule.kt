@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.sp
 import me.meeshy.sdk.model.composer.ComposerFocusBorderPolicy
 import me.meeshy.sdk.model.composer.ComposerPlaceholderFit
 import me.meeshy.sdk.model.composer.ComposerLineBounds
-import me.meeshy.sdk.model.composer.ComposerReturnKey
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.motion.meeshyPopIn
 import me.meeshy.ui.motion.meeshyPopOut
@@ -52,8 +51,8 @@ import me.meeshy.ui.theme.boundedScale
 /**
  * Le champ de saisie du composer, capsule de VERRE (iOS `textInputField`) : rayon 22, 44 dp au
  * minimum, 1 à 5 lignes en police 16. Au repos le liseré liquide, au focus la bordure 1,5 en
- * dégradé accent -> indigo 600 et une échelle 1,02. La touche Retour envoie jusqu'à sept mots, puis
- * redevient un retour à la ligne. [leading] (le micro du fil) s'efface au focus quand
+ * dégradé accent -> indigo 600 et une échelle 1,02. La touche Retour envoie toujours (décision 16) ; un texte
+ * multi-lignes vient d'un collage ou de Maj/Alt+Entrée. [leading] (le micro du fil) s'efface au focus quand
  * [hidesLeadingOnFocus] ; [trailing] (l'emoji d'un commentaire) reste. Site UNIQUE, partagé par le
  * composer du fil et la barre de commentaire (#13988).
  */
@@ -85,7 +84,6 @@ public fun MessageComposerCapsule(
         label = "composer-field-scale",
     )
     val leadingVisible = leading != null && !(hidesLeadingOnFocus && focused)
-    val returnSends = ComposerReturnKey.imeSends(value.text)
     Row(
         modifier = modifier
             .graphicsLayer {
@@ -127,7 +125,7 @@ public fun MessageComposerCapsule(
             maxLines = ComposerLineBounds.MAX_LINES,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences,
-                imeAction = if (returnSends) ImeAction.Send else ImeAction.Default,
+                imeAction = ImeAction.Send,
             ),
             keyboardActions = KeyboardActions(onSend = { onSend() }),
             decorationBox = { inner ->

@@ -90,15 +90,11 @@
     <string name="chat_effect_duration_1m">1 min</string>
     <string name="chat_effect_duration_5m">5 min</string>
     <string name="chat_effect_view_once">Visualizza una volta</string>
-    <string name="chat_effects_active">attivo</string>
-    <string name="chat_effects_inactive">inattivo</string>
     <string name="chat_engagement_a11y_streak">%1$s · Scintille: %2$d · Oggi: %3$d</string>
     <string name="chat_engagement_a11y_streak_days_one">%1$d giorno</string>
     <string name="chat_engagement_a11y_streak_days_other">%1$d giorni</string>
     <string name="chat_engagement_a11y_total_one">%1$s scintilla guadagnata in questa conversazione</string>
     <string name="chat_engagement_a11y_total_other">%1$s scintille guadagnate in questa conversazione</string>
-    <string name="chat_ephemeral_activate">Attiva la modalità effimera</string>
-    <string name="chat_ephemeral_active">Modalità effimera attiva: %1$s</string>
     <string name="chat_ephemeral_after_read">Dopo la lettura</string>
     <string name="chat_ephemeral_after_read_a11y">Dopo la lettura, quando il lettore lascia la conversazione</string>
     <string name="chat_ephemeral_off">Disattivo</string>
@@ -184,6 +180,9 @@
     <string name="composer_attach_sticker">Sticker</string>
     <string name="composer_chip_kind_location">LUOGO</string>
     <string name="composer_drop_unnamedItem">elemento senza nome</string>
+    <string name="composer_emoji_door">Emoji</string>
+    <string name="composer_emoji_large">Apri le emoji a schermo intero</string>
+    <string name="composer_mention_door">Menziona</string>
     <string name="composer_recent_accessDenied">Accesso alle foto negato</string>
     <string name="composer_recent_accessDenied_hint">Tocca per aprire Impostazioni</string>
     <string name="composer_recent_add">Aggiungi</string>
@@ -194,6 +193,11 @@
     <string name="composer_recent_grantAccess">Consenti l\'accesso alle foto</string>
     <string name="composer_recent_grantAccess_hint">Per ritrovare qui i tuoi contenuti recenti</string>
     <string name="composer_recent_select">Seleziona</string>
+    <string name="composer_reduce">Riduci</string>
+    <string name="composer_save_edit">Salva le modifiche</string>
+    <string name="composer_wand_appearance">Apparizione</string>
+    <string name="composer_wand_continuous">Continuo</string>
+    <string name="composer_wand_protection">Protezione</string>
     <string name="contact_card_a11y_label">Contatto condiviso: %1$s</string>
     <string name="contact_card_a11y_on_meeshy">Su Meeshy: %1$s</string>
     <string name="contact_card_action_connect">Collegati</string>

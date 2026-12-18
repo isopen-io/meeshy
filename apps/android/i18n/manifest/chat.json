@@ -261,18 +261,6 @@
           "status": "adopted"
         },
         {
-          "catalog": "app",
-          "iosKey": "effects.active",
-          "androidName": "chat_effects_active",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "effects.inactive",
-          "androidName": "chat_effects_inactive",
-          "status": "adopted"
-        },
-        {
           "androidName": "chat_effects_open",
           "status": "android-only"
         },
