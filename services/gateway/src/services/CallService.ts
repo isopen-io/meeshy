@@ -40,6 +40,7 @@ import { isConversationClosed } from './messaging/conversationWriteAdmission';
 import type { CallHistoryItem } from './callHistory';
 import { listCallHistory } from './calls/callHistoryList';
 import { unrespondedParticipantUserIds } from './calls/unrespondedParticipants';
+import { clearRingJoin, isRingJoinOnly, ringJoinStamp } from './calls/ringJoin';
 import { preAnswerEndOutcome, leaveEffectiveReason, reporterIsCallInitiator } from './calls/preAnswerPickup';
 import { resolveCallSummaryParticipantIds } from './calls/callSummaryParticipants';
 import { assertDirectCalleeReachable } from './calls/callRingPolicy';
@@ -216,6 +217,8 @@ interface JoinCallData {
   userId: string;
   participantId: string;
   isAnonymous?: boolean;
+  /** #24453 — le client rejoint pendant la sonnerie : sa ligne ne prouve pas un décroché. */
+  onRing?: boolean;
   settings?: {
     audioEnabled?: boolean;
     videoEnabled?: boolean;
@@ -1522,6 +1525,7 @@ export class CallService {
 
     if (existingParticipant) {
       logger.warn('⚠️ User already in call', { callId, userId });
+      await clearRingJoin(this.prisma, existingParticipant, data.onRing);
       // CVE-005: Return current state with dynamic ICE servers
       const iceServers = this.turnCredentialService.generateCredentials(userId);
       const callSession = await this.getCallSession(callId);
@@ -1568,6 +1572,7 @@ export class CallService {
           role: ParticipantRole.participant,
           leftAt: null,
           answeredAt: null,
+          ringJoinedAt: ringJoinStamp(data.onRing),
           isAudioEnabled: settings?.audioEnabled ?? true,
           isVideoEnabled: isVideoCall ? (settings?.videoEnabled ?? true) : false
         }
@@ -1874,6 +1879,7 @@ export class CallService {
         // aucune ligne, donc il part par la branche idempotente, où la preuve
         // est fausse — par la même tautologie, dans l'autre sens.
         reporterHoldsLiveRow: true,
+        reporterIsRingJoinOnly: isRingJoinOnly(callParticipant),
         reporterIsInitiator: reporterIsCallInitiator({ participants: call.participants, participantId }),
         isDirectCall
       }
@@ -2351,6 +2357,7 @@ export class CallService {
       effectiveReason,
       pickup: {
         reporterHoldsLiveRow: !!userParticipant,
+        reporterIsRingJoinOnly: isRingJoinOnly(userParticipant),
         reporterIsInitiator,
         isDirectCall
       }
