@@ -29,6 +29,19 @@ export class GeneratedPreKey {
     set signature(value: Uint8Array | number[]);
 }
 
+/**
+ * L'empreinte numérique d'une paire d'identités (#12520) : `displayable` est
+ * la chaîne de 60 chiffres de libsignal, `scannable` son encodage protobuf.
+ */
+export class NumericFingerprint {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    displayable: string;
+    get scannable(): Uint8Array;
+    set scannable(value: Uint8Array | number[]);
+}
+
 export class Opened {
     private constructor();
     free(): void;
@@ -110,6 +123,13 @@ export class Sealed {
     messageType: number;
 }
 
+/**
+ * `ScannableFingerprint::compare` de libsignal : MON encodage scannable contre
+ * les octets lus sur l'écran de l'autre. La comparaison croise les deux
+ * moitiés en temps constant ; lire son propre code rend `false`.
+ */
+export function compareScannableFingerprint(mine: Uint8Array | number[], scanned: Uint8Array | number[]): boolean;
+
 export function generateIdentity(): GeneratedIdentity;
 
 export function generateKyberPreKey(identity_key_pair: Uint8Array | number[], id: number, epoch_millis: number): GeneratedPreKey;
@@ -119,6 +139,13 @@ export function generatePreKey(id: number): GeneratedPreKey;
 export function generateSignedPreKey(identity_key_pair: Uint8Array | number[], id: number, epoch_millis: number): GeneratedPreKey;
 
 export function libsignalVersion(): string;
+
+/**
+ * `Fingerprint::new` de libsignal, tel quel : la version, le nombre
+ * d'itérations, l'identifiant stable et la clé d'identité publique (33 octets)
+ * de chaque côté. Les paramètres sont ceux de l'appelant ; rien n'est dérivé ici.
+ */
+export function numericFingerprint(version: number, iterations: number, local_identifier: Uint8Array | number[], local_identity_key: Uint8Array | number[], remote_identifier: Uint8Array | number[], remote_identity_key: Uint8Array | number[]): NumericFingerprint;
 
 /**
  * Les pré-clés qu'un premier message engage, la génération et la clé
@@ -165,6 +192,8 @@ export interface InitOutput {
     readonly __wbg_get_generatedprekey_publicKey: (a: number) => [number, number];
     readonly __wbg_get_generatedprekey_record: (a: number) => [number, number];
     readonly __wbg_get_generatedprekey_signature: (a: number) => [number, number];
+    readonly __wbg_get_numericfingerprint_displayable: (a: number) => [number, number];
+    readonly __wbg_get_numericfingerprint_scannable: (a: number) => [number, number];
     readonly __wbg_get_opened_baseKey: (a: number) => [number, number];
     readonly __wbg_get_opened_kyberPreKeyId: (a: number) => number;
     readonly __wbg_get_opened_plaintext: (a: number) => [number, number];
@@ -177,6 +206,7 @@ export interface InitOutput {
     readonly __wbg_get_prekeymessageinfo_signedPreKeyId: (a: number) => number;
     readonly __wbg_get_sealed_body: (a: number) => [number, number];
     readonly __wbg_get_sealed_messageType: (a: number) => number;
+    readonly __wbg_numericfingerprint_free: (a: number, b: number) => void;
     readonly __wbg_opened_free: (a: number, b: number) => void;
     readonly __wbg_prekeymessageinfo_free: (a: number, b: number) => void;
     readonly __wbg_protocolstore_free: (a: number, b: number) => void;
@@ -188,6 +218,8 @@ export interface InitOutput {
     readonly __wbg_set_generatedprekey_publicKey: (a: number, b: number, c: number) => void;
     readonly __wbg_set_generatedprekey_record: (a: number, b: number, c: number) => void;
     readonly __wbg_set_generatedprekey_signature: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_numericfingerprint_displayable: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_numericfingerprint_scannable: (a: number, b: number, c: number) => void;
     readonly __wbg_set_opened_baseKey: (a: number, b: number, c: number) => void;
     readonly __wbg_set_opened_kyberPreKeyId: (a: number, b: number) => void;
     readonly __wbg_set_opened_plaintext: (a: number, b: number, c: number) => void;
@@ -200,11 +232,13 @@ export interface InitOutput {
     readonly __wbg_set_prekeymessageinfo_signedPreKeyId: (a: number, b: number) => void;
     readonly __wbg_set_sealed_body: (a: number, b: number, c: number) => void;
     readonly __wbg_set_sealed_messageType: (a: number, b: number) => void;
+    readonly compareScannableFingerprint: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly generateIdentity: () => [number, number, number];
     readonly generateKyberPreKey: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly generatePreKey: (a: number) => [number, number, number];
     readonly generateSignedPreKey: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly libsignalVersion: () => [number, number];
+    readonly numericFingerprint: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number];
     readonly preKeyMessageInfo: (a: number, b: number) => [number, number, number];
     readonly protocolstore_addKyberPreKey: (a: number, b: number, c: number, d: number) => [number, number];
     readonly protocolstore_addPreKey: (a: number, b: number, c: number, d: number) => [number, number];
@@ -224,9 +258,9 @@ export interface InitOutput {
     readonly __wbindgen_exn_store: (a: number) => void;
     readonly __externref_table_alloc: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
-    readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_start: () => void;
 }
