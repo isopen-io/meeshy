@@ -40,6 +40,18 @@ class ProcessKernelForeground @Inject constructor() : KernelForeground {
     }
 }
 
+/**
+ * L'horloge du coffre, la SEULE qui juge une échéance : l'écran compte la pause (N4) sur celle que le coffre relit
+ * quand elle expire — deux horloges pourraient se contredire sur le même instant (relecture de la PR #24576).
+ */
+fun interface KernelClock {
+    fun now(): Long
+}
+
+class SystemKernelClock @Inject constructor() : KernelClock {
+    override fun now(): Long = System.currentTimeMillis()
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 internal interface KernelSeamsModule {
@@ -48,4 +60,7 @@ internal interface KernelSeamsModule {
 
     @Binds
     fun bindForeground(impl: ProcessKernelForeground): KernelForeground
+
+    @Binds
+    fun bindClock(impl: SystemKernelClock): KernelClock
 }
