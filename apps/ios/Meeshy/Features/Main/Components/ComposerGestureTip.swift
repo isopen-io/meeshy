@@ -32,6 +32,31 @@ nonisolated enum ComposerGestureTip {
 
     /// Sous VoiceOver, la carte attend qu'on la ferme : la lecture prend le temps qu'il faut.
     static func leavesAlone(voiceOver: Bool) -> Bool { !voiceOver }
+
+    /// Au-delà de ce glissé vers le bas, ou d'un geste lancé qui l'atteindrait, la carte s'en va.
+    static let swipeThreshold: CGFloat = 60
+    static let flingThreshold: CGFloat = 120
+
+    /// Relâchée avant le seuil, la carte revient ; vers le haut, rien ne se passe.
+    static func swipeDismisses(translation: CGFloat, predicted: CGFloat) -> Bool {
+        translation >= swipeThreshold || predicted >= flingThreshold
+    }
+
+    /// La carte suit le doigt vers le bas seulement.
+    static func offset(translation: CGFloat) -> CGFloat { max(0, translation) }
+}
+
+/// La mémoire de l'appareil : vue une fois, l'astuce ne revient plus.
+struct ComposerGestureTipMemory {
+    let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    var seen: Bool { defaults.bool(forKey: ComposerGestureTip.storageKey) }
+
+    func markSeen() { defaults.set(true, forKey: ComposerGestureTip.storageKey) }
+}
+
 /// La carte, posée au-dessus de la barre de la conversation, à la couleur de la conversation.
 /// « Compris » est en tête : il reste visible quelle que soit la taille du texte.
 struct ComposerGestureTipCard: View {
