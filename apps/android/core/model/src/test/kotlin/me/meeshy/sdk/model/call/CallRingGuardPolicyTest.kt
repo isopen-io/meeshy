@@ -29,4 +29,16 @@ class CallRingGuardPolicyTest {
         assertThat(CallRingGuard.Outgoing.timeoutMs).isEqualTo(45_000L)
         assertThat(CallRingGuard.Incoming.timeoutMs).isEqualTo(75_000L)
     }
+
+    @Test
+    fun `the caller always tells the gateway when its ring expires`() {
+        assertThat(CallRingGuardPolicy.endsOnWire(CallRingGuard.Outgoing, joinedAtRing = false)).isTrue()
+        assertThat(CallRingGuardPolicy.endsOnWire(CallRingGuard.Outgoing, joinedAtRing = true)).isTrue()
+    }
+
+    @Test
+    fun `the callee tells the gateway only when it joined the room while ringing`() {
+        assertThat(CallRingGuardPolicy.endsOnWire(CallRingGuard.Incoming, joinedAtRing = true)).isTrue()
+        assertThat(CallRingGuardPolicy.endsOnWire(CallRingGuard.Incoming, joinedAtRing = false)).isFalse()
+    }
 }
