@@ -59,7 +59,14 @@ type LinkRow = {
  * l'angle mort des quatre harnais de `MessageHandler` : ils doublaient la garde
  * en IDENTITÉ, donc son retrait ne pouvait rien faire rougir.
  */
-const prismaWith = (participants: readonly ParticipantRow[], links: readonly LinkRow[] = []) => ({
+const prismaWith = (
+  participants: readonly ParticipantRow[],
+  links: readonly LinkRow[] = [],
+  conversationType = 'group',
+) => ({
+  conversation: {
+    findUnique: jest.fn(async (_args: { where: unknown; select: unknown }) => ({ type: conversationType })),
+  },
   participant: {
     findMany: jest.fn(async (args: { where: Record<string, unknown>; select: unknown }) => {
       if ('messageRequestAt' in args.where) {
@@ -160,9 +167,9 @@ describe('emitMentionCreated — la porte des destinataires NOMMÉS', () => {
    * notification l'excluant déjà (#20100 bis). C'est une question de produit,
    * laissée ouverte, et ce témoin gèle le régime d'avant le lot.
    */
-  it('sert encore un nommé qui n’a AUCUNE participation vivante — portée annuaire, régime inchangé', async () => {
+  it('sert encore un nommé qui n’a AUCUNE participation vivante — conversation publique par son type, régime inchangé', async () => {
     const { io, sent } = collectingIo();
-    const prisma = prismaWith([]);
+    const prisma = prismaWith([], [], 'public');
 
     await emitMentionCreated({
       ...baseParams,
@@ -174,6 +181,71 @@ describe('emitMentionCreated — la porte des destinataires NOMMÉS', () => {
     });
 
     expect(sent.map((entry) => entry.payload.mentionedUserId)).toEqual(['u-outsider']);
+  });
+
+  /**
+   * #24377, décision porteur du 2026-12-18 (« ni le texte ni l'alerte ») : un
+   * salon de communauté OUVERTE accepte la mention d'un étranger, mais il n'est
+   * lisible que par ses participants. Rien de ce salon ne part vers qui ne
+   * peut pas le lire : la lisibilité se juge sur le TYPE, jamais sur la portée
+   * de mention élargie par la communauté.
+   */
+  it.each(['group', 'direct'])('ne porte RIEN vers un nommé sans participation dans une conversation « %s »', async (type) => {
+    const { io, sent } = collectingIo();
+    const prisma = prismaWith([{ id: 'p-carol', userId: 'u-carol' }], [], type);
+
+    await emitMentionCreated({
+      ...baseParams,
+      io,
+      prisma,
+      now: NOW,
+      newlyMentionedUserIds: ['u-outsider', 'u-carol'],
+      readership: { kind: 'room' },
+    });
+
+    expect(sent.map((entry) => entry.payload.mentionedUserId)).toEqual(['u-carol']);
+  });
+
+  it('se tait entièrement quand la lecture du type de la conversation tombe et qu’un nommé est étranger', async () => {
+    const { io, sent } = collectingIo();
+    const errors: unknown[] = [];
+    const prisma = {
+      ...prismaWith([{ id: 'p-carol', userId: 'u-carol' }]),
+      conversation: {
+        findUnique: jest.fn(async (_args: { where: unknown; select: unknown }): Promise<{ type: string } | null> => {
+          throw new Error('conversation read down');
+        }),
+      },
+    };
+
+    await emitMentionCreated({
+      ...baseParams,
+      io,
+      prisma,
+      now: NOW,
+      newlyMentionedUserIds: ['u-outsider', 'u-carol'],
+      readership: { kind: 'room' },
+      onError: (error) => errors.push(error),
+    });
+
+    expect(sent).toEqual([]);
+    expect(errors).toHaveLength(1);
+  });
+
+  it('ne relit pas la conversation quand tous les nommés y participent', async () => {
+    const { io } = collectingIo();
+    const prisma = prismaWith([{ id: 'p-carol', userId: 'u-carol' }]);
+
+    await emitMentionCreated({
+      ...baseParams,
+      io,
+      prisma,
+      now: NOW,
+      newlyMentionedUserIds: ['u-carol'],
+      readership: { kind: 'room' },
+    });
+
+    expect(prisma.conversation.findUnique).not.toHaveBeenCalled();
   });
 
   it('se tait entièrement quand la lecture des participations tombe', async () => {
