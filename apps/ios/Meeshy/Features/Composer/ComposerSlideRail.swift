@@ -156,7 +156,6 @@ struct ComposerSlideRail: View {
         case .select(let cible)?:
             onSelect(cible)
         case .duplicate(let cible)?:
-            HapticFeedback.light()
             onDuplicate?(cible)
         case .beginReordering?:
             HapticFeedback.medium()
@@ -221,7 +220,6 @@ struct ComposerSlideRail: View {
     private var doneButton: some View {
         Button {
             isReordering = false
-            HapticFeedback.light()
         } label: {
             Text(ComposerSlideRailCopy.reorderDone)
                 .font(.footnote.weight(.semibold))

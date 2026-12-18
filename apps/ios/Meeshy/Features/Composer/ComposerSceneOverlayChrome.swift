@@ -214,7 +214,6 @@ struct ComposerSceneOverlayChrome: View {
                              action: @escaping () -> Void) -> some View {
         Button {
             action()
-            HapticFeedback.light()
         } label: {
             ComposerSceneRoundGlyph(symbol: symbol)
         }

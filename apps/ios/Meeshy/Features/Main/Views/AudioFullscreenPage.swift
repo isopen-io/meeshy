@@ -368,7 +368,6 @@ struct AudioFullscreenPage: View, Equatable {
         return ZStack {
             Button {
                 selectedProfileUser = item.author
-                HapticFeedback.light()
             } label: {
                 MeeshyKnownIdentity(item.authorUserId) { ring in MeeshyAvatar(
                     name: item.authorName,
@@ -428,7 +427,6 @@ struct AudioFullscreenPage: View, Equatable {
         VStack(spacing: MeeshySpacing.xxs) {
             Button {
                 selectedProfileUser = item.author
-                HapticFeedback.light()
             } label: {
                 VStack(spacing: MeeshySpacing.xxs) {
                     Text(item.authorName)
@@ -475,7 +473,6 @@ struct AudioFullscreenPage: View, Equatable {
             } else {
                 playThroughCoordinator(urlString: currentAudioUrl)
             }
-            HapticFeedback.light()
         } label: {
             ZStack {
                 if playback.isLoading {
@@ -503,7 +500,6 @@ struct AudioFullscreenPage: View, Equatable {
         Button {
             onChromeInteraction()
             action()
-            HapticFeedback.light()
         } label: {
             // Le disque de verre du chrome, celui de la croix et du
             // téléchargement.
@@ -519,7 +515,6 @@ struct AudioFullscreenPage: View, Equatable {
         Button {
             onChromeInteraction()
             player.setSpeed(AudioFullscreenSpeed.next(after: player.speed))
-            HapticFeedback.light()
         } label: {
             Text(speed.label)
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .bold, design: .monospaced))
@@ -622,7 +617,6 @@ struct AudioFullscreenPage: View, Equatable {
                 style: .disc(.adaptive),
                 isOpen: isReactionOpen
             ) {
-                HapticFeedback.light()
                 onReact()
             }
         }
@@ -634,7 +628,6 @@ struct AudioFullscreenPage: View, Equatable {
                 style: .disc(.adaptive),
                 isOpen: isReplyOpen
             ) {
-                HapticFeedback.light()
                 onReply()
             }
         }
@@ -646,7 +639,6 @@ struct AudioFullscreenPage: View, Equatable {
                              defaultValue: "Ouvre le composer avec ce média posé.", bundle: .main),
                 style: .disc(.adaptive)
             ) {
-                HapticFeedback.light()
                 onCompose()
             }
         }
@@ -658,7 +650,6 @@ struct AudioFullscreenPage: View, Equatable {
                              defaultValue: "Garde une copie chiffrée de ce son dans ton Kernel. La transcription n'est pas gardée.", bundle: .main),
                 style: .disc(.adaptive)
             ) {
-                HapticFeedback.light()
                 saveCoordinator.exitGate = exitGate
                 Task { await saveCoordinator.keepInKernel(AudioFullscreenKernelKeep.request(for: attachment), source: kernelKeep.source) }
             }

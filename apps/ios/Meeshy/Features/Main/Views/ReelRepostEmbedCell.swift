@@ -97,7 +97,6 @@ struct ReelRepostEmbedCell: View {
 
             if let repost = post.repost {
                 Button {
-                    HapticFeedback.light()
                     onTap?()
                 } label: {
                     reelCard(repost)
@@ -131,7 +130,6 @@ struct ReelRepostEmbedCell: View {
            ) {
             ReelFeedSoundButton(isSoundAudible: isSoundAudible) {
                 ReelFeedSoundIntent.shared.toggleSound()
-                HapticFeedback.light()
             }
             .padding(.leading, MeeshySpacing.xl)
             .padding(.top, MeeshySpacing.xl)

@@ -93,7 +93,6 @@ struct ProfileTogetherPicker: View {
 
     private func invite(_ piece: TogetherPiece) {
         guard let conversationId else { return }
-        HapticFeedback.light()
         Task {
             let outcome = await center.invite(toUserId: userId, conversationId: conversationId, attachmentId: piece.id)
             let text = TogetherWording.outcome(outcome, name: displayName)

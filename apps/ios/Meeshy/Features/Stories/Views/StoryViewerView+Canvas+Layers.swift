@@ -47,7 +47,6 @@ extension StoryCardView {
            let locations = story.storyEffects?.locationObjects,
            !locations.isEmpty {
             StoryLocationReaderTapOverlay(locations: locations, onTap: { place in
-                HapticFeedback.light()
                 pauseTimer()
                 readerFullscreenPlace = StoryReaderPlaceWrapper(place: place)
             })

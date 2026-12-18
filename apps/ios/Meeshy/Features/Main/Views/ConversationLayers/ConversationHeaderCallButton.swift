@@ -114,7 +114,6 @@ struct ConversationHeaderCallButton: View {
             meeshyWithMotion(.travel, reduceMotion: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)) {
                 CallManagerHost.shared.require().displayMode = .fullScreen
             }
-            HapticFeedback.medium()
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
                 Circle()
@@ -147,7 +146,6 @@ struct ConversationHeaderCallButton: View {
                 remoteUsername: calleeName,
                 isVideo: activeCall.isVideo
             )
-            HapticFeedback.medium()
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
                 Circle()

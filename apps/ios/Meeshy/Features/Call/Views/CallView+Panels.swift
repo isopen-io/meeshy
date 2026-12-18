@@ -42,7 +42,6 @@ extension CallView {
             layer = layer.opening(panel)
             showControls = true
         }
-        HapticFeedback.light()
     }
 
     func closePanel() {

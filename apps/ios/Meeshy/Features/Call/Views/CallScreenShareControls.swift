@@ -114,7 +114,6 @@ final class ScreenSharePickerLauncher {
         }
         guard controller.prepareBroadcast(),
               let button = picker.subviews.compactMap({ $0 as? UIButton }).first else { return false }
-        HapticFeedback.light()
         button.sendActions(for: .touchUpInside)
         return true
     }
@@ -123,7 +122,6 @@ final class ScreenSharePickerLauncher {
     /// seule la réponse « Partager » ouvre la diffusion. Pendant un partage, le même bouton l'arrête.
     func ask(controller: CallScreenShareController, controls: CallControlsController) {
         guard !controller.isSharing else {
-            HapticFeedback.light()
             controller.stopSharing()
             return
         }

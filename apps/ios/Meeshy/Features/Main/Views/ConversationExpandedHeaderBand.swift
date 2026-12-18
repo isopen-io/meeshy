@@ -462,7 +462,6 @@ struct ConversationHeaderOpenFullButton: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             onOpen()
         } label: {
             ConversationHeaderGlassGlyph(systemName: "arrow.up.left.and.arrow.down.right", accentColor: accentColor, secondaryColor: secondaryColor)

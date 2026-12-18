@@ -19,7 +19,6 @@ extension FeedView {
                 pendingAttachments.append(prepared.attachment)
                 HapticFeedback.success()
             case .failure(.preparationFailed(let message)):
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(message)
             }
         }
@@ -138,10 +137,8 @@ extension FeedView {
         ))
 
         if viewModel.publishError != nil {
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(String(localized: "feed.post.toast.audioPublishError", defaultValue: "Échec de la publication du post audio", bundle: .main))
         } else {
-            HapticFeedback.success()
             // Le chemin est UN, le mot est deux : le post est enfilé dans
             // les deux cas, mais dire « publié » sans réseau serait faux.
             FeedbackToastManager.shared.showSuccess(
@@ -168,10 +165,8 @@ extension FeedView {
         )
 
         if viewModel.publishError == nil {
-            HapticFeedback.success()
             FeedbackToastManager.shared.showSuccess(String(localized: "feed.post.toast.audioPublished", defaultValue: "Post audio publié", bundle: .main))
         } else {
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(String(localized: "feed.post.toast.audioPublishError", defaultValue: "Échec de la publication du post audio", bundle: .main))
         }
     }

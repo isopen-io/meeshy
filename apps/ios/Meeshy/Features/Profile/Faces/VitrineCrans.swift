@@ -84,7 +84,6 @@ struct VitrineCransSection: View {
     private func card(_ cran: VitrineCran) -> some View {
         let isCurrent = cran.level == current
         return Button {
-            HapticFeedback.light()
             onSelect(cran.level)
         } label: {
             MeeshyGroupCard(surface: isCurrent ? .accent : .raised, tint: Color(hex: accentColor)) {

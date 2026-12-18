@@ -173,7 +173,6 @@ struct CreateTrackingLinkView: View {
 
     private func pick(_ content: TrackingLinkContent) {
         draft.content = content
-        HapticFeedback.light()
     }
 
     private func toggleMeasure() {

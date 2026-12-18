@@ -82,7 +82,6 @@ struct StickerShopRow: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             onOpen()
         } label: {
             HStack(spacing: MeeshySpacing.sm) {

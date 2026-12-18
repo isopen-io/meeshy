@@ -297,7 +297,6 @@ struct StatusBubbleOverlay: View {
         if reactionHandler != nil {
             ForEach(MoodReactionSelection.emojis.filter { !reactions.placed.contains($0) }, id: \.self) { emoji in
                 Button(MoodQuickReactionRow.accessibilityLabel(for: emoji)) {
-                    HapticFeedback.light()
                     react(with: emoji)
                 }
             }
@@ -337,7 +336,6 @@ struct StatusBubbleOverlay: View {
 
     private func replyTapped() {
         guard let onReplyTapped else { return }
-        HapticFeedback.light()
         audioPlayer.stop()
         onReplyTapped()
     }

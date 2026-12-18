@@ -61,7 +61,6 @@ private struct CallCameraZoomModifier: ViewModifier {
     private var resetTap: some Gesture {
         TapGesture(count: 2).onEnded {
             zoom.resetToBaseline()
-            HapticFeedback.light()
         }
     }
 
@@ -104,7 +103,6 @@ struct CallCameraZoomAccessibilityElement: View {
                 case .decrement: zoom.step(.decrement)
                 @unknown default: return
                 }
-                HapticFeedback.light()
             }
             .accessibilityHidden(zoom.profile == nil)
     }

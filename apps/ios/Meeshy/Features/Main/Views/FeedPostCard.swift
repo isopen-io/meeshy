@@ -239,7 +239,6 @@ struct FeedPostCard: View {
                                 .highPriorityGesture(
                                     TapGesture()
                                         .onEnded {
-                                            HapticFeedback.light()
                                             withAnimation(.easeInOut(duration: 0.25)) {
                                                 isTextExpanded = true
                                             }

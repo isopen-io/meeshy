@@ -376,7 +376,6 @@ public struct MeeshyAvatar: View {
                     .contentShape(Circle())
                     .padding(-(touchSide - diameter) / 2)
                     .onTapGesture {
-                        HapticFeedback.light()
                         circleTap.open(userId, level)
                     }
                     .offset(offset)
@@ -463,7 +462,6 @@ public struct MeeshyAvatar: View {
     }
 
     private func handleTap() {
-        HapticFeedback.light()
         if storyState == .unread, let onViewStory { onViewStory(); return }
         if let onTap { onTap(); return }
         if let onViewProfile { onViewProfile(); return }
@@ -696,7 +694,6 @@ public struct MeeshyAvatar: View {
             .frame(width: diameter, height: diameter)
             .overlay(Circle().stroke(theme.backgroundPrimary, lineWidth: MeeshyBorder.strong))
             .onTapGesture {
-                HapticFeedback.light()
                 onOnlineTap?()
             }
             // Sans action de présence, le point ne prend pas le doigt : le toucher revient à l'avatar (#21707).

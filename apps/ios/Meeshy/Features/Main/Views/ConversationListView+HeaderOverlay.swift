@@ -42,7 +42,6 @@ struct ConversationListHeaderOverlay: View {
             leading: {
                 if let iPadFeedAction {
                     Button {
-                        HapticFeedback.light()
                         iPadFeedAction()
                     } label: {
                         HStack(spacing: MeeshySpacing.xs) {

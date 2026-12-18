@@ -33,7 +33,6 @@ struct PackDetailView: View {
 
     private func publisherLink(_ publisher: PackPublisherRef) -> some View {
         Button {
-            HapticFeedback.light()
             onRoute(.publisher(publisher))
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
@@ -189,7 +188,6 @@ struct PackDetailView: View {
 
     private func tile(_ element: PackElement, index: Int) -> some View {
         Button {
-            HapticFeedback.light()
             model.openViewer(domain: target.domain, slug: target.slug, index: index)
         } label: {
             VStack(spacing: MeeshySpacing.xs) {

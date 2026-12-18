@@ -551,10 +551,10 @@ public struct AudioPlayerView: View {
             anchorAttachmentId: attachment.id,
             onPlay: { handlePlayTap() },
             onDownload: onDownload.map { download in
-                { download(); HapticFeedback.light() }
+                { download() }
             },
             onOpenFullscreen: onFullscreen.map { open in
-                { HapticFeedback.light(); open() }
+                { open() }
             },
             belowClearance: belowClearance
         )
@@ -599,7 +599,6 @@ public struct AudioPlayerView: View {
             bubbleAttachmentId: attachment.id
         ) {
             onPlayRequest()
-            HapticFeedback.light()
             return
         }
         if player.isPlaying || player.progress > 0 {
@@ -613,7 +612,6 @@ public struct AudioPlayerView: View {
         } else {
             player.play(urlString: currentAudioUrl)
         }
-        HapticFeedback.light()
     }
 
     // MARK: - Waveform Progress
@@ -700,7 +698,6 @@ public struct AudioPlayerView: View {
                             .onEnded { value in
                                 player.seek(to: Self.scrubFraction(
                                     locationX: value.location.x, width: geo.size.width))
-                                HapticFeedback.light()
                             }
                     )
             }
@@ -777,7 +774,6 @@ public struct AudioPlayerView: View {
             onSelect: { code in
                 switchToLanguage(code)
                 externalLanguage?.wrappedValue = code == "orig" ? nil : code
-                HapticFeedback.light()
             }
         )
     }

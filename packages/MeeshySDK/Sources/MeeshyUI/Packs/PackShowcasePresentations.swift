@@ -128,7 +128,6 @@ struct PackCatalogueTile: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             open()
         } label: {
             VStack(spacing: MeeshySpacing.xs) {

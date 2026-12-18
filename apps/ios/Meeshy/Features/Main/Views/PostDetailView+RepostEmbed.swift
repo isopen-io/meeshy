@@ -34,7 +34,6 @@ extension PostDetailView {
     /// contenu sous le canvas principal — IMG_1161).
     func storyRepostAttributionRow(_ repost: RepostContent) -> some View {
         Button {
-            HapticFeedback.light()
             router.openReposted(id: repost.id, of: repost, from: .citation)
         } label: {
             HStack(spacing: MeeshySpacing.xsPlus) {
@@ -64,7 +63,6 @@ extension PostDetailView {
         VStack(alignment: .leading, spacing: 0) {
             // Author header — always tappable to navigate
             Button {
-                HapticFeedback.light()
                 router.openReposted(id: repost.id, of: repost, from: .citation)
             } label: {
                 HStack(spacing: MeeshySpacing.sm) {

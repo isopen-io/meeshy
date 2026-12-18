@@ -97,7 +97,6 @@ struct GameLeagueScreen: View {
         let selected = tab == value
         return Button {
             guard !selected else { return }
-            HapticFeedback.light()
             tab = value
         } label: {
             Text(title)

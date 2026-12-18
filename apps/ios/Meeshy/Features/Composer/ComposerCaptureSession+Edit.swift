@@ -360,11 +360,9 @@ extension ComposerCaptureSession {
         let enregistree = verdict == true
         if !enregistree, isStillEditing(source) { takeSave = CaptureSaveLaw.applySaveFailed(takeSave, version: version) }
         guard enregistree else {
-            HapticFeedback.error()
             if verdict == nil { FeedbackToastManager.shared.showError(ComposerCaptureCopy.saveToPhotosFailed) }
             return
         }
-        HapticFeedback.success()
         guard isStillEditing(source), !toast else {
             return FeedbackToastManager.shared.showSuccess(ComposerCaptureCopy.savedToPhotos)
         }
@@ -420,7 +418,6 @@ extension ComposerCaptureSession {
     func revealEditChrome() {
         guard phase.isEditing, !isRenderingLook, !editChromeShown else { return }
         editChromeShown = true
-        HapticFeedback.light()
     }
 
     /// Le glissé vers le bas rend tout l'écran à la prise ; la bande ouverte se
@@ -429,7 +426,6 @@ extension ComposerCaptureSession {
         guard phase.isEditing, !isRenderingLook, editChromeShown else { return }
         editChromeShown = false
         openFamily = nil
-        HapticFeedback.light()
     }
 
     /// **Toucher un outil ne touche que lui** (#9754) : montré, il se retire ;
@@ -441,7 +437,6 @@ extension ComposerCaptureSession {
         activeEditTools = ComposerEditTools.toggled(activeEditTools, tapping: tool, familyOpen: openFamily != nil)
         if activeEditTools.contains(tool) { openFamily = nil }
         if tool == .text { activeEditTools.contains(.text) ? retouchTexts.begin() : retouchTexts.endTyping() }
-        HapticFeedback.light()
     }
 
     // MARK: - Le son (#9754)
@@ -458,7 +453,6 @@ extension ComposerCaptureSession {
         guard phase.isEditing, !isRenderingLook, takeHasAudio else { return }
         takeSound.muted.toggle()
         loopPlayer?.setVolume(takeSound.effectiveGain)
-        HapticFeedback.light()
     }
 
     // MARK: - Le recadrage (#9567)
@@ -524,7 +518,6 @@ extension ComposerCaptureSession {
         } else {
             lecteur.play()
         }
-        HapticFeedback.light()
     }
 
     /// **La tête suit le doigt** : l'aperçu montre l'image exacte de son

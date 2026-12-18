@@ -71,7 +71,6 @@ struct AudioPostPlacementSection: View {
         Button {
             guard !refuse else { return }
             binding.wrappedValue = role
-            HapticFeedback.light()
         } label: {
             Text(ComposerSoundRoleCopy.label(role, destination: foregroundDestination))
                 .font(.footnote.weight(.semibold))

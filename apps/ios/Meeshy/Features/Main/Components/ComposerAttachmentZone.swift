@@ -118,7 +118,6 @@ struct ComposerAttachmentTile<Control: View>: View {
             ZStack(alignment: .topTrailing) {
                 if let onTap {
                     Button {
-                        HapticFeedback.light()
                         onTap()
                     } label: {
                         tile

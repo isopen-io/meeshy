@@ -210,7 +210,6 @@ struct StoryGestureOverlayView: View {
                                 // pas de nav au release.
                                 isResumingTap = true
                                 isLongPressPaused = false
-                                HapticFeedback.light()
                             case .none:
                                 // Arme le long-press. Il est un TOGGLE : il met
                                 // en pause (le lecteur masque alors le chrome),
@@ -324,7 +323,6 @@ struct StoryGestureOverlayView: View {
                             if let previous = lastCenterTapTime,
                                now.timeIntervalSince(previous) <= doubleTapWindowSeconds {
                                 lastCenterTapTime = nil
-                                HapticFeedback.medium()
                                 onTogglePause()
                                 return
                             }
@@ -359,7 +357,6 @@ struct StoryGestureOverlayView: View {
                             HapticFeedback.light()
                             onPrevious()
                         case .navigateNext:
-                            HapticFeedback.light()
                             onNext()
                         case .togglePause:
                             break  // décidé sur le double tap, pas au touchUp

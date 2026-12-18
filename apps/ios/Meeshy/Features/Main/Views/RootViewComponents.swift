@@ -154,7 +154,6 @@ struct ThemedFeedOverlay: View {
 
     private var reelsButton: some View {
         Button {
-            HapticFeedback.medium()
             ReelsPresenter.shared.presentFresh()
         } label: {
             Image(systemName: "play.rectangle.on.rectangle.fill")
@@ -175,7 +174,6 @@ struct ThemedFeedOverlay: View {
     /// autour, publié ou non dans le fil de cet utilisateur.
     private var mapButton: some View {
         Button {
-            HapticFeedback.light()
             router.push(.nearbyDiscovery())
         } label: {
             Image(meeshySymbol: MapPinGlyph.systemImage)
@@ -219,7 +217,6 @@ struct ThemedFeedOverlay: View {
                 // feed pour éviter un conflit de moteur.
                 reelAutoplay.clear()
                 SharedAVPlayerManager.shared.pause()
-                HapticFeedback.medium()
                 ReelsPresenter.shared.present(posts: viewModel.posts, startId: post.id, from: .feed)
             },
             onTapGlyph: {
@@ -233,7 +230,6 @@ struct ThemedFeedOverlay: View {
                 // même handoff que le tap média.
                 reelAutoplay.clear()
                 SharedAVPlayerManager.shared.pause()
-                HapticFeedback.medium()
                 ReelsPresenter.shared.present(posts: viewModel.posts, startId: post.id, from: .feed)
             },
             onRepost: { postId in togglePostRepost(postId: postId) },
@@ -275,7 +271,6 @@ struct ThemedFeedOverlay: View {
         FeedPostCard(
             post: post,
             onSeeNearby: { place in
-                HapticFeedback.light()
                 router.push(.nearbyDiscovery(initialCoordinate: RouteCoordinate(
                     latitude: place.latitude, longitude: place.longitude
                 )))
@@ -654,7 +649,6 @@ extension ThemedFeedOverlay {
             // Composer placeholder — tap to open full composer
             Button {
                 showFullComposer = true
-                HapticFeedback.light()
             } label: {
                 HStack(spacing: MeeshySpacing.md) {
                     MeeshyAvatar(

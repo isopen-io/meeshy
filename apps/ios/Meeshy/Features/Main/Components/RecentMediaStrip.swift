@@ -194,7 +194,6 @@ struct RecentMediaStrip: View {
     /// Réglages — auparavant le strip restait simplement vide, sans un mot).
     private var authorizationTile: some View {
         Button {
-            HapticFeedback.light()
             if model.isAuthorizationRefused {
                 MediaPermissionCoordinator.openSettings()
             } else {
@@ -230,7 +229,6 @@ struct RecentMediaStrip: View {
     /// sans accès à la photothèque — la sortie qui existait avant la grille.
     private var pickWithoutAccessButton: some View {
         Button {
-            HapticFeedback.light()
             onOpenLibrary([])
         } label: {
             Label(String(localized: "composer.recent.accessDenied.pick", defaultValue: "Choisir quand même dans la photothèque", bundle: .main),
@@ -255,7 +253,6 @@ struct RecentMediaStrip: View {
         AdaptiveGlassContainer(spacing: 12) {
             HStack(spacing: MeeshySpacing.smPlus) {
                 Button {
-                    HapticFeedback.light()
                     exitSelection()
                 } label: {
                     Text(String(localized: "composer.recent.cancelSelection", defaultValue: "Annuler", bundle: .main))
@@ -403,7 +400,6 @@ struct RecentMediaStrip: View {
             return
         }
         if selection.isActive {
-            HapticFeedback.light()
             withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
                 if !selection.toggle(asset.localIdentifier) { HapticFeedback.warning() }
             }
@@ -448,7 +444,6 @@ struct RecentMediaStrip: View {
     private func addSingle(_ asset: PHAsset) {
         guard resolvingId == nil, !isBatchResolving,
               !attachedAssetIds.contains(asset.localIdentifier) else { return }
-        HapticFeedback.light()
         resolvingId = asset.localIdentifier
         Task {
             let delivered = await deliver(asset)
@@ -461,7 +456,6 @@ struct RecentMediaStrip: View {
     /// multi-selection with this asset; toggles it off when already selected.
     private func toggleSelection(_ asset: PHAsset) {
         guard !attachedAssetIds.contains(asset.localIdentifier) else { return refuseAttached() }
-        HapticFeedback.medium()
         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
             if selection.isActive {
                 selection.toggle(asset.localIdentifier)
@@ -482,7 +476,6 @@ struct RecentMediaStrip: View {
     /// through the cells as each one lands in the attachment tray).
     private func confirmSelection() {
         guard !selection.isEmpty, !isBatchResolving else { return }
-        HapticFeedback.medium()
         isBatchResolving = true
         let ids = RecentMediaAttachmentLink.fresh(selection.ids, excluding: Set(attachedAssetIds))
         Task {
@@ -508,7 +501,6 @@ struct RecentMediaStrip: View {
     /// la sélection, `RecentMediaKernelKeepExit` le dit.
     private func keepInKernel(_ assets: [PHAsset], from origin: RecentMediaKernelKeepExit.Origin) {
         guard !assets.isEmpty, resolvingId == nil, !isBatchResolving else { return }
-        HapticFeedback.light()
         isBatchResolving = true
         Task {
             var resolved: [RecentMediaAsset] = []
@@ -538,7 +530,6 @@ struct RecentMediaStrip: View {
     /// host's editor flow (only reachable when `onEdit` is wired).
     private func edit(_ asset: PHAsset) {
         guard let onEdit, resolvingId == nil, !isBatchResolving else { return }
-        HapticFeedback.light()
         resolvingId = asset.localIdentifier
         Task {
             let pick = await model.resolve(asset)
@@ -549,7 +540,6 @@ struct RecentMediaStrip: View {
 
     private func openLibraryTile(_ size: CGFloat) -> some View {
         Button {
-            HapticFeedback.light()
             onOpenLibrary(selection.ids)
         } label: {
             ZStack {

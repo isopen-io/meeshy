@@ -70,7 +70,6 @@ struct GameBounceButton<Label: View>: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             label()

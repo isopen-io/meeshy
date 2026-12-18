@@ -266,7 +266,6 @@ struct ConversationMessageListLayer: View {
                     overlayState.quickReactionAnchorFrame = bubbleFrame
                     overlayState.quickReactionMessageId = messageId
                 }
-                HapticFeedback.light()
             },
             onToggleReaction: { messageId, emoji in
                 viewModel.toggleReaction(messageId: messageId, emoji: emoji)

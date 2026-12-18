@@ -25,7 +25,6 @@ struct StickerFavoriteMenu: ViewModifier {
         content.contextMenu {
             Button {
                 usage.toggleFavorite(entree)
-                HapticFeedback.light()
             } label: {
                 if usage.isFavorite(entree) {
                     Label(String(localized: "sticker.sheet.unpin",

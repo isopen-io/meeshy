@@ -48,12 +48,10 @@ final class FeedbackToastManager: ObservableObject {
     }
 
     func show(_ message: String, type: FeedbackToastType = .success) {
-        HapticFeedback.light()
         present(FeedbackToast(message: message, type: type))
     }
 
     func show(_ message: String, type: FeedbackToastType = .success, tapAction: @escaping () -> Void) {
-        HapticFeedback.light()
         present(FeedbackToast(message: message, type: type, isTappable: true), tapAction: tapAction)
     }
 

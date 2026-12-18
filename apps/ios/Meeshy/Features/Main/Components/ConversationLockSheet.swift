@@ -161,7 +161,6 @@ struct ConversationLockSheet: View {
                 biometricKey
                 numpadKey(digit: 0)
                 Button {
-                    HapticFeedback.light()
                     deleteLastDigit()
                 } label: {
                     Image(systemName: "delete.left.fill")
@@ -199,7 +198,6 @@ struct ConversationLockSheet: View {
 
     private func numpadKey(digit: Int) -> some View {
         Button {
-            HapticFeedback.light()
             appendDigit(digit)
         } label: {
             Text("\(digit)")

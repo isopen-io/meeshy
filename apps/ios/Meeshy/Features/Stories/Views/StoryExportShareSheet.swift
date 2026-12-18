@@ -168,7 +168,6 @@ struct StoryExportShareSheet: View {
             }
         case .idle, .failed:
             Button {
-                HapticFeedback.medium()
                 Task { await viewModel.startExport(story: story, author: author) }
             } label: {
                 Text(String(localized: "story.export.share.cta", defaultValue: "Exporter en vidéo"))

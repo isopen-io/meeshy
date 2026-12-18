@@ -236,7 +236,6 @@ public struct TextEditToolOptions: View {
                    get: { Self.weightSegment(for: textObject) },
                    set: { weight in
                        Self.applyingWeightSegment(weight, to: &textObject)
-                       HapticFeedback.light()
                    })) {
             ForEach(StoryTextWeight.allCases, id: \.self) { weight in
                 Text(TextEditLabels.title(for: weight)).tag(weight)
@@ -277,7 +276,6 @@ public struct TextEditToolOptions: View {
                     let isSel = textObject.parsedTextStyle == style
                     Button {
                         textObject.textStyle = style.rawValue
-                        HapticFeedback.light()
                     } label: {
                         Text("Aa")
                             .font(storyFont(for: style, size: 17))
@@ -332,7 +330,6 @@ public struct TextEditToolOptions: View {
             // « Aucun » s'écrit `nil` : un texte sans effet garde le JSON
             // qu'il avait — même règle que `StoryTextAttributeCycle`.
             textObject.textEffect = effect == StoryTextEffect.none ? nil : effect.rawValue
-            HapticFeedback.light()
         } label: {
             VStack(spacing: 3) {
                 Text(verbatim: "Aa")
@@ -367,7 +364,6 @@ public struct TextEditToolOptions: View {
                     let isSel = (textObject.textColor ?? "FFFFFF") == hex
                     Button {
                         textObject.textColor = hex
-                        HapticFeedback.light()
                     } label: {
                         colorDot(hex: hex, selected: isSel, size: 32)
                     }
@@ -434,7 +430,6 @@ public struct TextEditToolOptions: View {
         let isSel = (textObject.textAlign ?? "center") == value
         return Button {
             textObject.textAlign = value
-            HapticFeedback.light()
         } label: {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
@@ -496,7 +491,6 @@ public struct TextEditToolOptions: View {
         let isSel = Self.normalisedCode(textObject.sourceLanguage) == code
         return Button {
             textObject.sourceLanguage = code
-            HapticFeedback.light()
         } label: {
             Text(code.uppercased())
                 .font(MeeshyFont.relative(12, weight: .semibold))
@@ -537,7 +531,6 @@ public struct TextEditToolOptions: View {
         return Button {
             textObject.backgroundStyle = style
             textObject.textBg = nil
-            HapticFeedback.light()
         } label: {
             HStack(spacing: 6) {
                 if case .solid(let hex) = style {
@@ -577,7 +570,6 @@ public struct TextEditToolOptions: View {
                         local.frameShape = shape.rawValue
                         Self.initializeFrameDefaultsIfNeutral(on: &local)
                         textObject = local
-                        HapticFeedback.light()
                     } label: {
                         Text(TextEditLabels.title(for: shape))
                             .meeshyScaledFont(Self.chipFontSize, weight: .semibold)
@@ -665,7 +657,6 @@ public struct TextEditToolOptions: View {
                         if (textObject.frameBorderWidth ?? 0) == 0 {
                             textObject.frameBorderWidth = StoryTextAttributeCycle.defaultFrameBorderWidth
                         }
-                        HapticFeedback.light()
                     } label: {
                         colorDot(hex: hex, selected: isSel, size: 28)
                     }
@@ -770,7 +761,6 @@ public struct TextEditToolOptions: View {
                         if textObject.borderWidth == nil || textObject.borderWidth == 0 {
                             textObject.borderWidth = 4
                         }
-                        HapticFeedback.light()
                     } label: {
                         colorDot(hex: hex, selected: isSel, size: 28)
                     }

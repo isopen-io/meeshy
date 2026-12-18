@@ -66,7 +66,6 @@ extension BubbleStandardLayout {
             messageOriginalLang: message.originalLanguage,
             translations: textTranslations
         )
-        HapticFeedback.light()
         switch outcome.action {
         case .switchPrimary:
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
@@ -87,7 +86,6 @@ extension BubbleStandardLayout {
     /// #8389 — le voile se lève SUR PLACE, médias compris : chaque case
     /// révélée ouvre ensuite son plein écran par son propre toucher.
     func revealBlurredContent() {
-        HapticFeedback.medium()
         blurController.requestReveal(
             request: BubbleBlurRevealLifecycle.RevealRequest(
                 messageId: content.messageId,

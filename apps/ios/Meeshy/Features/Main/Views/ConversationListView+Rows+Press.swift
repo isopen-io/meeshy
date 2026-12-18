@@ -104,7 +104,6 @@ struct RowPressBounceModifier: ViewModifier {
                         .contentShape(Rectangle())
                         .onTapGesture {
                             guard press.handle(.tapped) == .openConversation else { return }
-                            HapticFeedback.light()
                             onTap()
                         }
                         .accessibilityHidden(true)

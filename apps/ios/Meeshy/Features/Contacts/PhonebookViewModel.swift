@@ -208,7 +208,6 @@ final class PhonebookViewModel: ObservableObject {
             let result = try await contactSync.syncDirectory(mode: .replace)
             await refreshFromNetwork()
             guard !silent else { return }
-            HapticFeedback.success()
             FeedbackToastManager.shared.showSuccess(
                 String(
                     format: String(localized: "contacts.phonebook.sync-done", defaultValue: "%d contacts synchronisés, %d sur Meeshy", bundle: .main),
@@ -218,11 +217,9 @@ final class PhonebookViewModel: ObservableObject {
             )
         } catch let error as ContactSyncError {
             guard !silent else { return }
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(error.localizedDescription)
         } catch {
             guard !silent else { return }
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(
                 String(localized: "contacts.phonebook.sync-error", defaultValue: "Impossible de synchroniser le répertoire", bundle: .main)
             )
@@ -285,7 +282,6 @@ final class PhonebookViewModel: ObservableObject {
 
     func setFilter(_ filter: DirectoryFilter) {
         activeFilter = filter
-        HapticFeedback.light()
     }
 
     /// Message d'invitation pour un contact hors plateforme, avec le lien de parrainage du compte.
