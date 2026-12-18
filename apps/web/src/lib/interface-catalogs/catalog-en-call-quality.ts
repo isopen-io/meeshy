@@ -21,6 +21,7 @@ const enCallQuality = {
   'call.quality.profile.wifi': 'Wi-Fi',
   'call.quality.profile.cellular': 'Mobile data',
   'call.quality.profile.economy': 'Data saver',
+  'call.quality.profile.degraded': 'Weak network',
   'call.quality.audioCap': 'Audio cap',
   'call.quality.videoCap': 'Video cap',
   'callJournal.title': 'Quality and network',
