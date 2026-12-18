@@ -31,12 +31,14 @@ const mountSection = (view: Parameters<typeof PrivacySection>[0]['view']) =>
   mount(<PrivacySection language="fr" view={view} disabled onToggle={() => undefined} onRetry={() => undefined} />);
 
 describe('Confidentialité › Appels › Masquer mon adresse IP (#11507)', () => {
-  test('la rangée existe, coupée par défaut, avec sa légende et sa note', async () => {
+  test('la rangée d’iOS : coupée par défaut, son titre, AUCUNE légende au repos, la réponse derrière le (i)', async () => {
     const host = await mountSection({ kind: 'loading' });
+    const switchRow = row(host)?.parentElement;
     expect(row(host)?.getAttribute('aria-checked')).toBe('false');
     expect(row(host)?.getAttribute('aria-label')).toBe('Masquer mon adresse IP');
-    expect(host.textContent).toContain('relais Meeshy');
-    expect(host.textContent).toContain('plutôt que de révéler votre adresse');
+    expect(switchRow?.querySelector('[data-row-caption]')).toBeNull();
+    expect(switchRow?.querySelector('[aria-label="Que fait « Masquer mon adresse IP » ?"]')).not.toBeNull();
+    expect(switchRow?.textContent).toContain('Vos appels passent par un relais Meeshy : votre correspondant ne voit pas votre adresse IP. La connexion peut être un peu plus lente. Ce réglage vaut pour cet appareil.');
   });
 
   test('c’est un réglage de l’appareil : il marche même hors ligne ou sans préférences de compte', async () => {

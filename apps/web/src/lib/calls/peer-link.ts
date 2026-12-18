@@ -31,8 +31,8 @@
  * Les reprises épuisées, un relais TURN est imposé pour une dernière.
  */
 
-import { videoCodecProbe, type VideoCodecFamily } from './call-codec-probe';
 import { browserIceTransport, type IceTransport } from './call-address-privacy';
+import { videoCodecProbe, type VideoCodecFamily } from './call-codec-probe';
 
 export type LinkState = 'connecting' | 'connected' | 'reconnecting' | 'failed';
 
@@ -235,7 +235,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
   /** Masqué sans TURN, le lien ne négocie RIEN : un candidat hôte ou réflexif révélerait l'adresse. */
   const relayMissing = (): boolean => {
     if (transport !== 'relay' || hasRelay(servers)) return false;
-    (deps.onRelayMissing ?? (() => deps.onState('failed')))();
+    if (!closed) (deps.onRelayMissing ?? (() => deps.onState('failed')))();
     return true;
   };
 

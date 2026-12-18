@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
+import { writeHideIpAddress } from './call-address-privacy';
 import { createPeerLink, ICE_DISCONNECT_GRACE_MS, ICE_RESTART_MAX_ATTEMPTS, ICE_RESTART_WATCHDOG_MS, isPolitePeer, isStaleEpoch, orderVideoCodecs, peerConfiguration, restartBackoffMs, type LinkState, type OutgoingSignal } from './peer-link';
 
 /**
@@ -579,6 +580,16 @@ describe('masquer son adresse IP : le relais TURN devient obligatoire (#11507)',
     expect(configs[0]?.iceTransportPolicy).toBe('relay');
   });
 
+  test('sans transport explicite, le lien suit le réglage de l\'appareil, relu à chaque création (appel et aperçu)', () => {
+    writeHideIpAddress(true);
+    try {
+      expect(link({ iceServers: TURN }).configs[0]?.iceTransportPolicy).toBe('relay');
+    } finally {
+      writeHideIpAddress(false);
+    }
+    expect(link({ iceServers: TURN }).configs[0]?.iceTransportPolicy).toBeUndefined();
+  });
+
   test('un lien non masqué ne force rien avant la dernière chance', () => {
     const { configs } = link({ iceServers: TURN });
     expect(configs[0]?.iceTransportPolicy).toBeUndefined();
@@ -623,6 +634,15 @@ describe('masquer son adresse IP : le relais TURN devient obligatoire (#11507)',
     await peer.offer();
     expect(missing).toBe(0);
     expect(sent.map((signal) => signal.type)).toEqual(['offer']);
+  });
+
+  test('un lien masqué déjà fermé ne rappelle plus l\'échec : l\'appel est fini, on ne le refinit pas', async () => {
+    let missing = 0;
+    const { peer, sent } = link({ transport: 'relay', iceServers: STUN_ONLY, onRelayMissing: () => void (missing += 1) });
+    peer.close();
+    await peer.offer();
+    expect(missing).toBe(0);
+    expect(sent).toEqual([]);
   });
 
   test('non masqué, sans TURN, rien ne change : on négocie', async () => {

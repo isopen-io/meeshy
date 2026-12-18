@@ -32,4 +32,14 @@ describe('appel masqué sans relais TURN (#11507)', () => {
     expect(callStatusKey(call)).toBe('call.ended.relayRequired');
     expect(canRetry(call)).toBe(false);
   });
+
+  test('un rappel d’échec tardif, l’appel déjà fini, ne quitte pas le serveur une seconde fois', async () => {
+    const h = harness();
+    await h.engine.start(DIRECT);
+    joined(h);
+    const [first] = h.links as FakeLink[];
+    first?.deps.onRelayMissing?.();
+    first?.deps.onRelayMissing?.();
+    expect(h.requested.filter(([event]) => event === CLIENT_EVENTS.CALL_END)).toHaveLength(1);
+  });
 });
