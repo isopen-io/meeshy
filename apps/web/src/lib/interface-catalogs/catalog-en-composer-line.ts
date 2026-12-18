@@ -25,8 +25,6 @@ const enComposerLine = {
   'composer.wand.effect.pulse': 'Pulse',
   'composer.wand.effect.rainbow': 'Rainbow',
   'composer.wand.effect.sparkle': 'Sparkle',
-  'composer.line.emoji': 'Emojis',
-  'composer.line.emoji.hold': 'Long press or Shift+F10: emojis full size',
   'composer.line.emojiRail': 'Emojis to insert',
   'composer.line.mention': 'Mention someone',
   'composer.line.photo': 'Take a photo',

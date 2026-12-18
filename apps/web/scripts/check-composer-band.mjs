@@ -376,12 +376,16 @@ const teinteDesIcones = async (page, scheme) => {
     }, png.toString('base64'));
   };
 
+  const champ = page.locator('[aria-label="Écrire un message"]');
+  /* Au focus, le champ ne porte que la langue (#24546) : les portes se lisent hors focus, la pastille au focus. */
   const constater = async (etat, jeton) => {
+    await champ.blur();
     const m = await lire(jeton);
     expect(
       m !== null && m.icones >= 3 && m.ecarts.length === 0,
       `${scheme} · ${etat} : les ${m?.icones ?? 0} portes du champ peignent ${jeton} (${m?.attendu}) — écarts : ${m?.ecarts.join(' ; ') || 'aucun'}`,
     );
+    await champ.focus();
     const c = await contraste();
     expect(c !== null && c.ratio >= 3, `${scheme} · ${etat} : la pastille de langue tient ${c?.ratio}:1 sur son fond ${c?.fond} (≥ 3:1)`);
     await page.screenshot({ path: join(CAPTURES, `composeur-teinte-${etat}-${scheme}.png`), clip: await page.evaluate(() => {
@@ -391,9 +395,10 @@ const teinteDesIcones = async (page, scheme) => {
   };
 
   /* LA LIGNE (#24424) : les portes vivent dans le champ, la pastille de langue y paraît au focus, et les protections
-     s'arment dans le menu de la baguette — on les arme comme la personne, puis on rend le focus au champ. */
-  const champ = page.locator('[aria-label="Écrire un message"]');
+     s'arment dans le menu de la baguette — on quitte le champ (au focus, la baguette n'y est pas), on les arme comme
+     la personne, puis on rend le focus au champ. */
   const armer = async (geste) => {
+    await champ.blur();
     await page.locator('[data-composer-door="wand"]').click();
     await page.waitForSelector('[data-composer-wand-menu]');
     await geste();
