@@ -35,8 +35,8 @@ enum class ComposerPreset(
 
     val maxLength: Int? get() = mode.maxLength
 
-    /** Vrai quand [length] dépasse la longueur max du préréglage (jamais pour une longueur libre). */
-    fun exceeds(length: Int): Boolean = maxLength?.let { length > it } ?: false
+    /** Vrai quand [length] dépasse la longueur max du préréglage (jamais pour une longueur libre) : la loi du compteur. */
+    fun exceeds(length: Int): Boolean = ComposerCounterLaw.blocksSend(length, maxLength)
 
     /** Le texte tronqué à la longueur max : une saisie ne la dépasse jamais. */
     fun clamp(text: String): String = maxLength?.let { text.take(it) } ?: text

@@ -22,6 +22,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -41,6 +42,7 @@ import me.meeshy.sdk.model.EphemeralChoice
 import me.meeshy.sdk.model.EphemeralDuration
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.MessageEffects
+import me.meeshy.sdk.model.composer.ComposerConfiguration
 import me.meeshy.sdk.model.composer.ComposerOneLineLayout
 import me.meeshy.sdk.model.composer.ComposerPanelHeightLaw
 import me.meeshy.ui.theme.MeeshyTheme
@@ -84,7 +86,7 @@ class ChatComposerParityTest {
         onDraftChange: (String) -> Unit = {},
         offersMentions: Boolean = false,
         onPanelOpenChange: (Boolean) -> Unit = {},
-        configuration: me.meeshy.sdk.model.composer.ComposerConfiguration = me.meeshy.sdk.model.composer.ComposerConfiguration.CONVERSATION,
+        configuration: ComposerConfiguration = ComposerConfiguration.CONVERSATION,
     ) {
         MeeshyTheme(darkTheme = false) {
             ChatComposer(
@@ -422,7 +424,7 @@ class ChatComposerParityTest {
     @Test
     fun `#24432 a draft past the limit keeps every character and the counter goes negative`() {
         val over = "a".repeat(2_012)
-        compose.setContent { Composer(draft = over, configuration = me.meeshy.sdk.model.composer.ComposerConfiguration.COMMENT) }
+        compose.setContent { Composer(draft = over, configuration = ComposerConfiguration.COMMENT) }
         compose.onNodeWithText("\u221212").assertExists()
         assertThat(compose.onNode(hasSetTextAction()).fetchSemanticsNode().config[SemanticsProperties.EditableText].text).hasLength(2_012)
     }
@@ -430,15 +432,28 @@ class ChatComposerParityTest {
     @Test
     fun `#24432 the counter appears fifty characters from the limit and counts what is left`() {
         compose.setContent {
-            Composer(draft = "a".repeat(1_953), configuration = me.meeshy.sdk.model.composer.ComposerConfiguration.COMMENT)
+            Composer(draft = "a".repeat(1_953), configuration = ComposerConfiguration.COMMENT)
         }
         compose.onNodeWithText("47").assertExists()
     }
 
     @Test
+    fun `#24432 in a conversation the counter counts what is left of a message`() {
+        compose.setContent { Composer(draft = "a".repeat(1_953)) }
+        compose.onNodeWithText("47").assertExists()
+    }
+
+    @Test
+    fun `#24432 in a conversation past the limit the counter goes negative and Send goes out`() {
+        compose.setContent { Composer(draft = "a".repeat(2_012)) }
+        compose.onNodeWithText("\u221212").assertExists()
+        compose.onNodeWithContentDescription(string(R.string.chat_send)).assertIsNotEnabled()
+    }
+
+    @Test
     fun `#24432 far from the limit the counter stays hidden`() {
         compose.setContent {
-            Composer(draft = "a".repeat(1_000), configuration = me.meeshy.sdk.model.composer.ComposerConfiguration.COMMENT)
+            Composer(draft = "a".repeat(1_000), configuration = ComposerConfiguration.COMMENT)
         }
         compose.onNodeWithText("1000").assertDoesNotExist()
     }

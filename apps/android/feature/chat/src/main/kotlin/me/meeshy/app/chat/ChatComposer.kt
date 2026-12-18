@@ -56,7 +56,6 @@ import me.meeshy.sdk.model.composer.UnicodeEmojiNames
 import me.meeshy.sdk.model.composer.ComposerSendAlignment
 import me.meeshy.sdk.model.composer.ComposerTextFormat
 import me.meeshy.sdk.model.composer.ComposerToolbarLaw
-import me.meeshy.sdk.model.composer.ComposerCounterLaw
 import me.meeshy.sdk.model.composer.ComposerOneLineLayout
 import me.meeshy.sdk.model.composer.ComposerTrailingSlot
 import me.meeshy.sdk.model.composer.ComposerWandMenu
@@ -631,7 +630,7 @@ internal fun ChatComposer(
                             languageCode = languageCode,
                             wandCount = ComposerWandMenu.count(effects),
                             wandOpen = wandPage != null,
-                            counter = ComposerCounterLaw.state(draft.length, configuration.maxLength),
+                            counter = configuration.counter(draft),
                             actions = ComposerLineActions(
                                 onToggleTray = {
                                     interact()

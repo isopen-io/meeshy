@@ -9,20 +9,22 @@ class ComposerCounterLawTest {
     }
 
     @Test fun `le compteur apparait a cinquante caracteres de la limite et compte ce qui reste`() {
-        assertThat(ComposerCounterLaw.state(length = 450, maxLength = 500))
-            .isEqualTo(ComposerCounterState.Visible("50", overLimit = false))
-        assertThat(ComposerCounterLaw.state(length = 453, maxLength = 500))
-            .isEqualTo(ComposerCounterState.Visible("47", overLimit = false))
+        assertThat(ComposerCounterLaw.state(length = 450, maxLength = 500)).isEqualTo(ComposerCounterState.Visible(remaining = 50))
+        val near = ComposerCounterLaw.state(length = 453, maxLength = 500) as ComposerCounterState.Visible
+        assertThat(near.label).isEqualTo("47")
+        assertThat(near.overLimit).isFalse()
     }
 
     @Test fun `a la limite exacte il reste zero et rien n est depasse`() {
-        assertThat(ComposerCounterLaw.state(length = 500, maxLength = 500))
-            .isEqualTo(ComposerCounterState.Visible("0", overLimit = false))
+        val exact = ComposerCounterLaw.state(length = 500, maxLength = 500) as ComposerCounterState.Visible
+        assertThat(exact.label).isEqualTo("0")
+        assertThat(exact.overLimit).isFalse()
     }
 
     @Test fun `au dela de la limite le compteur passe en negatif avec le vrai signe moins`() {
-        assertThat(ComposerCounterLaw.state(length = 512, maxLength = 500))
-            .isEqualTo(ComposerCounterState.Visible("\u221212", overLimit = true))
+        val over = ComposerCounterLaw.state(length = 512, maxLength = 500) as ComposerCounterState.Visible
+        assertThat(over.label).isEqualTo("\u221212")
+        assertThat(over.overLimit).isTrue()
     }
 
     @Test fun `le compteur negatif disparait quand le texte repasse sous la limite moins cinquante`() {
@@ -38,5 +40,13 @@ class ComposerCounterLawTest {
         assertThat(ComposerCounterLaw.blocksSend(length = 500, maxLength = 500)).isFalse()
         assertThat(ComposerCounterLaw.blocksSend(length = 501, maxLength = 500)).isTrue()
         assertThat(ComposerCounterLaw.blocksSend(length = 99_999, maxLength = null)).isFalse()
+    }
+
+    @Test fun `le prereglage lit la meme loi de depassement que la barre`() {
+        ComposerPreset.entries.forEach { preset ->
+            listOf(0, 499, 500, 501, 1_000, 1_001, 5_001).forEach { length ->
+                assertThat(preset.exceeds(length)).isEqualTo(ComposerCounterLaw.blocksSend(length, preset.maxLength))
+            }
+        }
     }
 }
