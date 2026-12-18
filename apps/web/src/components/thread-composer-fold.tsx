@@ -17,7 +17,21 @@ type ComposerFoldOffer = {
 };
 
 const ComposerFoldContext = createContext<ComposerFoldOffer | null>(null);
+const ComposerPendingContext = createContext<((pending: boolean) => void) | null>(null);
 
+/** Le geste « glisser vers le bas » de la ligne (#24424, § D) lit ici s'il peut réduire la barre. */
+export const useComposerFold = (): (() => void) | null => useContext(ComposerFoldContext)?.onFold ?? null;
+
+/** Ce qui attend dans la barre réduite (texte, vocal, citation) : le point violet de la bulle le dit (§ D3). */
+export function useReportComposerPending(pending: boolean): void {
+  const report = useContext(ComposerPendingContext);
+  useEffect(() => report?.(pending), [report, pending]);
+}
+
+/**
+ * « RÉDUIRE », L'ACTION NOMMÉE DU GLISSÉ (#24424, § D4, J1) — la ligne ne montre plus de ⌄ : on réduit en glissant
+ * le (+) vers le bas. Ce bouton en est l'alternative au clavier et au lecteur d'écran ; il ne se peint qu'au focus.
+ */
 export function ComposerFoldButton({ composing }: { readonly composing: boolean }) {
   const offer = useContext(ComposerFoldContext);
   if (offer === null || composing) return null;
@@ -32,7 +46,7 @@ export function ComposerFoldButton({ composing }: { readonly composing: boolean 
       onPointerDown={(event) => event.preventDefault()}
       onMouseDown={(event) => event.preventDefault()}
       onClick={offer.onFold}
-      className="grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+      className="sr-only grid shrink-0 place-items-center rounded-full focus-visible:not-sr-only focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{ width: FOLD_TARGET_PX, height: FOLD_TARGET_PX, color: 'var(--composer-icon, var(--color-ios-ink-2))', outlineColor: 'var(--accent, var(--color-ios-brand))' }}
     >
       <Glyph name="caretDown" size={14} />
@@ -54,9 +68,9 @@ export type ComposerFoldSpec = {
  * d'aucun démontage. Une saisie qui commence (le focus entre dans le champ —
  * « Répondre », « dis-lui salut ») rouvre la barre, comme sur iOS.
  *
- * Le ⌄ vit DANS le verre, à l'angle de la rangée d'outils (`ComposerFoldButton`,
- * rendu par `ComposerTopRow`), et se retire pendant qu'on compose — champ
- * focalisé ou vocal en cours —, comme `ConversationComposerFold.offersFoldButton`.
+ * On réduit en glissant le (+) vers le bas (#24424, § D) ; `ComposerFoldButton`, « Réduire », en est l'action
+ * nommée, visible au focus, retirée pendant qu'on compose — comme `ConversationComposerFold.offersFoldButton`.
+ * La bulle porte un point quand un message attend dans la barre réduite (§ D3).
  *
  * L'état est retenu PAR CONVERSATION (#16341) : on le retrouve en revenant, y
  * compris après un rechargement ; une conversation jamais touchée reste dépliée.
@@ -67,6 +81,7 @@ export function ThreadComposerFold({ spec, children }: { readonly spec: Composer
   const language = currentInterfaceLanguage();
   const bodyId = useId();
   const [folded, setFolded] = useState(() => memory.isFolded(conversationId));
+  const [waiting, setWaiting] = useState(false);
   const foldRef = useRef<HTMLButtonElement | null>(null);
   const unfoldRef = useRef<HTMLButtonElement | null>(null);
 
@@ -98,7 +113,8 @@ export function ThreadComposerFold({ spec, children }: { readonly spec: Composer
           }}
         >
           <MeeshyGlassButton
-            label={translate(language, 'conversation.composer.unfold')}
+            label={waiting ? `${translate(language, 'conversation.composer.unfold')}, ${translate(language, 'composer.line.pending')}` : translate(language, 'conversation.composer.unfold')}
+            badge={waiting ? <span data-composer-pending-dot="" className="block size-2.5 rounded-full" style={{ backgroundColor: 'var(--accent, var(--color-ios-brand))' }} /> : null}
             glyph={<GlyphSvg glyph={FEED_GLYPHS.chatCircle} size={20} />}
             glyphTint="var(--accent, var(--color-ios-brand))"
             activation={{ expanded: false, controls: bodyId }}
@@ -115,7 +131,9 @@ export function ThreadComposerFold({ spec, children }: { readonly spec: Composer
         className="min-w-0 flex-1 transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
         style={folded ? { height: 0, overflow: 'hidden', opacity: 0, flex: '0 0 0px' } : undefined}
       >
-        <ComposerFoldContext.Provider value={folded ? null : { bodyId, foldRef, onFold: () => choose(true) }}>{children}</ComposerFoldContext.Provider>
+        <ComposerPendingContext.Provider value={setWaiting}>
+          <ComposerFoldContext.Provider value={folded ? null : { bodyId, foldRef, onFold: () => choose(true) }}>{children}</ComposerFoldContext.Provider>
+        </ComposerPendingContext.Provider>
       </div>
     </div>
   );

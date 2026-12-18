@@ -30,6 +30,7 @@
     <string name="chat_action_delete_for_me">حذف عندي</string>
     <string name="chat_action_edit">تعديل</string>
     <string name="chat_action_forward">إعادة توجيه</string>
+    <string name="chat_action_keep_in_kernel">إضافة إلى Kernel</string>
     <string name="chat_action_open_file">فتح</string>
     <string name="chat_action_open_link">فتح الرابط</string>
     <string name="chat_action_pin">تثبيت</string>

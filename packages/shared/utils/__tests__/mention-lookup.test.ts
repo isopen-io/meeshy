@@ -63,6 +63,28 @@ describe('mentionableScope — la portée d’une mention, table UNIQUE passerel
   });
 });
 
+describe('mentionableScope — un salon de communauté OUVERTE est un contexte public (#24377)', () => {
+  it('un groupe d’une communauté non privée descend jusqu’à l’annuaire', () => {
+    expect(mentionableScope('group', { openCommunity: true })).toBe('directory');
+  });
+
+  it('un groupe d’une communauté privée, ou sans communauté, reste fermé à ses membres', () => {
+    expect(mentionableScope('group', { openCommunity: false })).toBe('members');
+    expect(mentionableScope('group', {})).toBe('members');
+  });
+
+  it('la communauté n’élargit ni la conversation directe ni un type inconnu', () => {
+    expect(mentionableScope('direct', { openCommunity: true })).toBe('interlocutor');
+    expect(mentionableScope('community', { openCommunity: true })).toBeNull();
+    expect(mentionableScope(null, { openCommunity: true })).toBeNull();
+  });
+
+  it('un non-membre d’un salon ouvert ne cite toujours personne', () => {
+    expect(mentionReachOf({ type: 'group', openCommunity: true, isMember: false, memberIds: ['a'] }).scope).toBeNull();
+    expect(mentionReachOf({ type: 'group', openCommunity: true, memberIds: ['a'] }).scope).toBe('directory');
+  });
+});
+
 describe('mentionReachOf — ce que le lecteur peut citer ICI (#14066, #14071)', () => {
   it('un non-membre déclaré ne cite personne, quelle que soit la portée', () => {
     expect(mentionReachOf({ type: 'public', isMember: false, memberIds: ['a'] }).scope).toBeNull();
@@ -132,10 +154,24 @@ describe('mentionable-scope.vectors.json — la table rejouée par les trois lan
     readonly candidateId: string;
     readonly expected: boolean;
   };
+  type OpenCommunityVector = {
+    readonly _label: string;
+    readonly type: string | null;
+    readonly openCommunity: boolean;
+    readonly expected: MentionableScope | null;
+  };
   const raw = JSON.parse(readFileSync(resolve(__dirname, '../../fixtures/mentionable-scope.vectors.json'), 'utf8')) as {
     readonly scopes: readonly ScopeVector[];
     readonly admits: readonly AdmitVector[];
+    readonly openCommunity: readonly OpenCommunityVector[];
   };
+
+  it('chaque salon rend la portée attendue selon que sa communauté est ouverte (#24377)', () => {
+    expect(raw.openCommunity.length).toBeGreaterThan(4);
+    expect(raw.openCommunity.map((v) => [v._label, mentionableScope(v.type, { openCommunity: v.openCommunity })])).toEqual(
+      raw.openCommunity.map((v) => [v._label, v.expected]),
+    );
+  });
 
   it('chaque type brut rend la portée attendue', () => {
     expect(raw.scopes.length).toBeGreaterThan(10);

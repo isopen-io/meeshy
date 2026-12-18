@@ -83,6 +83,20 @@ struct UnavailableDeviceTranslationEngine: DeviceTranslationEngineProviding {
     func cancelPending() {}
 }
 
+/// Ce que l'appareil sait traduire lui-même (#12628). En conversation chiffrée de
+/// bout en bout le serveur ne voit jamais le clair : « Traduire » n'est offert que
+/// si l'APPAREIL peut le faire — la condition de `DeviceTranslationEngineFactory`.
+protocol DeviceTranslationCapabilityProviding {
+    var current: DeviceTranslationCapability { get }
+}
+
+struct SystemDeviceTranslationCapability: DeviceTranslationCapabilityProviding {
+    var current: DeviceTranslationCapability {
+        if #available(iOS 18.0, *) { return .available }
+        return .unavailable
+    }
+}
+
 enum DeviceTranslationEngineFactory {
 
     /// Un moteur NEUF par conversation : sa file, sa configuration et son hôte

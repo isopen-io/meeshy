@@ -61,8 +61,10 @@ import me.meeshy.core.kernel.vault.KernelEntry
 import me.meeshy.core.kernel.vault.KernelLibraryState
 import me.meeshy.core.kernel.vault.KernelSelection
 import me.meeshy.feature.kernel.R
+import me.meeshy.ui.component.kit.MeeshyStateArt
 import me.meeshy.ui.component.kit.MeeshyStateBlock
 import me.meeshy.ui.component.kit.MeeshyStateBlockKind
+import me.meeshy.ui.component.kit.MeeshyStateBlockSize
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
@@ -289,7 +291,14 @@ internal fun KernelTilePlaceholders() {
 
 @Composable
 internal fun KernelEmptyFolder() {
-    MeeshyStateBlock(kind = MeeshyStateBlockKind.Empty, title = stringResource(R.string.kernel_category_empty), modifier = Modifier.fillMaxSize())
+    MeeshyStateBlock(
+        kind = MeeshyStateBlockKind.Empty,
+        title = stringResource(R.string.kernel_category_empty),
+        modifier = Modifier.fillMaxSize(),
+        art = MeeshyStateArt.None,
+        size = MeeshyStateBlockSize.Compact,
+        announces = false,
+    )
 }
 
 internal fun categoryIcon(category: KernelCategory): ImageVector = when (category) {

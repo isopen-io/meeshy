@@ -26,7 +26,9 @@ extension UniversalComposerBar {
     /// Le rail des durées de l'éphémère, dans la bande (#8303, #24574).
     var ephemeralDurationPicker: some View {
         ComposerEphemeralDurationRail(choice: ephemeralChoice, offTint: iconTint, selectedFill: servedAccent,
-                                      dark: style == .dark || isDark)
+                                      dark: style == .dark || isDark) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { oneLine.ephemeralRail = false }
+        }
     }
 
     /// Le rail qui s'ouvre au-dessus de la barre d'outils garde cette marge
@@ -94,6 +96,7 @@ extension UniversalComposerBar {
     }
 
     var armedProtections: ComposerArmedProtections {
-        .init(ephemeral: ephemeralChoice.wrappedValue, blurred: isBlurEnabled.wrappedValue, viewOnce: isViewOnceEnabled.wrappedValue)
+        .init(ephemeral: ephemeralChoice.wrappedValue, blurred: isBlurEnabled.wrappedValue, viewOnce: isViewOnceEnabled.wrappedValue,
+              effects: pendingEffects.wrappedValue.flags)
     }
 }

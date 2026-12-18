@@ -1,0 +1,154 @@
+package me.meeshy.app.kernel
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
+import com.google.common.truth.Truth.assertThat
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.vault.KernelCreateOutcome
+import me.meeshy.core.kernel.vault.KernelPhase
+import me.meeshy.core.kernel.vault.KernelVault
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.theme.MeeshyTheme
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * La feuille G6 (#24445, miroir de `KernelKeepSheet` d'iOS) : elle dit où le média se range sans le demander, ouvre le
+ * Kernel par la porte de My Kernel, se FERME dès qu'il est lisible et laisse la garde finir en arrière-plan. La fermer
+ * avant, c'est sortir du Kernel sans rien garder.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "en")
+class KernelKeepSheetHostTest {
+
+    @get:Rule val compose = createComposeRule()
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @After
+    fun tearDown() {
+        appScope.cancel()
+    }
+
+    /** Chaque tour laisse le fil principal au repos : une écriture faite hors composition y atteint le recomposeur. */
+    private fun settle(condition: () -> Boolean) = compose.waitUntil(timeoutMillis = 5_000) {
+        compose.waitForIdle()
+        condition()
+    }
+
+    private fun shows(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+
+    /** Un Kernel déjà créé, fermé : la feuille montre sa porte. */
+    private fun lockedKernel(): KeepGateway {
+        val gateway = KeepGateway()
+        runBlocking {
+            val setup = KernelVault(gateway, HostOpaque(), appScope)
+            setup.refresh()
+            assertThat(setup.create(KEEP_CODE)).isEqualTo(KernelCreateOutcome.CREATED)
+            setup.leave().join()
+        }
+        gateway.inner.revoked.clear()
+        return gateway
+    }
+
+    private fun sheet(parts: KeepParts, closes: AtomicInteger): KernelKeepViewModel {
+        val viewModel = parts.viewModel()
+        compose.setContent {
+            CompositionLocalProvider(LocalReduceMotion provides true) {
+                MeeshyTheme { KernelKeepSheet(onClose = { closes.incrementAndGet() }, viewModel = viewModel) }
+            }
+        }
+        return viewModel
+    }
+
+    private fun lockedVault(viewModel: KernelKeepViewModel): KernelVault {
+        settle {
+            (viewModel.host.value as? KernelHost.Ready)?.vault?.state?.value?.phase is KernelPhase.Locked
+        }
+        return (viewModel.host.value as KernelHost.Ready).vault
+    }
+
+    @Test
+    fun `the sheet says where the media goes, without asking`() {
+        val parts = KeepParts(lockedKernel(), appScope)
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg"))))
+
+        sheet(parts, AtomicInteger(0))
+
+        settle { shows("Filed in Images.") }
+        assertThat(shows("beach.jpg")).isTrue()
+        assertThat(shows("Add to Kernel")).isTrue()
+    }
+
+    @Test
+    fun `several media say how many and that each is filed by its type`() {
+        val parts = KeepParts(lockedKernel(), appScope)
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("a.jpg"), keptMedia("b.mp4", mimeType = "video/mp4"))))
+
+        sheet(parts, AtomicInteger(0))
+
+        settle { shows("2 media") }
+        assertThat(shows("Each media is filed by its type.")).isTrue()
+    }
+
+    @Test
+    fun `the code given, the sheet closes and the keep ends in the background, out of the Kernel`() {
+        val gateway = lockedKernel()
+        val parts = KeepParts(gateway, appScope)
+        val item = keptMedia("beach.jpg")
+        parts.coordinator.present(KernelKeepBatch(listOf(item)))
+        val closes = AtomicInteger(0)
+        val viewModel = sheet(parts, closes)
+        val vault = lockedVault(viewModel)
+
+        runBlocking { viewModel.unlock(KEEP_CODE, null) }
+
+        settle { closes.get() == 1 }
+        settle { parts.announcer.kept.isNotEmpty() }
+        assertThat(parts.announcer.kept.single().single()).isSameInstanceAs(item)
+        assertThat(gateway.created).containsExactly(item.clientItemId)
+        settle { gateway.inner.revoked.isNotEmpty() }
+        assertThat(vault.isReadable(KernelCategory.IMAGE)).isFalse()
+    }
+
+    @Test
+    fun `closing before the code leaves the Kernel and keeps nothing`() {
+        val gateway = lockedKernel()
+        val parts = KeepParts(gateway, appScope)
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg"))))
+        val closes = AtomicInteger(0)
+        val viewModel = sheet(parts, closes)
+        lockedVault(viewModel)
+
+        compose.onAllNodesWithContentDescription("Close").onFirst().performClick()
+
+        settle { closes.get() == 1 }
+        assertThat(viewModel.isHandedOff).isFalse()
+        assertThat(gateway.created).isEmpty()
+        assertThat(parts.announcer.anything).isFalse()
+    }
+
+    @Test
+    fun `a sheet without a batch closes at once`() {
+        val parts = KeepParts(lockedKernel(), appScope)
+        val closes = AtomicInteger(0)
+
+        sheet(parts, closes)
+
+        settle { closes.get() == 1 }
+    }
+}

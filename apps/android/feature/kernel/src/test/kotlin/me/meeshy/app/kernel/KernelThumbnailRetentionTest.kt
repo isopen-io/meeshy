@@ -48,6 +48,15 @@ class KernelThumbnailRetentionTest {
         compose.waitForIdle()
     }
 
+    /**
+     * Une écriture faite HORS composition n'atteint le recomposeur qu'au repos du fil principal : sous Robolectric,
+     * `waitUntil` seul avance l'horloge sans jamais l'y laisser, et l'effet ne se relance pas (run 50351846369).
+     */
+    private fun settle(condition: () -> Boolean) = compose.waitUntil(timeoutMillis = 5_000) {
+        compose.waitForIdle()
+        condition()
+    }
+
     private fun gone(thumbnails: KernelThumbnails, bitmaps: Map<String, Bitmap>, vararg ids: String): Boolean =
         ids.all { id -> thumbnails.cached(id) == null && bitmaps.getValue(id).isErased() }
 
@@ -66,7 +75,7 @@ class KernelThumbnailRetentionTest {
 
         compose.runOnIdle { host.library = thumbnailLibrary(photo2) }
 
-        compose.waitUntil(timeoutMillis = 5_000) { gone(thumbnails, bitmaps, "photo-1") }
+        settle { gone(thumbnails, bitmaps, "photo-1") }
         assertServed(thumbnails, bitmaps, "photo-2")
     }
 
@@ -79,7 +88,7 @@ class KernelThumbnailRetentionTest {
 
         compose.runOnIdle { host.readable = setOf(KernelCategory.VIDEO) }
 
-        compose.waitUntil(timeoutMillis = 5_000) { gone(thumbnails, bitmaps, "photo-1") }
+        settle { gone(thumbnails, bitmaps, "photo-1") }
         assertServed(thumbnails, bitmaps, "film-1")
     }
 
@@ -92,7 +101,7 @@ class KernelThumbnailRetentionTest {
 
         compose.runOnIdle { host.thumbnails = KernelThumbnails() }
 
-        compose.waitUntil(timeoutMillis = 5_000) { gone(previous, bitmaps, "photo-1", "film-1") }
+        settle { gone(previous, bitmaps, "photo-1", "film-1") }
     }
 
     @Test
@@ -104,6 +113,6 @@ class KernelThumbnailRetentionTest {
 
         compose.runOnIdle { host.shown = false }
 
-        compose.waitUntil(timeoutMillis = 5_000) { gone(thumbnails, bitmaps, "photo-1", "film-1") }
+        settle { gone(thumbnails, bitmaps, "photo-1", "film-1") }
     }
 }

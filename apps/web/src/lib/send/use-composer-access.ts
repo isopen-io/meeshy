@@ -17,6 +17,8 @@ export type ComposerAccess = {
   readonly refill?: ComposerRefill;
   /** « Laisser un message » (#21180) : le dictaphone du fil s'ouvre pour la messagerie de cet appel. */
   readonly voicemail?: ComposerVoicemail;
+  /** La conversation : les dernières combinaisons de la baguette y sont gardées, sur l'appareil (#24424, § E4). */
+  readonly scope: string;
 };
 
 export type ComposerVoicemail = { readonly callId: string; readonly consume: () => void };
@@ -44,12 +46,13 @@ export function useComposerAccess(params: {
   const voicemailCallId = useStore(voicemailIntentStore, (state) => voicemailTakeOf(state.intent, conversationId, Date.now()));
   return useMemo(
     () => ({
+      scope: conversationId,
       ...(rights === undefined ? {} : { rights }),
       ...(kinds === null ? {} : { guestAttachments: { kinds, title } }),
       ...(refill === null ? {} : { refill: { text: refill.text, attachments: refill.attachments, place: refill.place, consume: () => composerRefills.setState({ refill: null }) } }),
       ...(voicemailCallId === null ? {} : { voicemail: { callId: voicemailCallId, consume: forgetVoicemailIntent } }),
     }),
     // `kinds` se compare par sa VALEUR (`kindsKey`) : la session restaurée en rend un tableau neuf.
-    [rights, kindsKey, title, refill, voicemailCallId],
+    [conversationId, rights, kindsKey, title, refill, voicemailCallId],
   );
 }

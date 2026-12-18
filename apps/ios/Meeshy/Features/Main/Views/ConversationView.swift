@@ -545,6 +545,7 @@ struct ConversationView: View {
                 composerOrReadOnlyZone
             }
         }
+        .environment(\.composerHostHeader, headerState.composerHost(safeAreaTop: windowInsets.top, isPreview: previewMode))
     }
 
     /// **La couche de la liste de messages, SORTIE du cadre de la scène** (#6213 bis) :
@@ -644,6 +645,7 @@ struct ConversationView: View {
             searchBar: { searchBar },
             onBandHeightChange: { headerState.bandHeight = $0 }
         ).modifier(ConversationActAdvanceAnchor(conversationId: isAnonymous ? nil : conversation?.id, below: headerState.bandHeight))
+        .modifier(ComposerPanelHeaderYield(cover: headerState.panelCover, travel: windowInsets.top + headerState.bandHeight, reduceMotion: reduceMotion))
     }
 
     private var anonymousHeaderBar: ConversationGuestHeaderBar {

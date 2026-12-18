@@ -21,7 +21,6 @@ final class ComposerOneLineLayoutTests: XCTestCase {
         let rest = place()
         XCTAssertTrue(rest.mic)
         XCTAssertEqual(rest.wand, .field)
-        XCTAssertTrue(rest.emoji)
         XCTAssertEqual(rest.mention, .field)
         XCTAssertTrue(rest.aboveAdd.isEmpty, "A1 : une seule ligne, rien au-dessus de (+).")
         XCTAssertFalse(rest.stickerOnRight)
@@ -86,7 +85,6 @@ final class ComposerOneLineLayoutTests: XCTestCase {
         let long = place(stage: .long, words: 4)
         XCTAssertFalse(long.mic, "B2 : le micro part.")
         XCTAssertEqual(long.wand, .aboveAdd, "B2 : la baguette monte au-dessus de (+).")
-        XCTAssertFalse(long.emoji)
         XCTAssertTrue(long.stickerOnRight, "B2 : l'emoji devient le sticker à droite.")
         XCTAssertEqual(long.mention, .field, "B2 : @ reste dans le champ.")
         XCTAssertEqual(long.aboveAdd, [.wand])
@@ -107,7 +105,6 @@ final class ComposerOneLineLayoutTests: XCTestCase {
     func test_placement_focused_fieldHoldsOnlyTheLanguage() {
         let typing = place(focused: true, words: 2, hasText: true)
         XCTAssertFalse(typing.mic)
-        XCTAssertFalse(typing.emoji)
         XCTAssertEqual(typing.wand, .absent, "une ligne, aucune place au-dessus de (+)")
         XCTAssertEqual(typing.mention, .absent)
         XCTAssertEqual(typing.fieldEnd, .language)
@@ -376,7 +373,19 @@ final class ComposerOneLineLayoutTests: XCTestCase {
                        "C2 : sans clavier, Envoyer")
     }
 
-    @MainActor func test_emojiDoorAndStickerDoor_holdOpensTheLargeEmojiPanel() {
+    /// Retour porteur (#24592) : la ligne n'a plus de porte emoji ; la rangée naît du texte tapé ou du clavier
+    /// emoji, que la bande observe.
+    func test_line_hasNoEmojiDoor_theBandReadsTheEmojiKeyboard() throws {
+        XCTAssertFalse(try source("UniversalComposerBar+OneLine.swift").contains("var emojiDoor"))
+        XCTAssertFalse(try source("UniversalComposerBar+Recording.swift").contains("emojiDoor"))
+        let band = try source("ComposerFieldBand.swift")
+        XCTAssertTrue(band.contains("railOpen: railOpen || keyboard.isEmojiKeyboard"))
+        let layout = try source("UniversalComposerBar+Layout.swift")
+        XCTAssertTrue(layout.contains("railOpen: oneLine.emojiRail,\n                              keyboard: ownKeyboard.observer(host: hostKeyboard),"),
+                      "la bande lit le même clavier qu'Envoyer")
+    }
+
+    @MainActor func test_stickerDoor_holdOpensTheLargeEmojiPanel() {
         let opened = ComposerDrawerSelection.emojis(keeping: ComposerDrawerSelection())
         XCTAssertEqual(opened.tab, .emoji, "C3, F2 : le panneau d'emojis en grand")
     }

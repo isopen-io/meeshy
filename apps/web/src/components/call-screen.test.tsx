@@ -18,6 +18,15 @@ import { CallModePending, CallScreen, loadColdCallViews } from './call-screen';
 import { ThreadCallButton } from './thread-call-button';
 import { STOW_REDUCED_MS } from '@/lib/calls/call-pill-motion';
 
+const signalingAvant = callSignalingStore.getState();
+const recordingAvant = callRecordingStore.getState();
+const chromeAvant = callChromeStore.getState();
+afterAll(() => {
+  callSignalingStore.setState(signalingAvant);
+  callRecordingStore.setState(recordingAvant);
+  callChromeStore.setState(chromeAvant);
+});
+
 /* Les rangées d'actions et les rails du duo vivent dans leurs chunks (`call-control-actions.tsx`, `call-rails.tsx`) : un premier rendu en amorce le chargement, et les témoins lisent ensuite l'écran comme l'utilisateur, le chunk arrivé. */
 beforeAll(async () => {
   await loadPillMotion();

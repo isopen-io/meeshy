@@ -371,6 +371,7 @@
 		0E6DC13253A2E24E6E1213D1 /* FallConsentSettingsViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBFE2C649A68A943C293E82D /* FallConsentSettingsViewModelTests.swift */; };
 		0E763C7779859C3716FA33BD /* ComposerSendRelationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3175D537151B05F87F186C9 /* ComposerSendRelationTests.swift */; };
 		0E780D21A4192E8ED02EECDC /* MediaReplyComposerBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = F14876F5E03643120B8BFB2F /* MediaReplyComposerBar.swift */; };
+		0E7C55FB28ACBC1029B19787 /* ComposerPanelHostReach.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A63A4CEDA9E32B126A364AB /* ComposerPanelHostReach.swift */; };
 		0E7D57833E1ECA344F8B7E85 /* BubbleFooter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C12E854CC69C1C81D59BCBAA /* BubbleFooter.swift */; };
 		0E8A01F4671CF3F4B8BCD1EE /* MotionSettingsSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA32C7D81CDABC52212EAA1B /* MotionSettingsSections.swift */; };
 		0EA1590A17AA97820D3F4C54 /* StoryViewModel+PublishCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29027CD3AEFE5CD006FBA643 /* StoryViewModel+PublishCopy.swift */; };
@@ -6365,6 +6366,7 @@
 		1A42F943311D8D77217EF501 /* OutboxActivityLawTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutboxActivityLawTests.swift; sourceTree = "<group>"; };
 		1A4440F38EB4F967052AAD97 /* CallMontageRenderer+Layers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CallMontageRenderer+Layers.swift"; sourceTree = "<group>"; };
 		1A4F003AA8FA7E377C175DF0 /* StoryPhotoSaveService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryPhotoSaveService.swift; sourceTree = "<group>"; };
+		1A63A4CEDA9E32B126A364AB /* ComposerPanelHostReach.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerPanelHostReach.swift; sourceTree = "<group>"; };
 		1A67A21D5F16382AF4D405BC /* ConversationComposerLayers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationComposerLayers.swift; sourceTree = "<group>"; };
 		1A750734E56162B26F1B1EC4 /* CallFrameThumbnailCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallFrameThumbnailCache.swift; sourceTree = "<group>"; };
 		1A79C252518007DC144BFF74 /* ComposerMoodBarePublish.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerMoodBarePublish.swift; sourceTree = "<group>"; };
@@ -12740,6 +12742,7 @@
 				C9D5CD1DF0EAB4FE3DC41792 /* ComposerPanelGrabHandle.swift */,
 				999E6A933311A85C4E453575 /* ComposerPanelHandleLaw.swift */,
 				C7799AB6A757662A6459C61C /* ComposerPanelHeightLaw.swift */,
+				1A63A4CEDA9E32B126A364AB /* ComposerPanelHostReach.swift */,
 				17CD23F5C3C36414B70012F7 /* ComposerPanelKeyboardLaw.swift */,
 				5B86DF1E67748ADB104E5824 /* ComposerPasteInterceptor.swift */,
 				FB8BA1DD0B6E96BC3F935C9E /* ComposerProtection.swift */,
@@ -20135,6 +20138,7 @@
 				820AEB2BD148F27B7C63F22D /* ComposerPanelGrabHandle.swift in Sources */,
 				3D0CB94DDB1D41CD76C22BE5 /* ComposerPanelHandleLaw.swift in Sources */,
 				503DC31D31D7C83B8A7EE77A /* ComposerPanelHeightLaw.swift in Sources */,
+				0E7C55FB28ACBC1029B19787 /* ComposerPanelHostReach.swift in Sources */,
 				F049B7AF0DE01DD16BEC9D04 /* ComposerPanelKeyboardLaw.swift in Sources */,
 				8D00DF3CE139462D807EE89D /* ComposerPasteEntryGate.swift in Sources */,
 				448D494FEAF4A86A90506479 /* ComposerPasteInterceptor.swift in Sources */,

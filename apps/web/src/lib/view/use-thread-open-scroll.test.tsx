@@ -54,6 +54,7 @@ function Hote({
   placed = PLACED,
   followTail,
   pins,
+  trap,
 }: {
   readonly ready: boolean;
   readonly unreadBoundary: UnreadBoundarySnapshot;
@@ -62,6 +63,7 @@ function Hote({
   readonly placed?: readonly PlacedLike[];
   readonly followTail?: boolean;
   readonly pins?: { count: number };
+  readonly trap?: (element: HTMLElement) => void;
 }) {
   const scroller = useRef<HTMLElement | null>(null);
   const virtualizer = useRef<Pick<Virtualizer<HTMLElement, Element>, 'scrollToIndex'>>({
@@ -85,7 +87,11 @@ function Hote({
   });
 
   if (!ready) return <div data-squelette />;
-  return <main ref={scroller as never} data-fil />;
+  const attach = (element: HTMLElement | null) => {
+    if (element !== null) trap?.(element);
+    scroller.current = element;
+  };
+  return <main ref={attach as never} data-fil />;
 }
 
 describe('useThreadOpenScroll — D-L2 tient quel que soit l’ordre d’arrivée des deux requêtes', () => {
@@ -160,5 +166,45 @@ describe('useThreadOpenScroll — la queue d’un fil ancré ne se suit pas (#74
     await mounter.rerender(host, <Hote ready unreadBoundary={null} jumps={jumps} pins={pins} placed={withTail('m-5')} followTail />);
     await nextFrames();
     expect(pins.count).toBe(2);
+  });
+});
+
+/**
+ * LE CLIC D'UNE SOURIS EST UNE INTENTION, COMME LE DOIGT QUI SE POSE (CI de `dev`, run 50281986783). L'ancrage
+ * d'ouverture se ré-écrit pendant vingt images ; il ne se relâchait qu'à `wheel`, `touchstart` et `keydown`. Un clic
+ * sur « Lire la suite » pendant ces images dépliait le message, puis l'ancrage le renvoyait sous l'écran (591 px,
+ * `check-long-message.mjs`, thème clair). Un pointeur posé — souris, stylet, doigt — relâche désormais l'ancrage.
+ */
+describe('useThreadOpenScroll — un pointeur posé relâche l’ancrage en bas', () => {
+  test('après un pointerdown sur le fil, plus aucune écriture de défilement', async () => {
+    const queued: FrameRequestCallback[] = [];
+    const realRequest = globalThis.requestAnimationFrame;
+    const realCancel = globalThis.cancelAnimationFrame;
+    globalThis.requestAnimationFrame = (callback) => queued.push(callback);
+    globalThis.cancelAnimationFrame = () => {};
+    const frame = () => queued.splice(0).forEach((callback) => callback(0));
+    const writes = { count: 0 };
+    const trap = (element: HTMLElement) =>
+      Object.defineProperty(element, 'scrollTop', {
+        configurable: true,
+        get: () => 0,
+        set: () => {
+          writes.count += 1;
+        },
+      });
+    try {
+      const host = await mounter.mount(<Hote ready unreadBoundary={null} jumps={[]} trap={trap} />);
+      frame();
+      frame();
+      expect(writes.count).toBe(2);
+
+      host.querySelector('[data-fil]')?.dispatchEvent(new Event('pointerdown'));
+      Array.from({ length: 6 }).forEach(frame);
+
+      expect(writes.count).toBe(2);
+    } finally {
+      globalThis.requestAnimationFrame = realRequest;
+      globalThis.cancelAnimationFrame = realCancel;
+    }
   });
 });

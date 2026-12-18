@@ -304,3 +304,100 @@ export const reachAtRest = async (page, { controls, texts, porteeTextes } = {}) 
   }
   return out;
 };
+
+/**
+ * LA LOI DES 44 PT PORTE SUR LA BOÎTE RENDUE — ET CELA SE DIT, PARCE QUE DEUX
+ * MESURES RÉPONDENT À DEUX QUESTIONS (#24563).
+ *
+ * #24558 a été corrigé en parallèle par deux sessions, et la correction gardée à
+ * la fusion remplace `getBoundingClientRect().height` par **`offsetHeight`**.
+ * Le choix est juste pour le défaut visé — une pastille qui ENTRE en `pop`
+ * (`--layer-scale: 0.85`, #18318) rend 37 pour une cible qui déclare 44 — mais
+ * il déplace ce que le garde peut VOIR, et l'arbitrage n'était écrit nulle part :
+ *
+ * | mesure | une cible qui ENTRE | une cible DURABLEMENT réduite |
+ * |---|---|---|
+ * | boîte rendue, sans attendre | **rougit à tort** | rougit |
+ * | `offsetHeight` | passe | **passe à tort** |
+ * | boîte rendue, APRÈS `auRepos` | passe | rougit |
+ *
+ * **La loi des 44 pt porte sur ce que le DOIGT atteint.** Un doigt ne touche pas
+ * une boîte de mise en page : il touche des pixels, et `transform: scale(.8)`
+ * posé en CSS permanent fait d'une cible qui déclare 44 une cible de 35 à
+ * l'écran, qu'`offsetHeight` continue de rapporter à 44. La question est donc
+ * « la cible RENDUE fait-elle 44 ? », et la troisième ligne du tableau est la
+ * seule qui la pose sans se tromper de moment. Les deux moitiés existaient déjà
+ * — `auRepos` ci-dessus et le rect — il n'y avait qu'à les composer, et à poser
+ * la composition À UN SEUL ENDROIT pour qu'aucun gate n'ait à s'en souvenir.
+ *
+ * ── CE QUE LA COMPOSITION DOIT PORTER, ET QU'UN GATE OUBLIE ──────────────────
+ *
+ * Elle ne porte pas que l'attente. **La boîte rendue d'une cible qui déclare
+ * exactement 44 FLAPPE sous le pixel**, et c'est mesuré : `min-h-11` vaut
+ * 2,75 rem, et le rect rend `44.000030517578125` en clair contre
+ * `43.999969482421875` en sombre, SUR LE MÊME ARBRE (#18607). Un `>= 44` nu
+ * rougit donc une passe sur deux, en accusant tantôt le thème clair tantôt le
+ * sombre. `offsetHeight`, qui arrondit, n'a jamais eu ce défaut — c'est le
+ * deuxième prix du passage au rect, et il se paie ici une fois pour toutes :
+ * une cible réellement trop petite l'est de plusieurs pixels, jamais de trois
+ * cent-millièmes.
+ *
+ * ── ET LE VERDICT NOMME LA CAUSE, PARCE QU'IL PEUT ──────────────────────────
+ *
+ * Relever les DEUX boîtes ne coûte rien et change ce que le gate sait dire. Une
+ * cible à 35 qui déclare 44 en mise en page n'est pas « trop courte » : elle est
+ * RÉDUITE, par une transformation que son auteur a posée. Les deux défauts se
+ * corrigent à des endroits différents — l'un dans la taille, l'autre dans le
+ * `transform` —, donc le garde les distingue plutôt que de rendre un nombre et
+ * de laisser chercher.
+ *
+ * Même raison d'être que `classerAtteinte` au-dessus : la page ne remonte que
+ * les deux FAITS, le verdict est pur, donc jouable sans navigateur.
+ */
+export const TAP_FLOOR = 44;
+
+/**
+ * La tolérance sous le pixel, et sa seule raison d'être : la boîte rendue d'une
+ * cible qui déclare exactement 44 tombe à ±0,00003 px selon la passe (#18607).
+ * Un demi-pixel sépare ce bruit d'un défaut — aucune cible trop petite ne l'est
+ * de moins.
+ */
+export const TOLERANCE_SOUS_PIXEL = 0.5;
+
+/**
+ * LE VERDICT D'UNE CIBLE — pur, sans DOM.
+ *
+ * `rendue` est la hauteur de la boîte RENDUE (ce que le doigt touche),
+ * `miseEnPage` celle de la boîte de MISE EN PAGE (`offsetHeight`, aveugle aux
+ * transformations). La seconde ne décide rien : elle ne sert qu'à NOMMER la
+ * cause quand la première est en défaut.
+ */
+export const classerCible = ({ nom, rendue, miseEnPage, plancher = TAP_FLOOR }) => {
+  if (rendue >= plancher - TOLERANCE_SOUS_PIXEL) return { nom, ok: true, rendue, miseEnPage, raison: 'atteinte' };
+  if (miseEnPage >= plancher) return { nom, ok: false, rendue, miseEnPage, raison: 'réduite par une transformation' };
+  return { nom, ok: false, rendue, miseEnPage, raison: 'trop courte' };
+};
+
+/**
+ * LES CIBLES D'UN SÉLECTEUR, MESURÉES AU REPOS.
+ *
+ * Rend un verdict par élément, dans l'ordre du document. Un sélecteur sans
+ * correspondance rend un tableau vide — c'est au gate de poser son plancher de
+ * comptage, comme il le fait déjà pour `reachAtRest` : **un relevé vide ne
+ * casse rien**, et c'est le silence, pas le filtre, qui a coûté #7040.
+ */
+export const ciblesAuRepos = async (page, selecteur, { plancher = TAP_FLOOR } = {}) => {
+  await auRepos(page);
+  const faits = await page.$$eval(selecteur, (els) =>
+    els.map((el) => ({
+      nom: el.getAttribute('aria-label') ?? (el.textContent ?? '').trim().slice(0, 40),
+      rendue: el.getBoundingClientRect().height,
+      miseEnPage: el.offsetHeight,
+    })),
+  );
+  return faits.map((fait) => classerCible({ ...fait, plancher }));
+};
+
+/** Ce qu'un gate met dans son message : la hauteur rendue, et la cause si défaut. */
+export const resumeCibles = (cibles) =>
+  JSON.stringify(cibles.map((c) => (c.ok ? Math.round(c.rendue) : `${c.nom || '?'} : ${Math.round(c.rendue)} — ${c.raison}`)));

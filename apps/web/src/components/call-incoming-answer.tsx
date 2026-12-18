@@ -184,3 +184,25 @@ export function CallIncomingAnswer({ call, language, onAccept, onDecline, onDecl
     </div>
   );
 }
+
+/**
+ * Qui m'invite, ou qui appelle le groupe (#18528) : la ligne sous le nom d'un appel ENTRANT. Elle vit avec ses réponses,
+ * chargées avec elles : l'appel vivant n'en paie rien, et la sonnerie se montre entière.
+ */
+export function CallIncomingNote({ call, language }: { readonly call: ActiveCall; readonly language: InterfaceLanguage }) {
+  if (call.callerName === null) return null;
+  if (call.invitedBy !== null) {
+    return (
+      <p className="text-body" style={{ color: NOTE_INK }} data-call-invited-by="">
+        {translateCallControls(language, 'callControls.incomingInvite', { name: call.callerName })}
+      </p>
+    );
+  }
+  return call.isGroup ? (
+    <p className="text-body" style={{ color: NOTE_INK }}>
+      {translate(language, 'call.incoming.group', { caller: call.callerName })}
+    </p>
+  ) : null;
+}
+
+const NOTE_INK = 'var(--color-on-media-3)';
