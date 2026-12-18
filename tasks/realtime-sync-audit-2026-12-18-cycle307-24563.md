@@ -147,3 +147,41 @@ fichier — donc ce lot CÈDE, par le corollaire d'asymétrie : celui qui n'a ri
 écrit cède. Conséquence à connaître : `test` et `build` déclarent
 `needs: [quality, changes]`, donc ce rouge-là **saute** toute la matrice des
 suites en aval, sur chaque branche du dépôt.
+
+### Un vert local de plus qui ne valait rien — et la cause n'est dans aucun des cinq tableaux
+
+En cherchant si « Gate des mots visibles » était de ce lot, le gate a rendu
+**VERT en local** (« 99 vues sous leur budget ») et **ROUGE en CI**, sur le même
+arbre, à la même seconde. Le `CLAUDE.md` racine énumère cinq espèces de ce
+désaccord — artefact périmé, binaire absent, runner différent, saturation
+mémoire, et leur sens inverse. **Ce n'en est aucune.**
+
+`check-verbosity.mjs` lit le plafond de la BASE (`readBase(SOCLE_PATH)`), et
+`socleProblems` ne compare rien quand cette lecture rend `null` :
+
+```js
+export const socleProblems = ({ socle, previousSocle }) =>
+  previousSocle === null ? [] : …
+```
+
+Or **le dépôt d'un conteneur de session est SHALLOW** (`git rev-parse
+--is-shallow-repository` → `true`). La base n'est pas lisible, donc la moitié
+« plafond » du gate **ne s'exécute pas**, et elle ne le dit pas : elle rend un
+tableau vide, que l'appelant additionne à ses autres problèmes sans distinguer
+« aucun problème » de « aucune mesure ».
+
+> **C'est la leçon #21126 — une suite sautée est VERTE — déplacée du saut d'une
+> SUITE au saut d'une MOITIÉ de gate, et sa cause n'est ni un paquet ni un
+> artefact : c'est la PROFONDEUR DU CLONE.** Aucune des commandes de préparation
+> de l'arbre ne l'efface, aucun binaire ne manque, et le verdict local est vert
+> avec une assertion de moins. Le discriminant est
+> `git rev-parse --is-shallow-repository` — et comme les cinq autres espèces, il
+> ne se lit nulle part dans le code du gate.
+
+Le rouge qu'il cachait est réel et **n'appartient pas à ce lot** : le plafond de
+`settings-confidentialite` vaut `145/99` dans l'arbre contre `149/99` à la base,
+et un plafond **ne baisse jamais** (#17584). L'arbre de cette branche est
+byte-identique à `origin/dev` sur `verbosity-socle.json` et
+`verbosity-budgets.json` — c'est donc un rouge de `dev`, du ressort de **#21879**
+(« dev est rouge sur Playwright tranche 2 »), qui est ouverte et libre. Ce lot ne
+la prend pas : elle mérite sa branche, et celle-ci porte déjà une PR.
