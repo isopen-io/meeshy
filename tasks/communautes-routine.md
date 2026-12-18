@@ -1775,3 +1775,11 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 
 - Le run `ios.yml` 49325126694 de #23968 a rendu trois rouges, aucun sur les écrans du lot : `test_appSources_neverReformulateRelativeTime` (partage en direct, suivi #23970), `test_send_announcesThePieceAtOnce_thenDeliversIt` (envoi de pièce jointe, hors communautés) et `test_join_unDoubleToucher_nEnvoieQuUneAdhesion`, témoin de cette routine (#18290 N4). Le SDK n'a pas eu de runner macOS.
 - #23976 : la garde du ViewModel est juste, le témoin ne l'était pas — le double de `join` ne se suspendait jamais, donc la première adhésion pouvait finir avant le second toucher. Le double tient désormais la première adhésion en vol (`onJoin`, `JoinInFlight`) : verdict déterministe, et une garde cassée rougit au lieu de bloquer.
+
+## 2026-12-18 — réveil 13:02 UTC (session parallèle)
+
+- Début du run : aucune PR de la routine ouverte. Quatre sessions parallèles de la routine écrivaient déjà #18318 (création, branches `-creation`, `-pastilles`, `web-gestes`…) et une autre la recherche globale iOS (#24500) : ce run leur cède et prend un lot que personne n'écrit. #19811, #20854 et #20268 attendent une décision produit.
+- Lot : #13251, point « test de contrat des chaînes du module (comme ContactsStringsContractTest) », Android seul.
+- Mise en œuvre : `CommunityStringsContractTest` lit `community.json` ET ses fragments `community.d/` (105 clés adoptées, 45 propres à Android). Chaque clé adoptée est générée dans les sept langues, aucune n'est redéfinie à la main, chaque libellé écrit à la main est déclaré `android-only`, aucun libellé n'existe dans une langue sans sa référence anglaise, et les arguments gardent la même forme partout.
+- Preuve : l'état actuel tient le contrat (relevé par un miroir Python des mêmes expressions) ; retirer `community_members_remove_confirm_title` de `values-fr` le fait rougir (mutation vérifiée puis annulée). Le compilateur Android n'est joignable que par `android.yml`.
+- Reste de #13251 : temps réel (communauté mise à jour par socket) et recette sur appareil.
