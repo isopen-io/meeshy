@@ -63,7 +63,7 @@ struct ConversationDeviceTranslationLayer: View {
         DeviceTranslationEngineHost(engine: coordinator.engine)
             .onAppear { engage() }
             .onDisappear {
-                viewModel.deviceTranslationRequester = nil
+                DeviceTranslationRequesters.shared.release(coordinator, for: viewModel.conversationId)
                 coordinator.stop()
             }
             .adaptiveOnChange(of: isEnabled) { _, _ in engage() }
@@ -74,12 +74,12 @@ struct ConversationDeviceTranslationLayer: View {
 
     private func engage() {
         guard isEnabled else {
-            viewModel.deviceTranslationRequester = nil
+            DeviceTranslationRequesters.shared.release(coordinator, for: viewModel.conversationId)
             coordinator.stop()
             return
         }
         coordinator.start(source: viewModel, encryptionMode: encryptionMode)
-        viewModel.deviceTranslationRequester = coordinator
+        DeviceTranslationRequesters.shared.engage(coordinator, for: viewModel.conversationId)
     }
 }
 

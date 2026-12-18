@@ -74,17 +74,3 @@ extension ConversationViewModel: DeviceTranslationConversationSource {
         messageTranslations[translation.messageId] = merged
     }
 }
-
-// MARK: - « Traduire » en conversation chiffrée de bout en bout (#12628)
-
-extension ConversationViewModel {
-
-    /// Le lecteur a choisi « Traduire » : l'appareil traduit CE message (jamais
-    /// la passerelle) et la bulle passe dans la langue obtenue.
-    func requestDeviceTranslation(messageId: String) async {
-        guard let requester = deviceTranslationRequester,
-              let language = await requester.translateOnDemand(messageId: messageId, to: nil)
-        else { return }
-        setBubbleActiveDisplayLanguage(language, for: messageId)
-    }
-}

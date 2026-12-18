@@ -1162,6 +1162,28 @@ final class DeviceTranslationCoordinatorTests: XCTestCase {
         XCTAssertTrue(rig.source.applied.isEmpty)
     }
 
+    func test_offersOnDemand_aMessageDecryptedOnThisDevice_isOffered() {
+        let rig = makeRig(messages: [makeMessage(age: 120, decryptedOnDevice: true)])
+        defer { rig.coordinator.stop() }
+        rig.coordinator.start(source: rig.source, encryptionMode: "e2ee")
+
+        XCTAssertTrue(rig.coordinator.offersOnDemand(messageId: Ids.messageA))
+    }
+
+    func test_offersOnDemand_aCiphertextNotDecryptedHere_isNotOffered() {
+        let rig = makeRig(messages: [makeMessage(age: 120, decryptedOnDevice: false)])
+        defer { rig.coordinator.stop() }
+        rig.coordinator.start(source: rig.source, encryptionMode: "e2ee")
+
+        XCTAssertFalse(rig.coordinator.offersOnDemand(messageId: Ids.messageA))
+    }
+
+    func test_offersOnDemand_beforeStart_isNotOffered() {
+        let rig = makeRig(messages: [makeMessage(decryptedOnDevice: true)])
+
+        XCTAssertFalse(rig.coordinator.offersOnDemand(messageId: Ids.messageA))
+    }
+
     func test_translateOnDemand_beforeStart_doesNothing() async {
         let rig = makeRig(messages: [makeMessage(decryptedOnDevice: true)])
 

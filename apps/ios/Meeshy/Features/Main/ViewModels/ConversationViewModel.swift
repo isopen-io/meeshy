@@ -123,10 +123,6 @@ class ConversationViewModel: ObservableObject, AttachmentSendHosting, Transcript
     /// nil value means user chose "show original"
     @Published var activeTranslationOverrides: [String: MessageTranslation?] = [:]
 
-    /// Le coordinateur de la traduction sur l'appareil, posé par la couche de la
-    /// conversation tant qu'elle est montée (#12628).
-    weak var deviceTranslationRequester: (any DeviceTranslationOnDemandRequesting)?
-
     /// Manual audio language override per message (user selected a language in Language tab for audio)
     /// nil value means user chose "show original audio"
     @Published var activeAudioLanguageOverrides: [String: String?] = [:]

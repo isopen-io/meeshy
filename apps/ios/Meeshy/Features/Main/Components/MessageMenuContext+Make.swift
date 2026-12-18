@@ -147,8 +147,10 @@ extension MessageMenuContext {
             stickerAddable: ReceivedSticker.offersAdd(for: message, known: ReceivedStickerLedger.shared.ids),
             hasDefaultExportFormat: MessageCardExportMenu.hasDefaultFormat,
             offersKernel: KernelEntryAvailability.isAvailable(),
-            // Sans coordinateur engagé (réglage coupé, couche démontée), le geste n'aurait aucun effet.
-            deviceTranslation: viewModel.deviceTranslationRequester == nil ? .unavailable : deviceTranslation.current
+            // Sans coordinateur engagé, ou pour un message qu'il ne traduirait pas (le mien,
+            // pas encore déchiffré, paire inconnue du moteur), le geste n'aurait aucun effet.
+            deviceTranslation: DeviceTranslationRequesters.shared.requester(for: viewModel.conversationId)?.offersOnDemand(messageId: message.id) == true
+                ? deviceTranslation.current : .unavailable
         )
         return make(message: message, facts: facts, authority: authority, now: now)
     }
