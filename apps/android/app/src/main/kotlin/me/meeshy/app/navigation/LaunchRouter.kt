@@ -167,14 +167,16 @@ object LaunchRouter {
 
     /**
      * **Au premier plan, l'offre d'appel entrant sonne dans la grande bannière, pas en plein écran** (#23185, iOS
-     * `CallInAppBannerRule.incomingRingingMode`) : l'écran d'en dessous reste utilisable. Rend la configuration
-     * d'appel à sonner, ou `null` quand l'offre garde son chemin d'avant ([routeIncomingSocketOffer]) — l'écran
-     * d'appel est déjà là, ou un appel vit encore (l'attente d'appel reste à `CallViewModel`).
+     * `CallInAppBannerRule.incomingRingingMode`) : l'écran d'en dessous reste utilisable.
+     * - au repos (aucun appel, ou un appel réglé) ⇒ [IncomingOfferLanding.Banner], l'appel à faire sonner ;
+     * - sur l'écran d'appel, ou pendant qu'un appel sonne déjà hors de lui (bannière ou bandeau rangé) ⇒
+     *   [IncomingOfferLanding.Stay] : la même offre redélivrée ne tire jamais le plein écran par-dessus la bannière, et
+     *   une autre offre appartient à l'attente d'appel de `CallViewModel` ;
+     * - pendant un appel vivant réduit ⇒ le chemin d'avant la bannière ([routeIncomingSocketOffer]).
      */
-    fun incomingBannerConfig(offer: WaitingCall, currentRoute: String?, status: CallStatus): CallConfig? =
-        if (currentRoute == CallRoute.PATTERN || status !in setOf(CallStatus.IDLE, CallStatus.ENDED)) {
-            null
-        } else {
+    fun incomingOfferLanding(offer: WaitingCall, currentRoute: String?, status: CallStatus): IncomingOfferLanding = when {
+        currentRoute == CallRoute.PATTERN || status == CallStatus.INCOMING -> IncomingOfferLanding.Stay
+        status == CallStatus.IDLE || status == CallStatus.ENDED -> IncomingOfferLanding.Banner(
             CallRoute.config(
                 conversationId = offer.conversationId,
                 peerName = offer.callerName,
@@ -184,8 +186,10 @@ object LaunchRouter {
                 peerId = offer.callerId,
                 isGroupConversation = offer.isGroupConversation,
                 groupTitle = offer.groupTitle,
-            )
-        }
+            ),
+        )
+        else -> routeIncomingSocketOffer(offer, currentRoute)?.let { IncomingOfferLanding.Screen(it) } ?: IncomingOfferLanding.Stay
+    }
 
     /** Seules origines dont un lien d'e-mail ouvre une session : `meeshy.me` et `www.meeshy.me`, les deux hotes que le
      *  manifeste revendique (App Link verifie) — comme `DeepLinkRouter.meeshyHosts` d'iOS. Un hote revendique mais non lu
@@ -272,4 +276,16 @@ object LaunchRouter {
             .firstOrNull { it.startsWith("$name=") }
             ?.removePrefix("$name=")
             ?.takeIf { it.isNotBlank() }
+}
+
+/** Où mène une offre d'appel entrant reçue au premier plan ([LaunchRouter.incomingOfferLanding]). */
+sealed interface IncomingOfferLanding {
+    /** L'appel sonne dans la grande bannière : la racine le démarre, l'écran d'en dessous reste. */
+    data class Banner(val config: CallConfig) : IncomingOfferLanding
+
+    /** L'écran d'appel s'ouvre sur cette route. */
+    data class Screen(val route: String) : IncomingOfferLanding
+
+    /** Rien ne bouge : l'appel en cours garde la main. */
+    data object Stay : IncomingOfferLanding
 }

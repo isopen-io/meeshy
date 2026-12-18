@@ -16,9 +16,11 @@ class IncomingCallBannerRoutingTest {
         conversationId = "conv-9",
     )
 
+    private fun banner(landing: IncomingOfferLanding) = (landing as IncomingOfferLanding.Banner).config
+
     @Test
     fun `a foreground offer at rest rings in the banner with the server identity`() {
-        val config = LaunchRouter.incomingBannerConfig(offer, Routes.CONVERSATIONS, CallStatus.IDLE)!!
+        val config = banner(LaunchRouter.incomingOfferLanding(offer, Routes.CONVERSATIONS, CallStatus.IDLE))
 
         assertThat(config.callId).isEqualTo("call-1")
         assertThat(config.conversationId).isEqualTo("conv-9")
@@ -30,29 +32,34 @@ class IncomingCallBannerRoutingTest {
 
     @Test
     fun `a settled call does not hold the banner back`() {
-        assertThat(LaunchRouter.incomingBannerConfig(offer, Routes.CONVERSATIONS, CallStatus.ENDED)).isNotNull()
+        assertThat(LaunchRouter.incomingOfferLanding(offer, Routes.CONVERSATIONS, CallStatus.ENDED))
+            .isInstanceOf(IncomingOfferLanding.Banner::class.java)
     }
 
     @Test
-    fun `an offer during a live call keeps the call-waiting path`() {
-        assertThat(LaunchRouter.incomingBannerConfig(offer, Routes.CONVERSATIONS, CallStatus.CONNECTED)).isNull()
-        assertThat(LaunchRouter.incomingBannerConfig(offer, Routes.CONVERSATIONS, CallStatus.INCOMING)).isNull()
+    fun `an offer while a call already rings off screen never pulls the full screen over the banner`() {
+        assertThat(LaunchRouter.incomingOfferLanding(offer, Routes.CONVERSATIONS, CallStatus.INCOMING)).isEqualTo(IncomingOfferLanding.Stay)
     }
 
     @Test
-    fun `an offer on the call screen never opens a banner`() {
-        assertThat(LaunchRouter.incomingBannerConfig(offer, CallRoute.PATTERN, CallStatus.IDLE)).isNull()
+    fun `an offer during a reduced live call keeps the route it had before the banner`() {
+        assertThat(LaunchRouter.incomingOfferLanding(offer, Routes.CONVERSATIONS, CallStatus.CONNECTED))
+            .isEqualTo(IncomingOfferLanding.Screen(LaunchRouter.routeIncomingSocketOffer(offer, Routes.CONVERSATIONS)!!))
     }
 
     @Test
-    fun `answering from the banner reopens the same ring answered at once`() {
-        val config = LaunchRouter.incomingBannerConfig(offer, Routes.CONVERSATIONS, CallStatus.IDLE)!!
-        val uri = Uri.parse(CallRoute.answer(config))
+    fun `an offer on the call screen stays with the call-waiting banner`() {
+        assertThat(LaunchRouter.incomingOfferLanding(offer, CallRoute.PATTERN, CallStatus.IDLE)).isEqualTo(IncomingOfferLanding.Stay)
+        assertThat(LaunchRouter.incomingOfferLanding(offer, CallRoute.PATTERN, CallStatus.CONNECTED)).isEqualTo(IncomingOfferLanding.Stay)
+    }
 
-        assertThat(uri.getQueryParameter(CallRoute.ANSWER_ARG)).isEqualTo("true")
+    @Test
+    fun `the full screen opened from the banner re-enters the same call without answering it a second time`() {
+        val config = banner(LaunchRouter.incomingOfferLanding(offer, Routes.CONVERSATIONS, CallStatus.IDLE))
+        val uri = Uri.parse(CallRoute.reopen(config))
+
+        assertThat(uri.getQueryParameter(CallRoute.ANSWER_ARG)).isEqualTo("false")
         assertThat(uri.getQueryParameter(CallRoute.INCOMING_ARG)).isEqualTo("true")
-        assertThat(uri.getQueryParameter(CallRoute.CALL_ID_ARG)).isEqualTo("call-1")
-        assertThat(uri.getQueryParameter(CallRoute.PEER_ID_ARG)).isEqualTo("u-bob")
         assertThat(CallRoute.config(
             conversationId = uri.getQueryParameter(CallRoute.CONVERSATION_ID_ARG),
             peerName = uri.getQueryParameter(CallRoute.PEER_NAME_ARG),

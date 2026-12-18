@@ -129,23 +129,6 @@ object CallRoute {
         groupTitle?.trim()?.takeIf { isGroupConversation && it.isNotEmpty() }?.let { "&$GROUP_TITLE_ARG=${Uri.encode(it)}" }.orEmpty()
 
     /**
-     * **Décrocher depuis la bannière** (#23185) : la sonnerie en cours, répondue d'office. L'appel est celui que
-     * l'application fait déjà sonner — son identifiant serveur, sa conversation et son appelant — donc l'écran qui
-     * s'ouvre le reprend ([CallConfig] identique) et décroche sans en créer un second.
-     */
-    fun answer(config: CallConfig): String =
-        incoming(
-            callId = config.callId,
-            conversationId = config.conversationId,
-            callerName = config.peerName,
-            isVideo = config.isVideo,
-            autoAnswer = true,
-            callerId = config.peerId,
-            isGroupConversation = config.isGroupConversation,
-            groupTitle = config.groupTitle,
-        )
-
-    /**
      * Rejoindre depuis le fil un appel encore vivant (#23745) : la sonnerie entrante répondue d'office, si bien que le
      * chemin de jonction adopte l'identifiant serveur — jamais un nouvel appel sortant — et porte la conversation de
      * groupe que le fil connaît, comme un appel lancé du même fil ([forChat]).

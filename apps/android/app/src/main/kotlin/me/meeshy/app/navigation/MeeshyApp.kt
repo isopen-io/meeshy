@@ -17,8 +17,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -26,23 +26,18 @@ import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import androidx.navigation.NavHostController
 import me.meeshy.app.auth.AuthViewModel
 import me.meeshy.app.auth.LoggingOutVeil
 import me.meeshy.app.auth.guest.GuestSessionEndViewModel
 import me.meeshy.app.auth.guest.GuestSessionEndedScreen
-import me.meeshy.app.calls.CallBannerReduceStep
 import me.meeshy.app.calls.CallBannerReduction
-import me.meeshy.app.calls.CallHeaderNamesViewModel
 import me.meeshy.app.calls.CallInAppBannerRule
+import me.meeshy.app.calls.IncomingCallBanner
 import me.meeshy.app.calls.CallKeepScreenOn
-import me.meeshy.app.calls.CallPill
-import me.meeshy.app.calls.CallScreenShareViewModel
 import me.meeshy.app.calls.CallPillPresenter
 import me.meeshy.app.calls.CallStatus
 import me.meeshy.app.calls.CallViewModel
 import me.meeshy.app.calls.IncomingCallViewModel
-import me.meeshy.app.calls.rememberCallHeaderNames
 import me.meeshy.app.chat.ChatViewModel
 import me.meeshy.app.feed.PostDetailViewModel
 import me.meeshy.app.onboarding.OnboardingViewModel
@@ -66,7 +61,6 @@ import me.meeshy.app.upgrade.UpgradeGateHost
 import me.meeshy.app.upgrade.UpgradeRequiredViewModel
 import me.meeshy.sdk.chrome.FloatingButtonPositionStore
 import me.meeshy.sdk.model.call.CallLinkRequest
-import me.meeshy.sdk.model.call.screenshare.CallScreenSharePhase
 import me.meeshy.sdk.model.rootnav.RootRoute
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -191,25 +185,24 @@ fun MeeshyApp(
         onWarmDeepLinkHandled()
     }
 
-    // App-level ring: a foreground `call:initiated` socket offer navigates into the
-    // incoming-call screen (the Android analogue of iOS CallManager.shared observed
-    // at RootView). Reads the live destination per offer so a second offer mid-call
-    // yields no route (call-waiting stays with CallViewModel's banner).
+    // App-level ring: a foreground `call:initiated` socket offer rings in the big in-app
+    // banner (#23185, iOS CallManager.shared observed at RootView). Reads the live
+    // destination and call status per offer so a second offer mid-call yields no route
+    // (call-waiting stays with CallViewModel's banner) — LaunchRouter.incomingOfferLanding.
     // Une session fermée par le serveur (révoquée, expirée) se ferme dans le SDK (`SessionRevocationCenter`) ;
     // SessionRevocationOverlay aligne la racine et explique pourquoi.
-    // #23185 — la bannière rangée (geste vers le haut) laisse l'appel sonner dans le bandeau ; « Décrocher » réduit ensuite.
+    // #23185 — la bannière rangée (geste vers le haut) laisse l'appel sonner dans le bandeau.
     var bannerStowed by rememberSaveable { mutableStateOf(false) }
-    var reduceAfterAnswer by remember { mutableStateOf<CallBannerReduction?>(null) }
     LaunchedEffect(Unit) {
         incomingCallViewModel.incomingOffers.collect { offer ->
             // #23185 — au premier plan l'appel sonne dans la grande bannière (iOS) : l'écran d'en dessous reste utilisable.
-            val ringing = LaunchRouter.incomingBannerConfig(offer, navController.currentDestination?.route, callViewModel.state.value.status)
-            if (ringing != null) {
-                bannerStowed = false
-                callViewModel.start(ringing)
-            } else {
-                LaunchRouter.routeIncomingSocketOffer(offer, navController.currentDestination?.route)
-                    ?.let { navController.navigateSingleTop(it) }
+            when (val landing = LaunchRouter.incomingOfferLanding(offer, navController.currentDestination?.route, callViewModel.state.value.status)) {
+                is IncomingOfferLanding.Banner -> {
+                    bannerStowed = false
+                    callViewModel.start(landing.config)
+                }
+                is IncomingOfferLanding.Screen -> navController.navigateSingleTop(landing.route)
+                IncomingOfferLanding.Stay -> Unit
             }
         }
     }
@@ -223,18 +216,6 @@ fun MeeshyApp(
     val callReduced = CallPillPresenter.shouldShow(callStatus, onCallScreen) ||
         CallInAppBannerRule.showsStowedPill(callStatus, onCallScreen, bannerStowed)
     LaunchedEffect(callReduced) { if (!callReduced) callVignette = false }
-    LaunchedEffect(reduceAfterAnswer, callStatus, onCallScreen) {
-        val reduction = reduceAfterAnswer ?: return@LaunchedEffect
-        when (CallInAppBannerRule.reduceStep(callStatus, onCallScreen)) {
-            CallBannerReduceStep.Wait -> Unit
-            CallBannerReduceStep.GiveUp -> reduceAfterAnswer = null
-            CallBannerReduceStep.Reduce -> {
-                callVignette = reduction == CallBannerReduction.Vignette
-                reduceAfterAnswer = null
-                navController.popBackStack(CallRoute.PATTERN, inclusive = true)
-            }
-        }
-    }
     ProvideViewerCallPill(callViewModel, navController, shown = callReduced && !callVignette) {
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -258,7 +239,7 @@ fun MeeshyApp(
                         visible = showsCallPill,
                         callViewModel = callViewModel,
                         navController = navController,
-                        onCollapse = { if (callStatus != CallStatus.INCOMING) callVignette = true },
+                        onCollapse = { callVignette = true },
                         onRingingTap = { bannerStowed = false },
                     )
                     // Le mini-lecteur audio (iOS `MiniAudioPlayerBar`) se range SOUS la pastille d'appel et pousse la destination.
@@ -350,15 +331,13 @@ fun MeeshyApp(
 
         ArrivalCelebrationHost()
 
-        // #23185 — la grande bannière de l'appel qui sonne : verre, refuser / répondre, glissé (bas = décrocher plein écran, haut = ranger).
-        IncomingCallBannerHost(
-            callViewModel = callViewModel,
+        // #23185 — la grande bannière de l'appel qui sonne : décroche en place (audio ⇒ bandeau, vidéo ⇒ vignette),
+        // glissé vers le bas ⇒ décroche en plein écran, vers le haut ⇒ range sans refuser.
+        IncomingCallBanner(
+            viewModel = callViewModel,
             shown = CallInAppBannerRule.showsBanner(callStatus, onCallScreen, bannerStowed),
-            onAnswer = {
-                reduceAfterAnswer = CallInAppBannerRule.reductionAfterAnswer(callViewModel.activeConfig.isVideo)
-                navController.navigateSingleTop(CallRoute.answer(callViewModel.activeConfig))
-            },
-            onOpen = { navController.navigateSingleTop(CallRoute.answer(callViewModel.activeConfig)) },
+            onAnswered = { reduction -> callVignette = reduction == CallBannerReduction.Vignette },
+            onOpenFullScreen = { navController.navigateSingleTop(CallRoute.reopen(callViewModel.activeConfig)) },
             onStow = { bannerStowed = true },
             modifier = Modifier.align(Alignment.TopCenter),
         )
@@ -402,46 +381,4 @@ fun MeeshyApp(
     }
     }
     }
-}
-
-
-/** La pastille d'appel reduit : seule a lire l'etat VIVANT (chrono compris), elle seule se recompose chaque seconde. */
-@Composable
-internal fun MinimizedCallPill(
-    callViewModel: CallViewModel,
-    navController: NavHostController,
-    modifier: Modifier = Modifier,
-    onCollapse: (() -> Unit)? = null,
-    onRingingTap: () -> Unit = {},
-    screenShare: CallScreenShareViewModel = hiltViewModel(),
-    namesSource: CallHeaderNamesViewModel = hiltViewModel(),
-) {
-    val headerNames by rememberCallHeaderNames(callViewModel.activeConfig.conversationId, namesSource)
-    val callState by callViewModel.state.collectAsStateWithLifecycle()
-    val callPeerVisual by callViewModel.peerVisual.collectAsStateWithLifecycle()
-    val share by screenShare.state.collectAsStateWithLifecycle()
-    CallPill(
-        state = callState,
-        peerAvatarUrl = callPeerVisual.avatarUrl,
-        peerUserId = callViewModel.activeConfig.peerId,
-        names = headerNames,
-        onClick = {
-            // #23185 — un appel rangé qui sonne rend sa bannière ; un appel vivant rouvre l'écran plein.
-            if (callState.status == CallStatus.INCOMING) {
-                onRingingTap()
-            } else {
-                navController.navigate(CallRoute.reopen(callViewModel.activeConfig)) {
-                    launchSingleTop = true
-                }
-            }
-        },
-        onToggleMute = callViewModel::toggleMute,
-        onToggleSpeaker = callViewModel::toggleSpeaker,
-        onHangUp = if (callState.status == CallStatus.INCOMING) callViewModel::decline else callViewModel::hangUp,
-        modifier = modifier,
-        isScreenSharing = share.phase == CallScreenSharePhase.Sharing,
-        onStopScreenShare = screenShare::stop,
-        reduceMotion = FeedOverlayTransition.reduceMotion,
-        onCollapse = onCollapse,
-    )
 }

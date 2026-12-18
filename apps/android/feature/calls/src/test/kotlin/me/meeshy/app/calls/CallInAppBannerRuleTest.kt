@@ -1,6 +1,8 @@
 package me.meeshy.app.calls
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.call.IncomingCallAnswer
+import me.meeshy.sdk.model.call.IncomingPreAnswer
 import org.junit.Test
 
 class CallInAppBannerRuleTest {
@@ -41,14 +43,39 @@ class CallInAppBannerRuleTest {
         ).inOrder()
     }
 
-    @Test fun `the banner draws decline then answer, whatever the media`() {
-        assertThat(CallInAppBannerRule.shown(isVideo = true)).containsExactly(CallBannerControl.Decline, CallBannerControl.Answer).inOrder()
-        assertThat(CallInAppBannerRule.shown(isVideo = false)).containsExactly(CallBannerControl.Decline, CallBannerControl.Answer).inOrder()
+    @Test fun `the banner draws every incoming control but the filter, in the same order`() {
+        assertThat(CallInAppBannerRule.shown(isVideo = true, canReply = true)).containsExactly(
+            CallBannerControl.Microphone, CallBannerControl.Camera,
+            CallBannerControl.Message, CallBannerControl.Decline, CallBannerControl.Answer,
+        ).inOrder()
+        assertThat(CallInAppBannerRule.shown(isVideo = false, canReply = true)).containsExactly(
+            CallBannerControl.Microphone, CallBannerControl.Message, CallBannerControl.Decline, CallBannerControl.Answer,
+        ).inOrder()
     }
 
-    @Test fun `answering from the banner reduces audio to the pill and video to the vignette`() {
-        assertThat(CallInAppBannerRule.reductionAfterAnswer(isVideo = false)).isEqualTo(CallBannerReduction.Pill)
-        assertThat(CallInAppBannerRule.reductionAfterAnswer(isVideo = true)).isEqualTo(CallBannerReduction.Vignette)
+    @Test fun `a decline with nowhere to write drops the message control`() {
+        assertThat(CallInAppBannerRule.shown(isVideo = false, canReply = false)).containsExactly(
+            CallBannerControl.Microphone, CallBannerControl.Decline, CallBannerControl.Answer,
+        ).inOrder()
+    }
+
+    @Test fun `answering a video call as offered asks the camera, without video or on audio it does not`() {
+        assertThat(CallInAppBannerRule.asksCamera(IncomingPreAnswer(), isVideo = true)).isTrue()
+        assertThat(CallInAppBannerRule.asksCamera(IncomingPreAnswer(cameraOn = false), isVideo = true)).isFalse()
+        assertThat(CallInAppBannerRule.asksCamera(IncomingPreAnswer(), isVideo = false)).isFalse()
+    }
+
+    @Test fun `answered from the banner, a call carrying my video lands in the vignette, any other in the pill`() {
+        val asOffered = IncomingPreAnswer()
+        assertThat(CallInAppBannerRule.landing(asOffered, isVideo = true, answer = IncomingCallAnswer.Answer)).isEqualTo(CallBannerReduction.Vignette)
+        assertThat(CallInAppBannerRule.landing(asOffered, isVideo = false, answer = IncomingCallAnswer.Answer)).isEqualTo(CallBannerReduction.Pill)
+        assertThat(CallInAppBannerRule.landing(IncomingPreAnswer(cameraOn = false), isVideo = true, answer = IncomingCallAnswer.Answer))
+            .isEqualTo(CallBannerReduction.Pill)
+        assertThat(CallInAppBannerRule.landing(asOffered, isVideo = true, answer = IncomingCallAnswer.AnswerAudioOnly)).isEqualTo(CallBannerReduction.Pill)
+    }
+
+    @Test fun `a refused microphone hangs up, so nothing lands`() {
+        assertThat(CallInAppBannerRule.landing(IncomingPreAnswer(), isVideo = true, answer = IncomingCallAnswer.HangUp)).isNull()
     }
 
     @Test fun `the banner shows for a ringing call off the call screen until it is stowed`() {
@@ -58,19 +85,9 @@ class CallInAppBannerRuleTest {
         assertThat(CallInAppBannerRule.showsBanner(CallStatus.CONNECTED, onCallScreen = false, stowed = false)).isFalse()
     }
 
-    @Test fun `stowing keeps the call ringing in the pill and never declines`() {
+    @Test fun `a stowed ringing call stays in the pill until it stops ringing`() {
         assertThat(CallInAppBannerRule.showsStowedPill(CallStatus.INCOMING, onCallScreen = false, stowed = true)).isTrue()
         assertThat(CallInAppBannerRule.showsStowedPill(CallStatus.INCOMING, onCallScreen = false, stowed = false)).isFalse()
         assertThat(CallInAppBannerRule.showsStowedPill(CallStatus.ENDED, onCallScreen = false, stowed = true)).isFalse()
-        assertThat(CallInAppBannerRule.STOW_KEEPS_RINGING).isTrue()
-    }
-
-    @Test fun `answer then reduce waits for the call to leave the ring and gives up when it ends`() {
-        assertThat(CallInAppBannerRule.reduceStep(CallStatus.INCOMING, onCallScreen = true)).isEqualTo(CallBannerReduceStep.Wait)
-        assertThat(CallInAppBannerRule.reduceStep(CallStatus.CONNECTING, onCallScreen = false)).isEqualTo(CallBannerReduceStep.Wait)
-        assertThat(CallInAppBannerRule.reduceStep(CallStatus.CONNECTING, onCallScreen = true)).isEqualTo(CallBannerReduceStep.Reduce)
-        assertThat(CallInAppBannerRule.reduceStep(CallStatus.CONNECTED, onCallScreen = true)).isEqualTo(CallBannerReduceStep.Reduce)
-        assertThat(CallInAppBannerRule.reduceStep(CallStatus.ENDED, onCallScreen = true)).isEqualTo(CallBannerReduceStep.GiveUp)
-        assertThat(CallInAppBannerRule.reduceStep(CallStatus.IDLE, onCallScreen = false)).isEqualTo(CallBannerReduceStep.GiveUp)
     }
 }

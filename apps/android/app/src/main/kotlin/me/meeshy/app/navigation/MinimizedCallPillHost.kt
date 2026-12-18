@@ -52,7 +52,7 @@ internal fun AnimatedMinimizedCallPill(
     callViewModel: CallViewModel,
     navController: NavHostController,
     onCollapse: () -> Unit = {},
-    onRingingTap: () -> Unit = {},
+    onRingingTap: (() -> Unit)? = null,
 ) {
     val reduceMotion = FeedOverlayTransition.reduceMotion
     val capsuleLive by remember(callViewModel) {
@@ -64,15 +64,16 @@ internal fun AnimatedMinimizedCallPill(
         enter = CallCapsuleTransitions.enter(reduceMotion),
         exit = CallCapsuleTransitions.exit(reduceMotion),
     ) {
+        // #23185 — un appel qui sonne encore (bannière rangée) n'est pas « vivant » : il ne se replie pas en vignette.
         MinimizedCallPill(
             callViewModel = callViewModel,
             navController = navController,
-            onCollapse = onCollapse,
+            onCollapse = onCollapse.takeIf { capsuleLive },
             onRingingTap = onRingingTap,
             modifier = Modifier
                 .statusBarsPadding()
                 .padding(vertical = MeeshySpacing.xs)
-                .collapsesIntoVignette(reduceMotion, onCollapse),
+                .then(if (capsuleLive) Modifier.collapsesIntoVignette(reduceMotion, onCollapse) else Modifier),
         )
     }
 }
