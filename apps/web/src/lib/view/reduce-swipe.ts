@@ -1,4 +1,6 @@
-import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
+
+import { swallowNextClick } from './swallow-next-click';
 
 /**
  * RÉDUIRE LA BARRE D'UN GLISSÉ VERS LE BAS (#24424, § D de `docs/product/barre-de-saisie-une-ligne/README.md`) —
@@ -46,30 +48,31 @@ export type ReduceSwipeHandlers = {
   readonly onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly onPointerUp: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly onPointerCancel: (event: ReactPointerEvent<HTMLElement>) => void;
-  /** Avale le clic qui suit un glissé : glisser (+) ne doit pas aussi ouvrir le panneau. */
-  readonly onClickCapture: (event: { readonly stopPropagation: () => void; readonly preventDefault: () => void }) => void;
 };
 
 /**
  * Le geste, branché sur une porte. Le déplacement suit le doigt sur la RACINE du composeur par son style, jamais par
  * un état : aucun rendu pendant le glissé. `onReduce` absent ⇒ aucun geste (l'hôte ne sait pas replier).
+ *
+ * Le clic qui suit un glissé est avalé à la FENÊTRE (`swallowNextClick`), jamais par un gestionnaire de la porte :
+ * la barre qui se replie retire ce gestionnaire avant que le clic n'arrive, et glisser Envoyer aurait aussi envoyé.
  */
 export function useReduceSwipe(onReduce: (() => void) | null): ReduceSwipeHandlers | null {
   const drag = useRef<Drag | null>(null);
-  const swallow = useRef(false);
+  const releaseSwallow = useRef<(() => void) | null>(null);
+  useEffect(() => () => releaseSwallow.current?.(), []);
   const end = (event: ReactPointerEvent<HTMLElement>, commit: boolean) => {
     const current = drag.current;
     if (current === null || current.id !== event.pointerId) return;
     drag.current = null;
     const progress = reduceProgress(event.clientY - current.y);
     follow(current.root, 0);
-    swallow.current = current.moved;
+    if (current.moved) releaseSwallow.current = swallowNextClick();
     if (commit && reduceCommits(progress)) onReduce?.();
   };
   if (onReduce === null) return null;
   return {
     onPointerDown: (event) => {
-      swallow.current = false;
       drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, root: rootOf(event.currentTarget), moved: false };
     },
     onPointerMove: (event) => {
@@ -84,11 +87,5 @@ export function useReduceSwipe(onReduce: (() => void) | null): ReduceSwipeHandle
     },
     onPointerUp: (event) => end(event, true),
     onPointerCancel: (event) => end(event, false),
-    onClickCapture: (event) => {
-      if (!swallow.current) return;
-      swallow.current = false;
-      event.stopPropagation();
-      event.preventDefault();
-    },
   };
 }

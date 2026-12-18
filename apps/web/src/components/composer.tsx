@@ -701,6 +701,8 @@ export const Composer = memo(function Composer({
   const stage = nextLineStage({ characterCount: lineCharacterCount(text), previous: stageRef.current });
   stageRef.current = stage;
   const hasText = text.trim().length > 0;
+  /* La caméra (photo du champ, appui long du (+)) n'existe que si une image peut partir (loi 4). */
+  const canPhoto = mayAttachHere('image/*');
   const placement = linePlacement({
     stage,
     fieldFocused: focused,
@@ -708,7 +710,7 @@ export const Composer = memo(function Composer({
     recording: isRecording,
     audioAttached: pending.some((piece) => piece.file.type.startsWith('audio/')),
     hasText,
-    offer: { voice: canRecord, effects: true, emoji: true, mentions: true, camera: mayAttachHere('image/*'), language: true },
+    offer: { voice: canRecord, effects: true, emoji: true, mentions: true, camera: canPhoto, language: true },
   });
   const keyboard = useVirtualKeyboard(focused);
   const right: ComposerLineRight = isRecording
@@ -850,7 +852,7 @@ export const Composer = memo(function Composer({
           open: panelOpen,
           count: pending.length,
           onPress: () => setPanelOpen((v) => !v),
-          onCamera: placement.fieldEnd === 'none' && !mayAttachHere('image/*') ? null : openCamera,
+          onCamera: canPhoto ? openCamera : null,
           onCancelRecording: recorder.cancel,
         }}
         reduce={reduce}

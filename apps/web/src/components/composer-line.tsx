@@ -1,4 +1,4 @@
-import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
 
 import { aboveAddOf, type LinePlacement } from '@/lib/send/composer-one-line';
 import { photoDoor } from '@/lib/send/composer-voice-band';
@@ -33,7 +33,7 @@ export type ComposerLineProps = {
   readonly wand: ReactNode;
   readonly mic: {
     readonly onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
-    readonly onClick: () => void;
+    readonly onClick: (event: ReactMouseEvent<HTMLElement>) => void;
     readonly busy: boolean;
   } | null;
   readonly emoji: { readonly open: boolean; readonly onTap: () => void; readonly onHold: () => void };
@@ -64,7 +64,7 @@ function MentionDoor({ language, onMention }: { readonly language: InterfaceLang
 function PlusDoor({ language, plus, recording, reduce }: Pick<ComposerLineProps, 'language' | 'plus' | 'recording' | 'reduce'>) {
   const turned = plus.open || recording;
   return (
-    <span className="shrink-0" {...(reduce === null ? {} : { ...reduce, 'data-composer-reduce': '', style: { touchAction: 'none' } })}>
+    <span className="shrink-0" {...reduceHandle(reduce)} {...(reduce === null ? {} : { style: { touchAction: 'none' } })}>
       <MeeshyBadgeAnchor
         badgeSize={18}
         badge={
@@ -103,7 +103,20 @@ function PlusDoor({ language, plus, recording, reduce }: Pick<ComposerLineProps,
   );
 }
 
-function RightSlot({ language, right, onSend, sticker, sendSlotRef, animateSlot, counter }: Pick<ComposerLineProps, 'language' | 'right' | 'onSend' | 'sticker' | 'sendSlotRef' | 'animateSlot' | 'counter'>) {
+/** Le glissé vers le bas part de (+), d'Envoyer et du sticker — jamais du texte (§ D1) : la poignée qu'une porte porte. */
+const reduceHandle = (reduce: ReduceSwipeHandlers | null) => (reduce === null ? {} : { ...reduce, 'data-composer-reduce': '' });
+
+function RightSlot({
+  language,
+  right,
+  onSend,
+  sticker,
+  sendSlotRef,
+  animateSlot,
+  counter,
+  reduce,
+}: Pick<ComposerLineProps, 'language' | 'right' | 'onSend' | 'sticker' | 'sendSlotRef' | 'animateSlot' | 'counter' | 'reduce'>) {
+  const handle = right === 'none' ? null : reduce;
   return (
     <div className="flex shrink-0 flex-col items-center justify-end">
       {counter ? (
@@ -111,7 +124,13 @@ function RightSlot({ language, right, onSend, sticker, sendSlotRef, animateSlot,
           {counter.text}
         </span>
       ) : null}
-      <div ref={sendSlotRef} data-composer-send-slot className="flex items-end justify-end" style={{ width: right === 'none' ? 0 : 44, height: 44 }}>
+      <div
+        ref={sendSlotRef}
+        data-composer-send-slot
+        {...reduceHandle(handle)}
+        className="flex items-end justify-end"
+        style={{ width: right === 'none' ? 0 : 44, height: 44, ...(handle === null ? {} : { touchAction: 'none' }) }}
+      >
         {right === 'send' ? (
           <button
             type="button"
@@ -241,6 +260,7 @@ export function ComposerLine(props: ComposerLineProps) {
         sendSlotRef={props.sendSlotRef}
         animateSlot={props.animateSlot}
         counter={props.counter}
+        reduce={props.reduce}
       />
       <ComposerFoldButton composing={focused || recording} />
     </div>
