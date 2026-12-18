@@ -177,7 +177,7 @@ internal fun ComposerEphemeralRail(
             .testTag(EPHEMERAL_RAIL_TAG)
             .meeshyScrollFade(fade)
             .horizontalScroll(scroll)
-            .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+            .padding(horizontal = COMPOSER_BAND_EDGE_INSET, vertical = MeeshySpacing.sm),
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {

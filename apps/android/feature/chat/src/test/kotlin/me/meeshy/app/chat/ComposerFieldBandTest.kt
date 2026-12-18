@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -105,6 +106,19 @@ class ComposerFieldBandTest {
     fun `a mention being typed empties the band, the host's list of people takes the place`() {
         compose.setContent { Composer(draft = "Joyeux anniversaire @al", offersMentions = true) }
         compose.onNodeWithTag(COMPOSER_EMOJI_RAIL_TAG).assertDoesNotExist()
+    }
+
+    /** iOS `ComposerEphemeralDurationRail` pose la marge de la bande (`ComposerFieldBandEmojiRow.edgeInset`) : « Désactivé » ne bute jamais contre le coin. */
+    @Test
+    fun `the ephemeral durations keep the band's edge inset, their first chip clear of the rounded corner`() {
+        compose.setContent { Composer(effects = armed(MessageEffectFlags.EPHEMERAL)) }
+        compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).performClick()
+        compose.waitForIdle()
+
+        val rail = compose.onNodeWithTag(EPHEMERAL_RAIL_TAG).getBoundsInRoot()
+        val off = compose.onNodeWithTag(EPHEMERAL_OFF_CHIP_TAG).getBoundsInRoot()
+
+        assertThat((off.left - rail.left).value).isWithin(0.5f).of(COMPOSER_BAND_EDGE_INSET.value)
     }
 
     /** Un hôte sans mentions dans la bande montre SA liste au-dessus de la barre : la bande se vide aussi (iOS #22708). */

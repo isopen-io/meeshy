@@ -233,7 +233,7 @@ internal fun composerProtectionNoticeText(resources: Resources, notice: Composer
         resources.getString(R.string.composer_effect_notice, resources.getString(panelEffectLabel(notice.option)))
 }
 
-/** La marge de début et de fin de la rangée d'emojis dépasse le rayon de la plaque : un emoji ne bute jamais contre un coin. */
+/** La marge de début et de fin des rangées de la bande (emojis, durées de l'éphémère) dépasse le rayon de la plaque : rien ne bute contre un coin. */
 internal val COMPOSER_BAND_EDGE_INSET = MeeshySpacing.xxl + MeeshySpacing.xs
 
 internal const val COMPOSER_PROTECTION_NOTICE_TAG: String = "composer-protection-notice"
