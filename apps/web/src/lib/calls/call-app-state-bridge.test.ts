@@ -5,6 +5,7 @@ import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names'
 import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import type { SocketClient } from '@/lib/net/socket';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchGlobal, type RendreGlobal } from '@/test-support/global-patch';
 
 import { attachCallAppState } from './call-app-state-live';
 import { bridgeCallEvents } from './call-socket-bridge';
@@ -25,12 +26,18 @@ const ACCOUNT = { status: 'authenticated', token: 'jwt', sessionToken: 's', expi
 
 let visibility: DocumentVisibilityState = 'visible';
 
+/* La pose d'un global se rend par DESCRIPTEUR, et le pas-de-deux est écrit une fois (#21721, #24682) : un accesseur
+   sans mutateur laissé derrière fait LEVER toute affectation à `visibilityState` dans les fichiers suivants du même
+   processus `bun test` — la famille des 199 rouges d'#21658. */
+let rendreVisibility: RendreGlobal = () => undefined;
+
 beforeAll(() => {
   ensureHappyDomRegistered();
-  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
+  rendreVisibility = patchGlobal(document, 'visibilityState', { configurable: true, get: () => visibility });
 });
 
 afterAll(async () => {
+  rendreVisibility();
   await releaseHappyDomIfRegistered();
 });
 const setVisibility = (state: DocumentVisibilityState): void => {
