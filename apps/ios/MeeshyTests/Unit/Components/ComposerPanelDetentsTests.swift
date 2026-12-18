@@ -174,10 +174,11 @@ final class ComposerPanelDetentsTests: XCTestCase {
     // MARK: - Le (+) ouvre à mi-hauteur, la poignée monte toute la zone à 90 % (#23181)
 
     private func bar(window: CGFloat = 874, top: CGFloat = 62, bottom: CGFloat = 34, chrome: CGFloat = 60,
-                     keyboard: CGFloat = 336, gallery: Bool = false) -> ComposerPanelDetents {
+                     keyboard: CGFloat = 336, gallery: Bool = false, header: CGFloat? = nil) -> ComposerPanelDetents {
         ComposerPanelDetents.forComposer(lastKeyboardHeight: keyboard, contentFloor: 324, windowHeight: window,
                                          safeAreaTop: top, safeAreaBottom: bottom, measuredChrome: chrome,
-                                         offersGallery: gallery)
+                                         offersGallery: gallery,
+                                         hostZone: header.map { ComposerPanelHostReach.zoneHeight(windowHeight: window, barBottomInset: 4, headerBottom: $0) })
     }
 
     func test_forComposer_compactStaysTheKeyboard_forTheHandBackToTyping() {
@@ -253,5 +254,58 @@ final class ComposerPanelDetentsTests: XCTestCase {
         let detents = bar(gallery: true)
         XCTAssertEqual(detents.step(from: .large, up: true), .gallery)
         XCTAssertEqual(detents.step(from: .gallery, up: false), .large)
+    }
+
+    // MARK: - La poignée monte la zone jusqu'à l'en-tête, puis le recouvre (#24592)
+
+    func test_forComposer_large_withAHostHeader_bringsTheZoneUpToTheHeaderBottom() {
+        let detents = bar(chrome: 60, header: 128)
+        XCTAssertEqual(detents.height(.large) + 60, 874 - 4 - 128, "le haut de la barre touche le bas de l'en-tête, pas 90 % de l'écran")
+    }
+
+    func test_forComposer_large_withAHostHeader_neverPushesTheBarUnderTheTopSafeArea() {
+        XCTAssertEqual(bar(top: 62, chrome: 60, header: 20).height(.large), 874 - 62 - 60)
+    }
+
+    func test_forComposer_large_withATallHostHeader_neverFallsBelowCompact() {
+        XCTAssertGreaterThanOrEqual(bar(header: 700).height(.large), bar(header: 700).height(.compact))
+    }
+
+    func test_zoneHeight_isTheRoomBetweenTheBarBottomAndTheHeaderBottom() {
+        XCTAssertEqual(ComposerPanelHostReach.zoneHeight(windowHeight: 874, barBottomInset: 4, headerBottom: 128), 742)
+        XCTAssertEqual(ComposerPanelHostReach.zoneHeight(windowHeight: 100, barBottomInset: 4, headerBottom: 200), 0)
+    }
+
+    func test_headerYield_theHeaderStaysWhole_upToTheLargeDetent() {
+        let detents = bar(gallery: true, header: 128)
+        XCTAssertEqual(ComposerPanelHostReach.headerYield(height: detents.height(.medium), in: detents), 0)
+        XCTAssertEqual(ComposerPanelHostReach.headerYield(height: detents.height(.large), in: detents), 0)
+    }
+
+    func test_headerYield_pastTheLargeDetent_followsTheFinger_untilTheTopOfTheWindow() {
+        let detents = bar(gallery: true, header: 128)
+        let large = detents.height(.large)
+        let top = detents.reach(from: .large)
+        XCTAssertEqual(ComposerPanelHostReach.headerYield(height: (large + top) / 2, in: detents), 0.5, accuracy: 0.001,
+                       "l'en-tête s'efface progressivement sous le doigt")
+        XCTAssertEqual(ComposerPanelHostReach.headerYield(height: top, in: detents), 1)
+        XCTAssertEqual(ComposerPanelHostReach.headerYield(height: detents.height(.gallery), in: detents), 1)
+    }
+
+    func test_headerYield_withoutTheWholeGallery_theHeaderNeverYields() {
+        let detents = bar(gallery: false, header: 128)
+        XCTAssertEqual(ComposerPanelHostReach.headerYield(height: 2000, in: detents), 0)
+    }
+
+    func test_headerYield_settled_onlyTheWholeGalleryHidesTheHeader() {
+        XCTAssertEqual(ComposerPanelHostReach.headerYield(settled: .gallery), 1)
+        for detent in [ComposerPanelDetent.compact, .medium, .large] {
+            XCTAssertEqual(ComposerPanelHostReach.headerYield(settled: detent), 0, "\(detent) rend l'en-tête")
+        }
+    }
+
+    func test_span_anOpenPanelTakesTheWholeViewportWidth() {
+        XCTAssertEqual(ComposerPanelSpan.horizontalInset(panelOpen: true, resting: 8), 0)
+        XCTAssertEqual(ComposerPanelSpan.horizontalInset(panelOpen: false, resting: 8), 8, "fermée, la barre garde ses marges")
     }
 }

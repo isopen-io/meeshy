@@ -63,7 +63,9 @@ final class ComposerGlassDoorsTests: XCTestCase {
         let line = try source("UniversalComposerBar+OneLine.swift")
         XCTAssertTrue(line.contains("guard resolvedShowAttachment, drawerOffer.emoji else { resolvedOnStickerPicker?(); return }"),
                       "Sans onglet Emoji servi, la feuille de stickers de l'hôte prend le relais.")
-        XCTAssertTrue(line.contains("onHold: openLargeEmojis"), "L'appui long de l'emoji ouvre le panneau en grand (F2).")
+        let layout = try source("UniversalComposerBar+Layout.swift")
+        XCTAssertTrue(layout.contains("onMoreEmojis: openLargeEmojis"),
+                      "Sans porte emoji (#24592), le (+) de la rangée d'emojis ouvre le panneau en grand.")
     }
 
     func test_line_hasNoMoodIndicator() throws {
