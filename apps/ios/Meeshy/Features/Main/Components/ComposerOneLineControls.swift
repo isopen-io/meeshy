@@ -164,11 +164,12 @@ struct ComposerNamedHoldAction: ViewModifier {
 // MARK: - La baguette (E1, E4, E5)
 
 /// **La baguette ouvre le MENU SYSTÈME, comme la langue** (#24546) : le toucher l'ouvre,
-/// le menu porte ses sous-menus et leur retour, et dit à la barre quand il s'ouvre et se ferme. Elle porte la
-/// couleur de ce qui est armé (`iconTint`) et le compte des effets ; il ne décide rien, il rend
-/// `ComposerWandMenu.rows` et rend chaque choix à la barre.
+/// le menu porte ses sous-menus et leur retour, et dit à la barre quand il s'ouvre et se ferme. Elle a le style
+/// du (@) (#24651, `ComposerFieldDoorGlyph`) ; armée, elle prend la couleur de ce qui est armé (`tint`) et porte
+/// le compte des effets. Elle ne décide rien : elle rend `ComposerWandMenu.rows` et rend chaque choix à la barre.
 struct ComposerWandMenuButton: View {
     let count: Int
+    let accent: Color
     let tint: Color
     let rows: (ComposerWandMenu.Page) -> [ComposerWandMenu.Row]
     let onRow: (ComposerWandMenu.Row) -> Void
@@ -182,7 +183,8 @@ struct ComposerWandMenuButton: View {
         } label: {
             glyph
         }
-        .padding(.vertical, -7)
+        .menuStyle(.button)
+        .buttonStyle(ComposerFieldDoorPressStyle())
         .accessibilityLabel(ComposerWandCopy.button)
         .accessibilityValue(count > 0 ? ComposerWandCopy.armed(count) : "")
         .modifier(ComposerNamedHoldAction(name: ComposerWandCopy.reapply, perform: onReapply))
@@ -190,7 +192,7 @@ struct ComposerWandMenuButton: View {
 
     private var glyph: some View {
         ZStack(alignment: .topTrailing) {
-            ComposerGlassDoorGlyph(symbol: ComposerWandMenu.wandSymbol, tint: tint, width: ComposerBarMetrics.fieldDoorWidth)
+            ComposerFieldDoorGlyph(symbol: ComposerWandMenu.wandSymbol, accent: accent, armed: count > 0 ? tint : nil)
             if count > 0 {
                 Text("\(count)")
                     .font(.caption2.weight(.bold))

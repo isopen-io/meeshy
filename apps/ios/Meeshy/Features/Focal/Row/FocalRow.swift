@@ -365,7 +365,7 @@ struct FocalRow: View {
         FocalMetaColumn.mountsBottomLine(
             hasTranslation: content.translation != nil,
             isBlurred: content.requiresVeil,
-            isLastInGroup: input.isLastInGroup,
+            carriesGroupFlags: input.carriesGroupLanguageFlags,
             hasReactions: mountsReactions
         )
     }

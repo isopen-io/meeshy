@@ -26,6 +26,7 @@ struct MessageCellInputs {
     let senderIsHere: ConversationHere
     let senderPresence: PresenceState?
     let isLastInGroup: Bool
+    let carriesGroupLanguageFlags: Bool  // le DERNIER membre traduisible porte les drapeaux du groupe (#24663)
     let hasTimebasedMedia: Bool
     let voiceConsentMissing: Bool
     /// Arrivé EN CLAIR dans une conversation chiffrée (#11380) : marqué, sans traduction.
@@ -88,6 +89,8 @@ extension MessageListViewController {
                 MessageRowGrouping.candidate(of: message),
                 localId: localId, prep: lastSnapshotPrep, store: store
             ),
+            carriesGroupLanguageFlags: MessageGroupFlagCarrier.carries(localId: localId, prep: lastSnapshotPrep,
+                store: store, viewModel: conversationViewModel, currentUserId: currentUserId),
             hasTimebasedMedia: message.attachments.contains { AttachmentKind(mimeType: $0.mimeType).hasTimebasedTrack },
             voiceConsentMissing: vm?.voiceConsentMissing ?? false, isUnencrypted: UnencryptedMessageGate.isUnencrypted(message, in: vm)
         )
