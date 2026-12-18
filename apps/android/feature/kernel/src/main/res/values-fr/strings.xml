@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kernel_attempt_succeeded">Réussie</string>
+    <string name="kernel_attempt_failed">Échouée</string>
+    <string name="kernel_journal_loading">Lecture du journal des tentatives</string>
+</resources>

@@ -3443,6 +3443,12 @@ model CallParticipant {
   /// et ABSENTE des lignes écrites avant lui : un appel dont aucune ligne ne
   /// la porte n'est pas suivi et garde la liste d'avant (#18242 B-1).
   answeredAt      DateTime?
+  /// Quand CET appareil a rejoint la room PENDANT LA SONNERIE (`call:join`
+  /// avec le marqueur additif `onRing`, #24453). Tant qu'il est posé et que
+  /// `answeredAt` est nul, la ligne ne prouve PAS un décroché. Remis à nul
+  /// quand le client rejoint sans marqueur (il décroche). Absent des lignes
+  /// d'avant le champ et des clients sans marqueur : sens d'avant (#9223).
+  ringJoinedAt    DateTime?
   /// Updated on every heartbeat flush (debounced every 30s). Survives gateway
   /// restarts so CallCleanupService can detect zombie calls without in-memory state.
   lastHeartbeatAt DateTime?

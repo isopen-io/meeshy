@@ -138,17 +138,19 @@ extension ConversationSocketHandler {
     }
 
     /// Masquage PERSONNEL : CE lecteur a retiré des messages de SA vue depuis
-    /// un autre appareil. Pas `markDeleted` : le message reste VIVANT pour les
-    /// autres, et une pierre tombale resterait affichée à vie puisque le
-    /// serveur ne le renverra plus à ce lecteur — il disparaît sans trace.
+    /// un autre appareil. Pas `markDeleted` pour une ligne en clair : le message
+    /// reste VIVANT pour les autres, et une pierre tombale resterait affichée à
+    /// vie puisque le serveur ne le renverra plus à ce lecteur. L'annonce n'est
+    /// signée par personne : une ligne chiffrée de bout en bout se masque, sa
+    /// ligne et son clair restent (`ServedSignalStore.hideForMe`, #24493).
     /// Un message retiré de la vue ne reste pas dans les favoris.
     func applyHiddenForMe(ids hiddenIds: [String]) async {
         hiddenIds.forEach { StarredMessagesStore.shared.remove(messageId: $0) }
         guard let persistence else { return }
         do {
-            try await persistence.purgeMessages(ids: hiddenIds)
+            try await ServedSignalStore(persistence: persistence).hideForMe(ids: hiddenIds)
         } catch {
-            Logger.messages.warning("[ConversationSocket] purgeMessages failed \(hiddenIds.count, privacy: .public) id(s): \(error.localizedDescription, privacy: .public)")
+            Logger.messages.warning("[ConversationSocket] hideForMe failed \(hiddenIds.count, privacy: .public) id(s): \(error.localizedDescription, privacy: .public)")
         }
     }
 

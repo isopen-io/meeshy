@@ -131,6 +131,8 @@ public actor CacheCoordinator {
     let logger = MeeshyLog.logger(.cacheCoordinator, subsystem: .legacySDK)
     private var isStarted = false
     var currentUserId: String = ""
+    /// Ce qui garde la copie locale d'une conversation chiffrée de bout en bout annoncée retirée (#24493).
+    var announcedRemoval = AnnouncedConversationRemoval()
 
     /// #8674 — où dorment les caches des comptes quittés mais gardés, et qui
     /// possède le cache vivant. Injectables pour les témoins.

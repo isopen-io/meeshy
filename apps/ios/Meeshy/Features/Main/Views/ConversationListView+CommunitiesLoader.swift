@@ -4,6 +4,20 @@ import os
 import MeeshySDK
 import MeeshyUI
 
+// MARK: - Ce que la recherche globale lit des communautés (#24500)
+
+/// Mes communautés — la même source que la bande, lue à chaque recherche,
+/// jamais recopiée — et le service qui cherche les communautés publiques.
+struct GlobalSearchCommunitySource {
+    let service: CommunityServiceProviding
+    let mine: @MainActor () -> [MeeshyCommunity]
+
+    static let live = GlobalSearchCommunitySource(
+        service: CommunityService.shared,
+        mine: { MyCommunities.shared.communities }
+    )
+}
+
 // MARK: - Mes communautés
 
 /// « Mes communautés » — UNE source pour la bande Communautés de la liste, la
