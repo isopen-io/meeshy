@@ -476,12 +476,12 @@ fun CallScreen(
 }
 
 /** Ce que « Sans vidéo » devient une fois le micro tranché (refusé ⇒ raccrocher) : ma caméra ne s'ouvre jamais. */
-private fun answerWithoutVideo(viewModel: CallViewModel, answer: IncomingCallAnswer) {
+internal fun answerWithoutVideo(viewModel: CallViewModel, answer: IncomingCallAnswer) {
     if (answer == IncomingCallAnswer.HangUp) viewModel.decline() else viewModel.acceptWithoutVideo()
 }
 
 /** Ce que « Accepter » devient une fois les permissions tranchées (micro refusé ⇒ raccrocher, caméra refusée ⇒ audio). */
-private fun answerIncoming(viewModel: CallViewModel, answer: IncomingCallAnswer) {
+internal fun answerIncoming(viewModel: CallViewModel, answer: IncomingCallAnswer) {
     when (answer) {
         IncomingCallAnswer.HangUp -> viewModel.decline()
         IncomingCallAnswer.Answer -> viewModel.accept()
