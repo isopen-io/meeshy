@@ -74,9 +74,27 @@ nonisolated enum CallEdgePill {
         }
     }
 
+    /// #24371 — la forme du moment entre la vignette (0) et la pilule (1) : son cadre, ses coins, sa progression.
+    /// La vue l'anime d'un bloc, si bien que chaque image du ressort est une forme intermédiaire.
+    static func pose(vignette: CGRect, pill: CGRect, edge: BubbleHorizontalEdge, vignetteRadius: CGFloat, progress: CGFloat) -> CallEdgeMorphPose {
+        let p = clamped(progress)
+        return CallEdgeMorphPose(
+            frame: CallDockMorph.frame(from: vignette, to: pill, progress: p),
+            corners: corners(edge: edge, from: vignetteRadius, progress: p),
+            progress: p
+        )
+    }
+
     private static func clamped(_ value: CGFloat) -> CGFloat {
         min(max(value, 0), 1)
     }
+}
+
+/// #24371 — UNE forme porte la vignette et la pilule de bord : cadre, coins et progression s'animent ensemble.
+nonisolated struct CallEdgeMorphPose: Equatable, Sendable {
+    var frame: CGRect
+    var corners: CallEdgeCorners
+    var progress: CGFloat
 }
 
 /// Les quatre rayons de la vignette qui devient la pilule de bord (iOS 16 : sans `RectangleCornerRadii`).

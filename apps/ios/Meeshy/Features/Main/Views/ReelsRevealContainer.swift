@@ -151,6 +151,19 @@ nonisolated enum ReelsCover {
 /// découvrement (fermeture des réels), l'égalité tombe et le sous-arbre se
 /// remet à jour avec les valeurs du moment. Ce que le sous-arbre observe
 /// lui-même (ses propres modèles) n'est pas retenu : c'est une donnée vraie.
+/// **Ce qui recouvre la liste des conversations** (#24171) : les réels, ou une route poussée par-dessus elle.
+///
+/// Mesuré sur l'iPhone (instrument SwiftUI, trois ouvertures de conversation) : la pile de navigation
+/// réévaluait la liste à chaque poussée (`NavigationStackRepresentableRoot` → `CoveredFreeze` →
+/// `ConversationListView`), sur le fil principal, pendant que l'écran de la conversation se bâtissait.
+/// Recouverte, la liste ne suit plus les rendus de la racine ; ce qu'elle observe elle-même (non-lus,
+/// stories) reste vrai, et elle se remet à jour dès que la pile se vide.
+nonisolated enum ConversationListCover {
+    static func isCovered(reelsCoverScreen: Bool, routeIsEmpty: Bool) -> Bool {
+        reelsCoverScreen || !routeIsEmpty
+    }
+}
+
 struct CoveredFreeze<Content: View>: View, Equatable {
     let isCovered: Bool
     let content: Content

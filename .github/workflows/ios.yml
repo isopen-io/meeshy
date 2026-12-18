@@ -944,7 +944,15 @@ jobs:
     if: needs.scope.outputs.run_tests == 'true'
     name: Tests unitaires — tranche ${{ matrix.shard }}
     runs-on: macos-15
-    timeout-minutes: 30
+    # 40 et non plus 30 (#24199) : le plafond couvre la mise en place
+    # (~7 min, dont le démarrage du simulateur), les tests ET les étapes de
+    # résumé. Le 2026-12-17, la tranche 2 a FINI ses tests en 22 min 25 s
+    # (run 50178014326) et le job a été coupé pendant son résumé : une tranche
+    # verte comptée annulée. L'équilibre se rétablit en recopiant les durées
+    # mesurées (« Durées par classe » ci-dessous) dans
+    # scripts/ci/test-timings/ios.json ; le plafond ne sert qu'à ne pas tuer
+    # une tranche saine.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -1078,6 +1086,12 @@ jobs:
           # nombre de tests (le verdict publie leur union en artefact).
           xcrun xcresulttool get test-results tests --path "$BUNDLE" > /tmp/xcresult-tests.json 2>/dev/null || echo '{}' > /tmp/xcresult-tests.json
           node scripts/ci/ios-test-shards.mjs --suite ios --timings /tmp/xcresult-tests.json > "shard-summary/timings-${SHARD}.json" || echo '{}' > "shard-summary/timings-${SHARD}.json"
+          # Les mêmes durées dans le JOURNAL : une session dont le réseau refuse
+          # le stockage des artefacts les relit par l'API des journaux.
+          echo "::group::Durées par classe (tranche ${SHARD})"
+          cat "shard-summary/timings-${SHARD}.json"
+          echo
+          echo "::endgroup::"
           gzip -c /tmp/xcresult-tests.json > "shard-summary/xcresult-tests-${SHARD}.json.gz" || true
           echo "::group::Test failure summary"
           head -c 60000 /tmp/xcresult-summary.json

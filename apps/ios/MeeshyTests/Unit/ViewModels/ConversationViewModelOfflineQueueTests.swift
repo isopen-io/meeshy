@@ -603,6 +603,25 @@ final class ConversationViewModelOfflineQueueTests: XCTestCase {
             "must NOT resend through the REST send path, which would drop the attachments")
     }
 
+    /// #24199 — the media retry talks to its INJECTED queue only. The queue's
+    /// re-arm emits `mutationEnqueued`, which wakes the app's flusher; a direct
+    /// `OutboxFlushTrigger` call drained the REAL app database instead, network
+    /// included, and held the test above for 3 min on other suites' rows.
+    func test_retryMessage_mediaPath_leavesTheFlushToTheInjectedQueue() throws {
+        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()   // ViewModels
+            .deletingLastPathComponent()   // Unit
+            .deletingLastPathComponent()   // MeeshyTests
+            .deletingLastPathComponent()   // ios
+            .appendingPathComponent("Meeshy/Features/Main/ViewModels/ConversationViewModel+Send.swift"), encoding: .utf8)
+        let start = try XCTUnwrap(source.range(of: "private func resetOutboxRowForRetry("))
+        let end = try XCTUnwrap(source.range(of: "\n    func ", range: start.upperBound..<source.endIndex))
+        let body = source[start.upperBound..<end.lowerBound]
+        XCTAssertTrue(body.contains("offlineQueue.retryByClientMessageId"))
+        XCTAssertFalse(body.contains("OutboxFlushTrigger"),
+            "the reset's own mutationEnqueued signal wakes the flusher; a global flush bypasses the injected queue")
+    }
+
     /// The media-retry path resets the OUTBOX row but must also flip the
     /// local `MessageRecord` state, or the bubble stays stuck displaying
     /// `.failed` (with its retry affordance still live, see
