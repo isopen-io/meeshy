@@ -8,5 +8,4 @@
     <!-- Un appareil s'est ajouté au compte d'un contact (#24342). -->
     <string name="chat_security_device_added">%1$s adicionou um novo dispositivo</string>
     <string name="chat_security_device_added_anonymous">Seu contato adicionou um novo dispositivo</string>
-    <string name="chat_security_device_added_detail">Suas mensagens agora chegam também a esse dispositivo. Em caso de dúvida, pergunte por outro meio.</string>
 </resources>

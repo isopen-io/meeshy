@@ -3,7 +3,9 @@ package me.meeshy.sdk.conversation
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.e2ee.PlaintextErasureLedger
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiMessageSender
+import me.meeshy.sdk.model.AttachmentReactionUpdateEvent
 import me.meeshy.sdk.model.MessageConsumedEvent
 import me.meeshy.sdk.model.MessageHiddenForMeEvent
 import me.meeshy.sdk.model.MessagePinChanged
@@ -160,6 +162,39 @@ class MessageDeltaApplierPlaintextErasureTest {
         applier.applyAuthenticated(pinned, viewerId = "me")
         assertThat(harness.cachedMessage("m1").pinnedAt).isEqualTo("2026-11-01T10:00:00Z")
         assertThat(harness.cachedMessage("m1").pinnedBy).isEqualTo("alice")
+    }
+
+    /** C2 — la passerelle sert la ligne scellée SANS son mode : `isEncrypted` suffit, comme pour le coffre. */
+    @Test
+    fun `a pin announced in clear never reaches a sealed row served without its mode`() = runHarnessTest { harness ->
+        harness.seedSynced(sealed("m1", author = "alice").copy(encryptionMode = null))
+
+        applier(harness, Recorded(harness)).apply(
+            MessagePinChanged("m1", "c1", pinned = true, pinnedAt = "2026-11-01T10:00:00Z", pinnedBy = "alice"), viewerId = "me",
+        )
+
+        assertThat(harness.cachedMessage("m1").pinnedAt).isNull()
+    }
+
+    /** M1 — une réaction de PIÈCE annoncée en clair n'atteint pas une ligne scellée, avec ou sans mode ; une ligne en clair la reçoit. */
+    @Test
+    fun `a piece reaction announced in clear never reaches a sealed row, it still reaches a row in clear`() = runHarnessTest { harness ->
+        val piece = ApiMessageAttachment(id = "a1")
+        harness.seedSynced(sealed("m1", author = "alice").copy(attachments = listOf(piece)))
+        harness.seedSynced(sealed("m2", author = "alice").copy(encryptionMode = null, attachments = listOf(piece)))
+        harness.seedSynced(ApiMessage(id = "m3", conversationId = "c1", content = "clair", senderId = "alice", createdAt = "2026-11-01T09:00:00Z", attachments = listOf(piece)))
+        val applier = applier(harness, Recorded(harness))
+
+        listOf("m1", "m2", "m3").forEach { id ->
+            applier.apply(
+                AttachmentReactionUpdateEvent(attachmentId = "a1", messageId = id, conversationId = "c1", userId = "alice", emoji = "💔", action = "add", reactionSummary = mapOf("💔" to 1)),
+                viewerId = "me",
+            )
+        }
+
+        assertThat(harness.cachedMessage("m1").attachments.single().reactionSummary).isNull()
+        assertThat(harness.cachedMessage("m2").attachments.single().reactionSummary).isNull()
+        assertThat(harness.cachedMessage("m3").attachments.single().reactionSummary).containsExactly("💔", 1)
     }
 
     @Test

@@ -1,12 +1,21 @@
 package me.meeshy.core.e2ee.flow
 
 import com.google.common.truth.Truth.assertThat
+import java.util.Base64
 import kotlinx.coroutines.test.runTest
 import me.meeshy.core.e2ee.content.E2eeContent
 import me.meeshy.core.e2ee.open.E2eeOpenOutcome
+import me.meeshy.core.e2ee.seal.E2eeMessageSealer
+import me.meeshy.core.e2ee.session.E2eeCiphertext
+import me.meeshy.core.e2ee.store.E2eeDeviceAddress
 import me.meeshy.core.e2ee.store.E2eeIdentityChangeKind
 import me.meeshy.core.e2ee.store.E2eeIdentityChanges
+import me.meeshy.core.e2ee.store.E2eeIdentityLearning
 import me.meeshy.core.e2ee.store.MeeshySignalProtocolStore
+import me.meeshy.core.e2ee.vault.RecordKind
+import me.meeshy.core.e2ee.vault.RecordReader
+import me.meeshy.core.e2ee.vault.RecordTransaction
+import me.meeshy.core.e2ee.vault.RecordVault
 import me.meeshy.core.e2ee.wire.E2eeServedEnvelope
 import me.meeshy.core.e2ee.wire.LibsignalSendRequest
 import org.junit.Test
@@ -81,26 +90,31 @@ class E2eeAddedDeviceTest {
         assertThat(change.deviceId).isEqualTo(added.enrolled.device.deviceId)
     }
 
-    /** Bob écrit le premier depuis UN de ses deux appareils : ma première réponse découvre l'autre, ce n'est pas un ajout. */
+    /**
+     * Bob écrit le premier depuis UN de ses deux appareils : sa liste est arrêtée en réception seulement. Ma première
+     * réponse découvre l'autre dans l'annuaire sans trace, et quand il m'écrit ensuite de celui-là, il est déjà connu.
+     */
     @Test
-    fun theOtherDeviceOfAContactWhoWroteFirst_isNotAnAddition_whenIFirstReply() = runTest {
+    fun theOtherDeviceOfAContactWhoWroteFirst_isNotAnAddition_whenIFirstReply_norWhenItWritesAfterwards() = runTest {
         val phone = E2eeTestDevice(server, alice).enroll()
         val first = E2eeTestDevice(server, bob).enroll()
-        E2eeTestDevice(server, bob).enroll()
+        val second = E2eeTestDevice(server, bob).enroll()
         first.send("c'est Bob", to = alice)
         phone.opener.open(lastEnvelopeTo(alice))
 
         phone.send("bonjour Bob", to = bob)
+        val afterMyFirstReply = phone.changes(of = bob)
+        second.send("depuis mon ordinateur", to = alice)
+        val opened = phone.opener.open(lastEnvelopeTo(alice))
 
+        assertThat(afterMyFirstReply).isEmpty()
+        assertThat(opened).isInstanceOf(E2eeOpenOutcome.Opened::class.java)
         assertThat(phone.changes(of = bob)).isEmpty()
     }
 
-    /**
-     * Avant mon premier envoi accepté, la liste de Bob n'est pas arrêtée : ses appareils s'apprennent un à un (TOFU), y
-     * compris en réception. Même règle qu'iOS ; ce que cela laisse hors du modèle de menace est dit dans #24342.
-     */
+    /** Avant tout envoi de ma part : un second appareil qui m'écrit au nom de Bob ne passe plus en silence. */
     @Test
-    fun aSecondDeviceWritingBeforeMyFirstSend_isLearntWithoutATrace() = runTest {
+    fun aSecondDeviceWritingBeforeMyFirstSend_leavesATrace() = runTest {
         val phone = E2eeTestDevice(server, alice).enroll()
         val first = E2eeTestDevice(server, bob).enroll()
         val second = E2eeTestDevice(server, bob).enroll()
@@ -108,9 +122,73 @@ class E2eeAddedDeviceTest {
         phone.opener.open(lastEnvelopeTo(alice))
 
         second.send("depuis mon ordinateur", to = alice)
-        phone.opener.open(lastEnvelopeTo(alice))
+        val opened = phone.opener.open(lastEnvelopeTo(alice))
 
-        assertThat(phone.changes(of = bob)).isEmpty()
+        assertThat(opened).isInstanceOf(E2eeOpenOutcome.Opened::class.java)
+        val change = phone.changes(of = bob).single()
+        assertThat(change.kind).isEqualTo(E2eeIdentityChangeKind.DEVICE_ADDED)
+        assertThat(change.deviceId).isEqualTo(second.enrolled.device.deviceId)
+    }
+
+    /** Une enveloppe que libsignal refuse n'arrête rien : le marqueur part avec l'ouverture, ou pas du tout. */
+    @Test
+    fun anEnvelopeThatDoesNotOpen_doesNotSettleTheList() = runTest {
+        val phone = E2eeTestDevice(server, alice).enroll()
+        val first = E2eeTestDevice(server, bob).enroll()
+        first.send("c'est Bob", to = alice)
+        val envelope = lastEnvelopeTo(alice)
+
+        val outcome = phone.opener.open(envelope.copy(body = envelope.body.reversed()))
+
+        assertThat(outcome).isNotInstanceOf(E2eeOpenOutcome.Opened::class.java)
+        assertThat(phone.vault.read { E2eeIdentityChanges.isSettled(bob, E2eeIdentityLearning.RECEIVING, it) }).isFalse()
+    }
+
+    /** Migration : un coffre d'avant cette règle connaît déjà Bob ; son prochain appareil se dit, sans attendre un envoi. */
+    @Test
+    fun aContactKnownBeforeThisRule_isSettledAtTheFirstIdentitySaved() = runTest {
+        val phone = E2eeTestDevice(server, alice).enroll()
+        val identity = phone.enrolled.identity
+        val carol = "d4".repeat(12)
+        phone.vault.write { it.save(RecordKind.REMOTE_IDENTITY, "$bob.1", IdentityKeyPair.generate().publicKey.serialize()) }
+
+        phone.vault.write { transaction ->
+            val store = MeeshySignalProtocolStore(identity, transaction, ownUserId = alice)
+            store.saveIdentity(SignalProtocolAddress(carol, 1), IdentityKeyPair.generate().publicKey)
+            store.saveIdentity(SignalProtocolAddress(carol, 2), IdentityKeyPair.generate().publicKey)
+            store.saveIdentity(SignalProtocolAddress(bob, 2), IdentityKeyPair.generate().publicKey)
+        }
+
+        assertThat(phone.changes(of = carol)).isEmpty()
+        val change = phone.changes(of = bob).single()
+        assertThat(change.kind).isEqualTo(E2eeIdentityChangeKind.DEVICE_ADDED)
+        assertThat(change.deviceId).isEqualTo(2)
+    }
+
+    /**
+     * #18973 — un `PreKeySignalMessage` signé d'une AUTRE paire, présenté sous le compte de Bob en MAJUSCULES : l'ouvreur
+     * l'écarte, et le chiffreur atteint sans lui le lit comme une clé REMPLACÉE, jamais comme un appareil ajouté ni en silence.
+     */
+    @Test
+    fun aPreKeyForgedUnderTheUppercaseAccount_isAReplacedKey_neverAnAddedDevice() = runTest {
+        val phone = E2eeTestDevice(server, alice).enroll()
+        E2eeTestDevice(server, bob).enroll()
+        phone.send("bonjour", to = bob)
+        val place = server.active(bob).single()
+        server.devices.remove(place)
+        val impostor = E2eeTestDevice(server, bob).enroll()
+        impostor.send("c'est toujours moi", to = alice)
+        val forged = lastEnvelopeTo(alice).copy(senderUserId = bob.uppercase())
+
+        val served = phone.opener.open(forged)
+        phone.cipher.decrypt(
+            E2eeCiphertext(forged.type, Base64.getDecoder().decode(forged.body)),
+            E2eeDeviceAddress(forged.senderUserId, forged.senderDeviceId),
+        ) { _, _ -> }
+
+        assertThat(served).isInstanceOf(E2eeOpenOutcome.Malformed::class.java)
+        assertThat(place.deviceId).isEqualTo(forged.senderDeviceId)
+        assertThat(phone.changes(of = bob).single().kind).isEqualTo(E2eeIdentityChangeKind.KEY_REPLACED)
     }
 
     /** Un envoi REFUSÉ n'arrête rien : la liste ne s'arrête que sur ce que la passerelle a accepté. */
@@ -129,7 +207,37 @@ class E2eeAddedDeviceTest {
 
         assertThat(refused.isFailure).isTrue()
         assertThat(phone.changes(of = bob)).isEmpty()
-        assertThat(phone.vault.read { E2eeIdentityChanges.isSettled(bob, it) }).isTrue()
+        assertThat(phone.vault.read { E2eeIdentityChanges.isSettled(bob, E2eeIdentityLearning.SENDING, it) }).isTrue()
+    }
+
+    private class RefusingVault(private val inner: RecordVault) : RecordVault {
+        var refuses = false
+
+        override fun <T> read(block: (RecordReader) -> T): T = inner.read(block)
+
+        override fun <T> write(block: (RecordTransaction) -> T): T {
+            if (refuses) throw IllegalStateException("vault refused")
+            return inner.write(block)
+        }
+    }
+
+    /** Un envoi parti ne se rejoue pas parce que le coffre refuse le marqueur ; le refus ne reste pas muet pour autant. */
+    @Test
+    fun aVaultThatRefusesToSettle_doesNotUndoTheSend_andIsReported() = runTest {
+        val phone = E2eeTestDevice(server, alice).enroll()
+        E2eeTestDevice(server, bob).enroll()
+        val vault = RefusingVault(phone.vault)
+        val reported = mutableListOf<Throwable>()
+        val sealer = E2eeMessageSealer(phone.enrolled.device, phone.cipher, phone.session, vault) { reported += it }
+
+        val messageId = sealer.sealAndDeliver(E2eeContent.compose("bonjour", "fr", null, conversation, "cid_settle", 1L), bob) { sealed ->
+            vault.refuses = true
+            phone.session.send(conversation, bob, LibsignalSendRequest.of("cid_settle", sealed, null))
+        }
+
+        assertThat(messageId).isNotEmpty()
+        assertThat(reported.single()).isInstanceOf(IllegalStateException::class.java)
+        assertThat(phone.vault.read { E2eeIdentityChanges.isSettled(bob, E2eeIdentityLearning.RECEIVING, it) }).isFalse()
     }
 
     @Test
@@ -173,8 +281,8 @@ class E2eeAddedDeviceTest {
             val store = MeeshySignalProtocolStore(identity, transaction, ownUserId = alice)
             store.saveIdentity(SignalProtocolAddress(alice, 2), IdentityKeyPair.generate().publicKey)
             store.saveIdentity(SignalProtocolAddress(bob, 1), IdentityKeyPair.generate().publicKey)
-            E2eeIdentityChanges.settle(alice, transaction)
-            E2eeIdentityChanges.settle(bob, transaction)
+            E2eeIdentityChanges.settle(alice, E2eeIdentityLearning.SENDING, transaction)
+            E2eeIdentityChanges.settle(bob, E2eeIdentityLearning.SENDING, transaction)
             store.saveIdentity(SignalProtocolAddress(alice, 3), IdentityKeyPair.generate().publicKey)
             store.saveIdentity(SignalProtocolAddress(alice.uppercase(), 4), IdentityKeyPair.generate().publicKey)
             store.saveIdentity(SignalProtocolAddress(bob, 2), IdentityKeyPair.generate().publicKey)

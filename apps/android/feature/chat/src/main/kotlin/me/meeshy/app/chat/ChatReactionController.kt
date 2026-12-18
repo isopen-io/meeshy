@@ -131,7 +131,7 @@ internal class ChatReactionController(
 
     private suspend fun admitsServedEcho(messageId: String): Boolean {
         val sealed = state.value.isEndToEnd
-        return rowStore?.admitsServedEcho(messageId, sealed) ?: ServedSignalAdmission.applies(sealed, rowEncryptionMode = null)
+        return rowStore?.admitsServedEcho(messageId, sealed) ?: ServedSignalAdmission.applies(sealed, row = null)
     }
 
     /**

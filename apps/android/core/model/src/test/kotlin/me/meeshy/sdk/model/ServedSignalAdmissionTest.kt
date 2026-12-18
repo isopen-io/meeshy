@@ -18,22 +18,56 @@ class ServedSignalAdmissionTest {
         encryptionMode = encryptionMode,
     )
 
+    /** Une ligne scellée servie SANS mode : `isEncrypted` seul, comme le coffre la reconnaît. */
+    private fun modeless(id: String = "m1") = message(id).copy(content = EndToEndRegime.CONTENT_PLACEHOLDER, isEncrypted = true)
+
     @Test
     fun `une reaction ou une epingle annoncee en clair ne s'applique pas a une ligne chiffree de bout en bout`() {
-        assertThat(ServedSignalAdmission.applies(conversationSealed = false, rowEncryptionMode = "e2ee")).isFalse()
-        assertThat(ServedSignalAdmission.applies(conversationSealed = false, rowEncryptionMode = " E2EE ")).isFalse()
+        assertThat(ServedSignalAdmission.applies(conversationSealed = false, row = message(encryptionMode = "e2ee"))).isFalse()
+        assertThat(ServedSignalAdmission.applies(conversationSealed = false, row = message(encryptionMode = " E2EE "))).isFalse()
+    }
+
+    @Test
+    fun `ni a une ligne scellee que la passerelle sert sans son mode`() {
+        assertThat(ServedSignalAdmission.applies(conversationSealed = false, row = modeless())).isFalse()
+        assertThat(ServedSignalAdmission.applies(conversationSealed = false, row = modeless().copy(encryptionMode = "server"))).isFalse()
+        assertThat(ServedSignalAdmission.applies(conversationSealed = false, row = message().copy(isEncrypted = false, encryptionMode = "e2ee"))).isFalse()
+    }
+
+    @Test
+    fun `elle s'applique a une ligne chiffree que la passerelle sait lire`() {
+        val readable = message().copy(isEncrypted = true)
+        assertThat(ServedSignalAdmission.applies(conversationSealed = false, row = readable.copy(encryptionMode = "server"))).isTrue()
+        assertThat(ServedSignalAdmission.applies(conversationSealed = false, row = readable.copy(encryptionMode = " Hybrid "))).isTrue()
     }
 
     @Test
     fun `ni a une ligne ecrite avant l'activation d'une conversation scellee`() {
-        assertThat(ServedSignalAdmission.applies(conversationSealed = true, rowEncryptionMode = null)).isFalse()
-        assertThat(ServedSignalAdmission.applies(conversationSealed = true, rowEncryptionMode = "server")).isFalse()
+        assertThat(ServedSignalAdmission.applies(conversationSealed = true, row = message())).isFalse()
+        assertThat(ServedSignalAdmission.applies(conversationSealed = true, row = null)).isFalse()
     }
 
     @Test
-    fun `elle s'applique a une ligne en clair d'une conversation en clair`() {
-        assertThat(ServedSignalAdmission.applies(conversationSealed = false, rowEncryptionMode = null)).isTrue()
-        assertThat(ServedSignalAdmission.applies(conversationSealed = false, rowEncryptionMode = "server")).isTrue()
+    fun `elle s'applique a une ligne en clair d'une conversation en clair, et a une ligne encore inconnue`() {
+        assertThat(ServedSignalAdmission.applies(conversationSealed = false, row = message())).isTrue()
+        assertThat(ServedSignalAdmission.applies(conversationSealed = false, row = null)).isTrue()
+    }
+
+    @Test
+    fun `un message scelle servi sans mode, ou en clair dans une conversation scellee, entre sans reaction ni epingle`() {
+        val forged = mapOf("💔" to 1)
+        val modeless = modeless().copy(reactionSummary = forged, pinnedAt = "2026-12-01T10:00:00Z", pinnedBy = "bob")
+        val clearInSealed = message().copy(reactionSummary = forged, pinnedAt = "2026-12-01T10:00:00Z")
+
+        val bare = ServedSignalAdmission.firstServed(modeless, conversationSealed = false)
+        val bareInSealed = ServedSignalAdmission.firstServed(clearInSealed, conversationSealed = true)
+
+        assertThat(bare.reactionSummary).isNull()
+        assertThat(bare.pinnedAt).isNull()
+        assertThat(bare.pinnedBy).isNull()
+        assertThat(bareInSealed.reactionSummary).isNull()
+        assertThat(bareInSealed.pinnedAt).isNull()
+        assertThat(bareInSealed.content).isEqualTo("bonjour")
     }
 
     @Test
@@ -47,7 +81,7 @@ class ServedSignalAdmissionTest {
             pinnedBy = "bob",
         )
 
-        val admitted = ServedSignalAdmission.firstServed(served)
+        val admitted = ServedSignalAdmission.firstServed(served, conversationSealed = false)
 
         assertThat(admitted.reactionSummary).isNull()
         assertThat(admitted.reactionRows).isNull()
@@ -62,13 +96,13 @@ class ServedSignalAdmissionTest {
     fun `un message en clair servi pour la premiere fois garde ses reactions et son epingle`() {
         val served = message().copy(reactionSummary = mapOf("❤️" to 1), pinnedAt = "2026-12-01T10:00:00Z", pinnedBy = "bob")
 
-        assertThat(ServedSignalAdmission.firstServed(served)).isSameInstanceAs(served)
+        assertThat(ServedSignalAdmission.firstServed(served, conversationSealed = false)).isSameInstanceAs(served)
     }
 
     @Test
     fun `un message chiffre sans reaction ni epingle est rendu tel quel`() {
         val served = message(encryptionMode = "e2ee")
 
-        assertThat(ServedSignalAdmission.firstServed(served)).isSameInstanceAs(served)
+        assertThat(ServedSignalAdmission.firstServed(served, conversationSealed = false)).isSameInstanceAs(served)
     }
 }

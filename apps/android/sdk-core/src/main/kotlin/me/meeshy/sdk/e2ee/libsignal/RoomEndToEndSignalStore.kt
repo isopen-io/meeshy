@@ -61,6 +61,11 @@ internal class RoomEndToEndSignalStore @Inject constructor(
         deltas.applyAuthenticated(MessageRemoved(messageId, conversationId, deletedAt = deletedAtIso), session.currentUserId)
     }
 
+    /** Par le chemin d'une ANNONCE : la ligne se masque, le coffre garde le clair. */
+    override suspend fun maskDeleted(messageId: String, conversationId: String, deletedAtIso: String) {
+        deltas.apply(MessageRemoved(messageId, conversationId, deletedAt = deletedAtIso), session.currentUserId)
+    }
+
     override fun arrivals(messageIds: Set<String>): Flow<Unit> =
         messageDao.observeKnownCount(messageIds.toList()).distinctUntilChanged().filter { it > 0 }.map { }
 

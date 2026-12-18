@@ -12,19 +12,20 @@ package me.meeshy.sdk.model
 object ServedSignalAdmission {
 
     /**
-     * Une réaction ou une épingle annoncée en clair s'applique-t-elle ? Jamais à une ligne chiffrée de bout en bout, ni à
-     * aucune ligne d'une conversation apprise chiffrée ([conversationSealed]) : écrite avant l'activation, elle reçoit
-     * désormais ses gestes par le canal des signaux, comme les autres.
+     * Une réaction ou une épingle annoncée en clair s'applique-t-elle à [row] ? Jamais à une ligne scellée
+     * ([EndToEndRegime.sealsRow] : avec ou SANS son mode), ni à aucune ligne d'une conversation apprise chiffrée
+     * ([conversationSealed]) : écrite avant l'activation, elle reçoit désormais ses gestes par le canal des signaux. Une
+     * ligne encore inconnue (`null`) se juge sur la conversation seule ; elle se rejuge à son arrivée.
      */
-    fun applies(conversationSealed: Boolean, rowEncryptionMode: String?): Boolean =
-        !conversationSealed && !EndToEndRegime.isEndToEnd(rowEncryptionMode)
+    fun applies(conversationSealed: Boolean, row: ApiMessage?): Boolean =
+        !conversationSealed && (row == null || !EndToEndRegime.sealsRow(row))
 
     /**
-     * Un message servi pour la PREMIÈRE fois : chiffré de bout en bout, il entre sans les réactions ni l'épingle que la
-     * charge lui prête. Un message en clair les garde, la passerelle en est la source.
+     * Un message servi pour la PREMIÈRE fois : scellé, ou rangé dans une conversation apprise chiffrée, il entre sans les
+     * réactions ni l'épingle que la charge lui prête. Un message en clair d'une conversation en clair les garde.
      */
-    fun firstServed(message: ApiMessage): ApiMessage {
-        if (!EndToEndRegime.isEndToEnd(message.encryptionMode)) return message
+    fun firstServed(message: ApiMessage, conversationSealed: Boolean): ApiMessage {
+        if (applies(conversationSealed, message)) return message
         val bare = message.copy(
             reactionSummary = null,
             reactionRows = null,

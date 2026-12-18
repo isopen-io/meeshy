@@ -7,6 +7,7 @@ import me.meeshy.core.e2ee.device.E2eeDirectoryClient
 import me.meeshy.core.e2ee.session.E2eeSessionCipher
 import me.meeshy.core.e2ee.store.E2eeDeviceAddress
 import me.meeshy.core.e2ee.store.E2eeIdentityChanges
+import me.meeshy.core.e2ee.store.E2eeIdentityLearning
 import me.meeshy.core.e2ee.store.E2eeLocalDevice
 import me.meeshy.core.e2ee.store.E2eeOwnDeviceApprovals
 import me.meeshy.core.e2ee.store.base64
@@ -60,6 +61,7 @@ public class E2eeMessageSealer(
     private val cipher: E2eeSessionCipher,
     private val directory: E2eeDirectoryClient,
     private val vault: RecordVault,
+    private val onDevicesNotSettled: (Throwable) -> Unit = {},
 ) {
 
     public suspend fun seal(content: E2eeContent, peerUserId: String): E2eeSealedMessage =
@@ -111,10 +113,10 @@ public class E2eeMessageSealer(
 
     /**
      * Cet envoi a été accepté : la liste des appareils du correspondant est arrêtée, un appareil ajouté ensuite se dira
-     * (#24342). Un coffre qui refuse cette écriture ne défait pas un envoi déjà parti : le prochain l'arrêtera.
+     * (#24342). Un coffre qui refuse cette écriture ne défait pas un envoi déjà parti, et le dit à [onDevicesNotSettled].
      */
     private fun settleDevices(peerUserId: String) {
-        runCatching { vault.write { E2eeIdentityChanges.settle(peerUserId, it) } }
+        runCatching { vault.write { E2eeIdentityChanges.settle(peerUserId, E2eeIdentityLearning.SENDING, it) } }.onFailure(onDevicesNotSettled)
     }
 
     private class Target(val address: E2eeDeviceAddress, val registrationId: Int)

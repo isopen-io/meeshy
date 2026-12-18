@@ -11,6 +11,8 @@ import me.meeshy.core.e2ee.content.E2eeSignalAction
 import me.meeshy.core.e2ee.signal.E2eeDeletionIntent
 import me.meeshy.core.e2ee.store.E2eePlaintextEntry
 import me.meeshy.core.e2ee.store.E2eeReceivedSignal
+import me.meeshy.core.e2ee.wire.E2eeErrorCode
+import me.meeshy.core.e2ee.wire.E2eeRemoteException
 import me.meeshy.core.e2ee.wire.E2eeSignalReceipt
 import me.meeshy.sdk.model.ApiMessage
 import org.junit.Test
@@ -18,12 +20,13 @@ import org.junit.Test
 /** #14618 — réagir, épingler, supprimer et écrire dans un tête-à-tête chiffré partent en signaux, ou se reprennent. */
 class EndToEndGesturesTest {
 
-    private class FakeSignaling(val offline: Boolean, val network: CompletableDeferred<Unit>) : EndToEndSignaling {
+    private class FakeSignaling(val offline: Boolean, val network: CompletableDeferred<Unit>, val refusal: Exception? = null) : EndToEndSignaling {
         val sent = mutableListOf<E2eeSignalAction>()
         val remembered = mutableListOf<String>()
 
         override suspend fun send(userId: String, conversationId: String, peerUserId: String, action: E2eeSignalAction): E2eeSignalReceipt {
             network.await()
+            refusal?.let { throw it }
             check(!offline) { "no network" }
             sent += action
             return E2eeSignalReceipt("s", 1)
@@ -45,6 +48,7 @@ class EndToEndGesturesTest {
         override suspend fun conversationOf(messageId: String): String? = null
         override fun arrivals(messageIds: Set<String>) = emptyFlow<Unit>()
         override suspend fun markDeleted(messageId: String, conversationId: String, deletedAtIso: String) { writes += "delete $messageId" }
+        override suspend fun maskDeleted(messageId: String, conversationId: String, deletedAtIso: String) { writes += "mask $messageId" }
         override suspend fun markViewOnceOpened(messageId: String, conversationId: String, openedBy: String): Boolean = writes.add("open $messageId")
         override suspend fun react(messageId: String, conversationId: String, emoji: String, adding: Boolean, userId: String): ReactionWrite {
             writes += "react $messageId $adding"
@@ -59,7 +63,11 @@ class EndToEndGesturesTest {
     private class FakeJournal(left: List<E2eeDeletionIntent>, val sealed: Boolean, val trace: MutableList<String>?) : EndToEndDeletionJournal {
         val intents = left.toMutableList()
 
-        override suspend fun pendingDeletions(userId: String): List<E2eeDeletionIntent> = intents.toList()
+        /** Ce que la PREMIÈRE lecture rend en plus du coffre : une intention réglée juste après avoir été listée. */
+        var settledSinceListed: List<E2eeDeletionIntent> = emptyList()
+
+        override suspend fun pendingDeletions(userId: String): List<E2eeDeletionIntent> =
+            (intents + settledSinceListed).also { settledSinceListed = emptyList() }
         override suspend fun rememberDeletion(userId: String, intent: E2eeDeletionIntent) {
             check(!sealed) { "vault locked" }
             intents += intent
@@ -79,8 +87,9 @@ class EndToEndGesturesTest {
         left: List<E2eeDeletionIntent> = emptyList(),
         sealedVault: Boolean = false,
         traced: Boolean = false,
+        refusal: Exception? = null,
     ) {
-        val signaling = FakeSignaling(offline, network)
+        val signaling = FakeSignaling(offline, network, refusal)
         val store = FakeStore(row, reaction)
         val journal = FakeJournal(left, sealedVault, store.writes.takeIf { traced })
         val gestures =
@@ -194,7 +203,54 @@ class EndToEndGesturesTest {
 
         assertThat(rig.perform(EndToEndGesture.DeleteForEveryone("m"))).isFalse()
 
-        assertThat(rig.store.writes).containsExactly("intend served", "hide served", "restore served", "forget served").inOrder()
+        assertThat(rig.store.writes).containsExactly("intend served", "hide served", "forget served", "restore served").inOrder()
+    }
+
+    /** M5 — tuée entre l'oubli et le retour de la bulle, l'app ne rejoue jamais une suppression que l'utilisateur a vue refusée. */
+    @Test
+    fun `a refused deletion forgets its intent before the bubble comes back`() = runTest {
+        val rig = Rig(traced = true, refusal = E2eeRemoteException("E2EE_KEYS_FORBIDDEN", 403))
+
+        assertThat(rig.perform(EndToEndGesture.DeleteForEveryone("m"))).isFalse()
+
+        assertThat(rig.store.writes.takeLast(2)).containsExactly("forget served", "restore served").inOrder()
+    }
+
+    @Test
+    fun `a replayed deletion the gateway refuses for good gives the bubble back at once and is forgotten`() = runTest {
+        listOf(403, 404).forEach { status ->
+            val rig = Rig(left = listOf(left()), traced = true, refusal = E2eeRemoteException("FORBIDDEN", status))
+
+            rig.gestures.resumeDeletions()
+
+            assertThat(rig.store.writes).containsExactly("forget m1", "give back m1").inOrder()
+            assertThat(rig.signaling.remembered).isEmpty()
+            assertThat(rig.journal.intents).isEmpty()
+        }
+    }
+
+    @Test
+    fun `a replayed deletion refused by a server error or for a device to bind again is kept for the next replay`() = runTest {
+        listOf(E2eeRemoteException("INTERNAL", 500), E2eeRemoteException(E2eeErrorCode.DEVICE_NOT_BOUND, 403)).forEach { failure ->
+            val rig = Rig(left = listOf(left()), traced = true, refusal = failure)
+
+            rig.gestures.resumeDeletions()
+
+            assertThat(rig.store.writes).isEmpty()
+            assertThat(rig.journal.intents).containsExactly(left())
+        }
+    }
+
+    /** M5 — l'intention se relit au coffre une fois le message réservé : réglée entre la liste et la reprise, elle ne part pas. */
+    @Test
+    fun `an intent settled between the listing and its turn is not replayed`() = runTest {
+        val rig = Rig(traced = true)
+        rig.journal.settledSinceListed = listOf(left())
+
+        rig.gestures.resumeDeletions()
+
+        assertThat(rig.signaling.sent).isEmpty()
+        assertThat(rig.store.writes).isEmpty()
     }
 
     @Test
@@ -236,7 +292,7 @@ class EndToEndGesturesTest {
 
         rig.gestures.resumeDeletions()
 
-        assertThat(rig.store.writes).containsExactly("give back m1", "forget m1").inOrder()
+        assertThat(rig.store.writes).containsExactly("forget m1", "give back m1").inOrder()
         assertThat(rig.signaling.remembered).isEmpty()
     }
 

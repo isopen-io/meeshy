@@ -97,7 +97,7 @@ object MessageMergePolicy {
      * n'en sait rien. Une page servie ne les efface donc jamais (iso iOS `MergeGuards.signalsAreLocal`).
      */
     private fun signalsAreLocal(existing: ApiMessage, incoming: ApiMessage): Boolean =
-        EndToEndRegime.isEndToEnd(existing.encryptionMode) || EndToEndRegime.isEndToEnd(incoming.encryptionMode)
+        EndToEndRegime.sealsRow(existing) || EndToEndRegime.sealsRow(incoming)
 
     /**
      * #18915 — [merge] d'une page servie dans une ligne qu'une AUTRE écriture a touchée pendant le vol de cette page (une

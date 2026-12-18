@@ -26,13 +26,15 @@ import org.signal.libsignal.protocol.state.SignedPreKeyRecord
  * Confiance : TOFU avec alerte (spec § 4.1 et § 7.3) pour un CONTACT : sa clé remplacée (#18982) et un appareil ajouté
  * sous un numéro jamais vu (#24342) laissent une trace que le fil dit ([E2eeIdentityChanges]). Un ENVOI vers un de MES
  * autres appareils n'est permis que sous la clé épinglée à son approbation, vérifiée ici, dans la transaction même de
- * libsignal ; mes appareils ne se disent jamais « ajoutés ».
+ * libsignal ; mes appareils ne se disent jamais « ajoutés ». libsignal ne dit pas à `saveIdentity` dans quel sens
+ * l'identité s'apprend : [learning] le dit, posé par le chiffreur qui construit ce store pour une ouverture ou pour un envoi.
  */
 public class MeeshySignalProtocolStore(
     private val identity: E2eeLocalIdentity,
     private val transaction: RecordTransaction,
     private val ownUserId: String? = null,
     private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val learning: E2eeIdentityLearning = E2eeIdentityLearning.RECEIVING,
 ) : SignalProtocolStore {
 
     private fun key(address: SignalProtocolAddress): String = "${address.name}.${address.deviceId}"
@@ -47,9 +49,10 @@ public class MeeshySignalProtocolStore(
 
     override fun saveIdentity(address: SignalProtocolAddress, identityKey: IdentityKey): IdentityKeyStore.IdentityChange {
         val serialized = identityKey.serialize()
+        E2eeIdentityChanges.migrate(transaction)
         val previous = transaction.load(RecordKind.REMOTE_IDENTITY, key(address))
         transaction.save(RecordKind.REMOTE_IDENTITY, key(address), serialized)
-        val change = E2eeIdentityChanges.observe(address.name, address.deviceId, previous, serialized, !isOwn(address), nowMillis(), transaction)
+        val change = E2eeIdentityChanges.observe(address.name, address.deviceId, previous, serialized, !isOwn(address), learning, nowMillis(), transaction)
         if (change == E2eeIdentityChangeKind.KEY_REPLACED) return IdentityKeyStore.IdentityChange.REPLACED_EXISTING
         return IdentityKeyStore.IdentityChange.NEW_OR_UNCHANGED
     }

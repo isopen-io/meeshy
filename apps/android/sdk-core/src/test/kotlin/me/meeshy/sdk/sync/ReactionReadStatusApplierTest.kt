@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.conversation.OpenConversationLookup
+import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
+import me.meeshy.sdk.e2ee.InMemoryEndToEndRegimeLedger
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.ReactionUpdateEvent
 import me.meeshy.sdk.model.ReadStatusSummary
@@ -29,7 +31,10 @@ class ReactionReadStatusApplierTest {
     }
     private val messages = mockk<MessageRepository>(relaxed = true)
 
-    private fun registrar(open: OpenConversationLookup = OpenConversationLookup.None) = RecordingRegistrar().also {
+    private fun registrar(
+        open: OpenConversationLookup = OpenConversationLookup.None,
+        regime: EndToEndRegimeLedger = EndToEndRegimeLedger.None,
+    ) = RecordingRegistrar().also {
         val socket = mockk<MessageSocketManager> {
             every { reactionAdded } returns added
             every { reactionRemoved } returns removed
@@ -38,7 +43,7 @@ class ReactionReadStatusApplierTest {
         val session = mockk<SessionRepository> {
             every { currentUser } returns MutableStateFlow(MeeshyUser(id = "me", username = "me"))
         }
-        ReactionReadStatusApplier(socket, messages, rows, session, open).subscribe(it)
+        ReactionReadStatusApplier(socket, messages, rows, session, open, regime).subscribe(it)
     }
 
     private fun reaction() = ReactionUpdateEvent(messageId = "m1", conversationId = "c1", userId = "bob", emoji = "🔥")
@@ -72,6 +77,24 @@ class ReactionReadStatusApplierTest {
         registrar().deliver(removed, reaction())
         coVerify(exactly = 0) { rows.record(any(), any(), any(), any(), any(), any(), any()) }
         coVerify(exactly = 0) { messages.applyReactionDelta(any(), any(), any()) }
+    }
+
+    /** F5 — le régime de la conversation DE L'ÉVÉNEMENT arrive à l'admission : scellée, sa réaction en clair n'écrit rien ; une autre, si. */
+    @Test
+    fun `le registre des regimes juge la conversation de chaque reaction`() = runTest {
+        val ledger = InMemoryEndToEndRegimeLedger().also { it.learn("c1") }
+        coEvery { rows.admitsServedEcho(any(), conversationSealed = true) } returns false
+        coEvery { rows.admitsServedEcho(any(), conversationSealed = false) } returns true
+        coEvery { rows.record(any(), any(), any(), any(), any(), any(), any()) } returns true
+        val registrar = registrar(regime = ledger)
+
+        registrar.deliver(added, reaction())
+        registrar.deliver(added, reaction().copy(messageId = "m2", conversationId = "c2"))
+
+        coVerify(exactly = 1) { rows.admitsServedEcho("m1", conversationSealed = true) }
+        coVerify(exactly = 1) { rows.admitsServedEcho("m2", conversationSealed = false) }
+        coVerify(exactly = 0) { messages.applyReactionDelta("m1", any(), any()) }
+        coVerify(exactly = 1) { messages.applyReactionDelta("m2", "🔥", 1) }
     }
 
     @Test

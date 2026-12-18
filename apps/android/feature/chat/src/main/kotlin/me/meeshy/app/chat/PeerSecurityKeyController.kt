@@ -40,7 +40,7 @@ data class PeerSecurityKeyBanner(val peerFirstName: String, val changes: PeerSec
             PeerSecurityKeyEvent.DEVICE_ADDED -> PeerSecurityKeyWording(
                 named = R.string.chat_security_device_added,
                 anonymous = R.string.chat_security_device_added_anonymous,
-                detail = R.string.chat_security_device_added_detail,
+                detail = R.string.chat_security_key_changed_detail,
             )
         }
 }

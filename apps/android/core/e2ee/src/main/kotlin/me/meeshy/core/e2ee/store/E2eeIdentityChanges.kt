@@ -10,6 +10,9 @@ import me.meeshy.core.e2ee.vault.RecordTransaction
 @Serializable
 public enum class E2eeIdentityChangeKind { KEY_REPLACED, DEVICE_ADDED }
 
+/** Comment une identité s'apprend : en ouvrant une enveloppe, ou en ouvrant une session vers un appareil servi par l'annuaire. */
+public enum class E2eeIdentityLearning { RECEIVING, SENDING }
+
 /**
  * Un événement d'identité d'un appareil d'un contact, à cette heure LOCALE. [id] distingue deux événements. Une trace
  * écrite avant #24342 n'a pas de [kind] : c'est une clé remplacée, la seule nature qui existait.
@@ -28,17 +31,39 @@ public data class E2eeIdentityChange(
  * appareil AJOUTÉ sous un numéro jamais vu chez un contact déjà connu (#24342). Modèle de menace : un serveur compromis
  * qui présente sa paire comme celle du contact, sous un numéro existant ou sous un numéro de plus.
  *
- * Le tout premier appareil d'un contact ne se dit pas (TOFU), ni ceux qu'il avait déjà quand l'échange a commencé : la
- * liste d'un contact est « arrêtée » ([settle]) quand un premier envoi vers lui a été accepté par la passerelle (Sesame
- * les a tous servis). Avant, ses appareils s'apprennent un à un sans rien signaler ; après, tout numéro jamais vu se dit,
- * en réception comme à l'envoi. Même règle que `E2EEPeerIdentityRecords` (iOS).
+ * Le tout premier appareil d'un contact ne se dit pas (TOFU). Ensuite la liste d'un contact s'arrête en DEUX temps
+ * ([settle]), selon la façon dont un appareil s'apprend ([E2eeIdentityLearning]) :
+ * - en RÉCEPTION, dès la première enveloppe de lui ouverte ici (le marqueur suit le `saveIdentity` de cette ouverture, dans
+ *   la même transaction), à la migration ([migrate]), ou à mon premier envoi accepté : un numéro jamais vu qui m'ÉCRIT se dit ;
+ * - à l'ENVOI, seulement à mon premier envoi accepté par la passerelle (Sesame a servi tous ses appareils) ou à la
+ *   migration : avant, les appareils que l'annuaire me fait découvrir en lui répondant s'apprennent sans trace.
+ * Un contact à deux appareils qui m'écrit le premier depuis un seul ne produit donc rien à ma première réponse ; s'il
+ * m'écrit des deux avant ma réponse, une trace (coût assumé). Même règle que `E2EEPeerIdentityRecords` (iOS).
  */
 public object E2eeIdentityChanges {
+    /** Jamais un compte (24 hexadécimaux) : dit que les contacts connus avant #24342 ont été arrêtés. */
+    private const val MIGRATED = "migrated.remoteIdentities"
+
     private fun key(userId: String, deviceId: Int): String = "$userId.$deviceId"
+
+    /**
+     * Une fois par coffre, AVANT que le store range une identité : tout contact dont une identité est déjà au coffre a sa
+     * liste arrêtée, en réception comme à l'envoi (une session ne dit pas qui l'a ouverte : on ne sait pas simplement si
+     * j'avais déjà envoyé). Sans cela, une conversation commencée avant cette version apprendrait en silence un appareil ajouté.
+     */
+    internal fun migrate(transaction: RecordTransaction) {
+        if (transaction.load(RecordKind.PEER_DEVICES_SETTLED, MIGRATED) != null) return
+        transaction.keys(RecordKind.REMOTE_IDENTITY).map { it.substringBeforeLast('.') }
+            .forEach { settle(it, E2eeIdentityLearning.SENDING, transaction) }
+        transaction.save(RecordKind.PEER_DEVICES_SETTLED, MIGRATED, byteArrayOf(1))
+    }
 
     /**
      * Le store vient de ranger [saved] là où il avait [previous] (rien : un appareil jamais vu). Écrit la trace que cela
      * mérite et rend sa nature. [saysAddedDevice] est faux pour mes propres appareils : ils ont leur approbation.
+     *
+     * Un compte servi dans une autre casse (#18973) ne déguise pas un remplacement en ajout : sans identité sous la clé
+     * exacte, celle du même compte et du même numéro, casse ignorée, tient lieu de clé d'avant.
      */
     internal fun observe(
         userId: String,
@@ -46,12 +71,14 @@ public object E2eeIdentityChanges {
         previous: ByteArray?,
         saved: ByteArray,
         saysAddedDevice: Boolean,
+        learning: E2eeIdentityLearning,
         nowMillis: Long,
         transaction: RecordTransaction,
     ): E2eeIdentityChangeKind? {
+        val known = previous ?: sameDeviceInAnotherCase(userId, deviceId, transaction)
         val kind = when {
-            previous != null -> E2eeIdentityChangeKind.KEY_REPLACED.takeUnless { previous.contentEquals(saved) }
-            saysAddedDevice && isSettled(userId, transaction) -> E2eeIdentityChangeKind.DEVICE_ADDED
+            known != null -> E2eeIdentityChangeKind.KEY_REPLACED.takeUnless { known.contentEquals(saved) }
+            saysAddedDevice && isSettled(userId, learning, transaction) -> E2eeIdentityChangeKind.DEVICE_ADDED
             else -> null
         } ?: return null
         record(userId, deviceId, kind, nowMillis, transaction)
@@ -70,13 +97,36 @@ public object E2eeIdentityChanges {
         )
     }
 
-    /** La liste des appareils de [userId] est-elle arrêtée — un envoi vers lui a-t-il déjà été accepté ? */
-    public fun isSettled(userId: String, reader: RecordReader): Boolean =
-        reader.keys(RecordKind.PEER_DEVICES_SETTLED).any { isSameAccount(it, userId) }
+    private fun sameDeviceInAnotherCase(userId: String, deviceId: Int, reader: RecordReader): ByteArray? {
+        val exact = key(userId, deviceId)
+        return reader.keys(RecordKind.REMOTE_IDENTITY)
+            .firstOrNull { it != exact && it.substringAfterLast('.') == deviceId.toString() && isSameAccount(it.substringBeforeLast('.'), userId) }
+            ?.let { reader.load(RecordKind.REMOTE_IDENTITY, it) }
+    }
 
-    /** Un envoi vers [userId] vient d'être accepté : tout appareil que l'annuaire lui ajoutera désormais se dira. */
-    public fun settle(userId: String, transaction: RecordTransaction) {
-        if (!isSettled(userId, transaction)) transaction.save(RecordKind.PEER_DEVICES_SETTLED, userId, byteArrayOf(1))
+    private val SETTLED_FOR_SENDING = byteArrayOf(1)
+    private val SETTLED_FOR_RECEIVING = byteArrayOf(2)
+
+    private fun settledKey(userId: String, reader: RecordReader): String? =
+        reader.keys(RecordKind.PEER_DEVICES_SETTLED).firstOrNull { isSameAccount(it, userId) }
+
+    /**
+     * La liste des appareils de [userId] est-elle arrêtée pour cette façon d'apprendre ? Arrêtée à l'envoi, elle l'est
+     * aussi en réception ; un marqueur qui ne se relit pas vaut le moins : arrêtée en réception seulement.
+     */
+    public fun isSettled(userId: String, learning: E2eeIdentityLearning, reader: RecordReader): Boolean {
+        val marker = settledKey(userId, reader)?.let { reader.load(RecordKind.PEER_DEVICES_SETTLED, it) } ?: return false
+        return learning == E2eeIdentityLearning.RECEIVING || marker.contentEquals(SETTLED_FOR_SENDING)
+    }
+
+    /**
+     * [E2eeIdentityLearning.RECEIVING] : une enveloppe de [userId] vient de s'ouvrir. [E2eeIdentityLearning.SENDING] : un
+     * envoi vers lui vient d'être accepté. Le marqueur ne redescend jamais de l'envoi à la réception.
+     */
+    public fun settle(userId: String, learning: E2eeIdentityLearning, transaction: RecordTransaction) {
+        if (isSettled(userId, learning, transaction)) return
+        val value = if (learning == E2eeIdentityLearning.SENDING) SETTLED_FOR_SENDING else SETTLED_FOR_RECEIVING
+        transaction.save(RecordKind.PEER_DEVICES_SETTLED, settledKey(userId, transaction) ?: userId, value)
     }
 
     /** Les événements non lus des appareils de [userId]. */

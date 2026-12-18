@@ -109,7 +109,9 @@ public class EndToEndMessagingRuntime @Inject internal constructor(
             val cipher = E2eeSessionCipher(enrolled.device.address, enrolled.identity, vault)
             Ready(
                 enrolled.device,
-                E2eeMessageSealer(enrolled.device, cipher, directory, vault),
+                E2eeMessageSealer(enrolled.device, cipher, directory, vault) {
+                    Timber.w("e2ee peer devices not settled: %s", it.javaClass.simpleName)
+                },
                 E2eeEnvelopeOpener(enrolled.device, cipher, directory, vault),
                 E2eeOwnDeviceLinking(enrolled, cipher, directory, vault),
             ).also { ready = it }
@@ -233,6 +235,23 @@ public class EndToEndMessagingRuntime @Inject internal constructor(
             }
                 .onFailure { Timber.e("e2ee identity changes unreadable: %s", it.javaClass.simpleName) }
                 .getOrDefault(emptyList())
+        }
+    }
+
+    /**
+     * `true` tant qu'un événement d'identité de [peerUserId] n'est pas lu — ou qu'on ne peut pas le savoir (coffre absent,
+     * illisible, ou d'un autre compte) : ce qui détruit un clair sur la parole de ce contact attend (#24341).
+     */
+    internal suspend fun identityUnsettled(userId: String, peerUserId: String): Boolean {
+        if (!holdsVault()) return true
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                vault.read { reader ->
+                    E2eeEnrollmentRecords.load(reader)?.isMe(userId) != true || E2eeIdentityChanges.of(peerUserId, reader).isNotEmpty()
+                }
+            }
+                .onFailure { Timber.e("e2ee identity standing unreadable: %s", it.javaClass.simpleName) }
+                .getOrDefault(true)
         }
     }
 

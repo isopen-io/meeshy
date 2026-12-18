@@ -46,7 +46,7 @@ import me.meeshy.sdk.net.MeeshyApi
  * **Une annonce de la passerelle ne vide jamais le coffre E2EE** (#24341, iso iOS #13060) : [apply] MASQUE la ligne
  * (pierre tombale, retrait, scellement) et laisse le clair où il est ; seuls un signal chiffré jugé par
  * `E2eeSignalAuthority` ([applyAuthenticated]) et un geste de CET appareil ([expireLocally], [erasePlaintexts]) inscrivent
- * son effacement. Une épingle annoncée en clair n'atteint pas une ligne chiffrée de bout en bout. Modèle de menace :
+ * son effacement. Une épingle ou une réaction de pièce annoncée en clair n'atteint pas une ligne scellée. Modèle de menace :
  * serveur compromis, qui annoncerait une suppression pour détruire la seule copie d'un clair, ou fabriquerait une épingle.
  */
 @Singleton
@@ -94,7 +94,7 @@ class MessageDeltaApplier internal constructor(
         when (event) {
             is MessageRemoved -> erasing(listOf(event.messageId), authenticated) { remove(event, sparingOpenedViewOnce = !authenticated) }
             is MessagePinChanged -> transform(event.messageId) { message ->
-                if (authenticated || ServedSignalAdmission.applies(conversationSealed = false, message.encryptionMode)) pin(message, event) else message
+                if (authenticated || ServedSignalAdmission.applies(conversationSealed = false, message)) pin(message, event) else message
             }
             is MessageCountdownStartedEvent -> transform(event.messageId) { message ->
                 ConversationEventDeltas.servedDeadline(message, event.expiresAt, viewerIsSender = message.isFrom(viewerId))
@@ -105,13 +105,8 @@ class MessageDeltaApplier internal constructor(
                 transform(event.messageId) { ConversationEventDeltas.viewOncePurged(it) }
             }
             is MessageCitedPostWithdrawnEvent -> withdrawCitedPost(event)
-            is AttachmentReactionUpdateEvent -> transform(event.messageId) {
-                val mine = viewerId != null && event.userId == viewerId
-                ConversationEventDeltas.attachmentReactions(
-                    it, event.attachmentId, event.reactionSummary,
-                    ownEmoji = event.emoji.takeIf { mine },
-                    ownAdding = !event.isRemoval,
-                )
+            is AttachmentReactionUpdateEvent -> transform(event.messageId) { message ->
+                if (authenticated || ServedSignalAdmission.applies(conversationSealed = false, message)) pieceReaction(message, event, viewerId) else message
             }
             is AttachmentStatusUpdatedEvent -> transform(event.messageId) { AttachmentLiveDeltas.status(it, event, viewerId) }
             is MessageAttachmentUpdatedEvent -> enrich(event.messageId, event.conversationId, event.servedAttachmentId, event.attachment)
@@ -120,6 +115,14 @@ class MessageDeltaApplier internal constructor(
         }
         return true
     }
+
+    /** Le résumé servi remplace le local ; « ma réaction » suit quand l'auteur est ce lecteur. */
+    private fun pieceReaction(message: ApiMessage, event: AttachmentReactionUpdateEvent, viewerId: String?): ApiMessage =
+        ConversationEventDeltas.attachmentReactions(
+            message, event.attachmentId, event.reactionSummary,
+            ownEmoji = event.emoji.takeIf { viewerId != null && event.userId == viewerId },
+            ownAdding = !event.isRemoval,
+        )
 
     /**
      * Réaction OPTIMISTE de ce lecteur sur une pièce ; [adding] opposé est son retour arrière. Rend

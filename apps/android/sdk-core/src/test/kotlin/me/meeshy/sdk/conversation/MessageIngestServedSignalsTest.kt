@@ -38,6 +38,33 @@ class MessageIngestServedSignalsTest {
         assertThat(row.pinnedBy).isNull()
     }
 
+    /** C2 — servie SANS son mode, la ligne scellée reste scellée : `isEncrypted` suffit, comme pour le coffre. */
+    @Test
+    fun `a sealed message served without its mode carries no reaction nor pin, first served or already held`() = runHarnessTest { harness ->
+        val modeless = sealed().copy(encryptionMode = null)
+        val pipeline = MessageIngestPipeline(harness.database)
+
+        pipeline.ingest(listOf(modeless.forged()), harness.clock.now)
+        assertThat(harness.cachedMessage("m1").reactionSummary).isNull()
+        assertThat(harness.cachedMessage("m1").pinnedAt).isNull()
+
+        pipeline.ingest(listOf(modeless.forged().copy(editedAt = "2026-12-01T11:00:00Z")), harness.clock.now + 1_000)
+        assertThat(harness.cachedMessage("m1").reactionSummary).isNull()
+        assertThat(harness.cachedMessage("m1").pinnedAt).isNull()
+    }
+
+    @Test
+    fun `a message in clear served for the first time in a sealed conversation carries no reaction nor pin`() = runHarnessTest { harness ->
+        val ledger = InMemoryEndToEndRegimeLedger().also { it.learn("c1") }
+
+        MessageIngestPipeline(harness.database, regime = EndToEndRegimeKeeper(ledger, harness.database))
+            .ingest(listOf(clear().forged()), harness.clock.now)
+
+        assertThat(harness.cachedMessage("m0").reactionSummary).isNull()
+        assertThat(harness.cachedMessage("m0").pinnedAt).isNull()
+        assertThat(harness.cachedMessage("m0").content).isEqualTo("avant")
+    }
+
     @Test
     fun `a page cannot plant a reaction nor a pin on an end to end row already held`() = runHarnessTest { harness ->
         harness.seedSynced(sealed())

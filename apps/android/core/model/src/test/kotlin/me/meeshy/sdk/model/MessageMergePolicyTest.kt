@@ -211,6 +211,19 @@ class MessageMergePolicyTest {
         assertThat(outcome.changed).isFalse()
     }
 
+    /** #24341 (C2) — the gateway serves the sealed row WITHOUT its mode: `isEncrypted` alone seals it, as the vault reads it. */
+    @Test
+    fun `a served page cannot plant a reaction nor a pin on a sealed message served without its mode`() {
+        val local = message().copy(isEncrypted = true)
+        val forged = message(reactionSummary = mapOf("💔" to 1), pinnedAt = "2026-06-01T12:00:00Z").copy(isEncrypted = true, pinnedBy = "u2")
+
+        val outcome = MessageMergePolicy.merge(local, forged)
+
+        assertThat(outcome.message.reactionSummary).isNull()
+        assertThat(outcome.message.pinnedAt).isNull()
+        assertThat(outcome.message.pinnedBy).isNull()
+    }
+
     @Test
     fun `a pending pin keeps the local pin state`() {
         val local = message(pinnedAt = "2026-06-01T12:00:00Z")

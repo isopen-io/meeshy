@@ -132,7 +132,11 @@ class PendingRowEventBufferTest {
             PendingRowEvents(t0, reactions = listOf(PendingReaction("💔", 1)), tombstone = PendingTombstone("2026-01-01T11:00:00Z")),
         ).message!!
 
+        val modeless = message { it.copy(content = "[Encrypted]", isEncrypted = true) }
+        val onModeless = PendingRowEventReplay.apply(modeless, PendingRowEvents(t0, reactions = listOf(PendingReaction("💔", 1)))).message!!
+
         assertThat(reacted.reactionSummary).isNull()
+        assertThat(onModeless.reactionSummary).isNull()
         assertThat(masked.reactionSummary).isNull()
         assertThat(masked.deletedAt).isEqualTo("2026-01-01T11:00:00Z")
     }

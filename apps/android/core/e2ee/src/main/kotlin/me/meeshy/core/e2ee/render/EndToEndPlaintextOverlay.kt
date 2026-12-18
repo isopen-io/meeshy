@@ -26,6 +26,8 @@ import me.meeshy.sdk.model.EndToEndSeal
  * supprimé, sans plus aucun clair au coffre.
  *
  * La projection ne dit jamais quoi EFFACER (#24341) : l'état d'une ligne (échue, vue une fois) vient de la passerelle.
+ * Une vue unique que la ligne dit ouverte par ce lecteur ne reçoit plus rien du coffre, même s'il tient encore son clair :
+ * une annonce de la passerelle la masque sans le vider.
  */
 public object EndToEndPlaintextOverlay {
 
@@ -43,7 +45,7 @@ public object EndToEndPlaintextOverlay {
         conversationId: String,
         readerUserId: String,
     ): ApiMessage {
-        if (!isCandidate(message) || message.deletedAt != null) return message
+        if (!isCandidate(message) || message.deletedAt != null || message.isViewOnceOpenedByMe) return message
         val entry = keysOf(message, readerUserId).firstNotNullOfOrNull { entries[it] }
         val readable = entry as? E2eePlaintextEntry.Readable ?: return withSealReason(message, entry, conversationId, readerUserId)
         if (!isInPlace(readable.content, readable.senderUserId, message, conversationId)) return message

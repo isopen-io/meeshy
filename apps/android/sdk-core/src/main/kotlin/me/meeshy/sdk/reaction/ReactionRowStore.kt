@@ -32,7 +32,7 @@ class ReactionRowStore internal constructor(private val updater: CachedMessageUp
      * ne viennent que de signaux chiffrés. Un message encore inconnu se juge à son arrivée (`PendingRowEventReplay`).
      */
     suspend fun admitsServedEcho(messageId: String, conversationSealed: Boolean): Boolean =
-        ServedSignalAdmission.applies(conversationSealed, updater.find(messageId)?.encryptionMode)
+        ServedSignalAdmission.applies(conversationSealed, updater.find(messageId))
 
     /**
      * Range l'écho socket d'une réaction. Rend `true` quand les LIGNES ont bougé (faux : doublon, borne atteinte ou

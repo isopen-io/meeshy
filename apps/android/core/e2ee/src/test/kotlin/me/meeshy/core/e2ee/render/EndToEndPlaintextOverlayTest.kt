@@ -145,6 +145,16 @@ class EndToEndPlaintextOverlayTest {
         assertThat(shown(clear, mapOf("m1" to readable("autre")))).isEqualTo(clear)
     }
 
+    /** #24341 — une ouverture seulement ANNONCÉE ne vide plus le coffre : la projection, elle, ne montre plus rien. */
+    @Test
+    fun anOpenedViewOnce_neverShowsThePlaintextTheVaultStillHolds() {
+        val opened = served().copy(isViewOnce = true, consumedByMe = true)
+        val unopened = served().copy(isViewOnce = true, consumedByMe = false)
+
+        assertThat(shown(opened, mapOf("m1" to readable("Bonjour")))).isEqualTo(opened)
+        assertThat(shown(unopened, mapOf("m1" to readable("Bonjour"))).content).isEqualTo("Bonjour")
+    }
+
     @Test
     fun aGoneMessage_neverShowsItsPlaintext() {
         val deleted = served().copy(deletedAt = "2026-11-01T10:00:00Z")
