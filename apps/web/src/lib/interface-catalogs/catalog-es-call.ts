@@ -23,6 +23,7 @@ const esCall = {
   'call.mic.unmute': 'Activar micrófono',
   'call.mic.muted': 'Micrófono silenciado',
   'call.peer.muted': 'Contacto silenciado',
+  'call.status.signaling': 'Servidor desconectado',
   'call.camera.on': 'Activar cámara',
   'call.camera.off': 'Desactivar cámara',
   'call.camera.switch': 'Cambiar de cámara',

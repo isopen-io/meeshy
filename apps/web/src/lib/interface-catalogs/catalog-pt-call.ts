@@ -23,6 +23,7 @@ const ptCall = {
   'call.mic.unmute': 'Ativar microfone',
   'call.mic.muted': 'Microfone desativado',
   'call.peer.muted': 'Contacto sem som',
+  'call.status.signaling': 'Servidor desconectado',
   'call.camera.on': 'Ativar câmara',
   'call.camera.off': 'Desativar câmara',
   'call.camera.switch': 'Trocar de câmara',
