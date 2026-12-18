@@ -12,18 +12,60 @@
  * comme le repli mémoire du `CacheStore`.
  */
 import type { Redis } from 'ioredis';
-import type { BringRecipientIndex } from './bringService';
+import type { BringPin, BringRecipientIndex } from './bringService';
 
 const recipientKey = (toUserId: string) => `bring:to:${toUserId}`;
 
-export function redisBringRecipients(client: Redis): BringRecipientIndex {
+/**
+ * Le registre des Brings vivants d'un destinataire (#23426) : un hachage SANS durée de vie, champ = expéditeur,
+ * valeur = `<échéance en ms>:<état>`. La production tourne en `volatile-lru`, qui n'évince que les clés à durée de
+ * vie : celle-ci reste, et un blocage retrouve un Bring dont la paire a disparu. Il ne grossit pas : chaque
+ * épinglage retire les entrées échues du même destinataire, et l'arrêt comme le retrait retirent la leur.
+ */
+const liveKey = (toUserId: string) => `bring:live:${toUserId}`;
+
+const PIN_SCRIPT = `
+redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
+local entries = redis.call('HGETALL', KEYS[1])
+for i = 1, #entries, 2 do
+  local due = tonumber(string.match(entries[i + 1], '^(%d+):'))
+  if due == nil or due <= tonumber(ARGV[3]) then redis.call('HDEL', KEYS[1], entries[i]) end
+end
+return 1`;
+
+const UNPIN_SCRIPT = `
+local value = redis.call('HGET', KEYS[1], ARGV[1])
+if value and string.find(value, ARGV[2], 1, true) then redis.call('HDEL', KEYS[1], ARGV[1]) return 1 end
+return 0`;
+
+const encodePin = (entry: BringPin): string => `${Math.floor(entry.expiresAtMs)}:${entry.state}`;
+
+/** L'état d'une valeur épinglée, s'il n'est pas échu à `nowMs`. */
+function livePinState(raw: string | null, nowMs: number): string | null {
+  const match = raw === null ? null : /^(\d+):([\s\S]*)$/.exec(raw);
+  return match && Number(match[1]) > nowMs ? match[2] : null;
+}
+
+const bringIdMarker = (bringId: string) => `"bringId":${JSON.stringify(bringId)}`;
+
+export function redisBringRecipients(client: Redis, now: () => number = Date.now): BringRecipientIndex {
   return {
     add: async (toUserId, fromUserId, ttlSeconds) => {
       const replies = await client.multi().sadd(recipientKey(toUserId), fromUserId).expire(recipientKey(toUserId), ttlSeconds).exec();
       const failure = (replies ?? []).find(([error]) => error !== null)?.[0];
       if (replies === null || failure) throw failure ?? new Error('bring recipient index not written');
     },
-    senders: async (toUserId) => client.smembers(recipientKey(toUserId)),
+    senders: async (toUserId) => {
+      const [indexed, pinned] = await Promise.all([client.smembers(recipientKey(toUserId)), client.hkeys(liveKey(toUserId))]);
+      return [...new Set([...indexed, ...pinned])];
+    },
+    pin: async (entry) => {
+      await client.eval(PIN_SCRIPT, 1, liveKey(entry.toUserId), entry.fromUserId, encodePin(entry), String(now()));
+    },
+    pinned: async (toUserId, fromUserId) => livePinState(await client.hget(liveKey(toUserId), fromUserId), now()),
+    unpin: async (toUserId, fromUserId, bringId) => {
+      await client.eval(UNPIN_SCRIPT, 1, liveKey(toUserId), fromUserId, bringIdMarker(bringId));
+    },
   };
 }
 
@@ -31,6 +73,8 @@ const SWEEP_ABOVE = 1000;
 
 export function memoryBringRecipients(now: () => number = Date.now): BringRecipientIndex {
   const index = new Map<string, Map<string, number>>();
+  const pins = new Map<string, Map<string, string>>();
+  const pinsOf = (toUserId: string): Map<string, string> => pins.get(toUserId) ?? new Map<string, string>();
   const live = (toUserId: string): Map<string, number> => {
     const senders = index.get(toUserId) ?? new Map<string, number>();
     const at = now();
@@ -45,7 +89,20 @@ export function memoryBringRecipients(now: () => number = Date.now): BringRecipi
       senders.set(fromUserId, now() + ttlSeconds * 1000);
       index.set(toUserId, senders);
     },
-    senders: async (toUserId) => [...live(toUserId).keys()],
+    senders: async (toUserId) => [...new Set([...live(toUserId).keys(), ...pinsOf(toUserId).keys()])],
+    pin: async (entry) => {
+      const at = now();
+      const kept = [...pinsOf(entry.toUserId)].filter(([, raw]) => livePinState(raw, at) !== null);
+      pins.set(entry.toUserId, new Map([...kept, [entry.fromUserId, encodePin(entry)]]));
+    },
+    pinned: async (toUserId, fromUserId) => livePinState(pinsOf(toUserId).get(fromUserId) ?? null, now()),
+    unpin: async (toUserId, fromUserId, bringId) => {
+      const current = pinsOf(toUserId);
+      if (!current.get(fromUserId)?.includes(bringIdMarker(bringId))) return;
+      const left = [...current].filter(([sender]) => sender !== fromUserId);
+      if (left.length === 0) pins.delete(toUserId);
+      else pins.set(toUserId, new Map(left));
+    },
   };
 }
 

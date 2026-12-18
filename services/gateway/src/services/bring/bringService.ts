@@ -108,6 +108,24 @@ export type BringDeps = {
 export type BringRecipientIndex = {
   readonly add: (toUserId: string, fromUserId: string, ttlSeconds: number) => Promise<void>;
   readonly senders: (toUserId: string) => Promise<readonly string[]>;
+  /**
+   * Le REGISTRE des Brings vivants (#23426) : sans durée de vie, donc hors d'atteinte de `volatile-lru`, qui n'évince
+   * que les clés qui en portent une — la paire et l'état peuvent disparaître pendant qu'un téléphone sonne. Chaque
+   * écriture retire ce qui est échu ; l'arrêt et le retrait retirent l'entrée de LEUR Bring.
+   */
+  readonly pin: (entry: BringPin) => Promise<void>;
+  /** L'état épinglé de la paire orientée, s'il n'est pas échu ; sinon `null`. */
+  readonly pinned: (toUserId: string, fromUserId: string) => Promise<string | null>;
+  /** Retire l'entrée de la paire si elle porte CE Bring : celle d'un Bring plus récent reste. */
+  readonly unpin: (toUserId: string, fromUserId: string, bringId: string) => Promise<void>;
+};
+
+export type BringPin = {
+  readonly toUserId: string;
+  readonly fromUserId: string;
+  readonly bringId: string;
+  readonly expiresAtMs: number;
+  readonly state: string;
 };
 
 export type BringRefusal = { readonly ok: false; readonly status: number; readonly code: BringErrorCode; readonly message: string };
@@ -307,7 +325,10 @@ async function inFlightStrict(deps: BringDeps, fromUserId: string, toUserId: str
   return parseState(await deps.cache.getStrict(pairKey(fromUserId, toUserId)));
 }
 
-/** Arrête chaque paire ; une paire illisible n'empêche pas les autres, et l'échec remonte à la fin. */
+/**
+ * Arrête chaque paire ; une paire illisible n'empêche pas les autres, et l'échec remonte à la fin. Une paire évincée
+ * (#23426) se retrouve par le registre des Brings vivants, que `volatile-lru` ne peut pas prendre.
+ */
 async function settleEach(
   deps: BringDeps,
   pairs: ReadonlyArray<readonly [string, string]>,
@@ -316,7 +337,7 @@ async function settleEach(
   const failures: unknown[] = [];
   for (const [fromUserId, toUserId] of pairs) {
     try {
-      const state = await inFlightStrict(deps, fromUserId, toUserId);
+      const state = (await inFlightStrict(deps, fromUserId, toUserId)) ?? parseState(await deps.recipients.pinned(toUserId, fromUserId));
       if (state) await stop(state);
     } catch (error) {
       failures.push(error);
@@ -393,6 +414,7 @@ async function withdraw(deps: BringDeps, state: BringState, counted: boolean): P
   await deps.cache.del(rangKey(state.bringId));
   await releasePairIfMine(deps, state);
   await deps.cache.del(phaseKey(state.bringId));
+  await deps.recipients.unpin(state.toUserId, state.fromUserId, state.bringId).catch(() => undefined);
   if (counted && state.perDay !== null) await deps.quota.release(state.perDay, state.quotaKey);
 }
 
@@ -453,6 +475,7 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
 
   try {
     await deps.recipients.add(toUserId, fromUserId, WINDOW_SECONDS);
+    await deps.recipients.pin({ toUserId, fromUserId, bringId: state.bringId, expiresAtMs: Date.parse(state.expiresAt), state: JSON.stringify(state) });
   } catch {
     await withdraw(deps, state, false);
     return UNAVAILABLE;
@@ -582,6 +605,7 @@ async function settle(deps: BringDeps, state: BringState, reason: BringStopReaso
   }
   const verdict = await mayHaveRungBeforeStop(deps, state, audience);
   await deps.cache.del(rangKey(state.bringId));
+  await deps.recipients.unpin(state.toUserId, state.fromUserId, state.bringId).catch((error: unknown) => deps.report('Bring pin not removed', error));
   if (!verdict.rang) return;
 
   const stopped: BringStoppedEventData = {
