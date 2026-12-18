@@ -123,7 +123,7 @@ describe('ce que l’écran dit', () => {
 
   test('l’indice « pas encore répondu » ne suit que l’attente : ni l’appel, ni la sonnerie (#24240, `CallOutgoingStatus.hint`)', () => {
     const sonne = { a: member({ link: 'connecting' }) };
-    expect(callStatusHintKey({ ...base, callId: 'c', waitedLong: true, phase: { kind: 'outgoing' } })).toBe('call.outgoing.waiting.hint');
+    expect(callStatusHintKey({ ...base, callId: 'c', waitedLong: true, phase: { kind: 'outgoing' } })).toBe('callControls.outgoing.waiting.hint');
     expect(callStatusHintKey({ ...base, callId: 'c', phase: { kind: 'outgoing' } })).toBeNull();
     expect(callStatusHintKey({ ...base, callId: 'c', waitedLong: true, members: sonne, phase: { kind: 'outgoing' } })).toBeNull();
     expect(callStatusHintKey({ ...base, callId: 'c', waitedLong: true, phase: { kind: 'connecting' } })).toBeNull();

@@ -17,7 +17,6 @@ const frCall = {
   'call.decline': 'Refuser',
   'call.outgoing.ringing': 'Appel…',
   'call.outgoing.waiting': 'En attente du correspondant…',
-  'call.outgoing.waiting.hint': 'Le correspondant n’a pas encore répondu.',
   'call.outgoing.peerRinging': 'Sonnerie…',
   'call.connecting': 'Connexion…',
   'call.reconnecting': 'Reconnexion…',

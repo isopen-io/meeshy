@@ -17,7 +17,6 @@ const itCall = {
   'call.decline': 'Rifiuta',
   'call.outgoing.ringing': 'Chiamata…',
   'call.outgoing.waiting': 'In attesa dell’altra persona…',
-  'call.outgoing.waiting.hint': 'L’altra persona non ha ancora risposto.',
   'call.outgoing.peerRinging': 'Squillo…',
   'call.connecting': 'Connessione…',
   'call.reconnecting': 'Riconnessione…',

@@ -17,7 +17,6 @@ const enCall = {
   'call.decline': 'Decline',
   'call.outgoing.ringing': 'Calling…',
   'call.outgoing.waiting': 'Waiting for the other person…',
-  'call.outgoing.waiting.hint': 'The other person hasn’t answered yet.',
   'call.outgoing.peerRinging': 'Ringing…',
   'call.connecting': 'Connecting…',
   'call.reconnecting': 'Reconnecting…',

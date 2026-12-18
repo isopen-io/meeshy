@@ -577,7 +577,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
       )}
       {hintKey === null ? null : (
         <p className="text-mini" style={{ color: INK_2 }} data-call-status-hint="">
-          {t(hintKey)}
+          {translateCallControls(language, hintKey)}
         </p>
       )}
       {videoRinging && call.preview !== null ? (

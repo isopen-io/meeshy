@@ -1,6 +1,7 @@
 import type { CallErrorCode } from '@meeshy/shared/types/video-call';
 
 import type { InterfaceCatalogKey } from '@/lib/i18n-catalog';
+import type { CallControlsCatalogKey } from '@/lib/i18n-call-controls-catalog';
 
 import { RELAY_REQUIRED } from './call-address-privacy';
 import { type ActiveCall, type CallEndReason, type CallMember } from './call-store';
@@ -46,8 +47,8 @@ const outgoingKey = (call: Pick<ActiveCall, 'callId'> & Partial<Pick<ActiveCall,
 };
 
 /** L'indice sous « En attente du correspondant… », et sous lui seul (`CallOutgoingStatus.hint`, iOS). */
-export const callStatusHintKey = (call: StatusInput): PlainCallKey | null =>
-  call.phase.kind === 'outgoing' && outgoingKey(call) === 'call.outgoing.waiting' ? 'call.outgoing.waiting.hint' : null;
+export const callStatusHintKey = (call: StatusInput): CallControlsCatalogKey | null =>
+  call.phase.kind === 'outgoing' && outgoingKey(call) === 'call.outgoing.waiting' ? 'callControls.outgoing.waiting.hint' : null;
 
 /** Le libellé sous le nom — `nil` une fois connecté : c'est la durée qui parle. */
 export function callStatusKey(call: StatusInput): PlainCallKey | null {

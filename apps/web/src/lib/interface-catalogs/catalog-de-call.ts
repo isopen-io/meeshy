@@ -17,7 +17,6 @@ const deCall = {
   'call.decline': 'Ablehnen',
   'call.outgoing.ringing': 'Anruf…',
   'call.outgoing.waiting': 'Warten auf die andere Person…',
-  'call.outgoing.waiting.hint': 'Die andere Person hat noch nicht geantwortet.',
   'call.outgoing.peerRinging': 'Klingelt …',
   'call.connecting': 'Verbinden…',
   'call.reconnecting': 'Neu verbinden…',
