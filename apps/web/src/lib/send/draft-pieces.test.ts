@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { endToEndRegimeLedger } from '@/lib/end-to-end-regime-ledger';
 
 import { pendingAttachmentOf, type PendingAttachment } from './attachments';
+import type { ComposeProtection } from './compose-protection';
 import type { DeviceRecords } from './device-records';
 import {
   createDraftPiecesStore,
@@ -190,19 +191,40 @@ describe('fail-closed : rien de durable pour le chiffré de bout en bout ni pour
     expect([...records.rows.keys()]).toEqual([]);
   });
 
-  test.each([
+  test('à la lecture, une conversation fermée au clair ne rend rien et efface ce qui était rangé avant', async () => {
+    const records = recordsOf();
+    await createDraftPiecesStore({ records }).save('u_1', SEALED, [photo()], OPEN);
+    seal(SEALED);
+
+    expect(await createDraftPiecesStore({ records }).load('u_1', SEALED)).toEqual([]);
+
+    expect([...records.rows.keys()]).toEqual([]);
+  });
+
+  test('à la lecture, une conversation SERVIE e2ee ne rend rien non plus', async () => {
+    const records = recordsOf();
+    await createDraftPiecesStore({ records }).save('u_1', 'c-servie', [photo()], OPEN);
+
+    expect(await createDraftPiecesStore({ records }).load('u_1', 'c-servie', { servedMode: 'e2ee' })).toEqual([]);
+
+    expect([...records.rows.keys()]).toEqual([]);
+  });
+
+  describe.each<readonly [string, ComposeProtection]>([
     ['vue unique', { viewOnce: true }],
     ['flou', { blurred: true }],
     ['éphémère', { ephemeralSeconds: 60 }],
     ['flamme-œil', { ephemeralSeconds: 0 }],
-  ])('une composition protégée (%s) n’écrit rien et efface ce qui était rangé', async (_label, protection) => {
-    const records = recordsOf();
-    const store = createDraftPiecesStore({ records });
-    await store.save('u_1', 'c-1', [photo()], OPEN);
+  ])('une composition protégée (%s)', (_label, protection) => {
+    test('n’écrit rien et efface ce qui était rangé', async () => {
+      const records = recordsOf();
+      const store = createDraftPiecesStore({ records });
+      await store.save('u_1', 'c-1', [photo()], OPEN);
 
-    expect(await store.save('u_1', 'c-1', [photo()], { protection })).toBe('withheld');
+      expect(await store.save('u_1', 'c-1', [photo()], { protection })).toBe('withheld');
 
-    expect([...records.rows.keys()]).toEqual([]);
+      expect([...records.rows.keys()]).toEqual([]);
+    });
   });
 
   test('CONTRASTE — un effet seulement décoratif ne protège rien : les pièces sont gardées', async () => {

@@ -11,8 +11,9 @@ import { draftStore, type DraftStore } from '@/lib/send/draft-store';
  * LE TEXTE passe par le magasin de brouillons du message (`draftStore`, sur
  * le disque, purgé à la déconnexion du compte) sous la clé `comment.<post>`.
  * LES PIÈCES sont tenues en MÉMOIRE : un `File` ne se range pas dans
- * `localStorage`, et le composeur de message ne les garde pas non plus au
- * rechargement — après un rechargement, le texte revient, les pièces non.
+ * `localStorage` — après un rechargement, le texte revient, les pièces non.
+ * Le composeur de message, lui, les range dans IndexedDB (`draft-pieces.ts`,
+ * #24425).
  */
 export type CommentDraft = { readonly text: string; readonly pending: readonly PendingAttachment[] };
 

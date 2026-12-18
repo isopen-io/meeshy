@@ -51,6 +51,7 @@ import type { ImposedReplyProtection } from '@meeshy/shared/utils/reply-protecti
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import type { ComposerDraftReport } from '@/lib/view/use-draft';
+import { useDraftPieces, type DraftPiecesPort } from '@/lib/view/use-draft-pieces';
 import type { ReplyToPreview } from '@/lib/view/use-reply-preview';
 import { useComposerInserts } from '@/lib/view/composer-insert';
 import { useComposeLanguage } from '@/lib/view/use-compose-language';
@@ -153,6 +154,7 @@ export const Composer = memo(function Composer({
   guestAttachments,
   refill,
   voicemail,
+  draftPieces,
 }: {
   /** LE PRISME DU LECTEUR (#5828) — repli de la langue d'écriture quand
    * aucune détection ne tranche : `useComposeLanguage` lit `preferred[0]`,
@@ -214,6 +216,8 @@ export const Composer = memo(function Composer({
   /** Le brouillon d'un envoi qui n'est pas parti (#20075, #20197) — texte, pièces, lieu —, repris une fois, avant ce qu'on a tapé depuis. */
   refill?: ComposerRefill;
   voicemail?: ComposerVoicemail;
+  /** Les pièces du brouillon (#24425) : reprises au montage, rangées à chaque sélection. Absent ⇒ rien de durable. */
+  draftPieces?: DraftPiecesPort | undefined;
   /**
    * LA GRAINE DU BROUILLON RESTAURÉ (#6175) — lue UNE fois au montage
    * (`useState` paresseux ci-dessous), jamais relue après : c'est l'hôte
@@ -319,6 +323,7 @@ export const Composer = memo(function Composer({
      ce que la citation impose ; la baguette (#24424, § E) la règle. Flou et vue unique restent exclusifs (#7667). */
   const shield = useComposerProtection({ stickyProtection, draft, imposed: imposedProtection, language: uiLanguage });
   const { protection, effective } = shield;
+  useDraftPieces({ port: draftPieces, pending, setPending, protection: effective, onNotKept: () => setFileRefusal(translate(uiLanguage, 'composer.draftPieces.notKept')) });
   const wand = useComposerWand({ protection: shield, scope });
   const wandMenuId = useId();
   useEffect(() => browserIdle(() => void loadWandMenu()), []);

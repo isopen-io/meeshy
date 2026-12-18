@@ -10,6 +10,7 @@ const frComposerAttach = {
   'composer.refused.tooLarge': '« {name} » dépasse {max} Mo — trop lourd pour un envoi direct',
   'composer.refused.count': 'Pas plus de {max} pièces jointes par message',
   'composer.refused.duplicate': '« {name} » est déjà dans l’envoi — une même image ne part pas deux fois',
+  'composer.draftPieces.notKept': 'Pièces jointes trop lourdes pour être gardées sur l’appareil : un rechargement les perdra, le texte reste',
   'composer.attach.count.one': '{count} jointe',
   'composer.attach.count.other': '{count} jointes',
   'composer.attach.photo': 'Photos',

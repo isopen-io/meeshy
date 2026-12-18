@@ -1,19 +1,138 @@
-import type { PendingAttachment } from '@/lib/send/attachments';
-import type { ComposeProtection } from '@/lib/send/compose-protection';
-import type { DraftPiecesOutcome } from '@/lib/send/draft-pieces';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { addPendingAttachment, fileSignature, type PendingAttachment } from '@/lib/send/attachments';
+import { isProtectedComposition, type ComposeProtection } from '@/lib/send/compose-protection';
+import type { DraftPiecesOutcome, DraftPiecesStore } from '@/lib/send/draft-pieces';
+
+/**
+ * **LES PIÈCES DU BROUILLON, CÔTÉ COMPOSEUR** (#24425) — le composeur possède
+ * `pending` ; ce port lit et range ce qui s'y trouve, sous UNE liaison
+ * (lecteur, conversation). L'hôte le fabrique (`useDraftPiecesPort`), le
+ * composeur le consomme (`useDraftPieces`) : sans port, rien n'est lu ni rangé.
+ */
 export type DraftPiecesPort = {
+  /** (lecteur, conversation) — quand elle change, les pièces en mémoire de l'ancienne liaison sont lâchées. */
   readonly binding: string;
   readonly load: () => Promise<readonly PendingAttachment[]>;
   readonly save: (pieces: readonly PendingAttachment[], protection: ComposeProtection) => Promise<DraftPiecesOutcome>;
 };
 
-export function useDraftPieces(_params: {
+/** Les pièces reprises passent EN TÊTE, avant ce qu'on a choisi pendant la lecture ; un doublon ne revient pas, la borne tient. */
+function withRestored(restored: readonly PendingAttachment[], current: readonly PendingAttachment[]): readonly PendingAttachment[] {
+  const present = new Set(current.map((piece) => fileSignature(piece.file)));
+  const fresh = restored.filter((piece) => !present.has(fileSignature(piece.file)));
+  return [...fresh, ...current].reduce<readonly PendingAttachment[]>((list, piece) => addPendingAttachment(list, piece), []);
+}
+
+const NOTHING: readonly PendingAttachment[] = [];
+
+const selectionKey = (pieces: readonly PendingAttachment[]): string => pieces.map((piece) => fileSignature(piece.file)).join('\u0001');
+
+/** Ce que le disque porte après une écriture : la sélection rangée, rien (gardée, trop lourde), ou l'inconnu (aucun IndexedDB). */
+function diskAfter(outcome: DraftPiecesOutcome, key: string): string | null {
+  if (outcome === 'kept') return key;
+  if (outcome === 'unavailable') return null;
+  return selectionKey(NOTHING);
+}
+
+/**
+ * Reprend les pièces rangées UNE fois par liaison, puis range chaque sélection.
+ *
+ * - **Rien ne se range avant que la lecture ait rendu** : la sélection vide du
+ *   montage effacerait sinon le brouillon qu'on s'apprête à relire.
+ * - **Une liaison qui change** (un autre compte prend l'onglet, #19626) lâche
+ *   les pièces en mémoire : elles ne se montrent ni ne se rangent sous l'autre.
+ *   Celles de l'ancien lecteur restent sous SA clé.
+ * - **Ce qui ne tient pas est DIT** (`onNotKept`) ; le texte, rangé ailleurs, reste.
+ * - **Relire ne réécrit rien** : une sélection identique à ce que le disque
+ *   porte ne repart pas — sauf protection armée ou port neuf (régime servi
+ *   changé), qui doivent pouvoir l'effacer.
+ */
+export function useDraftPieces(params: {
   readonly port: DraftPiecesPort | undefined;
   readonly pending: readonly PendingAttachment[];
   readonly setPending: (update: (current: readonly PendingAttachment[]) => readonly PendingAttachment[]) => void;
   readonly protection: ComposeProtection;
   readonly onNotKept: () => void;
 }): void {
-  return undefined;
+  const { port, pending, setPending, protection } = params;
+  /* La liaison dont la lecture a rendu — une REF, remise à zéro dans le même tour que le changement de
+     liaison : un état n'y serait visible qu'au rendu suivant, et l'effet de rangement de ce tour-ci
+     effacerait le brouillon d'un lecteur revenu avant que l'autre ait lu. L'état ne sert qu'à relancer. */
+  const restoredFor = useRef<string | null>(null);
+  const [restoredTick, setRestoredTick] = useState(0);
+  const boundTo = useRef<string | null>(null);
+  /* Ce que le disque porte, selon la dernière lecture ou écriture, et sous quel port : relire ne réécrit
+     rien, mais un port neuf (la conversation passée e2ee) rejuge ce qui est rangé. `null` : inconnu. */
+  const onDisk = useRef<string | null>(null);
+  const judgedBy = useRef<DraftPiecesPort | undefined>(undefined);
+  const notKept = useRef(params.onNotKept);
+  notKept.current = params.onNotKept;
+  const protectionRef = useRef(protection);
+  protectionRef.current = protection;
+  const binding = port?.binding;
+
+  useEffect(() => {
+    if (port === undefined) return undefined;
+    if (boundTo.current !== null && boundTo.current !== port.binding) setPending(() => NOTHING);
+    boundTo.current = port.binding;
+    restoredFor.current = null;
+    onDisk.current = null;
+    let live = true;
+    port
+      .load()
+      .catch(() => NOTHING)
+      .then((restored) => {
+        if (!live) return;
+        onDisk.current = selectionKey(restored);
+        judgedBy.current = port;
+        restoredFor.current = port.binding;
+        if (restored.length > 0) setPending((current) => withRestored(restored, current));
+        setRestoredTick((tick) => tick + 1);
+      });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- relu par LIAISON, jamais quand l'hôte reconstruit le port.
+  }, [binding]);
+
+  const shielded = isProtectedComposition(protection);
+  useEffect(() => {
+    if (port === undefined || restoredFor.current !== port.binding) return;
+    const key = selectionKey(pending);
+    if (!shielded && key === onDisk.current && port === judgedBy.current) return;
+    onDisk.current = null;
+    judgedBy.current = port;
+    void port.save(pending, protectionRef.current).then((outcome) => {
+      onDisk.current = diskAfter(outcome, key);
+      if (outcome === 'too-heavy') notKept.current();
+    });
+  }, [port, restoredTick, pending, shielded]);
+}
+
+/** Le magasin est chargé au premier brouillon : le fil n'en paie rien à sa première peinture. */
+const loadDraftPiecesStore = (): Promise<DraftPiecesStore> => import('@/lib/send/draft-pieces-instance').then((module) => module.draftPieces);
+
+/**
+ * LE PORT DU FIL (#24425) — la clé est celle des brouillons de texte : la portée
+ * du lecteur (`u_<id>`) et la conversation OUVERTE ; son régime servi voyage
+ * jusqu'à la garde. Sans conversation résolue, aucun port : rien n'est lu.
+ */
+export function useDraftPiecesPort(params: {
+  readonly scope: string;
+  readonly conversationId: string | undefined;
+  readonly encryptionMode?: string | null | undefined;
+  readonly store?: () => Promise<DraftPiecesStore>;
+}): DraftPiecesPort | undefined {
+  const { scope, conversationId } = params;
+  const encryptionMode = params.encryptionMode ?? null;
+  const store = params.store ?? loadDraftPiecesStore;
+  return useMemo(() => {
+    if (conversationId === undefined) return undefined;
+    return {
+      binding: `${scope}\u0000${conversationId}`,
+      load: () => store().then((pieces) => pieces.load(scope, conversationId, { servedMode: encryptionMode })),
+      save: (pending, protection) => store().then((pieces) => pieces.save(scope, conversationId, pending, { protection, servedMode: encryptionMode })),
+    };
+  }, [store, scope, conversationId, encryptionMode]);
 }

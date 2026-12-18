@@ -122,17 +122,18 @@ describe('Composer — les pièces du brouillon reviennent après un rechargemen
     expect(el.querySelector('[aria-label="Ouvrir le menu des pièces jointes, 2 jointes"]')).not.toBeNull();
   });
 
-  test('rien n’est rangé avant que la lecture ait rendu : la sélection vide du montage n’efface pas le brouillon', async () => {
+  test('rien n’est rangé avant que la lecture ait rendu, et relire ne réécrit pas ce qui vient d’être lu', async () => {
     const port = fakePort('u_ada\u0000c-1');
-    mount(port);
+    const el = mount(port);
     await flush();
 
     expect(port.saves).toEqual([]);
 
     port.resolveLoad([piece('plage.jpg', 'image/jpeg')]);
-    await flush(() => port.saves.length > 0);
+    await flush(() => removeLabels(el).length === 1);
+    await flush();
 
-    expect(port.saves.at(-1)?.pieces).toEqual(['plage.jpg']);
+    expect(port.saves).toEqual([]);
   });
 
   test('une pièce ajoutée est rangée avec celles d’avant, à la suite', async () => {
@@ -208,6 +209,34 @@ describe('Composer — les pièces du brouillon reviennent après un rechargemen
 
     expect(bob.saves.flatMap((saved) => saved.pieces)).not.toContain('plage.jpg');
     expect(removeLabels(el)).toEqual([]);
+  });
+
+  test('aller-retour de compte avant que l’autre ait lu : le brouillon du premier n’est jamais effacé', async () => {
+    const ada = fakePort('u_ada\u0000c-1');
+    const el = mount(ada);
+    ada.resolveLoad([piece('plage.jpg', 'image/jpeg')]);
+    await flush(() => removeLabels(el).length === 1);
+
+    render(fakePort('u_bob\u0000c-1'));
+    await flush();
+    render(ada);
+    await flush(() => removeLabels(el).length === 1);
+
+    expect(ada.saves).toEqual([]);
+    expect(removeLabels(el)).toEqual(['Supprimer plage.jpg']);
+  });
+
+  test('la conversation servie e2ee après coup : le port neuf rejuge ce qui est rangé, même sans nouvelle pièce', async () => {
+    const clear = fakePort('u_ada\u0000c-1');
+    const el = mount(clear);
+    clear.resolveLoad([piece('plage.jpg', 'image/jpeg')]);
+    await flush(() => removeLabels(el).length === 1);
+
+    const sealed = fakePort('u_ada\u0000c-1', 'withheld');
+    render(sealed);
+    await flush(() => sealed.saves.length > 0);
+
+    expect(sealed.saves).toEqual([{ pieces: ['plage.jpg'], protection: {} }]);
   });
 
   test('sans port (commentaire, aperçu), le composeur ne range rien et ne lit rien', async () => {
