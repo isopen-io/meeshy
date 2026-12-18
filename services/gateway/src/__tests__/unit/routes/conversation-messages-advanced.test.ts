@@ -166,6 +166,7 @@ import { MessageReadStatusService } from '../../../services/MessageReadStatusSer
 import { clearPrivacyPreferencesCache } from '../../../services/preferences/privacy-cache';
 import { ConflictError } from '../../../errors/custom-errors';
 import { REACTION_LIMIT_REACHED_MESSAGE } from '@meeshy/shared/utils/reaction-limit';
+import { namedMentionMembers } from '../../helpers/named-mention-members';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -192,7 +193,7 @@ const makePrisma = (): any => ({
   },
   participant: {
     findFirst: jest.fn().mockResolvedValue(null),
-    findMany: jest.fn().mockResolvedValue([]),
+    findMany: jest.fn().mockImplementation(async (args: unknown) => namedMentionMembers(args)),
     // #14066 — l'auteur de l'édition est un membre ACTIF : sinon il ne cite personne.
     findUnique: jest.fn().mockResolvedValue({ userId: USER_ID, isActive: true, conversationId: CONV_ID }),
   },
@@ -810,10 +811,9 @@ describe('registerMessagesAdvancedRoutes', () => {
       );
     });
 
-    // `message:edited` ne fan qu'au salon de la conversation : quelqu'un que
-    // l'\u00e9dition vient de nommer n'y est pas forc\u00e9ment. C'est `mention:created`
-    // qui porte la nouvelle \u2014 et cette route, transport d'\u00e9dition PRIMAIRE du
-    // client iOS (`PUT /messages/:id`), n'en \u00e9mettait aucun.
+    // `message:edited` ne fan qu'au salon : un membre que l'\u00e9dition vient de nommer n'y est pas
+    // forc\u00e9ment. `mention:created` porte la nouvelle \u2014 et cette route, transport d'\u00e9dition
+    // PRIMAIRE du client iOS (`PUT /messages/:id`), n'en \u00e9mettait aucun.
     it('emits mention:created to the personal room of a newly mentioned user', async () => {
       fastify.mentionService = {
         extractMentionsWithParticipants: jest.fn().mockReturnValue(['bob']),
