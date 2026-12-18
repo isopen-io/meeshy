@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "composer.wand.protection", "androidName": "composer_wand_protection", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.wand.appearance", "androidName": "composer_wand_appearance", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.wand.continuous", "androidName": "composer_wand_continuous", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.reduce", "androidName": "composer_reduce", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.emoji.door", "androidName": "composer_emoji_door", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.emoji.large", "androidName": "composer_emoji_large", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.mention.door", "androidName": "composer_mention_door", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.send.editLabel", "androidName": "composer_save_edit", "status": "adopted" }
+      ]
+    }
+  }
+}
