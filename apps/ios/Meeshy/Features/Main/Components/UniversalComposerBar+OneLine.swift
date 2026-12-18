@@ -37,7 +37,7 @@ extension UniversalComposerBar {
     var wandButton: some View {
         let wand = wand
         return ComposerWandMenuButton(
-            count: wand.combo.count, tint: iconTint,
+            count: wand.combo.count, accent: servedAccent, tint: iconTint,
             rows: { ComposerWandMenu.rows(page: $0, current: wand.combo, recents: wand.recents, offer: wandOffer) },
             onRow: { row in
                 onAnyInteraction?()
@@ -137,7 +137,9 @@ extension UniversalComposerBar {
                     text = ComposerMentionTrigger.opening(text); focusTextField()
                 }
                 .padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.aboveAddDoorHeight) / 2)
-            case .wand: wandButton
+            case .wand:
+                wandButton
+                    .padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.aboveAddDoorHeight) / 2)
             }
         }
     }
