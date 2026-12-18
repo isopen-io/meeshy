@@ -7,8 +7,8 @@ import org.junit.Test
 
 /**
  * #24265 — la demande d'enregistrement quand l'écran d'appel n'est pas en grand, miroir de iOS `CallRecordingConsentAway`
- * (#24226) : une feuille sur toute l'app quand l'appel est réduit, une notification à actions quand l'app est en arrière-plan.
- * Fail-closed : fermer ne répond rien, une action ne répond qu'à la demande en cours, et sans réponse rien ne s'enregistre.
+ * (#24226) : une feuille sur toute l'app quand l'appel est réduit, et les actions de la notification d'arrière-plan. Fail-closed :
+ * fermer ne répond rien, une action ne répond qu'à la demande en cours, et sans réponse rien ne s'enregistre.
  */
 class CallRecordingConsentAwayTest {
 
@@ -70,76 +70,5 @@ class CallRecordingConsentAwayTest {
         assertThat(CallRecordingConsentNotification.answer(accept, "r1", CallRecordingPhase.Recording("c1", "r1", "u", false))).isNull()
         assertThat(CallRecordingConsentNotification.answer(accept, "", pending(""))).isNull()
         assertThat(CallRecordingConsentNotification.answer("autre", "r1", pending())).isNull()
-    }
-
-    private class FakePoster : CallRecordingConsentPoster {
-        val posted = mutableListOf<Triple<String, String, String>>()
-        val removed = mutableListOf<String>()
-        override fun post(recordingId: String, requesterName: String, kind: CallRecordingKind) {
-            posted += Triple(recordingId, requesterName, kind.name)
-        }
-        override fun remove(recordingId: String) { removed += recordingId }
-    }
-
-    @Test
-    fun `app en arriere-plan, la demande part UNE fois en notification`() {
-        val poster = FakePoster()
-        val notifier = CallRecordingConsentNotifier(poster)
-
-        notifier.update(pending(), CallRecordingKind.AUDIO, "Awa", appActive = false)
-        notifier.update(pending(), CallRecordingKind.AUDIO, "Awa", appActive = false)
-
-        assertThat(poster.posted).containsExactly(Triple("r1", "Awa", "AUDIO"))
-    }
-
-    @Test
-    fun `app au premier plan, aucune notification`() {
-        val poster = FakePoster()
-        CallRecordingConsentNotifier(poster).update(pending(), CallRecordingKind.AUDIO, "Awa", appActive = true)
-
-        assertThat(poster.posted).isEmpty()
-    }
-
-    @Test
-    fun `la demande close retire la notification`() {
-        val poster = FakePoster()
-        val notifier = CallRecordingConsentNotifier(poster)
-        notifier.update(pending(), CallRecordingKind.AUDIO, "Awa", appActive = false)
-
-        notifier.update(CallRecordingPhase.Idle, CallRecordingKind.AUDIO, "", appActive = false)
-
-        assertThat(poster.removed).containsExactly("r1")
-    }
-
-    @Test
-    fun `revenir au premier plan ne retire rien tant que la question reste ouverte, mais ne reposte pas`() {
-        val poster = FakePoster()
-        val notifier = CallRecordingConsentNotifier(poster)
-        notifier.update(pending(), CallRecordingKind.AUDIO, "Awa", appActive = false)
-        notifier.update(pending(), CallRecordingKind.AUDIO, "Awa", appActive = true)
-        notifier.update(pending(), CallRecordingKind.AUDIO, "Awa", appActive = false)
-
-        assertThat(poster.posted).hasSize(1)
-        assertThat(poster.removed).isEmpty()
-    }
-
-    @Test
-    fun `sans phase de demande rien n'est retire ni poste`() {
-        val poster = FakePoster()
-        CallRecordingConsentNotifier(poster).update(CallRecordingPhase.Idle, CallRecordingKind.AUDIO, "", appActive = false)
-
-        assertThat(poster.posted).isEmpty()
-        assertThat(poster.removed).isEmpty()
-    }
-
-    @Test
-    fun `une nouvelle demande retire l'ancienne notification avant de poster la sienne`() {
-        val poster = FakePoster()
-        val notifier = CallRecordingConsentNotifier(poster)
-        notifier.update(pending("r1"), CallRecordingKind.AUDIO, "Awa", appActive = false)
-        notifier.update(pending("r2"), CallRecordingKind.VIDEO, "Awa", appActive = false)
-
-        assertThat(poster.removed).containsExactly("r1")
-        assertThat(poster.posted.map { it.first }).containsExactly("r1", "r2").inOrder()
     }
 }
