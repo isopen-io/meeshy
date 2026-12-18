@@ -109,10 +109,12 @@ import { join } from 'node:path';
 
 import { conversationPreviewString } from '@meeshy/shared/utils/conversation-preview-strings';
 
+import { awaitCondition } from './lib/await-fact.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { listedRowCount, revealRow } from './lib/reveal-row.mjs';
 import { INSTANT } from './lib/instant.mjs';
+import { topBandSettled } from './lib/screen-top.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
 /* Le serveur vit dans `lib/` depuis #6988 : celui qui était écrit ici
@@ -740,7 +742,21 @@ const headerPage = await headerContext.newPage();
 await headerPage.clock.setFixedTime(INSTANT);
 await headerPage.goto(`${BASE}/chats`, { waitUntil: 'load' });
 await headerPage.waitForSelector('[data-row]');
-await headerPage.waitForTimeout(200);
+/* La rangée d'en-tête est lue quand elle a FINI d'entrer (#24573) : le bandeau du
+   haut assis (la bannière du joueur arrive après le premier rendu et descend la
+   colonne de sa hauteur, `lib/screen-top.mjs`), puis le titre posé et opaque et
+   ses quatre portes montées. Expirée, la seconde attente rend la main et
+   `rangeeTenue` nomme ce qui manque, au lieu d'un délai fixe qui jugeait la machine. */
+await topBandSettled(headerPage);
+await awaitCondition(headerPage, () => {
+  const h1 = document.querySelector('h1');
+  return (
+    h1 !== null &&
+    h1.textContent === 'Chats' &&
+    Number(getComputedStyle(h1).opacity) === 1 &&
+    document.querySelectorAll('header > a, header > button').length === 4
+  );
+});
 
 /** Ce que la rangée d'en-tête montre et laisse toucher — relevé au repos, bande révélée, puis au retour. */
 const rangeeDEnTete = (page) =>
