@@ -7,6 +7,8 @@ import { createDeviceTranslationCache, type KeyValueStore } from '@/lib/device-t
 import { createDeviceTranslationScheduler, type OfferedMessage } from '@/lib/device-translation/scheduler';
 import { endToEndRegimeLedger } from '@/lib/end-to-end-regime-ledger';
 import { memoryDeviceRecords } from '@/lib/send/device-records';
+import { createDraftPiecesStore } from '@/lib/send/draft-pieces';
+import { pendingAttachmentOf } from '@/lib/send/attachments';
 import { createDraftStore } from '@/lib/send/draft-store';
 import { localMessageOf } from '@/lib/send/local-message';
 import { createOutboxDurability, outboxRecordKey } from '@/lib/send/outbox-durability';
@@ -45,8 +47,8 @@ const memoryStorage = (): StorageLike & { readonly raw: Map<string, string> } =>
 };
 
 describe('la liste noire — chaque stockage durable qui peut porter le contenu d’une conversation est nommé', () => {
-  test('les cinq puits connus, chacun avec le site qui le garde', () => {
-    expect(DURABLE_PLAINTEXT_SINKS.map(({ id }) => id).sort()).toEqual(['device-translation', 'drafts', 'outbox', 'query-cache', 'shell-widgets']);
+  test('les six puits connus, chacun avec le site qui le garde', () => {
+    expect(DURABLE_PLAINTEXT_SINKS.map(({ id }) => id).sort()).toEqual(['device-translation', 'draft-pieces', 'drafts', 'outbox', 'query-cache', 'shell-widgets']);
   });
 
   test('chaque site de garde existe et consulte la garde que la liste lui prête', () => {
@@ -100,6 +102,30 @@ describe('les brouillons (`meeshy.draft.*`)', () => {
     createDraftStore(backend).setDraft('u_1', CLEAR, { text: 'à finir', language: 'fr', protection: {} });
 
     expect(createDraftStore(backend).getDraft('u_1', CLEAR)?.text).toBe('à finir');
+  });
+});
+
+describe('les pièces du brouillon (`composer-draft-pieces:*`, #24425)', () => {
+  test('les pièces d’une conversation fermée au clair restent en mémoire ; celles d’une conversation claire survivent au rechargement', async () => {
+    seal(SEALED);
+    const rows = new Map<string, unknown>();
+    const records = { load: async (key: string) => rows.get(key), save: async (key: string, value: unknown) => void (value === undefined ? rows.delete(key) : rows.set(key, value)) };
+    const store = createDraftPiecesStore({ records });
+    const fileOf = (content: string, name: string) => pendingAttachmentOf(new File([content], name, { type: 'text/plain' }));
+
+    await store.save('u_1', SEALED, [fileOf(E2EE_PLAINTEXT_SENTINEL, 'secret.txt')], { protection: {} });
+    await store.save('u_1', CLEAR, [fileOf('notes en clair', 'notes.txt')], { protection: {} });
+
+    const stored = Object.fromEntries(
+      await Promise.all(
+        [...rows.entries()].map(async ([key, value]) => {
+          const files = ((value as { readonly pieces?: readonly { readonly file: File }[] }).pieces ?? []).map((piece) => piece.file);
+          return [key, `${JSON.stringify(value)}${(await Promise.all(files.map((file) => file.text()))).join('')}`] as const;
+        }),
+      ),
+    );
+    expect(sentinelLeaks(stored)).toEqual([]);
+    expect(Object.values(stored).join('')).toContain('notes en clair');
   });
 });
 
