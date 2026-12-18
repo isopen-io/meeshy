@@ -180,7 +180,6 @@ private struct CallFrameDeclinationPages: View {
         }
         .onChange(of: position) { _, newValue in
             guard let newValue, newValue != selected else { return }
-            HapticFeedback.light()
             onSelect(newValue)
         }
     }

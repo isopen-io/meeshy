@@ -189,7 +189,6 @@ struct ThreadedCommentSection: View {
 
                 if hasMoreReplies, let onLoadMoreReplies {
                     Button {
-                        HapticFeedback.light()
                         Task { await onLoadMoreReplies() }
                     } label: {
                         HStack(spacing: MeeshySpacing.xs) {

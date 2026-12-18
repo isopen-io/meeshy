@@ -65,7 +65,6 @@ extension ConversationCreating {
         do {
             return try await createDirectConversation(with: userId, currentUserId: currentUserId)
         } catch {
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(
                 String(localized: "contacts.phonebook.open-error", defaultValue: "Impossible d'ouvrir la conversation", bundle: .main)
             )

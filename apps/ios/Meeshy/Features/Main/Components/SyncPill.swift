@@ -606,7 +606,6 @@ struct SyncPill: View {
         }
         isPausedByUser.toggle()
         rotator.setAutoRotation(!isPausedByUser)
-        HapticFeedback.light()
     }
 
     private var accessibilityText: String {

@@ -163,7 +163,6 @@ struct TrackingLinkDetailView: View {
                 }
             } catch {
                 await MainActor.run {
-                    HapticFeedback.error()
                     FeedbackToastManager.shared.showError(ShareLinkDetailCopy.actionFailed)
                 }
             }
@@ -250,7 +249,6 @@ class TrackingDetailViewModel: ObservableObject {
             try await setActiveRemote(token, newValue)
         } catch {
             isActive = previous
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(ShareLinkDetailCopy.actionFailed)
         }
     }

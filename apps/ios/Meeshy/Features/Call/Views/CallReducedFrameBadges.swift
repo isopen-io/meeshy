@@ -78,7 +78,6 @@ struct CallReducedStopShareButton: View {
     var body: some View {
         Button {
             stop()
-            HapticFeedback.light()
         } label: {
             Label(CallReducedFrame.stopShareLabel, systemImage: "rectangle.on.rectangle.slash")
                 .font(.subheadline.weight(.semibold))

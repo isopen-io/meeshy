@@ -291,7 +291,6 @@ struct PostSceneMosaic: View {
     private func fleche(_ glyphe: String, _ libelle: String,
                         action: @escaping () -> Void) -> some View {
         Button {
-            HapticFeedback.light()
             withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) { action() }
         } label: {
             // Glyphe dans un cercle de dimension FIXE : il déborderait s'il

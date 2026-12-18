@@ -79,7 +79,6 @@ public struct NotificationListScreen<ViewModel: NotificationListModeling>: View 
                     trailing: {
                         if viewModel.unreadCount > 0 {
                             Button {
-                                HapticFeedback.light()
                                 Task { await viewModel.markAllRead() }
                             } label: {
                                 Text(String(localized: "notifications.markAllRead", defaultValue: "Tout lire", bundle: .module))
@@ -121,7 +120,6 @@ public struct NotificationListScreen<ViewModel: NotificationListModeling>: View 
         let chipColor = category.color
 
         return Button {
-            HapticFeedback.light()
             // #7169 puis #8958 — la puce s'allume et la liste se redessine
             // TOUT DE SUITE, depuis ce qui est déjà chargé ; la page serveur
             // de la catégorie arrive ensuite, sans spinner (`select`).

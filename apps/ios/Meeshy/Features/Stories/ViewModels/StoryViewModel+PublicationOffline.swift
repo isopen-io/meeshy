@@ -76,7 +76,6 @@ extension StoryViewModel {
             tempStoryId: intent.tempStoryId,
             visibility: visibility
         )
-        HapticFeedback.success()
         FeedbackToastManager.shared.showSuccess(StoryPublishCopy.queuedForOffline(targetType))
 
         // L'enrichissement est TOUJOURS le dernier maillon avant le premier

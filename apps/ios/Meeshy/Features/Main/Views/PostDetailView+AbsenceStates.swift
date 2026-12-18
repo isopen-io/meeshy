@@ -55,7 +55,6 @@ extension PostDetailView {
                 .multilineTextAlignment(.center)
             ContentFetchFailureMessage(message: cause.message, tint: theme.textSecondary)
             Button {
-                HapticFeedback.light()
                 Task { await viewModel.loadPost(postId) }
             } label: {
                 Text(String(localized: "feed.post.detail.loadFailed.retry",
@@ -64,7 +63,6 @@ extension PostDetailView {
             }
             .buttonStyle(.borderedProminent)
             Button {
-                HapticFeedback.light()
                 router.closePostDetail()
             } label: {
                 Text(String(localized: "feed.post.detail.unavailable.back",

@@ -31,7 +31,6 @@ extension MeeshyComposerHost {
     /// ouvre sa frise, la tête à zéro ; éteindre referme la frise — ses pistes
     /// rendues à la slide — et rend la scène statique.
     func toggleSceneAnimation() {
-        HapticFeedback.light()
         if sceneIsAnimated {
             sceneIsAnimated = false
             sceneAnimatedKnownIds = [:]
@@ -49,7 +48,6 @@ extension MeeshyComposerHost {
     /// **Temps** (maquette `toggleTimeline`) : montre ou range la frise d'une
     /// scène qui RESTE animée.
     func toggleSceneFrise() {
-        HapticFeedback.light()
         if viewModel.timelineIsOpen {
             viewModel.closeTimelinePanel()
         } else {

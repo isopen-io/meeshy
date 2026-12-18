@@ -101,7 +101,6 @@ public struct ImageViewerView: View {
     private func openFullscreen() {
         guard !context.isEditable else { return }
         showFullscreen = true
-        HapticFeedback.light()
     }
 
     // MARK: - Image Content
@@ -137,7 +136,7 @@ public struct ImageViewerView: View {
             VStack {
                 HStack {
                     Spacer()
-                    Button { onDelete(); HapticFeedback.light() } label: {
+                    Button { onDelete() } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: MeeshyIconSize.lg))
                             .foregroundStyle(MeeshyColors.error)
@@ -154,7 +153,7 @@ public struct ImageViewerView: View {
             VStack {
                 Spacer()
                 HStack {
-                    Button { onEdit(); HapticFeedback.light() } label: {
+                    Button { onEdit() } label: {
                         HStack(spacing: MeeshySpacing.xxs) {
                             Image(systemName: "pencil")
                                 .meeshyScaledFont(MeeshyIconSize.xxs, weight: .bold)
@@ -388,7 +387,6 @@ public struct ImageFullscreen: View {
     private func saveToPhotos() {
         guard exitGate.mayLeave(), let url = imageUrl else { return }
         saveState = .saving
-        HapticFeedback.light()
         Task {
             let outcome = await saveAsReceived(url)
             let saved = outcome.isInAlbum

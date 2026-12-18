@@ -74,12 +74,10 @@ extension TrackingLinkDetailView {
     static func announce(_ outcome: TrackingLinkSaveOutcome) {
         switch outcome {
         case .saved:
-            HapticFeedback.success()
             FeedbackToastManager.shared.showSuccess(ShareLinkDetailCopy.saved)
         case .partlyRetained:
             FeedbackToastManager.shared.showNotice(TrackingDetailCopy.notRetained)
         case .refused:
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(ShareLinkDetailCopy.saveFailed)
         }
     }

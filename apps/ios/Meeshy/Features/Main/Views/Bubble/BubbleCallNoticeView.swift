@@ -93,7 +93,6 @@ struct BubbleCallNoticeView: View, Equatable {
                 card
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) {
-                        HapticFeedback.medium()
                         onCallBack?(summary)
                     }
                     .accessibilityElement(children: .ignore)
@@ -491,7 +490,6 @@ struct CallSummaryDetailSheet: View {
     private var callBackButton: some View {
         Button {
             onCallBack?(summary)
-            HapticFeedback.medium()
             dismiss()
         } label: {
             HStack(spacing: MeeshySpacing.sm) {

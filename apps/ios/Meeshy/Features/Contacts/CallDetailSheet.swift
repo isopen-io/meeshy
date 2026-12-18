@@ -118,7 +118,6 @@ struct CallDetailSheet: View {
                 isVideo: isVideo,
                 conversationId: record.conversationId
             )
-            HapticFeedback.medium()
             dismiss()
         } label: {
             HStack(spacing: MeeshySpacing.sm) {

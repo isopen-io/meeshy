@@ -408,7 +408,6 @@ struct FloatingCallPillView: View {
     private var muteButton: some View {
         Button {
             callManager.toggleMute()
-            HapticFeedback.light()
         } label: {
             Image(systemName: callManager.isMuted ? "mic.slash.fill" : "mic.fill")
                 .font(.subheadline.weight(.medium))
@@ -437,7 +436,6 @@ struct FloatingCallPillView: View {
             isSpeaker: callManager.isSpeaker,
             onToggleSpeaker: {
                 callManager.toggleSpeaker()
-                HapticFeedback.light()
             }
         ) { route in
             Image(systemName: route.outputSymbol(isSpeaker: callManager.isSpeaker))
@@ -634,7 +632,6 @@ struct FloatingCallPillView: View {
     // MARK: - Actions
 
     private func expandToFullScreen() {
-        HapticFeedback.medium()
         // #24303 — le bandeau lui-même s'étire jusqu'au plein écran : le
         // mouvement inverse de collapseIntoPip, partagé avec la vignette.
         let band = CallFormMorph.pillForm(container: DeviceLayout.windowSize, top: topInset, height: pillHeight)

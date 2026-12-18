@@ -72,7 +72,6 @@ struct ProfileActivityBand: View {
 
     private var band: some View {
         Button {
-            HapticFeedback.light()
             onOpen()
         } label: {
             MeeshyGroupCard(tint: Color(hex: accentColor)) {

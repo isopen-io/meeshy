@@ -321,7 +321,6 @@ struct ComposerContactsPage: View {
         Task {
             defer { gate.finish() }
             guard let contact = await ComposerContactRows.card(id: row.id) else { return }
-            HapticFeedback.light()
             onSelect(contact)
             ComposerRecentsUsage.current?.record(contactId: row.id)
         }
@@ -331,7 +330,6 @@ struct ComposerContactsPage: View {
         guard gate.begin(friend.id) else { return }
         defer { gate.finish() }
         guard let card = ComposerFriendCard.contact(for: friend) else { return }
-        HapticFeedback.light()
         onSelect(card)
         ComposerRecentsUsage.current?.record(.contacts)
     }

@@ -242,7 +242,6 @@ struct ConversationMediaFilmstrip: View {
 
     private func select(_ id: String) {
         guard id != currentPageID else { return }
-        HapticFeedback.light()
         currentPageID = id
     }
 }

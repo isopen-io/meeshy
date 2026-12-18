@@ -254,10 +254,8 @@ enum PostSaveAction {
         case .unavailable:
             return false
         case .renderScene:
-            HapticFeedback.light()
             service.save(post: post)
         case .rawFile(let media):
-            HapticFeedback.light()
             coordinator.save(media.request)
         }
         return true
@@ -279,7 +277,6 @@ enum PostSaveAction {
               let keep = PublicationKernelKeep.resolve(for: post, mayLeave: coordinator.mayLeave(nil), viewerId: viewerId,
                                                        shownMediaId: shownMediaId) else { return nil }
         return {
-            HapticFeedback.light()
             coordinator.keepOrAsk(keep)
         }
     }
@@ -292,7 +289,6 @@ enum PostSaveAction {
         guard coordinator.mayLeave(nil),
               let request = ImagerCardRequest.post(post, quick: quick, service: service) else { return nil }
         return {
-            HapticFeedback.light()
             present(request)
         }
     }

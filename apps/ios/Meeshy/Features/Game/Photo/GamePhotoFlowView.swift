@@ -59,7 +59,6 @@ struct GamePhotoFlowView: View {
 
     private var closeButton: some View {
         Button {
-            HapticFeedback.light()
             session.close()
         } label: {
             Image(systemName: "xmark")
@@ -133,7 +132,6 @@ struct GamePhotoFlowView: View {
 
     private func bigButton(_ title: String, _ symbol: String, primary: Bool, id: String, action: @escaping () -> Void) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             Label(title, systemImage: symbol)
@@ -199,7 +197,6 @@ struct GamePhotoFlowView: View {
                 frameTrigger(live: phase == .live)
 
                 Button {
-                    HapticFeedback.light()
                     Task { await session.chooseCard() }
                 } label: {
                     sideGlyph("rectangle.portrait")
@@ -248,7 +245,6 @@ struct GamePhotoFlowView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture {
-            HapticFeedback.medium()
             Task { await session.gesture(.tap, on: .chosenThumbnail) }
         }
         .accessibilityElement()
@@ -360,7 +356,6 @@ struct GamePhotoFlowView: View {
                     .accessibilityIdentifier("game.photo.notice")
                 if notice.action == .saveToLibrary, session.showsSave {
                     Button {
-                        HapticFeedback.light()
                         Task { await session.save() }
                     } label: {
                         Text(String(localized: "game.photo.notice.no_space_save", defaultValue: "L’enregistrer dans Photos", bundle: .main))
@@ -409,7 +404,6 @@ struct GamePhotoFlowView: View {
 
     private func resultButton(_ title: String, _ symbol: String, id: String, action: @escaping () -> Void) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             VStack(spacing: 4) {

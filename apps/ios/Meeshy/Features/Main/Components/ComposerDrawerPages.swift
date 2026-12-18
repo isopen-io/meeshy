@@ -76,7 +76,6 @@ struct ComposerDrawerDoorPage: View {
                 kind: .empty,
                 title: tab.label,
                 primary: MeeshyStateBlockAction(title: verb, systemImage: tab.systemImage) {
-                    HapticFeedback.light()
                     onOpen()
                 },
                 art: .none,

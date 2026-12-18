@@ -112,7 +112,6 @@ struct PublisherPageView: View {
     private var ownerSection: some View {
         if let owner = page?.owner {
             Button {
-                HapticFeedback.light()
                 shownOwner = owner
             } label: {
                 HStack(spacing: MeeshySpacing.md) {

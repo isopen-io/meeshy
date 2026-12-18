@@ -17,7 +17,6 @@ extension PostDetailView {
             Button {
                 guard !postHeartInFlightIds.contains(postId) else { return }
                 toggleDetailPostHeart()
-                HapticFeedback.light()
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
                     likeScale = 1.3
                 }
@@ -64,7 +63,6 @@ EngagementGlyph(
             Spacer()
 
             Button {
-                HapticFeedback.light()
                 withAnimation { scrollProxy.scrollTo("commentsSection", anchor: .top) }
             } label: {
                 HStack(spacing: MeeshySpacing.xs) {
@@ -101,7 +99,6 @@ EngagementGlyph(
             // Repost
             Button {
                 showRepostOptions = true
-                HapticFeedback.light()
             } label: {
                 EngagementGlyph(
                     // Les flèches nues dans les deux états, comme le fil et le
@@ -137,7 +134,6 @@ EngagementGlyph(
             // Bookmark
             Button {
                 toggleDetailBookmark()
-                HapticFeedback.light()
             } label: {
                 EngagementGlyph(
                     outline: "bookmark",

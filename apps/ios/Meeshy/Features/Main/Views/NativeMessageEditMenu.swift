@@ -313,7 +313,6 @@ struct NativeMessageEditMenu: ViewModifier {
                 SpatialTapGesture(count: 2)
                     .onEnded { value in
                         guard isEnabled, let host else { return }
-                        HapticFeedback.light()
                         host.present(at: value.location)
                     },
                 including: isEnabled ? .all : .subviews

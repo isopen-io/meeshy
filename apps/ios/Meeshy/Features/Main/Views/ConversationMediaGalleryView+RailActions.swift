@@ -30,7 +30,6 @@ extension ConversationMediaGalleryView {
                 style: .disc(.adaptive),
                 isOpen: reactionBarOpen
             ) {
-                HapticFeedback.light()
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                     reactionBarOpen.toggle()
                 }
@@ -66,7 +65,6 @@ extension ConversationMediaGalleryView {
                              bundle: .main),
                 style: .disc(.adaptive)
             ) {
-                HapticFeedback.light()
                 switch route {
                 case .composeInPlace:
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
@@ -99,7 +97,6 @@ extension ConversationMediaGalleryView {
                              bundle: .main),
                 style: .disc(.adaptive)
             ) {
-                HapticFeedback.light()
                 onComposeWithMedia(att)
             }
         }

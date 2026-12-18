@@ -111,7 +111,6 @@ struct RootFloatingChrome: View {
             leftA11yLabel: String(localized: "a11y.floating.feed", defaultValue: "Flux", bundle: .main),
             rightA11yLabel: String(localized: "a11y.floating.menu", defaultValue: "Menu", bundle: .main),
             onLeftTap: {
-                HapticFeedback.light()
                 // Le tap ouvre l'overlay Feed (sa vocation : l'icône est le Feed).
                 // L'ouverture des Reels n'est PLUS déclenchée ici — elle se fait
                 // désormais via le bouton Réels du header « Meeshy Feed ».
@@ -120,7 +119,6 @@ struct RootFloatingChrome: View {
                 }
             },
             onRightTap: {
-                HapticFeedback.light()
                 // Le bouton porte l'avatar de l'utilisateur. 1er tap = déplie le
                 // menu ; 2e tap (menu déjà ouvert) = ouvre la page profil dans les
                 // réglages et referme le menu, comme n'importe quel autre item.

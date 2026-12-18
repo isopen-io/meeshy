@@ -60,14 +60,11 @@ extension CommunityLinkDetailView {
     }
 
     private func sendInvitations() {
-        HapticFeedback.light()
         Task {
             let outcome = await viewModel.inviteChosen()
             if outcome.failed > 0 {
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(CommunityLinkDetailCopy.inviteFailed)
             } else if outcome.sent > 0 {
-                HapticFeedback.success()
                 FeedbackToastManager.shared.showSuccess(CommunityLinkDetailCopy.invited(outcome.sent))
             }
         }

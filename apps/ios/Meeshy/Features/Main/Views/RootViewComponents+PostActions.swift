@@ -163,7 +163,6 @@ extension ThemedFeedOverlay {
     @MainActor
     func sendPost(postId: String) {
         guard let post = viewModel.posts.first(where: { $0.id == postId }) else { return }
-        HapticFeedback.light()
         sentPost = SharedContentWrapper.publication(post)
     }
 }

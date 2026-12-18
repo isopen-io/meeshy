@@ -35,7 +35,7 @@ final class CallScreenFirstTouchGuardTests: XCTestCase {
     // MARK: - Une porte, réarmée par chaque toucher
 
     func test_pressLabel_reportsEveryFingerDownAndUp() throws {
-        let label = try block("private struct CallPressLabel<Content: View>: View {", until: "private struct CallPressHaptic", in: try view("CallDeviceControls.swift"))
+        let label = try block("private struct CallPressLabel<Content: View>: View {", until: "private struct CallButtonIsPressedKey", in: try view("CallDeviceControls.swift"))
         XCTAssertTrue(label.contains("@Environment(\\.callChromeInteraction)"))
         XCTAssertTrue(label.contains("reportInteraction?(pressed ? .touchBegan : .touchEnded)"),
                       "Chaque bouton CallPressButtonStyle (pilule, rangées, puces, barre d'un mode) réarme le masquage")

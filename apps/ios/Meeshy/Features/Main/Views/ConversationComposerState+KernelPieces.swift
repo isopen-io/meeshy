@@ -88,7 +88,6 @@ enum KernelPieceCopy {
     static func refusesOffline(_ state: ConversationComposerState,
                                isOnline: Bool = NetworkMonitor.shared.isOnline) -> Bool {
         guard state.carriesKernelPiece, !isOnline else { return false }
-        HapticFeedback.error()
         FeedbackToastManager.shared.showError(onlineOnly)
         return true
     }

@@ -61,7 +61,6 @@ struct ConversationHeaderBringButton: View {
     }
 
     private func press() {
-        HapticFeedback.medium()
         switch state {
         case .ringing: bring.cancel()
         case .exhausted: FeedbackToastManager.shared.showError(ProfileBringWording.quota(name: peerName))

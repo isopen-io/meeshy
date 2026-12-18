@@ -58,7 +58,6 @@ struct LinkPreviewCard: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             showSafari = true
         } label: {
             content

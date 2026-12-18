@@ -95,7 +95,6 @@ struct GameGuideCardView: View {
             Spacer(minLength: 0)
             if card.presentation == .short && step == nil {
                 Button {
-                    HapticFeedback.light()
                     expanded.toggle()
                 } label: {
                     Image(systemName: expanded ? "chevron.up.circle" : "questionmark.circle")
@@ -140,7 +139,6 @@ struct GameGuideCardView: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
             HStack(spacing: MeeshySpacing.sm) {
                 Button {
-                    HapticFeedback.light()
                     onAction()
                 } label: {
                     Text(card.copy.action)
@@ -153,7 +151,6 @@ struct GameGuideCardView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("game.guide.action")
                 Button {
-                    HapticFeedback.light()
                     onDismiss()
                 } label: {
                     Text(card.step == nil
@@ -169,7 +166,6 @@ struct GameGuideCardView: View {
             }
             if card.photo, let onPhoto {
                 Button {
-                    HapticFeedback.light()
                     onPhoto()
                 } label: {
                     Label(String(localized: "game.guide.photo", defaultValue: "Immortaliser ce moment", bundle: .main), systemImage: "camera.fill")

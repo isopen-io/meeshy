@@ -38,10 +38,9 @@ struct ComposerSceneSoundChips: View {
                 mode: .composer,
                 isSelected: selectedItemId == binding.wrappedValue.id,
                 isUserMuted: binding.wrappedValue.volume <= 0,
-                onDragEnd: { HapticFeedback.light() },
+                onDragEnd: {},
                 onTap: { onItemTapped?(binding.wrappedValue.id, .audio) },
                 onToggleMute: {
-                    HapticFeedback.light()
                     var objet = binding.wrappedValue
                     objet.toggleMute()
                     binding.wrappedValue = objet

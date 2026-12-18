@@ -311,7 +311,6 @@ struct FeedView: View {
     @MainActor
     private func sendPost(postId: String) {
         guard let post = viewModel.posts.first(where: { $0.id == postId }) else { return }
-        HapticFeedback.light()
         sentPost = SharedContentWrapper.publication(post)
     }
 
@@ -456,7 +455,6 @@ struct FeedView: View {
 
     private var reelsButton: some View {
         Button {
-            HapticFeedback.medium()
             ReelsPresenter.shared.presentFresh()
         } label: {
             Image(systemName: "play.rectangle.on.rectangle.fill")
@@ -489,7 +487,6 @@ struct FeedView: View {
     /// interroge le serveur pour tout ce qui est découvrable AUTOUR, feed ou pas.
     private var mapButton: some View {
         Button {
-            HapticFeedback.light()
             routerCommands.push(.nearbyDiscovery())
         } label: {
             Image(meeshySymbol: MapPinGlyph.systemImage)
@@ -511,7 +508,6 @@ struct FeedView: View {
         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
             showComposer = true
         }
-        HapticFeedback.light()
     }
 
     /// La porte du composeur. Une publication en attente ne se signale que par
@@ -523,7 +519,6 @@ struct FeedView: View {
 
     private func openAudioComposer() {
         showAudioComposer = true
-        HapticFeedback.light()
     }
 
     // MARK: - Feed Scroll View
@@ -659,7 +654,6 @@ struct FeedView: View {
                             scrollProxy.scrollTo("feed-top", anchor: .top)
                         }
                         viewModel.acknowledgeNewPosts()
-                        HapticFeedback.light()
                     } label: {
                         HStack(spacing: MeeshySpacing.sm) {
                             Image(systemName: "arrow.up")

@@ -28,7 +28,6 @@ extension UserProfileSheet {
     }
 
     func closeSheet() {
-        HapticFeedback.light()
         onDismiss?()
         dismiss()
     }
@@ -45,7 +44,6 @@ extension UserProfileSheet {
                     kind: .denied,
                     title: ProfileStatesCopy.blockedTitle(displayUser.resolvedDisplayName),
                     primary: MeeshyStateBlockAction(title: ProfileStatesCopy.unblock) {
-                        HapticFeedback.medium()
                         Task { await unblockUser() }
                     },
                     secondary: MeeshyStateBlockAction(title: ProfileStatesCopy.reportToo) { showReportSheet = true },

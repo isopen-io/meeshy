@@ -610,7 +610,6 @@ struct ComposerObjectEditorView: View {
         withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) {
             panel = ComposerObjectEditorRail.panelState(explicitlyCollapsed: true)
         }
-        HapticFeedback.light()
     }
 
     /// **Rendre le clavier, sans rien décider d'autre.** Le champ n'est pas à

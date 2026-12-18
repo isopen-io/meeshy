@@ -107,7 +107,6 @@ struct ConversationSourceView: View {
     private func keepAction(_ item: Item, offered: Bool) -> (() -> Void)? {
         guard offered else { return nil }
         return {
-            HapticFeedback.light()
             Task {
                 await kernelKeep.keepInKernel(fetching: {
                     let name = item.originalName ?? item.id
@@ -185,7 +184,6 @@ struct ConversationSourceView: View {
     private func touch(_ item: Item, key: String) async {
         switch SourcesTileTap.resolve(key: key, attached: attached, isBusy: join.isBusy) {
         case .remove:
-            HapticFeedback.light()
             pieces?.remove(key)
         case .busy:
             return

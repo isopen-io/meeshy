@@ -19,7 +19,7 @@ extension PostDetailView {
                 title: "",
                 scrollOffset: offset,
                 showBackButton: true,
-                onBack: { HapticFeedback.light(); router.closePostDetail() },
+                onBack: { router.closePostDetail() },
                 titleColor: theme.textPrimary,
                 backArrowColor: theme.textPrimary,
                 backgroundColor: theme.backgroundPrimary,

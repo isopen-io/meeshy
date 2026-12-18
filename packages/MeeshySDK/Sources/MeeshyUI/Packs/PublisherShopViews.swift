@@ -76,7 +76,6 @@ struct PublisherShopsPanel: View {
     private func shopCard(_ kind: PublisherShopKind) -> some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             Button {
-                HapticFeedback.light()
                 onRoute(.publisherShop(publisher, kind))
             } label: {
                 HStack(spacing: MeeshySpacing.sm) {
@@ -197,7 +196,6 @@ struct PublisherShopPackCard: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             HStack(alignment: .center, spacing: MeeshySpacing.sm) {
                 Button {
-                    HapticFeedback.light()
                     onOpen()
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
@@ -270,7 +268,6 @@ struct PackExampleStrip: View {
             HStack(spacing: MeeshySpacing.sm) {
                 ForEach(samples) { sample in
                     Button {
-                        HapticFeedback.light()
                         onOpen(sample)
                     } label: {
                         PackExampleView(sample: sample, model: model)
@@ -389,7 +386,6 @@ struct PublisherShopRetry: View {
                 .font(MeeshyFont.relative(13, weight: .medium))
                 .foregroundStyle(MeeshyColors.error)
             Button {
-                HapticFeedback.light()
                 retry()
             } label: {
                 Text(String(localized: "common.retry", defaultValue: "Réessayer", bundle: .module))

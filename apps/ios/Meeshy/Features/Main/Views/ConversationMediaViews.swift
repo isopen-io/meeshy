@@ -538,7 +538,6 @@ struct AudioMediaView: View, Equatable {
 
         if !translatedAudios.isEmpty {
             actions.onFlagTap = { code in
-                HapticFeedback.light()
                 // Canal du MESSAGE d'abord (VM → piste + texte + drapeau de
                 // rangée suivent, y compris la lecture en cours via
                 // syncActiveTrack) ; la sélection redescend par
@@ -588,7 +587,6 @@ struct AudioMediaView: View, Equatable {
     /// cible qui n'ouvre rien ne vibre pas (loi 4).
     private func openQuotedTarget(_ ref: ReplyReference) {
         guard ref.opensQuotedTarget else { return }
-        HapticFeedback.light()
         if replyIsStory {
             onStoryReplyTap?(ref.messageId)
         } else {

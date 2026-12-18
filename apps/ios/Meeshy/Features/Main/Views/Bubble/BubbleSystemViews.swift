@@ -248,7 +248,6 @@ struct BubbleJoinNoticeView: View, Equatable {
             // haptique confirme la prise avant que la feuille ne monte.
             .onTapGesture(count: 2) {
                 guard let onOpenProfile, !notice.participantId.isEmpty else { return }
-                HapticFeedback.medium()
                 onOpenProfile(notice.participantId)
             }
             .accessibilityElement(children: .combine)

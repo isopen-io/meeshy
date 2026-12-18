@@ -38,7 +38,7 @@ public struct CodeViewerView: View {
     }
 
     public var body: some View {
-        Button { showFullViewer = true; HapticFeedback.light() } label: {
+        Button { showFullViewer = true } label: {
             if context == .composerAttachment {
                 compactCard
             } else {
@@ -80,7 +80,7 @@ public struct CodeViewerView: View {
             }
             .overlay(alignment: .topTrailing) {
                 if let onDelete {
-                    Button { onDelete(); HapticFeedback.light() } label: {
+                    Button { onDelete() } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 15))
                             .foregroundStyle(MeeshyColors.error)

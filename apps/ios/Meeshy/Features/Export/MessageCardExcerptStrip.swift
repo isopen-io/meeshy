@@ -116,7 +116,6 @@ struct MessageCardExcerptStrip: View {
         live = nil
         origin = nil
         guard abs(next - excerpt.window.start) > 0.05 else { return }
-        HapticFeedback.light()
         onMove(next)
     }
 }

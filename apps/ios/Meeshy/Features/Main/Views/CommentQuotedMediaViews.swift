@@ -102,7 +102,6 @@ struct CommentQuotationChip: View {
                 // désigné depuis une AUTRE surface, et sans ce bouton la seule
                 // sortie serait de fermer le fil.
                 Button {
-                    HapticFeedback.light()
                     withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
                         store.clear(for: postId)
                     }

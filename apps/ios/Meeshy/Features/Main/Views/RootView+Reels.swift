@@ -102,7 +102,6 @@ extension RootView {
         // ne le stoppent. `stopAllAudio()` coupe les players audio/externes en
         // laissant le moteur vidéo (repris par la surface de fond du feed).
         PlaybackCoordinator.shared.stopAllAudio()
-        HapticFeedback.light()
         let duration = ReelsRevealMotion.duration(opening: false, reduceMotion: reduceMotionEnabled)
         ReelsRevealMotion.animate(opening: false, reduceMotion: reduceMotionEnabled) {
             reelsRevealProgress = 0

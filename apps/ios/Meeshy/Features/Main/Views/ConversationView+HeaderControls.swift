@@ -87,7 +87,6 @@ struct ConversationHeaderTitleBlock<Tags: View>: View {
     }
 
     private func openInfo() {
-        HapticFeedback.light()
         onOpenInfo()
     }
 
@@ -129,7 +128,6 @@ struct ConversationHeaderSearchButton: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             ConversationHeaderGlassGlyph(systemName: "magnifyingglass", accentColor: accentColor, secondaryColor: secondaryColor)
