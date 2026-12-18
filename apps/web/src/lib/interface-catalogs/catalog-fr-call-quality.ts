@@ -21,6 +21,7 @@ const frCallQuality = {
   'call.quality.profile.wifi': 'Wi-Fi',
   'call.quality.profile.cellular': 'Données mobiles',
   'call.quality.profile.economy': 'Économie de données',
+  'call.quality.profile.degraded': 'Réseau dégradé',
   'call.quality.audioCap': 'Plafond audio',
   'call.quality.videoCap': 'Plafond vidéo',
   'callJournal.title': 'Qualité et réseau',

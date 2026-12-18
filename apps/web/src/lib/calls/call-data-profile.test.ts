@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test';
 
 import { acquireCallMedia, acquireCamera, acquireChosenInput, acquireDisplay, videoConstraints } from './call-media';
 import { TIER_ENCODING } from './call-quality';
-import { audioBitrateFor, DATA_PROFILES, dataProfileOf, opusShapeFor, profiledEncoding, captureShape } from './call-data-profile';
+import { audioBitrateFor, DATA_PROFILES, dataProfileOf, opusShapeFor, profiledEncoding, captureShape, resolveDataProfile, type DataProfile, type PathProfile } from './call-data-profile';
+import type { LadderLevel } from './call-quality-ladder';
 
 describe('le profil de données d’un appel (#8697)', () => {
   test('sans information de connexion, le réseau est tenu pour du Wi-Fi', () => {
@@ -31,34 +32,67 @@ describe('le profil de données d’un appel (#8697)', () => {
     expect(dataProfileOf({ type: 'cellular', effectiveType: 'slow-2g' })).toBe('cellular');
   });
 
-  test('le barème : Opus 32/24/16 kb/s, vidéo 2,5 Mb/s en Wi-Fi (le plafond d’Android), 600 kb/s, 300 kb/s', () => {
-    expect([DATA_PROFILES.wifi.audioBitrate, DATA_PROFILES.cellular.audioBitrate, DATA_PROFILES.economy.audioBitrate]).toEqual([32_000, 24_000, 16_000]);
-    expect([DATA_PROFILES.wifi.videoBitrate, DATA_PROFILES.cellular.videoBitrate, DATA_PROFILES.economy.videoBitrate]).toEqual([2_500_000, 600_000, 300_000]);
+  test('le barème d\u2019iOS : Opus 32/24/20/16 kb/s, vidéo 1,5 Mb/s, 600 kb/s, 250 kb/s, 150 kb/s dégradé (#24467)', () => {
+    expect([DATA_PROFILES.wifi.audioBitrate, DATA_PROFILES.cellular.audioBitrate, DATA_PROFILES.economy.audioBitrate, DATA_PROFILES.degraded.audioBitrate]).toEqual([32_000, 24_000, 20_000, 16_000]);
+    expect([DATA_PROFILES.wifi.videoBitrate, DATA_PROFILES.cellular.videoBitrate, DATA_PROFILES.economy.videoBitrate, DATA_PROFILES.degraded.videoBitrate]).toEqual([1_500_000, 600_000, 250_000, 150_000]);
+    expect(DATA_PROFILES.degraded).toMatchObject({ maxFramerate: 15, scaleResolutionDownBy: 2, degradationPreference: 'maintain-resolution' });
+    expect(DATA_PROFILES.cellular).toMatchObject({ maxFramerate: 24, scaleResolutionDownBy: 1.5, degradationPreference: 'maintain-framerate' });
   });
 
-  test('un lien mauvais fait descendre l’audio au palier dégradé, quel que soit le profil', () => {
-    expect(audioBitrateFor('wifi', 'excellent')).toBe(32_000);
-    expect(audioBitrateFor('wifi', 'fair')).toBe(32_000);
-    expect(audioBitrateFor('wifi', 'poor')).toBe(16_000);
-    expect(audioBitrateFor('cellular', 'good')).toBe(24_000);
-    expect(audioBitrateFor('cellular', 'poor')).toBe(16_000);
+  test('la voix suit le palier du lien (128/64/24 kb/s) sous le plafond du profil, comme adjustBitrate (iOS)', () => {
+    expect(audioBitrateFor('wifi', { rtt: 50, packetLoss: 0 })).toBe(32_000);
+    expect(audioBitrateFor('wifi', { rtt: 250, packetLoss: 5 })).toBe(32_000);
+    expect(audioBitrateFor('wifi', { rtt: 251, packetLoss: 0 })).toBe(24_000);
+    expect(audioBitrateFor('cellular', { rtt: 50, packetLoss: 0 })).toBe(24_000);
+    expect(audioBitrateFor('economy', { rtt: 50, packetLoss: 0 })).toBe(20_000);
+    expect(audioBitrateFor('degraded', { rtt: 900, packetLoss: 0 })).toBe(16_000);
+  });
+
+  test('une gigue soutenue ramène la voix à 24 kb/s même sur un lien rapide ; le profil économie reste en dessous', () => {
+    expect(audioBitrateFor('wifi', { rtt: 20, packetLoss: 0, jitterCapped: true })).toBe(24_000);
+    expect(audioBitrateFor('economy', { rtt: 20, packetLoss: 0, jitterCapped: true })).toBe(20_000);
   });
 
   test('le profil plafonne le palier vidéo sans jamais le relever', () => {
-    expect(profiledEncoding(TIER_ENCODING.high, 'wifi')).toEqual(TIER_ENCODING.high);
-    expect(profiledEncoding(TIER_ENCODING.high, 'cellular')).toEqual({ active: true, maxBitrate: 600_000, scaleResolutionDownBy: 1, maxFramerate: 24 });
-    expect(profiledEncoding(TIER_ENCODING.high, 'economy')).toEqual({ active: true, maxBitrate: 300_000, scaleResolutionDownBy: 1, maxFramerate: 15 });
+    expect(profiledEncoding(TIER_ENCODING.good, 'wifi')).toEqual(TIER_ENCODING.good);
+    expect(profiledEncoding(TIER_ENCODING.excellent, 'wifi')).toEqual({ active: true, maxBitrate: 1_500_000, scaleResolutionDownBy: 1, maxFramerate: 30 });
+    expect(profiledEncoding(TIER_ENCODING.excellent, 'cellular')).toEqual({ active: true, maxBitrate: 600_000, scaleResolutionDownBy: 1.5, maxFramerate: 24 });
+    expect(profiledEncoding(TIER_ENCODING.excellent, 'economy')).toEqual({ active: true, maxBitrate: 250_000, scaleResolutionDownBy: 2, maxFramerate: 15 });
+    expect(profiledEncoding(TIER_ENCODING.excellent, 'degraded')).toEqual({ active: true, maxBitrate: 150_000, scaleResolutionDownBy: 2, maxFramerate: 15 });
+    expect(profiledEncoding(TIER_ENCODING.critical, 'wifi')).toEqual(TIER_ENCODING.critical);
     expect(profiledEncoding(TIER_ENCODING.frozen, 'wifi')).toEqual(TIER_ENCODING.frozen);
     expect(profiledEncoding(TIER_ENCODING.suspended, 'economy')).toEqual(TIER_ENCODING.suspended);
   });
 
-  test('la capture reste bornée à 720p et 24 à 30 images par seconde, en 16:9', () => {
-    for (const profile of ['wifi', 'cellular', 'economy'] as const) {
+  /** `CallDataProfile.resolve` (iOS) : un lien mauvais dégrade, seul un lien bon lève ; sur les frontières, pas sur le premier palier. */
+  describe('le profil dégradé tient jusqu\u2019à un lien bon (#24467)', () => {
+    const resolve = (heuristic: LadderLevel, current: DataProfile, path: PathProfile = 'wifi') => resolveDataProfile({ path, heuristic, current });
+
+    test('poor et critical dégradent, quel que soit le chemin', () => {
+      expect(resolve('poor', 'wifi')).toBe('degraded');
+      expect(resolve('critical', 'cellular', 'cellular')).toBe('degraded');
+      expect(resolve('fair', 'wifi')).toBe('wifi');
+    });
+
+    test('un relevé fair garde le profil courant : dégradé reste dégradé, wifi reste wifi', () => {
+      expect(resolve('fair', 'degraded')).toBe('degraded');
+      expect(resolve('fair', 'cellular', 'cellular')).toBe('cellular');
+    });
+
+    test('good lève le dégradé et rend le profil du chemin', () => {
+      expect(resolve('good', 'degraded')).toBe('wifi');
+      expect(resolve('excellent', 'degraded', 'economy')).toBe('economy');
+      expect(resolve('good', 'degraded', 'cellular')).toBe('cellular');
+    });
+  });
+
+  test('la capture reste bornée à 720p et 15 à 30 images par seconde, en 16:9', () => {
+    for (const profile of ['wifi', 'cellular', 'economy', 'degraded'] as const) {
       const shape = captureShape(profile);
       expect(shape.height.max).toBe(720);
       expect(shape.width.max).toBe(1280);
       expect(shape.frameRate.max).toBe(30);
-      expect(shape.frameRate.ideal).toBeGreaterThanOrEqual(24);
+      expect(shape.frameRate.ideal).toBeGreaterThanOrEqual(15);
       expect(shape.aspectRatio.ideal).toBeCloseTo(16 / 9);
     }
   });
@@ -69,22 +103,22 @@ describe('le profil de données d’un appel (#8697)', () => {
    * le lien le permet, sans rouvrir la caméra. Seule l'économie capture plus petit,
    * et jamais réduite une seconde fois à l'encodage.
    */
-  test('le cellulaire capture en 720p à 30 i/s ; seule l’économie capture en 640×360 (#19775)', () => {
+  test('le cellulaire capture en 720p à 30 i/s ; l’économie et le dégradé en 720p à 15 i/s, l’encodeur réduit une seule fois (#24467)', () => {
     expect(captureShape('wifi')).toMatchObject({ width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } });
     expect(captureShape('cellular')).toMatchObject({ width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } });
-    expect(captureShape('economy')).toMatchObject({ width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } });
-    expect(DATA_PROFILES.economy.scaleResolutionDownBy).toBe(1);
+    expect(captureShape('economy')).toMatchObject({ width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 15 } });
+    expect(captureShape('degraded')).toEqual(captureShape('economy'));
   });
 
   test('la voix demandée au pair suit le même barème ; en économie, la bande élargie suffit', () => {
     expect(opusShapeFor('wifi')).toEqual({ maxAverageBitrate: 32_000 });
     expect(opusShapeFor('cellular')).toEqual({ maxAverageBitrate: 24_000 });
-    expect(opusShapeFor('economy')).toEqual({ maxAverageBitrate: 16_000, maxPlaybackRate: 16_000 });
+    expect(opusShapeFor('economy')).toEqual({ maxAverageBitrate: 20_000, maxPlaybackRate: 16_000 });
   });
 
   test('chaque profil dit sa préférence de dégradation à l’encodeur', () => {
-    expect(DATA_PROFILES.wifi.degradationPreference).toBe('balanced');
-    expect(DATA_PROFILES.economy.degradationPreference).toBe('maintain-framerate');
+    expect(DATA_PROFILES.wifi.degradationPreference).toBe('maintain-framerate');
+    expect(DATA_PROFILES.economy.degradationPreference).toBe('maintain-resolution');
   });
 });
 

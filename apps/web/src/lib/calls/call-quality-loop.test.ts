@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { profiledEncoding } from './call-data-profile';
 import { TIER_ENCODING } from './call-quality';
-import type { DataProfile } from './call-data-profile';
+import type { DataProfile, PathProfile } from './call-data-profile';
 import { qualityReport } from './call-analytics-report';
 import { createQualityLoop } from './call-quality-loop';
 import { FREEZE_AFTER_MS, RESUME_AFTER_MS, SUSPEND_AFTER_MS } from './call-survival';
@@ -11,7 +11,7 @@ type Encoding = Readonly<Record<string, unknown>>;
 
 type FakeSender = { readonly kind: 'audio' | 'video'; encodings: readonly Encoding[]; readonly sets: Encoding[][]; preference: unknown };
 
-type Network = { loss: number; rtt: number; relay?: boolean; refusePreference?: boolean; estimate?: number; uplinkLoss?: number };
+type Network = { loss: number; rtt: number; relay?: boolean; refusePreference?: boolean; estimate?: number; uplinkLoss?: number; jitter?: number };
 
 function fakeConnection(network: Network) {
   const senders: Record<'audio' | 'video', FakeSender> = {
@@ -38,7 +38,7 @@ function fakeConnection(network: Network) {
         { type: 'candidate-pair', nominated: true, state: 'succeeded', currentRoundTripTime: network.rtt / 1000, localCandidateId: 'l1', ...(network.estimate === undefined ? {} : { availableOutgoingBitrate: network.estimate }) },
         ...(network.uplinkLoss === undefined ? [] : [{ type: 'remote-inbound-rtp', kind: 'video', roundTripTime: network.rtt / 1000, fractionLost: network.uplinkLoss / 100 }]),
         { type: 'local-candidate', id: 'l1', candidateType: network.relay === true ? 'relay' : 'srflx' },
-        { type: 'inbound-rtp', kind: 'audio', packetsReceived: received, packetsLost: lost, bytesReceived: received * 100, jitter: 0.01, codecId: 'a' },
+        { type: 'inbound-rtp', kind: 'audio', packetsReceived: received, packetsLost: lost, bytesReceived: received * 100, jitter: (network.jitter ?? 10) / 1000, codecId: 'a' },
         { type: 'outbound-rtp', kind: 'video', bytesSent: 10, codecId: 'v' },
         { type: 'codec', id: 'a', mimeType: 'audio/opus' },
         { type: 'codec', id: 'v', mimeType: 'video/VP8' },
@@ -49,7 +49,7 @@ function fakeConnection(network: Network) {
   return { connection: connection as unknown as RTCPeerConnection, senders };
 }
 
-function harness(options: { readonly wantsVideo?: () => boolean; readonly profile?: () => DataProfile; readonly sharingScreen?: () => boolean } = {}) {
+function harness(options: { readonly wantsVideo?: () => boolean; readonly profile?: () => PathProfile; readonly sharingScreen?: () => boolean } = {}) {
   let now = 0;
   const peers = new Map<string, ReturnType<typeof fakeConnection>>();
   const networks = new Map<string, Network>();
@@ -81,6 +81,9 @@ const lastVideo = (peer: ReturnType<typeof fakeConnection>) => peer.senders.vide
 /** La vidéo part en priorité réseau haute, comme sur iOS (#19775). */
 const sent = (encoding: object) => ({ rid: 'f', networkPriority: 'high', ...encoding });
 
+/** Ce que reçoit un lien Wi-Fi à ce palier : le profil (1,5 Mb/s, 30 i/s) plafonne le palier, comme sur iOS. */
+const wifiTier = (tier: keyof typeof TIER_ENCODING) => sent(profiledEncoding(TIER_ENCODING[tier], 'wifi'));
+
 describe('la boucle de qualité d’un appel (#8047)', () => {
   test('chaque pair reçoit le palier de SON lien, sans toucher aux autres', async () => {
     const h = harness();
@@ -89,8 +92,8 @@ describe('la boucle de qualité d’un appel (#8047)', () => {
     const bNet = h.networks.get('b');
     if (bNet !== undefined) bNet.rtt = 350;
     await h.advance(4_000);
-    expect(lastVideo(h.peers.get('a') as ReturnType<typeof fakeConnection>)).toEqual(sent(TIER_ENCODING.high));
-    expect(lastVideo(h.peers.get('b') as ReturnType<typeof fakeConnection>)).toEqual(sent(TIER_ENCODING.medium));
+    expect(lastVideo(h.peers.get('a') as ReturnType<typeof fakeConnection>)).toEqual(wifiTier('excellent'));
+    expect(lastVideo(h.peers.get('b') as ReturnType<typeof fakeConnection>)).toEqual(wifiTier('fair'));
   });
 
   test('un palier inchangé n’est pas réappliqué à chaque relevé', async () => {
@@ -162,7 +165,7 @@ describe('la boucle de qualité d’un appel (#8047)', () => {
   });
 
   test('le rapport `call:quality-report` suit le schéma de la passerelle (horodatage ISO, débits par nature)', () => {
-    const report = qualityReport('c1', { level: 'fair', packetLoss: 4.2, rtt: 312.4, jitter: 20, audioKbps: 30, videoKbps: 400, bytesSent: 10, bytesReceived: 20 }, 0);
+    const report = qualityReport('c1', { level: 'fair', ladder: 'fair', packetLoss: 4.2, rtt: 312.4, jitter: 20, audioKbps: 30, videoKbps: 400, bytesSent: 10, bytesReceived: 20 }, 0);
     expect(report).toEqual({ callId: 'c1', stats: { level: 'fair', packetLoss: 4.2, rtt: 312, jitter: 20, bitrate: { audio: 30, video: 400 }, bytesSent: 10, bytesReceived: 20, timestamp: '1970-01-01T00:00:00.000Z' } });
   });
 
@@ -171,8 +174,8 @@ describe('la boucle de qualité d’un appel (#8047)', () => {
     h.add('a');
     const [tick] = await h.advance(2_000);
     const peer = h.peers.get('a') as ReturnType<typeof fakeConnection>;
-    expect(lastVideo(peer)).toEqual(sent(profiledEncoding(TIER_ENCODING.high, 'cellular')));
-    expect(peer.senders.video.preference).toBe('balanced');
+    expect(lastVideo(peer)).toEqual(sent(profiledEncoding(TIER_ENCODING.excellent, 'cellular')));
+    expect(peer.senders.video.preference).toBe('maintain-framerate');
     expect(tick?.profile).toBe('cellular');
   });
 
@@ -203,9 +206,9 @@ describe('la boucle de qualité d’un appel (#8047)', () => {
     profile = 'economy';
     await h.advance(2_000);
     const peer = h.peers.get('a') as ReturnType<typeof fakeConnection>;
-    expect(lastVideo(peer)).toEqual(sent(profiledEncoding(TIER_ENCODING.high, 'economy')));
-    expect(peer.senders.video.preference).toBe('maintain-framerate');
-    expect(peer.senders.audio.encodings[0]).toMatchObject({ maxBitrate: 16_000 });
+    expect(lastVideo(peer)).toEqual(sent(profiledEncoding(TIER_ENCODING.excellent, 'economy')));
+    expect(peer.senders.video.preference).toBe('maintain-resolution');
+    expect(peer.senders.audio.encodings[0]).toMatchObject({ maxBitrate: 20_000 });
   });
 
   test('le relevé dit si le média passe par un relais (#8698)', async () => {
@@ -235,34 +238,63 @@ describe('la boucle de qualité d’un appel (#8047)', () => {
     h.add('a', true);
     await h.advance(2_000);
     const peer = h.peers.get('a') as ReturnType<typeof fakeConnection>;
-    expect(lastVideo(peer)).toEqual(sent(profiledEncoding(TIER_ENCODING.high, 'cellular')));
+    expect(lastVideo(peer)).toEqual(sent(profiledEncoding(TIER_ENCODING.excellent, 'cellular')));
     const sets = peer.senders.video.sets.length;
     await h.advance(6_000);
     expect(peer.senders.video.sets.length).toBe(sets);
   });
 
-  test('une forte latence sur un lien large garde la haute définition : c’est le débit estimé qui décide (#19775)', async () => {
+  test('une forte latence fait descendre l\u2019image comme sur iOS : 420 ms est « fair », 800 kb/s, 480p (#24467)', async () => {
     const h = harness();
     h.add('a');
     const network = h.networks.get('a') as Network;
     network.rtt = 420;
     network.estimate = 3_000_000;
     await h.advance(10_000);
-    expect(lastVideo(h.peers.get('a') as ReturnType<typeof fakeConnection>)).toEqual(sent(TIER_ENCODING.high));
+    expect(lastVideo(h.peers.get('a') as ReturnType<typeof fakeConnection>)).toEqual(wifiTier('fair'));
   });
 
-  test('un débit estimé faible fait descendre l’image, mais un relevé isolé ne la fait pas clignoter (#19775)', async () => {
+  test('la frontière : 300 ms garde « good », 301 ms passe à « fair » — sur un palier autre que le premier (#24467)', async () => {
+    const h = harness();
+    h.add('a');
+    h.add('b');
+    (h.networks.get('a') as Network).rtt = 300;
+    (h.networks.get('b') as Network).rtt = 301;
+    await h.advance(2_000);
+    await h.advance(2_000);
+    expect(lastVideo(h.peers.get('a') as ReturnType<typeof fakeConnection>)).toEqual(wifiTier('good'));
+    expect(lastVideo(h.peers.get('b') as ReturnType<typeof fakeConnection>)).toEqual(wifiTier('fair'));
+  });
+
+  test('l\u2019estimation de débit ne contraint rien avant 30 s : elle monte encore (#24467)', async () => {
+    const h = harness();
+    h.add('a');
+    (h.networks.get('a') as Network).estimate = 100_000;
+    await h.advance(28_000);
+    expect(lastVideo(h.peers.get('a') as ReturnType<typeof fakeConnection>)).toEqual(wifiTier('excellent'));
+  });
+
+  test('sans vidéo envoyée, l\u2019estimation de débit (64 kb/s d\u2019un appel audio) ne dégrade jamais le niveau (#24467)', async () => {
+    const h = harness({ wantsVideo: () => false });
+    h.add('a');
+    (h.networks.get('a') as Network).estimate = 64_000;
+    const ticks = await h.advance(40_000);
+    expect(ticks.at(-1)?.total.ladder).toBe('excellent');
+    expect(ticks.at(-1)?.profile).toBe('wifi');
+  });
+
+  test('un débit estimé faible, une fois convergé, fait descendre l\u2019image — sans qu\u2019un relevé isolé la fasse clignoter (#19775, #24467)', async () => {
     const h = harness();
     h.add('a');
     const peer = h.peers.get('a') as ReturnType<typeof fakeConnection>;
     const network = h.networks.get('a') as Network;
     network.estimate = 3_000_000;
-    await h.advance(2_000);
+    await h.advance(30_000);
     network.estimate = 600_000;
     await h.advance(2_000);
-    expect(lastVideo(peer)).toEqual(sent(TIER_ENCODING.high));
+    expect(lastVideo(peer)).toEqual(wifiTier('excellent'));
     await h.advance(2_000);
-    expect(lastVideo(peer)).toEqual(sent(TIER_ENCODING.low));
+    expect(lastVideo(peer)).toEqual(wifiTier('fair'));
   });
 
   test('une perte montante de 10 % retire un cran, même sur un lien large (#19775)', async () => {
@@ -272,7 +304,43 @@ describe('la boucle de qualité d’un appel (#8047)', () => {
     network.estimate = 3_000_000;
     network.uplinkLoss = 12;
     await h.advance(4_000);
-    expect(lastVideo(h.peers.get('a') as ReturnType<typeof fakeConnection>)).toEqual(sent(TIER_ENCODING.medium));
+    expect(lastVideo(h.peers.get('a') as ReturnType<typeof fakeConnection>)).toEqual(wifiTier('good'));
+  });
+
+  test('un lien critique bascule sur le profil dégradé (150 kb/s, 15 i/s, voix 16 kb/s) ; il ne le quitte qu\u2019à un lien « good » (#24467)', async () => {
+    const h = harness();
+    h.add('a');
+    const peer = h.peers.get('a') as ReturnType<typeof fakeConnection>;
+    const network = h.networks.get('a') as Network;
+    network.loss = 12;
+    const [critical] = await h.advance(2_000);
+    expect(critical?.profile).toBe('degraded');
+    expect(critical?.audioBitrate).toBe(16_000);
+    expect(peer.senders.audio.encodings[0]).toMatchObject({ maxBitrate: 16_000 });
+    network.loss = 4;
+    const [fair] = await h.advance(2_000);
+    expect(fair?.total.ladder).toBe('fair');
+    expect(fair?.profile).toBe('degraded');
+    network.loss = 2;
+    const [good] = await h.advance(2_000);
+    expect(good?.total.ladder).toBe('good');
+    expect(good?.profile).toBe('wifi');
+  });
+
+  test('la gigue soutenue plafonne la voix à 24 kb/s au deuxième relevé, et le premier relevé calme la lève (#24467)', async () => {
+    const h = harness();
+    h.add('a');
+    const peer = h.peers.get('a') as ReturnType<typeof fakeConnection>;
+    const network = h.networks.get('a') as Network;
+    network.jitter = 40;
+    const [first] = await h.advance(2_000);
+    expect(first?.audioBitrate).toBe(32_000);
+    const [second] = await h.advance(2_000);
+    expect(second?.audioBitrate).toBe(24_000);
+    expect(peer.senders.audio.encodings[0]).toMatchObject({ maxBitrate: 24_000 });
+    network.jitter = 30;
+    const [calm] = await h.advance(2_000);
+    expect(calm?.audioBitrate).toBe(32_000);
   });
 
   test('un lien reconstruit pour le même pair reçoit ses plafonds au premier relevé (#19775)', async () => {
@@ -283,7 +351,7 @@ describe('la boucle de qualité d’un appel (#8047)', () => {
     await h.advance(2_000);
     const rebuilt = h.peers.get('a') as ReturnType<typeof fakeConnection>;
     expect(rebuilt.senders.video.sets.length).toBe(1);
-    expect(lastVideo(rebuilt)).toEqual(sent(TIER_ENCODING.high));
+    expect(lastVideo(rebuilt)).toEqual(wifiTier('excellent'));
   });
 
   test('pendant un partage d’écran, la vidéo garde sa résolution : 3 Mb/s, 15 i/s, jamais réduite (#19777)', async () => {
@@ -296,7 +364,7 @@ describe('la boucle de qualité d’un appel (#8047)', () => {
     expect(peer.senders.video.preference).toBe('maintain-resolution');
     sharing = false;
     await h.advance(2_000);
-    expect(lastVideo(peer)).toEqual(sent(TIER_ENCODING.high));
-    expect(peer.senders.video.preference).toBe('balanced');
+    expect(lastVideo(peer)).toEqual(wifiTier('excellent'));
+    expect(peer.senders.video.preference).toBe('maintain-framerate');
   });
 });

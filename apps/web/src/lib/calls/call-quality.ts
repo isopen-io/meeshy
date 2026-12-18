@@ -1,6 +1,7 @@
 import type { ConnectionQualityLevel } from '@meeshy/shared/types/video-call';
 
 import { pairMeasure, receivedCodecMime, remoteRoundTripTime, selectedCandidatePair, type StatsEntry } from './call-stats-election';
+import { foldLevel, ladderLevel, ladderRank, LADDER_ORDER, worseLevel, type LadderLevel } from './call-quality-ladder';
 import type { SurvivalStage } from './call-survival';
 
 /**
@@ -37,6 +38,8 @@ export type MediaPath = 'direct' | 'relay';
 
 export type PeerQuality = {
   readonly level: ConnectionQualityLevel;
+  /** L'échelle à cinq niveaux d'iOS (#24467) : `critical` y existe, l'écran et le fil le rangent avec `poor` (`level`). */
+  readonly ladder: LadderLevel;
   readonly packetLoss: number;
   readonly rtt: number;
   readonly jitter: number;
@@ -46,11 +49,9 @@ export type PeerQuality = {
   readonly bytesReceived: number;
 };
 
-export function qualityLevel({ packetLoss, rtt }: { readonly packetLoss: number; readonly rtt: number }): ConnectionQualityLevel {
-  if (packetLoss < 1 && rtt < 100) return 'excellent';
-  if (packetLoss < 3 && rtt < 300) return 'good';
-  if (packetLoss < 5 && rtt < 450) return 'fair';
-  return 'poor';
+/** Le niveau montré : l'échelle d'iOS (`call-quality-ladder.ts`), `critical` affiché « faible ». */
+export function qualityLevel(rates: { readonly packetLoss: number; readonly rtt: number }): ConnectionQualityLevel {
+  return foldLevel(ladderLevel(rates));
 }
 
 export type MetricGrade = 'good' | 'medium' | 'poor';
@@ -133,8 +134,10 @@ export function peerRate(current: StatsRead, previous: StatsRead | null): PeerQu
   const packetLoss = packets > 0 ? Math.min(100, positive((delta('lost') / packets) * 100)) : 0;
   const elapsed = previous === null ? 0 : current.at - previous.at;
   const kbps = (field: 'audioBytes' | 'videoBytes'): number => (elapsed > 0 ? positive((delta(field) * 8) / elapsed) : 0);
+  const ladder = ladderLevel({ packetLoss, rtt: current.rtt });
   return {
-    level: qualityLevel({ packetLoss, rtt: current.rtt }),
+    level: foldLevel(ladder),
+    ladder,
     packetLoss,
     rtt: current.rtt,
     jitter: current.jitter,
@@ -145,60 +148,54 @@ export function peerRate(current: StatsRead, previous: StatsRead | null): PeerQu
   };
 }
 
-const RANK: Readonly<Record<ConnectionQualityLevel, number>> = { excellent: 0, good: 1, fair: 2, poor: 3 };
-
 /** Le pire lien fait le niveau d'un maillage ; les débits et les octets s'additionnent. */
 export function aggregateQuality(peers: readonly PeerQuality[]): PeerQuality | null {
   if (peers.length === 0) return null;
   const worst = (field: 'packetLoss' | 'rtt' | 'jitter'): number => Math.max(...peers.map((peer) => peer[field]));
   const total = (field: 'audioKbps' | 'videoKbps' | 'bytesSent' | 'bytesReceived'): number => peers.reduce((sum, peer) => sum + peer[field], 0);
-  const level = peers.map((peer) => peer.level).reduce((a, b) => (RANK[b] > RANK[a] ? b : a));
-  return { level, packetLoss: worst('packetLoss'), rtt: worst('rtt'), jitter: worst('jitter'), audioKbps: total('audioKbps'), videoKbps: total('videoKbps'), bytesSent: total('bytesSent'), bytesReceived: total('bytesReceived') };
+  const ladder = peers.map((peer) => peer.ladder).reduce(worseLevel);
+  return { level: foldLevel(ladder), ladder, packetLoss: worst('packetLoss'), rtt: worst('rtt'), jitter: worst('jitter'), audioKbps: total('audioKbps'), videoKbps: total('videoKbps'), bytesSent: total('bytesSent'), bytesReceived: total('bytesReceived') };
 }
 
-export type VideoTier = 'high' | 'medium' | 'low' | 'frozen' | 'suspended';
+export type VideoTier = LadderLevel | 'frozen' | 'suspended';
 
 export type TierEncoding = { readonly active: boolean; readonly maxBitrate: number; readonly scaleResolutionDownBy: number; readonly maxFramerate: number };
 
 /**
- * Les paliers d'`applyVideoQuality` d'iOS ; `high` va jusqu'au plafond d'Android
- * (2,5 Mb/s en 720p30, #19775), `frozen` `survivalFrozenFPS` au plancher
- * `minVideoBitrate`. Hors du palier bas, la taille n'est jamais réduite d'office :
- * l'encodeur (`balanced`) n'abaisse la résolution que si le débit l'y oblige.
+ * Les cinq paliers d'`applyVideoQuality` d'iOS (`VideoQualityLevel.target*`) :
+ * 2,5 Mb/s 720p30 · 1,5 Mb/s 24 i/s · 800 kb/s 480p20 · 400 kb/s 360p15 · le
+ * plancher `critical` (100 kb/s, 15 i/s, 360p) ; `frozen` est `survivalFrozenFPS`
+ * au plancher `minVideoBitrate`. Hors des paliers bas, la taille n'est jamais
+ * réduite d'office : l'encodeur (`balanced`) ne l'abaisse que si le débit l'y
+ * oblige. Le profil de données (`call-data-profile.ts`) plafonne ensuite.
  */
 export const TIER_ENCODING: Readonly<Record<VideoTier, TierEncoding>> = {
-  high: { active: true, maxBitrate: 2_500_000, scaleResolutionDownBy: 1, maxFramerate: 30 },
-  medium: { active: true, maxBitrate: 1_200_000, scaleResolutionDownBy: 1, maxFramerate: 30 },
-  low: { active: true, maxBitrate: 500_000, scaleResolutionDownBy: 1.5, maxFramerate: 20 },
+  excellent: { active: true, maxBitrate: 2_500_000, scaleResolutionDownBy: 1, maxFramerate: 30 },
+  good: { active: true, maxBitrate: 1_500_000, scaleResolutionDownBy: 1, maxFramerate: 24 },
+  fair: { active: true, maxBitrate: 800_000, scaleResolutionDownBy: 1.5, maxFramerate: 20 },
+  poor: { active: true, maxBitrate: 400_000, scaleResolutionDownBy: 2, maxFramerate: 15 },
+  critical: { active: true, maxBitrate: 100_000, scaleResolutionDownBy: 2, maxFramerate: 15 },
   frozen: { active: true, maxBitrate: 100_000, scaleResolutionDownBy: 2, maxFramerate: 2 },
   suspended: { active: false, maxBitrate: 100_000, scaleResolutionDownBy: 2, maxFramerate: 2 },
 };
 
-export type SteadyTier = 'high' | 'medium' | 'low';
-
-const STEADY_ORDER: readonly SteadyTier[] = ['high', 'medium', 'low'];
-
-const levelTier = (level: ConnectionQualityLevel): SteadyTier => (level === 'excellent' || level === 'good' ? 'high' : level === 'fair' ? 'medium' : 'low');
-
-/** Seuils d'iOS `VideoQualityLevel.from(availableOutgoingBitrateBps:)`, sous chaque cible pour garder de la marge. */
-const estimateTier = (bps: number): SteadyTier => (bps >= 2_000_000 ? 'high' : bps >= 1_000_000 ? 'medium' : 'low');
+export type SteadyTier = LadderLevel;
 
 const UPLINK_LOSS_STEP_DOWN = 10;
 
 /**
- * Le palier que CE lien peut porter (#19775) : l'estimation de débit du navigateur
- * quand il la donne, sinon le niveau du lien ; une perte montante de 10 % en
- * retire un cran. La latence seule ne fait plus descendre l'image.
+ * Le palier que CE lien peut porter : le niveau EFFECTIF (RTT/perte et estimation de débit, `effectiveLevel`) ;
+ * une perte montante de 10 % constatée par le pair sur MA vidéo en retire un cran (#19775). Un niveau à lui
+ * seul ne dit pas « la latence ne fait plus descendre l'image » : c'est iOS qui fait foi, latence comprise.
  */
-export function linkTier(signal: { readonly level: ConnectionQualityLevel; readonly availableOutgoingBitrate: number | null; readonly uplinkLoss: number | null }): SteadyTier {
-  const base = signal.availableOutgoingBitrate === null ? levelTier(signal.level) : estimateTier(signal.availableOutgoingBitrate);
-  if ((signal.uplinkLoss ?? 0) < UPLINK_LOSS_STEP_DOWN) return base;
-  return STEADY_ORDER[Math.min(STEADY_ORDER.indexOf(base) + 1, STEADY_ORDER.length - 1)] ?? 'low';
+export function linkTier(signal: { readonly level: LadderLevel; readonly uplinkLoss: number | null }): SteadyTier {
+  if ((signal.uplinkLoss ?? 0) < UPLINK_LOSS_STEP_DOWN) return signal.level;
+  return LADDER_ORDER[Math.min(ladderRank(signal.level) + 1, LADDER_ORDER.length - 1)] ?? 'critical';
 }
 
 export type TierState = { readonly tier: SteadyTier; readonly pending: SteadyTier | null; readonly streak: number };
 
-export const initialTierState = (): TierState => ({ tier: 'high', pending: null, streak: 0 });
+export const initialTierState = (): TierState => ({ tier: 'excellent', pending: null, streak: 0 });
 
 const DOWN_CONFIRMATIONS = 2;
 const UP_CONFIRMATIONS = 3;
@@ -211,14 +208,13 @@ const UP_CONFIRMATIONS = 3;
 export function stepTier(state: TierState, target: SteadyTier): TierState {
   if (target === state.tier) return { tier: state.tier, pending: null, streak: 0 };
   const streak = state.pending === target ? state.streak + 1 : 1;
-  const needed = STEADY_ORDER.indexOf(target) > STEADY_ORDER.indexOf(state.tier) ? DOWN_CONFIRMATIONS : UP_CONFIRMATIONS;
+  const needed = ladderRank(target) > ladderRank(state.tier) ? DOWN_CONFIRMATIONS : UP_CONFIRMATIONS;
   return streak >= needed ? { tier: target, pending: null, streak: 0 } : { tier: state.tier, pending: target, streak };
 }
 
 /** Sans hystérésis : un palier est un `setParameters`, sans renégociation — c'est la survie qui en porte une. */
-export function appliedTier(level: ConnectionQualityLevel, stage: SurvivalStage): VideoTier {
-  if (stage !== 'sending') return stage;
-  return levelTier(level);
+export function appliedTier(level: LadderLevel, stage: SurvivalStage): VideoTier {
+  return stage === 'sending' ? level : stage;
 }
 
 /** Le palier envoyé : la survie impose son plancher, sinon le palier stable du lien. */

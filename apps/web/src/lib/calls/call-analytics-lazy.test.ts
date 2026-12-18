@@ -18,7 +18,7 @@ const context: EngineAnalyticsContext = { callId: '507f1f77bcf86cd799439099', no
 
 const builders: CallReportBuilders = { analyticsPayload: (telemetry, served) => analyticsPayload(telemetry, { ...served, deviceModel: 'Chrome · Linux' }), qualityReport };
 
-const total = (overrides: Partial<PeerQuality> = {}): PeerQuality => ({ level: 'good', packetLoss: 1, rtt: 120.4, jitter: 8, audioKbps: 32, videoKbps: 0, bytesSent: 1_000, bytesReceived: 2_000, ...overrides });
+const total = (overrides: Partial<PeerQuality> = {}): PeerQuality => ({ level: 'good', ladder: 'good', packetLoss: 1, rtt: 120.4, jitter: 8, audioKbps: 32, videoKbps: 0, bytesSent: 1_000, bytesReceived: 2_000, ...overrides });
 
 const deferred = <T>() => {
   const handlers: { resolve: (value: T) => void; reject: (reason: unknown) => void } = { resolve: () => undefined, reject: () => undefined };
