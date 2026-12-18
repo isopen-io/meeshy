@@ -5,7 +5,8 @@
  *
  * La recherche (`MentionSuggestionFinder`) écarte déjà les deux ; la validation
  * à l'envoi acceptait « tout compte existant ». Taper le pseudo contournait donc
- * le blocage, et `mentionedUsers` révélait à la salle le nom d'un compte caché.
+ * le blocage : la mention était enregistrée et notifiée. (Le nom résolu depuis
+ * le texte brut par `resolveMentionedUsers` est un autre chemin, suivi à part.)
  *
  * @jest-environment node
  */
@@ -84,7 +85,7 @@ function fakePrisma(salon: Salon, world: Account[] = accounts(), failing = false
     },
     user: {
       findMany: jest.fn(async ({ where }: { where: Where }) => {
-        if (failing) throw new Error('mongo indisponible');
+        if (failing && where.blockedUserIds) throw new Error('mongo indisponible');
         return world
           .filter(a => !where.id?.in || where.id.in.includes(a.id))
           .filter(a => !where.blockedUserIds?.has || a.blockedUserIds.includes(where.blockedUserIds.has))
