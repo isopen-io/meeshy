@@ -88,9 +88,6 @@ export const ENDED_SCREEN_MS = 2_500;
 export const ENDED_RETRY_SCREEN_MS = 8_000;
 export { QUALITY_INTERVAL_MS, QUALITY_REPORT_MS } from './engine-quality';
 /** Un duo dont le lien est perdu attend le retour du pair le temps de la grâce du serveur, plus une marge (#9111). */
-/** La borne du schéma de `call:reconnecting` côté passerelle. */
-const MAX_RECONNECT_ATTEMPT = 10;
-
 export const REJOIN_GIVE_UP_MS = CALL_REJOIN_GRACE_MS + 15_000;
 
 export type StartCallRequest = {
@@ -390,13 +387,6 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     update((current) => withoutMember(current, userId));
   };
 
-  /** La première annonce part au passage en « reconnexion » (tentative 1) ; chaque reprise suivante porte son rang réel, borné par le schéma (10). */
-  const onReconnectAttempt = (attempt: number): void => {
-    const call = read();
-    if (call === null || call.callId === null || call.phase.kind !== 'reconnecting' || attempt < 2) return;
-    emit(CLIENT_EVENTS.CALL_RECONNECTING, { callId: call.callId, participantId: deps.viewerId(), attempt: Math.min(attempt, MAX_RECONNECT_ATTEMPT) });
-  };
-
   const onLinkState = (userId: string, state: LinkState): void => {
     const call = read();
     if (call === null || call.phase.kind === 'ended') return;
@@ -455,9 +445,6 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
         });
         if (held && read()?.phase.kind === 'incoming') return void session.heldRemote.set(userId, remote);
         update((current) => ({ ...current, remoteStreams: { ...current.remoteStreams, [userId]: deps.createStream(remote.getTracks()) } }));
-      },
-      onReconnectAttempt: (attempt) => {
-        if (token === generation) onReconnectAttempt(attempt);
       },
       onState: (state) => {
         if (token === generation) onLinkState(userId, state);

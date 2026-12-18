@@ -55,8 +55,7 @@ export type PeerLinkDeps = {
   readonly send: (signal: OutgoingSignal) => void;
   readonly onRemoteStream: (stream: MediaStream) => void;
   readonly onState: (state: LinkState) => void;
-  /** Le rang de chaque reprise annoncée (1, 2, 3…) : l'indicateur d'appel du pair dit « tentative n ». */
-  readonly onReconnectAttempt?: (attempt: number) => void;
+  /** Le tirage de la gigue des reprises, `Math.random` par défaut ; un témoin l'épingle. */
   readonly random?: () => number;
   /** Le canal de données `transcription` (#8048) : créé avant l'offre par l'offrant (m=application), reçu par l'autre — comme iOS. */
   readonly onChannel?: (channel: RTCDataChannel) => void;
@@ -95,11 +94,12 @@ export type PeerLink = {
   readonly close: () => void;
 };
 
-export const ICE_DISCONNECT_GRACE_MS = 3_000;
-/** Huit reprises, comme iOS (`CallReliabilityPolicy`) ; la neuvième est la dernière chance par le relais. */
+/** iOS `QualityThresholds.disconnectDebounceSeconds` : une coupure plus courte ne se dit pas (#24232). */
+export const ICE_DISCONNECT_GRACE_MS = 3_500;
+/** Huit reprises, comme iOS (`QualityThresholds.maxReconnectAttempts`) ; la neuvième est la dernière chance par le relais. */
 export const ICE_RESTART_MAX_ATTEMPTS = 8;
 export const ICE_RESTART_WATCHDOG_MS = 5_000;
-const RESTART_BACKOFF_BASE_MS = 1_000;
+const RESTART_BACKOFF_BASE_MS = 2_000;
 const RESTART_BACKOFF_MAX_MS = 4_000;
 /** ±15 % : une coupure partagée ne réveille pas tous les appareils au même instant (iOS `jitterFraction`). */
 const RESTART_JITTER_FRACTION = 0.15;
@@ -194,7 +194,7 @@ export function hasRelay(servers: readonly RTCIceServer[]): boolean {
   return servers.some((server) => (Array.isArray(server.urls) ? server.urls : [server.urls]).some((url) => RELAY_URL.test(url)));
 }
 
-/** 0, 1, 2, 4, 4 s… autour de laquelle la gigue joue ; `unitRandom` ∈ [0, 1), 0,5 = sans gigue. */
+/** 0, 2, 4, 4 s… (iOS `CallReliabilityPolicy.reconnectBackoffSeconds`), autour de laquelle la gigue joue ; `unitRandom` ∈ [0, 1), 0,5 = sans gigue. */
 export function restartBackoffMs(attempt: number, unitRandom = 0.5): number {
   if (attempt <= 1) return 0;
   const base = Math.min(RESTART_BACKOFF_BASE_MS * 2 ** (attempt - 2), RESTART_BACKOFF_MAX_MS);
@@ -331,7 +331,6 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
       return;
     }
     deps.onState('reconnecting');
-    deps.onReconnectAttempt?.(restartAttempt);
     restartTimer = schedule(() => {
       restartTimer = null;
       void sendRestart().catch(() => undefined);
@@ -377,7 +376,8 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
       return;
     }
     if (state === 'disconnected') {
-      deps.onState(everConnected ? 'reconnecting' : 'connecting');
+      /* #24232 : un lien établi ne dit « reconnexion » qu'à la fin de la grâce (`restart`), comme iOS ; un accroc plus court ne se voit pas. */
+      if (!everConnected) deps.onState('connecting');
       if (graceTimer === null) {
         graceTimer = schedule(() => {
           graceTimer = null;

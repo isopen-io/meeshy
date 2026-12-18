@@ -238,13 +238,14 @@ describe('P9.4 — la durée a un nom pour le lecteur d’écran et sort de la r
     view.done();
   });
 
-  test('en reconnexion, le libellé est en tête et la durée CONTINUE de compter (#24232)', () => {
-    const view = mount(call({ phase: { kind: 'reconnecting' } as ActiveCall['phase'], connectedAt: Date.now() - 65_000 }));
-    const line = view.find('[data-call-status]');
-    expect(line?.querySelector('[role="status"]')?.textContent).not.toBe('');
-    expect(line?.textContent).toContain('·');
+  test('pendant une coupure, « Reconnexion… » REMPLACE la durée ; au retour, la durée revient sans être remise à zéro (#24232)', () => {
+    const connectedAt = Date.now() - 65_000;
+    const view = mount(call({ phase: { kind: 'reconnecting' } as ActiveCall['phase'], connectedAt }));
+    expect(view.find('[data-call-status] [role="status"]')?.textContent).toBe('Reconnexion…');
+    expect(view.find('[data-call-duration]')).toBeNull();
+    view.render(call({ phase: { kind: 'connected' }, connectedAt }));
+    expect(view.find('[data-call-status] [role="status"]')?.textContent).toBe('');
     expect(view.find('[data-call-duration]')?.textContent).toMatch(/1:0\d/);
-    expect(view.find('[data-call-duration]')?.closest('[aria-live]')).toBeNull();
     view.done();
   });
 
