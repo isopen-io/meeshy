@@ -20,25 +20,33 @@ Reprise : relancer avec les mêmes arguments. Les lots dont l'issue est fermée 
 | `fusionner` | `true` | `false` laisse les PR ouvertes, relues |
 | `essais`, `syncMinutes`, `repo`, `base`, `milestone`, `chantier` | 2, 5, `/home/user/meeshy`, `dev`, 322, 22411 | comme `meeshy-panneau-d-ajout` |
 
+## Le rythme : aucune attente de la CI (directive du 2026-12-18)
+
+- Un lot se développe **d'un trait**, vérifié par la lecture du code et les gardes locales Android (le compilateur Android n'est joignable que par la CI).
+- **Au début de chaque lot et juste avant chaque fusion** : `dev` est rapatriée dans la branche, les derniers runs **terminés** d'`android.yml` (sur `dev` et sur les branches des lots précédents) sont lus, et leurs rouges sous `apps/android/` sont corrigés d'abord. Un run en cours n'est pas un verdict : on ne l'attend pas.
+- **En fin de lot** : la CI de la branche est lancée (`workflow_dispatch`) sans être attendue, et la PR fusionne aussitôt dans `dev`. Le push sur `dev` relance `android.yml` : le lot suivant en lira le verdict.
+- **Après le dernier lot**, et là seulement, **Solder la CI** attend le verdict du dernier push sur `dev` et corrige jusqu'au vert.
+
 ## Le bon modèle au bon endroit
 
 | Étape | Modèle |
 |---|---|
 | Ouvrir les issues, relever les jumeaux iOS | sonnet (effort bas) : mécanique |
-| Développer un lot **simple** (surface qui reproduit un jumeau iOS livré, peu d'état) | sonnet développe, opus relit (`meeshy-issues-dev` en `standard`) |
-| Développer un lot **complexe** (état partagé, geste, loi pure, composant de kit) ou **sensible** (crypto, accès, présence, carnet) | opus en effort maximal (`meeshy-issues-dev` en `extra`) ; auditeur-adversarial en plus pour le sensible |
+| Développer un lot **simple** (surface qui reproduit un jumeau iOS livré, peu d'état) | sonnet |
+| Développer un lot **complexe** (état partagé, geste, loi pure, composant de kit) ou **sensible** (crypto, accès, présence, carnet) | opus en effort maximal ; auditeur-adversarial en plus pour le sensible |
 | Relire | **fable** |
 | Améliorer | opus pour un lot sensible, un constat bloquant, ou un important sur un lot complexe ; sonnet sinon |
 | Fusionner | sonnet ; opus reprend seulement si sonnet s'arrête devant un conflit ou un rouge qui demande un jugement |
+| Solder la CI après le dernier lot | sonnet |
 | Bilan de la chaîne | **fable** |
 
 ## Par lot
 
 1. **Ouvrir** : l'issue du lot est retrouvée (issue indiquée, sinon `clé de lot : android-<clé>`) ou ouverte, milestone 322, sous sa parente (#21965 pour la barre, #22411 pour le panneau et le Kernel, #21489 pour le coffre).
-2. **Développer** : `meeshy-issues-dev` (cadrage contre `dev`, inventaire de l'existant, branche poussée tôt, TDD, revue, audit adversarial des lots sensibles, preuve par `workflow_dispatch` d'`android.yml`, PR vers `dev`).
+2. **Développer** : d'un trait — rouges de la CI déjà vus corrigés, inventaire de l'existant, branche poussée tôt, TDD vérifié par le code et les gardes locales, PR vers `dev` ; audit adversarial des lots sensibles.
 3. **Relire (fable)** : lecture seule du diff sur neuf axes — architecture, performance, mémoire, fluidité, UI/UX et conformité au code iOS, accessibilité, maintenabilité, sécurité, complétude. Chaque constat cite fichier et ligne, avec sa gravité ; ce qui sort du périmètre devient un suivi.
-4. **Améliorer** : bloquants et importants corrigés en TDD, une issue par suivi, CI rejouée au nouveau SHA. Fable contre-vérifie au tour suivant, y compris les constats écartés. Un bloquant qui survit ⇒ la PR reste ouverte.
-5. **Fusionner** : `dev` fusionnée dans la branche (ses corrections gardées), gardes rejouées sur l'arbre fusionné, fusion, issue fermée avec sa preuve et la synthèse fable.
+4. **Améliorer** : bloquants et importants corrigés en TDD, une issue par suivi, sans attendre de CI. Fable contre-vérifie au tour suivant, y compris les constats écartés. Un bloquant qui survit ⇒ la PR reste ouverte.
+5. **Fusionner** : `dev` rapatriée, rouges vus corrigés, gardes locales, CI de la branche lancée sans attente, fusion, issue fermée avec sa preuve et la synthèse fable.
 
 À la fin, **Bilan (fable)** relit ensemble tous les lots livrés : doublons entre lots, frontières de modules, priorité de la bande au-dessus du champ, parcours complet écrire → (@) → (+) → choisir → Kernel → joindre → envoyer, surfaces de sécurité ouvertes par la composition. Chaque constat devient une issue ; un compte rendu daté est commenté sur #22411.
 

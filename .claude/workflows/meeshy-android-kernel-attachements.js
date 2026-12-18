@@ -1,15 +1,16 @@
 export const meta = {
   name: 'meeshy-android-kernel-attachements',
   description:
-    "L'attachement avec Kernel sur Android, de bout en bout : la ZONE DE SAISIE (barre-de-saisie-vue-finale, #21965), le panneau d'ajout (#22411) et le Kernel, coffre compris (#21489). Lot après lot : issue retrouvée ou ouverte, développement par meeshy-issues-dev (sonnet pour un lot simple, opus pour un lot complexe ou sensible ; TDD, revue, audit, preuve CI android.yml), RELECTURE FABLE sur neuf axes (architecture, performance, mémoire, fluidité, UI/UX et conformité iOS, accessibilité, maintenabilité, sécurité, complétude) corrigée puis contre-vérifiée, guichet de fusion dans dev (sonnet, opus en cas de conflit), bilan fable de toute la chaîne à la fin.",
+    "L'attachement avec Kernel sur Android, de bout en bout : la ZONE DE SAISIE (barre-de-saisie-vue-finale, #21965), le panneau d'ajout (#22411) et le Kernel, coffre compris (#21489). Lot après lot, SANS ATTENDRE LA CI : issue retrouvée ou ouverte, développement d'un trait (sonnet pour un lot simple, opus pour un lot complexe ou sensible ; rouges de la CI déjà vus corrigés d'abord, TDD vérifié par le code et les gardes locales, audit adversarial des lots sensibles), RELECTURE FABLE sur neuf axes (architecture, performance, mémoire, fluidité, UI/UX et conformité iOS, accessibilité, maintenabilité, sécurité, complétude) corrigée puis contre-vérifiée, guichet (pull de dev, rouges vus corrigés, CI lancée sans attente, fusion dans dev ; sonnet, opus en cas de conflit), solde de la CI après le dernier lot, bilan fable de toute la chaîne à la fin.",
   whenToUse:
-    "Développer ou reprendre la zone de saisie, le panneau d'ajout et le Kernel sur Android. Args : { attribution (lignes de pied de commit ; défaut aucune), seulement [clés], sauter [clés], attendreIos (true : un lot attend que son jumeau iOS soit livré sur dev), toursFable (2), fusionner (true), qualite ('auto' par défaut : sonnet ou opus selon le lot | 'extra' : opus partout | 'standard' : sonnet partout sauf relecture et lots sensibles), essais (2), syncMinutes (5), repo ('/home/user/meeshy'), base ('dev'), milestone (322), chantier (22411) }.",
+    "Développer ou reprendre la zone de saisie, le panneau d'ajout et le Kernel sur Android. Args : { attribution (lignes de pied de commit ; défaut aucune), seulement [clés], sauter [clés], attendreIos (true : un lot attend que son jumeau iOS soit livré sur dev), toursFable (2), fusionner (true), qualite ('auto' par défaut : sonnet ou opus selon le lot | 'extra' : opus partout | 'standard' : sonnet partout sauf relecture et lots sensibles), essais (2), syncMinutes (5 : rapatriement de dev pendant un lot long ; dev est toujours rapatriée au début du lot et avant chaque fusion), repo ('/home/user/meeshy'), base ('dev'), milestone (322), chantier (22411) }.",
   phases: [
     { title: 'Ouvrir', detail: 'retrouve ou ouvre la sous-issue de chaque lot Android, relève ce que iOS a livré', model: 'sonnet' },
-    { title: 'Développer', detail: 'un lot à la fois, par meeshy-issues-dev : sonnet (simple) ou opus (complexe, sensible)' },
+    { title: 'Développer', detail: "d'un trait, sans attendre la CI : rouges déjà vus corrigés d'abord ; sonnet (simple) ou opus (complexe, sensible) ; audit des lots sensibles" },
     { title: 'Relire (fable)', detail: 'architecture, perf, mémoire, fluidité, UI/UX, a11y, maintenabilité, sécurité, complétude', model: 'fable' },
     { title: 'Améliorer', detail: 'applique les constats : opus pour un lot sensible, un bloquant ou un important sur un lot complexe ; sonnet sinon' },
     { title: 'Fusionner', detail: 'guichet : sonnet, opus si un conflit ou un rouge demande un jugement' },
+    { title: 'Solder la CI', detail: 'le seul moment où l on attend : le verdict du dernier push sur dev, corrigé', model: 'sonnet' },
     { title: 'Bilan (fable)', detail: 'relecture transverse de tout ce que la chaîne a livré ; suivis en issues', model: 'fable' },
   ],
 }
@@ -141,7 +142,7 @@ const notesDe = l => [
   `RÉFÉRENCE : le code iOS de la même feature sur ${BASE} (\`apps/ios\`, \`packages/MeeshySDK\` : \`UniversalComposerBar*\`, \`MeeshyAddPanel\`, \`ComposerDrawer*\`, \`Kernel*\`)${l.jumeau ? `, le lot iOS jumeau \`${l.jumeau}\` (issue, PR)` : ''}. Reproduis états, gestes, libellés et hiérarchie ; transpose seulement ce que la plateforme impose (retour système, IME, Photo Picker, SAF, TalkBack). Le kit Android (\`sdk-ui\` component/kit) d'abord : on EXTRAIT avant de créer.`,
   `COFFRE ANDROID : la condition « #${COFFRE} ouverte ⇒ bloqué » de \`${SOURCE}\` est REMPLACÉE ici : le coffre est servi sur Android dès que le lot \`android-kernel-coffre\` est fusionné sur ${BASE}.`,
   `NE RÉIMPLÉMENTE RIEN : la barre Android existe déjà en grande partie (\`apps/android/feature/chat/.../Composer*.kt\`, \`ChatComposer*.kt\`) et le Kernel aussi (\`feature/kernel\`). Inventaire de l'existant (comportement → fichier:ligne → réutilisé, étendu, extrait, absent) commenté sur l'issue et repris dans la PR sous « Existant réutilisé ». AUCUNE RÉGRESSION de feature : ce que le code porte et que la planche ne montre pas se garde.`,
-  `Preuve : gardes locales (\`bash .claude/workflows/meeshy-dev-vert-android.gardes/run.sh\`) puis workflow_dispatch d'android.yml (assembleDebug + testDebugUnitTest) au SHA de tête — le seul compilateur Android joignable.`,
+  `Preuve : lecture du code et gardes locales (\`bash .claude/workflows/meeshy-dev-vert-android.gardes/run.sh\`). La CI android.yml se LANCE en fin de lot sans être attendue ; son verdict est lu et corrigé par le lot suivant (directive du 2026-12-18).`,
   l.niveau === 'sensible' ? `LOT SENSIBLE (cryptographie, contrôle d'accès, présence, carnet) : audit par l'agent auditeur-adversarial avant toute fusion.` : '',
 ].filter(Boolean).join('\n\n')
 
@@ -209,32 +210,72 @@ ${avant ? `\nConstats du tour précédent, que la correction dit avoir traités 
 Gravité : \`bloquant\` = défaut de sécurité, de comportement, régression, ou écart de spécification ; \`important\` = dette que ce lot crée et qui coûtera plus cher après fusion ; \`amelioration\` = gain réel mais différable. N'invente rien : un constat sans fichier et ligne vérifiés ne s'écrit pas. Ce qui sort du périmètre du lot va dans \`suivis\` (titre sémantique + corps), jamais dans \`constats\`.
 \`verdict: 'fusionnable'\` seulement si aucun constat bloquant ni important ne reste.`, { label: `fable:${l.cle}:${tour}`, phase: 'Relire (fable)', model: 'fable', effort: 'xhigh', schema: CONSTATS })
 
+// ---------------------------------------------------------------------------
+// LE RYTHME : AUCUNE ATTENTE DE LA CI (directive du 2026-12-18)
+// Un lot se développe d'un trait, vérifié par la lecture du code et les gardes locales.
+// En fin de lot : la CI de la branche se LANCE (workflow_dispatch) sans être attendue,
+// la PR fusionne dans dev, et le push sur dev relance android.yml.
+// Le lot SUIVANT commence par rapatrier dev et lire le verdict de ces runs : il corrige
+// d'abord les rouges, puis développe. Le guichet fait de même juste avant chaque fusion.
+// ---------------------------------------------------------------------------
+const RELEVE_CI = `RELEVÉ DE LA CI, à faire AVANT tout le reste et de nouveau juste avant de pousser :
+   a. \`git fetch origin ${BASE}\` puis \`git merge --no-edit origin/${BASE}\` dans ta branche (jamais de rebase ; la correction déjà sur ${BASE} se garde).
+   b. Lis les derniers runs TERMINÉS d'android.yml sur ${BASE} et sur les branches \`claude/android-*\` des lots précédents : \`gh api 'repos/${GH}/actions/workflows/android.yml/runs?branch=${BASE}&per_page=5'\` (et \`?branch=<branche>\`) ; ignore les runs \`in_progress\`, \`queued\`, \`cancelled\` et \`skipped\` — ce ne sont pas des verdicts, on ne les attend pas.
+   c. Pour chaque run \`failure\` dont la tête n'est pas déjà dépassée par une correction : jobs en échec (\`gh api repos/${GH}/actions/runs/<id>/jobs\`), journaux (\`gh api repos/${GH}/actions/jobs/<job>/logs\`), cause racine. Si elle est sous \`${CHEMINS}\` ET toujours présente dans l'arbre fusionné, corrige-la ICI, en TDD, dans un commit à part « fix(android): <ce que la CI a vu> (run <id>) ». Hors de \`${CHEMINS}\` : une issue pour sa chaîne, rien d'autre.
+   d. Ne dis jamais « vert » : tu dis quels runs tu as lus, ce qu'ils disaient, ce que tu as corrigé.`
+
+const DEV = {
+  type: 'object',
+  properties: {
+    pr: { type: 'number' }, branche: { type: 'string' }, sha: { type: 'string' },
+    ciCorrigee: { type: 'array', items: { type: 'string' } },
+    existant: { type: 'string' }, reste: { type: 'string' }, raison: { type: 'string' },
+  },
+  required: ['ciCorrigee', 'reste'],
+}
+const developper = l => agent(`DÉVELOPPER, D'UN TRAIT — lot \`${l.id}\`, issue #${num[l.id].n} de \`${GH}\`, clone \`${REPO}\`. Tu livres le lot jusqu'à sa PR, sans attendre aucune CI.
+
+Spécification et règles du lot :
+${notesDe(l)}
+
+1. Worktree \`${RACINE_WT}/wt-${l.cle}\` sur une branche \`claude/${l.id}\` partie de \`origin/${BASE}\` (quatre worktrees au plus dans tout le dépôt : retire d'abord un worktree propre et poussé s'il le faut). Pousse la branche dans les quinze minutes (squelette ou témoin rouge).
+2. ${RELEVE_CI}
+3. Inventaire de l'existant (comportement → fichier:ligne → réutilisé, étendu, extrait, absent), commenté sur l'issue #${num[l.id].n}.
+4. TDD d'un trait : témoin rouge, puis le minimum vert, puis le refactor utile ; tout le lot. Le compilateur Android n'est pas joignable ici : tu vérifies PAR LE CODE (types, imports, signatures, appelants, modules Gradle déclarés, ressources et chaînes des sept langues, registre des tests) et par les gardes locales \`bash .claude/workflows/meeshy-dev-vert-android.gardes/run.sh\`. Relis ton diff entier comme le ferait un compilateur avant chaque push.
+5. Si le lot dure plus de ${SYNC_MIN} minutes, rapatrie ${BASE} de nouveau (étape 2a) à chaque palier ; dans tous les cas, rejoue l'étape 2 juste avant le dernier push.
+6. Pousse (4 essais espacés sur erreur réseau), ouvre la PR vers ${BASE} (\`gh api -X POST repos/${GH}/pulls\`), corps : résumé, « Existant réutilisé », témoins écrits, CI corrigée (runs lus), « Closes #${num[l.id].n} », recette sur appareil à faire. ${SIGNATURE}
+${PIED}
+Rends \`pr\`, \`branche\`, \`sha\`, \`ciCorrigee\` (runs lus et corrigés), \`existant\`, \`reste\` (ce que le lot n'a pas fait) ; sans PR, \`raison\`.`, { label: `dev:${l.cle}`, phase: 'Développer', ...modele(regimeDe(l) === 'extra'), schema: DEV })
+
+const AUDIT = { type: 'object', properties: { bloquant: { type: 'boolean' }, constats: { type: 'array', items: { type: 'string' } } }, required: ['bloquant', 'constats'] }
+const auditer = (l, pr) => agent(`AUDIT ADVERSARIAL — lot sensible \`${l.id}\`, PR #${pr} de \`${GH}\`, clone \`${REPO}\`. Lis le diff (\`git diff origin/${BASE}...origin/claude/${l.id}\`) et cherche à le CASSER : clé ou clair sur disque, révocation manquante, contenu protégé offert, texte qui part au serveur en conversation chiffrée, présence fabriquée, données du carnet, contournement d'un contrôle d'accès, rétrocompatibilité. Tu n'écris rien. Rends \`bloquant\` et les constats (fichier:ligne + scénario d'attaque).`, { label: `audit:${l.cle}`, phase: 'Développer', agentType: 'auditeur-adversarial', schema: AUDIT })
+
 const AMEL = {
   type: 'object',
   properties: {
-    vert: { type: 'boolean' }, sha: { type: 'string' },
+    sha: { type: 'string' },
     appliques: { type: 'array', items: { type: 'string' } },
     ecartes: { type: 'array', items: { type: 'object', properties: { constat: { type: 'string' }, raison: { type: 'string' } }, required: ['constat', 'raison'] } },
     issuesOuvertes: { type: 'array', items: { type: 'number' } },
   },
-  required: ['vert', 'appliques', 'ecartes', 'issuesOuvertes'],
+  required: ['appliques', 'ecartes', 'issuesOuvertes'],
 }
 const ameliorer = (l, pr, rel) => {
   const lourd = l.niveau === 'sensible' || rel.constats.some(c => c.gravite === 'bloquant' || (l.niveau === 'complexe' && c.gravite === 'important'))
-  return agent(`AMÉLIORER — lot \`${l.id}\` (issue #${num[l.id].n}), PR #${pr} de \`${GH}\`, clone \`${REPO}\`. Tu appliques la relecture fable ci-dessous sur la branche de la PR.
+  return agent(`AMÉLIORER — lot \`${l.id}\` (issue #${num[l.id].n}), PR #${pr} de \`${GH}\`, branche \`claude/${l.id}\`, clone \`${REPO}\`. Tu appliques la relecture ci-dessous, sans attendre aucune CI.
 
 Constats : ${JSON.stringify(rel.constats)}
 Suivis hors périmètre : ${JSON.stringify(rel.suivis)}
 Spécification du lot :
 ${notesDe(l)}
 
-1. Worktree de la branche sous \`${RACINE_WT}/wt-amel-${l.cle}\` (quatre worktrees au plus dans tout le dépôt : range d'abord s'il le faut). \`git fetch origin ${BASE}\` puis \`git merge --no-edit origin/${BASE}\` (jamais de rebase ; la correction déjà sur ${BASE} se garde).
-2. Chaque constat \`bloquant\` et \`important\` : en TDD (témoin rouge qui montre le défaut, puis le vert), cause racine, sous \`${CHEMINS}\` seulement. Un \`amelioration\` s'applique s'il reste dans le périmètre et ne coûte pas plus qu'un commit ; sinon il devient un suivi. Tu peux ÉCARTER un constat seulement s'il est faux sur le code : dis pourquoi, preuve à l'appui.
-3. Chaque suivi (et chaque amélioration différée) devient une issue : \`gh api -X POST repos/${GH}/issues\`, milestone ${MILESTONE}, titre sémantique, corps Contexte · Preuve · Critère de fin · « Source : relecture fable de la PR #${pr} ». ${SIGNATURE}
-4. Gardes locales Android, commit, \`git push\` (4 essais espacés sur erreur réseau), puis workflow_dispatch d'android.yml sur la branche au nouveau SHA et attends son verdict ; rouge ⇒ cause racine, au plus ${ESSAIS} tours. Jamais un test sauté ni désactivé.
-5. Commente la PR : « Relecture fable » — appliqués, écartés avec leur raison, issues ouvertes, run CI. ${SIGNATURE}
+1. Worktree \`${RACINE_WT}/wt-${l.cle}\` (réutilise-le s'il existe, sinon recrée-le sur la branche). \`git fetch origin ${BASE}\` puis \`git merge --no-edit origin/${BASE}\`.
+2. Chaque constat \`bloquant\` et \`important\` : en TDD, cause racine, sous \`${CHEMINS}\` seulement. Un \`amelioration\` s'applique s'il reste dans le périmètre et ne coûte pas plus qu'un commit ; sinon il devient un suivi. Tu peux ÉCARTER un constat seulement s'il est faux sur le code : dis pourquoi, preuve à l'appui.
+3. Chaque suivi (et chaque amélioration différée) devient une issue : \`gh api -X POST repos/${GH}/issues\`, milestone ${MILESTONE}, titre sémantique, corps Contexte · Preuve · Critère de fin · « Source : relecture de la PR #${pr} ». ${SIGNATURE}
+4. Vérification par le code et gardes locales Android, commit, push. Aucune CI à attendre.
+5. Commente la PR : appliqués, écartés avec leur raison, issues ouvertes. ${SIGNATURE}
 ${PIED}
-Rends \`vert\` (CI verte au SHA de tête), \`sha\`, \`appliques\`, \`ecartes\`, \`issuesOuvertes\`.`, { label: `ameliorer:${l.cle}`, phase: 'Améliorer', ...modele(lourd), schema: AMEL })
+Rends \`sha\`, \`appliques\`, \`ecartes\`, \`issuesOuvertes\`.`, { label: `ameliorer:${l.cle}`, phase: 'Améliorer', ...modele(lourd), schema: AMEL })
 }
 
 const cycleFable = async (l, pr) => {
@@ -246,7 +287,7 @@ const cycleFable = async (l, pr) => {
     log(`${l.cle} — fable tour ${tour} : ${rel.verdict}, ${lourds.length} bloquant(s)/important(s), ${rel.constats.length - lourds.length} amélioration(s)`)
     if (rel.verdict === 'fusionnable' && !rel.constats.length && !rel.suivis.length) return { ok: true, tours: tour, synthese: rel.synthese }
     const a = await ameliorer(l, pr, rel)
-    if (!a || !a.vert) return { ok: false, raison: `amélioration ${a ? 'rouge en CI' : 'perdue'} au tour ${tour}` }
+    if (!a) return { ok: false, raison: `amélioration perdue au tour ${tour}` }
     if (rel.verdict === 'fusionnable') return { ok: true, tours: tour, synthese: rel.synthese, ameliorations: a.appliques }
     avant = { constats: rel.constats, appliques: a.appliques, ecartes: a.ecartes }
   }
@@ -259,27 +300,32 @@ const cycleFable = async (l, pr) => {
 }
 
 // ---------------------------------------------------------------------------
-// GUICHET DE FUSION — sonnet d'abord ; opus seulement si un jugement est requis
+// GUICHET DE FUSION — pull de dev, correction des rouges vus, CI lancée sans attente, fusion
+// sonnet d'abord ; opus seulement si un jugement est requis
 // ---------------------------------------------------------------------------
 const GUICHET = {
   type: 'object',
   properties: {
     fusionne: { type: 'boolean' }, sha: { type: 'string' }, devContenu: { type: 'string' }, raison: { type: 'string' },
+    ciLancee: { type: 'string', description: 'id ou URL du run android.yml lancé sur la branche, non attendu' },
+    ciCorrigee: { type: 'array', items: { type: 'string' } },
     horsChemins: { type: 'array', items: { type: 'string' } },
     jugement: { type: 'boolean', description: "vrai si tu t'es arrêté devant un conflit à trancher ou un rouge dont la cause n'est pas mécanique" },
   },
   required: ['fusionne', 'raison', 'jugement'],
 }
-const guichet = (l, pr, fable, lourd) => agent(`GUICHET DE FUSION — lot \`${l.id}\`, PR #${pr} de \`${GH}\` (issue #${num[l.id].n}), clone \`${REPO}\`. Tu fusionnes cette PR dans \`${BASE}\` SANS CONFLIT, ou tu dis pourquoi tu ne le fais pas. Utilise \`gh api\` (REST) ; la fusion : \`gh api -X PUT repos/${GH}/pulls/${pr}/merge -f merge_method=merge\`.
+const guichet = (l, pr, fable, lourd) => agent(`GUICHET DE FUSION — lot \`${l.id}\`, PR #${pr} de \`${GH}\` (issue #${num[l.id].n}), branche \`claude/${l.id}\`, clone \`${REPO}\`. Tu fusionnes cette PR dans \`${BASE}\` SANS ATTENDRE AUCUNE CI, après avoir rapatrié ${BASE} et corrigé les erreurs déjà vues.
 
 1. Fichiers de la PR : tout fichier hors de \`${CHEMINS}\` ⇒ \`fusionne: false\` et la liste dans \`horsChemins\`.
-2. Worktree de la branche sous \`${RACINE_WT}/wt-guichet-${l.cle}\` (quatre au plus). \`git fetch origin ${BASE}\` puis \`git merge --no-edit origin/${BASE}\` — jamais de rebase, jamais de \`--ours\` global ; la correction déjà sur ${BASE} se garde. ${lourd ? 'Tranche les conflits en gardant les deux comportements.' : 'Un conflit qui demande de choisir entre deux comportements ⇒ `git merge --abort`, `fusionne: false`, `jugement: true` (un autre agent le tranchera).'}
-3. Rejoue sur l'arbre FUSIONNÉ les gardes Android ; si ${BASE} a apporté du code compilé, workflow_dispatch d'android.yml au nouveau SHA et attends le verdict. Rouge ⇒ cause racine, au plus ${ESSAIS} tours${lourd ? '' : ' ; un rouge dont la cause n\'est pas mécanique ⇒ `jugement: true`'}, sinon \`fusionne: false\`.
-4. Juste avant de fusionner : \`git fetch origin ${BASE}\` ; si ${BASE} a avancé, refusionne et rejoue. On ne fusionne jamais une branche qui ne contient pas la tête de ${BASE}.
-5. Vert ⇒ fusionne, puis commente l'issue #${num[l.id].n} : PR, SHA fusionné, run CI, « ${BASE} fusionnée dans la branche au SHA <sha>, ses corrections gardées, gardes rejouées sur l'arbre fusionné », relecture fable (${fable.tours} tour(s) : ${JSON.stringify(fable.synthese || '')}), dimensions mûres et restantes (une issue par dimension restante, milestone ${MILESTONE}). Ferme l'issue si la PR ne l'a pas fait. ${SIGNATURE}
-6. Retire le worktree s'il est propre et poussé.
+2. Worktree \`${RACINE_WT}/wt-${l.cle}\` (réutilise-le, sinon recrée-le). ${RELEVE_CI}
+   ${lourd ? 'Tranche les conflits en gardant les deux comportements.' : 'Un conflit qui demande de choisir entre deux comportements ⇒ `git merge --abort`, `fusionne: false`, `jugement: true` (un autre agent le tranchera). Un rouge dont la cause n\'est pas mécanique ⇒ `jugement: true`.'}
+3. Gardes locales Android sur l'arbre fusionné, push (4 essais espacés).
+4. LANCE la CI de la branche sans l'attendre : \`gh api -X POST repos/${GH}/actions/workflows/android.yml/dispatches -f ref=claude/${l.id}\` ; relève l'id du run créé (\`runs?branch=claude/${l.id}&event=workflow_dispatch&per_page=1\`) pour \`ciLancee\`.
+5. Juste avant de fusionner : \`git fetch origin ${BASE}\` ; si ${BASE} a avancé, refusionne et pousse (on ne fusionne jamais une branche qui ne contient pas la tête de ${BASE}). Puis fusionne : \`gh api -X PUT repos/${GH}/pulls/${pr}/merge -f merge_method=merge\`. Le push sur ${BASE} relance android.yml : son verdict sera lu par le lot suivant.
+6. Commente l'issue #${num[l.id].n} : PR, SHA fusionné, « ${BASE} fusionnée dans la branche au SHA <sha>, rouges de la CI déjà vus corrigés : <runs> », run lancé sur la branche (non attendu, verdict relu au lot suivant), relecture fable (${fable.tours} tour(s) : ${JSON.stringify(fable.synthese || '')}), dimensions mûres et restantes (une issue par dimension restante, milestone ${MILESTONE}). Ferme l'issue. ${SIGNATURE}
+7. Retire le worktree s'il est propre et poussé.
 ${PIED}
-Rends \`fusionne\`, \`sha\`, \`devContenu\`, \`raison\` (une phrase), \`jugement\`.`, { label: `guichet:${l.cle}${lourd ? ':opus' : ''}`, phase: 'Fusionner', ...modele(lourd), schema: GUICHET })
+Rends \`fusionne\`, \`sha\`, \`devContenu\`, \`raison\` (une phrase), \`ciLancee\`, \`ciCorrigee\`, \`jugement\`.`, { label: `guichet:${l.cle}${lourd ? ':opus' : ''}`, phase: 'Fusionner', ...modele(lourd), schema: GUICHET })
 
 const fusionner = async (l, pr, fable) => {
   const lourd0 = QUALITE === 'extra'
@@ -291,7 +337,6 @@ const fusionner = async (l, pr, fable) => {
 // ---------------------------------------------------------------------------
 // DÉROULÉ — un lot à la fois ; un lot en attente n'arrête que ceux qui en dépendent
 // ---------------------------------------------------------------------------
-const communs = { repo: REPO, base: BASE, essais: ESSAIS, syncMinutes: SYNC_MIN, ...(ATTR ? { attribution: ATTR } : {}) }
 const livre = new Set([...HORS].filter(id => ext[id] && ext[id].etat === 'fermée').map(id => id.replace(/^android-/, '')))
 for (const l of LOTS) if (num[l.id] && num[l.id].etat === 'fermée') livre.add(l.cle)
 const bilan = []
@@ -311,11 +356,18 @@ for (const l of LOTS) {
   if (raison) { bilan.push({ lot: l.id, issue: num[l.id] && num[l.id].n, etat: 'en attente', raison }); continue }
 
   phase('Développer')
-  log(`Lot ${l.id} (#${num[l.id].n}) : développement ${regimeDe(l) === 'extra' ? 'par opus' : 'par sonnet, relu par opus'} depuis origin/${BASE}`)
-  let r = null
-  try { r = await workflow({ scriptPath: `${REPO}/.claude/workflows/meeshy-issues-dev.js` }, { ...communs, qualite: regimeDe(l), issues: [{ n: num[l.id].n, plateforme: 'android', cle: l.id, notes: notesDe(l) }] }) } catch (e) { r = null }
-  const pr = r && Array.isArray(r.prs) && r.prs[0] ? r.prs[0].pr : null
-  if (!pr) { bilan.push({ lot: l.id, issue: num[l.id].n, etat: 'bloqué', raison: r && r.bloques && r.bloques[0] ? r.bloques[0].raison : 'développement perdu' }); continue }
+  log(`Lot ${l.id} (#${num[l.id].n}) : ${regimeDe(l) === 'extra' ? 'opus' : 'sonnet'} développe d'un trait depuis origin/${BASE}, rouges de la CI déjà vus corrigés d'abord`)
+  const d = await developper(l)
+  const pr = d && d.pr ? d.pr : null
+  if (!pr) { bilan.push({ lot: l.id, issue: num[l.id].n, etat: 'bloqué', raison: d ? d.raison || 'aucune PR' : 'développement perdu' }); continue }
+
+  if (l.niveau === 'sensible') {
+    const au = await auditer(l, pr)
+    if (au && au.bloquant) {
+      const a = await ameliorer(l, pr, { constats: au.constats.map(c => ({ axe: 'securite', gravite: 'bloquant', fichier: c.split(' ')[0], constat: c, correction: 'fermer le scénario d’attaque' })), suivis: [] })
+      if (!a) { bilan.push({ lot: l.id, issue: num[l.id].n, pr, etat: 'PR ouverte, audit non soldé', raison: au.constats.join(' ; ') }); continue }
+    }
+  }
 
   phase('Relire (fable)')
   const f = await cycleFable(l, pr)
@@ -326,13 +378,25 @@ for (const l of LOTS) {
   const g = await fusionner(l, pr, f)
   if (g && g.fusionne) {
     livre.add(l.cle)
-    bilan.push({ lot: l.id, issue: num[l.id].n, pr, etat: 'fusionné', sha: g.sha, devContenu: g.devContenu, fable: { tours: f.tours, reste: f.reste || 0 } })
-    log(`Lot ${l.id} : PR #${pr} fusionnée dans ${BASE}`)
+    bilan.push({ lot: l.id, issue: num[l.id].n, pr, etat: 'fusionné', sha: g.sha, devContenu: g.devContenu, ciLancee: g.ciLancee, ciCorrigee: [...(d.ciCorrigee || []), ...(g.ciCorrigee || [])], fable: { tours: f.tours, reste: f.reste || 0 } })
+    log(`Lot ${l.id} : PR #${pr} fusionnée dans ${BASE} ; CI lancée (${g.ciLancee || 'id non relevé'}), verdict relu au lot suivant`)
   } else {
     bilan.push({ lot: l.id, issue: num[l.id].n, pr, etat: 'PR ouverte, non fusionnée', raison: g ? g.raison : 'guichet perdu', horsChemins: g ? g.horsChemins : undefined })
   }
 }
 
+// ---------------------------------------------------------------------------
+// SOLDE DE LA CI — le dernier lot n'a pas de successeur pour lire ses runs :
+// ici seulement, on ATTEND le verdict d'android.yml sur dev, et on corrige.
+// ---------------------------------------------------------------------------
+const SOLDE = { type: 'object', properties: { vert: { type: 'boolean' }, runs: { type: 'array', items: { type: 'string' } }, prs: { type: 'array', items: { type: 'number' } }, raison: { type: 'string' } }, required: ['vert', 'runs', 'prs', 'raison'] }
+let solde = null
+if (bilan.some(b => b.etat === 'fusionné')) {
+  phase('Solder la CI')
+  solde = await agent(`SOLDE DE LA CI — clone \`${REPO}\`, dépôt \`${GH}\`. La chaîne Android a fusionné ses lots dans ${BASE} sans attendre la CI ; personne d'autre ne lira le verdict du dernier. Attends la fin du run android.yml du push le plus récent sur ${BASE} (relis toutes les 5 minutes, au plus 90 minutes). Rouge ⇒ worktree \`${RACINE_WT}/wt-solde-ci\` sur une branche \`claude/android-solde-ci\` partie de \`origin/${BASE}\`, cause racine sous \`${CHEMINS}\` en TDD, PR vers ${BASE}, workflow_dispatch d'android.yml sur la branche ATTENDU cette fois, fusion au vert, et recommence tant que ${BASE} est rouge par la faute de \`${CHEMINS}\` (au plus ${ESSAIS + 1} tours). Un rouge hors de \`${CHEMINS}\` : une issue pour sa chaîne. ${SIGNATURE}
+${PIED}
+Rends \`vert\`, les \`runs\` lus, les \`prs\` fusionnées, \`raison\`.`, { label: 'solde-ci', phase: 'Solder la CI', model: 'sonnet', effort: 'medium', schema: SOLDE })
+}
 // ---------------------------------------------------------------------------
 // BILAN FABLE — tout ce que la chaîne a livré, relu d'un bloc
 // ---------------------------------------------------------------------------
@@ -352,6 +416,7 @@ return {
   fusionnes: bilan.filter(b => b.etat === 'fusionné').length,
   lots: bilan,
   prsOuvertes,
+  soldeCi: solde,
   bilanFable: transverse ? { synthese: transverse.synthese, constats: transverse.constats.length } : null,
   suite: enAttente.length
     ? `Relancer le même workflow quand ces attentes sont levées : ${enAttente.map(b => `${b.lot} (${b.raison})`).join(' ; ')}. Les lots fermés sont sautés.`
