@@ -111,7 +111,7 @@ struct ComposerFieldGlassDisc: View {
 
     /// La hauteur de la pastille de langue : une ligne `caption2` et ses deux marges `xs`, qui suit Dynamic Type.
     @ScaledMetric(relativeTo: .caption2) private var side: CGFloat = ComposerFieldGlassDisc.pillSide
-    static let pillSide: CGFloat = 21
+    static let pillSide: CGFloat = ComposerBarMetrics.fieldDiscSide
 
     var body: some View {
         Image(systemName: symbol)
