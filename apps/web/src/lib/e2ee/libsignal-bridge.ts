@@ -1,10 +1,12 @@
 import init, {
   ProtocolStore,
+  compareScannableFingerprint,
   generateIdentity,
   generateKyberPreKey,
   generatePreKey,
   generateSignedPreKey,
   libsignalVersion,
+  numericFingerprint,
   preKeyMessageInfo,
   sessionRemoteRegistrationId,
   signWithIdentity,
@@ -34,6 +36,12 @@ import init, {
  *    faisaient bifurquer le ratchet (audit WEB-02). L'exclusion ENTRE onglets
  *    et avec le service worker est celle du verrou Web Locks du coffre
  *    (`vault/vault-guard.ts`), pris AVANT le bail.
+ *
+ * PONT v3 (#24452, #12520) : l'empreinte numérique de libsignal
+ * (`numericFingerprint`, les 60 chiffres et l'encodage scannable) et sa
+ * comparaison (`compareScannableFingerprint`) — le numéro de sécurité d'un
+ * appareil de contact (`safety-number.ts`). Les paramètres sont ceux de
+ * l'appelant ; le calcul et la comparaison sont ceux de libsignal.
  *
  * Ce module tire le WASM : il ne s'importe JAMAIS statiquement depuis un écran,
  * seulement par `loadLibsignalBridge()` (`libsignal-loader.ts`), hors première
@@ -116,6 +124,15 @@ export type PreKeyMessageInfo = {
   readonly identityKey: Uint8Array;
 };
 
+/** Un côté d'une empreinte numérique : l'identifiant stable et la clé publique d'identité (33 octets). */
+export type FingerprintSide = { readonly identifier: Uint8Array; readonly identityKey: Uint8Array };
+
+/** Les 60 chiffres de libsignal et son encodage scannable (protobuf). */
+export type NumericFingerprint = { readonly displayable: string; readonly scannable: Uint8Array };
+
+/** Ce que rend `ScannableFingerprint.compare` de libsignal, ses deux erreurs comprises. */
+export type ScannableComparison = 'match' | 'mismatch' | 'unsupported-version' | 'unreadable';
+
 /** Ce qu'une enveloppe devient quand son ouverture échoue : effacée du serveur, ou gardée pour un nouvel essai. */
 export type EnvelopeDisposition = 'acknowledge' | 'retry';
 
@@ -185,6 +202,17 @@ const bridgeErrorOf = (error: unknown): LibsignalBridgeError => {
   return new LibsignalBridgeError(isErrorCode(code) ? code : 'BRIDGE_FAILURE', message);
 };
 
+/** Les deux erreurs de l'empreinte, posées par le WASM (`fail_fingerprint`) : des VERDICTS de comparaison, pas des pannes. */
+const FINGERPRINT_ERROR_COMPARISON: Readonly<Record<string, ScannableComparison>> = {
+  FINGERPRINT_VERSION_MISMATCH: 'unsupported-version',
+  FINGERPRINT_UNREADABLE: 'unreadable',
+};
+
+const fingerprintComparisonOf = (error: unknown): ScannableComparison | null => {
+  const code: unknown = typeof error === 'object' && error !== null ? (error as { readonly code?: unknown }).code : undefined;
+  return typeof code === 'string' && Object.hasOwn(FINGERPRINT_ERROR_COMPARISON, code) ? (FINGERPRINT_ERROR_COMPARISON[code] ?? null) : null;
+};
+
 const bridged = <T>(operate: () => T): T => {
   try {
     return operate();
@@ -230,6 +258,15 @@ export type LibsignalBridge = {
   /** La génération du pair qu'une session vise, lue dans l'enregistrement. */
   readonly sessionRemoteRegistrationId: (session: Uint8Array) => Promise<number>;
   readonly preKeyMessageInfo: (body: Uint8Array) => Promise<PreKeyMessageInfo>;
+  /** `Fingerprint::new` de libsignal : une clé qui ne se décode pas est une erreur, jamais une empreinte. */
+  readonly numericFingerprint: (options: {
+    readonly version: number;
+    readonly iterations: number;
+    readonly local: FingerprintSide;
+    readonly remote: FingerprintSide;
+  }) => Promise<NumericFingerprint>;
+  /** `ScannableFingerprint::compare` : MON encodage contre les octets lus. Lire son propre code rend `mismatch`. */
+  readonly compareScannableFingerprint: (options: { readonly mine: Uint8Array; readonly scanned: Uint8Array }) => Promise<ScannableComparison>;
   /** Prend le bail d'une adresse — `SESSION_BUSY` si ce contexte le tient déjà. */
   readonly leaseSession: (init: SessionLeaseInit) => SessionLease;
   /** Le bail le temps d'une opération, rendu quoi qu'il arrive. */
@@ -397,6 +434,24 @@ const createBridge = (): LibsignalBridge => ({
         wasm.free();
       }
     }),
+  numericFingerprint: async ({ version, iterations, local, remote }) =>
+    bridged(() => {
+      const wasm = numericFingerprint(version, iterations, local.identifier, local.identityKey, remote.identifier, remote.identityKey);
+      try {
+        return { displayable: wasm.displayable, scannable: wasm.scannable };
+      } finally {
+        wasm.free();
+      }
+    }),
+  compareScannableFingerprint: async ({ mine, scanned }) => {
+    try {
+      return compareScannableFingerprint(mine, scanned) ? 'match' : 'mismatch';
+    } catch (error) {
+      const comparison = fingerprintComparisonOf(error);
+      if (comparison === null) throw bridgeErrorOf(error);
+      return comparison;
+    }
+  },
   leaseSession,
   withSession: async (init, operate) => {
     const lease = leaseSession(init);

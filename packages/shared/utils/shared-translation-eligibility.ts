@@ -10,9 +10,9 @@
 /** La version d'un message jamais modifié. */
 export const SHARED_TRANSLATION_ORIGINAL_SOURCE = 'original';
 
-const SERVER_READABLE_MODES: ReadonlySet<string> = new Set(['server', 'hybrid']);
+export const SERVER_READABLE_ENCRYPTION_MODES: ReadonlySet<string> = new Set(['server', 'hybrid']);
 
-const normalizedMode = (mode: string | null | undefined): string => (mode ?? '').trim().toLowerCase();
+export const normalizedEncryptionMode = (mode: string | null | undefined): string => (mode ?? '').trim().toLowerCase();
 
 /**
  * Le serveur lit-il déjà le texte de ce message ? Seuls un message en clair et
@@ -26,11 +26,11 @@ export function sharedTranslationServerReadsMessage(params: {
   readonly messageIsEncrypted: boolean | null | undefined;
   readonly messageEncryptionMode: string | null | undefined;
 }): boolean {
-  const conversation = normalizedMode(params.conversationEncryptionMode);
-  if (conversation !== '' && !SERVER_READABLE_MODES.has(conversation)) return false;
-  const message = normalizedMode(params.messageEncryptionMode);
+  const conversation = normalizedEncryptionMode(params.conversationEncryptionMode);
+  if (conversation !== '' && !SERVER_READABLE_ENCRYPTION_MODES.has(conversation)) return false;
+  const message = normalizedEncryptionMode(params.messageEncryptionMode);
   if (message === '') return params.messageIsEncrypted !== true;
-  return SERVER_READABLE_MODES.has(message);
+  return SERVER_READABLE_ENCRYPTION_MODES.has(message);
 }
 
 /**
