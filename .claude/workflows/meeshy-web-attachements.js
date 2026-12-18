@@ -1,16 +1,16 @@
 export const meta = {
   name: 'meeshy-web-attachements',
   description:
-    "Chantier web « pièces jointes, My Kernel et stickers » de bout en bout : inventaire des issues ouvertes (et ouverture de celles qui manquent), puis lot après lot sur apps/web : développement par meeshy-issues-dev, REVUE FABLE EN EFFORT MAX à la fin de chaque lot (architecture, optimisation, UI/UX, maintenabilité, sécurité, et les treize dimensions), corrections par opus jusqu'à une revue sans constat bloquant ni important, nouvel audit adversarial des lots sensibles corrigés, guichet de fusion dans dev, issues de suivi pour le reste. Une revue Fable max d'ensemble clôt le tour.",
+    "Chantier web « zone de saisie, pièces jointes, My Kernel et stickers » de bout en bout : inventaire des issues ouvertes (et ouverture de celles qui manquent), puis lot après lot sur apps/web : développement par meeshy-issues-dev (sonnet pour un lot simple, opus pour un lot sensible ou complexe), REVUE FABLE EN EFFORT MAX à la fin de chaque lot (architecture, optimisation, UI/UX, maintenabilité, sécurité, et les treize dimensions), corrections (opus pour la sécurité, l'architecture et les lots sensibles, sonnet pour le reste) jusqu'à une revue sans constat bloquant ni important, nouvel audit adversarial des lots sensibles corrigés, guichet de fusion dans dev, issues de suivi pour le reste. Une revue Fable max d'ensemble clôt le tour.",
   whenToUse:
-    "Développer entièrement sur le web les pièces jointes, le coffre My Kernel et les stickers. Args, tous optionnels : { attribution (lignes de pied de commit de la session ; défaut aucune), parapluie (issue parente du chantier ; défaut : retrouvée ou ouverte), domaines (['socle','pieces-jointes','stickers','kernel'] par défaut), issues ([n] : impose la liste au lieu de l'inventaire), seulement / sauter ([cles]), lotsMax (6), toursRevue (3), fusionner (true), revueFinale (true), essais (2), qualite ('extra' | 'standard'), repo ('/home/user/meeshy'), base ('dev') }.",
+    "Développer entièrement sur le web la zone de saisie, les pièces jointes, le coffre My Kernel et les stickers. Args, tous optionnels : { attribution (lignes de pied de commit de la session ; défaut aucune), parapluie (issue parente du chantier ; défaut : retrouvée ou ouverte), domaines (['socle','saisie','pieces-jointes','stickers','kernel'] par défaut), issues ([n] : impose la liste au lieu de l'inventaire), seulement / sauter ([cles]), lotsMax (6), toursRevue (3), fusionner (true), revueFinale (true), essais (2), qualite ('auto' : sonnet ou opus selon l'étape et le lot | 'extra' : opus partout), repo ('/home/user/meeshy'), base ('dev') }.",
   phases: [
     { title: 'Inventorier', detail: 'issues web ouvertes du périmètre, ordre de dépendance, issues manquantes ouvertes', model: 'opus' },
-    { title: 'Développer', detail: 'un lot à la fois, par le workflow meeshy-issues-dev (TDD, gates, PR)' },
+    { title: 'Développer', detail: 'un lot à la fois, par meeshy-issues-dev : sonnet si simple, opus si sensible ou complexe' },
     { title: 'Revue Fable', detail: 'fable en effort max : architecture, optimisation, UI/UX, maintenabilité, sécurité', model: 'fable' },
-    { title: 'Améliorer', detail: 'opus corrige les constats bloquants et importants, en TDD, gates web rejoués', model: 'opus' },
+    { title: 'Améliorer', detail: 'corrige les constats bloquants et importants en TDD : opus (sécurité, architecture, sensible) ou sonnet' },
     { title: 'Auditer', detail: 'auditeur-adversarial rejoué si un lot sensible a été corrigé après revue' },
-    { title: 'Fusionner', detail: 'guichet : dev dans la branche, gates sur l arbre fusionné, fusion, clôture, issues de suivi', model: 'opus' },
+    { title: 'Fusionner', detail: 'guichet : dev dans la branche, gates sur l arbre fusionné, fusion, clôture, suivis : sonnet, opus si sensible' },
     { title: 'Revue d ensemble', detail: 'fable en effort max sur tout ce que le tour a fusionné, constats en issues', model: 'fable' },
   ],
 }
@@ -24,7 +24,7 @@ const GH = 'isopen-io/meeshy'
 const BASE = typeof A.base === 'string' && A.base ? A.base : 'dev'
 const ATTR = typeof A.attribution === 'string' ? A.attribution.trim() : ''
 const PARAPLUIE = Number.isInteger(A.parapluie) ? A.parapluie : 0
-const DOMAINES_TOUS = ['socle', 'pieces-jointes', 'stickers', 'kernel']
+const DOMAINES_TOUS = ['socle', 'saisie', 'pieces-jointes', 'stickers', 'kernel']
 const DOMAINES = Array.isArray(A.domaines) && A.domaines.length ? A.domaines.filter(d => DOMAINES_TOUS.includes(d)) : DOMAINES_TOUS
 const IMPOSEES = Array.isArray(A.issues) ? A.issues.filter(Number.isInteger) : []
 const SAUTER = new Set(Array.isArray(A.sauter) ? A.sauter : [])
@@ -34,9 +34,19 @@ const TOURS_REVUE = Number.isInteger(A.toursRevue) && A.toursRevue > 0 ? A.tours
 const FUSIONNER = A.fusionner !== false
 const REVUE_FINALE = A.revueFinale !== false
 const ESSAIS = Number.isInteger(A.essais) && A.essais >= 0 ? A.essais : 2
-const QUALITE = A.qualite === 'standard' ? 'standard' : 'extra'
+const EXTRA = A.qualite === 'extra'
+// LE BON MODÈLE À LA BONNE ÉTAPE — fable juge, opus tranche, sonnet exécute.
+// opus : ce qui exige du jugement (inventaire, lot sensible ou complexe, correction de sécurité ou d'architecture,
+//        fusion d'un lot sensible). sonnet : l'exécution cadrée (lot simple, correction locale, guichet ordinaire).
 const FABLE = { model: 'fable', effort: 'max' }
-const OPUS = { model: 'opus', effort: QUALITE === 'extra' ? 'xhigh' : 'high' }
+const OPUS = { model: 'opus', effort: 'xhigh' }
+const SONNET = EXTRA ? OPUS : { model: 'sonnet', effort: 'high' }
+const AXES_OPUS = ['securite', 'architecture']
+const lotDifficile = l => l.sensible || l.complexite === 'complexe'
+const modeleDev = l => (EXTRA || lotDifficile(l) ? 'extra' : 'standard')
+const modeleCorrection = (l, constats) => (l.sensible || constats.some(c => AXES_OPUS.includes(c.axe) && c.gravite === 'bloquant') || constats.length > 4 ? OPUS : SONNET)
+const modeleGuichet = l => (l.sensible ? OPUS : SONNET)
+const nomModele = m => `${m.model}/${m.effort}`
 const PIED = ATTR ? `Pied de tout commit que tu crées :\n${ATTR}` : 'Aucune ligne Co-Authored-By dans tes commits.'
 const PIED_GH = 'Termine tout commentaire ou corps d\'issue GitHub par « --- » puis « _Generated by [Claude Code](https://claude.ai/code)_ ».'
 
@@ -46,12 +56,13 @@ const CHEMINS = { web: ['apps/web/'], serveur: ['services/gateway/', 'packages/s
 
 const DOMAINE_TXT = {
   socle: "le panneau d'ajout du web (le (+) qui déplie le panneau sous la barre, onglets Récents · Galerie · Fichiers · Stickers · Sondage · Position · Contact · Emoji · Meeshy, la même feuille sur une scène) — planche `docs/product/panneau-d-ajout-vue-finale.md`, chantier #22411, et les clés de lot web de `.claude/workflows/meeshy-panneau-d-ajout.js`",
+  saisie: "la ZONE DE SAISIE du web, en conversation, en fil de discussion, en commentaire et en édition : le champ (hauteur qui suit le texte, limite, retour à la ligne, Entrée/Maj+Entrée), la bande de pièces jointes du composer (aperçus, progression, retrait, réordre, légende), le glisser-déposer et le collage (fichier, image, texte, lien), la réponse et la citation (bande de réponse), les mentions et leur suggestion, la barre de mise en forme, les emoji rapides et la feuille emoji, la pastille de langue (Prisme), le bouton d'envoi et ses états (vide, prêt, en cours, refusé), l'enregistrement vocal et sa coupe, le brouillon par conversation qui survit au rechargement (texte ET pièces en cours), l'émission de frappe (typing), l'édition d'un message envoyé, les refus et l'accès invité ou chiffré — `apps/web/src/components/composer*.tsx`, `comment-composer*.tsx`, `message-edit-composer.tsx`, `mention-suggestions.tsx`, `thread-composer-*.tsx`, `apps/web/src/lib/send/` (draft-store, paste-route, composer-refill, use-composer-access, attachment-reply), `apps/web/src/lib/api/typing-*`",
   'pieces-jointes': "les pièces jointes du web : choix, aperçu, téléversement (résumable, progression durable, reprise), envoi optimiste, refus motivés, lecture (images, vidéos, sons, documents), pièces protégées (vue unique, floutée, éphémère, chiffrée), réactions, suppression, enregistrement — `apps/web/src/lib/send/`, `apps/web/src/lib/api/attachment*`, `apps/web/src/components/attachment-*`, `composer-attachment-panel.tsx`",
   stickers: "les stickers du web : envoi et lecture PAR RÉFÉRENCE de pack (zéro octet téléversé), feuilles nourries des packs installés, catalogue hors de l'image web, recherche par le sens dans les sept langues, favoris, boutique et créateur, stickers animés et à deux, KLIPY (GIF et stickers par recherche, clé servie par `GET /api/v1/integrations`), stickers vivants",
   kernel: "le coffre My Kernel sur le web : ouverture du coffre et source « Scènes » (#21489), chiffrement sur l'appareil (client OPAQUE), verrouillage dès qu'on en sort, « Ajouter au Kernel » sur tout média enregistrable (#22603), parcours comme une photothèque, envoi sans confirmation, effacement devant un serveur qui ne le sert pas — planche `docs/product/kernel-attachements/`",
 }
 
-const COMMUN = `Chantier WEB « pièces jointes, My Kernel et stickers ». La RÉFÉRENCE est \`apps/ios\` + \`packages/MeeshySDK\` (disposition, hiérarchie, états, gestes, libellés) ; la sémantique vient des planches (\`docs/product/panneau-d-ajout-vue-finale.md\`, \`docs/product/kernel-attachements/\`) et, pour les stickers, des issues de leurs milestones. Si le jumeau iOS d'un lot n'est pas encore livré, le web suit la planche et le code iOS actuel, et le dit dans la PR — il n'attend pas. ` +
+const COMMUN = `Chantier WEB « zone de saisie, pièces jointes, My Kernel et stickers ». La RÉFÉRENCE est \`apps/ios\` + \`packages/MeeshySDK\` (disposition, hiérarchie, états, gestes, libellés) ; la sémantique vient des planches (\`docs/product/panneau-d-ajout-vue-finale.md\`, \`docs/product/kernel-attachements/\`) et, pour les stickers, des issues de leurs milestones. Si le jumeau iOS d'un lot n'est pas encore livré, le web suit la planche et le code iOS actuel, et le dit dans la PR — il n'attend pas. ` +
   `NE RÉIMPLÉMENTE RIEN : avant la première ligne, inventorie dans ${BASE} ce qui fait déjà tout ou partie du lot (comportement → fichier:ligne → réutilisé, étendu, extrait ou absent) ; seul l'absent s'écrit. Le web CONSOMME \`@meeshy/shared\` (types, résolveurs du Prisme, présence) au lieu de les recopier. ` +
   `Règles qui tiennent pour chaque lot : Cache-First et Stale-While-Revalidate (aucun spinner sur un cache non vide), mise à jour optimiste avec retour arrière, lecture hors ligne, rétrocompatibilité serveur ↔ client, conversation chiffrée de bout en bout = rien en clair vers le serveur (fail-closed), contenu protégé jamais exposé à côté de ce qui est gardé (vignette, nom, URL, transcription), les sept langues du catalogue, accessibilité (clavier, lecteur d'écran, cibles 44 px, RTL), budget de taille des fichiers (1 000–1 200 lignes) et cohésion.`
 
@@ -72,14 +83,15 @@ const S_INVENTAIRE = {
           n: { type: 'number' },
           cle: { type: 'string' },
           titre: { type: 'string' },
-          domaine: { type: 'string', enum: ['socle', 'pieces-jointes', 'stickers', 'kernel'] },
+          domaine: { type: 'string', enum: ['socle', 'saisie', 'pieces-jointes', 'stickers', 'kernel'] },
+          complexite: { type: 'string', enum: ['simple', 'complexe'] },
           plateforme: { type: 'string', enum: ['web', 'serveur'] },
           sensible: { type: 'boolean' },
           apres: { type: 'string' },
           notes: { type: 'string' },
           creee: { type: 'boolean' },
         },
-        required: ['n', 'cle', 'titre', 'domaine', 'plateforme', 'sensible', 'apres', 'notes', 'creee'],
+        required: ['n', 'cle', 'titre', 'domaine', 'complexite', 'plateforme', 'sensible', 'apres', 'notes', 'creee'],
       },
     },
     horsPerimetre: { type: 'array', items: { type: 'object', properties: { n: { type: 'number' }, raison: { type: 'string' } }, required: ['n', 'raison'] } },
@@ -158,11 +170,11 @@ ${COMMUN}
 PÉRIMÈTRE (domaines retenus) :
 ${DOMAINES.map(d => `- ${d} : ${DOMAINE_TXT[d]}`).join('\n')}
 
-1. PARAPLUIE. ${PARAPLUIE ? `L'issue parente est #${PARAPLUIE}.` : `Cherche une issue ouverte qui porte « clé de chantier : web-attachements » (\`gh api -X GET search/issues -f q='repo:${GH} is:issue is:open "clé de chantier : web-attachements" in:body'\`). Absente ⇒ ouvre-la (outil GitHub MCP \`issue_write\`, chargé par ToolSearch, sinon \`gh api repos/${GH}/issues -f title=… -f body=…\`) : titre « Le web joint, garde et envoie tout comme iOS : pièces jointes, My Kernel et stickers », corps Contexte · Preuve · Critère de fin · Dimensions visées · Source (\`.claude/workflows/meeshy-web-attachements.js\`), puis la ligne « clé de chantier : web-attachements ».`} ${PIED_GH}
-2. ISSUES EXISTANTES. ${IMPOSEES.length ? `La liste est IMPOSÉE : ${IMPOSEES.map(n => `#${n}`).join(', ')}. Lis chacune ; n'en ajoute aucune.` : `Balaye les issues OUVERTES dont le livrable est sur le web dans le périmètre : sous-issues du parapluie ; recherches par titre et corps (« web », « sticker », « KLIPY », « Kernel », « pièce jointe », « attachment », « téléversement », « panneau d'ajout ») ; milestones des stickers, du Kernel et du panneau d'ajout (\`gh api "repos/${GH}/milestones?state=open&per_page=100&page=N"\`, puis leurs issues). Attends 3 s entre deux recherches (quota). Garde une issue si une partie de son livrable se fait dans \`apps/web\` (ou côté serveur pour un contrat que le web attend) ; écarte, dans \`horsPerimetre\`, celles qui ne visent qu'iOS ou Android, celles qui attendent une \`décision-produit\` non tranchée, et les doublons (garde la plus précise).`}
+1. PARAPLUIE. ${PARAPLUIE ? `L'issue parente est #${PARAPLUIE}.` : `Cherche une issue ouverte qui porte « clé de chantier : web-attachements » (\`gh api -X GET search/issues -f q='repo:${GH} is:issue is:open "clé de chantier : web-attachements" in:body'\`). Absente ⇒ ouvre-la (outil GitHub MCP \`issue_write\`, chargé par ToolSearch, sinon \`gh api repos/${GH}/issues -f title=… -f body=…\`) : titre « Le web saisit, joint, garde et envoie tout comme iOS : zone de saisie, pièces jointes, My Kernel et stickers », corps Contexte · Preuve · Critère de fin · Dimensions visées · Source (\`.claude/workflows/meeshy-web-attachements.js\`), puis la ligne « clé de chantier : web-attachements ».`} ${PIED_GH}
+2. ISSUES EXISTANTES. ${IMPOSEES.length ? `La liste est IMPOSÉE : ${IMPOSEES.map(n => `#${n}`).join(', ')}. Lis chacune ; n'en ajoute aucune.` : `Balaye les issues OUVERTES dont le livrable est sur le web dans le périmètre : sous-issues du parapluie ; recherches par titre et corps (« web », « sticker », « KLIPY », « Kernel », « pièce jointe », « attachment », « téléversement », « panneau d'ajout », « composer », « zone de saisie », « brouillon », « mention », « coller », « réponse », « vocal ») ; milestones des stickers, du Kernel et du panneau d'ajout (\`gh api "repos/${GH}/milestones?state=open&per_page=100&page=N"\`, puis leurs issues). Attends 3 s entre deux recherches (quota). Garde une issue si une partie de son livrable se fait dans \`apps/web\` (ou côté serveur pour un contrat que le web attend) ; écarte, dans \`horsPerimetre\`, celles qui ne visent qu'iOS ou Android, celles qui attendent une \`décision-produit\` non tranchée, et les doublons (garde la plus précise).`}
 3. MANQUES. ${IMPOSEES.length ? 'Aucune création.' : `Compare le code web de ${BASE} à iOS dans chaque domaine retenu. Pour chaque écart réel qu'aucune issue ne porte, ouvre une issue (titre sémantique = le résultat attendu, corps Contexte · Preuve · Critère de fin · Dimensions visées · Source, puis la ligne « clé de lot : <clé> », \`parent\` = le parapluie, et le milestone existant du domaine). Pour le panneau d'ajout, reprends EXACTEMENT les clés et titres web de \`.claude/workflows/meeshy-panneau-d-ajout.js\` (\`web-panneau-socle\`, \`web-galerie\`, …) pour que ce workflow-là les retrouve. Au plus 12 créations par tour : dis dans \`horsPerimetre\` (n: 0) ce que tu as laissé.`}
-4. ORDRE. Range les lots par dépendance : socle du panneau → pièces jointes → stickers → Kernel ; un contrat serveur avant l'écran qui le lit (lot de plateforme « serveur » dans les chemins ${CHEMINS.serveur.join(', ')}) ; pour le Kernel, l'ouverture du coffre web (#21489, partie web) avant toute porte vers le Kernel. \`apres\` = la clé du lot dont celui-ci dépend dans la liste, ou ''.
-5. Pour chaque lot : \`cle\` = la « clé de lot » de l'issue si elle en porte une, sinon \`web-<n>-<slug court>\` ; \`sensible\` = vrai s'il touche chiffrement, Kernel, authentification, contrôle d'accès, contenu protégé ou migration ; \`notes\` = 4 à 8 lignes concrètes pour le développeur (ce que fait iOS et où, ce que le web a déjà et où, ce qui manque, les témoins attendus, ce qui part À CÔTÉ de ce qu'on garde) ; \`creee\` = vrai si tu viens de l'ouvrir.`, { label: 'inventaire', phase: 'Inventorier', ...OPUS, schema: S_INVENTAIRE })
+4. ORDRE. Range les lots par dépendance : zone de saisie (ce que les autres lots posent dans le composer) et socle du panneau → pièces jointes → stickers → Kernel ; un contrat serveur avant l'écran qui le lit (lot de plateforme « serveur » dans les chemins ${CHEMINS.serveur.join(', ')}) ; pour le Kernel, l'ouverture du coffre web (#21489, partie web) avant toute porte vers le Kernel. \`apres\` = la clé du lot dont celui-ci dépend dans la liste, ou ''.
+5. Pour chaque lot : \`cle\` = la « clé de lot » de l'issue si elle en porte une, sinon \`web-<n>-<slug court>\` ; \`sensible\` = vrai s'il touche chiffrement, Kernel, authentification, contrôle d'accès, contenu protégé ou migration ; \`notes\` = 4 à 8 lignes concrètes pour le développeur (ce que fait iOS et où, ce que le web a déjà et où, ce qui manque, les témoins attendus, ce qui part À CÔTÉ de ce qu'on garde) ; \`creee\` = vrai si tu viens de l'ouvrir ; \`complexite\` = « complexe » si le lot touche plusieurs couches (store, réseau, socket, rendu), un état partagé, un pipeline (téléversement, file hors ligne), plus de ~5 fichiers, ou une logique sans jumeau iOS lisible — sinon « simple ». Ce champ choisit le modèle (opus ou sonnet) : en cas de doute, « complexe ».`, { label: 'inventaire', phase: 'Inventorier', model: 'opus', effort: 'high', schema: S_INVENTAIRE })
 
 if (!inventaire) return { erreur: 'inventaire perdu : relancer le workflow' }
 const parapluie = inventaire.parapluie
@@ -207,9 +219,9 @@ ${constats.map(c => `- [${c.id}] (${c.axe}, ${c.gravite}) ${c.fichier}${c.ligne 
 Un constat que tu juges faux se REFUSE avec une raison vérifiable (commande, extrait) — jamais en silence. Rien d'autre que ces constats : pas de refonte opportuniste.
 Rejoue : ${l.plateforme === 'serveur' ? PREUVE_SERVEUR : PREUVE_WEB} Rouge ⇒ cause racine, au plus ${ESSAIS} tours ; jamais un test sauté ni désactivé. Commit (message qui cite #${l.n} et les ids corrigés), push (\`git push -u origin <branche>\`, 4 essais espacés sur erreur réseau). Retire le worktree s'il est propre et poussé.
 ${PIED}
-Rends \`corriges\` (ids), \`refuses\`, le \`sha\` poussé, \`vert\` (gates verts au SHA poussé), \`sensibleTouche\` (vrai si tu as changé du code de chiffrement, de Kernel, d'authentification, de contrôle d'accès ou de contenu protégé), \`raison\` (une phrase).`, { label: `ameliorer:${l.cle}`, phase: 'Améliorer', ...OPUS, schema: S_CORRECTION })
+Rends \`corriges\` (ids), \`refuses\`, le \`sha\` poussé, \`vert\` (gates verts au SHA poussé), \`sensibleTouche\` (vrai si tu as changé du code de chiffrement, de Kernel, d'authentification, de contrôle d'accès ou de contenu protégé), \`raison\` (une phrase).`, { label: `ameliorer:${l.cle}`, phase: 'Améliorer', ...modeleCorrection(l, constats), schema: S_CORRECTION })
 
-const reAudit = (l, pr) => agent(`Lot SENSIBLE « ${l.cle} » (issue #${l.n}), PR #${pr} de \`${GH}\`, clone \`${REPO}\`. Des corrections ont été poussées APRÈS l'audit du développement : audite de nouveau le diff complet de la PR contre \`origin/${BASE}\`, en cherchant à casser (fuite de clair, contenu protégé exposé à côté, clé ou session qui survit au verrouillage, contrôle d'accès contourné, rétrocompatibilité rompue). Tu n'écris rien. \`passe\` = aucun constat bloquant.`, { label: `reaudit:${l.cle}`, phase: 'Auditer', agentType: 'auditeur-adversarial', schema: S_AUDIT })
+const reAudit = (l, pr) => agent(`Lot SENSIBLE « ${l.cle} » (issue #${l.n}), PR #${pr} de \`${GH}\`, clone \`${REPO}\`. Des corrections ont été poussées APRÈS l'audit du développement : audite de nouveau le diff complet de la PR contre \`origin/${BASE}\`, en cherchant à casser (fuite de clair, contenu protégé exposé à côté, clé ou session qui survit au verrouillage, contrôle d'accès contourné, rétrocompatibilité rompue). Tu n'écris rien. \`passe\` = aucun constat bloquant.`, { label: `reaudit:${l.cle}`, phase: 'Auditer', agentType: 'auditeur-adversarial', ...OPUS, schema: S_AUDIT })
 
 const guichet = (l, pr, derniere) => agent(`GUICHET DE FUSION — lot « ${l.cle} », PR #${pr} de \`${GH}\` (issue #${l.n}, parapluie #${parapluie}), clone \`${REPO}\`. Tu fusionnes cette PR dans \`${BASE}\` sans conflit, ou tu dis pourquoi tu ne le fais pas. Outils GitHub MCP par ToolSearch (\`pull_request_read\`, \`merge_pull_request\`, \`issue_write\`, \`add_issue_comment\`), sinon \`gh api\` (REST seulement).
 
@@ -220,7 +232,7 @@ const guichet = (l, pr, derniere) => agent(`GUICHET DE FUSION — lot « ${l.cle
 5. Commente l'issue #${l.n} : PR, SHA fusionné, SHA de ${BASE} contenu (« ${BASE} fusionnée dans la branche, ses corrections gardées, gardes rejouées sur l'arbre fusionné »), gates, et le bilan de la revue Fable : ${derniere ? `verdict « ${derniere.verdict} », ${derniere.resume} Dimensions mûres : ${derniere.dimensionsMures.join(', ') || '—'} ; restantes : ${derniere.dimensionsRestantes.join(', ') || '—'}.` : 'non disponible.'} Ferme l'issue si la PR ne l'a pas fermée.
 6. SUIVIS — ouvre une issue sous le parapluie #${parapluie} (titre sémantique, corps Contexte · Preuve · Critère de fin, ligne « clé de lot : web-suivi-<id> », milestone de l'issue #${l.n}) pour CHAQUE constat restant non corrigé${derniere && derniere.constats.length ? ` : ${derniere.constats.map(c => `[${c.id}] ${c.gravite} — ${c.constat} (${c.fichier})`).join(' ; ')}` : ' (aucun)'} et pour chaque dimension restante. Cherche d'abord si une issue la porte déjà (\`"clé de lot : web-suivi-<id>"\`), pour ne rien doubler.
 7. Retire le worktree s'il est propre et poussé. ${PIED} ${PIED_GH}
-Rends \`fusionne\`, \`sha\`, \`devContenu\`, \`raison\` (une phrase), \`suivis\` (numéros des issues ouvertes).`, { label: `guichet:${l.cle}`, phase: 'Fusionner', ...OPUS, schema: S_GUICHET })
+Rends \`fusionne\`, \`sha\`, \`devContenu\`, \`raison\` (une phrase), \`suivis\` (numéros des issues ouvertes).`, { label: `guichet:${l.cle}`, phase: 'Fusionner', ...modeleGuichet(l), schema: S_GUICHET })
 
 // ---------------------------------------------------------------------------
 // 3. LOT APRÈS LOT — une seule branche web vivante à la fois : apps/web ne se dispute pas
@@ -236,13 +248,13 @@ for (const l of LOTS) {
   }
 
   phase('Développer')
-  log(`Lot ${l.cle} (#${l.n}, ${l.domaine}${l.sensible ? ', sensible' : ''}) : développement depuis origin/${BASE}`)
+  log(`Lot ${l.cle} (#${l.n}, ${l.domaine}, ${l.complexite}${l.sensible ? ', sensible' : ''}) : développement depuis origin/${BASE}, régime « ${modeleDev(l)} » (${modeleDev(l) === 'extra' ? 'opus' : 'sonnet, relecture opus'}), guichet ${nomModele(modeleGuichet(l))}`)
   const notes = `${COMMUN}\n\n${l.notes}\n\n${regleChemins(l.plateforme)}\n${l.plateforme === 'serveur' ? PREUVE_SERVEUR : PREUVE_WEB}${l.sensible ? '\n\nLOT SENSIBLE : audit par l\'agent auditeur-adversarial avant toute fusion.' : ''}`
   let dev = null
   try {
     dev = await workflow({ scriptPath: `${REPO}/.claude/workflows/meeshy-issues-dev.js` }, {
       issues: [{ n: l.n, plateforme: l.plateforme, cle: l.cle, notes }],
-      repo: REPO, base: BASE, essais: ESSAIS, qualite: QUALITE, worktrees: 1, ...(ATTR ? { attribution: ATTR } : {}),
+      repo: REPO, base: BASE, essais: ESSAIS, qualite: modeleDev(l), worktrees: 1, ...(ATTR ? { attribution: ATTR } : {}),
     })
   } catch (e) { dev = null }
   const prInfo = dev && Array.isArray(dev.prs) ? dev.prs[0] : null
@@ -262,6 +274,7 @@ for (const l of LOTS) {
     const aCorriger = derniere.constats.filter(c => c.gravite !== 'mineur' && !refuses.some(r => r.id === c.id))
     log(`Revue Fable ${l.cle} #${tour + 1} : ${derniere.verdict} — ${derniere.constats.length} constat(s), ${aCorriger.length} à corriger (${AXES.map(a => `${a} ${derniere.constats.filter(c => c.axe === a).length}`).join(', ')})`)
     if (!aCorriger.length) break
+    log(`Correction ${l.cle} : ${nomModele(modeleCorrection(l, aCorriger))}`)
     const corr = await ameliorer(l, pr, aCorriger)
     if (!corr) { rouge = true; break }
     refuses.push(...corr.refuses)
@@ -309,9 +322,9 @@ let finale = null
 const fusionnes = bilan.filter(b => b.etat === 'fusionné')
 if (REVUE_FINALE && fusionnes.length) {
   phase('Revue d ensemble')
-  finale = await agent(`REVUE D'ENSEMBLE du tour — chantier web « pièces jointes, My Kernel et stickers », parapluie #${parapluie}, clone \`${REPO}\` (\`git fetch origin ${BASE}\`). PR fusionnées ce tour : ${fusionnes.map(b => `#${b.pr} (${b.cle}, issue #${b.issue})`).join(', ')}.
+  finale = await agent(`REVUE D'ENSEMBLE du tour — chantier web « zone de saisie, pièces jointes, My Kernel et stickers », parapluie #${parapluie}, clone \`${REPO}\` (\`git fetch origin ${BASE}\`). PR fusionnées ce tour : ${fusionnes.map(b => `#${b.pr} (${b.cle}, issue #${b.issue})`).join(', ')}.
 
-Lis ces PR ensemble, puis l'état de \`apps/web\` sur \`origin/${BASE}\` dans leurs zones. Cherche ce qu'aucune revue de lot ne peut voir seule : deux lots qui ont écrit la même chose deux fois, deux composants jumeaux, un état réparti entre deux stores, un cache ou un écouteur non libéré à la jonction, des écarts de vocabulaire, d'icône ou de geste entre les trois domaines, un chemin d'envoi qui contourne une garde posée par un autre lot, un poids de bundle qui a monté, une incohérence avec iOS. Mêmes cinq axes que la revue de lot (architecture, optimisation, ui-ux, maintenabilite, securite), mêmes règles de preuve.
+Lis ces PR ensemble, puis l'état de \`apps/web\` sur \`origin/${BASE}\` dans leurs zones. Cherche ce qu'aucune revue de lot ne peut voir seule : deux lots qui ont écrit la même chose deux fois, deux composants jumeaux, un état réparti entre deux stores, un cache ou un écouteur non libéré à la jonction, des écarts de vocabulaire, d'icône ou de geste entre les domaines (zone de saisie, pièces jointes, stickers, Kernel), un chemin d'envoi qui contourne une garde posée par un autre lot, un poids de bundle qui a monté, une incohérence avec iOS. Mêmes cinq axes que la revue de lot (architecture, optimisation, ui-ux, maintenabilite, securite), mêmes règles de preuve.
 
 Ensuite, pour chaque constat bloquant ou important, ouvre une issue sous le parapluie #${parapluie} (cherche d'abord qu'aucune ne le porte ; titre sémantique ; corps Contexte · Preuve · Critère de fin · Dimensions visées ; ligne « clé de lot : web-ensemble-<id> »). Le tour suivant de ce workflow les développera. Rien d'autre n'est écrit. ${PIED_GH}`, { label: 'revue-fable:ensemble', phase: 'Revue d ensemble', ...FABLE, schema: S_FINALE })
 }
