@@ -62,6 +62,13 @@
         <item quantity="other">%1$d Elemente aus dem Kernel löschen?</item>
     </plurals>
     <string name="kernel_selection_empty">Tippe auf die Elemente, die du auswählen willst</string>
+    <string name="kernel_settings">Kernel-Einstellungen</string>
+    <string name="kernel_settings_categoryCode">Code für %1$s</string>
+    <string name="kernel_settings_changeCode">Kernel-Code ändern</string>
+    <string name="kernel_settings_destroy">Jetzt zerstören</string>
+    <string name="kernel_settings_journal">Versuchsprotokoll</string>
+    <string name="kernel_settings_newCode">Neuer Code</string>
+    <string name="kernel_settings_ownCodes">Eigener Code pro Kategorie</string>
     <string name="kernel_setup_close">Schließen</string>
     <string name="kernel_setup_code_digitsHint">6 Ziffern, weder eine Folge noch ein Datum.</string>
     <string name="kernel_setup_code_title">Erstelle deinen Code</string>
