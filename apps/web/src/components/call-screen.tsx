@@ -604,13 +604,13 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const online = useOnline();
   const signalingConnected = useSignalingConnected();
   const stateIcons = callStateIcons(call, { online, signalingConnected, layout });
-  const signalingAnnounce = stateIcons.includes('signaling-degraded') ? t(CALL_STATE_ICON_KEY['signaling-degraded']) : '';
+  const signalingAnnounce = stateIcons.includes('signaling-degraded') ? translate(language, CALL_STATE_ICON_KEY['signaling-degraded']) : '';
   const pillRow = live ? (
     <>
       {stateIcons.length > 0 ? (
         <div className="flex flex-wrap justify-center gap-2 px-4" data-call-pill-row="" data-call-chrome-fade="">
           {stateIcons.map((icon) => (
-            <MeeshyGlass as="span" key={icon} role="img" aria-label={t(CALL_STATE_ICON_KEY[icon])} title={t(CALL_STATE_ICON_KEY[icon])} density="dense" className="grid size-8 place-items-center rounded-full" data-call-pill={icon}>
+            <MeeshyGlass as="span" key={icon} role="img" aria-label={translate(language, CALL_STATE_ICON_KEY[icon])} title={translate(language, CALL_STATE_ICON_KEY[icon])} density="dense" className="grid size-8 place-items-center rounded-full" data-call-pill={icon}>
               <GlyphSvg glyph={STATE_ICON_GLYPH[icon]} size={16} />
             </MeeshyGlass>
           ))}
