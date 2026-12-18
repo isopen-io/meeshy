@@ -10,6 +10,8 @@ import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-
 import { createActMounter, typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { EN_MOUVEMENT } from '../../scripts/lib/reach-at-rest.mjs';
+
 import { CommunityNewMembers } from './community-new-members';
 
 /**
@@ -97,3 +99,39 @@ describe('ce que la création remet au détail', () => {
   });
 });
 
+/**
+ * #24558 — LA PASTILLE QUI ENTRE EST RECONNUE PAR LE GARDE DE NAVIGATEUR.
+ *
+ * `--layer-scale: 0.85` sur la pastille (#18318) fait rendre **37** à
+ * `getBoundingClientRect().height` d'un bouton qui déclare `minHeight: 44` et
+ * qui l'EST au repos : la boîte rendue est la boîte TRANSFORMÉE. Le garde de
+ * navigateur attend donc la fin du mouvement avant de mesurer, et il reconnaît
+ * « ce qui entre » par le sélecteur `EN_MOUVEMENT` de `lib/reach-at-rest.mjs`.
+ *
+ * Ce témoin COUPLE les deux : il échoue si l'enveloppe de la pastille cesse de
+ * se déclarer en mouvement, comme si quelqu'un resserre le sélecteur du garde.
+ * Sans lui, les deux moitiés peuvent diverger en silence — et c'est exactement
+ * ce qui est arrivé : la règle existait pour le `<dialog>` depuis #18362 et
+ * n'avait pas suivi la seconde famille d'éléments animés.
+ */
+describe("la pastille choisie se déclare EN MOUVEMENT, comme le garde l'attend", () => {
+  test("son enveloppe correspond au sélecteur que le garde de navigateur attend au repos", async () => {
+    const { host } = await mountHost();
+
+    typeInto(host.querySelector<HTMLInputElement>('[data-community-new-members-search]'), 'b');
+    await mounter.settle();
+    await mounter.click(candidate('u-bruno'));
+
+    expect(chip('u-bruno')?.closest(EN_MOUVEMENT) ?? null).not.toBeNull();
+  });
+
+  test("et le bouton déclare bien 44 — c'est la MESURE pendant le mouvement qui mentait, pas la cible", async () => {
+    const { host } = await mountHost();
+
+    typeInto(host.querySelector<HTMLInputElement>('[data-community-new-members-search]'), 'b');
+    await mounter.settle();
+    await mounter.click(candidate('u-bruno'));
+
+    expect(chip('u-bruno')?.style.minHeight).toBe('44px');
+  });
+});

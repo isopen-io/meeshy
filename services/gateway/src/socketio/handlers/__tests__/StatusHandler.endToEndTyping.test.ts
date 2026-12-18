@@ -43,6 +43,8 @@ function makeSocket() {
   const roomEmit = jest.fn();
   const socket = {
     id: SOCKET_ID,
+    // #24541 — voir `utils/socketStillAlive.ts` : la garde est fail-closed.
+    connected: true,
     to: jest.fn<any>().mockReturnValue({ emit: roomEmit, except: jest.fn<any>().mockReturnValue({ emit: roomEmit }) }),
     emit: jest.fn(),
     leave: jest.fn<any>().mockResolvedValue(undefined),

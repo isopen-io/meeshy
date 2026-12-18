@@ -85,6 +85,8 @@ function setup(options: { anonymousTyper?: boolean; sansLigneDuFrappeur?: boolea
   const emitted: string[] = [];
   const socket = {
     id: SOCKET,
+    // #24541 — voir `utils/socketStillAlive.ts` : la garde est fail-closed.
+    connected: true,
     to: jest.fn(() => ({
       emit: (event: string) => emitted.push(event),
       except: (ids: string[]) => {

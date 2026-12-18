@@ -638,7 +638,23 @@ try {
         (await page.getAttribute('[data-community-new-members-chosen="u-bruno"]', 'aria-label')) === 'Retirer Bruno Laurent',
         `${label} : et sa pastille dit comment la retirer`,
       );
-      // offsetHeight : la taille de mise en page, que l'entrée en ressort de la pastille (CHIP_POP, #18318) ne fait pas varier — getBoundingClientRect mesurait l'image transformée (37 au lieu de 44).
+      // #24558 — LA CIBLE SE MESURE AU REPOS, et c'est `dev` qui a tranché COMMENT.
+      //
+      // La pastille qui vient de naître du clic ci-dessus entre en `pop`
+      // (`--layer-scale: 0.85`, #18318) ; `getBoundingClientRect()` rendait la
+      // boîte TRANSFORMÉE — 44 × 0,85 = 37 — et faisait rougir quatre invariants
+      // sur une cible qui est bien à 44 au repos.
+      //
+      // `offsetHeight` est la taille de MISE EN PAGE, qu'aucune transformation ne
+      // fait varier : la mesure n'a plus à attendre la fin du mouvement. C'est la
+      // correction déjà sur `dev` (`5d0f6682d`), donc celle qui se garde — la
+      // branche portait `auRepos(page)` + le rect, qui rend la même chose ici.
+      //
+      // CE QUE CE CHOIX NE VOIT PLUS, écrit parce qu'un arbitrage non écrit se
+      // redécouvre : une cible DURABLEMENT transformée (un `scale` posé en CSS,
+      // pas en entrée) passe désormais à 44 en mesurant 35 à l'écran. La loi des
+      // 44 pt porte sur ce que le doigt atteint, donc sur la boîte RENDUE —
+      // l'écart est relevé en #24563.
       const memberTargets = await page.$$eval('[data-community-new-members] button', (els) => els.map((el) => el.offsetHeight));
       check(memberTargets.every((h) => h >= 44), `${label} : chaque cible d'« Ajouter des membres » fait au moins 44 — ${JSON.stringify(memberTargets)}`);
       await capture(page, `communaute-creation-membres-${slug}`);
