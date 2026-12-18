@@ -117,59 +117,31 @@ final class SignupViewAccessibilityTests: XCTestCase {
         }
     }
 
-    /// Le COMPTE, pas la seule présence : c'est ce qui rend « j'ai supprimé
-    /// l'haptique au lieu de la faire converger » rouge.
+    /// Le COMPTE, pas la seule présence : c'est ce qui rend rouge une haptique
+    /// qui reviendrait sur un simple toucher.
     ///
-    /// **QUINZE depuis #9362** : « S'inscrire » touché INACTIF se sent comme un
-    /// refus (`HapticFeedback.error()`) en disant le motif du numéro.
-    ///
-    /// **QUATORZE depuis #9343.** Les phases vivantes (#8288) en avaient porté
-    /// quinze : aux onze d'avant — dont le crayon d'identité, retiré par #7897
-    /// et remplacé par la ligne dépliable « Pourquoi mettre un mot de passe
-    /// maintenant ? » — s'ajoutaient passer le numéro (« Plus tard »), la
-    /// réussite et l'échec de « Valider mon compte maintenant », et le compte
-    /// VALIDÉ (code juste ou lien ouvert), qui se sent avec son feu d'artifice.
-    /// Le numéro requis par l'écran (#9343), « Plus tard » est parti avec son
-    /// haptique.
-    ///
-    /// `SignupView` en porte ONZE — fermer, sous une adresse déjà utilisée
-    /// « Recevoir un lien de connexion », « Mot de passe oublié ? » et « Ce
-    /// n'est pas moi » (#8216, à la place de l'ancien « Se connecter »),
-    /// ouvrir le sélecteur de pays, ouvrir la feuille de langue, le pied
-    /// « Déjà un compte ? », **ouvrir le bloc d'identité** et **retenir un
-    /// pseudo de rechange** (#6479), puis le succès et l'échec de l'envoi. Les
-    /// deux derniers sont d'INTENSITÉS distinctes : un compte créé et un refus
-    /// ne se sentent pas pareil, et c'est la seule information tactile de l'écran.
-    ///
-    /// La douzième — **déplier un (i)** (#6441) — vit dans `AuthInfoHint` depuis
-    /// que la connexion par e-mail monte le même (i) (#6626). Elle se compte
-    /// là-bas : un (i) qui la perdrait la perdrait sur les DEUX écrans. Il en a
-    /// une parce que ses deux voisins d'usage en ont une : ouvrir le sélecteur
-    /// de pays et ouvrir la feuille de langue. Un contrôle qui RÉVÈLE quelque
-    /// chose se sent, sur cet écran, depuis #5555.
-    ///
-    /// **TREIZE depuis #23998.** « Valider mon compte maintenant » quitte
-    /// l'écran avec sa réussite et son échec (moins deux), et la puce
-    /// d'identité, qui RÉVÈLE l'éditeur, se sent comme ses deux voisines de
-    /// révélation (plus un).
-    func test_signupView_keepsItsThirteenHaptics_andTheInfoHintCarriesItsOwn() throws {
+    /// **QUATRE**, selon la doctrine de `HapticFeedback` : seules les issues se
+    /// sentent. La création du compte (succès) et son refus (échec), le refus
+    /// d'un « S'inscrire » touché INACTIF (#9362), et le compte VALIDÉ (code
+    /// juste ou lien ouvert, #8288). Fermer, ouvrir le sélecteur de pays ou la
+    /// feuille de langue, déplier le bloc d'identité ou un (i), demander un lien
+    /// de connexion : chacun se voit, aucun ne vibre.
+    func test_signupView_feelsOnlyItsOutcomes_andTheInfoHintStaysSilent() throws {
         let body = try signupViewCode()
-        XCTAssertEqual(occurrences(of: "HapticFeedback.", in: body), 13)
-        XCTAssertEqual(occurrences(of: "HapticFeedback.", in: try code(Self.infoHint)), 1,
-                       "déplier un (i) se sent — et UNE fois, dans le composant partagé")
-        XCTAssertTrue(body.contains("HapticFeedback.success()"),
-                      "la création du compte se SENT — c'est le seul retour immédiat avant la bascule")
-        XCTAssertTrue(body.contains("HapticFeedback.error()"),
-                      "un refus aussi, et d'une autre intensité : les confondre annulerait l'information")
+        XCTAssertEqual(occurrences(of: "HapticFeedback.", in: body), 4)
+        XCTAssertEqual(occurrences(of: "HapticFeedback.", in: try code(Self.infoHint)), 0,
+                       "déplier un (i) ne vibre pas : le texte qui paraît est le retour")
+        XCTAssertEqual(occurrences(of: "HapticFeedback.success()", in: body), 2,
+                       "la création du compte et sa validation se SENTENT")
+        XCTAssertEqual(occurrences(of: "HapticFeedback.error()", in: body), 2,
+                       "un refus aussi, et d'une autre intensité : les confondre annulerait l'information")
     }
 
-    /// Deux boutons, deux haptiques, deux intensités : `medium` pour l'action
-    /// principale (créer un compte), `light` pour la secondaire (se connecter).
-    func test_welcomeView_distinguishesItsTwoButtonsByIntensity() throws {
+    /// Les deux boutons de l'accueil ouvrent un écran : l'écran qui paraît est
+    /// le retour, aucun ne vibre.
+    func test_welcomeView_buttonsDoNotVibrate() throws {
         let body = try code(Self.welcomeView)
-        XCTAssertEqual(occurrences(of: "HapticFeedback.", in: body), 2)
-        XCTAssertTrue(body.contains("HapticFeedback.medium()"))
-        XCTAssertTrue(body.contains("HapticFeedback.light()"))
+        XCTAssertEqual(occurrences(of: "HapticFeedback.", in: body), 0)
     }
 
     // MARK: - La pastille de langue

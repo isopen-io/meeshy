@@ -174,7 +174,6 @@ final class CallOutgoingDial: CallOutgoingDialProviding {
             )
         }
 
-        HapticFeedback.medium()
         return true
     }
 
@@ -415,7 +414,6 @@ final class CallOutgoingDial: CallOutgoingDialProviding {
             Logger.calls.info("Rejoin — local media ready: \(callId)")
         }
 
-        HapticFeedback.medium()
         return true
     }
 }

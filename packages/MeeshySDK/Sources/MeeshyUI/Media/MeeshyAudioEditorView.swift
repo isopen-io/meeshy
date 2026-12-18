@@ -205,7 +205,6 @@ public struct MeeshyAudioEditorView: View {
     private func circleButton(icon: String, label: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
         Button {
             guard enabled else { return }
-            HapticFeedback.light()
             action()
         } label: {
             ZStack {
@@ -249,7 +248,6 @@ public struct MeeshyAudioEditorView: View {
         let isActive = controller.mode == target
         return Button {
             guard !isActive else { return }
-            HapticFeedback.light()
             controller.mode = target
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
@@ -353,7 +351,6 @@ public struct MeeshyAudioEditorView: View {
 
     private func transportButton(icon: String, size: CGFloat, label: String, action: @escaping () -> Void) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             Image(systemName: icon)
@@ -378,7 +375,6 @@ public struct MeeshyAudioEditorView: View {
     private func toolFAB(_ tool: AudioEditorTool) -> some View {
         let isActive = controller.activeTool == tool
         return Button {
-            HapticFeedback.light()
             controller.selectTool(isActive ? nil : tool)
         } label: {
             VStack(spacing: MeeshySpacing.xs) {
@@ -426,7 +422,6 @@ public struct MeeshyAudioEditorView: View {
     private func historyChip(index: Int, version: AudioEditVersion) -> some View {
         let isActive = index == controller.document.cursor
         return Button {
-            HapticFeedback.light()
             controller.selectVersion(version.id)
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
@@ -453,7 +448,6 @@ public struct MeeshyAudioEditorView: View {
     private var bottomBar: some View {
         Button {
             if controller.canApply {
-                HapticFeedback.medium()
                 controller.apply()
             } else {
                 confirmAndUse()
@@ -625,7 +619,6 @@ public struct MeeshyAudioEditorView: View {
 
     private func togglePlayback() {
         guard let player else { return }
-        HapticFeedback.light()
         if isPlaying {
             player.pause()
             isPlaying = false

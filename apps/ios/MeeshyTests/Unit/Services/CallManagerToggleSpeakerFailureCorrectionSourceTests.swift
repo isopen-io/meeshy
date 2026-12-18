@@ -76,8 +76,8 @@ final class CallManagerToggleSpeakerFailureCorrectionSourceTests: XCTestCase {
         )
     }
 
-    /// #8735 — « Sortie » répond au premier toucher : l'état basculé et
-    /// l'haptique partent dans l'image du toucher, la route s'applique HORS du
+    /// #8735 — « Sortie » répond au premier toucher : l'état basculé part
+    /// dans l'image du toucher, la route s'applique HORS du
     /// fil principal. Un `audioSessionQueue.sync` ici bloquait le dessin de
     /// l'état basculé jusqu'au retour de la session audio.
     func test_toggleSpeaker_neverWaitsForTheAudioSessionOnTheMainThread() {
@@ -89,12 +89,11 @@ final class CallManagerToggleSpeakerFailureCorrectionSourceTests: XCTestCase {
         XCTAssertFalse(fn.contains(".sync"), "toggleSpeaker must never block the main thread on audioSessionQueue")
         XCTAssertFalse(fn.contains("applySpeakerRoute()"), "the synchronous route is for the audio-session lifecycle, not a tap")
         guard let flip = fn.range(of: "isSpeaker.toggle()"),
-              let haptic = fn.range(of: "HapticFeedback.light()"),
               let route = fn.range(of: "applySpeakerRouteOffMain") else {
-            return XCTFail("toggleSpeaker must flip, give its haptic, then apply the route off the main thread")
+            return XCTFail("toggleSpeaker must flip, then apply the route off the main thread")
         }
         XCTAssertLessThan(flip.lowerBound, route.lowerBound)
-        XCTAssertLessThan(haptic.lowerBound, route.lowerBound)
+        XCTAssertFalse(fn.contains("HapticFeedback."), "a visible speaker toggle carries no haptic")
     }
 
     func test_applySpeakerRouteOffMain_appliesOnTheAudioQueue_andAnswersOnTheMainActor() {

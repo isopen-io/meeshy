@@ -146,7 +146,6 @@ public struct EmojiFullPickerSheet: View {
     }
 
     private func selectEmoji(_ emoji: String) {
-        HapticFeedback.light()
         withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { reactedEmoji = emoji }
         onReact?(emoji)
     }

@@ -423,7 +423,6 @@ struct ConversationPreferencesTab: View {
             case .obsoleted:
                 dismiss()
             case .refused(let refusal):
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(refusal.message)
             case .absent:
                 FeedbackToastManager.shared.showError(ConversationObsolescence.failureMessage)

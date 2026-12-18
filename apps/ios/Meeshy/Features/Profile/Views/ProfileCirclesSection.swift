@@ -85,7 +85,6 @@ struct ProfileCirclesSection: View {
     private var requestsButton: some View {
         if let requests = Self.requestsText(count: summary.pendingCount) {
             Button {
-                HapticFeedback.light()
                 onOpen(.requests)
             } label: {
                 Text(requests)
@@ -124,7 +123,6 @@ struct ProfileCirclesSection: View {
     }
 
     private func open(_ door: ProfileDoor) {
-        HapticFeedback.light()
         onOpen(door)
     }
 

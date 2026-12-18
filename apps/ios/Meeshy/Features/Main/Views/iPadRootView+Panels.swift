@@ -137,7 +137,6 @@ struct iPadRightPanel: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        HapticFeedback.light()
                         onPop()
                     } label: {
                         Image(systemName: "chevron.backward")

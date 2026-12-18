@@ -318,11 +318,9 @@ private struct MyStoryButton: View {
                         case .manageStories: onManageStories?()
                         case .createStory:   viewModel.showStoryComposer = true
                         }
-                        HapticFeedback.medium()
                     },
                     onMoodTap: { _ in
                         onAddStatus?()
-                        HapticFeedback.medium()
                     },
                     contextMenuItems: {
                         // Supersession 2026-08-02 : le TAP ouvre la liste de
@@ -332,7 +330,6 @@ private struct MyStoryButton: View {
                         if hasMyStory {
                             items.append(AvatarContextMenuItem(label: StoryTrayCopy.viewMyStory, icon: "play.circle.fill") {
                                 onViewMyStory()
-                                HapticFeedback.medium()
                             })
                         }
                         // Découplé de `hasMyStory` : un envoi en cours, une
@@ -346,13 +343,11 @@ private struct MyStoryButton: View {
                             || !StoryPublishService.shared.failedItems.isEmpty {
                             items.append(AvatarContextMenuItem(label: StoryTrayCopy.manageStories, icon: "rectangle.stack.fill") {
                                 onManageStories?()
-                                HapticFeedback.medium()
                             })
                         }
                         items.append(contentsOf: StoryCameraFirstRule.createItems { viewModel.showStoryComposer = true })
                         items.append(AvatarContextMenuItem(label: StoryTrayCopy.changeMood, icon: "face.smiling.inverse") {
                             onAddStatus?()
-                            HapticFeedback.medium()
                         })
                         // Parité avec `StoryRingCell` (les AUTRES utilisateurs) :
                         // accès à sa PROPRE feuille de profil (posts, bio…)
@@ -360,7 +355,6 @@ private struct MyStoryButton: View {
                         // paramètres. Directive user 2026-08-11.
                         items.append(AvatarContextMenuItem(label: StoryTrayCopy.viewProfile, icon: "person.fill") {
                             onShowProfile?()
-                            HapticFeedback.medium()
                         })
                         return items
                     }()
@@ -406,7 +400,6 @@ private struct MyStoryButton: View {
                     // `MeeshyColors.brandGradient`.
                     Button {
                         viewModel.showStoryComposer = true
-                        HapticFeedback.medium()
                     } label: {
                         // User request: le (+) était COUPÉ en
                         // haut du tray — l'offset négatif (-4,-4) le
@@ -455,7 +448,6 @@ private struct MyStoryButton: View {
     private var moodPlaceholderButton: some View {
         Button {
             onAddStatus?()
-            HapticFeedback.medium()
         } label: {
             // user request — placeholder = x0.8 du
             // bouton (+) (40pt) → 32pt frame, glyph à 0.65×

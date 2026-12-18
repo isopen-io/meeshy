@@ -110,7 +110,6 @@ struct ConversationMediaHubView: View {
                     let selected = model.selectedKind == kind
                     Button {
                         guard !selected else { return }
-                        HapticFeedback.light()
                         model.select(kind)
                     } label: {
                         MediaHubSegmentChip(kind: kind, isSelected: selected, accentHex: accentColor, isDark: isDark)
@@ -280,7 +279,6 @@ struct ConversationMediaHubView: View {
 
     private func open(_ item: ConversationMediaHubItem) {
         guard let attachment = item.attachment else { return }
-        HapticFeedback.light()
         if let openVisual = actions.openVisual {
             openVisual(attachment)
         } else {

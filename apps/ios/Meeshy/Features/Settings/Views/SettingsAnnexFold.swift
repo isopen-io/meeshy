@@ -36,7 +36,6 @@ struct SettingsAnnexFold<Content: View>: View {
 
     private var toggle: some View {
         Button {
-            HapticFeedback.light()
             meeshyWithAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion) {
                 isUnfolded.toggle()
             }

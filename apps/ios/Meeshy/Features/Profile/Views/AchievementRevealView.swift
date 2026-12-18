@@ -408,7 +408,6 @@ struct AchievementRevealView: View {
             // L'action OFFERTE en premier, remplie : c'est elle qu'on propose.
             if let onVoirProgression {
                 Button {
-                    HapticFeedback.light()
                     onVoirProgression()
                 } label: {
                     Text(libelleProgression)
@@ -422,7 +421,6 @@ struct AchievementRevealView: View {
 
             if let moment = momentPhoto {
                 Button {
-                    HapticFeedback.light()
                     onPhoto?(moment)
                 } label: {
                     Label(libellePhoto, systemImage: "camera.fill")
@@ -438,7 +436,6 @@ struct AchievementRevealView: View {
             // retrait quand elle accompagne l'action offerte : deux capsules
             // pleines côte à côte ne diraient pas laquelle est proposée.
             Button {
-                HapticFeedback.light()
                 onContinue()
             } label: {
                 Text(libelleSortie)

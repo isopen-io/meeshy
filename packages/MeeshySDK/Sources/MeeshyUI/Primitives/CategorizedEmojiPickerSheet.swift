@@ -85,7 +85,6 @@ public struct CategorizedEmojiPickerSheet: View {
     }
 
     private func selectEmoji(_ emoji: String) {
-        HapticFeedback.light()
         meeshyWithMotion(.morph, reduceMotion: reduceMotion) { reactedEmoji = emoji }
         onReact?(emoji)
     }

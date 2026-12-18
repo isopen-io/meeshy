@@ -311,7 +311,6 @@ private struct GameMissionRow: View {
     /// La mission personnelle accomplie se photographie (#10816) : sa carte grave le pseudo gratté.
     private func photoButton(_ onPhoto: @escaping (GameBlock.Mission) -> Void) -> some View {
         Button {
-            HapticFeedback.light()
             onPhoto(mission)
         } label: {
             Image(systemName: "camera.fill")
@@ -327,7 +326,6 @@ private struct GameMissionRow: View {
 
     private var rerollButton: some View {
         Button {
-            HapticFeedback.light()
             onReroll(mission.id)
         } label: {
             Text(GameCopy.rerollLabel)

@@ -212,7 +212,6 @@ struct CallInAppBannerView: View {
             toggleState: lit,
             diameter: CallInAppBannerMetrics.glyphDiameter
         ) {
-            HapticFeedback.light()
             action()
         }
     }
@@ -290,7 +289,6 @@ struct CallInAppBannerView: View {
                     }
                 case .look(let preset):
                     chip(CallEffectsCopy.presetName(preset), isSelected: preset == selected) {
-                        HapticFeedback.light()
                         actions.applyFilter(preset)
                     }
                 }
@@ -378,7 +376,6 @@ struct CallInAppBannerView: View {
     /// #24303 — l'écran d'appel prend le relais de la carte étirée, au cadre et au rayon où le doigt
     /// l'a laissée : la carte reste étirée jusqu'à ce qu'il la recouvre.
     private func open() {
-        HapticFeedback.medium()
         let form = CallForm(rect: cardFrame, cornerRadius: CallInAppBannerStretch.cornerRadius(progress: stretchProgress),
                             container: DeviceLayout.windowSize)
         handoffPhase = CallInAppBannerRule.phase(of: callManager.callState)
@@ -406,7 +403,6 @@ struct CallInAppBannerView: View {
     }
 
     private func stow() {
-        HapticFeedback.light()
         actions.stow()
         dragTranslation = 0
         stretchRoom = nil

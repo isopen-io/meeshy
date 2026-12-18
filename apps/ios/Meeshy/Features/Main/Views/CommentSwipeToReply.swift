@@ -204,7 +204,6 @@ private struct CommentBlurVeil: ViewModifier {
             .overlay {
                 if isVeiled {
                     ProtectedVeilAffordance(isViewOnce: false, isDark: colorScheme == .dark) {
-                        HapticFeedback.medium()
                         reveal.requestReveal(
                             request: BubbleBlurRevealLifecycle.RevealRequest(messageId: "", isViewOnce: false),
                             consumeViewOnce: nil

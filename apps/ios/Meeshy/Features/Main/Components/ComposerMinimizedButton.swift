@@ -19,7 +19,6 @@ struct ComposerMinimizedButton: View {
         HStack(spacing: MeeshySpacing.md) {
             if showsVoice {
                 Button {
-                    HapticFeedback.medium()
                     onVoice()
                 } label: {
                     VStack(spacing: MeeshySpacing.xxs) {
@@ -31,7 +30,6 @@ struct ComposerMinimizedButton: View {
             }
 
             Button {
-                HapticFeedback.medium()
                 onWrite()
             } label: {
                 VStack(spacing: MeeshySpacing.xxs) {

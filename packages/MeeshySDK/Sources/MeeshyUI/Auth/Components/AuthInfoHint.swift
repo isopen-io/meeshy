@@ -57,7 +57,6 @@ public struct AuthInfoHintButton: View {
 
     public var body: some View {
         Button {
-            HapticFeedback.light()
             isExpanded.toggle()
         } label: {
             HStack(spacing: MeeshySpacing.xs) {

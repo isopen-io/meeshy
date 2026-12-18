@@ -370,7 +370,6 @@ struct ConversationAppearanceSheet: View {
     /// « Plus dans la boutique » : la vitrine unique, filtrée sur les fonds (#10632).
     private var shopLink: some View {
         Button {
-            HapticFeedback.light()
             showsShop = true
         } label: {
             Label(String(localized: "conversation.appearance.shop", defaultValue: "Plus dans la boutique", bundle: .main),

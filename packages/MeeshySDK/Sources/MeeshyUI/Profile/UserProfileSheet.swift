@@ -445,7 +445,6 @@ public struct UserProfileSheet: View {
         let cancelled = await connectionActions.perform(.cancel, requestId: requestId, userId: userId) {
             pendingRequestId = nil
             connectionStatus = .none
-            HapticFeedback.medium()
         }
         guard cancelled else { return relationFailed(.cancel) }
         postToast(String(localized: "profile.toast.requestCancelled", defaultValue: "Demande annulée", bundle: .module), isSuccess: true)
@@ -506,7 +505,6 @@ public struct UserProfileSheet: View {
         let declined = await connectionActions.perform(.decline, requestId: requestId, userId: userId) {
             connectionStatus = .none
             pendingRequestId = nil
-            HapticFeedback.medium()
         }
         guard declined else { return relationFailed(.decline) }
         postToast(String(localized: "profile.toast.requestDeclined", defaultValue: "Demande refusée", bundle: .module), isSuccess: true)
@@ -538,7 +536,6 @@ public struct UserProfileSheet: View {
             return
         }
         isBlocked = true
-        HapticFeedback.medium()
         postToast(String(localized: "profile.toast.userBlocked", defaultValue: "Utilisateur bloqué", bundle: .module), isSuccess: true)
     }
 
@@ -550,7 +547,6 @@ public struct UserProfileSheet: View {
         }
         isBlocked = false
         resolveConnectionStatus()
-        HapticFeedback.light()
         postToast(String(localized: "profile.toast.userUnblocked", defaultValue: "Utilisateur débloqué", bundle: .module), isSuccess: true)
     }
 

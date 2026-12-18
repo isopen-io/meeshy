@@ -47,7 +47,6 @@ struct CommunityPostsTab: View {
     private var onCreatePost: (() -> Void)? {
         guard canPublish, quoteHost != nil else { return nil }
         return {
-            HapticFeedback.light()
             isComposing = true
         }
     }
@@ -180,7 +179,6 @@ struct CommunityPostsTab: View {
     /// Un réel s'ouvre dans le lecteur immersif, amorcé avec les SEULS réels de
     /// la communauté ; un post, sur son détail.
     private func open(_ post: FeedPost) {
-        HapticFeedback.medium()
         if post.isReel {
             ReelsPresenter.shared.present(
                 posts: FeedPost.reels(from: viewModel.posts),

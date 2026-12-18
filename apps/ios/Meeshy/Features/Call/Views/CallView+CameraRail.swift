@@ -58,7 +58,6 @@ extension CallView {
         meeshyWithAnimation(.spring(response: 0.3, dampingFraction: 0.85), reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion) {
             isCameraMenuUnfolded = next
         }
-        if tap == .button { HapticFeedback.light() }
     }
 }
 

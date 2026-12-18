@@ -108,7 +108,6 @@ struct LanguageFlagChip: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             VStack(spacing: 1) {
@@ -276,7 +275,6 @@ struct TranslationsBadge: View {
     var body: some View {
         if let action {
             Button {
-                HapticFeedback.light()
                 action()
             } label: {
                 glyph

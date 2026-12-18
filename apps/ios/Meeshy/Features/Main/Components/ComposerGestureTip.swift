@@ -3,8 +3,9 @@ import MeeshyUI
 
 /// **L'astuce des appuis longs (G6, #24358).** À la première ouverture d'une
 /// conversation, une carte dit les gestes cachés de la barre, une fois par
-/// appareil. Elle part seule au bout de quelques secondes ; un toucher sur
-/// elle, « Compris » ou un glissé vers le bas la ferme avant.
+/// appareil. Elle reste jusqu'à ce que l'utilisateur la ferme — un toucher sur
+/// elle, « Compris » ou un glissé vers le bas — et ne part jamais seule
+/// (retour porteur).
 nonisolated enum ComposerGestureTip {
     /// Un geste caché et ce qu'il fait.
     struct Line: Equatable, Sendable {
@@ -26,12 +27,6 @@ nonisolated enum ComposerGestureTip {
 
     /// L'astuce se montre tant qu'elle n'a pas été vue sur cet appareil.
     static func shows(seen: Bool) -> Bool { !seen }
-
-    /// Le temps de lire six lignes, puis la carte s'en va seule.
-    static let displayDuration: Duration = .seconds(12)
-
-    /// Sous VoiceOver, la carte attend qu'on la ferme : la lecture prend le temps qu'il faut.
-    static func leavesAlone(voiceOver: Bool) -> Bool { !voiceOver }
 
     /// Au-delà de ce glissé vers le bas, ou d'un geste lancé qui l'atteindrait, la carte s'en va.
     static let swipeThreshold: CGFloat = 60
@@ -106,14 +101,13 @@ struct ComposerGestureTipCard: View {
 }
 
 /// Pose l'astuce AU-DESSUS de la barre, dans la pile et non par-dessus : elle ne peut ni la couvrir
-/// ni passer sous le bord de l'écran. Vue, elle est retenue ; elle part seule, au toucher ou au glissé.
+/// ni passer sous le bord de l'écran. Elle ne part que sur un geste de l'utilisateur, qui la retient pour de bon.
 struct ComposerGestureTipHost: ViewModifier {
     let accentColor: String
     var memory = ComposerGestureTipMemory()
     @State private var shown = false
     @State private var drag: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     func body(content: Content) -> some View {
         VStack(spacing: MeeshySpacing.sm) {
@@ -127,13 +121,7 @@ struct ComposerGestureTipHost: ViewModifier {
         }
         .onAppear {
             guard ComposerGestureTip.shows(seen: memory.seen) else { return }
-            memory.markSeen()
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) { shown = true }
-        }
-        .task(id: shown) {
-            guard shown, ComposerGestureTip.leavesAlone(voiceOver: voiceOver) else { return }
-            do { try await Task.sleep(for: ComposerGestureTip.displayDuration) } catch { return }
-            dismiss()
         }
     }
 
@@ -153,6 +141,7 @@ struct ComposerGestureTipHost: ViewModifier {
 
     private func dismiss() {
         guard shown else { return }
+        memory.markSeen()
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) { shown = false }
         drag = 0
     }

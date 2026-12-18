@@ -457,7 +457,6 @@ final class ReelsViewModel: ObservableObject {
         let wasLiked = likedIds.contains(id)
         applyLike(id: id, liked: !wasLiked)
         if !wasLiked { EngagementTracker.shared.recordAction(.reacted, surface: .reels) }
-        HapticFeedback.light()
         Task {
             do {
                 // Socket PRIMAIRE (réaction ❤️) — NORMALISE le reels sur le feed et le
@@ -521,7 +520,6 @@ final class ReelsViewModel: ObservableObject {
             bookmarkDelta[id] = (bookmarkDelta[id] ?? 0) + 1
             EngagementTracker.shared.recordAction(.bookmarked, surface: .reels)
         }
-        HapticFeedback.light()
         Task { [weak self] in
             guard let self else { return }
             await bookmarker.write(bookmarked: !wasBookmarked, postId: id, post: post, onRejected: { [weak self] in
@@ -549,7 +547,6 @@ final class ReelsViewModel: ObservableObject {
         repostedIds.insert(id)
         repostDelta[id, default: 0] += 1
         EngagementTracker.shared.recordAction(.shared, surface: .reels)
-        HapticFeedback.light()
         Task {
             defer { repostInFlight.remove(id) }
             do {

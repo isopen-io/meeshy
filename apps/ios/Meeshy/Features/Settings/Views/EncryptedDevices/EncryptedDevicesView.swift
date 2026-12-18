@@ -173,7 +173,6 @@ struct EncryptedDevicesView: View {
             }
             ForEach(model.otherDevices) { device in
                 Button {
-                    HapticFeedback.light()
                     activeSheet = .device(device)
                 } label: {
                     EncryptedDeviceRow(device: device, isBusy: model.busyDeviceId == device.deviceId)
@@ -195,7 +194,6 @@ struct EncryptedDevicesView: View {
 
     private var scanButton: some View {
         Button {
-            HapticFeedback.light()
             activeSheet = .scanner(expecting: nil)
         } label: {
             Label(String(localized: "e2ee.devices.scan", defaultValue: "Lire le code d’un appareil", bundle: .main), systemImage: "qrcode.viewfinder")

@@ -146,7 +146,6 @@ struct GlobalSearchView: View {
 
         return Button {
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) { viewModel.selectedTab = tab }
-            HapticFeedback.light()
         } label: {
             VStack(spacing: MeeshySpacing.xsPlus) {
                 HStack(spacing: MeeshySpacing.xs) {
@@ -293,7 +292,6 @@ struct GlobalSearchView: View {
                     .lineLimit(2)
                 Spacer(minLength: 8)
                 Button(String(localized: "common.retry")) {
-                    HapticFeedback.light()
                     Task { await viewModel.retryLastSearch() }
                 }
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
@@ -387,7 +385,6 @@ struct GlobalSearchView: View {
 
                         Button {
                             meeshyWithMotion(.rise, reduceMotion: reduceMotion) { viewModel.clearRecentSearches() }
-                            HapticFeedback.light()
                         } label: {
                             Text(String(localized: "action.clear", defaultValue: "Effacer"))
                                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
@@ -453,7 +450,6 @@ struct GlobalSearchView: View {
         .onTapGesture {
             viewModel.searchText = query
             viewModel.addToRecentSearches(query)
-            HapticFeedback.light()
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(String(localized: "accessibility.recent_search_label", defaultValue: "Recherche récente") + ": \(query)")
@@ -466,7 +462,6 @@ struct GlobalSearchView: View {
 
     private func removeRecentSearch(_ query: String) {
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) { viewModel.removeRecentSearch(query) }
-        HapticFeedback.light()
     }
 
     // MARK: - Messages Results
@@ -648,7 +643,6 @@ struct GlobalSearchView: View {
 
     private func handleMessageTap(_ result: GlobalSearchMessageResult) {
         viewModel.addToRecentSearches(viewModel.searchText)
-        HapticFeedback.light()
         dismiss()
 
         // Le toucher ouvre la conversation SUR le message (#14619).
@@ -663,12 +657,10 @@ struct GlobalSearchView: View {
     /// story par la porte unique des stories nommées.
     private func handlePostTap(_ result: GlobalSearchPostResult) {
         viewModel.addToRecentSearches(viewModel.searchText)
-        HapticFeedback.light()
         switch result.kind {
         case .reel:
             let reels = viewModel.postResults.filter { $0.kind == .reel }.map(\.post)
             departure.leave(dismissing: { dismiss() }) {
-                HapticFeedback.medium()
                 ReelsPresenter.shared.present(posts: reels, startId: result.post.id)
             }
         case .story:
@@ -682,14 +674,12 @@ struct GlobalSearchView: View {
 
     private func handleCommunityTap(_ result: GlobalSearchCommunityResult) {
         viewModel.addToRecentSearches(viewModel.searchText)
-        HapticFeedback.light()
         dismiss()
         router.push(.communityDetail(result.id))
     }
 
     private func handleUserTap(_ result: GlobalSearchUserResult) {
         viewModel.addToRecentSearches(viewModel.searchText)
-        HapticFeedback.light()
         selectedProfileUser = ProfileSheetUser(
             userId: result.id,
             username: result.username,

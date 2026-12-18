@@ -71,7 +71,6 @@ struct ConversationListBottomBar: View {
         HStack(spacing: MeeshySpacing.md) {
             // Magnifying glass: tappable to toggle search overlay (communities)
             Button {
-                HapticFeedback.light()
                 // La bande suit le focus (#10841) : la loupe le donne ou le reprend.
                 isSearching.wrappedValue = !isActive
             } label: {
@@ -99,7 +98,6 @@ struct ConversationListBottomBar: View {
             // Dashboard / widget button. La recherche globale a quitté le repos :
             // la rangée « Chercher partout » du panneau et ⌘F l'ouvrent (#21692).
             Button {
-                HapticFeedback.medium()
                 showWidgetPreview = true
             } label: {
                 Image(systemName: "square.grid.2x2")
@@ -220,7 +218,6 @@ struct ConversationSearchEverywhereRow: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             onOpen()
         } label: {
             HStack(spacing: MeeshySpacing.smPlus) {

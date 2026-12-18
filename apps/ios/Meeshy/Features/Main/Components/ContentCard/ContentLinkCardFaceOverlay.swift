@@ -158,7 +158,6 @@ struct ContentLinkCardSendButton: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             Image(systemName: "paperplane.fill")
@@ -191,7 +190,6 @@ struct ContentLinkCardToggleStat: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             withAnimation(reduceMotion ? nil : .easeOut(duration: ContentLinkCardFaceLayout.pulseDuration)) { pulses += 1 }
             action()
         } label: {

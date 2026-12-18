@@ -78,7 +78,6 @@ struct UpgradeGateView: View {
                 Spacer()
 
                 Button {
-                    HapticFeedback.light()
                     openURL(Self.storeURL(for: requirement))
                 } label: {
                     Text(String(localized: "upgradeGate.action",

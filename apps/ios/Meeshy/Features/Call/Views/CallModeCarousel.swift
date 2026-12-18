@@ -238,7 +238,6 @@ struct CallModeCarousel<Item: Hashable, Cell: View>: View {
         case .select:
             guard item != selection else { return }
             selection = item
-            HapticFeedback.light()
         case .capturePhoto:
             onCapturePhoto?()
         case .startRecording:
@@ -251,12 +250,10 @@ struct CallModeCarousel<Item: Hashable, Cell: View>: View {
     /// #18192 — un balayage VoiceOver PARCOURT : la voix annonce le look, rien n'est appliqué.
     private func step(_ offset: Int) {
         guard browse.step(by: offset, in: items, applied: selection) else { return }
-        HapticFeedback.light()
     }
 
     private func stepVariant(_ offset: Int, in variants: CallModeCarouselVariants<Item>) {
         guard browse.stepVariant(by: offset, applied: selection, variants: variants.of, current: variants.current) else { return }
-        HapticFeedback.light()
         UIAccessibility.post(notification: .announcement, argument: spokenValue)
     }
 
@@ -269,7 +266,6 @@ struct CallModeCarousel<Item: Hashable, Cell: View>: View {
         switch activation {
         case .apply(let item):
             selection = item
-            HapticFeedback.light()
         case .confirm:
             onConfirm?()
         }

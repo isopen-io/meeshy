@@ -119,7 +119,6 @@ private struct CommentSceneRetouchModifier: ViewModifier {
     private func open(_ focusId: String) {
         guard let choisie = CommentSceneRetouch.candidates(attachments).first(where: { $0.attachmentId == focusId })
         else { return }
-        HapticFeedback.light()
         piece = choisie
     }
 

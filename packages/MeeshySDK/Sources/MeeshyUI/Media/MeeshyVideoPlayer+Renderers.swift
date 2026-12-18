@@ -290,7 +290,6 @@ internal struct _FullscreenRenderer: View {
 
     private var replayButton: some View {
         Button {
-            HapticFeedback.light()
             attemptLoad()
         } label: {
             Image(systemName: "arrow.counterclockwise")
@@ -384,7 +383,6 @@ internal struct _FullscreenRenderer: View {
         if let onTap = author.onTap {
             Button {
                 onTap()
-                HapticFeedback.light()
             } label: {
                 authorChipLabel(author)
             }
@@ -491,7 +489,6 @@ internal struct _FullscreenRenderer: View {
 
             VStack(spacing: MeeshySpacing.lg) {
                 Button {
-                    HapticFeedback.light()
                     // #3895 : `.ready` + `loadFailed` retries the SAME
                     // synchronous checks (prerolled cache, local disk file)
                     // rather than `onDownload` — the availability was never
@@ -604,7 +601,6 @@ internal struct _FullscreenRenderer: View {
                 meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     videoGravity = scale > 1 ? .resizeAspectFill : .resizeAspect
                 }
-                HapticFeedback.light()
             }
     }
 

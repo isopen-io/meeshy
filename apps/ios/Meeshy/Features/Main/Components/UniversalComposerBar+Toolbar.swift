@@ -52,9 +52,10 @@ extension UniversalComposerBar {
     // MARK: - Language Selector Pill
     // ========================================================================
 
-    var languageSelectorPill: some View {
+    func languageSelectorPill(onPresentationChange: @escaping (Bool) -> Void) -> some View {
         ComposerLanguageMenu(options: availableLanguages, current: currentLangOption, tint: iconTint,
-                             glassTint: style == .dark ? nil : iconTint.opacity(0.18), onChoose: chooseLanguage)
+                             glassTint: style == .dark ? nil : iconTint.opacity(0.18), onChoose: chooseLanguage,
+                             onPresentationChange: onPresentationChange)
     }
 
     private func chooseLanguage(_ lang: LanguageOption) {
@@ -87,27 +88,25 @@ nonisolated enum ComposerGlassDoors {
 struct ComposerGlassDoorGlyph: View {
     let symbol: String
     let tint: Color
+    /// Dans le champ, les portes se serrent (`ComposerBarMetrics.fieldDoorWidth`) ; ailleurs, 44 pt.
+    var width: CGFloat = ComposerBottomClearance.doorDiameter
 
     var body: some View {
         Image(systemName: symbol)
             .font(.callout.weight(ComposerGlassDoors.glyphWeight))
             .foregroundColor(tint)
             .frame(width: 30, height: 30)
-            .frame(width: ComposerBottomClearance.doorDiameter, height: ComposerBottomClearance.doorDiameter)
+            .frame(width: width, height: ComposerBottomClearance.doorDiameter)
             .contentShape(Rectangle())
     }
 }
 
 /// **La caméra de l'angle, deux gestes** (#22113) : le toucher ouvre la
 /// caméra ; l'appui long, la photothèque. Le relâcher d'un appui long n'ouvre
-/// pas AUSSI la caméra.
+/// pas AUSSI la caméra (`ComposerHoldLatch`).
 nonisolated enum ComposerCameraPress {
     static let longPressDuration: Double = 0.5
     static let longPressMaxMovement: CGFloat = 10
-
-    static func tapOpensCamera(longPressFired: Bool) -> Bool {
-        !longPressFired
-    }
 }
 
 /// La porte caméra : un toucher, un appui long (si l'hôte sait ouvrir la
@@ -120,7 +119,7 @@ struct ComposerCameraDoorButton: View {
     var symbol = "camera.fill"
     var label: String? = nil
 
-    @State private var longPressFired = false
+    @State private var hold = ComposerHoldLatch()
 
     var body: some View {
         Button(action: tap) {
@@ -129,23 +128,19 @@ struct ComposerCameraDoorButton: View {
         .buttonStyle(.plain)
         .padding(.vertical, -7)
         .modifier(ComposerCameraLongPress(perform: onLongPress.map { open in { fireLongPress(open) } },
-                                          onPressBegan: { longPressFired = false }))
+                                          onPressBegan: { hold.pressBegan() }))
         .accessibilityLabel(label ?? String(localized: "composer.attach.camera", defaultValue: "Caméra", bundle: .main))
         .modifier(ComposerCameraLibraryAction(perform: onLongPress.map { open in { onInteraction?(); open() } }))
     }
 
     private func tap() {
-        guard ComposerCameraPress.tapOpensCamera(longPressFired: longPressFired) else {
-            longPressFired = false
-            return
-        }
+        guard !hold.consumesTap() else { return }
         onInteraction?()
-        HapticFeedback.light()
         onCamera()
     }
 
     private func fireLongPress(_ open: () -> Void) {
-        longPressFired = true
+        hold.fire()
         onInteraction?()
         HapticFeedback.medium()
         open()

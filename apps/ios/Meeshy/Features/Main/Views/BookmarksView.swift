@@ -201,7 +201,6 @@ struct BookmarksView: View {
     /// enregistrés : y glisser les posts enregistrés donnerait des pages vides
     /// entre deux vidéos.
     private func openBookmark(_ post: FeedPost) {
-        HapticFeedback.medium()
         if post.isReel {
             ReelsPresenter.shared.present(
                 posts: FeedPost.reels(from: viewModel.posts),

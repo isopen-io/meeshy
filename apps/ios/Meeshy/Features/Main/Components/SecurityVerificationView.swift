@@ -66,7 +66,6 @@ struct SecurityVerificationView: View {
 
     private var scanButton: some View {
         Button {
-            HapticFeedback.light()
             showsScanner = true
         } label: {
             Label(String(localized: "security.verify.scan", defaultValue: "Lire son code", bundle: .main), systemImage: "qrcode.viewfinder")

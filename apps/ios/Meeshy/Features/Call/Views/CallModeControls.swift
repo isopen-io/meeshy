@@ -95,14 +95,12 @@ struct CallEffectsModeControls: View {
     /// « Réglages » ; sinon il revient à l'appel en gardant le look : chaque look touché s'est
     /// appliqué tout de suite.
     private func goBack() {
-        HapticFeedback.light()
         guard let closed = CallEffectsBarRule.afterBack(from: barMode) else { return onExit() }
         withAnimation(settingsAnimation) { barMode = closed }
     }
 
     private func toggleSettings() {
         withAnimation(settingsAnimation) { barMode = CallEffectsBarRule.afterSettings(from: barMode) }
-        HapticFeedback.light()
     }
 
     private var category: CallEffectsCategory { picked ?? entry }
@@ -119,7 +117,6 @@ struct CallEffectsModeControls: View {
             barMode = CallEffectsBarRule.afterAddingLook(from: barMode)
             picked = look
         }
-        HapticFeedback.light()
     }
 
     /// Un genre de la rangée ouvre son carrousel : Visage ou Couleur ici, « Cadres » dans le
@@ -132,7 +129,6 @@ struct CallEffectsModeControls: View {
             barMode = CallEffectsBarRule.afterGenre(from: barMode, isOpen: isOpen)
             picked = look
         }
-        HapticFeedback.light()
     }
 
     /// C1 généralisée — un look, une couleur ou une déformation choisis s'appliquent aussitôt, et
@@ -156,7 +152,6 @@ struct CallEffectsModeControls: View {
         if kind == .frame, let held = hold.heldFrameId { hold.toggle(held) }
         layers = layers.removing(kind)
         withAnimation(settingsAnimation) { barMode = CallEffectsBarRule.afterRemoval }
-        HapticFeedback.light()
     }
 
     private var settingsAnimation: Animation {
@@ -278,7 +273,6 @@ struct CallEffectsModeControls: View {
             get: { config.backgroundBlurEnabled },
             set: { blurs in
                 config = config.withBackgroundBlur(blurs)
-                HapticFeedback.light()
             }
         )
     }
@@ -427,14 +421,12 @@ struct CallMontageModeControls: View {
     /// ‹ referme d'abord le panneau de réglages ouvert (#17947) ; sinon il revient à l'appel :
     /// ce qui a été touché s'est appliqué tout de suite.
     private func goBack() {
-        HapticFeedback.light()
         guard let closed = CallEffectsBarRule.afterBack(from: barMode) else { return onExit() }
         withAnimation(settingsAnimation) { barMode = closed }
     }
 
     private func toggleSettings() {
         withAnimation(settingsAnimation) { barMode = CallEffectsBarRule.afterSettings(from: barMode) }
-        HapticFeedback.light()
     }
 
     /// (+) ouvre, dans Effets, un genre absent de la pile, par-dessus le cadre ; pile pleine, ou
@@ -445,7 +437,7 @@ struct CallMontageModeControls: View {
         }
         guard let look = CallEffectsCategory(kind: next) else {
             withAnimation(settingsAnimation) { barMode = CallEffectsBarRule.afterAddingLook(from: barMode) }
-            return HapticFeedback.light()
+            return
         }
         onOpenEffects(look)
     }
@@ -457,7 +449,7 @@ struct CallMontageModeControls: View {
         guard let look = CallEffectsCategory(kind: genre) else {
             let isOpen = CallEffectsBarRule.pressed(.frame, in: barMode) == genre
             withAnimation(settingsAnimation) { barMode = CallEffectsBarRule.afterGenre(from: barMode, isOpen: isOpen) }
-            return HapticFeedback.light()
+            return
         }
         onOpenEffects(look)
     }
@@ -491,12 +483,10 @@ struct CallMontageModeControls: View {
         }
         layers = layers.removing(kind)
         withAnimation(settingsAnimation) { barMode = CallEffectsBarRule.afterRemoval }
-        HapticFeedback.light()
     }
 
     /// « Chaque visage » n'a pas de place dessinée sur C1 : il vit dans ce que « Réglages » ouvre.
     private func captureFaces() {
-        HapticFeedback.light()
         withAnimation(settingsAnimation) { barMode = CallEffectsBarRule.afterChoice }
         Task { await capture.captureFaces() }
     }
