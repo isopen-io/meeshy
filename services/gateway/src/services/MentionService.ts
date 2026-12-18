@@ -678,10 +678,28 @@ export class MentionService {
  *
  * Batch-query unique sur la collection User — performant pour les listes.
  * Retourne un tableau dédupliqué de MentionedUser.
+ *
+ * `scope.validated` borne la résolution aux pseudos que la validation a RETENUS
+ * (`Message.validatedMentions`) : sans lui, taper « @pseudo » servait id, nom
+ * et avatar de tout compte actif, caché ou en relation de blocage compris —
+ * un oracle d'existence et de nom (#24656). Les messages passent leur liste ;
+ * les commentaires de publication n'en ont pas encore (#24657).
  */
+/**
+ * Ce que `resolveMentionedUsers` a le droit de décrire. Obligatoire : un appelant
+ * qui l'oublierait rouvrirait l'oracle sans qu'aucun témoin ne rougisse.
+ * `UNVALIDATED_POST_TEXT` est la dette nommée des commentaires (#24657).
+ */
+export type MentionedUsersScope =
+  | { readonly validated: readonly string[] }
+  | { readonly unvalidatedText: 'posts-24657' };
+
+export const UNVALIDATED_POST_TEXT: MentionedUsersScope = { unvalidatedText: 'posts-24657' };
+
 export async function resolveMentionedUsers(
   prisma: PrismaClient,
-  contents: readonly string[]
+  contents: readonly string[],
+  scope: MentionedUsersScope
 ): Promise<MentionedUser[]> {
   const usernames = new Set<string>();
   // Charset aligné sur MENTION_HANDLE_CHARS (SSOT) : inclut le tiret, sinon `@marie-claire`
@@ -698,7 +716,12 @@ export async function resolveMentionedUsers(
     }
   }
 
-  if (usernames.size === 0) return [];
+  const allowed = 'validated' in scope
+    ? new Set(scope.validated.map((username) => username.toLowerCase()))
+    : null;
+  const handles = allowed === null ? [...usernames] : [...usernames].filter((username) => allowed.has(username));
+
+  if (handles.length === 0) return [];
 
   // MongoDB ignores `mode: 'insensitive'` when combined with `in` (see the note
   // in `MentionService.resolveUsernames`), so an `in` list matches case-SENSITIVELY.
@@ -708,7 +731,7 @@ export async function resolveMentionedUsers(
   // actually resolves case-insensitively on Prisma + MongoDB.
   const users = await prisma.user.findMany({
     where: {
-      OR: [...usernames].map((username) => ({
+      OR: handles.map((username) => ({
         username: { equals: username, mode: 'insensitive' as const }
       })),
       isActive: true

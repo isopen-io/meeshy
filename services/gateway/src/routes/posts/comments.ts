@@ -20,7 +20,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { safeBroadcast } from '../../socketio/serverEmit';
 import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendForbidden, sendInternalError, sendConflict } from '../../utils/response';
 import { ConflictError } from '../../errors/custom-errors';
-import { resolveMentionedUsers, MentionService } from '../../services/MentionService';
+import { resolveMentionedUsers, MentionService, UNVALIDATED_POST_TEXT } from '../../services/MentionService';
 import { createPostRouteRateLimitConfig } from '../../middleware/rate-limiter';
 import { createSocialTranslateRateLimitConfig } from './socialRateLimit';
 import { withMutationLog, withMutationVerdict } from '../../utils/withMutationLog';
@@ -117,7 +117,7 @@ export function registerCommentRoutes(
         .map((c: any) => c.content as string)
         .filter(Boolean);
       const mentionedUsers = commentContents.length > 0
-        ? await resolveMentionedUsers(prisma, commentContents)
+        ? await resolveMentionedUsers(prisma, commentContents, UNVALIDATED_POST_TEXT)
         : [];
 
       reply.header('Cache-Control', 'private, no-cache');
@@ -174,7 +174,7 @@ export function registerCommentRoutes(
         .map((c: any) => c.content as string)
         .filter(Boolean);
       const replyMentionedUsers = replyContents.length > 0
-        ? await resolveMentionedUsers(prisma, replyContents)
+        ? await resolveMentionedUsers(prisma, replyContents, UNVALIDATED_POST_TEXT)
         : [];
 
       reply.header('Cache-Control', 'private, no-cache');
@@ -348,7 +348,7 @@ export function registerCommentRoutes(
       if (replayed) {
         return sendSuccess(reply, commentCite, {
           statusCode: 201,
-          meta: { mentionedUsers: written.content ? await resolveMentionedUsers(prisma, [written.content]) : [] },
+          meta: { mentionedUsers: written.content ? await resolveMentionedUsers(prisma, [written.content], UNVALIDATED_POST_TEXT) : [] },
         });
       }
 
@@ -461,7 +461,7 @@ export function registerCommentRoutes(
       }).catch((err) => enhancedLogger.warn('[POST /posts/:postId/comments]: comment game facts failed', { err }));
 
       const newCommentMentionedUsers = written.content
-        ? await resolveMentionedUsers(prisma, [written.content])
+        ? await resolveMentionedUsers(prisma, [written.content], UNVALIDATED_POST_TEXT)
         : [];
 
       return sendSuccess(reply, commentCite, { statusCode: 201, meta: { mentionedUsers: newCommentMentionedUsers } });

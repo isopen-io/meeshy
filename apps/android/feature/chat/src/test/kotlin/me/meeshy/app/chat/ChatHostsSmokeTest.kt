@@ -216,7 +216,6 @@ class ChatHostsSmokeTest {
                     trailing = listOf(ComposerTrailingSlot.Item.SEND),
                     showsPlus = false,
                     attachmentTrayOpen = false,
-                    hasSomethingToSend = true,
                     sendEnabled = true,
                     accentColor = Color.Blue,
                     actions = ComposerLineActions(
