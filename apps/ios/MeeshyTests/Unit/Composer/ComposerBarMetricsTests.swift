@@ -103,6 +103,22 @@ final class ComposerBarMetricsTests: XCTestCase {
         XCTAssertTrue(field.contains("fieldTextArea(leadingDoor: placement.wand == .field || placement.mic)"))
     }
 
+    /// Le micro au début et la photo au bout laissent le même écart jusqu'au bord du champ, au moins celui
+    /// du dessus et du dessous : ils ne collent plus à la bordure (retour porteur du 2026-12-18, #24699).
+    @MainActor func test_fieldEdgeDoors_breatheEquallyFromTheFieldEdge() throws {
+        let discInset = (ComposerBarMetrics.fieldDoorWidth - ComposerBarMetrics.fieldDiscSide) / 2
+        let verticalGap = (ComposerBarMetrics.fieldMinHeight - ComposerBarMetrics.fieldDiscSide) / 2
+        XCTAssertGreaterThan(ComposerBarMetrics.fieldEdgeDoorGap, verticalGap)
+        XCTAssertEqual(ComposerBarMetrics.fieldStartDoorPadding + discInset, ComposerBarMetrics.fieldEdgeDoorGap, accuracy: 0.01)
+        XCTAssertEqual(ComposerBarMetrics.fieldEndDoorPadding + MeeshySpacing.xs + discInset, ComposerBarMetrics.fieldEdgeDoorGap, accuracy: 0.01)
+        XCTAssertEqual(ComposerFieldGlassDisc.pillSide, ComposerBarMetrics.fieldDiscSide)
+        let field = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift"))
+        XCTAssertTrue(field.contains(".padding(.leading, ComposerBarMetrics.fieldStartDoorPadding)"), "les portes du début s'écartent du bord")
+        let end = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+OneLine.swift"))
+        XCTAssertEqual(end.components(separatedBy: ".padding(.trailing, ComposerBarMetrics.fieldEndDoorPadding)").count - 1, 2,
+                       "la photo, caméra ou photothèque, s'écarte du bord")
+    }
+
     @MainActor
     private static func width(of view: some View) -> CGFloat {
         UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 300, height: 1000)).width

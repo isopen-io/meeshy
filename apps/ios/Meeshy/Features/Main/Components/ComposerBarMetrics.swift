@@ -9,6 +9,15 @@ nonisolated enum ComposerBarMetrics {
     /// La largeur d'une porte DANS le champ (micro, baguette, emoji, @, photo) : les icônes se serrent
     /// (#24546, puis #24574 : la photo s'y range aussi), la cible garde 44 pt de haut.
     static let fieldDoorWidth: CGFloat = 26
+    /// Le disque de verre d'une porte du champ (micro, photo), à la hauteur de la pastille de langue.
+    static let fieldDiscSide: CGFloat = 21
+    /// L'écart entre le disque du micro ou de la photo et le bord du champ : plus que celui du dessus
+    /// et du dessous, pour que l'icône ne colle pas à la bordure (#24699).
+    static let fieldEdgeDoorGap: CGFloat = 10
+    /// Le retrait des portes du début (micro, baguette) depuis le bord gauche du champ.
+    static let fieldStartDoorPadding: CGFloat = fieldEdgeDoorGap - (fieldDoorWidth - fieldDiscSide) / 2
+    /// Le retrait de la photo au bout du champ, en plus du `xs` que la colonne de droite pose déjà.
+    static let fieldEndDoorPadding: CGFloat = fieldEdgeDoorGap - (fieldDoorWidth - fieldDiscSide) / 2 - MeeshySpacing.xs
     /// L'écart entre (+), le champ et le bouton de droite (était 12 pt).
     static let rowSpacing: CGFloat = MeeshySpacing.xs
     /// La hauteur d'une porte posée au-dessus de (+), et l'écart entre elles : la place que le champ doit leur faire.

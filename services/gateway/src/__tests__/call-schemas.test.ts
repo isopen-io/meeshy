@@ -871,6 +871,23 @@ describe('socketCallAnalyticsSchema', () => {
     expect(result.success).toBe(true);
   });
 
+  // #12236 — décroché → premier paquet média reçu. Optionnel : les clients
+  // d'avant ne l'envoient pas ; -1 = aucun média reçu.
+  it('keeps the optional firstMediaTimeMs field (was stripped before #12236)', () => {
+    const result = socketCallAnalyticsSchema.safeParse({ ...validPayload, firstMediaTimeMs: 1200 });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.firstMediaTimeMs).toBe(1200);
+  });
+
+  it('accepts a payload WITHOUT firstMediaTimeMs, and its -1 sentinel', () => {
+    expect(socketCallAnalyticsSchema.safeParse(validPayload).success).toBe(true);
+    expect(socketCallAnalyticsSchema.safeParse({ ...validPayload, firstMediaTimeMs: -1 }).success).toBe(true);
+  });
+
+  it('rejects a fractional firstMediaTimeMs', () => {
+    expect(socketCallAnalyticsSchema.safeParse({ ...validPayload, firstMediaTimeMs: 12.5 }).success).toBe(false);
+  });
+
   it('accepts empty effectsUsed array', () => {
     const result = socketCallAnalyticsSchema.safeParse({ ...validPayload, effectsUsed: [] });
     expect(result.success).toBe(true);

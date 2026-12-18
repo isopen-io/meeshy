@@ -372,8 +372,9 @@ class ChatComposerParityTest {
         }
         compose.onNode(hasSetTextAction()).requestFocus()
         compose.waitForIdle()
-        val pill = compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).getBoundsInRoot()
-        assertThat((pill.right - pill.left).value + LANGUAGE_PILL_END_MARGIN.value).isWithin(1f).of(measured)
+        val pill = compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).fetchSemanticsNode()
+        val laidOutDp = with(compose.density) { pill.size.width.toDp() }
+        assertThat(laidOutDp.value + LANGUAGE_PILL_END_MARGIN.value).isWithin(1f).of(measured)
         compose.onNode(hasSetTextAction()).assertWidthIsAtLeast(ComposerOneLineLayout.MIN_TEXT_DP.dp)
     }
 
@@ -383,7 +384,7 @@ class ChatComposerParityTest {
         val said = RuntimeEnvironment.getApplication().resources.getQuantityString(R.plurals.composer_effects_active, 1, 1)
         compose.onNodeWithContentDescription(string(R.string.chat_effects_open))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, said))
-        compose.onAllNodesWithText("1", useUnmergedTree = true).assertCountEquals(0)
+        compose.onAllNodesWithText("1").assertCountEquals(0)
     }
 
     @Test
