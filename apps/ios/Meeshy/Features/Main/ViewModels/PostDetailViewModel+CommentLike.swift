@@ -14,17 +14,18 @@ extension PostDetailViewModel {
     /// `hasCurrentUser`, calculé côté gateway relativement à l'ACTEUR, donc faux
     /// pour les destinataires d'un broadcast). L'affichage `likes + delta`
     /// converge vers la vérité serveur sans jamais compter double.
-    func applyCommentReactionAggregate(commentId: String, count: Int, wireAction: String, actorUserId: String) {
-        let resolvedCount = commentHearts.reconcile(commentId: commentId, count: count,
+    func applyCommentReactionAggregate(commentId: String, emoji: String = StoryViewerView.heartEmoji,
+                                       count: Int, wireAction: String, actorUserId: String) {
+        let resolvedCount = commentHearts.reconcile(commentId: commentId, emoji: emoji, count: count,
                                                     change: CommentHeartLedger.HeartChange(wireAction: wireAction),
                                                     actorUserId: actorUserId, myUserId: AuthManager.shared.currentUser?.id)
         if let idx = comments.firstIndex(where: { $0.id == commentId }) {
-            comments[idx].likes = resolvedCount
+            comments[idx].setReactionCount(resolvedCount, of: emoji)
             return
         }
         for (key, var replies) in repliesMap {
             if let idx = replies.firstIndex(where: { $0.id == commentId }) {
-                replies[idx].likes = resolvedCount
+                replies[idx].setReactionCount(resolvedCount, of: emoji)
                 repliesMap[key] = replies
                 return
             }
@@ -34,39 +35,10 @@ extension PostDetailViewModel {
     /// Like/unlike d'un commentaire — optimistic + réaction socket cœur + rollback.
     /// Miroir exact de `CommentsSheetView.toggleCommentLike` pour que le like de
     /// commentaire dans le détail de post se comporte comme dans la sheet.
-    func toggleCommentLike(_ commentId: String, postId: String) async {
-        guard let wasLiked = commentHearts.begin(commentId) else { return }
-
-        do {
-            try await withTaskTimeout(seconds: TaskTimeoutDefaults.socialReaction) {
-                if wasLiked {
-                    _ = try await SocialSocketManager.shared.removeCommentReaction(
-                        commentId: commentId, postId: postId, emoji: StoryViewerView.heartEmoji
-                    )
-                } else {
-                    _ = try await SocialSocketManager.shared.addCommentReaction(
-                        commentId: commentId, postId: postId, emoji: StoryViewerView.heartEmoji
-                    )
-                }
-            }
-        } catch {
-            // Fallback REST quand le socket échoue (le endpoint écrit la même table
-            // CommentReaction, idempotent + likeCount synchronisé). Mutuellement exclusif
-            // avec le socket → pas de double-écriture. Rollback uniquement si REST échoue aussi.
-            let restOK: Bool
-            do {
-                if wasLiked {
-                    try await postService.unlikeComment(postId: postId, commentId: commentId)
-                } else {
-                    try await postService.likeComment(postId: postId, commentId: commentId)
-                }
-                restOK = true
-            } catch {
-                restOK = false
-            }
-            commentHearts.settle(commentId, wasLiked: wasLiked, delivered: restOK)
-            return
-        }
-        commentHearts.settle(commentId, wasLiked: wasLiked, delivered: true)
+    func toggleCommentLike(_ commentId: String, postId: String, emoji: String = StoryViewerView.heartEmoji) async {
+        guard let wasLiked = commentHearts.begin(commentId, emoji: emoji) else { return }
+        let delivered = await CommentHeartTransport.deliver(wasLiked: wasLiked, commentId: commentId,
+                                                            postId: postId, emoji: emoji)
+        commentHearts.settle(commentId, emoji: emoji, wasLiked: wasLiked, delivered: delivered)
     }
 }

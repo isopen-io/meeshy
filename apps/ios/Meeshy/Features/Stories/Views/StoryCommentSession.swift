@@ -45,7 +45,7 @@ final class StoryCommentSession: ObservableObject {
     private var viewing: @MainActor () -> String? = { nil }
     private let postService: PostServiceProviding
     private let cachedComments: @MainActor (String) async -> CacheResult<[FeedComment]>
-    private let deliverHeart: @MainActor (Bool, String, String) async -> Bool
+    private let deliverHeart: @MainActor (Bool, String, String, String) async -> Bool
     private let staleZeroDwell: Duration
     private var threadChanges: AnyCancellable?
     private var realtime: Set<AnyCancellable> = []
@@ -57,8 +57,8 @@ final class StoryCommentSession: ObservableObject {
         preferredLanguages: @escaping @MainActor () -> [String] = {
             ReaderPrism.resolve(for: AuthManager.shared.currentUser)
         },
-        deliverHeart: @escaping @MainActor (Bool, String, String) async -> Bool = {
-            await CommentHeartTransport.deliver(wasLiked: $0, commentId: $1, postId: $2)
+        deliverHeart: @escaping @MainActor (Bool, String, String, String) async -> Bool = {
+            await CommentHeartTransport.deliver(wasLiked: $0, commentId: $1, postId: $2, emoji: $3)
         },
         staleZeroDwell: Duration = .milliseconds(400)
     ) {
@@ -226,31 +226,31 @@ final class StoryCommentSession: ObservableObject {
     /// A heart event's absolute aggregate is authoritative, overlay open or
     /// not: the row takes its count and the ledger its heart.
     func applyReaction(_ event: SocketCommentReactionUpdateEvent) {
-        guard event.postId == viewing(), event.emoji == StoryViewerView.heartEmoji else { return }
+        guard event.postId == viewing() else { return }
         let commentId = event.commentId
         let resolved = hearts.reconcile(
-            commentId: commentId, count: event.aggregation.count,
+            commentId: commentId, emoji: event.emoji, count: event.aggregation.count,
             change: CommentHeartLedger.HeartChange(wireAction: event.action),
             actorUserId: event.userId,
             myUserId: AuthManager.shared.currentUser?.id)
         if let index = thread.roots.firstIndex(where: { $0.id == commentId }) {
-            thread.roots[index].likes = resolved
+            thread.roots[index].setReactionCount(resolved, of: event.emoji)
         } else if let parentId = thread.roots.first(where: { thread.replies[$0.id]?.contains { $0.id == commentId } == true })?.id,
                   var replies = thread.replies[parentId],
                   let replyIndex = replies.firstIndex(where: { $0.id == commentId }) {
-            replies[replyIndex].likes = resolved
+            replies[replyIndex].setReactionCount(resolved, of: event.emoji)
             thread.replies[parentId] = replies
         }
     }
 
     /// Optimistic heart; rolled back only when neither socket nor REST delivered.
-    func toggleLike(_ comment: FeedComment) async {
+    func toggleLike(_ comment: FeedComment, emoji: String = StoryViewerView.heartEmoji) async {
         let id = comment.id
         var wasLiked: Bool?
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { wasLiked = hearts.begin(id) }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { wasLiked = hearts.begin(id, emoji: emoji) }
         guard let wasLiked else { return }
-        let delivered = await deliverHeart(wasLiked, id, viewing() ?? "")
-        withAnimation { hearts.settle(id, wasLiked: wasLiked, delivered: delivered) }
+        let delivered = await deliverHeart(wasLiked, id, viewing() ?? "", emoji)
+        withAnimation { hearts.settle(id, emoji: emoji, wasLiked: wasLiked, delivered: delivered) }
     }
 
     // MARK: - Sending

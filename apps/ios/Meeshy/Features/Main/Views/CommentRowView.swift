@@ -19,11 +19,11 @@ struct CommentRowView: View, Equatable {
     let comment: FeedComment
     let accentColor: String
     var isReply: Bool = false
-    var isLiked: Bool = false
-    var likeCount: Int = 0
-    var isInFlight: Bool = false
+    /// Les quatre réactions de la ligne (#24713), telles que le registre les rend.
+    var reactions: CommentReactionTally = .empty
     let onReply: () -> Void
-    var onLikeComment: (() -> Void)? = nil
+    /// Bascule la réaction portée par cet emoji.
+    var onReact: ((String) -> Void)? = nil
     /// Supprime ce commentaire. Fourni (non-nil) UNIQUEMENT quand l'utilisateur
     /// courant est l'auteur — le parent décide de l'éligibilité. `nil` ⇒ l'item
     /// « Supprimer » n'apparaît pas dans le menu « … ».
@@ -88,9 +88,7 @@ struct CommentRowView: View, Equatable {
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.comment.id == rhs.comment.id &&
-        lhs.isLiked == rhs.isLiked &&
-        lhs.likeCount == rhs.likeCount &&
-        lhs.isInFlight == rhs.isInFlight &&
+        lhs.reactions == rhs.reactions &&
         lhs.showSeeReplies == rhs.showSeeReplies &&
         // Re-render si l'éligibilité à la suppression change (ex: changement de
         // compte avec la feuille ouverte) — sinon l'item « Supprimer » reste figé.
@@ -140,13 +138,8 @@ struct CommentRowView: View, Equatable {
 
     private var effectiveCommentContent: String { comment.shownText(showOriginal: showOriginal) }
 
-    private var likeLook: CommentLikeButton.Look {
-        let heartColor: Color = isLiked ? MeeshyColors.error : (likeCount > 0 ? Color(hex: accentColor) : theme.textMuted)
-        return CommentLikeButton.Look(
-            accentHex: accentColor, inactiveTint: heartColor, countColor: heartColor,
-            countFont: MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium),
-            glyphSize: isReply ? 12 : 14, likedScale: 1.1, spacing: MeeshySpacing.xs,
-            filledWhenInactive: likeCount > 0)
+    private var reactionLook: CommentReactionBar.Look {
+        CommentReactionBar.Look(accentColor: accentColor, countColor: theme.textMuted, glyphSize: isReply ? 13 : 14)
     }
 
     /// Pas encore de traduction vers la langue préférée : « Traduire » à la
@@ -169,7 +162,7 @@ struct CommentRowView: View, Equatable {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: isReply ? 10 : 12) {
+        HStack(alignment: .top, spacing: isReply ? MeeshySpacing.sm : MeeshySpacing.smPlus) {
             MeeshyAvatar(
                 name: comment.author,
                 context: avatarContext,
@@ -188,15 +181,16 @@ struct CommentRowView: View, Equatable {
             )
             .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: isReply ? 4 : 6) {
+            VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 CommentAuthorHeader(
                     comment: comment, readerLanguages: readerLanguages, showOriginal: $showOriginal,
-                    metrics: .standard, spacing: MeeshySpacing.xs,
+                    metrics: .overlay, spacing: MeeshySpacing.xs,
                     separatorFont: MeeshyFont.relative(MeeshyFont.smallSize), separatorColor: theme.textMuted,
                     time: Text(RelativeTimeFormatter.shortString(for: comment.timestamp))
                         .font(MeeshyFont.relative(MeeshyFont.smallSize))
                         .foregroundColor(theme.textMuted)
-                        .accessibilityHidden(true)
+                        .accessibilityHidden(true),
+                    hugsText: true
                 ) {
                     Text(comment.author)
                         .font(MeeshyFont.relative(authorFont, weight: .semibold))
@@ -216,7 +210,7 @@ struct CommentRowView: View, Equatable {
                 // effets d'un seul tenant (#8582) : le voile d'un commentaire
                 // flouté le couvre en entier, et un effet persistant (lueur,
                 // arc-en-ciel) épouse ce qu'on lit, pas la rangée d'actions.
-                VStack(alignment: .leading, spacing: isReply ? 4 : 6) {
+                VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
                     if CommentStickerSlot<EmptyView>.showsText(effectiveCommentContent, of: comment) {
                     // `MessageTextRenderer` teinte `@mention` / `#hashtag` ; `usesRelativeFont`
                     // garde le Dynamic Type. Un commentaire-sticker sans texte n'a pas de ligne.
@@ -284,70 +278,70 @@ struct CommentRowView: View, Equatable {
                     CommentUnsentBadge(commentId: comment.id, accentColor: accentColor)
                 }
 
-                HStack(spacing: MeeshySpacing.xl) {
-                    CommentLikeButton(isLiked: isLiked, likeCount: likeCount, isInFlight: isInFlight, look: likeLook) {
-                        onLikeComment?()
-                    }
-
+                // Une seule ligne fine : répondre à gauche, les quatre réactions
+                // serrées puis « Imager » et « … » à droite (#24713).
+                HStack(spacing: MeeshySpacing.xs) {
                     // Réponses plates à 2 niveaux : on peut répondre à un commentaire
                     // racine OU à une réponse, mais une réponse-de-réponse reste affichée
                     // au niveau 2 (rattachée au même parent racine, cf. submitComment).
                     // Répondre à une réponse @mentionne son auteur → il est notifié.
                     // Le compteur `↰ N` et « Voir » ne concernent que la racine.
-                    HStack(spacing: MeeshySpacing.sm) {
-                            Button {
-                                onReply()
-                            } label: {
-                                HStack(spacing: MeeshySpacing.xs) {
-                                    Image(systemName: "arrowshape.turn.up.left")
-                                        .font(MeeshyFont.relative(MeeshyIconSize.xs))
-                                    if !isReply && comment.replies > 0 {
-                                        Text("\(comment.replies)")
-                                            .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                                    }
-                                }
-                                .foregroundColor(theme.textMuted)
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(Rectangle())
-                            }
-                            .accessibilityInputLabels([Text(String(localized: "feed.comments.reply", defaultValue: "Répondre", bundle: .main))])
-                            .accessibilityLabel(String(localized: "a11y.comment.reply", defaultValue: "Répondre", bundle: .main))
-                            .accessibilityValue(comment.replies > 0 ? PostStatAccessibility.repliesLabel(comment.replies) : "")
-                            .accessibilityHint(String(format: String(localized: "a11y.comment.reply.hint", defaultValue: "Répondre à %@", bundle: .main), comment.author))
-
-                            if showSeeReplies {
-                                MetaSeparator()
-                                    .font(MeeshyFont.relative(MeeshyFont.smallSize))
-                                    .foregroundStyle(theme.textMuted)
-
-                                Button {
-                                    onSeeReplies?()
-                                } label: {
-                                    Text(String(localized: "feed.comments.see_replies", defaultValue: "Voir", bundle: .main))
-                                        .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                                        .foregroundStyle(Color(hex: accentColor))
-                                }
-                                .frame(minHeight: 44)
-                                .accessibilityElement(children: .ignore)
-                                .accessibilityAddTraits(.isButton)
-                                .accessibilityLabel(comment.replies > 0
-                                    ? String(localized: "a11y.comment.show_replies", defaultValue: "Voir \(comment.replies) réponses", bundle: .main)
-                                    : String(localized: "feed.comments.see_replies", defaultValue: "Voir", bundle: .main))
+                    Button {
+                        onReply()
+                    } label: {
+                        HStack(spacing: MeeshySpacing.xs) {
+                            Image(systemName: "arrowshape.turn.up.left")
+                                .font(MeeshyFont.relative(MeeshyIconSize.xs))
+                            if !isReply && comment.replies > 0 {
+                                Text("\(comment.replies)")
+                                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
                             }
                         }
+                        .foregroundColor(theme.textMuted)
+                        .frame(minHeight: 44)
+                        .meeshyTouchMargin(horizontal: MeeshySpacing.sm)
+                    }
+                    .accessibilityInputLabels([Text(String(localized: "feed.comments.reply", defaultValue: "Répondre", bundle: .main))])
+                    .accessibilityLabel(String(localized: "a11y.comment.reply", defaultValue: "Répondre", bundle: .main))
+                    .accessibilityValue(comment.replies > 0 ? PostStatAccessibility.repliesLabel(comment.replies) : "")
+                    .accessibilityHint(String(format: String(localized: "a11y.comment.reply.hint", defaultValue: "Répondre à %@", bundle: .main), comment.author))
 
-                    Spacer()
-                    imagerButton
-                    moreMenu
+                    if showSeeReplies {
+                        MetaSeparator()
+                            .font(MeeshyFont.relative(MeeshyFont.smallSize))
+                            .foregroundStyle(theme.textMuted)
+
+                        Button {
+                            onSeeReplies?()
+                        } label: {
+                            Text(String(localized: "feed.comments.see_replies", defaultValue: "Voir", bundle: .main))
+                                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
+                                .foregroundStyle(Color(hex: accentColor))
+                        }
+                        .frame(minHeight: 44)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityLabel(comment.replies > 0
+                            ? String(localized: "a11y.comment.show_replies", defaultValue: "Voir \(comment.replies) réponses", bundle: .main)
+                            : String(localized: "feed.comments.see_replies", defaultValue: "Voir", bundle: .main))
+                    }
+
+                    Spacer(minLength: 0)
+                    CommentReactionBar(reactions: reactions, look: reactionLook) { onReact?($0) }
+                    HStack(spacing: -MeeshySpacing.md) {
+                        imagerButton
+                        moreMenu
+                    }
+                    .padding(.trailing, -MeeshySpacing.md)
                 }
-                .padding(.top, isReply ? 2 : 4)
+                .padding(.vertical, -CommentReactionBar.rowTrim)
             }
         }
         // Glisser à droite répond à CE commentaire (#8582) — racine ou réponse,
         // dans la feuille comme dans la page détail. Posé avant le padding : le
         // séparateur du bas reste en place pendant que la ligne glisse.
         .commentSwipeToReply(onReply: onReply)
-        .padding(.vertical, isReply ? 8 : 12)
+        .padding(.vertical, isReply ? MeeshySpacing.xsPlus : MeeshySpacing.sm)
         .overlay(
             Group {
                 if !isReply {
