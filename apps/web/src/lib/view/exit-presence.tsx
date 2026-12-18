@@ -1,4 +1,4 @@
-import { createContext, isValidElement, useContext, useLayoutEffect, useReducer, useRef, type ReactElement, type ReactNode, type RefObject } from 'react';
+import { createContext, isValidElement, useContext, useEffect, useLayoutEffect, useReducer, useRef, type ReactElement, type ReactNode, type RefObject } from 'react';
 
 import { REORDER_FLIP_DURATION_MS, REORDER_FLIP_EASING } from './list-reorder-flip';
 import { prefersReducedMotion } from './reduced-motion';
@@ -199,5 +199,22 @@ export function useExitMotion(ref: RefObject<HTMLElement | null>): boolean {
     }
     return leave(element, presence.onExited);
   }, [presence, ref]);
+  return presence.leaving;
+}
+
+/**
+ * La moitié NŒUD d'une sortie EN FONDU, pour ce qui ne se replie pas en hauteur
+ * (une pastille dans une rangée qui passe à la ligne, #18318) : le nœud reste
+ * tenu `exitMs` — la durée du fondu qu'il pose lui-même, `layerMotion` en
+ * général —, puis quitte le DOM. Revenu dans les enfants avant la fin, il
+ * reste. Rend `true` pendant la sortie.
+ */
+export function useExitFade(exitMs: number): boolean {
+  const presence = useContext(PresenceContext);
+  useEffect(() => {
+    if (!presence.leaving) return undefined;
+    const timer = setTimeout(presence.onExited, exitMs);
+    return () => clearTimeout(timer);
+  }, [presence, exitMs]);
   return presence.leaving;
 }

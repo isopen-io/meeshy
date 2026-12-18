@@ -1,12 +1,13 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { act, useState } from 'react';
 
 import type { PersonSummary } from '@/lib/api/friend-requests';
 import type { HttpTransport } from '@/lib/api/http';
 import { handInviteStatus, inviteStatusOf, takeInviteStatus } from '@/lib/communities/invite-status';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-catalog';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { createActMounter, typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -78,6 +79,10 @@ describe('ajouter des membres à la création', () => {
     expect(chip('u-bruno')?.getAttribute('aria-label')).toBe('Retirer Bruno Laurent');
     await mounter.click(chip('u-bruno'));
     expect(chosen.current).toEqual([]);
+    expect(chip('u-bruno')?.closest('[data-leaving]')).not.toBeNull();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 50));
+    });
     expect(chip('u-bruno')).toBeNull();
   });
 

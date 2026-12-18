@@ -1765,3 +1765,12 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 
 - Le run `ios.yml` 49325126694 de #23968 a rendu trois rouges, aucun sur les écrans du lot : `test_appSources_neverReformulateRelativeTime` (partage en direct, suivi #23970), `test_send_announcesThePieceAtOnce_thenDeliversIt` (envoi de pièce jointe, hors communautés) et `test_join_unDoubleToucher_nEnvoieQuUneAdhesion`, témoin de cette routine (#18290 N4). Le SDK n'a pas eu de runner macOS.
 - #23976 : la garde du ViewModel est juste, le témoin ne l'était pas — le double de `join` ne se suspendait jamais, donc la première adhésion pouvait finir avant le second toucher. Le double tient désormais la première adhésion en vol (`onJoin`, `JoinInFlight`) : verdict déterministe, et une garde cassée rougit au lieu de bloquer.
+
+## 2026-12-18 — réveil 13:00 UTC (reprise d'un run coupé le 2026-12-15)
+
+- Début du run : aucune PR de la routine ouverte (#23977 fusionnée le 2026-12-15). `node scripts/ci/lot-libre.mjs 18318` : libre.
+- Lot : #18318, M1 « Création d'une communauté » (web seul) — les pastilles des personnes choisies et la liste des candidats.
+- Mise en œuvre : une pastille entre en mouvement (`layerMotion`) et, retirée, fond sur place, inerte, avant de quitter la rangée (`ExitPresence` + `useExitFade`, nouvelle moitié « nœud » d'`exit-presence.tsx` pour ce qui ne se replie pas en hauteur) ; la rangée des pastilles est tenue le temps de la dernière sortie. La liste des candidats paraît et part en fondu (`useLayerPresence`), en gardant ses dernières personnes au lieu de dire « aucun résultat » pendant sa sortie. La feuille « Inviter » partage `ChosenPeopleChips` et en profite. Sous « Réduire les animations », tout part tout de suite.
+- Témoins : `community-new-members-motion.test.tsx` (6, dont 5 poussés rouges) ; le témoin existant de retrait attend désormais la fin du fondu.
+- Gates locaux : `tsc --noEmit` 0, `check-animated-properties` vert, cliquets transverses web 1 033/1 033, voie de parité web 2 635/2 635, suites communautés 219/219.
+- Reste de #18318 : N5 (invitation en route ou décision D-n), le passage « Rejoindre » → « Quitter » sans fondu, et les fondus de `Sheet` / `ConfirmDialog` (écarts sans fiche).
