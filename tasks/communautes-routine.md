@@ -57,6 +57,16 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-14 | Sur l'écran Membres, le panneau des gestes entre et sort en fondu, et la ligne d'un membre retiré se replie (web) | voir réveil du 2026-12-14 17:37 | #18318 (M1 « Membres ») | voir réveil du 2026-12-14 17:37 |
 | 2026-12-14 | Les messages d'état du détail et des Membres entrent et sortent en fondu, et Publications attend sous un squelette (web) | voir réveil du 2026-12-14 19:37 | #18318 (M1 « Détail : messages d'état et onglets ») | voir réveil du 2026-12-14 19:37 |
 | 2026-12-18 | Les pastilles de création d'une communauté entrent et se replient, et la liste des candidats entre et sort en fondu (web) | voir réveil du 2026-12-18 13:00 | #18318 (M1 « Création d'une communauté ») | voir réveil du 2026-12-18 13:00 |
+| 2026-12-18 | « Quitter la communauté » entre en fondu quand on rejoint et part en fondu quand on quitte (web) | voir réveil du 2026-12-18 15:37 | #18318 (« Rejoindre → Quitter ») | voir réveil du 2026-12-18 15:37 |
+
+## 2026-12-18 — réveil 15:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#24508, #24513 et #24514 fusionnées vers 13:50 UTC ; #24512 fermée en doublon). `dev` était ROUGE par ce que la routine avait livré : « Gate communautés » (Playwright, tranche 3, run 50321069311) rendait `[37,63]` pour les cibles d'« Ajouter des membres ». Cause, reproduite en local (build + Chromium) : la pastille entre par un rebond (échelle 0,85) et `getBoundingClientRect` lit la boîte transformée, 44 × 0,85 ≈ 37.
+- Ce rouge a été corrigé sur `dev` pendant ce run par une autre session (`5d0f6682d9`, 15:42 UTC, mesure par `offsetHeight`). Ma correction (attendre la fin des animations) a été écartée à la fusion de `dev` : la correction de `dev` se garde.
+- Lot : #18318, « Rejoindre → Quitter » (web). La bande « Quitter la communauté » passe par `useLayerPresence` + `layerMotion` (`INFORM_FADE`) : rejoindre la fait entrer en fondu ; quitter (ou une communauté qui ne propose plus de geste) la laisse montée, inerte, le temps de sa sortie. L'opacité d'un départ en vol (0,55) reste, l'animation n'ayant qu'une image de départ. Sous « Réduire les animations », elle part tout de suite.
+- Témoins : `community-status-motion.test.tsx` (+4, dont 3 rouges poussés avant le code). Suites des communautés 166/166, `tsc --noEmit` vert, `check-animated-properties` vert, cliquets transverses web 1 033/1 033, voie de parité web 2 635/2 635, gate Playwright des communautés en local : 408 ok, sortie 0.
+- Reste de #18318 : N5 (invitation en route ou décision D-n), les fondus de `Sheet` / `ConfirmDialog` (écarts sans fiche).
+- Prochain lot recommandé : backlog 3 (modération communautaire, découverte des communautés publiques #3703).
 
 ## 2026-12-18 — réveil 13:00 UTC
 

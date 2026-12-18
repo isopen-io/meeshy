@@ -58,7 +58,7 @@ class KernelPageMotionTest {
         compose.waitForIdle()
 
         compose.mainClock.autoAdvance = false
-        page = KernelSettingsPage.ChangeCode
+        compose.runOnUiThread { page = KernelSettingsPage.ChangeCode }
         compose.mainClock.advanceTimeBy(ENTERING_MILLIS)
         val entering = keyX()
         compose.mainClock.advanceTimeBy(SETTLED_MILLIS)

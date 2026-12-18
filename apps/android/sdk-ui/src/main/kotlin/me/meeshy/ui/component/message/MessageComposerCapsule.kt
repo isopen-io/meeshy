@@ -33,11 +33,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.sdk.model.composer.ComposerFocusBorderPolicy
 import me.meeshy.sdk.model.composer.ComposerPlaceholderFit
 import me.meeshy.sdk.model.composer.ComposerLineBounds
+import me.meeshy.sdk.model.composer.ComposerOneLineGeometry
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.motion.meeshyPopIn
 import me.meeshy.ui.motion.meeshyPopOut
@@ -133,8 +135,8 @@ public fun MessageComposerCapsule(
                     modifier = Modifier
                         .heightIn(min = ComposerLineBounds.MIN_HEIGHT_DP.dp)
                         .padding(
-                            start = if (leadingVisible) MeeshySpacing.xxs else MeeshySpacing.lg,
-                            end = if (trailing != null) MeeshySpacing.xxs else MeeshySpacing.lg,
+                            start = textInset(besideDoor = leadingVisible),
+                            end = textInset(besideDoor = trailing != null),
                             top = MeeshySpacing.smPlus,
                             bottom = MeeshySpacing.smPlus,
                         ),
@@ -148,6 +150,10 @@ public fun MessageComposerCapsule(
         trailing?.invoke()
     }
 }
+
+/** Le retrait du texte, contre une porte ou contre le bord nu : celui que la loi de la ligne compte ([ComposerOneLineGeometry]). */
+private fun textInset(besideDoor: Boolean): Dp =
+    (if (besideDoor) ComposerOneLineGeometry.DOOR_TEXT_INSET_DP else ComposerOneLineGeometry.BARE_TEXT_INSET_DP).dp
 
 /** L'echelle d'ou entre le micro (aucune sous « Reduire les animations », un fondu court). */
 private const val MIC_FROM_SCALE = 0.6f
