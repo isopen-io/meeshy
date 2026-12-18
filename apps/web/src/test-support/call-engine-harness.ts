@@ -45,7 +45,7 @@ export const stream = (tracks: readonly FakeTrack[]): MediaStream => {
 
 export type FakeLink = PeerLink & { readonly deps: PeerLinkDeps; offers: number; restarts: number; closed: boolean; received: string[]; sent: unknown[] };
 
-export function harness(options: { readonly acks?: Record<string, unknown>; readonly activeCallId?: string | null; readonly mediaError?: Error; readonly videoRefused?: Error; readonly displayError?: Error; readonly quality?: () => QualityTick | null; readonly random?: number; readonly cameraEffects?: CameraEffectsPort; readonly acquireMedia?: CallEngineDeps['acquireMedia']; readonly acquireCamera?: CallEngineDeps['acquireCamera']; readonly acquireCameraDevice?: CallEngineDeps['acquireCameraDevice']; readonly onJoinRefusedEnded?: CallEngineDeps['onJoinRefusedEnded']; readonly reports?: CallReports } = {}) {
+export function harness(options: { readonly acks?: Record<string, unknown>; readonly activeCallId?: string | null; readonly mediaError?: Error; readonly videoRefused?: Error; readonly displayError?: Error; readonly quality?: () => QualityTick | null; readonly random?: number; readonly cameraEffects?: CameraEffectsPort; readonly acquireMedia?: CallEngineDeps['acquireMedia']; readonly acquireCamera?: CallEngineDeps['acquireCamera']; readonly acquireCameraDevice?: CallEngineDeps['acquireCameraDevice']; readonly onJoinRefusedEnded?: CallEngineDeps['onJoinRefusedEnded']; readonly reports?: CallReports; readonly mediaGranted?: CallEngineDeps['mediaGranted']; readonly ringWarmup?: boolean } = {}) {
   resetCallTransportForTests();
   let qualityDeps: QualityLoopDeps | null = null;
   const store: CallStoreApi = createCallStore();
@@ -121,6 +121,7 @@ export function harness(options: { readonly acks?: Record<string, unknown>; read
         received: [],
         sent: [],
         offer: async () => void (link.offers += 1),
+        answer: async () => void link.received.push('answer-released'),
         receiveDescription: async (description) => void link.received.push(description.type),
         receiveCandidate: async () => void link.received.push('candidate'),
         setVideoTrack: async (sent) => void link.sent.push(sent),
@@ -166,6 +167,8 @@ export function harness(options: { readonly acks?: Record<string, unknown>; read
     createExtras: createEngineExtras,
     createCaptions: (ctx) => createCaptions(ctx, { speech: null, language: () => 'fr', prism: () => ['fr'], viewerName: () => 'Moi', newId: () => 'w-1', elapsed: () => clock, serverMayHearCaptions: () => true }),
     ...(options.cameraEffects === undefined ? {} : { cameraEffects: options.cameraEffects }),
+    ringWarmup: options.ringWarmup === true,
+    ...(options.mediaGranted === undefined ? {} : { mediaGranted: options.mediaGranted }),
     ...(options.onJoinRefusedEnded === undefined ? {} : { onJoinRefusedEnded: options.onJoinRefusedEnded }),
   };
   const engine = createCallEngine(deps);

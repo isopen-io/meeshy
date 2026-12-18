@@ -36,6 +36,8 @@ export type Session = {
   captions: CaptionsPort | null;
   /** Le micro coupé pendant que l'appel sortant SONNE (#8480) : il se rouvre à la connexion. */
   mutedWhileRinging: boolean;
+  /** Le flux distant d'un lien RETENU pendant la sonnerie (#24457) : rien ne s'entend avant le décroché, il paraît alors. */
+  heldRemote: Map<string, MediaStream>;
 };
 
 export const emptySession = (): Session => ({
@@ -58,6 +60,7 @@ export const emptySession = (): Session => ({
   troubled: false,
   captions: null,
   mutedWhileRinging: false,
+  heldRemote: new Map(),
 });
 
 export function baseCall(request: StartCallRequest, direction: ActiveCall['direction'], phase: ActiveCall['phase']): ActiveCall {
