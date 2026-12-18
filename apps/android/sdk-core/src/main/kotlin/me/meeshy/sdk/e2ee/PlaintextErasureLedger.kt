@@ -3,6 +3,7 @@ package me.meeshy.sdk.e2ee
 import androidx.room.withTransaction
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.core.database.entity.MessageEntity
@@ -13,11 +14,15 @@ import me.meeshy.core.database.entity.PlaintextErasureEntity.Companion.SESSION_A
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.conversation.MessageIdReconciliation
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.ConversationVaultErasure
+import me.meeshy.sdk.model.ConversationVaultErasure.Origin
 import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.net.MeeshyApi
+import me.meeshy.sdk.net.NetworkResult
 import kotlinx.coroutines.currentCoroutineContext
 import me.meeshy.sdk.session.AccountTicketContext
 import me.meeshy.sdk.session.SessionRepository
+import timber.log.Timber
 
 /**
  * **La file durable des clairs E2EE à retirer du coffre** (#14655, miroir de `MessagePlaintextErasureQueue` et
@@ -60,8 +65,28 @@ public class PlaintextErasureLedger internal constructor(
         }
     }
 
-    /** Une conversation supprimée : tous ses clairs composés jusqu'ici partent, même ceux que Room n'a jamais tenus. */
-    public suspend fun recordConversation(conversationId: String) {
+    /**
+     * **MON geste sur cet appareil** (« Supprimer pour moi », « Terminer pour tous ») et la réponse de la passerelle à
+     * MA demande (#24409) : acceptée ou déjà faite, tous les clairs de la conversation partent ; refusée ou coupée,
+     * rien ne s'inscrit. C'est la SEULE entrée d'une conversation dans la file : `conversation:deleted`,
+     * `conversation:closed` et `conversation:obsoleted`, que personne ne signe, n'y mènent plus, écho de mon geste compris
+     * ([ConversationVaultErasure]). L'inscription ne fait jamais échouer le geste.
+     */
+    public suspend fun recordOwnConversationRemoval(conversationId: String, answer: NetworkResult<Unit>) {
+        val refusal = (answer as? NetworkResult.Failure)?.error
+        val erases = ConversationVaultErasure.erases(Origin.OWN_GESTURE, answer is NetworkResult.Success, refusal?.httpStatus, refusal?.code)
+        if (!erases) return
+        try {
+            recordConversation(conversationId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Timber.w("e2ee conversation erasure not recorded: %s", failure.javaClass.simpleName)
+        }
+    }
+
+    /** Tous les clairs de la conversation composés jusqu'ici partent, même ceux que Room n'a jamais tenus. */
+    internal suspend fun recordConversation(conversationId: String) {
         if (conversationId.isBlank()) return
         dao.recordConversation(PlaintextErasureEntity(stamp(), KIND_CONVERSATION, conversationId, recordedAt = clock.nowMillis()))
     }

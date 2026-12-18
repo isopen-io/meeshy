@@ -1,6 +1,7 @@
 import type { Message } from '@/lib/api/types';
 import { endToEndRegimeLedger, endToEndSealed as conversationSealed, isEndToEndMode, type EndToEndRegimeState } from '@/lib/end-to-end-regime-ledger';
 import { endToEndShownSince, threadHoldsSend, threadShowsEndToEnd } from '@/lib/end-to-end-thread-signal';
+import { END_TO_END_SEALED_CONTENT, servedSignalApplies } from '@meeshy/shared/utils/end-to-end-row';
 import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared-translation-eligibility';
 import { authoredOf, clearPrintOf } from '@/lib/clear-print';
 
@@ -120,20 +121,22 @@ export const isForgedPlaintext = (message: Message, regime: EndToEndRegimeView):
 export const isVerifiedPlaintext = (message: Message, regime: EndToEndRegimeView): boolean => verdictOf(message, regime) === 'verified';
 
 /** Le littéral que la passerelle sert pour un message qu'elle ne lit pas. */
-export const SEALED_CONTENT = '[Encrypted]';
+export const SEALED_CONTENT = END_TO_END_SEALED_CONTENT;
 
 /**
  * Ce qu'un message montré scellé ou vérifié GARDE hors de ce que l'auteur a
- * posé : sa place, son état et ses compteurs, sans contenu — une LISTE
- * BLANCHE (revues) : un champ que la passerelle ajouterait (lieu, story citée,
- * liens suivis, mentions, provenance) ne passe pas.
+ * posé : sa place et son état, sans contenu — une LISTE BLANCHE (revues) : un
+ * champ que la passerelle ajouterait (lieu, story citée, liens suivis,
+ * mentions, provenance) ne passe pas. Ni réactions ni épingle (#24341) : en
+ * bout en bout elles voyagent en signaux chiffrés, et ce que la passerelle en
+ * sert ne vient d'aucun membre.
  */
 const STATE_KEEPS = [
   'id', 'conversationId', 'senderId', 'anonymousSender', 'messageType', 'messageSource', 'originalLanguage', 'replyToId',
   'forwardedFromId', 'storyReplyToId',
   'isEdited', 'editedAt', 'editedById', 'editedByRole', 'deletedAt',
   'effectFlags', 'expiresAt', 'ephemeralDuration', 'isViewOnce', 'maxViewOnceCount', 'viewOnceCount', 'consumedByMe', 'isFullyConsumed', 'isBlurred', 'viewOnceConsumed',
-  'pinnedAt', 'pinnedBy', 'deliveredToAllAt', 'readByAllAt', 'deliveredCount', 'readCount', 'recipientCount', 'reactionCount',
+  'deliveredToAllAt', 'readByAllAt', 'deliveredCount', 'readCount', 'recipientCount',
   'createdAt', 'updatedAt', 'timestamp',
 ] as const satisfies readonly (keyof Message)[];
 
@@ -145,21 +148,15 @@ const pick = (message: Message, keys: readonly string[]): Record<string, unknown
   return Object.fromEntries(keys.filter((key) => key in source).map((key) => [key, source[key]]));
 };
 
-/** Une clé de résumé de réactions est un emoji, jamais un texte que le lecteur d'écran prononcerait. */
-const EMOJI_KEY = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|[\u200d\ufe0f\u20e3#*0-9])+$/u;
-
-const reactionsOf = (message: Message): Record<string, unknown> => {
-  const summary = message.reactionSummary;
-  if (summary === undefined || summary === null) return {};
-  return { reactionSummary: Object.fromEntries(Object.entries(summary).filter(([key]) => key.length <= 32 && EMOJI_KEY.test(key))) };
-};
-
 /** L'expéditeur joint ne se garde que s'il EST l'auteur que l'identifiant nomme. */
 const senderOf = (message: Message): Record<string, unknown> =>
   message.sender !== undefined && message.sender !== null && message.sender.id === message.senderId ? { sender: message.sender } : {};
 
-/** La forme commune : état sans contenu, expéditeur vérifié, réactions réduites aux emoji. */
-const stateOf = (message: Message): Record<string, unknown> => ({ ...pick(message, [...STATE_KEEPS, ...LOCAL_KEEPS]), ...senderOf(message), ...reactionsOf(message) });
+/** Le compteur garde sa place quand la rangée le porte, à zéro : la passerelle ne compte pas les réactions d'une ligne scellée. */
+const noReactionCount = (message: Message): Record<string, unknown> => ('reactionCount' in message ? { reactionCount: 0 } : {});
+
+/** La forme commune : état sans contenu, expéditeur vérifié, aucun geste servi. */
+const stateOf = (message: Message): Record<string, unknown> => ({ ...pick(message, [...STATE_KEEPS, ...LOCAL_KEEPS]), ...senderOf(message), ...noReactionCount(message) });
 
 /**
  * Un message qui se dit chiffré garde ses MARQUES de régime (mode, protocole) :
@@ -214,8 +211,27 @@ function sealedRow(message: Message, regime: EndToEndRegimeView): Message {
   return own === message && quoted === quote ? message : { ...own, replyTo: quoted };
 }
 
+const SERVED_GESTURE_KEYS: readonly string[] = ['reactionSummary', 'currentUserReactions', 'pinnedAt', 'pinnedBy'];
+
+/** La même rangée quand elle ne porte aucun geste servi : aucun rendu de plus. */
+function withoutServedGestures(message: Message): Message {
+  const source = message as unknown as Readonly<Record<string, unknown>>;
+  const carried = SERVED_GESTURE_KEYS.some((key) => source[key] !== undefined && source[key] !== null);
+  if (!carried && !(message.reactionCount > 0)) return message;
+  const bare = Object.fromEntries(Object.entries(source).filter(([key]) => !SERVED_GESTURE_KEYS.includes(key)));
+  return { ...bare, ...noReactionCount(message) } as unknown as Message;
+}
+
+/**
+ * La loi du clair forgé, PUIS celle des gestes servis (#24341) : une ligne
+ * scellée, et toute ligne d'une conversation chiffrée de bout en bout, se
+ * montrent sans les réactions ni l'épingle que la passerelle leur prête
+ * (`servedSignalApplies`, jugé sur la ligne SERVIE).
+ */
 export function sealForgedPlaintext(messages: readonly Message[], regime: EndToEndRegimeView): readonly Message[] {
-  if (!regime.sealed) return messages;
-  const shown = messages.map((message) => sealedRow(message, regime));
+  const shown = messages.map((message) => {
+    const row = regime.sealed ? sealedRow(message, regime) : message;
+    return servedSignalApplies({ conversationSealed: regime.sealed, row: message }) ? row : withoutServedGestures(row);
+  });
   return shown.every((message, index) => message === messages[index]) ? messages : shown;
 }

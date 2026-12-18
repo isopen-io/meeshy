@@ -3,6 +3,6 @@
   "libsignal": "0.106.2",
   "rustToolchain": "1.98.1",
   "wasmBindgen": "0.2.130",
-  "wasmSha256": "f164a27c9033b3a00a6b937e3f285aeb58803c638d2dcd8df0bbc9d1d5171e3e",
-  "glueSha256": "81a4cb15d51a8e9c25cd2cc011386964a8c053f8c4484753b7dee5c57946a7bc"
+  "wasmSha256": "59b84073c11ff5e90e9c0db06726dbc4b5d9c2d7b7e14739d5670444dca9ad39",
+  "glueSha256": "1432b630bda7bac5a4cd484215dd8480b6dfbc0114c75e8d0be179a3076a82f1"
 }
