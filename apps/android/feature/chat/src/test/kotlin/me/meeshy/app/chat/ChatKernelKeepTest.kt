@@ -107,29 +107,30 @@ class ChatKernelKeepTest {
             bubble(files = listOf(contract), isEndToEndOpened = true),
         )
         ciphered.forEach {
-            assertThat(it.onlyKernelKeepRequest).isNull()
+            assertThat(it.onlyKernelKeepRequest(conversationIsEndToEnd = false)).isNull()
             assertThat(menu(it, offersKernel = true)).doesNotContain(MessageAction.KeepInKernel)
         }
+        assertThat(bubble(audios = listOf(voice)).onlyKernelKeepRequest(conversationIsEndToEnd = true)).isNull()
         assertThat(menu(bubble(audios = listOf(voice)), offersKernel = true, conversationIsEndToEnd = true))
             .doesNotContain(MessageAction.KeepInKernel)
     }
 
     @Test
     fun `the request carries what the bubble knows of its only piece, from the conversation`() {
-        val image = checkNotNull(bubble(images = listOf(photo)).onlyKernelKeepRequest)
+        val image = checkNotNull(bubble(images = listOf(photo)).onlyKernelKeepRequest(conversationIsEndToEnd = false))
         assertThat(image.url).isEqualTo(photo.url)
         assertThat(image.source).isEqualTo(KernelKeepSource.CONVERSATION)
         assertThat(image.mimeType).isEqualTo("image/*")
         assertThat(image.width).isEqualTo(800)
 
-        val document = checkNotNull(bubble(files = listOf(contract)).onlyKernelKeepRequest)
+        val document = checkNotNull(bubble(files = listOf(contract)).onlyKernelKeepRequest(conversationIsEndToEnd = false))
         assertThat(document.name).isEqualTo("contrat.pdf")
         assertThat(document.mimeType).isEqualTo("application/pdf")
     }
 
     @Test
     fun `a sound is kept by its original voice, never by the translated track the bubble plays`() {
-        val sound = checkNotNull(bubble(audios = listOf(voice)).onlyKernelKeepRequest)
+        val sound = checkNotNull(bubble(audios = listOf(voice)).onlyKernelKeepRequest(conversationIsEndToEnd = false))
 
         assertThat(sound.url).isEqualTo("https://gate.meeshy.me/f/a3.m4a")
         assertThat(sound.durationMs).isEqualTo(12_000L)
@@ -145,9 +146,9 @@ class ChatKernelKeepTest {
     private fun piece(id: String, mime: String = "image/jpeg") =
         ApiMessageAttachment(id = id, mimeType = mime, fileUrl = "/full/$id", originalName = "$id.jpg", width = 400, height = 300)
 
-    private fun overlay(vararg pieces: ApiMessageAttachment) = checkNotNull(
+    private fun overlay(vararg pieces: ApiMessageAttachment, message: (ApiMessage) -> ApiMessage = { it }) = checkNotNull(
         PieceOverlayModel.of(
-            ApiMessage(id = "m1", conversationId = "c1", senderId = "u", content = "", attachments = pieces.toList()),
+            message(ApiMessage(id = "m1", conversationId = "c1", senderId = "u", content = "", attachments = pieces.toList())),
             pieces.first().id,
             canReply = true,
         ) { "https://cdn$it" },
@@ -160,6 +161,30 @@ class ChatKernelKeepTest {
         val offered = model.actionsFor(0, kernelOffered = true)
         assertThat(offered.indexOf(MessagePieceTarget.Action.KEEP_IN_KERNEL)).isEqualTo(offered.indexOf(MessagePieceTarget.Action.SAVE) + 1)
         assertThat(model.actionsFor(0)).doesNotContain(MessagePieceTarget.Action.KEEP_IN_KERNEL)
+    }
+
+    /**
+     * Relecture de la PR #24615 : le menu d'un message chiffré lisible par le serveur (`server`, `hybrid`) refusait le
+     * verbe pendant que l'aperçu de sa pièce l'offrait. Une même pièce, une seule réponse : celle de [PieceClearAddress].
+     */
+    @Test
+    fun `the preview of a piece of a ciphered message answers like its menu, even when the server reads it`() {
+        listOf("server", "hybrid").forEach { mode ->
+            val model = overlay(piece("a")) { it.copy(isEncrypted = true, encryptionMode = mode) }
+
+            assertThat(model.actionsFor(0, kernelOffered = true)).doesNotContain(MessagePieceTarget.Action.KEEP_IN_KERNEL)
+            assertThat(model.kernelKeepRequest("a")).isNull()
+        }
+        val bubbleOfThatMessage = bubble(images = listOf(photo), exitOffer = MessageExitOffer.Unrestricted.copy(isEncrypted = true))
+        assertThat(menu(bubbleOfThatMessage, offersKernel = true)).doesNotContain(MessageAction.KeepInKernel)
+    }
+
+    @Test
+    fun `the preview keeps only the page asked for, by its address in clear`() {
+        val model = overlay(piece("a"), piece("b"))
+
+        assertThat(model.kernelKeepRequest("b")?.url).isEqualTo("https://cdn/full/b")
+        assertThat(model.kernelKeepRequest("unknown")).isNull()
     }
 
     @Test

@@ -186,7 +186,6 @@
         <item quantity="many">%1$d efectos activos</item>
         <item quantity="other">%1$d efectos activos</item>
     </plurals>
-    <string name="composer_emoji_door">Emojis</string>
     <string name="composer_emoji_large">Abrir los emojis en grande</string>
     <string name="composer_mention_door">Mencionar</string>
     <string name="composer_recent_accessDenied">Acceso a las fotos denegado</string>

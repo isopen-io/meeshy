@@ -213,7 +213,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             onThread = { actions.openReplyThread(actionTarget.messageId) },
             onSaveMedia = { saveMessageMedia(actionTarget) },
             offersKernel = kernelOffered,
-            onKeepInKernel = { actionTarget.onlyKernelKeepRequest?.let { kernelKeep.keep(listOf(it)) } },
+            onKeepInKernel = { actionTarget.onlyKernelKeepRequest(state.isEndToEnd)?.let { kernelKeep.keep(listOf(it)) } },
             onSharePiece = { pieceId -> actions.onFileAttachmentShare(actionTarget.messageId, pieceId) },
             onTranscription = { localRoute.open(MessageDetailRoute.Transcription(actionTarget.messageId)) },
             onReactions = { actions.openReactionDetails(actionTarget.messageId) },

@@ -35,6 +35,7 @@ internal class RecordingAnnouncer : KernelKeepAnnouncing {
     val kept = CopyOnWriteArrayList<List<KernelIncoming>>()
     val stops = CopyOnWriteArrayList<Stop>()
     val refusals = CopyOnWriteArrayList<KernelKeepRefusal>()
+    val retries = CopyOnWriteArrayList<() -> Unit>()
 
     override fun kept(items: List<KernelIncoming>) {
         kept += items
@@ -44,8 +45,9 @@ internal class RecordingAnnouncer : KernelKeepAnnouncing {
         stops += Stop(problem, kept, total, retry)
     }
 
-    override fun refused(reason: KernelKeepRefusal) {
+    override fun refused(reason: KernelKeepRefusal, retry: () -> Unit) {
         refusals += reason
+        retries += retry
     }
 
     val anything: Boolean get() = kept.isNotEmpty() || stops.isNotEmpty() || refusals.isNotEmpty()
@@ -64,6 +66,31 @@ internal class MapFetcher(private val bodies: Map<String, KernelKeepFetch>) : Ke
     override suspend fun fetch(request: KernelKeepRequest): KernelKeepFetch {
         reads.incrementAndGet()
         return bodies[request.url] ?: KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
+    }
+}
+
+/** Des lectures rendues dans l'ordre, une par appel ; [gate] retient chacune tant que le témoin ne la relâche pas. */
+internal class SequenceFetcher(private val results: List<KernelKeepFetch>) : KernelKeepFetching {
+    val gate = CompletableDeferred<Unit>().apply { complete(Unit) }
+    val urls = CopyOnWriteArrayList<String>()
+
+    override suspend fun fetch(request: KernelKeepRequest): KernelKeepFetch {
+        val index = urls.size
+        urls += request.url
+        gate.await()
+        return results.getOrElse(index) { results.last() }
+    }
+}
+
+/** Une lecture que le témoin RETIENT : la garde reste en préparation tant qu'il ne relâche pas [gate]. */
+internal class GatedFetcher(private val result: KernelKeepFetch) : KernelKeepFetching {
+    val gate = CompletableDeferred<Unit>()
+    val reads = AtomicInteger(0)
+
+    override suspend fun fetch(request: KernelKeepRequest): KernelKeepFetch {
+        reads.incrementAndGet()
+        gate.await()
+        return result
     }
 }
 

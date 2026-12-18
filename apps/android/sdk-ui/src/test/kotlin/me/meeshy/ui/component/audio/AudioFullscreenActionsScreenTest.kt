@@ -1,6 +1,7 @@
 package me.meeshy.ui.component.audio
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
@@ -11,8 +12,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import me.meeshy.core.kernel.keep.KernelKeepRequest
+import me.meeshy.core.kernel.keep.KernelKeepSource
+import me.meeshy.core.kernel.keep.KernelKeeping
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
 import me.meeshy.ui.R
+import me.meeshy.ui.component.kernel.LocalKernelKeep
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -72,22 +80,38 @@ class AudioFullscreenActionsScreenTest {
 
     private var dismissed = 0
 
-    private fun show(player: FakeAudioFullscreenPlayer, port: AudioFullscreenActionPort?) {
+    private fun show(player: FakeAudioFullscreenPlayer, port: AudioFullscreenActionPort?, keep: KernelKeeping = KernelKeeping.Absent) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            MeeshyTheme {
-                AudioFullscreenScreen(
-                    sources = sources,
-                    startAttachmentId = "a",
-                    player = player,
-                    accent = Color.Magenta,
-                    onDismiss = { dismissed++ },
-                    actions = port,
-                )
+            CompositionLocalProvider(LocalKernelKeep provides keep) {
+                MeeshyTheme {
+                    AudioFullscreenScreen(
+                        sources = sources,
+                        startAttachmentId = "a",
+                        player = player,
+                        accent = Color.Magenta,
+                        onDismiss = { dismissed++ },
+                        actions = port,
+                    )
+                }
             }
         }
         elapse(100)
     }
+
+    private class KeepingPort(private val request: KernelKeepRequest?) : AudioFullscreenActionPort {
+        override fun kernelKeepRequest(source: AudioFullscreenSource): KernelKeepRequest? = request?.takeIf { source.id == "a" }
+    }
+
+    private class RecordingKeep(available: Boolean) : KernelKeeping {
+        override val isAvailable: StateFlow<Boolean> = MutableStateFlow(available).asStateFlow()
+        override val isPreparing: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
+        val kept = mutableListOf<KernelKeepRequest>()
+        override fun keep(requests: List<KernelKeepRequest>) { kept += requests }
+    }
+
+    private val voice = KernelKeepRequest("https://cdn.meeshy.me/a.m4a", KernelKeepSource.CONVERSATION, mimeType = "audio/mp4")
+    private val keepLabel get() = context.getString(R.string.viewer_keep_in_kernel)
 
     private fun elapse(millis: Long) {
         val until = compose.mainClock.currentTime + millis
@@ -205,5 +229,31 @@ class AudioFullscreenActionsScreenTest {
         show(FakeAudioFullscreenPlayer(), RecordingPort(everything))
 
         compose.onAllNodesWithContentDescription(imager).assertCountEquals(0)
+    }
+
+    @Test
+    fun `#24445 le rail porte Kernel meme sans Reagir ni Repondre, garde la voix d'origine puis ferme le plein ecran`() {
+        val keep = RecordingKeep(available = true)
+        show(FakeAudioFullscreenPlayer(), KeepingPort(voice), keep)
+
+        compose.onAllNodesWithContentDescription(react).assertCountEquals(0)
+        tap(keepLabel)
+
+        assertThat(keep.kept).containsExactly(voice)
+        assertThat(dismissed).isEqualTo(1)
+    }
+
+    @Test
+    fun `#24445 sans Kernel le rail ne porte pas Kernel`() {
+        show(FakeAudioFullscreenPlayer(), KeepingPort(voice), RecordingKeep(available = false))
+
+        compose.onAllNodesWithContentDescription(keepLabel).assertCountEquals(0)
+    }
+
+    @Test
+    fun `#24445 une piece sans adresse en clair ne pose pas Kernel`() {
+        show(FakeAudioFullscreenPlayer(), KeepingPort(null), RecordingKeep(available = true))
+
+        compose.onAllNodesWithContentDescription(keepLabel).assertCountEquals(0)
     }
 }

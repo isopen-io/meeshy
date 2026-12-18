@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { namedMentionMembers } from '../../../__tests__/helpers/named-mention-members';
 import type { Server as SocketIOServer, Socket } from 'socket.io';
 
 // ── Module-level mocks ─────────────────────────────────────────────────────
@@ -1060,6 +1061,9 @@ describe('MessageHandler — handleMessageEdit et les mentions', () => {
   // `message:edited` ne fan qu'au salon de la conversation : quelqu'un que
   // l'édition vient de nommer n'y est pas forcément.
   it('émet mention:created dans le salon PERSONNEL de l’entrant', async () => {
+    // #24377 — l'entrant est un participant vivant : sans participation, rien ne
+    // lui part d'une conversation qui ne se lit pas sans y participer.
+    (deps.prisma.participant.findMany as jest.Mock<any>).mockImplementation(async (args: unknown) => namedMentionMembers(args));
     await handler.handleMessageEdit(socket, { messageId: VALID_MSG_ID, content: 'salut @bob' }, callback);
 
     const targetedRooms = (deps.io.to as jest.Mock<any>).mock.calls.map((c: any[]) => c[0]);

@@ -147,3 +147,53 @@ fichier — donc ce lot CÈDE, par le corollaire d'asymétrie : celui qui n'a ri
 écrit cède. Conséquence à connaître : `test` et `build` déclarent
 `needs: [quality, changes]`, donc ce rouge-là **saute** toute la matrice des
 suites en aval, sur chaque branche du dépôt.
+
+### CORRECTION (même jour) — le vert local ne venait PAS du clone shallow
+
+**Ce paragraphe remplace une analyse FAUSSE, écrite plus tôt dans ce même rapport
+et fusionnée dans `dev` par la PR #24636.** Elle affirmait que le clone shallow
+d'un conteneur de session faisait rendre `null` à `readBase`, et que la moitié
+« plafond » du gate des mots visibles ne s'exécutait donc pas. **C'est faux, et
+cela se vérifie en une commande** :
+
+```
+$ git show origin/dev:apps/web/verbosity-socle.json   # dans un clone SHALLOW
+{ "settings-confidentialite": { "total": 149, "firstScreen": 99 }, … }
+```
+
+`readBase` lit `git show origin/dev:<chemin>` — une lecture de REF, pas de
+l'historique —, et un clone shallow la sert parfaitement. Le repli `--depth=1`
+sous `CI !== 'true'` n'était même pas atteint. L'erreur a consisté à prendre une
+cause plausible (le dépôt EST shallow, c'est mesuré) pour la cause réelle, sans
+exécuter la lecture qu'elle prétendait impossible.
+
+**La vraie cause, reproduite sur la fonction PURE, sans navigateur :**
+
+| | arbre | base lue | verdict |
+|---|---|---|---|
+| ce que la CI a fait | `6deb998a8` → **145/99** | `origin/dev` **frais** → **149/99** | `« le budget d'avant l'épure (149/99) ne se réécrit pas »` — **le message EXACT de la CI** |
+| ce que le local a fait | 145/99 | `origin/dev` **de mon fetch** → 145/99 | **vert** — l'arbre se compare à lui-même |
+
+`31cb598e8` (#11507) a relevé le plafond de 145 à 149 **après** que cette branche
+avait fusionné `dev`. La branche était donc EN RETARD sur ce fichier, et le gate
+disait exactement cela.
+
+> **Un cliquet qui compare à une RÉF VIVANTE rougit quand la branche est en
+> retard — et il est vert en local pour la MÊME raison qu'il est rouge en CI.**
+> En local, la base est ce que votre dernier `fetch` a ramené : une branche qui a
+> fusionné `dev` il y a une heure se compare à ce `dev` d'il y a une heure, et
+> tombe d'accord avec elle-même. La CI, elle, relit la base à l'instant du run.
+> La directive #18654 — *fusionner `dev` dans sa branche avant de proposer une
+> PR* — n'est pas de l'hygiène pour ce gate : c'est la **précondition de la
+> mesure**, au même titre que `bun run build` dans `packages/shared`.
+
+C'est la septième espèce de désaccord local/CI, et elle tombe du côté que le
+`CLAUDE.md` racine appelle le pire des deux : **un rouge pose une question, un
+vert n'en pose aucune.**
+
+**Et la conclusion qui en découlait était fausse aussi.** Ce rapport et la PR
+#24636 imputaient ce rouge à `dev` et le renvoyaient à **#21879**. Non : sur la
+tête de `dev`, l'arbre et la base portent tous deux 149/99, donc le cliquet du
+plafond **passe**. Le rouge était celui d'une branche en retard — le mien. #21879
+reste ouverte sur SES propres dépassements, mesurés en novembre, qui sont une
+autre affaire et se remesurent avant d'être cités (leçon 261).

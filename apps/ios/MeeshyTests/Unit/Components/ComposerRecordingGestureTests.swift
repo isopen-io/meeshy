@@ -2,8 +2,8 @@ import XCTest
 import SwiftUI
 @testable import Meeshy
 
-/// #21961 — le micro MAINTENU enregistre : relâcher envoie, glisser à gauche
-/// annule, glisser vers le haut verrouille. La loi est une machine à états pure
+/// #21961, #24624 — le micro MAINTENU enregistre : relâcher envoie, glisser
+/// jusqu'au bord DROIT de la rangée annule, glisser vers le haut verrouille. La loi est une machine à états pure
 /// pilotée par les translations du doigt ; la barre ne fait que jouer ses effets.
 final class ComposerRecordingGestureTests: XCTestCase {
 
@@ -12,9 +12,13 @@ final class ComposerRecordingGestureTests: XCTestCase {
     private static let holdPath = "Meeshy/Features/Main/Components/ComposerRecordingHold.swift"
     private static let bandPath = "Meeshy/Features/Main/Components/ComposerVoiceBand.swift"
 
-    private func held() -> (RecordingGestureTrack, RecordingGestureEffect?) {
+    /// Le micro au début du champ, la rangée d'un iPhone de 390 pt.
+    private static let micX: CGFloat = 80
+    private static let row: ClosedRange<CGFloat> = 0...390
+
+    private func held(at startX: CGFloat = micX, row: ClosedRange<CGFloat> = row) -> (RecordingGestureTrack, RecordingGestureEffect?) {
         var track = RecordingGestureTrack()
-        let effect = track.press()
+        let effect = track.press(at: startX, rowSpan: row)
         return (track, effect)
     }
 
@@ -61,34 +65,65 @@ final class ComposerRecordingGestureTests: XCTestCase {
         XCTAssertEqual(track.release(recorded: UniversalComposerBar.minimumSendableDuration), .send)
     }
 
-    // MARK: - Glisser à gauche
+    // MARK: - Glisser jusqu'au bord droit (#24624)
 
-    func test_drag_leftPastTheThreshold_cancels() {
+    func test_cancelDistance_runsFromTheFingerToTheRowsRightEdge_lessTheInset() {
+        let (track, _) = held()
+        XCTAssertEqual(track.cancelDistance, 390 - RecordingGestureTrack.edgeInset - Self.micX, accuracy: 0.0001)
+        let (wide, _) = held(at: 100, row: 0...1024)
+        XCTAssertEqual(wide.cancelDistance, 1024 - RecordingGestureTrack.edgeInset - 100, accuracy: 0.0001,
+                       "« tout à droite » se lit sur la largeur de la rangée, iPad compris")
+    }
+
+    func test_cancelDistance_fingerAlreadyNearTheEdge_keepsAMinimumSlide() {
+        let (track, _) = held(at: 370)
+        XCTAssertEqual(track.cancelDistance, RecordingGestureTrack.minimumCancelDistance)
+        let (unmeasured, _) = held(at: 80, row: 0...0)
+        XCTAssertEqual(unmeasured.cancelDistance, RecordingGestureTrack.minimumCancelDistance,
+                       "une rangée pas encore mesurée n'annule pas au premier pixel")
+    }
+
+    func test_drag_rightToTheEdge_cancels() {
         var (track, _) = held()
-        let effect = track.drag(CGSize(width: -RecordingGestureTrack.cancelDistance - 1, height: 0))
+        let effect = track.drag(CGSize(width: track.cancelDistance, height: 0))
         XCTAssertEqual(track.phase, .cancelled)
         XCTAssertEqual(effect, .cancel)
     }
 
-    func test_drag_leftShortOfTheThreshold_keepsHolding_andFollowsTheFinger() {
+    func test_drag_rightShortOfTheEdge_keepsHolding_andFollowsTheFinger() {
         var (track, _) = held()
-        let effect = track.drag(CGSize(width: -RecordingGestureTrack.cancelDistance / 2, height: 0))
+        let half = track.cancelDistance / 2
+        let effect = track.drag(CGSize(width: half, height: 0))
         XCTAssertEqual(track.phase, .holding)
         XCTAssertNil(effect)
         XCTAssertEqual(track.cancelProgress, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(track.fingerX, Self.micX + half, accuracy: 0.0001, "la capsule sait où scintiller")
+    }
+
+    func test_drag_left_noLongerCancels_andLeavesTheProgressAtZero() {
+        var (track, _) = held()
+        XCTAssertNil(track.drag(CGSize(width: -300, height: 0)), "glisser à gauche n'annule plus (#24624)")
+        XCTAssertEqual(track.phase, .holding)
+        XCTAssertEqual(track.cancelProgress, 0)
+    }
+
+    func test_release_beforeTheEdge_sends() {
+        var (track, _) = held()
+        _ = track.drag(CGSize(width: track.cancelDistance - 1, height: 0))
+        XCTAssertEqual(track.release(recorded: 2), .send, "relâcher avant le bord envoie l'audio")
     }
 
     func test_cancelled_releaseSendsNothing_andReturnsToIdle() {
         var (track, _) = held()
-        _ = track.drag(CGSize(width: -200, height: 0))
+        _ = track.drag(CGSize(width: 400, height: 0))
         let effect = track.release(recorded: 3)
         XCTAssertNil(effect, "après l'annulation, relâcher n'envoie rien")
         XCTAssertEqual(track.phase, .idle)
     }
 
-    func test_cancelled_dragBackRight_doesNotResurrectTheRecording() {
+    func test_cancelled_dragBackLeft_doesNotResurrectTheRecording() {
         var (track, _) = held()
-        _ = track.drag(CGSize(width: -200, height: 0))
+        _ = track.drag(CGSize(width: 400, height: 0))
         let effect = track.drag(.zero)
         XCTAssertNil(effect)
         XCTAssertEqual(track.phase, .cancelled)
@@ -106,19 +141,26 @@ final class ComposerRecordingGestureTests: XCTestCase {
 
     func test_release_shortOfEveryThreshold_returnsBothProgressesToZero() {
         var (track, _) = held()
-        _ = track.drag(CGSize(width: -RecordingGestureTrack.cancelDistance / 2,
+        _ = track.drag(CGSize(width: track.cancelDistance / 2,
                               height: -RecordingGestureTrack.lockDistance / 2))
         _ = track.release(recorded: 0.1)
         XCTAssertEqual(track.cancelProgress, 0)
         XCTAssertEqual(track.lockProgress, 0)
     }
 
-    /// #24360 — la bande lit le doigt : point rouge tant qu'il tient, ■ mains libres, et elle pâlit vers l'annulation.
-    func test_band_readsTheFinger_andFadesTowardTheCancel() throws {
+    /// #24360, #24624 — la bande lit le doigt : point rouge pendant le maintien, ■ mains libres, et elle reste
+    /// visible au-dessus de la capsule du maintien.
+    func test_band_readsTheFinger_andStaysAboveTheHoldCapsule() throws {
         let band = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.bandPath))
         XCTAssertTrue(band.contains("ComposerVoiceBandLaw.mark(fingerDown: hold.isFingerDown, phase: hold.phase)"),
                       "le point rouge et le ■ se lisent sur le doigt posé, par la loi")
-        XCTAssertTrue(band.contains("hold.cancelProgress"), "glisser hors du micro fait pâlir l'onde avant d'annuler")
+        XCTAssertFalse(band.contains("ComposerHoldCapsuleLaw.morphs(hold)"), "pendant le maintien, la bande ne s'efface pas : son onde reste au-dessus")
+        let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
+        let row = try XCTUnwrap(layout.range(of: "private var composerRow: some View {"))
+        let area = try XCTUnwrap(layout.range(of: ".modifier(ComposerRecordingHoldArea("))
+        let bandSite = try XCTUnwrap(layout.range(of: "if effectiveIsRecording { voiceBand }"))
+        XCTAssertTrue(row.upperBound < bandSite.lowerBound && bandSite.lowerBound < area.lowerBound,
+                      "la bande vit DANS la zone de maintien : sans elle, elle ne voit jamais le doigt")
     }
 
     // MARK: - Glisser vers le haut
@@ -138,10 +180,10 @@ final class ComposerRecordingGestureTests: XCTestCase {
         XCTAssertEqual(track.phase, .locked)
     }
 
-    func test_locked_laterLeftDrag_doesNotCancel() {
+    func test_locked_laterRightDrag_doesNotCancel() {
         var (track, _) = held()
         _ = track.drag(CGSize(width: 0, height: -200))
-        XCTAssertNil(track.drag(CGSize(width: -300, height: -200)))
+        XCTAssertNil(track.drag(CGSize(width: 400, height: -200)))
         XCTAssertEqual(track.phase, .locked)
     }
 
@@ -168,7 +210,7 @@ final class ComposerRecordingGestureTests: XCTestCase {
         var (track, _) = held()
         track.recordingEnded()
         XCTAssertTrue(track.isFingerDown, "le doigt posé reste suivi : il ne relance pas de prise")
-        XCTAssertNil(track.drag(CGSize(width: -200, height: 0)))
+        XCTAssertNil(track.drag(CGSize(width: 400, height: 0)))
         XCTAssertNil(track.release(recorded: 3), "la prise close au plafond n'est pas envoyée une seconde fois")
         XCTAssertEqual(track.phase, .idle)
     }

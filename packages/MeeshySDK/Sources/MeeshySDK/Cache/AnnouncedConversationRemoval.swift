@@ -15,7 +15,7 @@ import Foundation
 /// compte, ni ligne de liste `e2ee`, ni ligne scellée) croit la passerelle.
 public struct AnnouncedConversationRemoval: Sendable {
     /// Ce que la base fait de la copie locale ; `nil` quand elle ne répond pas.
-    public typealias Relinquisher = @Sendable (String) async -> RevokedAccessLocalCopy?
+    public typealias Relinquisher = @Sendable @concurrent (String) async -> RevokedAccessLocalCopy?
 
     /// Le temps laissé à la passerelle pour confirmer un retrait demandé ici.
     public static let localGestureWindow: TimeInterval = 600
