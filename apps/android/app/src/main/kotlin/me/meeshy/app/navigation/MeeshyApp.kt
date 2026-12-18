@@ -35,6 +35,7 @@ import me.meeshy.app.calls.CallInAppBannerRule
 import me.meeshy.app.calls.IncomingCallBanner
 import me.meeshy.app.calls.CallKeepScreenOn
 import me.meeshy.app.calls.CallPillPresenter
+import me.meeshy.app.calls.CallRecordingConsentAwayHost
 import me.meeshy.app.calls.CallStatus
 import me.meeshy.app.calls.CallViewModel
 import me.meeshy.app.calls.IncomingCallViewModel
@@ -344,6 +345,11 @@ fun MeeshyApp(
 
         // #19701 — la vignette de l'appel réduit, au-dessus de la navigation, des bannières et des calques de l'app.
         if (callReduced && callVignette) MinimizedCallVignette(callViewModel, navController)
+
+        // #24265 — la demande d'enregistrement quand l'appel n'est pas en grand : feuille ici, notification en arrière-plan.
+        val callParticipantNames by remember(callViewModel) { callViewModel.state.map { it.participantNames }.distinctUntilChanged() }
+            .collectAsStateWithLifecycle(initialValue = callViewModel.state.value.participantNames)
+        CallRecordingConsentAwayHost(callReduced = callReduced, participantNames = callParticipantNames)
 
         // Dernier calque du chrome, au-dessus de tout sauf du rideau de démarrage (iOS `.onboardingHost`).
         OnboardingHost(
