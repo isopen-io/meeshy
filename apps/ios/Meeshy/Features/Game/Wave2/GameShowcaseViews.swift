@@ -100,7 +100,6 @@ struct GameShowcaseScreen: View {
     private func moveButton(symbol: String, label: String, disabled: Bool, action: @escaping () -> Void) -> some View {
         Button {
             guard !model.pending.order else { return }
-            HapticFeedback.light()
             action()
         } label: {
             Image(systemName: symbol)

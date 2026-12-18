@@ -96,20 +96,16 @@ extension ConversationListView {
                 categories: conversationViewModel.userCategories,
                 activeTagFilter: conversationViewModel.activeTagFilter,
                 onMoveToSection: { sectionId in
-                    HapticFeedback.light()
                     conversationViewModel.moveToSection(conversationId: conversation.id, sectionId: sectionId)
                 },
                 onFilterByTag: { tag in
-                    HapticFeedback.light()
                     conversationViewModel.activeTagFilter = tag
                 },
                 onRemoveTag: { tag in
-                    HapticFeedback.light()
                     // Même mutation que la feuille d'infos (optimiste + rollback).
                     ConversationOptionsViewModel(conversation: conversation).removeTag(tag.name)
                 },
                 onShowParticipants: {
-                    HapticFeedback.light()
                     presentInfo(of: conversation)
                 }
             )

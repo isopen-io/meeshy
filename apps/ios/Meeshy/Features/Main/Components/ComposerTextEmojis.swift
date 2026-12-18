@@ -33,6 +33,14 @@ nonisolated enum ComposerTextEmojis {
         return Array(unique(reading.emojis + usual).prefix(bandLimit))
     }
 
+    /// **La rangée ne paraît pas au repos** (retour porteur) : elle vient quand on touche
+    /// l'icône emoji (`railOpen`) ou quand un mot du texte appelle un emoji, et alors elle porte aussi
+    /// les habituels. Sinon, rien.
+    static func band(reading: ComposerTextReading, railOpen: Bool, recents: [String], defaults: [String]) -> [String] {
+        guard railOpen || !reading.emojis.isEmpty else { return [] }
+        return suggestions(reading: reading, recents: recents, defaults: defaults)
+    }
+
     /// Les emojis que le texte appelle, le dernier mot d'abord, au plus une dizaine.
     static func contextual(for text: String) -> [String] {
         ComposerTextReading(text: text).emojis

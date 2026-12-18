@@ -125,7 +125,6 @@ public struct ReferenceComposerBar: View {
     private var chip: some View {
         Button {
             showPicker = true
-            HapticFeedback.light()
         } label: {
             Label(String(localized: "reference.sheet.title", defaultValue: "Mentionner", bundle: .module),
                   systemImage: "at")

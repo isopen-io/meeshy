@@ -78,7 +78,6 @@ extension ShareSheetView {
     private func publicationChip(_ target: PublicationTarget) -> some View {
         let isOn = model.publications.contains(target)
         return Button {
-            HapticFeedback.light()
             if !isOn, let piece = model.publishableAttachment,
                PublicationTargetRule.needsCaptureConfirmation(capturedInApp: piece.capturedInApp, target: target) {
                 pendingCapture = target

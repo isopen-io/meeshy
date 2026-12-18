@@ -132,7 +132,6 @@ struct BubbleReactionsOverlay: View, Equatable {
             .meeshyTapTarget()
             .padding(-MeeshyTapTarget.inset(forVisualSide: Self.hitDiameter))
             .onTapGesture {
-                HapticFeedback.light()
                 onAddReaction?(messageId)
             }
             .onLongPressGesture(minimumDuration: 0.4) {
@@ -157,7 +156,6 @@ struct BubbleReactionsOverlay: View, Equatable {
 
     private func overflowPill(count: Int, accent: Color) -> some View {
         Button {
-            HapticFeedback.light()
             onShowReactions?(messageId)
         } label: {
             Text("+\(count)")
@@ -234,7 +232,6 @@ struct BubbleReactionsOverlay: View, Equatable {
             )
             .modifier(CometPillModifier(isNew: isNew))
             .onTapGesture {
-                HapticFeedback.light()
                 onToggleReaction?(reaction.emoji)
             }
             .onLongPressGesture(minimumDuration: 0.4) {
@@ -334,7 +331,6 @@ private struct CometPillModifier: ViewModifier {
                 // final.
                 guard !reduceMotion else {
                     progress = 1
-                    HapticFeedback.light()
                     return
                 }
                 startCometLanding()
@@ -347,7 +343,6 @@ private struct CometPillModifier: ViewModifier {
         withAnimation(MeeshyMotion.animation(named: .celebrate, reduce: reduceMotion)) {
             progress = 1
         }
-        HapticFeedback.light()
 
         // Phase 3 — shake : declenche a l'impact (~0.18s apres le lancement).
         // On amorce `shake` a 1, on fait avancer `wobblePhase` lineairement

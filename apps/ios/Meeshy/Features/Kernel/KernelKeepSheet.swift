@@ -277,7 +277,6 @@ struct KernelKeepSheet: View {
     private func handOffWhenOpen() {
         guard KernelKeepStage.handsOff(stage, alreadyHandedOff: handedOff) else { return }
         handedOff = true
-        HapticFeedback.light()
         KernelBackgroundKeep.shared.keep(items, from: 0, with: model)
         close()
     }
@@ -334,7 +333,6 @@ struct KernelKeepMenuEntry: View {
                        kernelAvailable: KernelEntryAvailability.isAvailable()),
            coordinator.mayLeave(request.attachmentId) {
             Button {
-                HapticFeedback.light()
                 Task { await coordinator.keepInKernel(request, source: keep.source) }
             } label: {
                 Label(MessageActionVerb.keepInKernel.label, systemImage: MessageActionVerb.keepInKernel.symbol)

@@ -50,7 +50,6 @@ struct KeypadTab: View {
             if !viewModel.input.isEmpty {
                 Button {
                     viewModel.deleteLast()
-                    HapticFeedback.light()
                 } label: {
                     Image(systemName: "delete.left.fill")
                         .font(.title3)
@@ -60,7 +59,6 @@ struct KeypadTab: View {
                 .accessibilityHint(String(localized: "keypad.delete.a11y.hint", defaultValue: "Efface le dernier caractère", bundle: .main))
                 .accessibilityAction(named: Text(String(localized: "keypad.clear.a11y", defaultValue: "Tout effacer", bundle: .main))) {
                     viewModel.clear()
-                    HapticFeedback.medium()
                 }
                 .simultaneousGesture(
                     LongPressGesture(minimumDuration: 0.4).onEnded { _ in
@@ -186,7 +184,6 @@ struct KeypadTab: View {
 
     private func openProfile(_ user: UserSearchResult) {
         router.openProfileSheet(ProfileSheetUser(username: user.username))
-        HapticFeedback.light()
     }
 
     // MARK: - Keypad
@@ -208,7 +205,6 @@ struct KeypadTab: View {
     private func keyButton(_ key: KeypadKey) -> some View {
         Button {
             viewModel.append(key.digit)
-            HapticFeedback.light()
         } label: {
             VStack(spacing: 1) {
                 Text(key.digit)

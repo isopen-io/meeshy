@@ -13,7 +13,6 @@ extension _FullscreenRenderer {
     func saveToPhotos() {
         guard let url = MeeshyConfig.resolveMediaURL(player.attachment.fileUrl) else { return }
         saveState = .saving
-        HapticFeedback.light()
         Task {
             do {
                 let tempFile = FileManager.default.temporaryDirectory

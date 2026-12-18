@@ -546,7 +546,6 @@ struct ThemedCommunityCard: View, Equatable {
     /// part au toucher, sans les 150 ms d'attente d'avant.
     var body: some View {
         Button {
-            HapticFeedback.light()
             action?()
         } label: {
             card
@@ -626,7 +625,6 @@ struct ThemedFilterChip: View {
 
     var body: some View {
         Button(action: {
-            HapticFeedback.light()
             action()
         }) {
             Text(title)

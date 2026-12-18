@@ -60,7 +60,6 @@ struct StickerInstantFieldsBand: View {
             .foregroundStyle(accent)
         if fetchable.contains(datum) {
             Button {
-                HapticFeedback.light()
                 onFetch(datum)
             } label: {
                 glyph

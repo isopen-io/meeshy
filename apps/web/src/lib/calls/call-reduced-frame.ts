@@ -1,8 +1,8 @@
-import type { InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { cameraMirrored } from '@/lib/media/camera-mirror';
 
+import { peerMicMuted, type CallStateIcon } from './call-state-icon';
 import type { ActiveCall } from './call-store';
-import { hasVideo, selfCameraShown, selfCameraStream, statusPills } from './call-view';
+import { hasVideo, selfCameraShown, selfCameraStream } from './call-view';
 
 /**
  * **CE QUE MONTRE L'APPEL RÉDUIT, ET RIEN D'AUTRE** (#24128, directive porteur du 2026-12-16 ;
@@ -15,7 +15,8 @@ import { hasVideo, selfCameraShown, selfCameraStream, statusPills } from './call
  * du 2026-12-16 le compte parmi les états anormaux, et la pastille de l'écran d'appel le dit déjà.
  */
 
-export type ReducedState = 'reconnecting' | 'offline' | 'weak-network' | 'peer-muted' | 'mic-muted';
+/** Une icône d'état de l'appel (`CallStateIcon`, un seul vocabulaire et un seul nom accessible, #24129) — le serveur perdu excepté : la vignette ne le dit pas. */
+export type ReducedState = Exclude<CallStateIcon, 'signaling-degraded'>;
 
 export type ReducedFrame = {
   readonly self: { readonly stream: MediaStream; readonly mirrored: boolean } | null;
@@ -23,24 +24,14 @@ export type ReducedFrame = {
   readonly abnormal: ReducedState | null;
 };
 
-/** Le nom accessible de chaque état : la phrase que l'appel dit déjà ailleurs, devenue celle d'une icône. */
-export const REDUCED_STATE_KEY = {
-  reconnecting: 'call.reconnecting',
-  offline: 'common.offline',
-  'weak-network': 'call.quality.poor',
-  'peer-muted': 'call.peer.muted',
-  'mic-muted': 'call.mic.muted',
-} as const satisfies Readonly<Record<ReducedState, InterfaceCatalogKey>>;
-
 type FrameCall = Pick<ActiveCall, 'isGroup' | 'phase' | 'micMuted' | 'cameraOn' | 'facing' | 'screenSharing' | 'members' | 'localStream' | 'cameraPreview' | 'quality'>;
 
 function abnormalOf(call: FrameCall, online: boolean): ReducedState | null {
   if (call.phase.kind === 'reconnecting') return 'reconnecting';
   if (!online) return 'offline';
-  const pills = statusPills(call);
-  if (pills.includes('poor-network') || Object.values(call.members).some((member) => member.weakNetwork)) return 'weak-network';
-  if (pills.includes('peer-muted')) return 'peer-muted';
-  return pills.includes('mic-muted') ? 'mic-muted' : null;
+  if (call.quality?.level === 'poor' || Object.values(call.members).some((member) => member.weakNetwork)) return 'weak-network';
+  if (peerMicMuted(call)) return 'peer-muted';
+  return call.micMuted ? 'mic-muted' : null;
 }
 
 /** `online` : `navigator.onLine`, dont seul le `false` est fiable — il dit une coupure certaine. */

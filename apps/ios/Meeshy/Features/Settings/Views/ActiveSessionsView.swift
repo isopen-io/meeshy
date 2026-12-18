@@ -319,7 +319,6 @@ struct ActiveSessionsView: View {
 
     private func revokeButton(_ session: UserSession, title: String) -> some View {
         Button {
-            HapticFeedback.medium()
             viewModel.requestRevoke(session)
         } label: {
             Text(String(localized: "sessions.revoke.button", defaultValue: "Déconnecter", bundle: .main))
@@ -341,7 +340,6 @@ struct ActiveSessionsView: View {
 
     private var revokeAllButton: some View {
         Button {
-            HapticFeedback.medium()
             viewModel.requestRevokeAll()
         } label: {
             HStack(spacing: MeeshySpacing.sm) {

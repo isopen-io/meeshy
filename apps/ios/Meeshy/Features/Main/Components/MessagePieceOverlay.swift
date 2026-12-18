@@ -154,7 +154,6 @@ struct MessagePieceOverlay: View {
             Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main), role: .cancel) {}
         }
         .onAppear {
-            HapticFeedback.medium()
             withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.82)) {
                 isVisible = true
             }
@@ -268,7 +267,6 @@ struct MessagePieceOverlay: View {
     }
 
     private func dismiss() {
-        HapticFeedback.light()
         withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.9)) {
             isVisible = false
         }

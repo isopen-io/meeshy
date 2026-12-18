@@ -166,7 +166,6 @@ struct GameVisibilityPickerView: View {
         let selected = level == value
         return Button {
             guard !busy, !selected else { return }
-            HapticFeedback.light()
             onChange(level)
         } label: {
             Text(GameText.visibilityLabel(level))
@@ -222,7 +221,6 @@ struct GameQuietButton: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             Text(title)

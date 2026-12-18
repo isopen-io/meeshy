@@ -82,7 +82,6 @@ struct AddParticipantSheet: View {
             Spacer()
 
             Button {
-                HapticFeedback.light()
                 dismiss()
             } label: {
                 // Glyphe chrome de fermeture dans un cadre tap fixe 28×28 — laissé

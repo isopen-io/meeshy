@@ -47,7 +47,6 @@ struct CommentAttachmentsTray: View {
     }
 
     private func remove(_ attachment: ComposerAttachment) {
-        HapticFeedback.light()
         withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
             onRemove(attachment.id)
         }
@@ -55,7 +54,6 @@ struct CommentAttachmentsTray: View {
     }
 
     private func removePlace() {
-        HapticFeedback.light()
         withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
             onRemovePlace?()
         }
@@ -250,7 +248,6 @@ struct CommentMediaView: View {
         .contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.md))
         .onTapGesture {
             showFullscreen = true
-            HapticFeedback.light()
         }
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(String(localized: "a11y.comment.media.image", defaultValue: "Image du commentaire", bundle: .main))
@@ -273,7 +270,6 @@ struct CommentMediaView: View {
                 onDownload: onDownload,
                 onExpand: {
                     showFullscreen = true
-                    HapticFeedback.light()
                 }
             )
         }

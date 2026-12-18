@@ -408,7 +408,6 @@ private struct OpenGesture: ViewModifier {
     func body(content: Content) -> some View {
         if let action {
             content.onTapGesture {
-                HapticFeedback.light()
                 action()
             }
             .accessibilityAddTraits(.isButton)

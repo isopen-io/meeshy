@@ -205,7 +205,6 @@ public struct PackShopView: View {
 
     private func open(_ row: PackRow) {
         guard let onOpen else { return }
-        HapticFeedback.light()
         onOpen(row.slug)
     }
 
@@ -215,7 +214,6 @@ public struct PackShopView: View {
             .frame(width: Self.coverSide, height: Self.coverSide)
         if let onOpenCover {
             Button {
-                HapticFeedback.light()
                 onOpenCover(row.slug)
             } label: {
                 art.contentShape(Rectangle())

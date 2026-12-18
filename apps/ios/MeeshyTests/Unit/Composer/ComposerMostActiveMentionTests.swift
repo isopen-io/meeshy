@@ -101,7 +101,7 @@ final class ComposerMostActiveMentionTests: XCTestCase {
         let field = try source("UniversalComposerBar+Recording.swift")
         let oneLine = try source("UniversalComposerBar+OneLine.swift")
         XCTAssertTrue(field.contains("mostActive: mostActiveMentions"), "le (@) du champ")
-        XCTAssertTrue(oneLine.contains("ComposerMentionDoor(accent: servedAccent, mostActive: mostActiveMentions)"), "le (@) monté au-dessus de (+)")
+        XCTAssertTrue(oneLine.contains("ComposerMentionDoor(accent: servedAccent, mostActive: mostActiveMentions, onMenuPresentation: lineMenuPresented)"), "le (@) monté au-dessus de (+)")
         XCTAssertTrue(oneLine.contains("insertAtCaret(ComposerMostActiveMention.insertion("), "le pseudo s'écrit au curseur")
         XCTAssertTrue(oneLine.contains("source.controller.noteMention(candidate)"))
     }

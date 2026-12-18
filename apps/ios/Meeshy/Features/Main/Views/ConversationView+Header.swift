@@ -141,7 +141,7 @@ extension ConversationView {
             return PresenceManager.shared.here(userId: peer, conversationId: live.id)
         }()
         return HStack(spacing: MeeshySpacing.sm) {
-            ThemedBackButton(color: accentColor, secondaryColor: secondaryColor, unreadCount: viewModel.otherConversationsUnread) { HapticFeedback.light(); router.pop() }
+            ThemedBackButton(color: accentColor, secondaryColor: secondaryColor, unreadCount: viewModel.otherConversationsUnread) { router.pop() }
             Spacer()
             ThemedAvatarButton(
                 name: liveConversation?.name ?? "?", color: accentColor, secondaryColor: secondaryColor,
@@ -188,7 +188,6 @@ extension ConversationView {
     }
 
     func dismissHeaderFlame() {
-        HapticFeedback.light()
         headerState.flameDismissed = true
         guard let conversationId = conversation?.id else { return }
         headerMemory.setFlameDismissed(true, for: conversationId)
@@ -503,7 +502,6 @@ struct ConversationHeaderAvatarView: View {
     /// et dans l'aperçu. Sans fiche à ouvrir (visiteur sans compte, #10205), il
     /// garde la bascule de l'en-tête, que la zone libre de la bande porte sinon.
     private func openDoor() {
-        HapticFeedback.light()
         switch door {
         case .profile:
             onViewProfile?()
@@ -516,7 +514,6 @@ struct ConversationHeaderAvatarView: View {
     }
 
     private func toggleBand() {
-        HapticFeedback.light()
         onSetExpanded(!showsIdentity)
     }
 

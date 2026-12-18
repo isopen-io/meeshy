@@ -68,7 +68,6 @@ final class CallCameraActuator: CallCameraActuatorProviding {
                 call.videoSurvivalController.reset()
 
                 await self.announceVideoToggle(target: target, needsRenegotiation: needsRenegotiation)
-                HapticFeedback.light()
             } catch WebRTCError.cameraPermissionDenied {
                 guard !Task.isCancelled else { return }
                 self.videoToggleFailedOnCameraPermission()
@@ -208,7 +207,6 @@ final class CallCameraActuator: CallCameraActuatorProviding {
         // the camera actually in use for the rest of the call.
         let previousFrontCamera = call.isUsingFrontCamera
         call.isUsingFrontCamera.toggle()
-        HapticFeedback.light()
 
         // Serialize with every other in-flight video-transition/renegotiation path
         // — see the doc-comment on `cameraSwitchTask`/`survivalVideoTask`. Chained
@@ -273,7 +271,6 @@ final class CallCameraActuator: CallCameraActuatorProviding {
             // §7.7 — only the front camera is mirrored; external/back are not.
             call.isUsingFrontCamera = (cam.facing == .front)
         }
-        HapticFeedback.light()
 
         // Serialize with every other in-flight video-transition/renegotiation path
         // — see the doc-comment on `cameraSwitchTask`/`survivalVideoTask`. Same

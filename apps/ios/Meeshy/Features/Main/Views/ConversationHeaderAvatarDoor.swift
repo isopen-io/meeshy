@@ -43,7 +43,6 @@ struct HeaderBandToggleArea: ViewModifier {
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        HapticFeedback.light()
                         onToggle()
                     }
                     .accessibilityHidden(true)

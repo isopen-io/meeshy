@@ -81,7 +81,6 @@ extension ConversationView {
             unreadCallSymbol: unreadCallSymbol,
             unreadCallTint: unreadCallTint,
             onScrollToBottom: {
-                HapticFeedback.light()
                 if viewModel.isInJumpedState {
                     Task {
                         await viewModel.returnToLatest()
@@ -97,7 +96,6 @@ extension ConversationView {
                 viewModel.lastUnreadMessage = nil
             },
             onPlayAudio: {
-                HapticFeedback.light()
                 guard let att = piece, att.type == .audio else { return }
                 let coordinator = ConversationAudioCoordinator.sharedForTesting
                 if coordinator.isActive(attachmentId: att.id) {

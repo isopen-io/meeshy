@@ -4,9 +4,11 @@ import MeeshySDK
 /// **La baguette : un menu d'effets à sous-menus** (#24355, § E de
 /// `docs/product/barre-de-saisie-une-ligne/README.md`).
 ///
-/// Racine : Protection (Éphémère, Flou, Vue unique) se coche sur place ; Apparition › et En continu ›
+/// Racine : Protection (Éphémère, Flou, Vue unique) ; Apparition › et En continu ›
 /// ouvrent un sous-menu ; Récemment ici › ouvre les trois dernières combinaisons de la conversation ;
-/// Tout effacer ferme le menu quand un effet est coché. Chaque ligne porte son icône (E2).
+/// Tout effacer quand un effet est coché. Chaque ligne porte son icône (E2). Depuis #24546, c'est le
+/// MENU SYSTÈME qui le rend, comme la langue : il porte lui-même le retour d'un sous-menu.
+/// L'éphémère y est une bascule ; l'armer ouvre le rail de ses durées dans la bande (#24574).
 nonisolated enum ComposerWandMenu {
 
     // MARK: - Une combinaison (E4, E6)
@@ -122,16 +124,15 @@ nonisolated enum ComposerWandMenu {
         case toggle(Effect, checked: Bool)
         case submenu(Page, armed: Int)
         case recent(Combo)
-        case back
         case clearAll
     }
 
     static func rows(page: Page, current: Combo, recents: [Combo], offer: Offer) -> [Row] {
         switch page {
         case .root: return rootRows(current: current, recents: recents, offer: offer)
-        case .appearance: return [.back] + toggles(appearances, current: current, offer: offer)
-        case .continuous: return [.back] + toggles(continuous, current: current, offer: offer)
-        case .recent: return [.back] + recents.filter { !$0.isEmpty }.prefix(recentLimit).map(Row.recent)
+        case .appearance: return toggles(appearances, current: current, offer: offer)
+        case .continuous: return toggles(continuous, current: current, offer: offer)
+        case .recent: return recents.filter { !$0.isEmpty }.prefix(recentLimit).map(Row.recent)
         }
     }
 
@@ -154,9 +155,14 @@ nonisolated enum ComposerWandMenu {
 
     // MARK: - Les options (E3)
 
-    /// Seul un effet à options a une barre d'options : l'éphémère, sa durée, tant que le menu est ouvert.
-    static func showsOptionsBar(menuOpen: Bool, current: Combo) -> Bool {
-        menuOpen && current.ephemeral != nil
+    /// Le rail des durées de l'éphémère après une rangée du menu (#24574) : armer l'éphémère l'ouvre, comme
+    /// avant le menu ; le désarmer ou tout effacer le ferme ; toute autre rangée le laisse comme il était.
+    static func ephemeralRail(after row: Row, wasOpen: Bool) -> Bool {
+        switch row {
+        case .toggle(.ephemeral, let checked): return !checked
+        case .clearAll: return false
+        default: return wasOpen
+        }
     }
 
     // MARK: - Basculer, appliquer

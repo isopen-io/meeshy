@@ -96,7 +96,6 @@ struct ComposerDrawingBar: View, Equatable {
         let inerte = item == .undo && !canUndo
         return Button {
             onItem(item)
-            HapticFeedback.light()
         } label: {
             Image(systemName: item.symbol)
                 .font(.body.weight(.semibold))

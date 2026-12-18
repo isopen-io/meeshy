@@ -304,7 +304,6 @@ struct ShareContentZone: View {
                 accentColor: accentColor,
                 isDark: isDark,
                 onSelect: { seconds in
-                    HapticFeedback.light()
                     model.chosenDurationSeconds = seconds
                 }
             )

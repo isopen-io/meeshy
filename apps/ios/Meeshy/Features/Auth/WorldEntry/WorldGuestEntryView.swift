@@ -59,7 +59,6 @@ struct WorldGuestEntryView: View {
     private var topBar: some View {
         HStack {
             Button {
-                HapticFeedback.light()
                 if viewModel.step == .language {
                     withAnimation(stepAnimation) { viewModel.back() }
                 } else {
@@ -245,7 +244,6 @@ struct WorldGuestEntryView: View {
     private func languageRow(_ language: WorldGuestLanguage) -> some View {
         let isSelected = viewModel.language == language.code
         return Button {
-            HapticFeedback.light()
             viewModel.language = language.code
         } label: {
             HStack(spacing: MeeshySpacing.md) {
@@ -321,7 +319,6 @@ struct WorldGuestEntryView: View {
 
     private func advance() {
         guard viewModel.canContinue else { return }
-        HapticFeedback.light()
         nameFocused = false
         withAnimation(stepAnimation) { viewModel.continueToLanguage() }
     }

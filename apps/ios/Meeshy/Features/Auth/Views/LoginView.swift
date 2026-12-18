@@ -354,7 +354,6 @@ struct LoginView: View {
                 // Back to picker button
                 HStack {
                     Button {
-                        HapticFeedback.light()
                         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
                             showNormalLogin = false
                         }
@@ -562,7 +561,6 @@ struct LoginView: View {
             HStack(spacing: MeeshySpacing.sm) {
                 ForEach(MeeshyConfig.ServerEnvironment.allCases, id: \.rawValue) { env in
                     Button {
-                        HapticFeedback.light()
                         withAnimation(MeeshyAnimation.springFast) {
                             selectedEnv = env
                             showCustomInput = env == .custom
@@ -789,7 +787,6 @@ struct LoginView: View {
                 loginButton(action: attempt2FALogin, disabled: twoFactorCode.count < 6)
                 
                 Button {
-                    HapticFeedback.light()
                     withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
                         authManager.requires2FA = false
                         authManager.twoFactorToken = nil

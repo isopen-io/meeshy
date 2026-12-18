@@ -310,7 +310,6 @@ struct ComposerFilesPage: View {
     /// La copie que poserait « joindre » (cache audio d'abord, sinon une adresse fraîche), gardée puis effacée avec
     /// son dossier.
     private func keep(_ file: ShareableFileAttachment) {
-        HapticFeedback.light()
         Task {
             await kernelKeep.keepInKernel(fetching: {
                 guard let url = try? await ComposerFileCopier.copy(file) else { return nil }
@@ -320,7 +319,6 @@ struct ComposerFilesPage: View {
     }
 
     private func pick(_ file: ShareableFileAttachment) {
-        HapticFeedback.light()
         Task {
             let attached = await model.pick(file, attach: wiring.attach)
             if !attached { ComposerIngestFeedback.showFailure(names: [file.name]) }

@@ -250,7 +250,6 @@ struct AudioFullscreenView: View {
                     else { return }
                     if currentIndex != newIdx {
                         currentIndex = newIdx
-                        HapticFeedback.light()
                         // La rangée d'émojis et la barre visaient la pièce
                         // qu'on regardait ; l'immersion, elle, reste. Rien
                         // d'ouvert ⇒ rien à animer pendant que la page glisse.

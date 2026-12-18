@@ -278,7 +278,6 @@ extension ConversationView {
         do {
             let url = try ContactCardExporter.writeTemporaryFile(export)
             appendPendingFileAttachment(tempURL: url, fileName: export.fileName, mimeType: ContactCardMime.mimeType, fileSize: export.data.count)
-            HapticFeedback.light()
         } catch {
             Logger.messages.error("Contact card export failed: \(error.localizedDescription, privacy: .public)")
             FeedbackToastManager.shared.showError(

@@ -4,35 +4,24 @@ import MeeshyUI
 
 // MARK: - Les dix cadres, rendus avec les mots tapés (#5326)
 
-/// **Le menu de l'appui long** (directive porteur 2026-09-06 : « affiche un
-/// menu qui liste les possibles choix de sticker et leur rendu avec le
-/// texte ! Lorsqu'on choisit ça envoi directement ! »).
+/// **Les cadres à mots, en tête de la feuille de l'appui long sur le sticker**
+/// (#24574 ; directive porteur d'origine, #5326 : « affiche un menu qui liste
+/// les possibles choix de sticker et leur rendu avec le texte ! Lorsqu'on
+/// choisit ça envoi directement ! »).
 ///
-/// Une FEUILLE et non un `contextMenu` : un menu système rend des libellés et
-/// des symboles, jamais des dessins. Or ce qu'il y a à comparer ici EST le
-/// dessin — dix cadres autour des mêmes mots. Le menu aurait montré dix lignes
-/// de texte identiques.
+/// Des DESSINS et non des libellés : ce qu'il y a à comparer, ce sont dix cadres
+/// autour des mêmes mots. Ils ne paraissent que si le champ a des mots et que
+/// l'hôte sait les envoyer (`ComposerLiveStickerRequest.frameWords`).
 ///
-/// Choisir envoie et referme, sans étape de confirmation : la vignette a déjà
-/// montré le résultat, et le geste porte sa propre annulation (supprimer le
-/// message envoyé) — demander « êtes-vous sûr ? » devant une image qu'on vient
-/// de voir serait une friction sans information.
-struct ComposerTextStickerSheet: View {
+/// Choisir envoie, sans étape de confirmation : la vignette a déjà montré le
+/// résultat, et le geste porte sa propre annulation (supprimer le message
+/// envoyé).
+struct ComposerTextStickerFrames: View {
 
     let text: String
-    let accentColor: String
     let onPick: (StickerTemplate) -> Void
 
-    @Environment(\.dismiss) private var dismiss
-    /// La largeur de la grille, mesurée une fois posée : elle donne le côté des cases (#22882).
-    @State private var gridWidth: CGFloat?
-
-    private var cellSide: CGFloat { StickerSheetGrid.cellSide(contentWidth: gridWidth) }
-
-    /// La grille de la feuille de stickers : des cases qui se touchent.
-    private var columns: [GridItem] {
-        Array(repeating: GridItem(.fixed(cellSide), spacing: 0), count: StickerSheetGrid.columns(contentWidth: gridWidth))
-    }
+    static let side: CGFloat = StickerSheetGrid.unmeasuredCellSide
 
     private var slots: [String: String] {
         [StickerSlotFiller.textSlot: text]
@@ -48,40 +37,29 @@ struct ComposerTextStickerSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+            Text(String(localized: "composer.liveStickers.frames", defaultValue: "Dans un cadre", bundle: .main))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, MeeshySpacing.md)
+                .accessibilityAddTraits(.isHeader)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 0) {
                     ForEach(templates) { gabarit in
                         Button {
-                            HapticFeedback.medium()
                             onPick(gabarit)
-                            dismiss()
                         } label: {
-                            StickerTemplatePreview(template: gabarit,
-                                                   slots: slots,
-                                                   side: cellSide)
+                            StickerTemplatePreview(template: gabarit, slots: slots, side: Self.side)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(StickerPickerView.accessibilityLabel(for: gabarit, slots: slots))
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
-                .padding(20)
+                .padding(.horizontal, MeeshySpacing.sm)
             }
-            .navigationTitle(String(localized: "composer.textSticker.sheet.title",
-                                    defaultValue: "Envoyer dans un cadre",
-                                    bundle: .main))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main)) {
-                        dismiss()
-                    }
-                    .tint(Color(hex: accentColor))
-                }
-            }
+            .frame(height: Self.side)
         }
+        .padding(.vertical, MeeshySpacing.xs)
         .accessibilityIdentifier(MeeshyA11yID.composerTextStickerSheet)
     }
 }

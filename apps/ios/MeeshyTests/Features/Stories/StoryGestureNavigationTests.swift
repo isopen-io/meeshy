@@ -446,7 +446,7 @@ final class StoryReaderChromeLawTests: XCTestCase {
         let mounted = String(canvas[previous.upperBound...].prefix(1200))
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
         XCTAssertTrue(mounted.contains(
-            ".modifier(StoryFullscreenExitAction(isFullscreenSession: isFullscreenStorySession) { HapticFeedback.light() isFullscreenStorySession = false })"),
+            ".modifier(StoryFullscreenExitAction(isFullscreenSession: isFullscreenStorySession) { isFullscreenStorySession = false })"),
             "montée sur l'élément du canvas, juste après les actions de navigation, et elle quitte la session")
         XCTAssertEqual(canvas.components(separatedBy: "StoryFullscreenExitAction(").count - 1, 1)
     }

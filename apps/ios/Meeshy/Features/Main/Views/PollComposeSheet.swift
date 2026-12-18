@@ -175,7 +175,6 @@ struct PollComposeSheet: View {
             }
             if viewModel.canAddOption {
                 Button {
-                    HapticFeedback.light()
                     viewModel.addOption()
                 } label: {
                     Label(PollComposeCopy.addOption, systemImage: "plus.circle.fill")

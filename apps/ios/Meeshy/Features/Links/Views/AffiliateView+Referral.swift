@@ -223,7 +223,6 @@ extension AffiliateView {
     }
 
     private func sayHello(to referral: ReferralPage.Referral) {
-        HapticFeedback.light()
         Task {
             guard let conversation = await viewModel.sayHello(to: referral) else { return }
             HapticFeedback.success()
@@ -270,14 +269,11 @@ extension AffiliateView {
     }
 
     private func resend(_ invitation: SentEmailInvitation) {
-        HapticFeedback.light()
         Task {
             guard await viewModel.resend(invitation) else {
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(ReferralCopy.resendFailed)
                 return
             }
-            HapticFeedback.success()
             FeedbackToastManager.shared.showSuccess(ReferralCopy.resent)
         }
     }

@@ -65,7 +65,6 @@ public struct PackCreatorsView: View {
 
     private func row(_ creator: PublisherDirectoryEntry) -> some View {
         Button {
-            HapticFeedback.light()
             opened = creator.publisher
         } label: {
             HStack(spacing: MeeshySpacing.md) {

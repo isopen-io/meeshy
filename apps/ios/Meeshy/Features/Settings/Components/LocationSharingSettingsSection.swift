@@ -196,7 +196,6 @@ struct LocationSharingSettingsSection: View {
         action: @escaping () -> Void
     ) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             SettingsRow(icon: icon, title: title, color: accentColor) {

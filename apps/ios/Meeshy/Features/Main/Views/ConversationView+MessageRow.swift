@@ -55,7 +55,6 @@ extension ConversationView {
         composerState.pendingReplyReference = viewModel.optimisticReplyReference(quoting: msg)
         composerState.pendingReplyPieceId = nil
         requestReplyFocus(openingConversation: false)
-        HapticFeedback.medium()
     }
 
     /// **Répondre à UNE pièce** (#9908) — le même geste, mais la citation NOMME
@@ -112,7 +111,6 @@ extension ConversationView {
         guard let next = ArrivalGreeting.draft(greeting: messageId, in: viewModel.messages,
                                                ownHandle: AuthManager.shared.currentUser?.username,
                                                draft: composerText.text) else { return }
-        HapticFeedback.light()
         composerText.text = next
         requestReplyFocus(openingConversation: false)
     }

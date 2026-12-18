@@ -124,7 +124,6 @@ extension AudioPlayerView {
                 meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     hasManuallyRevealedTranscription = true
                 }
-                HapticFeedback.light()
             }
             .transition(.opacity)
         } else if !displaySegments.isEmpty {
@@ -155,7 +154,6 @@ extension AudioPlayerView {
                     isTranscribing = true
                 }
                 onRequest()
-                HapticFeedback.light()
             }
             .transition(.opacity)
         }
@@ -206,7 +204,6 @@ extension AudioPlayerView {
                     isTranscribing = true
                 }
                 onRequest()
-                HapticFeedback.light()
             }
             .transition(.opacity)
         }
@@ -258,7 +255,6 @@ extension AudioPlayerView {
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 isTranscriptionExpanded.toggle()
             }
-            HapticFeedback.light()
         } label: {
             Image(systemName: isTranscriptionExpanded ? "chevron.up" : "chevron.down")
                 .font(.system(size: MeeshyIconSize.xxs, weight: .bold))
@@ -417,7 +413,6 @@ extension AudioPlayerView {
                 : (!player.isPlaying && player.progress >= 0.999))
             Button {
                 playFromSegment(single.startTime)
-                HapticFeedback.light()
             } label: {
                 Text(single.text)
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: isActive ? .bold : .regular))
@@ -449,7 +444,6 @@ extension AudioPlayerView {
 
                     Button {
                         playFromSegment(segment.startTime)
-                        HapticFeedback.light()
                     } label: {
                         Text(segment.text + " ")
                             .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: isActive ? .bold : .regular))

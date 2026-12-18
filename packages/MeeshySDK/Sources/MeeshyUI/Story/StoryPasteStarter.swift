@@ -86,7 +86,6 @@ public struct BlankCanvasPasteStarter: View {
                                                 canAddMedia: canAddMedia),
            let resolver = provider {
             PasteButton(supportedContentTypes: StoryPasteStarter.contentTypes) { providers in
-                HapticFeedback.light()
                 // Résolution SÉQUENTIELLE app-side, dans une tâche qui HÉRITE de
                 // l'isolation MainActor : `NSItemProvider` n'est pas `Sendable`,
                 // le confier à une tâche détachée est refusé net par Swift 6.

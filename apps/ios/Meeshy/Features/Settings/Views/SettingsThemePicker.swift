@@ -22,7 +22,6 @@ struct SettingsThemePicker: View {
     private func segment(_ pref: ThemePreference) -> some View {
         let isSelected = selection == pref
         return Button {
-            HapticFeedback.light()
             onSelect(pref)
         } label: {
             VStack(spacing: MeeshySpacing.xs) {

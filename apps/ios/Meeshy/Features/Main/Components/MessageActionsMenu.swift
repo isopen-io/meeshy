@@ -50,7 +50,6 @@ struct MessageActionsMenu: View {
         // comme le message (`PrimaryAction.isDestructive`).
         let tint = action.isDestructive ? MeeshyColors.error : accent
         return Button {
-            HapticFeedback.light()
             onSelect(action)
         } label: {
             HStack(spacing: MeeshySpacing.mdPlus) {

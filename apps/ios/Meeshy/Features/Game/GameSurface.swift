@@ -96,7 +96,6 @@ struct GameActionButton: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             HStack(spacing: MeeshySpacing.sm) {

@@ -74,7 +74,7 @@ struct ConversationMessageSheets: ViewModifier {
                     },
                     onSaveMedia: { if MessageExitTransport.save(msg, through: mediaSaveCoordinator) { HapticFeedback.light() } },
                     onDeleteMedia: { actions.deleteMedia(msg) },
-                    onPin: { Task { await viewModel.togglePin(messageId: msg.id) }; HapticFeedback.medium() },
+                    onPin: { Task { await viewModel.togglePin(messageId: msg.id) } },
                     onToggleStar: {
                         _ = viewModel.toggleStar(messageId: msg.id, conversationName: conversation?.name, conversationAccentColor: accentColor)
                     },

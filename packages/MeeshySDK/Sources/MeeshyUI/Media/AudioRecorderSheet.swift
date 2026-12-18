@@ -203,7 +203,6 @@ public struct AudioRecorderSheet<Recorder: AudioRecordingProviding>: View {
                 ForEach(LanguageData.allLanguagesCommonFirst, id: \.code) { language in
                     let isActive = selectedLanguage == language.code
                     Button {
-                        HapticFeedback.light()
                         selectedLanguage = language.code
                     } label: {
                         HStack(spacing: MeeshySpacing.xs) {
@@ -249,7 +248,6 @@ public struct AudioRecorderSheet<Recorder: AudioRecordingProviding>: View {
         Button {
             recorder.cancelRecording()
             stopPhaseTimer()
-            HapticFeedback.light()
         } label: {
             ZStack {
                 Circle()

@@ -98,13 +98,11 @@ struct EndToEndPeerWithoutDeviceBannerHost: ViewModifier {
         isOpening = true
         defer { isOpening = false }
         guard redirect.isOnline() else {
-            HapticFeedback.error()
             return redirect.toast.showError(String(localized: "conversation.encryption.detail.plaintextDirectOffline",
                                                    defaultValue: "Hors connexion : reconnectez-vous pour l’ouvrir.",
                                                    bundle: .main))
         }
         guard await redirect.open() else {
-            HapticFeedback.error()
             return redirect.toast.showError(String(localized: "conversation.encryption.detail.plaintextDirectFailed",
                                                    defaultValue: "Ouverture impossible. Réessayez.",
                                                    bundle: .main))

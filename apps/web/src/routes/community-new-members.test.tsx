@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
@@ -8,7 +8,9 @@ import { handInviteStatus, inviteStatusOf, takeInviteStatus } from '@/lib/commun
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-catalog';
 import { createActMounter, typeInto } from '@/test-support/act-mount';
+import { stubGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubPrototype } from '@/test-support/prototype-patch';
 
 import { EN_MOUVEMENT } from '../../scripts/lib/reach-at-rest.mjs';
 
@@ -30,7 +32,26 @@ beforeAll(async () => {
   await loadCommunityMembershipCatalog('fr');
 });
 
-afterEach(() => mounter.unmountAll());
+const restorers: (() => void)[] = [];
+
+/**
+ * La sortie de la pastille se met en scène (#18318) : ce que le témoin lit —
+ * « inerte, le temps de sa sortie » — n'existe que si le mouvement est permis ET
+ * si l'animation ne finit pas dans le même tour. `bun test` partage UN processus :
+ * un `matchMedia` ou un `animate` laissé par un autre fichier la rendait
+ * instantanée (rouge de dev, run 50325402401). On épingle donc les deux.
+ */
+beforeEach(() => {
+  restorers.push(
+    stubGlobal(window, 'matchMedia', () => ({ matches: false, media: '', addEventListener: () => {}, removeEventListener: () => {} })),
+    stubPrototype(HTMLElement.prototype, 'animate', () => ({ finished: new Promise<void>(() => {}), cancel: () => {} })),
+  );
+});
+
+afterEach(() => {
+  mounter.unmountAll();
+  restorers.splice(0).reverse().forEach((restore) => restore());
+});
 
 afterAll(async () => {
   delete globals.IS_REACT_ACT_ENVIRONMENT;
