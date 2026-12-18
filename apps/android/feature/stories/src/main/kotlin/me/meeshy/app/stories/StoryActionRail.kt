@@ -66,6 +66,10 @@ data class StoryRailCounts(
     val views: Int = 0,
     /** Ce lecteur a republié la story : « Republier » prend la teinte d'une participation, comme le cœur (#14443). */
     val reposted: Boolean = false,
+    /** Favoris servis de la story, mis à jour à l'instant du geste (#22636). */
+    val bookmarks: Int = 0,
+    /** Ce lecteur a mis la story dans ses favoris : le marque-page se remplit, comme aux réels. */
+    val bookmarked: Boolean = false,
 )
 
 /** Les gestes des boutons du rail qui n'ouvrent ni barre ni geste de balayage (#14313). */
@@ -79,6 +83,8 @@ class StoryRailTaps(
     val onComments: () -> Unit = {},
     val onToggleSound: () -> Unit = {},
     val onSave: () -> Unit = {},
+    /** Le marque-page (#22636) : la story entre ou sort des favoris. */
+    val onBookmark: () -> Unit = {},
 )
 
 /**
@@ -101,7 +107,7 @@ private val RailSpacingTight = MeeshySpacing.xsPlus
 
 /**
  * Right-side action rail of the story viewer — Android mirror of the iOS `StoryActionSidebarView` : Son, Réagir,
- * Répondre, Envoyer, Republier ou Vues, Composer, Imager, Enregistrer, Commentaires, Traductions, dans l'ordre d'iOS.
+ * Répondre, Marque-page, Envoyer, Republier ou Vues, Composer, Imager, Enregistrer, Commentaires, Traductions, dans l'ordre d'iOS.
  * Composer porte l'icône du post ; la baguette est Imager (#16334). Réagir et
  * Traductions carry two gesture layers: a plain tap and a longpress-then-drag that streams [StoryScrubEvent]s to the
  * screen, which owns the bars, the hit-testing and the flight animation. Le rail prend la densité qui tient : espacement
@@ -138,6 +144,7 @@ fun StoryActionRail(
                 onTap = onTapReply,
             )
         }
+        if (plan.showsBookmark) StoryRailBookmarkButton(counts, taps.onBookmark)
         StoryRailTapButtons(plan, counts, emphasis, taps)
         if (plan.showsComments) {
             StoryRailButton(
@@ -320,6 +327,25 @@ private fun StoryRailTapButtons(plan: StoryRailPlan, counts: StoryRailCounts, em
         StoryRailButton(icon = FullscreenChromeSymbol.Imager.icon, caption = imager, accessibilityLabel = imager, onTap = taps.onImager)
     }
     if (plan.showsExport) StoryRailSaveButton(emphasis.saving, taps.onSave)
+}
+
+/**
+ * Le marque-page (#22636) : même glyphe et même teinte qu'aux réels (`ReelRail`), à la place d'iOS — après Répondre,
+ * avant Envoyer. Le libellé dit le geste offert, l'état et le compte se lisent dans la description d'état.
+ */
+@Composable
+private fun StoryRailBookmarkButton(counts: StoryRailCounts, onTap: () -> Unit) {
+    val label = stringResource(if (counts.bookmarked) R.string.stories_action_unbookmark else R.string.stories_action_bookmark)
+    StoryRailButton(
+        icon = if (counts.bookmarked) MeeshyIcons.BookmarkFilled else MeeshyIcons.Bookmark,
+        caption = StoryRailCaption.of(counts.bookmarks),
+        accessibilityLabel = label,
+        value = counts.bookmarks.takeIf { it > 0 }?.toString(),
+        isActive = counts.bookmarked,
+        tint = if (counts.bookmarked) MeeshyPalette.Warning else MeeshyPalette.White,
+        outline = MeeshyPalette.Warning.takeIf { counts.bookmarked },
+        onTap = onTap,
+    )
 }
 
 /** « Enregistrer » (auteur) ; pendant l'export, l'anneau de progression prend sa place et reste muet au toucher. */

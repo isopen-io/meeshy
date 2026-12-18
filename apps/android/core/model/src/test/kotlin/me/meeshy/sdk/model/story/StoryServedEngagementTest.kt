@@ -43,6 +43,25 @@ class StoryServedEngagementTest {
     }
 
     @Test
+    fun `my bookmark and the bookmark count come back with the served story (#22636)`() {
+        val refreshed = StoryServedEngagement.refreshed(
+            cached.copy(isBookmarkedByMe = false, bookmarkCount = 1),
+            ApiPost(id = "s1", isBookmarkedByMe = true, bookmarkCount = 5),
+        )
+
+        assertThat(refreshed.isBookmarkedByMe).isTrue()
+        assertThat(refreshed.bookmarkCount).isEqualTo(5)
+    }
+
+    @Test
+    fun `an answer silent on bookmarks keeps the ones in hand`() {
+        val refreshed = StoryServedEngagement.refreshed(cached.copy(isBookmarkedByMe = true, bookmarkCount = 3), ApiPost(id = "s1"))
+
+        assertThat(refreshed.isBookmarkedByMe).isTrue()
+        assertThat(refreshed.bookmarkCount).isEqualTo(3)
+    }
+
+    @Test
     fun `a partial answer keeps what is in hand instead of zeroing it`() {
         val refreshed = StoryServedEngagement.refreshed(cached.copy(currentUserReactions = listOf("❤️")), ApiPost(id = "s1"))
 

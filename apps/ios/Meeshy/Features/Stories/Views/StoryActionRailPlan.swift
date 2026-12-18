@@ -40,6 +40,9 @@ nonisolated struct StoryActionRailPlan: Equatable {
     /// image, pour tout lecteur — comme l'entrée « Imager » du menu « … ».
     /// Une story encore dans la file n'a rien à rendre.
     var showsImager: Bool = false
+    /// Le marque-page (#22636), comme au fil et aux réels — pour tout lecteur.
+    /// Une story encore dans la file n'a pas d'adresse serveur à enregistrer.
+    var showsBookmark: Bool = false
 
     static func resolve(
         isOwnStory: Bool,
@@ -75,7 +78,8 @@ nonisolated struct StoryActionRailPlan: Equatable {
             // de lecture, pas une permission.
             showsTranslations: hasTranslatableContent,
             showsCompose: !isOwnStory && canCompose,
-            showsImager: true
+            showsImager: true,
+            showsBookmark: true
         )
     }
 

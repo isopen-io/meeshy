@@ -106,4 +106,12 @@ class StoryRailPlanTest {
         assertThat(author.showsReact to author.showsRepost).isEqualTo(false to false)
         assertThat(viewer.showsReact to viewer.showsRepost).isEqualTo(true to true)
     }
+
+    // #22636 — le marque-page rejoint le rail du lecteur, comme au fil et aux réels.
+
+    @Test
+    fun `the bookmark is offered to everyone, author included`() {
+        assertThat(StoryRailPlan.resolve(isOwnStory = false, hasTranslatableContent = false).showsBookmark).isTrue()
+        assertThat(StoryRailPlan.resolve(isOwnStory = true, hasTranslatableContent = false).showsBookmark).isTrue()
+    }
 }

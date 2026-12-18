@@ -254,6 +254,11 @@ export type StoryFeedPost = {
   readonly commentCount?: number | null;
   /** LES COMMENTAIRES FERMÉS (#16541) — lus par `commentsClosed`. */
   readonly commentsDisabled?: boolean | null;
+  /** LE MARQUE-PAGE DU LECTEUR (#22636) — `isBookmarkedByMe` (servi par la
+   * fiche `GET /posts/:id`, absent du corpus = pas enregistrée) et
+   * `postInclude.bookmarkCount`, que le rail lit sous le signet. */
+  readonly isBookmarkedByMe?: boolean | null;
+  readonly bookmarkCount?: number | null;
   /** `unknown` (#6899, T8/T9) — un fond v1 (`{ background }`) OU un document
    * canvas v3 (`{ v: 3, scenes: […] }`) selon la négociation O17
    * (`storyEffectsV3.ts`, § 3 de la spécification `stories-lecteur`) : lu par

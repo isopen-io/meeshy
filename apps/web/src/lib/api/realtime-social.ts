@@ -36,13 +36,23 @@ import { STATUS_MOODS_QUERY_KEY } from './stories';
  */
 
 /** `PostLikedEventData` / `PostUnlikedEventData` (`@meeshy/shared/types/post`),
- * réduits aux trois champs que le fil lit — validés, jamais crus sur parole. */
-type PostLikeEvent = { readonly postId: string; readonly userId: string; readonly likeCount: number };
+ * réduits aux champs que le fil lit (l'emoji, facultatif, sert le lecteur de stories) — validés, jamais crus sur parole. */
+type PostLikeEvent = { readonly postId: string; readonly userId: string; readonly likeCount: number; readonly emoji?: unknown };
 
 function isPostLikeEvent(payload: unknown): payload is PostLikeEvent {
   if (typeof payload !== 'object' || payload === null) return false;
   const p = payload as Record<string, unknown>;
   return typeof p.postId === 'string' && typeof p.userId === 'string' && Number.isFinite(p.likeCount);
+}
+
+/** `PostReactionUpdateEventData`, réduit à ce que le lecteur de stories lit. */
+type PostReactionEvent = { readonly postId: string; readonly userId: string; readonly emoji: string; readonly action: 'add' | 'remove' };
+
+function postReactionOf(payload: unknown): PostReactionEvent | null {
+  if (typeof payload !== 'object' || payload === null) return null;
+  const p = payload as Record<string, unknown>;
+  const shaped = typeof p.postId === 'string' && typeof p.userId === 'string' && typeof p.emoji === 'string' && p.emoji !== '';
+  return shaped && (p.action === 'add' || p.action === 'remove') ? (p as PostReactionEvent) : null;
 }
 
 /** `PostBookmarkedEventData` — PERSONNEL (émis aux seuls sockets de l'auteur
@@ -218,11 +228,12 @@ export function bindSocialRealtime(deps: SocialRealtimeDeps): () => void {
     (on: boolean) =>
     (payload: unknown): void => {
       if (!isPostLikeEvent(payload)) return;
-      applyServedLike(deps.queryClient, {
-        postId: payload.postId,
-        on,
-        byViewer: payload.userId === deps.viewerId(),
-        likeCount: payload.likeCount,
+      const change = { postId: payload.postId, on, byViewer: payload.userId === deps.viewerId(), likeCount: payload.likeCount };
+      applyServedLike(deps.queryClient, change);
+      /* LE LECTEUR DE STORIES AUSSI (#22635) : son corpus et sa fiche lisent la forme des stories, que les caisses de cartes ne tiennent pas. */
+      const emoji = typeof payload.emoji === 'string' && payload.emoji !== '' ? payload.emoji : undefined;
+      void import('./reaction-realtime').then(({ applyServedStoryLike }) => {
+        applyServedStoryLike(deps.queryClient, { storyId: change.postId, emoji, on, byViewer: change.byViewer, likeCount: change.likeCount });
       });
     };
   const onPostLiked = onPostLikeChanged(true);
@@ -271,6 +282,10 @@ export function bindSocialRealtime(deps: SocialRealtimeDeps): () => void {
       on: payload.bookmarked,
       bookmarkCount: payload.bookmarkCount,
     });
+    /* LE LECTEUR DE STORIES AUSSI (#22636) : son corpus et sa fiche lisent la forme des stories, que les caisses de cartes ne tiennent pas. */
+    void import('./reaction-realtime').then(({ applyServedStoryBookmark }) => {
+      applyServedStoryBookmark(deps.queryClient, { storyId: payload.postId, on: payload.bookmarked, bookmarkCount: payload.bookmarkCount });
+    });
   };
 
   /**
@@ -296,6 +311,12 @@ export function bindSocialRealtime(deps: SocialRealtimeDeps): () => void {
    */
   const onPostReactionChanged = (payload: unknown): void => {
     applyPostReactionEvent(deps.queryClient, payload, deps.viewerId());
+    /* LE LECTEUR DE STORIES (#22635) : MON geste seul, tout emoji — la loi et sa garde vivent dans `reaction-realtime.ts`. */
+    const reaction = postReactionOf(payload);
+    if (reaction === null || reaction.userId !== deps.viewerId()) return;
+    void import('./reaction-realtime').then(({ applyViewerStoryReaction }) => {
+      applyViewerStoryReaction(deps.queryClient, { storyId: reaction.postId, emoji: reaction.emoji, plan: reaction.action, byViewer: true });
+    });
   };
 
   /**

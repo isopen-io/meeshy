@@ -70,8 +70,11 @@ import {
 } from '../../services/linkUnfurl/person';
 import {
   composeContentUnfurl,
+  contentOgAudio,
   contentOgCard,
   isContentUnfurlId,
+  OG_AUDIO_BYTES_MAX,
+  ogAudioVersion,
   loadContentUnfurlSource,
   type ContentUnfurlSource
 } from '../../services/linkUnfurl/content';
@@ -82,7 +85,7 @@ import { profileIdentityVerdict } from '../users/profile-identity-budget';
 import { composeOgImage } from '../../services/linkUnfurl/ogImage/compose';
 import { createKeyedPngCache, createOgImageCache, ogCardVersion, type KeyedPngCache, type OgImageCache } from '../../services/linkUnfurl/ogImage/cache';
 import { composePersonOgImage } from '../../services/linkUnfurl/ogImage/composePerson';
-import { storedMediaImageLoader } from '../../services/linkUnfurl/ogImage/storedImage';
+import { storedMediaBytesReader, storedMediaImageLoader, type StoredMediaBytesReader } from '../../services/linkUnfurl/ogImage/storedImage';
 import type { OgFormat } from '../../services/linkUnfurl/ogImage/faces';
 import { processMediaObjectStores } from '../../services/storage/objects/mediaObjectStoreFactory';
 
@@ -209,9 +212,12 @@ export function registerLinkUnfurlRoute(
     readonly personOgImages?: () => KeyedPngCache<PersonOgCard>;
     /** Les contenus publics s'indexent à leur adresse (#22422). Absent : `noindex` partout. */
     readonly indexableContent?: boolean;
+    /** Les octets du son qu'un aperçu embarque (#24427). Absent : le stockage des médias du processus. */
+    readonly ogAudioBytes?: StoredMediaBytesReader;
   }
 ): void {
   const { prisma, origin } = deps;
+  const ogAudioBytes = deps.ogAudioBytes ?? storedMediaBytesReader({}, OG_AUDIO_BYTES_MAX);
   const indexableContent = deps.indexableContent === true;
   let ogImages: OgImageCache | undefined;
   const ogImageCache = (): OgImageCache => {
@@ -669,6 +675,49 @@ export function registerLinkUnfurlRoute(
       return reply.header('cache-control', 'no-store').redirect(`${origin}${LINK_UNFURL_IMAGE.path}`, 302);
     }
     return reply.code(200).type('image/png').send(png);
+  });
+
+  /**
+   * `GET /posts/:postId/og.audio` — le son que la page d'aperçu d'un contenu annonce en
+   * `og:audio` (#24427) : la porte de la passerelle, jamais l'adresse du fichier nu, sous la
+   * MÊME loi que la page, relue à chaque requête. Un contenu inconnu, hors de portée, ou qui ne
+   * s'annonce pas par un son rend le MÊME 404, sans rien lire du stockage. Aucune écoute n'est comptée.
+   */
+  fastify.get<{ Params: { postId: string }; Querystring: { v?: string } }>('/posts/:postId/og.audio', {
+    schema: {
+      description: 'Le son (tel que stocké, 15 Mo au plus) qu’embarque l’aperçu d’un contenu qu’un lecteur sans compte peut lire et qui se montre par un son, pour les robots d’aperçu des messageries (#24427). `v` : l’empreinte du fichier, que la page pose pour renouveler les caches. 404 identique pour un contenu inconnu, hors de portée ou sans son.',
+      tags: ['posts'],
+      summary: 'Son embarqué dans l’aperçu d’un contenu pour les robots',
+      params: {
+        type: 'object',
+        required: ['postId'],
+        properties: { postId: { type: 'string' } }
+      },
+      querystring: {
+        type: 'object',
+        properties: { v: { type: 'string', maxLength: 64 } }
+      },
+      response: {
+        200: { description: 'Les octets du son', type: 'string', format: 'binary' },
+        404: errorResponseSchema,
+        429: errorResponseSchema
+      }
+    },
+    config: { rateLimit: unfurlRateLimit('content-og-audio') }
+  }, async (request, reply: FastifyReply) => {
+    const source = await readContent(request.params.postId);
+    const audio = contentOgAudio({ source, now: new Date() });
+    if (audio === null) return sendNotFound(reply, 'Preview audio not found', { code: 'NOT_FOUND' });
+    const etag = `"${ogAudioVersion(audio)}"`;
+    if (ifNoneMatchMatches(request.headers['if-none-match'], etag)) {
+      return reply.code(304).headers({ ...ogImageHeaders(false), etag }).send();
+    }
+    const bytes = await ogAudioBytes(audio.key).catch((error: unknown) => {
+      logWarn(fastify.log, 'Content preview audio read failed', error);
+      return null;
+    });
+    if (bytes === null) return sendNotFound(reply, 'Preview audio not found', { code: 'NOT_FOUND' });
+    return reply.code(200).headers({ ...ogImageHeaders(false), etag }).type(audio.type).send(bytes);
   });
 }
 

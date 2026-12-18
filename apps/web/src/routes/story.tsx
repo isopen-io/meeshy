@@ -69,6 +69,7 @@ import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
 import { useStoryMediaClaim } from '@/lib/view/story-media-claim';
 import { useProfilePeekOpen } from '@/lib/view/profile-peek';
 import { useStoryActionRail } from '@/lib/view/use-story-action-rail';
+import { useStoryBookmark } from '@/lib/view/use-story-bookmark';
 import { useStoryGestures } from '@/lib/view/use-story-gestures';
 import { useInterruptionsFreezeStory } from '@/lib/view/use-interruptions-freeze-story';
 import { useStoryHiddenTabPause } from '@/lib/view/use-story-hidden-tab-pause';
@@ -674,6 +675,7 @@ export default function StoryScreen() {
     const compose = storyComposeDoor({ story: currentStory, announce: (key) => announce(translate(interfaceLanguage, key)) });
     return compose === undefined ? {} : { compose: () => void compose() };
   }, [currentStory, announce, interfaceLanguage]);
+  const bookmarkHandlers = useStoryBookmark({ story: currentStory, language: interfaceLanguage, announce });
   const rail = useStoryActionRail({
     story: currentStory,
     isOwnStory: group?.isMine === true,
@@ -687,6 +689,7 @@ export default function StoryScreen() {
     forwardHandlers: storySend.handlers,
     repostHandlers: storyRepost.handlers,
     composeHandlers,
+    bookmarkHandlers,
     translations: { available: language.offersTranslations, onOpen: language.openBar },
   });
 
@@ -975,9 +978,15 @@ export default function StoryScreen() {
                   {...(identity.avatarColor === undefined ? {} : { accent: identity.avatarColor })}
                   language={interfaceLanguage}
                   handlers={rail.handlers}
-                  counts={{ react: currentStory.reactionCount, comments: currentStory.commentCount, views: currentStory.viewCount }}
+                  counts={{
+                    react: currentStory.reactionCount,
+                    bookmark: currentStory.bookmarkCount,
+                    comments: currentStory.commentCount,
+                    views: currentStory.viewCount,
+                  }}
                   pressed={{
                     sound: storySoundMuted,
+                    bookmark: currentStory.isBookmarkedByMe === true,
                     react: (currentStory.currentUserReactions?.length ?? 0) > 0,
                     translations: language.barOpen,
                   }}

@@ -119,6 +119,11 @@ export type LinkUnfurl = {
   /** La vidéo qu'un robot sait jouer (#3673) : un fichier H.264, jamais un original qu'il ne lirait pas. */
   readonly video?: UnfurlVideo | null;
   /**
+   * Le son qu'un robot embarque (#24427) : la porte `og.audio` de la passerelle, jamais le
+   * fichier nu, et seulement quand le contenu se montre par un son.
+   */
+  readonly audio?: UnfurlAudio | null;
+  /**
    * LA DÉCISION D'INDEXATION (#22422), fail-closed : seul `true` ouvre la page aux moteurs.
    * Absent ou `false` : `noindex, nofollow`. La balise et l'en-tête HTTP la lisent au même
    * endroit (`unfurlRobotsDirective`).
@@ -153,7 +158,23 @@ export function inlineJsonLd(value: unknown): string {
 
 export type UnfurlImageMeta = { readonly type: string; readonly width: number; readonly height: number };
 
-export type UnfurlVideo = { readonly url: string; readonly type: string; readonly width: number | null; readonly height: number | null };
+export type UnfurlVideo = {
+  readonly url: string;
+  readonly type: string;
+  readonly width: number | null;
+  readonly height: number | null;
+  /** Sa durée, que `og:video:duration` et `video:duration` annoncent en secondes (#24427). */
+  readonly durationMs?: number | null;
+};
+
+export type UnfurlAudio = { readonly url: string; readonly type: string };
+
+/** Une durée annoncée en secondes entières : jamais sous une seconde, jamais une valeur illisible. */
+export function durationSeconds(durationMs: number | null | undefined): string | null {
+  return durationMs !== null && durationMs !== undefined && Number.isFinite(durationMs) && durationMs >= 1000
+    ? String(Math.round(durationMs / 1000))
+    : null;
+}
 
 const LINE_BREAKS = /[\t\n\r\f\v\u2028\u2029]+/g;
 const INVISIBLE_CONTROLS = /[\p{Cc}\u115F\u1160\u3164\uFFA0]/gu;
@@ -270,6 +291,9 @@ export function composeLinkUnfurl(params: {
 
 type MetaTag = readonly [attribute: 'name' | 'property', key: string, value: string];
 
+const videoDurationTags = (seconds: string | null): readonly MetaTag[] =>
+  seconds === null ? [] : [['property', 'og:video:duration', seconds], ['property', 'video:duration', seconds]];
+
 export function renderLinkUnfurlPage(unfurl: LinkUnfurl): string {
   const imageMeta = unfurl.imageMeta === undefined ? LINK_UNFURL_IMAGE : unfurl.imageMeta;
   const imageTags: readonly MetaTag[] = imageMeta === null
@@ -288,7 +312,16 @@ export function renderLinkUnfurlPage(unfurl: LinkUnfurl): string {
         ['property', 'og:video:type', video.type],
         ...(video.width !== null && video.height !== null
           ? [['property', 'og:video:width', String(video.width)], ['property', 'og:video:height', String(video.height)]] as const
-          : [])
+          : []),
+        ...videoDurationTags(durationSeconds(video.durationMs))
+      ];
+  const audio = unfurl.audio ?? null;
+  const audioTags: readonly MetaTag[] = audio === null
+    ? []
+    : [
+        ['property', 'og:audio', audio.url],
+        ['property', 'og:audio:secure_url', audio.url],
+        ['property', 'og:audio:type', audio.type]
       ];
   const square = unfurl.squareImage;
   const squareTags: readonly MetaTag[] = square === undefined
@@ -319,6 +352,7 @@ export function renderLinkUnfurlPage(unfurl: LinkUnfurl): string {
     ...squareTags,
     ...articleTags,
     ...videoTags,
+    ...audioTags,
     ['name', 'twitter:card', unfurl.card ?? 'summary_large_image'],
     ['name', 'twitter:title', unfurl.title],
     ['name', 'twitter:description', unfurl.description],

@@ -155,6 +155,25 @@ public actor FeedPersistenceActor {
             .reduce(into: [:]) { flags, payload in flags[payload.postId] = payload.bookmarked }
     }
 
+    /// Les j'aime encore EN ROUTE ([postId: dernière ligne]) — en attente, en
+    /// vol ou à retenter, jamais épuisés (#22635), avec leur emoji : une
+    /// réaction de story n'est pas toujours un cœur. Le geste le plus récent
+    /// d'un même post l'emporte.
+    public func pendingLikes() -> [String: ToggleLikePostPayload] {
+        let enRoute = [OutboxStatus.pending, .inflight, .failed].map(\.rawValue)
+        let rows = (try? dbWriter.read { db in
+            try OutboxRecord
+                .filter(Column("kind") == OutboxKind.toggleLikePost.rawValue)
+                .filter(enRoute.contains(Column("status")))
+                .order(Column("createdAt"))
+                .fetchAll(db)
+        }) ?? []
+        let decoder = JSONDecoder()
+        return rows
+            .compactMap { try? decoder.decode(ToggleLikePostPayload.self, from: $0.payload) }
+            .reduce(into: [:]) { latest, payload in latest[payload.postId] = payload }
+    }
+
     /// grdb-03 — flags de like PENDING de l'outbox ([postId: liked]) pour la
     /// réapplication en mémoire après un merge de refresh (volet ViewModel).
     public func pendingLikeFlags() -> [String: Bool] {

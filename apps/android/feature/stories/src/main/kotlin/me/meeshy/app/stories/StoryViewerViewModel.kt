@@ -55,6 +55,7 @@ import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.model.scene.SceneObjectNumbers
 import me.meeshy.sdk.model.scene.SceneLookRecipe
 import me.meeshy.sdk.model.scene.StoryBackgroundObjectTransform
+import me.meeshy.sdk.model.story.StoryBookmarkState
 import me.meeshy.sdk.model.story.StoryReaderPause
 import me.meeshy.sdk.model.story.StoryRepostDestination
 import me.meeshy.sdk.model.story.StoryViewerContentRules
@@ -151,6 +152,10 @@ class StoryViewerViewModel @Inject constructor(
     /** Raw items by slide id — needed to re-resolve text when the language override changes. */
     private val rawItems = mutableMapOf<String, StoryItem>()
 
+    /** Le marque-page de la story à l'écran (#22636), servi puis optimiste, remis à la file durable. */
+    private val bookmarks = StoryViewerBookmarks(viewModelScope) { id, on -> postRepository.setBookmarked(id, on) }
+    val bookmark: StateFlow<StoryBookmarkState> = bookmarks.state
+
     /** Ephemeral "Exploration" override, keyed to the slide it was chosen on. */
     private val languageController = StoryLanguageController { clock.nowMillis() }
     private var explorerOpen = false
@@ -206,6 +211,7 @@ class StoryViewerViewModel @Inject constructor(
         observeStoryDeletions()
         observeStoryUpdates()
         observeGameMoment()
+        bookmarks.follow(socialSocket.postBookmarked)
     }
 
     private fun observeGameMoment() {
@@ -330,7 +336,7 @@ class StoryViewerViewModel @Inject constructor(
             if (startFrom(viewedLedger.reinjected(attempt { storyRepository.cachedStories() }, selfId)) ||
                 startFrom(requestedStoryId?.let { requestedStory.held(it) })
             ) {
-                completeRequestedStory()
+                completeShownStory()
                 return@launch
             }
             val network = attempt { (storyRepository.list() as? NetworkResult.Success)?.data }
@@ -344,14 +350,14 @@ class StoryViewerViewModel @Inject constructor(
     }
 
     /**
-     * La story NOMMÉE (carte reçue en conversation, republication, lien, recherche) s'est ouverte depuis le plateau en
-     * cache : sa relecture par id lui rend ce que le cache ignorait (#22630) — ses j'aime, MON j'aime, ses vues, ses
-     * republications —, sans spinner et sans toucher à la slide à l'écran ([StoryRequestedCompletion]). Un geste posé
-     * entre-temps, ou encore dans la file d'envoi ([PostRepository.revalidatedPost]), garde son état local ; hors ligne,
-     * le plateau reste ce qu'on montre.
+     * La story affichée — NOMMÉE (carte reçue, republication, lien, recherche) ou première de l'anneau d'un auteur
+     * (#22635) — s'est ouverte depuis le plateau en cache : sa relecture par id lui rend ce que le cache ignorait
+     * (#22630) — ses j'aime, MON j'aime, ses vues, ses republications —, sans spinner et sans toucher à la slide à
+     * l'écran ([StoryRequestedCompletion]). Un geste posé entre-temps, ou encore dans la file d'envoi
+     * ([PostRepository.revalidatedPost]), garde son état local ; hors ligne, le plateau reste ce qu'on montre.
      */
-    private suspend fun completeRequestedStory() {
-        val id = requestedStoryId ?: return
+    private suspend fun completeShownStory() {
+        val id = requestedStoryId ?: playback.currentSlide?.id ?: return
         val gestureBefore = reactionStates[id]
         val served = attempt { (postRepository.revalidatedPost(id) as? NetworkResult.Success)?.data } ?: return
         val (refreshed, slide) = StoryRequestedCompletion.completed(rawItems[id], slideNamed(id), served) ?: return
@@ -366,16 +372,6 @@ class StoryViewerViewModel @Inject constructor(
         if (!_state.value.loadFailed) return
         load()
     }
-
-    /** Une lecture qui échoue (cache illisible, réseau, projection) vaut « rien en main ». */
-    private inline fun <T> attempt(block: () -> T?): T? =
-        try {
-            block()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
 
     /**
      * Les stories expirées d'un AUTRE auteur ne se rejouent pas (la barre les a déjà
@@ -630,6 +626,9 @@ class StoryViewerViewModel @Inject constructor(
         }
     }
 
+    /** Le marque-page (#22636) : la story à l'écran entre ou sort des favoris, à l'instant puis par la file durable. */
+    fun toggleBookmark() { playback.currentSlide?.id?.let { rawItems[it] }?.let(bookmarks::toggle) }
+
     /**
      * « Republier » (#14443, #15067, iOS `StoryDirectRepost`) : la story à l'écran repart d'un seul geste, chez autrui
      * seulement — en story depuis le rail, en post ou en réel depuis le menu. En story, le compteur et la marque bougent
@@ -691,6 +690,7 @@ class StoryViewerViewModel @Inject constructor(
         val currentItem = currentId?.let { rawItems[it] }
         val currentResolved = currentItem?.let { StoryContentResolver.resolve(it, prefsNow, override) }
         val reaction = playback.currentSlide?.let { reactionStates.stateFor(it) } ?: StoryReactionState()
+        bookmarks.show(currentItem)
         // The current slide is always re-projected from its raw item: [rawItems] is the
         // single source of truth for translated content and can change at runtime (a
         // tapped exploration [override], an on-demand pull, or a realtime

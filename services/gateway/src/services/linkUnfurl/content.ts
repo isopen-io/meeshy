@@ -45,6 +45,7 @@ import {
   composeLinkUnfurl,
   LINK_UNFURL_OPEN_QUERY,
   type LinkUnfurl,
+  type UnfurlAudio,
   type UnfurlVideo
 } from './page';
 import { OG_FRAMES, type OgCard, type OgFace, type OgFormat, type OgImageRef } from './ogImage/faces';
@@ -53,6 +54,8 @@ import { contentStructuredData } from './structuredData';
 import { storageKeyOfMediaUrl } from './ogImage/storedImage';
 import { ogAuthorRingOf } from './ogImage/authorRing';
 import { withoutPictographs } from './ogImage/faces';
+import { mediaInSceneOrder } from './sceneLead';
+import { fnv1a32 } from '@meeshy/shared/utils/publication-visual-seed';
 
 const NAME_MAX = 60;
 const TEXT_MAX = 200;
@@ -96,6 +99,7 @@ const authorSelect = (now: Date) =>
   }) as const;
 
 const mediaSelect = {
+  id: true,
   mimeType: true,
   fileSize: true,
   fileUrl: true,
@@ -124,6 +128,7 @@ const contentUnfurlSelect = (now: Date) => ({
   originalLanguage: true,
   translations: true,
   moodEmoji: true,
+  storyEffects: true,
   author: { select: authorSelect(now) },
   media: { select: mediaSelect, orderBy: { order: 'asc' } },
   repostOf: {
@@ -135,12 +140,14 @@ const contentUnfurlSelect = (now: Date) => ({
       content: true,
       originalLanguage: true,
       translations: true,
+      storyEffects: true,
       media: { select: mediaSelect, orderBy: { order: 'asc' } }
     }
   }
 }) satisfies Prisma.PostSelect;
 
 type UnfurlMediaRow = {
+  readonly id?: string | null;
   readonly mimeType: string;
   readonly fileSize: number | null;
   readonly fileUrl: string;
@@ -161,6 +168,8 @@ type Readable = {
   readonly originalLanguage: string | null;
   readonly translations: unknown;
   readonly media: readonly UnfurlMediaRow[];
+  /** Le canvas d'une publication composée : sa première scène décide ce qui se montre (#24427). */
+  readonly storyEffects?: unknown;
 };
 
 export type ContentUnfurlSource = Lifetime & Readable & {
@@ -225,17 +234,20 @@ const renditionsOf = (raw: unknown): readonly Rendition[] =>
         Number.isFinite((entry as Rendition).width) && Number.isFinite((entry as Rendition).height))
     : [];
 
+const durationOf = (media: UnfurlMediaRow): number | null =>
+  media.duration !== null && Number.isFinite(media.duration) && media.duration > 0 ? media.duration : null;
+
 /** Le fichier H.264 d'une vidéo : son rendu de compatibilité, sinon l'original s'il en est un. */
 function playableVideoOf(media: UnfurlMediaRow): UnfurlVideo | null {
   const rendition = renditionsOf(media.renditions).find((entry) => PLAYABLE_VIDEO_CODECS.has((entry.codec ?? '').toLowerCase()));
   const renditionUrl = publicUrl(rendition?.url);
   if (rendition !== undefined && renditionUrl !== null) {
-    return { url: renditionUrl, type: 'video/mp4', width: rendition.width, height: rendition.height };
+    return { url: renditionUrl, type: 'video/mp4', width: rendition.width, height: rendition.height, durationMs: durationOf(media) };
   }
   const codec = (media.videoCodec ?? '').toLowerCase();
   const fileUrl = publicUrl(media.fileUrl);
   if (fileUrl === null || media.mimeType.toLowerCase() !== 'video/mp4' || !PLAYABLE_VIDEO_CODECS.has(codec)) return null;
-  return { url: fileUrl, type: 'video/mp4', width: media.width, height: media.height };
+  return { url: fileUrl, type: 'video/mp4', width: media.width, height: media.height, durationMs: durationOf(media) };
 }
 
 /** La vidéo qu'un robot sait jouer, quand le premier média qui se MONTRE en est une (une image passe devant). */
@@ -244,9 +256,9 @@ function playableVideoOfFirstVisual(media: readonly UnfurlMediaRow[]): UnfurlVid
   return first === undefined || natureOf(first) !== 'video' ? null : playableVideoOf(first);
 }
 
-/** « 🎬 Vidéo · 0:42 » : la description d'un média sans texte. */
+/** « 🎬 Vidéo · 0:42 » : la description d'un média sans texte — celui qui se MONTRE. */
 function mediaDescription(copy: UnfurlCopy, media: readonly UnfurlMediaRow[]): string | null {
-  const first = media.find((entry) => natureOf(entry) !== null);
+  const first = leadMedia(media);
   if (first === undefined) return null;
   const nature = natureOf(first) as UnfurlMediaNature;
   const label = `${MEDIA_GLYPH[nature]} ${copy.mediaNature[nature]}`;
@@ -270,6 +282,37 @@ const servedText = (readable: Readable, robotLanguages: readonly string[]): stri
 const firstVisual = (media: readonly UnfurlMediaRow[]): UnfurlMediaRow | undefined =>
   media.find((entry) => natureOf(entry) === 'image' || natureOf(entry) === 'video');
 
+/** Le média que la carte annonce : le premier qui se montre, sinon le premier son (#24427). */
+const leadMedia = (media: readonly UnfurlMediaRow[]): UnfurlMediaRow | undefined =>
+  firstVisual(media) ?? media.find((entry) => natureOf(entry) === 'audio');
+
+/**
+ * Le plus lourd des sons qu'un aperçu embarque (#24427) : un vocal ou un extrait tient
+ * largement dessous ; au-delà, la carte montre l'onde et la durée sans rien embarquer.
+ */
+export const OG_AUDIO_BYTES_MAX = 15_000_000;
+
+const AUDIO_MIME = /^audio\/[a-z0-9.+-]{1,40}$/;
+
+/** Le son qu'un aperçu embarque : celui que la carte annonce, s'il est un son, léger, au stockage et d'un type lisible. */
+export type OgAudioSource = { readonly key: string; readonly type: string };
+
+function ogAudioOf(media: readonly UnfurlMediaRow[]): OgAudioSource | null {
+  const lead = leadMedia(media);
+  if (lead === undefined || natureOf(lead) !== 'audio') return null;
+  if (lead.fileSize === null || lead.fileSize <= 0 || lead.fileSize > OG_AUDIO_BYTES_MAX) return null;
+  const type = lead.mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
+  const key = storageKeyOfMediaUrl(lead.fileUrl);
+  return key === null || !AUDIO_MIME.test(type) ? null : { key, type };
+}
+
+/** L'adresse du son embarqué : la porte de la passerelle, jamais le fichier nu ; `v` change avec le fichier. */
+export function contentOgAudioUrl(postId: string, audio: OgAudioSource): string {
+  return publicMediaUrlFromEnv(`/api/v1/posts/${encodeURIComponent(postId)}/og.audio?v=${ogAudioVersion(audio)}`);
+}
+
+export const ogAudioVersion = (audio: OgAudioSource): string => fnv1a32(`${audio.key}|${audio.type}`).toString(16);
+
 /** L'adresse de la fiche de l'auteur, celle que `/u/<pseudo>` ouvre. */
 const authorWebUrl = (origin: string, username: string): string => `${origin.replace(/\/+$/, '')}/u/${encodeURIComponent(username)}`;
 
@@ -280,6 +323,15 @@ function copyLanguage(robotLanguages: readonly string[], originalLanguage: strin
 
 /** Les médias propres du contenu : une variante générée (piste traduite) n'en est pas un. */
 const ownMedia = (media: readonly UnfurlMediaRow[]): readonly UnfurlMediaRow[] => media.filter((entry) => !entry.variantOf);
+
+/**
+ * Les médias que la carte montre, dans l'ordre où le lecteur les voit : ceux du contenu, sinon
+ * ceux de l'original d'une republication — chacun rangé par la première scène de SON canvas.
+ */
+function shownMedia(source: ContentUnfurlSource): readonly UnfurlMediaRow[] {
+  const owner: Readable = ownMedia(source.media).length > 0 || source.repostOf === null ? source : source.repostOf;
+  return mediaInSceneOrder(ownMedia(owner.media), owner.storyEffects);
+}
 
 export function composeContentUnfurl(params: {
   readonly source: ContentUnfurlSource | null;
@@ -303,7 +355,7 @@ export function composeContentUnfurl(params: {
 
   const ownText = cleanUserText(source.content, TEXT_MAX);
   const readable: Readable = ownText === null && source.repostOf !== null ? source.repostOf : source;
-  const media = ownMedia(source.media).length > 0 || source.repostOf === null ? ownMedia(source.media) : ownMedia(source.repostOf.media);
+  const media = shownMedia(source);
 
   const robotLanguages = acceptedLanguages(acceptLanguage);
   const lang = copyLanguage(robotLanguages, readable.originalLanguage);
@@ -331,6 +383,8 @@ export function composeContentUnfurl(params: {
   const ogCard = contentOgCard({ source, language: lang, now });
   const video = playableVideoOfFirstVisual(media);
   const visual = firstVisual(media);
+  const ogAudio = ogCard === null ? null : ogAudioOf(media);
+  const audio: UnfurlAudio | null = ogAudio === null ? null : { url: contentOgAudioUrl(source.id, ogAudio), type: ogAudio.type };
   const imageUrl = ogCard === null ? generic.imageUrl : contentOgImageUrl({ postId: source.id, language: lang, card: ogCard });
   const squareImage = ogCard === null
     ? undefined
@@ -349,6 +403,7 @@ export function composeContentUnfurl(params: {
     card: 'summary_large_image',
     ogType: video === null ? 'article' : 'video.other',
     video,
+    audio,
     indexable: params.indexable === true,
     canonicalUrl: url,
     squareImage,
@@ -400,7 +455,7 @@ function ogImageRefOf(entry: UnfurlMediaRow): OgImageRef | null {
 }
 
 function ogFaceOf(media: readonly UnfurlMediaRow[], text: string | null): OgFace {
-  const first = media.find((entry) => natureOf(entry) !== null);
+  const first = leadMedia(media);
   const nature = first === undefined ? null : natureOf(first);
   const durationMs = first?.duration !== null && first?.duration !== undefined && first.duration > 0 ? first.duration : null;
   if (first !== undefined && nature === 'video') {
@@ -453,7 +508,7 @@ export function contentOgCard(params: {
   const ownText = cleanUserText(source.content, TEXT_MAX);
   const showsOriginal = ownText === null && ownMedia(source.media).length === 0 && source.repostOf !== null && source.repostOfId !== null;
   const readable: Readable = ownText === null && source.repostOf !== null ? source.repostOf : source;
-  const media = ownMedia(source.media).length > 0 || source.repostOf === null ? ownMedia(source.media) : ownMedia(source.repostOf.media);
+  const media = shownMedia(source);
   return {
     seedId: showsOriginal ? (source.repostOfId as string) : source.id,
     authorName: cleanUserText(author.displayName, NAME_MAX) ?? `@${username}`,
@@ -463,4 +518,14 @@ export function contentOgCard(params: {
     kindLabel: UNFURL_COPY[language].contentKind[source.type],
     face: ogFaceOf(media, servedText(readable, [language]))
   };
+}
+
+/**
+ * Le son que la porte `og.audio` sert (#24427), sous la MÊME loi que la page et l'image : `null`
+ * pour tout contenu qu'un lecteur sans compte ne peut pas lire, ou qui ne s'annonce pas par un son.
+ */
+export function contentOgAudio(params: { readonly source: ContentUnfurlSource | null; readonly now: Date }): OgAudioSource | null {
+  const { source, now } = params;
+  if (contentOgCard({ source, language: DEFAULT_LANGUAGE, now }) === null || source === null) return null;
+  return ogAudioOf(shownMedia(source));
 }

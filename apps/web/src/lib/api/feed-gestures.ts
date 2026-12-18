@@ -15,7 +15,7 @@ import { dailyGestureLimitOf, dailyGestureLimitText, type DailyGestureLimit } fr
 import type { FeedInfiniteData, FeedPost } from './feed-pages';
 import type { ApiResult, HttpTransport } from './http';
 import { outcomeOf } from './outcome';
-import { writeStoryLiked } from './story-card-sync';
+import { writeStoryBookmarkCount, writeStoryBookmarked, writeStoryLiked } from './story-card-sync';
 
 /**
  * LE PORT DES GESTES D'UNE PUBLICATION (#6278) — aimer et enregistrer, le
@@ -138,6 +138,12 @@ const servedBookmarkCount = (data: unknown): number | undefined => {
 export async function performPostGesture(params: {
   readonly postId: string;
   readonly kind: PostToggleKind;
+  /**
+   * L'état que l'HÔTE peint, quand aucune caisse de cartes ne tient la
+   * publication — le lecteur de stories (#22636) ouvre des stories qu'aucun
+   * écran de cartes n'a servies. Une carte connue fait foi sur lui.
+   */
+  readonly current?: boolean;
   readonly deps: PostGestureDeps;
 }): Promise<PostGestureResult> {
   const { postId, kind, deps } = params;
@@ -151,7 +157,7 @@ export async function performPostGesture(params: {
      qu'une caisse déduisait « pas aimée » et envoyait un `POST` (ajouter) sur
      le geste qui voulait RETIRER. */
   const known = findCardPost(deps.queryClient, postId);
-  const on = !gestureIsOn(known, kind);
+  const on = !(known === undefined ? params.current === true : gestureIsOn(known, kind));
   /* LA PLACE DE LA LIGNE DANS LE CORPUS ENREGISTRÉ, relevée AVANT l'optimiste :
      après, la ligne n'y est plus. Absente du corpus (on enregistre depuis le
      Flux), la place est la TÊTE — un enregistrement neuf est le plus récent —,
@@ -170,6 +176,8 @@ export async function performPostGesture(params: {
     /* LA CARTE D'UNE STORY (#22630) : son cœur atteint aussi le lecteur, qui lit une autre forme. */
     if (kind === 'like') writeStoryLiked(deps.queryClient, { storyId: postId, on: value });
     if (kind !== 'bookmark') return;
+    /* LE MARQUE-PAGE D'UNE STORY (#22636) : le lecteur le lit dans sa forme à lui. */
+    writeStoryBookmarked(deps.queryClient, { storyId: postId, on: value });
     writeCardCache<FeedInfiniteData>(deps.queryClient, BOOKMARKS_QUERY_KEY, (data) => {
       if (!value) return withoutBookmark(data, postId);
       return slot === null ? data : withBookmark(data, slot);
@@ -187,6 +195,7 @@ export async function performPostGesture(params: {
       if (count !== undefined) {
         const served = { postId, kind, count };
         updateCardPost(deps.queryClient, postId, (post) => withServedCount(post, served));
+        writeStoryBookmarkCount(deps.queryClient, { storyId: postId, count });
       }
       return { ok: true };
     }

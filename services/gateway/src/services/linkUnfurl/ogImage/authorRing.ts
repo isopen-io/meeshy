@@ -7,8 +7,8 @@
  * au magasin de la passerelle (`assets/packs/<sha16>.json`), vérifié contre son
  * empreinte. Le rendu est celui de référence (`avatarRingSvg`) : le trait et
  * l'ornement FIXES. Les films illustrés (`decor.back` / `decor.front`) et la couche
- * Lottie ne se dessinent pas dans une image fixe ; l'anneau fixe, leur image de repli
- * sur tous les clients, les représente.
+ * Lottie se dessinent à leur première image (#22637, `authorDecor.ts`), lus par
+ * `readStoredPackAsset` ; l'anneau fixe reste leur image de repli.
  *
  * Un contour d'un pack COMMUNAUTAIRE (contrat en base, pas au magasin) ne se lit pas
  * ici : `null`, l'avatar sans décoration. Tout échec rend `null`, jamais une erreur.
@@ -16,8 +16,10 @@
 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseAvatarRingPackContract, type AvatarRingDesign } from '@meeshy/shared/types/avatar-ring-design';
+import type { PackAssetRef } from '@meeshy/shared/types/content-pack';
 import type { PackIndexEntry } from '@meeshy/shared/types/content-pack-index';
 import { participantProfileDecor } from '../../appearance/profileDecor';
 import { resolvePackAssetsDir, startupPackIndex, type PackIndex } from '../../packs/PackIndex';
@@ -46,6 +48,17 @@ function readStoredContract(src: string, sha256: string): string | null {
   })();
   contracts.set(key, text);
   return text;
+}
+
+/**
+ * Un film du magasin des packs (#22637) — le cadre illustré ou la couche animée d'un contour —
+ * par sa référence : son adresse `<sha16>.json`, lue sous le magasin et rendue seulement si son
+ * empreinte est la sienne. `null` sinon, jamais une erreur.
+ */
+export async function readStoredPackAsset(ref: PackAssetRef): Promise<Buffer | null> {
+  if (!CONTRACT_SRC.test(ref.src)) return null;
+  const bytes = await readFile(join(resolvePackAssetsDir(), ref.src)).catch(() => null);
+  return bytes !== null && createHash('sha256').update(bytes).digest('hex') === ref.sha256 ? bytes : null;
 }
 
 const DEFAULT_SOURCES: OgRingSources = { index: startupPackIndex, readContract: readStoredContract };

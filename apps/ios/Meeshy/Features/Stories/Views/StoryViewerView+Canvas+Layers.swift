@@ -227,7 +227,7 @@ extension StoryCardView {
                 onScrubStateChanged: onScrubStateChanged,
                 pauseTimer: pauseTimer,
                 loadStoryComments: loadStoryComments,
-                saveService: .shared, participationStore: .shared
+                saveService: .shared, participationStore: .shared, bookmarkStore: .shared
             )
                 .frame(maxHeight: sidebarMaxHeight)
                 // 16pt clears the iPhone Pro rounded-corner radius at the

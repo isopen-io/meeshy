@@ -58,7 +58,7 @@ final class ContentCardStoreTests: XCTestCase {
         let viewer: Viewer
     }
 
-    private func makeSUT(languages: [String] = []) -> SUT {
+    private func makeSUT(languages: [String] = [], pendingLike: Bool? = nil) -> SUT {
         let posts = MockPostService()
         let stories = MockStoryService()
         let links = MockTrackedLinkResolver()
@@ -68,7 +68,8 @@ final class ContentCardStoreTests: XCTestCase {
         let store = ContentCardStore(
             posts: posts, stories: stories, feedPosts: feed, links: links,
             languages: MockLanguageProvider(preferredLanguages: languages),
-            viewerId: { viewer.id }, now: { clock.now }
+            viewerId: { viewer.id }, now: { clock.now },
+            pendingLike: { _ in pendingLike.map { StoryQueuedLike(liked: $0, emoji: nil) } }
         )
         return SUT(store: store, posts: posts, stories: stories, feed: feed, links: links, clock: clock, viewer: viewer)
     }
@@ -157,6 +158,19 @@ final class ContentCardStoreTests: XCTestCase {
 
         XCTAssertEqual(sut.stories.cacheCallCount, 1)
         XCTAssertEqual(sut.stories.lastCachedPost?.id, Self.postId)
+    }
+
+    /// #22635 — un j'aime de story encore en file : la version servie ne l'a pas
+    /// reçu. Versée au cache des stories, elle écraserait dans le tray le cœur
+    /// que le geste a allumé (`refreshFromCachedPostIfAvailable`).
+    func test_refresh_aStoryWithALikeStillQueued_doesNotFeedTheStoriesCache() async {
+        let sut = makeSUT(pendingLike: true)
+        sut.posts.getPostResult = .success(makePost(type: "STORY"))
+
+        let resolution = await sut.store.refresh(direct)
+
+        XCTAssertNotNil(card(of: resolution), "la carte se montre quand même")
+        XCTAssertEqual(sut.stories.cacheCallCount, 0, "le tray garde le j'aime en file")
     }
 
     func test_refresh_aPost_leavesTheStoriesCacheAlone() async {

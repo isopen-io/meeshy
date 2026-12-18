@@ -117,6 +117,19 @@ class StoryViewerServedEngagementTest {
     }
 
     @Test
+    fun `a story opened from its author's ring is re-read by its id like a named one (#22635)`() = runTest(dispatcher) {
+        coEvery { stories.cachedStories() } returns listOf(story("s1", 2, reactions = mapOf("❤️" to 1)))
+        coEvery { posts.revalidatedPost("s1") } returns NetworkResult.Success(story("s1", 2, reactions = mapOf("❤️" to 6), mine = listOf("❤️")))
+
+        val vm = viewer(storyId = null)
+
+        assertThat(vm.state.value.current?.id).isEqualTo("s1")
+        assertThat(vm.state.value.reactionCount).isEqualTo(6)
+        assertThat(vm.state.value.myReactions).containsExactly("❤️")
+        assertThat(vm.state.value.isLoading).isFalse()
+    }
+
+    @Test
     fun `a story alone opens at index zero with the server's counts`() = runTest(dispatcher) {
         coEvery { stories.cachedStories() } returns listOf(story("s1", 2))
         coEvery { posts.revalidatedPost("s1") } returns NetworkResult.Success(story("s1", 2, reactions = mapOf("❤️" to 7), mine = listOf("❤️")))

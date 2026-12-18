@@ -32,8 +32,8 @@ import type { Readable } from 'node:stream';
 import type { MediaObjectStore } from '../../storage/objects/MediaObjectStore';
 import type { OgCard, OgFormat } from './faces';
 
-/** À monter dès que le dessin change : toutes les clés changent avec elle. 2 : la zone auteur montre l'avatar, l'humeur et la décoration (#22628). */
-export const OG_IMAGE_RECIPE = 2;
+/** À monter dès que le dessin change : toutes les clés changent avec elle. 2 : la zone auteur montre l'avatar, l'humeur et la décoration (#22628) ; 3 : les cadres illustrés et animés à leur première image (#22637). */
+export const OG_IMAGE_RECIPE = 3;
 
 const IN_FLIGHT_MAX = 256;
 

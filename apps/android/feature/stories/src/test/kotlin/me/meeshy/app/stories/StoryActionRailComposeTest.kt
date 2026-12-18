@@ -46,6 +46,7 @@ class StoryActionRailComposeTest {
         plan: StoryRailPlan = viewerPlan,
         emphasis: StoryRailEmphasis = StoryRailEmphasis(),
         taps: StoryRailTaps = StoryRailTaps(),
+        counts: StoryRailCounts = StoryRailCounts(),
     ) {
         compose.setContent {
             MeeshyTheme {
@@ -64,6 +65,7 @@ class StoryActionRailComposeTest {
                         onLanguageBounds = {},
                         emphasis = emphasis,
                         taps = taps,
+                        counts = counts,
                     )
                 }
             }
@@ -146,5 +148,39 @@ class StoryActionRailComposeTest {
         compose.onNodeWithContentDescription("Compose").performClick()
 
         assertThat(composed to imaged).isEqualTo(1 to 0)
+    }
+
+    // #22636 — le marque-page : même glyphe et même place qu'aux réels, après Répondre et avant Envoyer.
+
+    @Test
+    fun `the bookmark sits right after reply and right before send`() {
+        show(900.dp)
+
+        val reply = compose.onNodeWithContentDescription("Reply").getUnclippedBoundsInRoot()
+        val bookmark = compose.onNodeWithContentDescription("Add to bookmarks").getUnclippedBoundsInRoot()
+        val send = compose.onNodeWithContentDescription("Send").getUnclippedBoundsInRoot()
+        assertThat(bookmark.top.value).isGreaterThan(reply.bottom.value)
+        assertThat(send.top.value).isGreaterThan(bookmark.bottom.value)
+        assertThat(bookmark.height.value).isAtLeast(48f)
+    }
+
+    @Test
+    fun `tapping the bookmark runs its own gesture and nothing else`() {
+        var bookmarked = 0
+        var sent = 0
+        show(900.dp, taps = StoryRailTaps(onBookmark = { bookmarked++ }, onSend = { sent++ }))
+
+        compose.onNodeWithContentDescription("Add to bookmarks").performClick()
+
+        assertThat(bookmarked to sent).isEqualTo(1 to 0)
+    }
+
+    @Test
+    fun `a bookmarked story announces the removal, its state and its served count`() {
+        show(900.dp, counts = StoryRailCounts(bookmarks = 7, bookmarked = true))
+
+        val node = compose.onNodeWithContentDescription("Remove from bookmarks").fetchSemanticsNode()
+        assertThat(node.config.getOrNull(SemanticsProperties.StateDescription)).isEqualTo("7, Active")
+        assertThat(compose.onAllNodesWithContentDescription("Add to bookmarks").fetchSemanticsNodes()).isEmpty()
     }
 }

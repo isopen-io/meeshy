@@ -62,14 +62,22 @@ async function readCapped(stream: Readable, max: number): Promise<Buffer | null>
   return Buffer.concat(chunks);
 }
 
-export function storedMediaImageLoader(source: StoredBytesSource = {}, max = OG_SOURCE_IMAGE_BYTES_MAX): OgImageLoader {
-  return async (ref) => {
-    if (!isSafeStorageKey(ref.key)) return null;
-    const filePath = path.join(uploadRootOf(source), ref.key);
+/** Les octets d'un fichier du stockage, par sa clé : absent, scellé, plus lourd que `max` ou seau muet, `null`. */
+export type StoredMediaBytesReader = (key: string) => Promise<Buffer | null>;
+
+export function storedMediaBytesReader(source: StoredBytesSource = {}, max = OG_SOURCE_IMAGE_BYTES_MAX): StoredMediaBytesReader {
+  return async (key) => {
+    if (!isSafeStorageKey(key)) return null;
+    const filePath = path.join(uploadRootOf(source), key);
     if ((await atRestSealingOf(filePath, source)).kind === 'sealed') return null;
     const stored = await locateStoredBytes(filePath, source);
     if (stored === null || isBucketUnavailable(stored) || stored.size > max) return null;
     const stream = await stored.open();
     return stream === null ? null : readCapped(stream, max);
   };
+}
+
+export function storedMediaImageLoader(source: StoredBytesSource = {}, max = OG_SOURCE_IMAGE_BYTES_MAX): OgImageLoader {
+  const read = storedMediaBytesReader(source, max);
+  return (ref) => read(ref.key);
 }

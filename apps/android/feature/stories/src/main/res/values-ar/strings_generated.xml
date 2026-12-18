@@ -225,6 +225,7 @@
     <string name="my_stories_upload_title">جارٍ النشر…</string>
     <string name="my_stories_viewers">المشاهدات</string>
     <string name="share_story_text">🔗 قصة %1$s: %2$s</string>
+    <string name="stories_action_bookmark">إضافة إلى المفضلة</string>
     <string name="stories_action_delete">حذف</string>
     <string name="stories_action_mute">كتم</string>
     <string name="stories_action_react">تفاعل</string>
@@ -236,6 +237,7 @@
     <string name="stories_action_share">مشاركة</string>
     <string name="stories_action_sound">الصوت</string>
     <string name="stories_action_translations">الترجمات</string>
+    <string name="stories_action_unbookmark">إزالة من المفضلة</string>
     <string name="stories_action_views">المشاهدات</string>
     <string name="stories_add">إضافة</string>
     <string name="stories_audience_picker_cancel">إلغاء</string>
