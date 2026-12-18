@@ -1,5 +1,6 @@
 package me.meeshy.app.chat
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -38,22 +39,25 @@ import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
-/** Au-dessus du compositeur : la clé de sécurité du contact a changé (#18982), jusqu'à « Compris ». */
+/**
+ * Au-dessus du compositeur : la clé de sécurité du contact a changé (#18982) ou il a un appareil de plus (#24342), jusqu'à
+ * « Compris ». « Vérifier » ouvre son numéro de sécurité (#24451) et ne marque rien lu.
+ */
 @Composable
-internal fun PeerSecurityKeyBannerHost(controller: PeerSecurityKeyController?, accentColor: Color) {
+internal fun PeerSecurityKeyBannerHost(controller: PeerSecurityKeyController?, accentColor: Color, onVerify: () -> Unit) {
     val banner by (controller?.banner ?: NO_BANNER).collectAsStateWithLifecycle()
     MeeshyAnimatedVisibility(
         value = banner,
         enter = expandVertically() + fadeIn(),
         exit = shrinkVertically() + fadeOut(),
         label = "e2ee-peer-security-key-banner",
-    ) { shown -> PeerSecurityKeyBannerRow(shown, accentColor, onRead = { controller?.markRead(shown) }) }
+    ) { shown -> PeerSecurityKeyBannerRow(shown, accentColor, onVerify, onRead = { controller?.markRead(shown) }) }
 }
 
 @Composable
-private fun PeerSecurityKeyBannerRow(banner: PeerSecurityKeyBanner, accentColor: Color, onRead: () -> Unit) {
-    val title = if (banner.peerFirstName.isEmpty()) stringResource(R.string.chat_security_key_changed_anonymous)
-    else stringResource(R.string.chat_security_key_changed, banner.peerFirstName)
+private fun PeerSecurityKeyBannerRow(banner: PeerSecurityKeyBanner, accentColor: Color, onVerify: () -> Unit, onRead: () -> Unit) {
+    val wording = banner.wording
+    val title = if (banner.peerFirstName.isEmpty()) stringResource(wording.anonymous) else stringResource(wording.named, banner.peerFirstName)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -67,19 +71,25 @@ private fun PeerSecurityKeyBannerRow(banner: PeerSecurityKeyBanner, accentColor:
         Column(modifier = Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
             Text(title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MeeshyTheme.tokens.textPrimary)
             Text(
-                text = stringResource(R.string.chat_security_key_changed_detail),
+                text = stringResource(wording.detail),
                 style = MaterialTheme.typography.bodySmall,
                 color = MeeshyTheme.tokens.textSecondary,
             )
         }
-        TextButton(onClick = onRead, modifier = Modifier.heightIn(min = 48.dp).testTag("conversation.e2ee.securityKeyChanged.read")) {
-            Text(
-                text = stringResource(R.string.chat_security_key_changed_read),
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = accentColor,
-            )
-        }
+        BannerAction(R.string.chat_security_key_changed_verify, "conversation.e2ee.securityKeyChanged.verify", accentColor, onVerify)
+        BannerAction(R.string.chat_security_key_changed_read, "conversation.e2ee.securityKeyChanged.read", accentColor, onRead)
+    }
+}
+
+@Composable
+private fun BannerAction(@StringRes label: Int, tag: String, accentColor: Color, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp).testTag(tag)) {
+        Text(
+            text = stringResource(label),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = accentColor,
+        )
     }
 }
 

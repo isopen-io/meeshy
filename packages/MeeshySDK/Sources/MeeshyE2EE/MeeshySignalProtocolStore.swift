@@ -14,7 +14,9 @@ import LibSignalClient
 /// connu d'un contact, et un appareil AJOUTÉ chez un contact aux appareils
 /// connus, laissent une trace datée dans la transaction même (#13196, #24342,
 /// `E2EEPeerIdentityChange`), que le fil dit jusqu'à ce qu'elle soit lue. Le
-/// refus strict et les numéros de sécurité comparables restent à venir (#12520).
+/// numéro de sécurité de chaque appareil d'un contact se compare par QR
+/// (`E2EESafetyNumbers`, #12520), et la marque « vérifié » d'une clé remplacée
+/// s'efface ici même. Le refus strict reste à venir.
 public final class MeeshySignalProtocolStore: IdentityKeyStore, PreKeyStore, SignedPreKeyStore, KyberPreKeyStore,
     SessionStore, SenderKeyStore, Sendable
 {
@@ -51,11 +53,17 @@ public final class MeeshySignalProtocolStore: IdentityKeyStore, PreKeyStore, Sig
     public func saveIdentity(_ identity: IdentityKey, for address: ProtocolAddress, context: StoreContext) throws -> IdentityChange {
         let records = try transaction(context)
         let serialized = identity.serialize()
-        let previous = try records.load(.remoteIdentity, Self.key(address))
+        let previous = try E2EEPeerIdentityRecords.knownIdentity(of: address.name, deviceId: address.deviceId, in: records)
         try records.save(serialized, as: .remoteIdentity, Self.key(address))
         guard previous != serialized else { return .newOrUnchanged }
-        if let change = try contactChange(replacing: previous, for: address, in: records) {
+        let path: E2EEPeerIdentityRecords.Path = context is E2EEReceivingTransaction ? .receiving : .sending
+        if let change = try contactChange(replacing: previous, for: address, on: path, in: records) {
             try E2EEPeerIdentityRecords.note(change, userId: address.name, deviceId: address.deviceId, at: now(), in: records)
+            // #12520 — la marque « vérifié » ne valait que pour la clé remplacée :
+            // elle part dans la transaction qui range la nouvelle.
+            if change == .keyReplaced {
+                try E2EEPeerVerificationRecords.clear(of: address.name, deviceId: address.deviceId, in: records)
+            }
         }
         return previous == nil ? .newOrUnchanged : .replacedExisting
     }
@@ -63,14 +71,18 @@ public final class MeeshySignalProtocolStore: IdentityKeyStore, PreKeyStore, Sig
     /// Ce qu'une clé neuve dit d'un CONTACT : remplacée sous un numéro connu
     /// (#13196), ou un appareil ajouté à ceux qu'on lui connaissait (#24342).
     /// Mes propres appareils n'en disent rien : ils passent par l'épingle (spec
-    /// § 3.5). Tant que les appareils d'un contact ne sont pas connus — avant la
-    /// première remise qui les sert tous —, ils s'apprennent sans rien signaler.
+    /// § 3.5). Tant que les appareils d'un contact ne sont pas connus sur le
+    /// chemin par lequel la clé arrive (`E2EEReceivingTransaction` dit la
+    /// réception ; sinon c'est un envoi), ils s'y apprennent sans rien signaler.
+    /// La clé connue se cherche sans tenir compte de la casse du compte :
+    /// `BOB.1` n'est pas un autre appareil que `bob.1`.
     private func contactChange(
-        replacing previous: Data?, for address: ProtocolAddress, in records: any E2EERecordTransaction
+        replacing previous: Data?, for address: ProtocolAddress, on path: E2EEPeerIdentityRecords.Path,
+        in records: any E2EERecordTransaction
     ) throws -> E2EEPeerIdentityChange.Kind? {
         if let ownUserId, E2EEAccountId.same(address.name, ownUserId) { return nil }
         guard previous == nil else { return .keyReplaced }
-        return try E2EEPeerIdentityRecords.devicesAreKnown(of: address.name, in: records) ? .deviceAdded : nil
+        return try E2EEPeerIdentityRecords.devicesAreKnown(of: address.name, on: path, in: records) ? .deviceAdded : nil
     }
 
     /// TOFU avec alerte pour un contact, dans les deux sens : un changement

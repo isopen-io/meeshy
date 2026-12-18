@@ -143,7 +143,8 @@ final class SheetToolbarSemanticsTests: XCTestCase {
             "InviteFriendsSheet.swift",
             "MagicLinkView.swift",
             "MyStoriesView.swift",
-            "SecurityVerificationView.swift",
+            // #12520 — `SecurityVerificationView.swift` en sort : réécrite sur
+            // le numéro réel, elle ferme par `.confirmationAction`.
             // #9727 — `StoryViewerView+Content.swift` en sort : sa feuille « Vues »
             // a quitté l'hôte (`PublicationViewersSheet.swift`) et y ferme par
             // `.cancellationAction`.

@@ -36,8 +36,8 @@ final class EndToEndPeerSecurityNoticeTests: XCTestCase {
             }
         }
 
-        func hasUnsettledSecurityChange(of peerUserId: String, as account: String) async -> Bool {
-            lock.withLock { !(changes[peerUserId] ?? []).isEmpty }
+        func securityStanding(of peerUserId: String, as account: String) async -> EndToEndPeerStanding {
+            lock.withLock { EndToEndPeerStanding(devicesKnown: true, hasUnreadChange: !(changes[peerUserId] ?? []).isEmpty) }
         }
 
         var securityRevisions: AnyPublisher<Void, Never> { subject.eraseToAnyPublisher() }
@@ -74,6 +74,22 @@ final class EndToEndPeerSecurityNoticeTests: XCTestCase {
         XCTAssertNil(EndToEndPeerSecurityBannerRule.notice(sealsEndToEnd: true, isDirect: true, unread: []))
         XCTAssertNil(EndToEndPeerSecurityBannerRule.notice(sealsEndToEnd: false, isDirect: true, unread: unread))
         XCTAssertNil(EndToEndPeerSecurityBannerRule.notice(sealsEndToEnd: true, isDirect: false, unread: unread))
+    }
+
+    // MARK: - Le contact dont le bandeau ouvre le numéro de sécurité (#12520)
+
+    func test_verificationTarget_endToEndDirectWithAPeer_isThatPeerForThatAccount() {
+        let target = EndToEndPeerVerificationTarget.of(sealsEndToEnd: true, isDirect: true, peerUserId: "bob", account: "alice")
+
+        XCTAssertEqual(target, EndToEndPeerVerificationTarget(peerUserId: "bob", account: "alice"))
+    }
+
+    func test_verificationTarget_anythingElse_isNone() {
+        XCTAssertNil(EndToEndPeerVerificationTarget.of(sealsEndToEnd: false, isDirect: true, peerUserId: "bob", account: "alice"))
+        XCTAssertNil(EndToEndPeerVerificationTarget.of(sealsEndToEnd: true, isDirect: false, peerUserId: "bob", account: "alice"))
+        XCTAssertNil(EndToEndPeerVerificationTarget.of(sealsEndToEnd: true, isDirect: true, peerUserId: nil, account: "alice"))
+        XCTAssertNil(EndToEndPeerVerificationTarget.of(sealsEndToEnd: true, isDirect: true, peerUserId: "", account: "alice"))
+        XCTAssertNil(EndToEndPeerVerificationTarget.of(sealsEndToEnd: true, isDirect: true, peerUserId: "bob", account: ""))
     }
 
     func test_title_namedPeer_usesTheFirstNameOnly() {

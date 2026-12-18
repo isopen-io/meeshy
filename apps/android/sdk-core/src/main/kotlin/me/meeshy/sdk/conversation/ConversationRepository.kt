@@ -1,6 +1,7 @@
 package me.meeshy.sdk.conversation
 
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
+import me.meeshy.sdk.e2ee.PlaintextErasureLedger
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -89,6 +90,8 @@ class ConversationRepository @Inject constructor(
     private val openingMemory: ConversationOpeningMemory = ConversationOpeningMemory(),
     /** #23241 / #23275 — le cache de personnes que la liste alimente, et qui complète ses personnes réduites. */
     identities: ConversationIdentities = ConversationIdentities.None,
+    /** #24409 — où MON geste de suppression ou de fermeture, une fois répondu, inscrit le vidage du coffre e2ee. */
+    private val plaintextErasures: PlaintextErasureLedger? = null,
 ) {
     /** conversationId → instant this client created it ([RecentlyCreatedMerge]); guarded by itself. */
     private val recentlyCreated = mutableMapOf<String, Long>()
@@ -568,25 +571,20 @@ class ConversationRepository @Inject constructor(
         apiCall { conversationApi.leave(id) }
 
     /**
-     * Permanently hides [id] for the calling user only (destructive, confirmed
-     * by the caller UI). No local cache mutation here: the gateway broadcasts
-     * `conversation:deleted` to every one of the caller's own devices, and
-     * [ConversationPurge.onConversationDeleted] ([me.meeshy.app.conversations])
-     * already drops the row once that event round-trips.
+     * « Supprimer pour moi » (destructif, confirmé par l'écran). La ligne quitte la liste à l'écho `conversation:deleted`
+     * ([ConversationPurge.onConversationDeleted]) ; le coffre e2ee, lui, ne se vide que sur la réponse à CETTE demande.
      */
-    suspend fun deleteForMe(id: String): NetworkResult<Unit> =
-        apiCall { conversationApi.deleteForMe(id) }
+    suspend fun deleteForMe(id: String): NetworkResult<Unit> = ownRemoval(id) { conversationApi.deleteForMe(id) }
 
     /**
-     * Ends [id] for EVERY participant (destructive, confirmed by the caller UI;
-     * server-enforced creator-only — the client only gates the affordance). No
-     * local cache mutation here: the gateway broadcasts `conversation:closed` to
-     * every participant's devices, including the closer's own, and
-     * [ConversationPurge.onConversationClosed] ([me.meeshy.app.conversations])
-     * drops the row once that event round-trips — same shape as [deleteForMe].
+     * « Terminer pour tous » (destructif, confirmé par l'écran ; la passerelle fait respecter le droit du créateur). La
+     * ligne quitte la liste à l'écho `conversation:closed` ; le coffre e2ee ne se vide que sur la réponse à CETTE demande.
      */
-    suspend fun deleteForAll(id: String): NetworkResult<Unit> =
-        apiCall { conversationApi.deleteForAll(id) }
+    suspend fun deleteForAll(id: String): NetworkResult<Unit> = ownRemoval(id) { conversationApi.deleteForAll(id) }
+
+    /** #24409 — mon geste, et la réponse de la passerelle à MA requête : seule voie qui vide le coffre d'une conversation. */
+    private suspend fun ownRemoval(id: String, call: suspend () -> ApiResponse<Unit>): NetworkResult<Unit> =
+        apiCall(call).also { answer -> plaintextErasures?.recordOwnConversationRemoval(id, answer) }
 
     /**
      * One cursor page of [id]'s member roster, optionally filtered server-side by

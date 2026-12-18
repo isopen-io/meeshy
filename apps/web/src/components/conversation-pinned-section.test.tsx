@@ -7,6 +7,7 @@ import type { ConversationsDeps } from '@/lib/api/conversations';
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { pinnedMessagesPath } from '@/lib/api/pinned-messages';
 import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
+import { endToEndRegimeLedger } from '@/lib/end-to-end-regime-ledger';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadConversationManageCatalog } from '@/lib/i18n-conversation-manage-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -59,6 +60,7 @@ afterAll(async () => {
 
 afterEach(() => {
   act(() => root?.unmount());
+  endToEndRegimeLedger.getState().reset();
   container?.remove();
   container = null;
   root = null;
@@ -94,6 +96,29 @@ const one = (selector: string) => document.querySelector<HTMLElement>(selector);
 const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
 
 describe('les messages épinglés vivent dans les détails, comme iOS', () => {
+  test('#24341 — une épingle servie sur une ligne chiffrée de bout en bout ne se montre pas ; celle d’une ligne lisible reste', async () => {
+    await mount(
+      depsReplying(
+        reply([
+          pinned('m1', { isEncrypted: true, encryptionMode: 'e2ee', content: '[Encrypted]' }),
+          pinned('m2', { isEncrypted: true, content: 'Envoie-moi le code' }),
+          pinned('m3', { isEncrypted: true, encryptionMode: 'server' }),
+        ]),
+      ),
+    );
+    const rows = all('[data-conversation-pinned-row]');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.textContent).toContain('Nour Haddad');
+    expect(document.body.textContent).not.toContain('code');
+  });
+
+  test('#24341 — dans une conversation apprise chiffrée, aucune épingle servie ne se montre, même sur un clair', async () => {
+    endToEndRegimeLedger.getState().learnEndToEnd('c1');
+    await mount(depsReplying(reply([pinned('m1', { content: 'Envoie-moi le code' })])));
+    expect(one('[data-conversation-pinned]')).toBeNull();
+    expect(document.body.textContent).not.toContain('code');
+  });
+
   test('aucun épinglé : la section ne se montre pas', async () => {
     await mount(depsReplying(reply([])));
     expect(one('[data-conversation-pinned]')).toBeNull();

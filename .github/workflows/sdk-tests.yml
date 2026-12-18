@@ -135,6 +135,7 @@ on:
       # le miroir Swift.
       - 'packages/shared/fixtures/e2ee-content/**'
       - 'packages/shared/fixtures/e2ee-signal/**'
+      - 'packages/shared/fixtures/e2ee-safety-number/**'
       - 'packages/shared/types/e2ee-content.ts'
       - 'packages/shared/types/external-interop-compliance.ts'
       - 'packages/LibSignalClient/**'
@@ -243,6 +244,7 @@ on:
       - 'packages/shared/fixtures/libsignal/**'
       - 'packages/shared/fixtures/e2ee-content/**'
       - 'packages/shared/fixtures/e2ee-signal/**'
+      - 'packages/shared/fixtures/e2ee-safety-number/**'
       - 'packages/shared/types/e2ee-content.ts'
       - 'packages/shared/types/external-interop-compliance.ts'
       - 'packages/LibSignalClient/**'

@@ -15,8 +15,8 @@ final class EndToEndSignalMergeTests: XCTestCase {
         return (MessagePersistenceActor(dbWriter: queue, currentUserId: "u-me"), queue)
     }
 
-    private func sealedRow(_ id: String, mode: String = "e2ee") throws -> MessageRecord {
-        var record = MessageRecordFactory.make(localId: id, conversationId: conversationId, senderId: "u-peer", content: "[Encrypted]", state: .sent)
+    private func sealedRow(_ id: String, mode: String = "e2ee", content: String = "[Encrypted]") throws -> MessageRecord {
+        var record = MessageRecordFactory.make(localId: id, conversationId: conversationId, senderId: "u-peer", content: content, state: .sent)
         record.serverId = id
         record.isEncrypted = true
         record.encryptionMode = mode
@@ -60,7 +60,7 @@ final class EndToEndSignalMergeTests: XCTestCase {
 
     func test_aClearConversation_stillTakesTheServersReactions() async throws {
         let (actor, queue) = try makeActor()
-        let seeded = try sealedRow("srv_3", mode: "server")
+        let seeded = try sealedRow("srv_3", mode: "server", content: "bonjour")
         try await queue.write { db in try seeded.insert(db) }
         try await actor.appendReaction(
             localId: "srv_3", reactionId: "r1", messageId: "srv_3", participantId: nil, emoji: "👍", ownerUserId: "u-peer"

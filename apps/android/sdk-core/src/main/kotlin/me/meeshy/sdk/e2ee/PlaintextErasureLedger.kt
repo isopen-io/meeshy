@@ -3,6 +3,7 @@ package me.meeshy.sdk.e2ee
 import androidx.room.withTransaction
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.core.database.entity.MessageEntity
@@ -13,13 +14,15 @@ import me.meeshy.core.database.entity.PlaintextErasureEntity.Companion.SESSION_A
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.conversation.MessageIdReconciliation
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.ConversationVaultErasure
+import me.meeshy.sdk.model.ConversationVaultErasure.Origin
 import me.meeshy.sdk.model.EndToEndRegime
-import me.meeshy.sdk.model.MessageEffectFlags
-import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.sdk.net.MeeshyApi
+import me.meeshy.sdk.net.NetworkResult
 import kotlinx.coroutines.currentCoroutineContext
 import me.meeshy.sdk.session.AccountTicketContext
 import me.meeshy.sdk.session.SessionRepository
+import timber.log.Timber
 
 /**
  * **La file durable des clairs E2EE à retirer du coffre** (#14655, miroir de `MessagePlaintextErasureQueue` et
@@ -28,11 +31,14 @@ import me.meeshy.sdk.session.SessionRepository
  * et [me.meeshy.sdk.e2ee.libsignal.EndToEndPlaintextJanitor] la vide pour le compte de la session. Un coffre verrouillé
  * (#14634) ou une app tuée ne perdent rien : l'inscription attend.
  *
+ * **Ce que la passerelle SERT n'inscrit rien** (#24341) : une page qui porte une pierre tombale, une échéance passée ou une
+ * vue unique « ouverte », une ligne que la fenêtre ne sert plus — la ligne se masque ou sort, le clair reste au coffre.
+ * Seuls s'inscrivent un signal chiffré authentifié, un geste de cet appareil et sa minuterie locale.
+ *
  * Identifiants seuls, jamais de texte. Le `cid_` d'un message n'est retiré que pour SON auteur ([PendingPlaintextErasure]
  * le résout au moment de vider) : un serveur compromis ne fait pas effacer mon texte en le rattachant au message d'un pair.
  *
- * Une suppression lancée ICI n'entre dans la file qu'une fois CONFIRMÉE (réponse du serveur, écho `message:deleted`, page
- * qui la porte) : refusée, elle se rétablit avec son clair (#14656, comme `markDeletedAwaitingConfirmation`, iOS).
+ * Une suppression lancée ICI n'entre dans la file qu'une fois CONFIRMÉE (réponse du serveur à MA demande) : refusée, elle se rétablit avec son clair (#14656, comme `markDeletedAwaitingConfirmation`, iOS).
  */
 @Singleton
 public class PlaintextErasureLedger internal constructor(
@@ -59,24 +65,28 @@ public class PlaintextErasureLedger internal constructor(
         }
     }
 
-    /** Des lignes que Room vient de retirer sans événement (page élaguée) : à appeler dans la transaction du retrait. */
-    public suspend fun recordRemovedRows(rows: Collection<MessageEntity>) {
-        val account = stamp()
-        val entries = rows.filter(::isEndToEnd).map { entryOf(account, it) }
-        if (entries.isNotEmpty()) dao.recordMessages(entries)
+    /**
+     * **MON geste sur cet appareil** (« Supprimer pour moi », « Terminer pour tous ») et la réponse de la passerelle à
+     * MA demande (#24409) : acceptée ou déjà faite, tous les clairs de la conversation partent ; refusée ou coupée,
+     * rien ne s'inscrit. C'est la SEULE entrée d'une conversation dans la file : `conversation:deleted`,
+     * `conversation:closed` et `conversation:obsoleted`, que personne ne signe, n'y mènent plus, écho de mon geste compris
+     * ([ConversationVaultErasure]). L'inscription ne fait jamais échouer le geste.
+     */
+    public suspend fun recordOwnConversationRemoval(conversationId: String, answer: NetworkResult<Unit>) {
+        val refusal = (answer as? NetworkResult.Failure)?.error
+        val erases = ConversationVaultErasure.erases(Origin.OWN_GESTURE, answer is NetworkResult.Success, refusal?.httpStatus, refusal?.code)
+        if (!erases) return
+        try {
+            recordConversation(conversationId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Timber.w("e2ee conversation erasure not recorded: %s", failure.javaClass.simpleName)
+        }
     }
 
-    /** Les messages qu'une page ou une trame SERVIE dit partis (supprimés, échus, vue unique ouverte par moi). */
-    public suspend fun recordServedGone(messages: Collection<ApiMessage>) {
-        val now = clock.nowMillis()
-        val account = stamp()
-        val entries = messages.filter { isEndToEnd(it) && isGoneOnServer(it, now) }
-            .map { entry(account, it.id, it.clientMessageId, authorOf(it)) }
-        if (entries.isNotEmpty()) dao.recordMessages(entries)
-    }
-
-    /** Une conversation supprimée : tous ses clairs composés jusqu'ici partent, même ceux que Room n'a jamais tenus. */
-    public suspend fun recordConversation(conversationId: String) {
+    /** Tous les clairs de la conversation composés jusqu'ici partent, même ceux que Room n'a jamais tenus. */
+    internal suspend fun recordConversation(conversationId: String) {
         if (conversationId.isBlank()) return
         dao.recordConversation(PlaintextErasureEntity(stamp(), KIND_CONVERSATION, conversationId, recordedAt = clock.nowMillis()))
     }
@@ -128,14 +138,7 @@ public class PlaintextErasureLedger internal constructor(
 
     private fun authorOf(message: ApiMessage): String? = message.sender?.resolvedUserId ?: message.senderId
 
-    private fun isEndToEnd(row: MessageEntity): Boolean = row.isEncrypted || EndToEndRegime.isEndToEnd(row.encryptionMode)
-
-    private fun isEndToEnd(message: ApiMessage): Boolean = message.isEncrypted == true || EndToEndRegime.isEndToEnd(message.encryptionMode)
-
-    private fun isGoneOnServer(message: ApiMessage, nowMillis: Long): Boolean =
-        message.deletedAt != null ||
-            isoToEpochMillisOrNull(message.expiresAt)?.let { it <= nowMillis } == true ||
-            (message.consumedByMe == true && message.effects.has(MessageEffectFlags.VIEW_ONCE))
+    private fun isEndToEnd(row: MessageEntity): Boolean = EndToEndRegime.sealsRow(row.isEncrypted, row.encryptionMode)
 
     internal companion object {
         /**

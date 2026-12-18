@@ -8,6 +8,11 @@
 //! sa vérification, la `registrationId` distante d'une session, l'en-tête d'un
 //! premier message, des erreurs qui portent un `code` stable (jamais lu dans
 //! un texte), et l'injection idempotente des clés de base déjà vues.
+//!
+//! Pont v3 (#24452, #12520) : l'empreinte numérique de libsignal
+//! (`Fingerprint`, les 60 chiffres et l'encodage scannable) et sa comparaison
+//! (`ScannableFingerprint::compare`) — le numéro de sécurité d'un appareil de
+//! contact, sans qu'aucune primitive ne soit recomposée côté navigateur.
 //! Le pont ne garde AUCUN état entre deux appels : l'appelant remplit un
 //! `ProtocolStore` éphémère depuis ce qu'il a persisté (identité, pré-clés,
 //! session, identité connue du pair), opère, relit la session mise à jour et
@@ -20,10 +25,11 @@ use std::task::{Context, Poll, Waker};
 use std::time::{Duration, SystemTime};
 
 use libsignal_protocol::{
-    CiphertextMessage, CiphertextMessageType, DeviceId, GenericSignedPreKey, IdentityKey,
+    CiphertextMessage, CiphertextMessageType, DeviceId, Fingerprint, FingerprintError,
+    GenericSignedPreKey, IdentityKey,
     IdentityKeyPair, IdentityKeyStore, KeyPair, KyberPreKeyId, KyberPreKeyRecord,
     KyberPreKeyStore, PreKeyBundle, PreKeyId, PreKeyRecord, PreKeySignalMessage, PreKeyStore,
-    ProtocolAddress, PublicKey, SessionRecord, SessionStore, SignalMessage, SignalProtocolError,
+    ProtocolAddress, PublicKey, ScannableFingerprint, SessionRecord, SessionStore, SignalMessage, SignalProtocolError,
     SignedPreKeyId, SignedPreKeyRecord, SignedPreKeyStore, Timestamp, InMemSignalProtocolStore, kem,
     message_decrypt, message_encrypt, process_prekey_bundle,
 };
@@ -484,4 +490,52 @@ pub fn pre_key_message_info(body: &[u8]) -> Bridged<PreKeyMessageInfo> {
         signed_pre_key_id: u32::from(message.signed_pre_key_id()),
         identity_key: message.identity_key().serialize().into_vec(),
     })
+}
+
+/// Une erreur de l'empreinte numérique : une VERSION que ce libsignal ne
+/// compare pas (« mettez à jour », jamais « différent »), ou un code illisible.
+fn fail_fingerprint(error: FingerprintError) -> JsValue {
+    let code = match error {
+        FingerprintError::VersionMismatch { .. } => "FINGERPRINT_VERSION_MISMATCH",
+        _ => "FINGERPRINT_UNREADABLE",
+    };
+    bridge_error(code, &error)
+}
+
+/// L'empreinte numérique d'une paire d'identités (#12520) : `displayable` est
+/// la chaîne de 60 chiffres de libsignal, `scannable` son encodage protobuf.
+#[wasm_bindgen(getter_with_clone)]
+pub struct NumericFingerprint {
+    pub displayable: String,
+    pub scannable: Vec<u8>,
+}
+
+/// `Fingerprint::new` de libsignal, tel quel : la version, le nombre
+/// d'itérations, l'identifiant stable et la clé d'identité publique (33 octets)
+/// de chaque côté. Les paramètres sont ceux de l'appelant ; rien n'est dérivé ici.
+#[wasm_bindgen(js_name = numericFingerprint)]
+pub fn numeric_fingerprint(
+    version: u32,
+    iterations: u32,
+    local_identifier: &[u8],
+    local_identity_key: &[u8],
+    remote_identifier: &[u8],
+    remote_identity_key: &[u8],
+) -> Bridged<NumericFingerprint> {
+    let local_key = IdentityKey::decode(local_identity_key).map_err(fail_protocol)?;
+    let remote_key = IdentityKey::decode(remote_identity_key).map_err(fail_protocol)?;
+    let fingerprint = Fingerprint::new(version, iterations, local_identifier, &local_key, remote_identifier, &remote_key)
+        .map_err(fail_fingerprint)?;
+    Ok(NumericFingerprint {
+        displayable: fingerprint.display_string().map_err(fail_fingerprint)?,
+        scannable: fingerprint.scannable.serialize().map_err(fail_fingerprint)?,
+    })
+}
+
+/// `ScannableFingerprint::compare` de libsignal : MON encodage scannable contre
+/// les octets lus sur l'écran de l'autre. La comparaison croise les deux
+/// moitiés en temps constant ; lire son propre code rend `false`.
+#[wasm_bindgen(js_name = compareScannableFingerprint)]
+pub fn compare_scannable_fingerprint(mine: &[u8], scanned: &[u8]) -> Bridged<bool> {
+    ScannableFingerprint::deserialize(mine).map_err(fail_fingerprint)?.compare(scanned).map_err(fail_fingerprint)
 }

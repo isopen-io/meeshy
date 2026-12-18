@@ -26,10 +26,14 @@ import me.meeshy.core.e2ee.linking.E2eePairingCandidate
 import me.meeshy.core.e2ee.linking.E2eePairingCode
 import me.meeshy.core.e2ee.open.E2eeEnvelopeOpener
 import me.meeshy.core.e2ee.open.E2eeOpenOutcome
+import me.meeshy.core.e2ee.safety.E2eeSafetyNumbers
 import me.meeshy.core.e2ee.seal.E2eeMessageSealer
 import me.meeshy.core.e2ee.session.E2eeSessionCipher
+import me.meeshy.core.e2ee.signal.E2eeDeletionIntent
+import me.meeshy.core.e2ee.signal.E2eeDeletionIntents
 import me.meeshy.core.e2ee.signal.E2eeSignalInbox
 import me.meeshy.core.e2ee.store.E2eeEnrollmentRecords
+import me.meeshy.core.e2ee.store.E2eeIdentityChange
 import me.meeshy.core.e2ee.store.E2eeIdentityChanges
 import me.meeshy.core.e2ee.store.E2eeLocalDevice
 import me.meeshy.core.e2ee.store.E2eePlaintextEntry
@@ -48,6 +52,8 @@ import me.meeshy.core.e2ee.wire.E2eeSignalReceipt
 import me.meeshy.core.e2ee.wire.E2eeSignalRequest
 import me.meeshy.core.e2ee.wire.LibsignalSendRequest
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.e2ee.SafetyNumber
+import me.meeshy.sdk.model.e2ee.SafetyNumberScan
 import timber.log.Timber
 
 /**
@@ -63,12 +69,13 @@ import timber.log.Timber
 public class EndToEndMessagingRuntime @Inject internal constructor(
     @ApplicationContext private val context: Context,
     private val directory: RetrofitE2eeDirectoryClient,
-) : EndToEndSignaling {
+) : EndToEndSignaling, EndToEndDeletionJournal {
     private class Ready(
         val device: E2eeLocalDevice,
         val sealer: E2eeMessageSealer,
         val opener: E2eeEnvelopeOpener,
         val linking: E2eeOwnDeviceLinking,
+        val safetyNumbers: E2eeSafetyNumbers,
     )
 
     private val preparation = Mutex()
@@ -94,7 +101,10 @@ public class EndToEndMessagingRuntime @Inject internal constructor(
 
     private val _identityVersion = MutableStateFlow(0L)
 
-    /** Avance dès qu'une clé de contact a PU changer (envoi, réception) ou a été lue : l'alerte du fil se relit (#18982). */
+    /**
+     * Avance dès qu'une clé de contact a PU changer (envoi, réception), a été lue (#18982) ou vient d'être comparée
+     * (#24451) : l'alerte du fil et les numéros de sécurité se relisent.
+     */
     internal val identityVersion: StateFlow<Long> = _identityVersion.asStateFlow()
 
     /** L'installation de ce compte, enrôlée une fois ; celle d'un autre compte est oubliée. */
@@ -106,9 +116,12 @@ public class EndToEndMessagingRuntime @Inject internal constructor(
             val cipher = E2eeSessionCipher(enrolled.device.address, enrolled.identity, vault)
             Ready(
                 enrolled.device,
-                E2eeMessageSealer(enrolled.device, cipher, directory, vault),
+                E2eeMessageSealer(enrolled.device, cipher, directory, vault) {
+                    Timber.w("e2ee peer devices not settled: %s", it.javaClass.simpleName)
+                },
                 E2eeEnvelopeOpener(enrolled.device, cipher, directory, vault),
                 E2eeOwnDeviceLinking(enrolled, cipher, directory, vault),
+                E2eeSafetyNumbers(enrolled, vault),
             ).also { ready = it }
         }
     }
@@ -216,9 +229,12 @@ public class EndToEndMessagingRuntime @Inject internal constructor(
         publish(outcomes)
     }
 
-    /** Les changements de clé de [peerUserId] que [userId] n'a pas encore lus ; aucun coffre n'est créé pour le savoir. */
-    internal suspend fun unreadIdentityChanges(userId: String, peerUserId: String): Set<String> {
-        if (!holdsVault()) return emptySet()
+    /**
+     * Les événements d'identité de [peerUserId] (clé remplacée, appareil ajouté) que [userId] n'a pas encore lus ; aucun
+     * coffre n'est créé pour le savoir.
+     */
+    internal suspend fun unreadIdentityChanges(userId: String, peerUserId: String): List<E2eeIdentityChange> {
+        if (!holdsVault()) return emptyList()
         return withContext(Dispatchers.IO) {
             runCatching {
                 vault.read { reader ->
@@ -227,7 +243,23 @@ public class EndToEndMessagingRuntime @Inject internal constructor(
             }
                 .onFailure { Timber.e("e2ee identity changes unreadable: %s", it.javaClass.simpleName) }
                 .getOrDefault(emptyList())
-                .map { it.id }.toSet()
+        }
+    }
+
+    /**
+     * `true` tant qu'un événement d'identité de [peerUserId] n'est pas lu — ou qu'on ne peut pas le savoir (coffre absent,
+     * illisible, ou d'un autre compte) : ce qui détruit un clair sur la parole de ce contact attend (#24341).
+     */
+    internal suspend fun identityUnsettled(userId: String, peerUserId: String): Boolean {
+        if (!holdsVault()) return true
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                vault.read { reader ->
+                    E2eeEnrollmentRecords.load(reader)?.isMe(userId) != true || E2eeIdentityChanges.of(peerUserId, reader).isNotEmpty()
+                }
+            }
+                .onFailure { Timber.e("e2ee identity standing unreadable: %s", it.javaClass.simpleName) }
+                .getOrDefault(true)
         }
     }
 
@@ -240,6 +272,33 @@ public class EndToEndMessagingRuntime @Inject internal constructor(
             }
         }.onFailure { Timber.w("e2ee identity changes not acknowledged: %s", it.javaClass.simpleName) }
         _identityVersion.update { it + 1 }
+    }
+
+    /**
+     * Les numéros de sécurité de [peerUserId] (#12520, #24451), un par appareil avec lequel ce téléphone a une session,
+     * calculés sur les clés du COFFRE. `null` : on ne peut pas le savoir (aucun coffre, coffre illisible ou d'un autre
+     * compte, installation pas prête). Aucun coffre n'est créé pour le savoir.
+     */
+    internal suspend fun safetyNumbers(userId: String, peerUserId: String): List<SafetyNumber>? {
+        if (!holdsVault()) return null
+        return runCatching {
+            val device = ready(userId)
+            withContext(Dispatchers.IO) { device.safetyNumbers.numbers(peerUserId) }
+        }.onFailure { Timber.w("e2ee safety numbers unreadable: %s", it.javaClass.simpleName) }.getOrNull()
+    }
+
+    /**
+     * Compare le texte d'un QR lu aux numéros de [peerUserId] ; une correspondance marque l'appareil vérifié AU COFFRE, et
+     * rien ne part au serveur. `null` : rien n'a été comparé. Journal : jamais le texte lu, une clé ni un numéro.
+     */
+    internal suspend fun verifySafetyNumber(userId: String, peerUserId: String, qrPayload: String): SafetyNumberScan? {
+        if (!holdsVault()) return null
+        return runCatching {
+            val device = ready(userId)
+            withContext(Dispatchers.IO) { device.safetyNumbers.verify(qrPayload, peerUserId) }
+        }.onFailure { Timber.w("e2ee safety number not compared: %s", it.javaClass.simpleName) }
+            .getOrNull()
+            .also { _identityVersion.update { it + 1 } }
     }
 
     internal suspend fun ownDevices(userId: String): List<E2eeOwnDeviceStatus> = linking(userId) { it.ownDevices() }
@@ -313,6 +372,24 @@ public class EndToEndMessagingRuntime @Inject internal constructor(
             E2eePlaintextVault(vault, owner = userId).save(E2eePlaintextEntry.DeletedForEveryone(conversationId), listOf(messageId))
         }
         _plaintextVersion.update { it + 1 }
+    }
+
+    /** #24343 — les suppressions pour tous en cours ; rien si le coffre n'est pas celui de [userId]. */
+    override suspend fun pendingDeletions(userId: String): List<E2eeDeletionIntent> {
+        if (!holdsVault()) return emptyList()
+        return withContext(Dispatchers.IO) {
+            runCatching { E2eeDeletionIntents(vault, owner = userId).pending() }
+                .onFailure { Timber.w("e2ee deletion intents unreadable: %s", it.javaClass.simpleName) }
+                .getOrDefault(emptyList())
+        }
+    }
+
+    override suspend fun rememberDeletion(userId: String, intent: E2eeDeletionIntent) {
+        withContext(Dispatchers.IO) { E2eeDeletionIntents(vault, owner = userId).remember(intent) }
+    }
+
+    override suspend fun forgetDeletion(userId: String, messageId: String) {
+        withContext(Dispatchers.IO) { E2eeDeletionIntents(vault, owner = userId).forget(messageId) }
     }
 
     /** À la fermeture de session : l'installation se relira à la prochaine. Le coffre reste (même compte, même historique). */

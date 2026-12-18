@@ -65,7 +65,7 @@ const de = {
   'message.menu.translateOnDevice': 'Auf dem Gerät übersetzen',
   'message.menu.translateOnDevice.queued': 'Übersetzung auf diesem Gerät angefordert',
   'message.menu.translateOnDevice.consent': 'Aktiviere „Auf diesem Gerät übersetzen“ in den Einstellungen',
-  'message.menu.e2eeAbsent': 'Ende-zu-Ende-verschlüsselt: keine Transkription, keine Analyse',
+  'message.menu.e2eeAbsent': 'Ende-zu-Ende-verschlüsselt: hier keine Reaktion, kein Anheften, keine Transkription, keine Analyse',
   'message.link.open': 'Link öffnen',
   'message.link.copy': 'Link kopieren',
   'message.link.copied': 'Link kopiert',

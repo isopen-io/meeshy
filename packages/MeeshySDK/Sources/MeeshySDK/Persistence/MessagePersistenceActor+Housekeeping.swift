@@ -3,23 +3,10 @@ import os
 import GRDB
 
 extension MessagePersistenceActor {
-    /// Delete all message records for a conversation (called on 403/access revoked).
-    /// grdb-09 — cascade aux tables enfants scopées sur les messages de la
-    /// conversation : une conversation révoquée ne laisse aucun orphelin.
+    /// Supprime toutes les lignes d'une conversation, tables enfants comprises. SANS condition : une annonce
+    /// d'accès retiré passe par `RevokedAccessStore`, qui garde une conversation chiffrée de bout en bout (#24409).
     public func deleteAll(conversationId: String) async throws {
-        try await dbWriter.write { db in
-            let ids = try String.fetchAll(
-                db,
-                sql: "SELECT localId FROM messages WHERE conversationId = ?",
-                arguments: [conversationId]
-            )
-            if !ids.isEmpty {
-                try MessageChildRows.delete(ofLocalIds: ids, in: db)
-            }
-            _ = try MessageRecord
-                .filter(Column("conversationId") == conversationId)
-                .deleteAll(db)
-        }
+        try await dbWriter.write { db in try MessageChildRows.deleteConversation(conversationId, in: db) }
         // Post a refresh notification scoped to the affected conversation so
         // MessageStore observers re-read and clear the now-deleted rows from
         // their in-memory caches. Without this the UI still renders the

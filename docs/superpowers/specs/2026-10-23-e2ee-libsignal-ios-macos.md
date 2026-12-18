@@ -288,6 +288,10 @@ Décisions : `packages/MeeshySDK/decisions/2026-10-25-une-piece-jointe-e2ee-est-
 
 - Calculés par `NumericFingerprintGenerator` (version 2) entre ma clé d'identité et celle de **chaque appareil** du contact ; affichés en liste par appareil, comparables par QR (`ScannableFingerprint`). Vérifié ⇒ marque locale ; changement ultérieur ⇒ marque retirée, ligne système locale « Le numéro de sécurité de X a changé ».
 - Le faux numéro actuel est retiré ; rien n'affiche « vérifié » sans comparaison réelle.
+- Paramètres v1, identiques sur toutes les plateformes et fixés par les vecteurs de `packages/shared/fixtures/e2ee-safety-number/` : `NumericFingerprintGenerator`, version 2, 5 200 itérations ; identifiant stable d'un appareil `meeshy-safety-number:v1:<userId en minuscules>.<deviceId décimal>` en UTF-8 (domaine séparé de `meeshy-own-device:v1:`, § 3.5) ; le QR porte du texte, `meeshy-safety-number:v1:<base64url sans remplissage de l'encodage scannable>`. Verdict d'un code lu : `match`, `mismatch`, `unsupported-version`, `unreadable` ; seul `match` vérifie.
+- Le numéro se calcule sur la clé du COFFRE (celle de la session), jamais sur une clé relue à l'annuaire au moment d'afficher ; seuls les appareils du contact avec lesquels cet appareil a une session sont listés.
+- La marque « vérifié » est locale, par appareil du contact ET par clé comparée : `saveIdentity` l'efface dans la transaction où il range une clé remplacée ; un appareil ajouté n'en a pas, et le contact redevient « un appareil reste à vérifier ». Le bandeau de changement propose « Vérifier ».
+- Le numéro unique par COMPTE attend la liste d'appareils signée (#19057) et sa revue externe (#3710) : il prendra `v2`, qu'un client v1 rend `unsupported-version`.
 
 ### 7.4 Traduction et Prisme
 

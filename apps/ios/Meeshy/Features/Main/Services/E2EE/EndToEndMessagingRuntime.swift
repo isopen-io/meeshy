@@ -64,6 +64,8 @@ nonisolated struct EndToEndReadyDevice: Sendable {
     let signalInbox: (any E2EESignalInboxProviding)?
     /// Ce qui a changé chez un contact et reste à lire (#13196, #24342).
     let peerSecurity: (any E2EEPeerSecurityAlertProviding)?
+    /// Les numéros de sécurité des contacts et leur vérification (#12520).
+    let safetyNumbers: (any E2EESafetyNumberProviding)?
 
     init(
         device: E2EELocalDevice,
@@ -73,7 +75,8 @@ nonisolated struct EndToEndReadyDevice: Sendable {
         ownDeviceDetails: @escaping @concurrent @Sendable () async throws -> [E2EEOwnDeviceDetails] = { [] },
         signalSealer: (any E2EESignalSealing)? = nil,
         signalInbox: (any E2EESignalInboxProviding)? = nil,
-        peerSecurity: (any E2EEPeerSecurityAlertProviding)? = nil
+        peerSecurity: (any E2EEPeerSecurityAlertProviding)? = nil,
+        safetyNumbers: (any E2EESafetyNumberProviding)? = nil
     ) {
         self.device = device
         self.sealer = sealer
@@ -83,6 +86,7 @@ nonisolated struct EndToEndReadyDevice: Sendable {
         self.signalSealer = signalSealer
         self.signalInbox = signalInbox
         self.peerSecurity = peerSecurity
+        self.safetyNumbers = safetyNumbers
     }
 }
 
@@ -169,6 +173,12 @@ actor EndToEndMessagingRuntime: EndToEndMessagingProviding, EndToEndDeviceManagi
     nonisolated var securityRevisions: AnyPublisher<Void, Never> { relay.securityRevisions }
 
     func noteSecurityRevision() { relay.noteSecurityRevision() }
+
+    /// Bat quand l'utilisateur a LU un changement chez un contact : les gestes
+    /// retenus de ce contact se rejugent (`EndToEndSignalApplier`, #13196).
+    nonisolated var securityAcknowledgements: AnyPublisher<Void, Never> { relay.securityAcknowledgements }
+
+    func noteSecurityAcknowledgement() { relay.noteSecurityAcknowledgement() }
 
     /// L'installation de ce compte, enrôlée une fois ; une préparation en cours
     /// pour CE compte est partagée. Celle d'un autre compte est annulée et
@@ -374,4 +384,8 @@ nonisolated final class OutcomeRelay: @unchecked Sendable {
     private let securitySubject = PassthroughSubject<Void, Never>()
     var securityRevisions: AnyPublisher<Void, Never> { securitySubject.eraseToAnyPublisher() }
     func noteSecurityRevision() { securitySubject.send(()) }
+
+    private let acknowledgementSubject = PassthroughSubject<Void, Never>()
+    var securityAcknowledgements: AnyPublisher<Void, Never> { acknowledgementSubject.eraseToAnyPublisher() }
+    func noteSecurityAcknowledgement() { acknowledgementSubject.send(()) }
 }
