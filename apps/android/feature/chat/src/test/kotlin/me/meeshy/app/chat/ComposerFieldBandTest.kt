@@ -97,10 +97,11 @@ class ComposerFieldBandTest {
         compose.onNodeWithTag(COMPOSER_EMOJI_RAIL_TAG).assertDoesNotExist()
     }
 
+    /** Un hôte sans mentions dans la bande montre SA liste au-dessus de la barre : la bande se vide aussi (iOS #22708). */
     @Test
-    fun `an at sign in a host without mentions keeps the text's emojis`() {
+    fun `a mention being typed empties the band in a host that shows its own list of people`() {
         compose.setContent { Composer(draft = "Joyeux anniversaire @al", offersMentions = false) }
-        compose.onNodeWithTag(COMPOSER_EMOJI_RAIL_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(COMPOSER_EMOJI_RAIL_TAG).assertDoesNotExist()
     }
 
     /** La minuterie du détail est une attente réelle : l'horloge avance à la main, comme `HeaderFlameReplayTest`. */

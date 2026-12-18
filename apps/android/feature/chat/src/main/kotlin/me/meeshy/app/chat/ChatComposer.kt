@@ -510,7 +510,7 @@ internal fun ChatComposer(
                             panelOpen = attachmentTrayOpen || emojiPickerOpen || cameraChooserOpen || stickerSheetOpen,
                             optionsOpen = !isEditing && wandPage != null,
                             mentionsOpen = false,
-                            mentionTyped = offersMentions && MentionComposer.extractQuery(fieldValue.text) != null,
+                            mentionTyped = MentionComposer.extractQuery(fieldValue.text) != null,
                             noticeShowing = protectionNotice != null,
                             textEmojis = if (line.offer.emoji) bandEmojis else emptyList(),
                         ),
