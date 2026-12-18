@@ -22,7 +22,9 @@ import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
  *
  * La ligne d'avis d'un refus entre et sort en fondu (`useLayerPresence`,
  * #18318 M1) : retirée, elle reste tenue le temps de sa sortie au lieu de faire
- * remonter d'un coup les onglets qui la suivent.
+ * remonter d'un coup les onglets qui la suivent. « Quitter la communauté » fait
+ * de même : rejoindre la fait entrer en fondu, partir la laisse en place,
+ * inerte, le temps de sa sortie.
  *
  * `pending` nomme le geste en vol et ne grise que lui : l'adhésion optimiste
  * laisse « Quitter » actif, comme iOS, et un départ en vol garde la bande
@@ -79,17 +81,19 @@ export function CommunityMembershipAction({
 }) {
   const [confirming, setConfirming] = useState(false);
   const failureNote = useLayerPresence(failure);
-  if (action === 'none') return null;
+  const leaveBand = useLayerPresence(action === 'leave' ? true : null);
+  const shownBand = leaveBand.value !== null;
+  if (action === 'none' && !shownBand) return null;
   const leaving = pending === 'leave';
-  const leaveInert = leaving || !online;
+  const leaveInert = leaving || !online || leaveBand.leaving;
   const shownFailure = failureNote.value;
 
   const retryDate = action === 'declined' ? retryDateOf(language, retryAt) : null;
-  if (action !== 'leave' && action !== 'requested' && retryDate === null && shownFailure === null) return null;
+  if (!shownBand && action !== 'requested' && retryDate === null && shownFailure === null) return null;
 
   return (
     <div className="grid gap-2" data-community-membership={action}>
-      {action === 'leave' ? (
+      {shownBand ? (
         <button
           type="button"
           data-community-leave
@@ -98,7 +102,7 @@ export function CommunityMembershipAction({
           aria-busy={leaving}
           onClick={() => setConfirming(true)}
           className={`${PRESS_FEEDBACK} flex w-full items-center justify-center gap-2 rounded-chip text-body font-medium focus-visible:outline-2 focus-visible:outline-offset-2`}
-          style={{ ...LEAVE_STYLE, opacity: leaveInert ? 0.55 : 1 }}
+          {...layerMotion(leaveBand.leaving, { ...INFORM_FADE, ...LEAVE_STYLE, opacity: leaving || !online ? 0.55 : 1 })}
         >
           <GlyphSvg glyph={ROW_MENU_GLYPHS.signOut} size={18} className="rtl:-scale-x-100" />
           {translateMembership(language, 'community.membership.leave')}
