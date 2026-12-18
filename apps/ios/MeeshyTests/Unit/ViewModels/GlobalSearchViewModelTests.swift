@@ -59,8 +59,7 @@ final class GlobalSearchViewModelTests: XCTestCase {
             messageSocket: messageSocket ?? MockMessageSocket(),
             socialSocket: socialSocket ?? MockSocialSocket(),
             socialEvents: socialEvents ?? MockSocialEventsV2Reporter(),
-            communityService: communityService,
-            localCommunities: { myCommunities }
+            communities: GlobalSearchCommunitySource(service: communityService, mine: { myCommunities })
         )
         return (sut, mockAPI, mockUserService, mockAuthManager)
     }
