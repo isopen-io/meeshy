@@ -32,11 +32,17 @@ final class ConversationStickerSendGuardTests: XCTestCase {
         XCTAssertTrue(bar.contains("var onRequestStickerPicker: (() -> Void)? = nil"),
                       "la barre déclare la porte, avec `nil` pour défaut : un hôte qui ne la câble pas n'a pas de tuile")
 
-        let door = try appSource("Meeshy/Features/Main/Components/UniversalComposerBar+Toolbar.swift")
-        XCTAssertTrue(door.contains("let openStickers = resolvedOnStickerPicker {"),
-                      "la porte est GATÉE sur le rappel — loi 4, une porte sans effet n'est pas rendue")
-        XCTAssertTrue(door.contains("symbol: \"rectangle.portrait.on.rectangle.portrait.angled\""),
-                      "même glyphe que `ComposerRailDoor.sticker` et que l'en-tête de la palette — pas un smiley")
+        // Sur une ligne (#24353), le sticker vit à droite du champ ; sans onglet emoji, il ouvre la feuille de l'hôte.
+        let line = try appSource("Meeshy/Features/Main/Components/UniversalComposerBar+OneLine.swift")
+        XCTAssertTrue(line.contains("resolvedOnStickerPicker?()"),
+                      "sans panneau d'emojis, la porte remet la feuille de stickers à l'hôte")
+        let door = try appSource("Meeshy/Features/Main/Components/ComposerSendButton.swift")
+        XCTAssertTrue(door.contains("} else if stickerDoor, items.contains(.sticker) {"),
+                      "la porte n'est rendue que si la loi la pose — loi 4, une porte sans effet n'est pas rendue")
+        XCTAssertTrue(door.contains("symbol: ComposerDrawerTab.stickers.systemImage"),
+                      "même glyphe que l'onglet Stickers du panneau — pas un smiley")
+        let ladder = try appSource("Meeshy/Features/Main/Components/ComposerAttachmentLadder.swift")
+        XCTAssertTrue(ladder.contains("case .stickers: return \"rectangle.portrait.on.rectangle.portrait.angled\""))
         XCTAssertTrue(door.contains("\"composer.attach.sticker\""))
     }
 

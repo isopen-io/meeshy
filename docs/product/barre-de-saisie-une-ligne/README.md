@@ -65,7 +65,7 @@ Trois paliers, comptés sur le texte du champ :
 - G3. **Une fois le panneau au plus haut, continuer de glisser** laisse paraître **toute la galerie**, de façon continue et discrète (ni onglets ni bandeau, seulement la poignée et « Galerie »).
 - G4. **Redescendre** ramène la galerie du panneau sous le champ.
 - G5. **Appui long sur (+)** : la caméra, directement. La caméra garde trois chemins : appui long sur (+), icône photo (sans focus), tuile du panneau.
-- G6. **À la première ouverture d'une conversation**, une **astuce** (une fois, gardée sur l'appareil) dit les appuis longs : (+) → caméra, micro → dicter puis relâcher, baguette → derniers effets, emoji → panneau en grand, @ → les plus actifs, glisser (+) vers le bas → réduire. Elle se ferme par « Compris ».
+- G6. **À la première ouverture d'une conversation**, une **astuce** (une fois, gardée sur l'appareil) dit les appuis longs : (+) → caméra, micro → dicter puis relâcher, baguette → derniers effets, emoji → panneau en grand, @ → les plus actifs, glisser (+) vers le bas → réduire. Elle se pose **au-dessus** de la barre, sans la couvrir, « Compris » en tête. Elle part **seule au bout de 12 s** (sauf sous VoiceOver, où elle attend). Un toucher sur elle, « Compris » ou un glissé vers le bas la ferme avant (retour porteur du 2026-12-18 : elle ne partait pas seule, et « Compris » sortait de l'écran).
 
 ### H. La langue d'envoi (décision du 2026-12-17)
 

@@ -9,13 +9,18 @@ import os
 /// Instruments (Points of Interest) et dans le journal (`perf:ios.post.open durationMs=`).
 @MainActor
 final class ContentOpenTrace {
-    enum Kind: String {
-        case post, story
+    /// Chaque action se mesure sous son nom (#24392) : le seuil est de 300 ms du toucher à l'image où elle est
+    /// visible, pour un post et une story comme pour un profil, la carte ou le panneau d'ajout (galerie, stickers).
+    enum Kind: String, CaseIterable {
+        case post, story, profile, map, panel
 
         var signpostName: StaticString {
             switch self {
             case .post: "Post.open"
             case .story: "Story.open"
+            case .profile: "Profile.open"
+            case .map: "Map.open"
+            case .panel: "Panel.open"
             }
         }
     }
