@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
-import { beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { localMessage, threadOf, threadPages } from '@/test-support/thread-cache';
 
@@ -52,6 +52,9 @@ const react = (client: QueryClient, regime: typeof CLEAR_REGIME | typeof SEALED_
 };
 
 const pin = { messageId: 'm-1', conversationId: 'c-a', pinnedAt: PINNED_AT, pinnedBy: 'u-other' };
+
+const mineBefore = reactionStore.getState().mine;
+afterAll(() => reactionStore.setState({ mine: mineBefore }));
 
 beforeEach(() => {
   reactionStore.setState({ mine: {} });

@@ -108,13 +108,24 @@ extension MessagePersistenceActor {
 
     /// `.announced` (retrait annoncé par la passerelle) garde le clair E2EE au coffre (#13060).
     public func purgeMessages(ids: [String], origin: PlaintextErasureOrigin) async throws {
-        guard !ids.isEmpty else { return }
-        let affectedConvIds: Set<String> = try await dbWriter.write { db -> Set<String> in
-            let matching = MessageRecord.filter(
-                ids.contains(Column("localId")) || ids.contains(Column("serverId"))
-            )
-            let rows = try matching.fetchAll(db)
-            guard !rows.isEmpty else { return [] }
+        try await purgeMessages(ids: ids, origin: origin, sparing: { _ in false })
+    }
+
+    /// Les lignes que `spares` désigne restent, tables filles comprises : le tri
+    /// et le retrait se font dans UNE transaction. Rend l'identifiant local des
+    /// lignes épargnées encore vivantes.
+    @discardableResult
+    func purgeMessages(
+        ids: [String], origin: PlaintextErasureOrigin, sparing spares: @escaping @Sendable (MessageRecord) -> Bool
+    ) async throws -> [String] {
+        guard !ids.isEmpty else { return [] }
+        let (affectedConvIds, spared) = try await dbWriter.write { db -> (Set<String>, [String]) in
+            let found = try MessageRecord
+                .filter(ids.contains(Column("localId")) || ids.contains(Column("serverId")))
+                .fetchAll(db)
+            let spared = found.filter { spares($0) && $0.deletedAt == nil }.map { $0.localId }
+            let rows = found.filter { !spares($0) }
+            guard !rows.isEmpty else { return ([], spared) }
             // Les tables filles sont clées sur le localId RÉEL de la ligne, pas
             // sur l'identifiant reçu — c'est pourquoi elles se purgent depuis
             // les lignes retrouvées, jamais depuis `ids`.
@@ -122,12 +133,13 @@ extension MessagePersistenceActor {
             try MessageChildRows.delete(ofLocalIds: localIds, in: db)
             try MessagePlaintextErasures.record(localIds, cause: .removedForMe, in: db)
             if origin == .authenticated { try MessagePlaintextErasures.authenticate(localIds, cause: .removedForMe, in: db) }
-            _ = try matching.deleteAll(db)
-            return Set(rows.map { $0.conversationId })
+            _ = try MessageRecord.filter(localIds.contains(Column("localId"))).deleteAll(db)
+            return (Set(rows.map { $0.conversationId }), spared)
         }
         if !affectedConvIds.isEmpty {
             postMessageStoreRefresh(conversationIds: affectedConvIds)
         }
+        return spared
     }
 
     /// Undo a soft-delete, restoring the message to a non-deleted state.

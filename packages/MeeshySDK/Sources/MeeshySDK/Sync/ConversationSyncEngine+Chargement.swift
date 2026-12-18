@@ -670,8 +670,7 @@ extension ConversationSyncEngine {
             )
             let removedSet = Set(removedIds)
             for removedId in removedIds {
-                await cache.messages.invalidate(for: removedId)
-                await cache.invalidateConversationMedia(conversationId: removedId)
+                await cache.forgetAnnouncedRemoval(of: removedId, listed: existing)
                 // Une conversation sortie de la vue doit aussi cesser d'être
                 // TROUVABLE : l'index FTS local est une projection, et rien ne
                 // le purgeait — la ligne y survivait au retrait de la liste, et

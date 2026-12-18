@@ -33,6 +33,15 @@ nonisolated struct EndToEndPeerStanding: Equatable, Sendable {
     let devicesKnown: Bool
     /// Une clé remplacée ou un appareil ajouté n'est pas encore lu.
     let hasUnreadChange: Bool
+    /// Ses appareils dont le numéro de sécurité a été comparé, pour leur clé
+    /// actuelle (#24493).
+    let verifiedDevices: Set<UInt32>
+
+    init(devicesKnown: Bool, hasUnreadChange: Bool, verifiedDevices: Set<UInt32> = []) {
+        self.devicesKnown = devicesKnown
+        self.hasUnreadChange = hasUnreadChange
+        self.verifiedDevices = verifiedDevices
+    }
 
     static let unknown = EndToEndPeerStanding(devicesKnown: false, hasUnreadChange: true)
     static let settled = EndToEndPeerStanding(devicesKnown: true, hasUnreadChange: false)
@@ -68,7 +77,16 @@ extension EndToEndMessagingRuntime: EndToEndPeerSecurityProviding {
               let unread = try? alerts.unread(of: peerUserId),
               let known = try? alerts.devicesAreKnown(of: peerUserId)
         else { return .unknown }
-        return EndToEndPeerStanding(devicesKnown: known, hasUnreadChange: !unread.isEmpty)
+        return EndToEndPeerStanding(
+            devicesKnown: known, hasUnreadChange: !unread.isEmpty,
+            verifiedDevices: await verifiedDevices(of: peerUserId, as: account)
+        )
+    }
+
+    /// Des numéros illisibles ne vérifient personne.
+    private func verifiedDevices(of peerUserId: String, as account: String) async -> Set<UInt32> {
+        let numbers = await safetyNumbers(of: peerUserId, as: account) ?? []
+        return Set(numbers.filter { $0.verifiedAt != nil }.map(\.deviceId))
     }
 
     /// Les traces du compte de la session ouverte, et de lui seul.

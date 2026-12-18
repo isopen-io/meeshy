@@ -403,6 +403,11 @@ export interface CallInitiatedEvent {
  */
 export interface CallJoinEvent {
   readonly callId: string;
+  /**
+   * Marqueur ADDITIF (#24453) : le client rejoint la room pendant la SONNERIE,
+   * avant d'avoir décroché. Absent = sens d'avant (la jointure prouve le décroché).
+   */
+  readonly onRing?: boolean;
   readonly settings?: {
     audioEnabled?: boolean;
     videoEnabled?: boolean;

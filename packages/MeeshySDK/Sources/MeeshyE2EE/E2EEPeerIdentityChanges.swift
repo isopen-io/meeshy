@@ -26,11 +26,19 @@ import Foundation
 ///   numéro jamais vu que l'annuaire sert ensuite se dit.
 /// Avant, un appareil entre SANS trace : à l'envoi, tous ceux que l'annuaire
 /// sert pour ma première remise (un appareil glissé là n'est pas signalé, et
-/// recevra mes messages) ; en réception, celui qui m'écrit le tout premier. Ce
-/// que cette fenêtre ne doit jamais permettre — faire vider le coffre — est
-/// gardé à part : une suppression pour tous n'est authentifiée que si les
-/// appareils du contact sont connus EN RÉCEPTION et sans changement non lu
-/// (`devicesAreKnown`, côté app `EndToEndSignalErasure`).
+/// recevra mes messages) ; en réception, celui qui m'écrit le tout premier. Un
+/// appareil entré ainsi à l'envoi est déjà au coffre quand il m'écrit : sa
+/// première enveloppe ne laisse aucune trace non plus.
+///
+/// `devicesAreKnown` ne ferme donc PAS cette fenêtre : dès qu'un signal du
+/// contact a été ouvert, ses appareils sont connus en réception, celui qui est
+/// entré sans trace compris. Ce que la fenêtre ne doit jamais permettre — faire
+/// vider le coffre — est gardé côté app (`EndToEndSignalErasure`, #24493) : une
+/// suppression pour tous n'efface un clair que si elle vient de l'APPAREIL qui
+/// l'a écrit, ou d'un appareil dont le numéro de sécurité a été vérifié pour sa
+/// clé actuelle, et sans changement non lu. Reste hors de cette garde : le
+/// numéro d'appareil n'est pas la clé, donc une clé remplacée sous le numéro de
+/// l'auteur, une fois son alerte LUE, efface ce que l'ancienne clé a écrit.
 public struct E2EEPeerIdentityChange: Codable, Equatable, Sendable, Identifiable {
     public enum Kind: String, Codable, Sendable {
         /// La clé d'un appareil DÉJÀ connu a été remplacée : réinstallation sous
@@ -194,8 +202,9 @@ public protocol E2EEPeerSecurityAlertProviding: Sendable {
     /// Marque lus ces changements-là, et eux seuls.
     func acknowledge(_ ids: Set<String>, of peerUserId: String) throws
     /// Les appareils de `peerUserId` sont connus EN RÉCEPTION : un appareil de
-    /// plus qui m'écrirait laisserait une trace. C'est l'état que lit la garde
-    /// d'un geste destructeur. `false` aussi pour le coffre d'un autre compte.
+    /// plus qui m'écrirait laisserait une trace. Condition nécessaire d'un geste
+    /// destructeur, jamais suffisante : un appareil entré avant cet état n'en
+    /// laisse pas. `false` aussi pour le coffre d'un autre compte.
     func devicesAreKnown(of peerUserId: String) throws -> Bool
 }
 

@@ -137,6 +137,8 @@ export const socketInitiateCallSchema = z.object({
  */
 export const socketJoinCallSchema = z.object({
   callId: objectIdSchema,
+  /** #24453 — marqueur ADDITIF : « je rejoins pendant la sonnerie, je n'ai pas décroché ». */
+  onRing: z.boolean().optional(),
   settings: joinCallSettingsSchema
 });
 

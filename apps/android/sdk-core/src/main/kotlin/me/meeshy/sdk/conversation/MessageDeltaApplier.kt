@@ -7,6 +7,7 @@ import javax.inject.Singleton
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.core.database.dao.MessageDao
 import me.meeshy.sdk.cache.CacheClock
+import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.e2ee.PlaintextErasureLedger
 import me.meeshy.sdk.mediahub.ConversationMediaHubIndex
 import me.meeshy.sdk.model.ApiMessage
@@ -17,6 +18,7 @@ import me.meeshy.sdk.model.AttachmentReadyEvent
 import me.meeshy.sdk.model.AttachmentStatusUpdatedEvent
 import me.meeshy.sdk.model.ConversationEventDeltas
 import me.meeshy.sdk.model.ConversationSocketEvent
+import me.meeshy.sdk.model.ConversationVaultErasure
 import me.meeshy.sdk.model.MessageAttachmentUpdatedEvent
 import me.meeshy.sdk.model.MessageCitedPostWithdrawnEvent
 import me.meeshy.sdk.model.MessageConsumedEvent
@@ -26,6 +28,7 @@ import me.meeshy.sdk.model.MessagePinChanged
 import me.meeshy.sdk.model.PendingTombstone
 import me.meeshy.sdk.model.MessageRemoved
 import me.meeshy.sdk.model.MessageViewOncePurgedEvent
+import me.meeshy.sdk.model.SealedCacheRetention
 import me.meeshy.sdk.model.ServedSignalAdmission
 import me.meeshy.sdk.model.SharedTranslationDeltas
 import me.meeshy.sdk.model.translation.SharedTranslation
@@ -44,9 +47,11 @@ import me.meeshy.sdk.net.MeeshyApi
  * Les règles elles-mêmes vivent dans `:core:model` ; cette classe ne fait que lire, transformer, écrire.
  *
  * **Une annonce de la passerelle ne vide jamais le coffre E2EE** (#24341, iso iOS #13060) : [apply] MASQUE la ligne
- * (pierre tombale, retrait, scellement) et laisse le clair où il est ; seuls un signal chiffré jugé par
+ * (pierre tombale, retrait, scellement) et laisse le clair où il est — un masquage personnel annoncé ne retire pas même
+ * la ligne scellée (#24493) ; seuls un signal chiffré jugé par
  * `E2eeSignalAuthority` ([applyAuthenticated]) et un geste de CET appareil ([expireLocally], [erasePlaintexts]) inscrivent
- * son effacement. Une épingle ou une réaction de pièce annoncée en clair n'atteint pas une ligne scellée. Modèle de menace :
+ * son effacement. Une épingle ou une réaction de pièce annoncée en clair n'atteint ni une ligne scellée, ni une ligne d'une
+ * conversation apprise chiffrée. Modèle de menace :
  * serveur compromis, qui annoncerait une suppression pour détruire la seule copie d'un clair, ou fabriquerait une épingle.
  */
 @Singleton
@@ -60,6 +65,8 @@ class MessageDeltaApplier internal constructor(
     private val erasures: PlaintextErasureLedger? = null,
     /** L'index des médias de la conversation : un message retiré ou expiré quitte TOUS les genres. */
     private val mediaIndex: ConversationMediaHubIndex? = null,
+    /** Les conversations apprises chiffrées de bout en bout : leurs lignes, même écrites avant l'activation, sont scellées (#24493). */
+    private val regime: EndToEndRegimeLedger? = null,
 ) {
     @Inject
     constructor(
@@ -70,7 +77,8 @@ class MessageDeltaApplier internal constructor(
         events: MessageEventBuffer,
         erasures: PlaintextErasureLedger,
         mediaIndex: ConversationMediaHubIndex,
-    ) : this(database, CachedMessageUpdater(database, messageDao, fence), clock, events, erasures, mediaIndex)
+        regime: EndToEndRegimeLedger,
+    ) : this(database, CachedMessageUpdater(database, messageDao, fence), clock, events, erasures, mediaIndex, regime)
 
     private val tombstones = MessageTombstoneWriter(updater, null, events, mediaIndex)
 
@@ -94,19 +102,19 @@ class MessageDeltaApplier internal constructor(
         when (event) {
             is MessageRemoved -> erasing(listOf(event.messageId), authenticated) { remove(event, sparingOpenedViewOnce = !authenticated) }
             is MessagePinChanged -> transform(event.messageId) { message ->
-                if (authenticated || ServedSignalAdmission.applies(conversationSealed = false, message)) pin(message, event) else message
+                if (authenticated || ServedSignalAdmission.applies(inSealedConversation(message), message)) pin(message, event) else message
             }
             is MessageCountdownStartedEvent -> transform(event.messageId) { message ->
                 ConversationEventDeltas.servedDeadline(message, event.expiresAt, viewerIsSender = message.isFrom(viewerId))
             }
-            is MessageHiddenForMeEvent -> event.messages.map { it.messageId }.let { ids -> erasing(ids, authenticated) { purge(ids) } }
+            is MessageHiddenForMeEvent -> hide(event, authenticated)
             is MessageConsumedEvent -> consumed(event, viewerId, authenticated)
             is MessageViewOncePurgedEvent -> erasing(listOf(event.messageId), authenticated) {
                 transform(event.messageId) { ConversationEventDeltas.viewOncePurged(it) }
             }
             is MessageCitedPostWithdrawnEvent -> withdrawCitedPost(event)
             is AttachmentReactionUpdateEvent -> transform(event.messageId) { message ->
-                if (authenticated || ServedSignalAdmission.applies(conversationSealed = false, message)) pieceReaction(message, event, viewerId) else message
+                if (authenticated || ServedSignalAdmission.applies(inSealedConversation(message), message)) pieceReaction(message, event, viewerId) else message
             }
             is AttachmentStatusUpdatedEvent -> transform(event.messageId) { AttachmentLiveDeltas.status(it, event, viewerId) }
             is MessageAttachmentUpdatedEvent -> enrich(event.messageId, event.conversationId, event.servedAttachmentId, event.attachment)
@@ -114,6 +122,23 @@ class MessageDeltaApplier internal constructor(
             else -> return false
         }
         return true
+    }
+
+    private fun inSealedConversation(message: ApiMessage): Boolean = regime?.isSealed(message.conversationId) == true
+
+    /**
+     * `message:hidden-for-me` n'est signé par personne : il retire une ligne en clair, jamais une ligne scellée ni une
+     * ligne d'une conversation apprise chiffrée ([SealedCacheRetention]). Celles-là restent en cache avec leur clair au
+     * coffre ; le magasin des masqués (`ReactionMarksApplier`) les sort du fil, et `message:restored-for-me` les y rend.
+     */
+    private suspend fun hide(event: MessageHiddenForMeEvent, authenticated: Boolean) {
+        val origin = if (authenticated) ConversationVaultErasure.Origin.OWN_GESTURE else ConversationVaultErasure.Origin.SERVER_ANNOUNCEMENT
+        val dropped = event.messages.filter { ref ->
+            val row = updater.find(ref.messageId)
+            val conversationSealed = regime?.isSealed(row?.conversationId ?: ref.conversationId) == true
+            SealedCacheRetention.dropsRow(origin, conversationSealed, row)
+        }.map { it.messageId }
+        erasing(dropped, authenticated) { purge(dropped) }
     }
 
     /** Le résumé servi remplace le local ; « ma réaction » suit quand l'auteur est ce lecteur. */
