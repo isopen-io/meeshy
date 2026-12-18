@@ -176,12 +176,16 @@
     <string name="composer_attach_sticker">Sticker</string>
     <string name="composer_chip_kind_location">ORT</string>
     <string name="composer_drop_unnamedItem">unbenanntes Element</string>
+    <string name="composer_effect_notice">Effekt aktiv · %1$s</string>
     <plurals name="composer_effects_active">
         <item quantity="one">%1$d aktiver Effekt</item>
         <item quantity="other">%1$d aktive Effekte</item>
     </plurals>
     <string name="composer_emoji_large">Emojis groß öffnen</string>
     <string name="composer_mention_door">Erwähnen</string>
+    <string name="composer_protection_notice_blurred">Unschärfe aktiv</string>
+    <string name="composer_protection_notice_ephemeral">Flüchtig aktiv · %1$s</string>
+    <string name="composer_protection_notice_view_once">Einmalansicht aktiv</string>
     <string name="composer_recent_accessDenied">Zugriff auf Fotos verweigert</string>
     <string name="composer_recent_accessDenied_hint">Zum Öffnen der Einstellungen tippen</string>
     <string name="composer_recent_add">Hinzufügen</string>
@@ -194,6 +198,8 @@
     <string name="composer_recent_select">Auswählen</string>
     <string name="composer_reduce">Verkleinern</string>
     <string name="composer_save_edit">Änderungen speichern</string>
+    <string name="composer_text_emojis_insert">%1$s einfügen</string>
+    <string name="composer_text_emojis_row">Vorgeschlagene Emojis</string>
     <string name="composer_wand_appearance">Erscheinen</string>
     <string name="composer_wand_continuous">Dauerhaft</string>
     <string name="composer_wand_ephemeral">Flüchtig</string>
