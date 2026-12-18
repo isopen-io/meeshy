@@ -26,6 +26,12 @@ import { TURNCredentialService } from '../../../services/TURNCredentialService';
 const INFRA = path.resolve(__dirname, '..', '..', '..', '..', '..', '..', 'infrastructure');
 const COMPOSE = fs.readFileSync(path.join(INFRA, 'docker', 'compose', 'docker-compose.prod.yml'), 'utf8');
 const ENV_TEMPLATE = fs.readFileSync(path.join(INFRA, 'envs', '.env.example'), 'utf8');
+const COTURN_CONF = fs.readFileSync(path.join(INFRA, 'config', 'turnserver.prod.conf'), 'utf8');
+
+function confValue(key: string): string | undefined {
+  const line = COTURN_CONF.split('\n').find((entry) => entry.startsWith(`${key}=`));
+  return line?.slice(key.length + 1).trim();
+}
 
 function serviceBlock(name: string): string {
   const lines = COMPOSE.split('\n');
@@ -66,9 +72,20 @@ describe('l’écoute 443 de production : un routeur TCP SNI derrière un profil
   });
 
   it('relaie du TURN en clair vers le 3478 du coturn de production, borné en connexions et en silence', () => {
-    expect(relay).toContain('host.docker.internal:host-gateway');
-    expect(relay).toMatch(/socat -d -T 600 TCP-LISTEN:3478,fork,reuseaddr,max-children=100 TCP:host\.docker\.internal:3478/);
+    expect(relay).toContain(`exec socat -d -T 600 TCP-LISTEN:3478,fork,reuseaddr,max-children=100 TCP:$$TURN_EXTERNAL_IP:${confValue('listening-port')}`);
     expect(relay).toContain('traefik.tcp.services.turn-tls.loadbalancer.server.port=3478');
+  });
+
+  it('joint coturn par l’adresse PUBLIQUE de l’hôte : sans relay-ip, coturn relaie depuis l’adresse où le client l’a joint', () => {
+    expect(confValue('relay-ip')).toBeUndefined();
+    expect(confValue('external-ip')).toBeUndefined();
+    expect(relay).not.toContain('host.docker.internal');
+    expect(relay).not.toContain('host-gateway');
+    expect(relay).toContain('- TURN_EXTERNAL_IP=${TURN_EXTERNAL_IP:-}');
+  });
+
+  it('refuse de démarrer sans TURN_EXTERNAL_IP plutôt que de servir un relais injoignable', () => {
+    expect(relay).toMatch(/if \[ -z "\$\$TURN_EXTERNAL_IP" \]; then\n\s+echo "\[FATAL\][^\n]*\n\s+exit 1/);
   });
 
   it('n’ouvre aucun port sur l’hôte (le 443 reste celui de Traefik) et n’emprunte pas le réseau hôte', () => {
@@ -80,6 +97,7 @@ describe('l’écoute 443 de production : un routeur TCP SNI derrière un profil
 describe('le gabarit .env de production documente l’activation', () => {
   it('déclare TURN_TLS_SERVERS vide, avec le profil, le DNS, le pare-feu et le retour arrière', () => {
     expect(ENV_TEMPLATE).toMatch(/^TURN_TLS_SERVERS=$/m);
+    expect(ENV_TEMPLATE).toMatch(/^TURN_EXTERNAL_IP=$/m);
     expect(ENV_TEMPLATE).toContain('turn-443');
     expect(ENV_TEMPLATE).toContain('#19792');
     expect(ENV_TEMPLATE).toMatch(/retour arri[eè]re/i);

@@ -791,6 +791,11 @@ services:
   # `docker compose rm -sf turn-tls` ; Traefik oublie le routeur a chaud.
   # -T 600 ferme une connexion muette depuis dix minutes, max-children borne
   # les connexions simultanees (coturn voit l'adresse de ce relais).
+  # coturn est joint par l'adresse PUBLIQUE de l'hote (TURN_EXTERNAL_IP), comme
+  # au staging, jamais par host.docker.internal : turnserver.prod.conf ne pose
+  # pas relay-ip, donc coturn relaie depuis l'adresse ou le client l'a joint ;
+  # par la passerelle du pont Docker, l'adresse relayee serait 172.x, que
+  # chaque pair refuse (denied-peer-ip) ou ne peut pas joindre.
   turn-tls:
     image: alpine/socat:1.8.0.3
     container_name: meeshy-turn-tls
@@ -798,13 +803,18 @@ services:
     profiles:
       - turn-443
     logging: *journald-logging
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+    environment:
+      - TURN_EXTERNAL_IP=${TURN_EXTERNAL_IP:-}
     entrypoint:
       - /bin/sh
       - -c
       - |
-        exec socat -d -T 600 TCP-LISTEN:3478,fork,reuseaddr,max-children=100 TCP:host.docker.internal:3478
+        set -e
+        if [ -z "$$TURN_EXTERNAL_IP" ]; then
+          echo "[FATAL] TURN_EXTERNAL_IP must carry the host's public IP, where the production coturn listens and relays." >&2
+          exit 1
+        fi
+        exec socat -d -T 600 TCP-LISTEN:3478,fork,reuseaddr,max-children=100 TCP:$$TURN_EXTERNAL_IP:3478
     networks:
       - meeshy-network
     labels:
