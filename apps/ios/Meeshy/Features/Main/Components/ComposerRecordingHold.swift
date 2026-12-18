@@ -26,17 +26,14 @@ extension EnvironmentValues {
 
 /// **Le micro se maintient** (#21961) : il ne porte aucun geste lui-même, il
 /// dit où il est. Le lecteur d'écran l'active comme un bouton et démarre une
-/// prise mains libres, que la plaque envoie, garde ou annule.
+/// prise mains libres, que la plaque envoie, garde ou annule. Il a le disque
+/// de verre de la caméra, sa voisine (#24651).
 struct ComposerMicHoldDoor: View {
     let tint: Color
     let onStart: () -> Void
 
     var body: some View {
-        Image(systemName: "mic.fill")
-            .font(.callout.weight(.medium))
-            .foregroundColor(tint)
-            .frame(width: ComposerBarMetrics.fieldDoorWidth, height: ComposerBarMetrics.controlSide)
-            .contentShape(Rectangle())
+        ComposerFieldGlassDisc(symbol: "mic.fill", tint: tint)
             .background {
                 GeometryReader { proxy in
                     Color.clear.preference(key: ComposerMicHoldFrameKey.self,
