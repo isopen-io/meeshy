@@ -179,7 +179,7 @@ try {
 
         // ------------------------------------------------ 4. le réseau se dégrade
         await network(page, 'bad');
-        check(await appears(page, '[data-call-pill="poor-network"]', 8000), `${label} : réseau dégradé — la pastille « Connexion instable » paraît`);
+        check(await appears(page, '[data-call-pill="weak-network"]', 8000), `${label} : réseau dégradé — la pastille « Connexion instable » paraît`);
         check((await indicator.getAttribute('data-call-quality')) === 'poor', `${label} : l'indicateur passe au niveau faible`);
         const frozen = await whileAudioFlows(page, () => page.$('[data-call-banner-stack] [data-call-video-notice="reduced"]').then((el) => el !== null), 15_000);
         check(frozen.reached, `${label} : un lien mauvais tenu GÈLE la vidéo (« Vidéo réduite » dans la pile du haut, #18227)`);

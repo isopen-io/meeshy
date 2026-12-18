@@ -80,8 +80,10 @@ final class StickerSheetHasOneMountSiteTests: XCTestCase {
         let drawer = try source("ComposerDrawerPages.swift")
         XCTAssertTrue(drawer.contains("MeeshyStickerSheet(destination: servedDestination"),
                       "l'onglet Stickers du panneau monte la vue unique")
-        XCTAssertTrue(drawer.contains(".stickerFlatHostProvided(state?.host(accent: accent))"),
-                      "les puces du panneau gouvernent la vue")
+        XCTAssertTrue(drawer.contains(".stickerFlatHostProvided(host)"),
+                      "la page remet à la vue l'hôte qu'on lui donne")
+        XCTAssertTrue(try source("ComposerAddPanelView.swift").contains("host: stickers?.host(accent:"),
+                      "les puces du panneau gouvernent la vue (#24574 : l'hôte se construit chez l'appelant)")
     }
 
     /// **La moitié qui empêche de « réussir » en ne montant plus rien** : les
