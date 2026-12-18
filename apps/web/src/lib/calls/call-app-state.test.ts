@@ -89,6 +89,43 @@ describe('bindCallAppState — l’onglet caché le dit à la passerelle', () =>
     expect(h.emitted.map((e) => e.event)).toEqual([CLIENT_EVENTS.CALL_BACKGROUNDED]);
   });
 
+  test('retour au premier plan socket coupée : call:foregrounded part à la réauthentification', () => {
+    const h = setup();
+    h.phase({ kind: 'connected' });
+    h.show(false);
+    h.online(false);
+    h.show(true);
+    h.online(true);
+    h.reconnect();
+    expect(h.emitted.map((e) => e.event)).toEqual([CLIENT_EVENTS.CALL_BACKGROUNDED, CLIENT_EVENTS.CALL_FOREGROUNDED]);
+  });
+
+  test('réauthentification onglet caché : la nouvelle socket le réapprend, une fois', () => {
+    const h = setup();
+    h.phase({ kind: 'connected' });
+    h.show(false);
+    h.reconnect();
+    h.show(false);
+    expect(h.emitted.map((e) => e.event)).toEqual([CLIENT_EVENTS.CALL_BACKGROUNDED, CLIENT_EVENTS.CALL_BACKGROUNDED]);
+  });
+
+  test('un nouvel appel ne dit rien de l’ancien', () => {
+    const h = setup();
+    h.phase({ kind: 'connected' }, 'call-1');
+    h.show(false);
+    h.show(true);
+    h.show(false);
+    h.phase({ kind: 'incoming' }, 'call-2');
+    h.show(true);
+    expect(h.emitted).toEqual([
+      { event: CLIENT_EVENTS.CALL_BACKGROUNDED, payload: { callId: 'call-1', participantId: 'u-1' } },
+      { event: CLIENT_EVENTS.CALL_FOREGROUNDED, payload: { callId: 'call-1', participantId: 'u-1' } },
+      { event: CLIENT_EVENTS.CALL_BACKGROUNDED, payload: { callId: 'call-1', participantId: 'u-1' } },
+      { event: CLIENT_EVENTS.CALL_BACKGROUNDED, payload: { callId: 'call-2', participantId: 'u-1' } },
+      { event: CLIENT_EVENTS.CALL_FOREGROUNDED, payload: { callId: 'call-2', participantId: 'u-1' } },
+    ]);
+  });
+
   test('écouteur retiré à la fin : plus aucun signal', () => {
     const h = setup();
     h.stop();

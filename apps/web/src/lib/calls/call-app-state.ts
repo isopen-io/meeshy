@@ -28,6 +28,8 @@ export type CallAppStateEnvironment = {
 };
 
 export function bindCallAppState(env: CallAppStateEnvironment): () => void {
+  /* L'appel que la passerelle croit en arrière-plan : il ne se quitte que sur un
+     call:foregrounded REMIS, ou quand l'appel finit (la passerelle l'oublie alors seule). */
   let reported: string | null = null;
 
   const liveCallId = (): string | null => {
@@ -45,27 +47,19 @@ export function bindCallAppState(env: CallAppStateEnvironment): () => void {
 
   const sync = (): void => {
     const callId = liveCallId();
-    if (reported !== null && reported !== callId) {
-      const previous = reported;
-      reported = null;
-      if (callId === null) return;
-      if (env.visible()) send(CLIENT_EVENTS.CALL_FOREGROUNDED, previous);
-    }
+    if (reported !== callId) reported = null;
     if (callId === null) return;
-    if (!env.visible() && reported === null) {
-      if (send(CLIENT_EVENTS.CALL_BACKGROUNDED, callId)) reported = callId;
-      return;
-    }
-    if (env.visible() && reported === callId) {
-      reported = null;
-      send(CLIENT_EVENTS.CALL_FOREGROUNDED, callId);
-    }
+    const hidden = !env.visible();
+    if (hidden && reported === null && send(CLIENT_EVENTS.CALL_BACKGROUNDED, callId)) reported = callId;
+    if (!hidden && reported === callId && send(CLIENT_EVENTS.CALL_FOREGROUNDED, callId)) reported = null;
   };
 
   const stopStore = env.store.subscribe(sync);
   const stopVisibility = env.onVisibilityChange(sync);
+  /* Une socket neuve ne sait rien de l'onglet : caché, il le lui redit ; revenu, le
+     call:foregrounded resté en souffrance part maintenant. */
   const stopConnect = env.onConnect?.(() => {
-    reported = null;
+    if (!env.visible()) reported = null;
     sync();
   });
   sync();
