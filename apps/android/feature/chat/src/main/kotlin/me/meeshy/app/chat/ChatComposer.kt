@@ -404,7 +404,9 @@ internal fun ChatComposer(
         awaitingHostEmpty = true
         onSend()
     }
+    // La limite d'abord, comme iOS `handleSend` : un autre refus (mode lent, pièce qui monte) n'éteint pas sa vibration.
     fun sendFromKeyboard() {
+        if (refusedOverLimit()) return
         if (!(hasContent || isEditing) || !(canSend && (isEditing || slowMode.canSend))) return
         sendNow()
     }

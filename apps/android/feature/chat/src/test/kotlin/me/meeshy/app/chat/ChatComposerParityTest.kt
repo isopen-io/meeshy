@@ -558,6 +558,25 @@ class ChatComposerParityTest {
         assertThat(haptics.vibratedError).isTrue()
     }
 
+    /** iOS `handleSend` teste la limite AVANT tout autre refus : le mode lent n'éteint pas la vibration d'erreur. */
+    @Test
+    fun `#24432 past the limit during a slow-mode countdown the keyboard send key still vibrates`() {
+        var sent = 0
+        val haptics = HapticLog()
+        compose.setContent {
+            Composer(
+                draft = "a".repeat(2_012),
+                slowMode = SlowModeState(isActive = true, canSend = false, remainingSeconds = 7),
+                onSend = { sent += 1 },
+                haptics = haptics,
+            )
+        }
+        compose.onNode(hasSetTextAction()).performImeAction()
+        compose.waitForIdle()
+        assertThat(sent).isEqualTo(0)
+        assertThat(haptics.vibratedError).isTrue()
+    }
+
     @Test
     fun `#24432 under the limit the keyboard send key still sends`() {
         var sent = 0
