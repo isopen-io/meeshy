@@ -27,6 +27,29 @@ export const LINE_HYSTERESIS = 6;
  * du détecteur, jamais un second littéral. */
 export const LINE_LANGUAGE_WORD_LIMIT = COMPOSE_LOCK_WORDS;
 
+/** Une porte du champ est une cible de 44 pt, comme toute cible touchable (#8418 § 3). */
+export const LINE_DOOR_WIDTH = 44;
+/** Ce que le TEXTE garde, quoi qu'il arrive : sous un doigt, le champ ne se saisit plus (#24670). */
+export const LINE_FIELD_TEXT_FLOOR = 44;
+/**
+ * Ce que la rangée prend autour de la capsule, DANS sa boîte de contenu : la porte `(+)` (44) et deux `gap-2` (16).
+ * `px-3` n'y figure pas — `rowWidth` est la largeur de CONTENU de la rangée, padding déjà retiré.
+ *
+ * **Ses deux sens de dérive n'ont pas le même garde.** S'il GROSSIT, le champ rétrécit et `check-phone-frame.mjs`
+ * § 3 le dit, puisqu'il mesure le champ rendu contre 44 px. S'il RÉTRÉCIT — une porte retirée, un `gap` resserré —,
+ * la loi déleste alors qu'il y avait la place : le champ reste au-dessus de son plancher, tout est vert, et
+ * l'utilisateur a perdu une porte au repos sans que personne l'ait décidé. Ce sens-là est épinglé par
+ * `check-composer-band.mjs`, qui mesure le coût RENDU et le compare à cette constante.
+ */
+export const LINE_ROW_CHROME = 60;
+/** Le bouton de droite, quand il paraît (sticker ou Envoyer). */
+export const LINE_RIGHT_SLOT_WIDTH = 44;
+/** Le trait de la capsule, pris sur le texte des deux côtés (1,5 px chacun). */
+export const LINE_FIELD_BORDER = 3;
+
+/** Les paliers, du plus chargé au plus dépouillé : l'ordre de délestage de la planche (B1–B3). */
+const STAGES: readonly LineStage[] = ['short', 'long', 'veryLong'];
+
 /** Ce que la loi compte : des graphèmes, comme `String.count`. */
 export const lineCharacterCount = graphemeCount;
 
@@ -68,6 +91,9 @@ export type LineContext = {
   readonly audioAttached: boolean;
   readonly hasText: boolean;
   readonly offer: LineOffer;
+  /** La largeur de CONTENU de la rangée, mesurée par la vue. `0` = pas encore mesurée : une largeur inconnue ne
+   * déleste rien, car un délestage à tort coûte une porte que la planche met au repos (#24670). */
+  readonly rowWidth: number;
 };
 
 /** Où une icône se pose. */
@@ -94,10 +120,10 @@ function fieldEndOf(context: LineContext): LineFieldEnd {
   return offer.language && context.wordCount <= LINE_LANGUAGE_WORD_LIMIT ? 'language' : 'none';
 }
 
-export function linePlacement(context: LineContext): LinePlacement {
+function placeAt({ context, stage }: { readonly context: LineContext; readonly stage: LineStage }): LinePlacement {
   const { offer } = context;
-  const short = context.stage === 'short';
-  const veryLong = context.stage === 'veryLong';
+  const short = stage === 'short';
+  const veryLong = stage === 'veryLong';
   return {
     mic: offer.voice && short && !context.recording && !(context.audioAttached && context.hasText),
     wand: offer.effects ? (short ? 'field' : 'aboveAdd') : 'absent',
@@ -106,6 +132,38 @@ export function linePlacement(context: LineContext): LinePlacement {
     fieldEnd: veryLong ? 'none' : fieldEndOf(context),
     stickerOnRight: offer.emoji && !short,
   };
+}
+
+/** Les portes que ce palier pose DANS le champ : chacune prend sa cible au texte. */
+function fieldDoorsOf(placement: LinePlacement): number {
+  return [placement.mic, placement.wand === 'field', placement.emoji, placement.mention === 'field', placement.fieldEnd !== 'none'].filter(Boolean).length;
+}
+
+/** Ce qui reste au TEXTE dans la capsule, au palier que le contexte porte et à la largeur qu'il mesure. */
+export function lineFieldWidth(context: LineContext): number {
+  const placement = placeAt({ context, stage: context.stage });
+  const right = placement.stickerOnRight || context.hasText ? LINE_RIGHT_SLOT_WIDTH : 0;
+  return context.rowWidth - LINE_ROW_CHROME - right - fieldDoorsOf(placement) * LINE_DOOR_WIDTH - LINE_FIELD_BORDER;
+}
+
+/**
+ * LE PALIER QUE LA PLACE IMPOSE (#24670) — le plus BAS dont les portes laissent au texte son plancher.
+ *
+ * Le besoin se compte sur les portes que le palier POSERAIT, donc sur le jeu réellement OFFERT : une conversation
+ * sans caméra ni mention tient au repos là où une conversation complète se déleste. Aucun littéral « cinq portes ».
+ */
+export function lineStageForWidth(context: LineContext): LineStage {
+  if (!(context.rowWidth > 0)) return 'short';
+  return STAGES.find((stage) => lineFieldWidth({ ...context, stage }) >= LINE_FIELD_TEXT_FLOOR) ?? 'veryLong';
+}
+
+/**
+ * OÙ CHAQUE PORTE SE POSE. Le palier retenu est le plus haut des deux — celui que le TEXTE a monté (B1–B3) et celui
+ * que la PLACE impose (#24670) : la largeur déleste, elle ne recharge jamais une ligne que le texte a dépouillée.
+ */
+export function linePlacement(context: LineContext): LinePlacement {
+  const byWidth = lineStageForWidth(context);
+  return placeAt({ context, stage: RANK[byWidth] > RANK[context.stage] ? byWidth : context.stage });
 }
 
 /** La colonne au-dessus de (+), dans l'ordre où elle se lit du haut vers le bas (B3). */
