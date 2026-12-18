@@ -17,6 +17,7 @@ const ptCall = {
   'call.decline': 'Recusar',
   'call.outgoing.ringing': 'A ligar…',
   'call.outgoing.waiting': 'À espera da outra pessoa…',
+  'call.outgoing.waiting.hint': 'A outra pessoa ainda não atendeu.',
   'call.outgoing.peerRinging': 'A tocar…',
   'call.connecting': 'A ligar-se…',
   'call.reconnecting': 'A religar…',

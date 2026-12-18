@@ -1454,6 +1454,12 @@ describe('CallScreen — voir et entendre l’appelant avant de décrocher (#848
     expect(screen({ phase: { kind: 'outgoing' }, media: 'audio', previewed: true })).toContain('Amina Diallo peut vous entendre avant de décrocher');
     expect(screen({ phase: { kind: 'outgoing' }, media: 'video', previewed: false })).not.toContain('avant de décrocher');
   });
+
+  test('l’appelant qui attend lit pourquoi, sous « En attente du correspondant… » (#24240, `CallOutgoingStatus.hint`)', () => {
+    expect(screen({ phase: { kind: 'outgoing' }, waitedLong: true })).toContain('Le correspondant n’a pas encore répondu.');
+    expect(screen({ phase: { kind: 'outgoing' } })).not.toContain('pas encore répondu');
+    expect(screen({ phase: { kind: 'outgoing' }, waitedLong: true, members: { 'u-peer': member({ link: 'connecting' }) } })).not.toContain('pas encore répondu');
+  });
 });
 
 describe('ThreadCallButton', () => {
