@@ -279,6 +279,8 @@ internal class ChatHostActions(
     val onFileAttachmentShare: (String, String?) -> Unit,
     val onReplyPreviewTap: (String) -> Unit,
     val onFlagTap: (String, String) -> Unit,
+    /** #24663 — le porteur des drapeaux de la suite, ses membres, la langue touchée. */
+    val onGroupFlagTap: (String, List<String>, String) -> Unit = { _, _, _ -> },
     val onReplyCountTap: (String) -> Unit,
     val openReplyThread: (String) -> Unit,
     val retryMessage: (String) -> Unit,
@@ -426,6 +428,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     onFileAttachmentShare = this::onFileAttachmentShare,
     onReplyPreviewTap = this::onReplyPreviewTap,
     onFlagTap = this::onFlagTap,
+    onGroupFlagTap = this::onGroupFlagTap,
     onReplyCountTap = this::onReplyCountTap,
     openReplyThread = this::openReplyThread,
     retryMessage = this::retryMessage,
