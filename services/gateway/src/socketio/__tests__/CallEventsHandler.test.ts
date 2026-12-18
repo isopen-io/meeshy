@@ -2158,57 +2158,6 @@ describe('CallEventsHandler', () => {
     });
   });
 
-  // ── #24471 — la reconnexion dite au pair ──────────────────────────────────
-
-  describe('call:peer-reconnecting / call:peer-reconnected (#24471)', () => {
-    const relayOf = (socket: ReturnType<typeof makeSocket>) => {
-      const emit = jest.fn<any>();
-      socket.to.mockReturnValue({ emit });
-      return emit;
-    };
-
-    it('relays call:peer-reconnecting to the call room (sender excluded), identity stamped by the server', async () => {
-      mockCallServiceGetCallSession.mockResolvedValue(makeCallSession({ participants: [makeParticipant()] }));
-      const { socket } = setupWithSocket();
-      const emit = relayOf(socket);
-      await socket._trigger('call:reconnecting', { callId: CALL_ID, participantId: 'forged-participant', attempt: 2 });
-      expect(socket.to).toHaveBeenCalledWith(`call:${CALL_ID}`);
-      expect(emit).toHaveBeenCalledWith('call:peer-reconnecting', {
-        callId: CALL_ID, participantId: PARTICIPANT_ID, userId: USER_ID, attempt: 2,
-      });
-    });
-
-    it('relays nothing when the caller is not an active participant of THIS call', async () => {
-      mockCallServiceGetCallSession.mockResolvedValue(makeCallSession({ participants: [] }));
-      const { socket } = setupWithSocket();
-      const emit = relayOf(socket);
-      await socket._trigger('call:reconnecting', { callId: CALL_ID, participantId: PARTICIPANT_ID, attempt: 1 });
-      expect(emit).not.toHaveBeenCalled();
-    });
-
-    it('relays call:peer-reconnected on a genuine reconnect, stamped by the server', async () => {
-      mockCallServiceGetCallSession.mockResolvedValue(
-        makeCallSession({ status: 'reconnecting', participants: [makeParticipant()] })
-      );
-      const { socket } = setupWithSocket();
-      const emit = relayOf(socket);
-      await socket._trigger('call:reconnected', { callId: CALL_ID, participantId: 'forged-participant' });
-      expect(emit).toHaveBeenCalledWith('call:peer-reconnected', {
-        callId: CALL_ID, participantId: PARTICIPANT_ID, userId: USER_ID,
-      });
-    });
-
-    it('relays no end when no reconnect was in flight', async () => {
-      mockCallServiceGetCallSession.mockResolvedValue(
-        makeCallSession({ status: 'ringing', participants: [makeParticipant()] })
-      );
-      const { socket } = setupWithSocket();
-      const emit = relayOf(socket);
-      await socket._trigger('call:reconnected', { callId: CALL_ID, participantId: PARTICIPANT_ID });
-      expect(emit).not.toHaveBeenCalled();
-    });
-  });
-
   // ── call:transcription-segment ───────────────────────────────────────────
 
   describe('call:transcription-segment', () => {

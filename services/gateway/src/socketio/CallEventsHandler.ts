@@ -3639,9 +3639,11 @@ export class CallEventsHandler {
         const membership = await this.resolveActiveCallParticipantId(userId, data.callId);
         if (!membership) return;
 
-        await this.callService.updateCallStatus(data.callId, CallStatus.reconnecting).catch((err) => logger.warn('call:status update failed (reconnecting)', { callId: data.callId, err }));
+        const settled = await this.callService.updateCallStatus(data.callId, CallStatus.reconnecting).catch((err) => { logger.warn('call:status update failed (reconnecting)', { callId: data.callId, err }); return null; });
 
-        relayPeerReconnecting(socket, { callId: data.callId, participantId: membership, userId }, data.attempt);
+        // #24471 — relayé seulement si le serveur a ADMIS la transition : un appel
+        // qui sonne encore ou déjà terminé ne se dit pas « en reconnexion ».
+        if (settled?.status === CallStatus.reconnecting) relayPeerReconnecting(socket, { callId: data.callId, participantId: membership, userId }, data.attempt);
 
         logger.info('Call reconnecting', {
           callId: data.callId,
