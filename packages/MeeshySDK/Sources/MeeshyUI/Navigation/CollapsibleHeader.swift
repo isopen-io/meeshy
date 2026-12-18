@@ -58,14 +58,13 @@ public enum CollapsibleHeaderMetrics {
     /// (priorité 2), cet écart ne peut rien faire déborder.
     nonisolated public static var titleActionsGap: CGFloat { 8 }
 
-    /// Reveal curve [0, 1] for a pinned accessory that takes over the TITLE's
-    /// slot inside the header bar (e.g. a compact story trail that replaces
-    /// « Meeshy Feed » / « Meeshy Chats » once the full-size trail has scrolled
-    /// up under the header). `scrollOffset` is the same negative offset the
-    /// header consumes (0 at rest, more negative as content scrolls up);
-    /// `start`/`end` are the scroll distances (positive points) at which the
-    /// accessory begins and finishes revealing. Pure so it is testable off the
-    /// MainActor under MeeshyUI's default isolation.
+    /// Courbe de révélation [0, 1] d'une rangée qui se pose SOUS la barre une
+    /// fois le contenu défilé (la bande compacte de stories, quand le grand
+    /// rail est passé sous l'en-tête). `scrollOffset` est l'offset négatif que
+    /// l'en-tête consomme déjà (0 au repos, plus négatif à mesure que le contenu
+    /// monte) ; `start` / `end` sont les distances de défilement (points
+    /// positifs) où la rangée commence et finit de paraître. Pure, donc
+    /// testable hors du MainActor sous l'isolation par défaut de MeeshyUI.
     nonisolated public static func pinnedAccessoryReveal(
         scrollOffset: CGFloat,
         start: CGFloat,
@@ -76,60 +75,47 @@ public enum CollapsibleHeaderMetrics {
         return min(1, max(0, (scrolled - start) / (end - start)))
     }
 
-    /// Scroll distance (points) at which the in-bar accessory starts taking the
-    /// title's place. Layout-derived: the full-size trail (120pt + 8pt of top
-    /// padding) sits under the 64pt expanded header, so it is fully hidden
-    /// behind the collapsed bar after ~148pt of travel — the hand-off runs over
-    /// the last ~70pt of that.
-    nonisolated public static var inlineAccessoryRevealStart: CGFloat { 78 }
+    /// Distance de défilement (points) où la bande épinglée commence à
+    /// paraître sous la barre. Dérivée de la mise en page : le grand rail
+    /// (120 pt + 8 pt de marge haute) vit sous l'en-tête déployé de 64 pt et
+    /// a disparu derrière la barre repliée après ~148 pt de course — la bande
+    /// se révèle sur les ~70 derniers points.
+    nonisolated public static var pinnedBandRevealStart: CGFloat { 78 }
 
-    /// Scroll distance (points) at which the in-bar accessory has fully taken
-    /// the title's place and the title is gone.
-    nonisolated public static var inlineAccessoryRevealEnd: CGFloat { 148 }
+    /// Distance de défilement (points) où la bande épinglée est entièrement
+    /// posée sous la barre.
+    nonisolated public static var pinnedBandRevealEnd: CGFloat { 148 }
 
-    /// Height of the accessory content itself once fully revealed — one row of
-    /// `.storyTrayCompact` rings (36pt avatar + 6pt story ring) plus breathing
-    /// room. Shared with the app-side band so the bar and its content can never
-    /// drift apart.
+    /// Hauteur de la bande une fois entièrement révélée : une rangée d'anneaux
+    /// `.storyTrayCompact` (avatar de 36 pt + 6 pt d'anneau de story) et sa
+    /// respiration. Partagée avec la bande côté app, pour que l'en-tête et son
+    /// contenu ne dérivent jamais l'un de l'autre.
     ///
     /// 56 → 48 le 2026-08-22, avec le passage des anneaux de 44 à 36 : la
-    /// bande réservait plus de hauteur que son contenu n'en occupait, et ce
-    /// surplus poussait les cercles contre le bord bas de la barre, là où le
-    /// sticker de section les rognait.
-    nonisolated public static var inlineAccessoryHeight: CGFloat { 48 }
+    /// bande réservait plus de hauteur que son contenu n'en occupait.
+    nonisolated public static var pinnedBandHeight: CGFloat { 48 }
 
-    /// Dégagement de FIN DE PISTE de l'accessoire pleine largeur.
+    /// Hauteur du chrome ÉPINGLÉ une fois le contenu défilé : la barre repliée
+    /// et, sous elle, la bande révélée (#24573). C'est la cote sous laquelle
+    /// une ligne d'épinglage (en-têtes de section collants) doit se poser pour
+    /// ne jamais passer sous la bande.
     ///
-    /// La trail court désormais jusqu'au bord droit de l'écran et passe SOUS le
-    /// chrome d'actions. Sans encart de fin, son dernier anneau vient au repos
-    /// exactement là où les boutons le couvrent : atteignable, jamais visible.
-    /// L'encart lui rend de quoi défiler au-delà.
-    ///
-    /// Il est POSÉ, pas mesuré : le header ne connaît pas le nombre de boutons
-    /// que chaque écran lui donne, et une mesure par `PreferenceKey` ferait
-    /// dépendre le contenu de la piste d'une largeur qu'elle-même n'influence
-    /// pas — de la complexité pour un gain nul. La valeur couvre la
-    /// configuration la plus large en service (deux disques de 44 pt groupés par
-    /// `AdaptiveGlassContainer` + la gouttière de bord) ; sur un écran à un seul
-    /// bouton, le surplus n'est qu'un peu de course de défilement en trop.
-    nonisolated public static var accessoryTrailingClearance: CGFloat {
-        2 * 44 + roundChromeEdgeGutter
+    /// Elle DÉPASSE `expandedHeight`, et c'est voulu : le titre et ses actions
+    /// ne cèdent plus leur rangée à la bande (directive porteur, #24573),
+    /// donc la bande s'AJOUTE à la barre. Ce que l'écran rend au contenu, c'est
+    /// le grand rail, qui part avec lui.
+    nonisolated public static var pinnedChromeHeight: CGFloat {
+        collapsedHeight + pinnedBandHeight
     }
 
-    /// Bar height once the accessory has fully taken the title slot. Taller
-    /// than `collapsedHeight` (a 44pt title line cannot host a 50pt ring) and
-    /// still shorter than `expandedHeight`, so the header only ever shrinks as
-    /// the user scrolls.
-    nonisolated public static var accessoryCollapsedHeight: CGFloat { 60 }
-
-    /// Reveal curve of the in-bar accessory over the canonical band. Single
-    /// source of truth for BOTH sides of the cross-fade: the header fades the
-    /// title out with it, the app-side band fades itself in with it.
-    nonisolated public static func inlineAccessoryReveal(scrollOffset: CGFloat) -> CGFloat {
+    /// Courbe de révélation de la bande épinglée sur son intervalle canonique.
+    /// Source unique : l'en-tête n'en fait rien (sa rangée ne cède rien), la
+    /// bande côté app s'y dimensionne.
+    nonisolated public static func pinnedBandReveal(scrollOffset: CGFloat) -> CGFloat {
         pinnedAccessoryReveal(
             scrollOffset: scrollOffset,
-            start: inlineAccessoryRevealStart,
-            end: inlineAccessoryRevealEnd
+            start: pinnedBandRevealStart,
+            end: pinnedBandRevealEnd
         )
     }
 }
@@ -147,25 +133,22 @@ public struct CollapsibleHeader<LeadingContent: View, TitleContent: View, Traili
     let titleView: (() -> TitleContent)?
     let trailing: () -> TrailingContent
     let centerReveal: (() -> CenterContent)?
-    /// Optional content rendered *inside* the header, below the title/actions bar
-    /// and covered by the same header surface — a row that is ALWAYS there
-    /// (e.g. the sub-tab bar of the discovery hub). Type-erased (`AnyView`) so
-    /// adding it doesn't introduce a 5th generic parameter across every call
-    /// site; it is a single, stable slot rendered once — not a list cell — so
-    /// the structural-identity cost of `AnyView` is irrelevant here.
-    let accessory: (() -> AnyView)?
-
-    /// Optional content that takes over the TITLE's slot inside the bar as the
-    /// content scrolls (e.g. a compact story trail). It cross-fades with the
-    /// title over `CollapsibleHeaderMetrics.inlineAccessoryReveal`, so a
-    /// scrolled header shows the trail — not a shrunken « Meeshy Feed » —
-    /// immediately left of the trailing actions.
+    /// Contenu optionnel rendu DANS l'en-tête, sous la barre du titre et des
+    /// actions, sur la même surface. Deux usages, une seule fente :
+    /// une rangée PERMANENTE (les sous-onglets du hub de découverte), ou une
+    /// rangée qui ne paraît qu'une fois le contenu défilé (la bande compacte
+    /// de stories, qui porte elle-même sa hauteur révélée).
     ///
-    /// Deliberately NOT the same slot as `accessory`: one EXCHANGES with the
-    /// title and only exists once scrolled, the other is a permanent second
-    /// row. Folding them together would have made the discovery sub-tabs fade
-    /// away with the scroll and land on top of their own title.
-    let titleAccessory: (() -> AnyView)?
+    /// La barre ne lui cède RIEN (#24573, directive porteur) :
+    /// le titre et ses actions restent visibles, lisibles par VoiceOver et
+    /// touchables à tout défilement. Il a existé une seconde fente,
+    /// `titleAccessory`, qui échangeait le titre contre la bande ; elle est
+    /// partie avec l'échange.
+    ///
+    /// Effacé de type (`AnyView`) pour ne pas ajouter un cinquième paramètre
+    /// générique à chaque site d'appel ; c'est une fente unique et stable,
+    /// rendue une fois — pas une cellule de liste.
+    let accessory: (() -> AnyView)?
 
     /// Ce que le disque de tête DIT : revenir dans une pile, ou fermer une
     /// feuille (#16676). Un écran présenté en feuille ne remonte nulle part ;
@@ -187,8 +170,7 @@ public struct CollapsibleHeader<LeadingContent: View, TitleContent: View, Traili
         @ViewBuilder leading: @escaping () -> LeadingContent,
         @ViewBuilder titleView: @escaping () -> TitleContent,
         @ViewBuilder trailing: @escaping () -> TrailingContent = { EmptyView() },
-        accessory: (() -> AnyView)? = nil,
-        titleAccessory: (() -> AnyView)? = nil
+        accessory: (() -> AnyView)? = nil
     ) where CenterContent == EmptyView {
         self.title = title
         self.subtitle = subtitle
@@ -203,7 +185,6 @@ public struct CollapsibleHeader<LeadingContent: View, TitleContent: View, Traili
         self.trailing = trailing
         self.centerReveal = nil
         self.accessory = accessory
-        self.titleAccessory = titleAccessory
     }
 
     public var progress: CGFloat {
@@ -224,27 +205,13 @@ public struct CollapsibleHeader<LeadingContent: View, TitleContent: View, Traili
     /// `true` when a centered reveal slot (e.g. the post-author chip) is supplied.
     private var hasReveal: Bool { centerReveal != nil }
 
-    /// Cross-fade driver of the title ↔ in-bar accessory hand-off. `0` while the
-    /// title owns its slot, `1` once the accessory has fully replaced it.
-    private var inlineAccessoryReveal: CGFloat {
-        guard titleAccessory != nil else { return 0 }
-        return CollapsibleHeaderMetrics.inlineAccessoryReveal(scrollOffset: scrollOffset)
-    }
-
-    /// Collapsed height — 1.3× the standard 44pt when a center reveal is present, so
-    /// the inserted avatar + name + stats chip gets vertical room and can sit
-    /// vertically centered over the opaque part of the gradient (the fade-to-clear
-    /// bottom edge is preserved). With an in-bar accessory the bar grows to
-    /// `accessoryCollapsedHeight` as the accessory reveals — a 44pt title line
-    /// cannot host a 50pt story ring. Otherwise the standard height.
+    /// Hauteur repliée — 1,3× les 44 pt standard quand une révélation centrée
+    /// est présente, pour que la pastille insérée (avatar + nom + compteurs)
+    /// ait sa place et se centre sur la partie opaque du dégradé. Sinon la
+    /// hauteur standard : la rangée du titre ne grandit plus pour héberger une
+    /// bande, qui a sa rangée à elle sous la barre.
     private var effectiveCollapsedHeight: CGFloat {
-        if hasReveal { return Self.collapsedHeight * 1.3 }
-        guard titleAccessory != nil else { return Self.collapsedHeight }
-        return lerp(
-            Self.collapsedHeight,
-            CollapsibleHeaderMetrics.accessoryCollapsedHeight,
-            inlineAccessoryReveal
-        )
+        hasReveal ? Self.collapsedHeight * 1.3 : Self.collapsedHeight
     }
 
     private var headerHeight: CGFloat {
@@ -298,48 +265,30 @@ public struct CollapsibleHeader<LeadingContent: View, TitleContent: View, Traili
                         .padding(.leading, showBackButton ? 0 : 8)
                 }
 
-                // Fente du titre. Il CÈDE toujours la place à la trail (même
-                // fondu croisé qu'avant) — mais la trail ne vit plus DANS la
-                // fente : une piste horizontale posée entre le titre et les
-                // actions s'arrête à leur bord, alors que le défilement doit
-                // aller d'un bout à l'autre de l'écran.
-                // Elle est désormais une couche PLEINE LARGEUR posée SOUS la
-                // rangée (`.background` plus bas), et le chrome droit flotte
-                // dessus.
-                ZStack(alignment: .leading) {
-                    VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                        if let titleView {
-                            titleView()
-                                .scaleEffect(lerp(1.0, 0.65, progress), anchor: .leading)
-                        } else {
-                            Text(title)
-                                .font(.system(size: titleSize, weight: titleWeight, design: .rounded))
-                                .foregroundStyle(titleColor)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                                // Un EN-TÊTE pour le rotor de VoiceOver (#6481) : les pages
-                                // de Réglages le posaient sur leur titre fait main, et le
-                                // perdaient en montant ce composant.
-                                .accessibilityAddTraits(.isHeader)
-                        }
-
-                        if showExpandedSubtitle {
-                            makeSubtitleText(subtitle ?? "", size: lerp(15, 12, progress), opacity: 0.6)
-                                .lineLimit(1)
-                                .opacity(Double(1.0 - min(1.0, progress / 0.6)))
-                        }
+                // Le titre. Il se réduit avec le repli de la barre et ne cède
+                // sa place à rien : la bande de stories a sa rangée, sous la
+                // barre (`accessory`).
+                VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
+                    if let titleView {
+                        titleView()
+                            .scaleEffect(lerp(1.0, 0.65, progress), anchor: .leading)
+                    } else {
+                        Text(title)
+                            .font(.system(size: titleSize, weight: titleWeight, design: .rounded))
+                            .foregroundStyle(titleColor)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            // Un EN-TÊTE pour le rotor de VoiceOver (#6481) : les pages
+                            // de Réglages le posaient sur leur titre fait main, et le
+                            // perdaient en montant ce composant.
+                            .accessibilityAddTraits(.isHeader)
                     }
-                    .opacity(Double(1 - inlineAccessoryReveal))
-                    // Once handed over, the title is not just invisible — it is
-                    // gone from VoiceOver too, otherwise the trail's rings would
-                    // be announced behind a heading nobody can see.
-                    .accessibilityHidden(inlineAccessoryReveal > 0.5)
-                    // …et il doit lâcher le GESTE, pas seulement la vue. Un
-                    // `Text` à `opacity(0)` reste hit-testable en SwiftUI : posé
-                    // DEVANT la trail (qui vit maintenant dans le `.background`
-                    // de la rangée), il avalerait les taps des premiers anneaux
-                    // — exactement ceux qu'on atteint sans faire défiler.
-                    .allowsHitTesting(inlineAccessoryReveal < 0.5)
+
+                    if showExpandedSubtitle {
+                        makeSubtitleText(subtitle ?? "", size: lerp(15, 12, progress), opacity: 0.6)
+                            .lineLimit(1)
+                            .opacity(Double(1.0 - min(1.0, progress / 0.6)))
+                    }
                 }
                 .padding(.leading, showBackButton ? 0 : 16)
 
@@ -348,28 +297,23 @@ public struct CollapsibleHeader<LeadingContent: View, TitleContent: View, Traili
                         .lineLimit(1)
                         .padding(.leading, MeeshySpacing.sm)
                         .opacity(max(0, (progress - 0.7) / 0.3))
-                        // Même raison que le titre : purement informatif, il ne
-                        // prend jamais le geste destiné à la trail derrière lui.
                         .allowsHitTesting(false)
                 }
 
                 // `minLength: 0` — l'écart titre ↔ actions est porté par les
-                // actions (`titleActionsGap`). Ce `Spacer` ne sert plus qu'à
-                // pousser les actions à droite quand la fente hugge son texte
-                // (écrans sans trail) ; toute longueur minimale ici ferait
-                // déborder la rangée dès que la fente est élastique.
+                // actions (`titleActionsGap`). Ce `Spacer` ne sert qu'à pousser
+                // les actions à droite ; toute longueur minimale ici ferait
+                // déborder la rangée dès que le titre est élastique.
                 Spacer(minLength: 0)
 
-                // Chrome de taille FIXE. Il ne dispute plus la largeur à
-                // personne : la trail est passée SOUS la rangée, hors layout.
-                // La priorité et la gouttière restent — elles sont ce qui a sorti
-                // le (+) de la liste et le (map) du feed de derrière le bord
-                // (retour user 2026-08-14, trois signalements), et rien ne dit
-                // qu'un futur occupant élastique de la fente ne reviendra pas.
+                // Chrome de taille FIXE, servi avant le titre. La priorité et
+                // la gouttière sont ce qui a sorti le (+) de la liste et le
+                // (map) du feed de derrière le bord (retour user 2026-08-14,
+                // trois signalements) : un titre élastique ne les repousse pas.
                 trailing()
                     .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
                     .layoutPriority(2)
-                    // L'écart avec le titre (ou la trail qui l'occupe) appartient
+                    // L'écart avec le titre appartient
                     // aux ACTIONS, pas au `Spacer` : réservé avec elles au titre
                     // de la priorité 2, il ne peut pas élargir la rangée — et il
                     // ne se glisse pas entre le titre et son sous-titre replié,
@@ -379,29 +323,6 @@ public struct CollapsibleHeader<LeadingContent: View, TitleContent: View, Traili
             }
             .padding(.horizontal, CollapsibleHeaderMetrics.barHorizontalPadding)
             .padding(.bottom, titleBottomPadding)
-            // La trail, BORD À BORD, DERRIÈRE la rangée.
-            //
-            // `.background` ne participe pas au layout : la piste reçoit la
-            // largeur ENTIÈRE de la barre — marges de la rangée comprises — sans
-            // rien pousser, là où une fente voisine des actions s'arrêtait à leur
-            // bord. Et parce qu'elle est DESSOUS, les boutons restent au-dessus :
-            // le défilement passe derrière eux, ce qui est exactement le geste
-            // demandé (« de bout d'écran à bout d'écran »).
-            //
-            // Rendue sans autre condition que la présence du slot : la couche
-            // porte son propre seuil de montage (aucun anneau matérialisé au
-            // repos) et un `if` sur la révélation churnerait l'identité
-            // structurelle du sous-arbre à chaque passage du seuil.
-            .background(alignment: .leading) {
-                if let titleAccessory {
-                    titleAccessory()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .opacity(Double(inlineAccessoryReveal))
-                        // Sous les boutons, la piste ne doit pas leur voler le
-                        // geste tant qu'elle n'est pas réellement là.
-                        .allowsHitTesting(inlineAccessoryReveal > 0.5)
-                }
-            }
             // With a reveal the chip is vertically centered in the taller header
             // (the bottom edge stays faded/transparent); otherwise the title sits
             // at the bottom, near the scroll content, as before.
@@ -418,9 +339,10 @@ public struct CollapsibleHeader<LeadingContent: View, TitleContent: View, Traili
                 }
             }
 
-            // Permanent in-header row (e.g. a sub-tab bar) — rendered inside the
-            // header VStack, below the bar, so it shares the same surface. This
-            // is NOT where the story trail goes: that one takes the title's slot.
+            // La rangée sous la barre, sur la même surface : des sous-onglets
+            // permanents, ou la bande compacte de stories une fois le contenu
+            // défilé. Elle n'a aucun voisin dans sa rangée : c'est elle qui
+            // décide de sa largeur et de sa hauteur.
             if let accessory {
                 accessory()
             }
@@ -542,8 +464,7 @@ extension CollapsibleHeader where LeadingContent == EmptyView, TitleContent == E
         backArrowColor: Color,
         backgroundColor: Color,
         @ViewBuilder trailing: @escaping () -> TrailingContent = { EmptyView() },
-        accessory: (() -> AnyView)? = nil,
-        titleAccessory: (() -> AnyView)? = nil
+        accessory: (() -> AnyView)? = nil
     ) {
         self.title = title
         self.subtitle = subtitle
@@ -558,7 +479,6 @@ extension CollapsibleHeader where LeadingContent == EmptyView, TitleContent == E
         self.trailing = trailing
         self.centerReveal = nil
         self.accessory = accessory
-        self.titleAccessory = titleAccessory
     }
 }
 
@@ -576,8 +496,7 @@ extension CollapsibleHeader where LeadingContent == EmptyView, CenterContent == 
         backgroundColor: Color,
         @ViewBuilder titleView: @escaping () -> TitleContent,
         @ViewBuilder trailing: @escaping () -> TrailingContent = { EmptyView() },
-        accessory: (() -> AnyView)? = nil,
-        titleAccessory: (() -> AnyView)? = nil
+        accessory: (() -> AnyView)? = nil
     ) {
         self.title = title
         self.subtitle = subtitle
@@ -592,7 +511,6 @@ extension CollapsibleHeader where LeadingContent == EmptyView, CenterContent == 
         self.trailing = trailing
         self.centerReveal = nil
         self.accessory = accessory
-        self.titleAccessory = titleAccessory
     }
 }
 
@@ -624,6 +542,5 @@ extension CollapsibleHeader where LeadingContent == EmptyView, TitleContent == E
         self.trailing = trailing
         self.centerReveal = centerReveal
         self.accessory = nil
-        self.titleAccessory = nil
     }
 }
