@@ -70,7 +70,8 @@ public object ComposerTextEmojis {
 
     public fun matches(word: String): List<String> {
         val curated = ComposerEmojiKeywords.index[word] ?: ComposerEmojiKeywords.index[singular(word)].orEmpty()
-        val named = UnicodeEmojiNames.index[word] ?: UnicodeEmojiNames.index[singular(word)].orEmpty()
+        val names = UnicodeEmojiNames.indexIfReady()
+        val named = names?.let { it[word] ?: it[singular(word)] }.orEmpty()
         return (curated + named.filterNot { it in curated }).take(PER_WORD)
     }
 
@@ -127,6 +128,16 @@ public object UnicodeEmojiNames {
 
     /** Construite une fois ; la barre la prépare hors du fil principal, et une frappe qui la devance attend cette construction. */
     public val index: Map<String, List<String>> by lazy {
+        buildIndex().also { built = true }
+    }
+
+    @Volatile
+    private var built: Boolean = false
+
+    /** La table si elle est construite, sinon null : une lecture de texte ne la construit jamais sur le fil appelant. */
+    public fun indexIfReady(): Map<String, List<String>>? = if (built) index else null
+
+    private fun buildIndex(): Map<String, List<String>> =
         EmojiCatalog.searchableCategories
             .flatMap { it.emojis }
             .distinct()
@@ -134,7 +145,6 @@ public object UnicodeEmojiNames {
             .sortedBy { it.codePointAt(0) }
             .flatMap { emoji -> nameWords(emoji.codePointAt(0)).map { word -> word to emoji } }
             .groupBy(keySelector = { it.first }, valueTransform = { it.second })
-    }
 
     private fun nameWords(codePoint: Int): List<String> =
         (runCatching { Character.getName(codePoint) }.getOrNull() ?: "")
@@ -172,9 +182,12 @@ public class ComposerTextReadingMemo {
         private set
     private var last: ComposerTextReading? = null
 
-    public fun reading(text: String): ComposerTextReading {
-        last?.takeIf { it.text == text }?.let { return it }
+    private var lastNamesReady: Boolean = false
+
+    public fun reading(text: String, namesReady: Boolean = false): ComposerTextReading {
+        last?.takeIf { it.text == text && lastNamesReady == namesReady }?.let { return it }
         computations += 1
+        lastNamesReady = namesReady
         return ComposerTextReading.of(text).also { last = it }
     }
 }

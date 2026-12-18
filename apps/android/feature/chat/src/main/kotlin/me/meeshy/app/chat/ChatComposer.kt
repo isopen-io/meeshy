@@ -256,8 +256,12 @@ internal fun ChatComposer(
     var fieldValue by remember { mutableStateOf(TextFieldValue(draft, selection = TextRange(draft.length))) }
     LaunchedEffect(draftRevision) { fieldValue = TextFieldValue(draft, selection = TextRange(draft.length)) }
     // Le texte se lit UNE fois par frappe (décision 14) ; la table des noms d'emojis se construit hors du fil principal.
-    val textReading = remember { ComposerTextReadingMemo() }.reading(fieldValue.text)
-    LaunchedEffect(Unit) { withContext(Dispatchers.Default) { UnicodeEmojiNames.index } }
+    var namesReady by remember { mutableStateOf(UnicodeEmojiNames.indexIfReady() != null) }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.Default) { UnicodeEmojiNames.index }
+        namesReady = true
+    }
+    val textReading = remember { ComposerTextReadingMemo() }.reading(fieldValue.text, namesReady)
     val bandEmojis = remember(textReading, emojiRailOpen, quickEmojis) {
         ComposerTextEmojis.band(textReading, railOpen = emojiRailOpen, recents = quickEmojis, defaults = ComposerTextEmojis.EVERYDAY)
     }

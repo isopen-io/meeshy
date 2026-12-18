@@ -72,6 +72,7 @@ class ComposerTextEmojisTest {
 
     @Test
     fun `unicode names cover what the table does not name`() {
+        UnicodeEmojiNames.index
         assertThat(suggestions("a penguin", recents = emptyList())).contains("🐧")
     }
 
@@ -188,5 +189,17 @@ class ComposerTextEmojisTest {
 
         assertThat(again).isSameInstanceAs(first)
         assertThat(memo.computations).isEqualTo(2)
+    }
+
+    @Test
+    fun `reading a text before the names table is ready never builds it, and a later reading finds the names`() {
+        org.junit.Assume.assumeTrue(UnicodeEmojiNames.indexIfReady() == null)
+
+        val before = ComposerTextEmojis.matches("penguin")
+
+        assertThat(UnicodeEmojiNames.indexIfReady()).isNull()
+        assertThat(before).doesNotContain("🐧")
+        UnicodeEmojiNames.index
+        assertThat(ComposerTextEmojis.matches("penguin")).contains("🐧")
     }
 }
