@@ -78,7 +78,7 @@ describe('ajouter des membres à la création', () => {
     expect(chip('u-bruno')?.getAttribute('aria-label')).toBe('Retirer Bruno Laurent');
     await mounter.click(chip('u-bruno'));
     expect(chosen.current).toEqual([]);
-    expect(chip('u-bruno')).toBeNull();
+    expect(chip('u-bruno')?.closest('[inert]') ?? null).not.toBeNull();
   });
 
   test('une recherche sans réponse le dit', async () => {
