@@ -1,6 +1,8 @@
 package me.meeshy.app.kernel
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -45,7 +47,7 @@ class KernelVaultHostTest {
     }
 
     private fun openVault(gateway: HostGateway): KernelViewModel {
-        val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope)
+        val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope, SystemKernelClock())
         compose.setContent {
             CompositionLocalProvider(LocalReduceMotion provides true) {
                 MeeshyTheme { KernelScreen(onClose = {}, viewModel = viewModel) }
@@ -55,9 +57,12 @@ class KernelVaultHostTest {
         val vault = (viewModel.host.value as KernelHost.Ready).vault
         assertThat(runBlocking { vault.create("246813") }).isEqualTo(KernelCreateOutcome.CREATED)
         compose.waitUntil(timeoutMillis = 5_000) { vault.state.value.phase == KernelPhase.Open }
-        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodes(settingsChip).fetchSemanticsNodes().isNotEmpty() }
         return viewModel
     }
+
+    /** Une puce du kit se dit par sa description, pas par son texte (`MeeshyChipCell` efface la sémantique du libellé). */
+    private val settingsChip = hasContentDescription("Settings") and hasClickAction()
 
     private fun typeIn(index: Int, text: String) = compose.onAllNodes(hasSetTextAction())[index].performTextInput(text)
 
@@ -66,7 +71,7 @@ class KernelVaultHostTest {
         val gateway = HostGateway()
         openVault(gateway)
 
-        compose.onAllNodesWithText("Settings").onFirst().performClick()
+        compose.onAllNodes(settingsChip).onFirst().performClick()
         compose.onNodeWithText("Destroy now").performScrollTo().performClick()
         typeIn(0, "delete")
         typeIn(1, "pw")
@@ -84,7 +89,7 @@ class KernelVaultHostTest {
     fun `closing the destroy confirmation opened from the settings returns to the settings`() {
         openVault(HostGateway())
 
-        compose.onAllNodesWithText("Settings").onFirst().performClick()
+        compose.onAllNodes(settingsChip).onFirst().performClick()
         compose.onNodeWithText("Destroy now").performScrollTo().performClick()
         compose.onNodeWithText("Close").performScrollTo().performClick()
 

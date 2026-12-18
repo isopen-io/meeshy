@@ -207,7 +207,6 @@
     <string name="call_mode_montage_title">Montaje de la llamada</string>
     <string name="call_mode_photo">Hacer una foto</string>
     <string name="call_mode_quit">Salir</string>
-    <string name="call_mode_quit_montage_hint">Vuelve a la llamada</string>
     <string name="call_mode_record">Grabar vídeo</string>
     <string name="call_mode_record_stop">Detener la grabación</string>
     <string name="call_mode_recording">Grabando</string>

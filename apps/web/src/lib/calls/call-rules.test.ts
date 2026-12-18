@@ -36,9 +36,38 @@ describe('décodage', () => {
   });
 
   test('ice-restart se lit comme une offre ; l’époque absente vaut 0', () => {
-    expect(decodeSignal({ callId: 'c', signal: { type: 'ice-restart', from: 'a', to: 'b', sdp: 'x' } })).toMatchObject({ kind: 'description', type: 'offer', epoch: 0 });
+    expect(decodeSignal({ callId: 'c', signal: { type: 'ice-restart', from: 'a', to: 'b', sdp: 'v=0' } })).toMatchObject({ kind: 'description', type: 'offer', epoch: 0 });
     expect(decodeSignal({ callId: 'c', signal: { type: 'ice-candidate', from: 'a', to: 'b', candidate: 'cand', sdpMLineIndex: 0, negotiationId: 3 } })).toMatchObject({ kind: 'candidate', sdpMLineIndex: 0, epoch: 3 });
     expect(decodeSignal({ callId: 'c', signal: { type: 'offer', from: 'a', to: 'b' } })).toBeNull();
+  });
+
+  test('un signal hors gabarit est écarté, un signal valide passe inchangé', () => {
+    const d = (signal: Record<string, unknown>) => decodeSignal({ callId: 'c', signal: { from: 'a', to: 'b', ...signal } });
+    expect(d({ type: 'offer', sdp: `v=0\r\n${'a'.repeat(1_000_000)}` })).toBeNull();
+    expect(d({ type: 'answer', sdp: 'm=audio 9' })).toBeNull();
+    expect(d({ type: 'offer', sdp: 'v=0\r\ns=-' })).toMatchObject({ kind: 'description', sdp: 'v=0\r\ns=-' });
+    expect(d({ type: 'ice-candidate', candidate: `candidate:${'1'.repeat(10_000)}` })).toBeNull();
+    expect(d({ type: 'ice-candidate', candidate: 'candidate:1', sdpMid: 'm'.repeat(257) })).toBeNull();
+    expect(d({ type: 'ice-candidate', candidate: 'candidate:1', sdpMid: '0', sdpMLineIndex: 0 })).toMatchObject({ kind: 'candidate', candidate: 'candidate:1', sdpMid: '0' });
+  });
+
+  test('les bornes du gabarit sont celles d’iOS, la borne exacte passe', () => {
+    const d = (signal: Record<string, unknown>) => decodeSignal({ callId: 'c', signal: { from: 'a', to: 'b', ...signal } });
+    const sdpAtLimit = `v=0${'a'.repeat(1_000_000 - 3)}`;
+    expect(d({ type: 'offer', sdp: sdpAtLimit })).not.toBeNull();
+    expect(d({ type: 'offer', sdp: `${sdpAtLimit}a` })).toBeNull();
+    expect(d({ type: 'ice-candidate', candidate: 'c'.repeat(10_000) })).not.toBeNull();
+    expect(d({ type: 'ice-candidate', candidate: 'c'.repeat(10_001) })).toBeNull();
+    expect(d({ type: 'ice-candidate', candidate: 'candidate:1', sdpMid: 'm'.repeat(256) })).not.toBeNull();
+  });
+
+  test('un candidat dont l’index de ligne m= sort de 0…255 est écarté, un index absent passe', () => {
+    const d = (sdpMLineIndex: unknown) => decodeSignal({ callId: 'c', signal: { type: 'ice-candidate', from: 'a', to: 'b', candidate: 'candidate:1', sdpMid: '0', sdpMLineIndex } });
+    expect(d(255)).toMatchObject({ sdpMLineIndex: 255 });
+    expect(d(undefined)).toMatchObject({ sdpMLineIndex: null });
+    expect(d(256)).toBeNull();
+    expect(d(-1)).toBeNull();
+    expect(d(1.5)).toBeNull();
   });
 
   test('un accusé en échec porte son code et le motif de fin', () => {
