@@ -12,7 +12,7 @@ final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
 
     private static let composerPath = "Meeshy/Features/Main/Components/UniversalComposerBar.swift"
     private static let languageMenuPath = "Meeshy/Features/Main/Components/ComposerLanguageMenu.swift"
-    private static let recordingPlatePath = "Meeshy/Features/Main/Components/ComposerRecordingPlate.swift"
+    private static let voiceBandPath = "Meeshy/Features/Main/Components/ComposerVoiceBand.swift"
 
     func test_panel_isOneLiquidGlassSurface_tintedByTheDominantProtection() throws {
         let source = try Self.source()
@@ -46,22 +46,15 @@ final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
         XCTAssertTrue(plus.contains("adaptiveLiquidGlass(in: Circle()"), "le (+) porte du verre liquide (#7884)")
     }
 
-    /// #21691, #21961 — la plaque d'enregistrement est du verre du KIT, et ses
-    /// deux issues secondaires sont des boutons LIBELLÉS du kit (K40),
-    /// « Annuler » et « Garder », comme la vue finale `vues/Enregistrement.png`.
-    func test_recordingPlate_isKitGlass_andItsSecondaryButtonsAreKitLabeledButtons() throws {
-        let plate = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.recordingPlatePath))
-        let block = try Self.block(named: "struct ComposerRecordingPlate: View {", in: plate)
-        XCTAssertTrue(block.contains("meeshyGlass(in: UniversalComposerBar.fieldShape"),
-                      "la plaque d'enregistrement porte le verre du kit, à la forme du champ (#7884)")
-        XCTAssertEqual(block.components(separatedBy: "MeeshyButton(").count - 1, 2, "Annuler et Garder")
-        XCTAssertTrue(block.contains("kind: .danger"), "Annuler est destructif")
-        XCTAssertFalse(block.contains(".disabled("), "sous la durée minimale, l'haptique d'erreur dit pourquoi rien ne part")
-        XCTAssertTrue(block.contains("composer.recording.send.hint.too_short"),
-                      "l'indice VoiceOver de la durée minimale vient du catalogue")
-        XCTAssertFalse(block.contains("composer.recording.send.hint.ready"),
-                       "prêt, l'envoi n'a pas d'indice : il redirait son libellé « Envoyer le message vocal »")
-        XCTAssertFalse(block.contains(".easeInOut("))
+    /// #24360 — la plaque d'enregistrement a disparu (I10) : l'onde vit dans la bande, et le × qui
+    /// remplace (+) pendant la prise porte le verre du KIT, sans appel de verre brut.
+    func test_recordingCancelDoor_isKitGlass_andNoPlateRemains() throws {
+        let band = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.voiceBandPath))
+        let door = try Self.block(named: "struct ComposerRecordingCancelDoor: View {", in: band)
+        XCTAssertTrue(door.contains("meeshyGlass(in: Circle())"), "le × est du verre du kit (#7884)")
+        XCTAssertFalse(band.contains("struct ComposerRecordingPlate"), "l'ancien bloc « Garder · corbeille » ne revient pas")
+        XCTAssertFalse(band.contains(".disabled("), "sous la durée minimale, l'haptique d'erreur dit pourquoi rien ne part")
+        XCTAssertFalse(band.contains(".easeInOut("))
     }
 
     func test_languageChip_isGlass() throws {

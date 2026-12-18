@@ -82,6 +82,11 @@ extension UniversalComposerBar {
 
     func handleSend() {
         guard !characterBudget.blocksSend else { return HapticFeedback.error() } // #22490 : la frappe continue, rien ne part
+        // Pendant une prise, Envoyer (ou Retour) emporte l'audio, les images et le texte ENSEMBLE (I8).
+        // Sous la durée minimale, rien ne part et la prise continue (I11).
+        guard !effectiveIsRecording else {
+            return ComposerVoiceBandLaw.outlasts(duration: effectiveDuration) ? sendRecording() : HapticFeedback.error()
+        }
         onAnyInteraction?()
         RecentEmojiStore.record(RecentEmojiHistory.emojis(in: text))
         wand.record()
@@ -193,7 +198,9 @@ extension UniversalComposerBar {
     /// Ce que montre la droite du champ (loi 11, retours porteur 10 et 26) : le sticker, ou l'envoi clavier caché.
     var trailingItems: [ComposerTrailingSlot.Item] {
         ComposerTrailingSlot.items(isRecording: effectiveIsRecording, hasSticker: shownSticker != nil || linePlacement.stickerOnRight,
-                                   isEditing: isEditMode && hasText, canSend: hasContent)
+                                   isEditing: isEditMode && hasText, canSend: effectiveIsRecording
+                                       ? ComposerVoiceBandLaw.sendsWhileRecording(hasText: hasText, pieces: allAttachments.count + hostAttachmentCount)
+                                       : hasContent)
     }
 
     /// Le ↑ est l'unique envoi, panneau ouvert compris : parti, il referme le panneau comme le faisait son verbe.

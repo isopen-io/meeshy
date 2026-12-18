@@ -117,18 +117,20 @@ struct ComposerCameraDoorButton: View {
     let onInteraction: (() -> Void)?
     let onCamera: () -> Void
     let onLongPress: (() -> Void)?
+    var symbol = "camera.fill"
+    var label: String? = nil
 
     @State private var longPressFired = false
 
     var body: some View {
         Button(action: tap) {
-            ComposerGlassDoorGlyph(symbol: "camera.fill", tint: tint)
+            ComposerGlassDoorGlyph(symbol: symbol, tint: tint)
         }
         .buttonStyle(.plain)
         .padding(.vertical, -7)
         .modifier(ComposerCameraLongPress(perform: onLongPress.map { open in { fireLongPress(open) } },
                                           onPressBegan: { longPressFired = false }))
-        .accessibilityLabel(String(localized: "composer.attach.camera", defaultValue: "Caméra", bundle: .main))
+        .accessibilityLabel(label ?? String(localized: "composer.attach.camera", defaultValue: "Caméra", bundle: .main))
         .modifier(ComposerCameraLibraryAction(perform: onLongPress.map { open in { onInteraction?(); open() } }))
     }
 

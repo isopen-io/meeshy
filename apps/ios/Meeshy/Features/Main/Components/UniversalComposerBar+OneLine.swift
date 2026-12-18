@@ -13,7 +13,7 @@ extension UniversalComposerBar {
     var linePlacement: ComposerOneLineLayout.Placement {
         ComposerOneLineLayout.placement(.init(
             stage: oneLine.stage, fieldFocused: isFocused, wordCount: ComposerOneLineLayout.wordCount(text),
-            recording: effectiveIsRecording, audioAttached: allAttachments.contains { $0.type == .voice },
+            recording: effectiveIsRecording, audioAttached: hostHoldsVoice || allAttachments.contains { $0.type == .voice },
             hasText: hasText, editing: isEditMode, offer: lineOffer))
     }
 
@@ -62,7 +62,11 @@ extension UniversalComposerBar {
     var fieldEnd: some View {
         switch linePlacement.fieldEnd {
         case .photo:
-            if let openCamera = resolvedOnCamera {
+            // Pendant une prise, la caméra prendrait le micro : la photo vient de la photothèque (I5).
+            if ComposerVoiceBandLaw.photoDoor(recording: effectiveIsRecording) == .library, let library = onPhotoLibrary {
+                ComposerCameraDoorButton(tint: iconTint, onInteraction: onAnyInteraction, onCamera: library, onLongPress: library, symbol: "photo",
+                                         label: String(localized: "composer.recording.addImage", defaultValue: "Ajouter une image", bundle: .main))
+            } else if let openCamera = resolvedOnCamera {
                 ComposerCameraDoorButton(tint: iconTint, onInteraction: onAnyInteraction, onCamera: openCamera, onLongPress: onPhotoLibrary)
             }
         case .language: languageSelectorPill

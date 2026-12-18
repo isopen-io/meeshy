@@ -78,7 +78,7 @@ extension UniversalComposerBar {
     private func fieldTextArea(micShown: Bool) -> some View {
         ZStack(alignment: .leading) {
             if text.isEmpty {
-                Text(resolvedPlaceholder)
+                Text(fieldPlaceholder)
                     .font(MeeshyFont.relative(ComposerBarMetrics.placeholderSize))
                     .lineLimit(1)
                     .foregroundColor(placeholderColor)
@@ -105,7 +105,7 @@ extension UniversalComposerBar {
                 .modifier(HardwareReturnModifiers { literalNewlinePending = true })
                 .modifier(PublishesComposerSend(send: handleSend))
                 .accessibilityLabel(String(localized: "a11y.composer.textField", defaultValue: "Champ de message", bundle: .main))
-                .accessibilityValue(text.isEmpty ? resolvedPlaceholder : text)
+                .accessibilityValue(text.isEmpty ? fieldPlaceholder : text)
                 .accessibilityHint(dominantProtection?.accessibilityState ?? "")
                 .accessibilityIdentifier(MeeshyA11yID.composerTextField)
                 .adaptiveOnChange(of: text) { oldValue, newValue in submitOnReturn(previous: oldValue, current: newValue) }
@@ -130,37 +130,20 @@ extension UniversalComposerBar {
                                               sender: .init(hasCustomSend: onCustomSend != nil))
     }
 
-    // MARK: - La plaque d'enregistrement (#21961)
-    //
-    // Pendant la prise, toute la plaque est l'enregistreur : grand minuteur,
-    // onde pleine largeur, puis annuler · garder · envoyer.
+    // MARK: - La bande du vocal (#24360)
 
-    var recordingPlate: some View {
-        ComposerRecordingPlate(
-            duration: effectiveDuration,
-            limit: recordingLimit,
-            isRecording: effectiveIsRecording,
-            levels: externalAudioLevels,
-            isDark: style == .dark,
-            accent: servedAccent,
-            secondary: servedSecondary,
-            accentHex: servedAccentHex,
-            textColor: style == .dark ? Color.white : theme.textPrimary,
-            reduceMotion: reduceMotion,
-            onCancel: cancelRecording,
-            onKeep: keepRecordingFromPlate,
-            onSend: sendRecording
-        )
-        .padding(.horizontal, MeeshySpacing.md)
-        .padding(.vertical, MeeshySpacing.smPlus)
-        .transition(
-            reduceMotion
-                ? .opacity
-                : .asymmetric(
-                    insertion: .opacity.combined(with: .scale(scale: 0.96)),
-                    removal: .opacity
-                )
-        )
+    /// L'onde en miroir et le compteur, dans la bande au-dessus du champ (I1, I2) ; ■ joint l'audio (I7).
+    var voiceBand: some View {
+        ComposerVoiceBand(duration: effectiveDuration, limit: recordingLimit, levels: externalAudioLevels,
+                          tint: style == .dark ? Color.white : servedAccent, textColor: textColor,
+                          reduceMotion: reduceMotion, onStop: stopRecordingToAttachment)
+    }
+
+    /// Le champ dit « Écrire… » pendant la prise : on y écrit en parlant (I4).
+    var fieldPlaceholder: String {
+        effectiveIsRecording
+            ? String(localized: "composer.recording.placeholder", defaultValue: "Écrire…", bundle: .main)
+            : resolvedPlaceholder
     }
 
     // MARK: - Recording Logic
@@ -186,17 +169,16 @@ extension UniversalComposerBar {
         HapticFeedback.light()
     }
 
-    /// « Garder » sur la plaque : le bouton du kit a déjà joué son retour.
-    func keepRecordingFromPlate() {
-        onAnyInteraction?()
-        onStopRecordingToAttachment()
-    }
-
-    /// Arrêter et envoyer tout de suite — le contrôle `[↑]`. Ni aperçu, ni
-    /// éditeur.
+    /// Arrêter et envoyer tout de suite : relâcher le micro, ou Envoyer pendant la prise. Le texte part AVEC
+    /// l'audio et les images (I8) : il est poussé à l'hôte avant l'envoi, et le champ suit ce que l'hôte a vidé.
     func sendRecording() {
         onAnyInteraction?()
+        textBinding?.wrappedValue = text
         onSendRecording()
+        if ComposerSendAlignment.shouldClearLocalText(hostText: textBinding?.wrappedValue, localText: text) {
+            text = ""
+            textAnalyzer.reset()
+        }
         HapticFeedback.medium()
     }
 

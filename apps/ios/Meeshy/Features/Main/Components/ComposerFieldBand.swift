@@ -7,8 +7,8 @@ import MeeshyUI
 /// options, au-dessus de la rangée d'outils, et UNE chose l'occupe à la fois :
 /// les options ouvertes d'un outil, puis les mentions, puis le détail d'une
 /// protection qui vient d'être armée, puis les emojis tirés du texte. Le
-/// panneau du (+) ouvert la ferme, et une prise vocale aussi : pendant
-/// l'enregistrement, toute la plaque est l'enregistreur (loi 5).
+/// panneau du (+) ouvert la ferme, et une prise vocale aussi : la bande du
+/// vocal prend alors sa place (`ComposerVoiceBand`, #24360).
 nonisolated enum ComposerFieldBandOccupant: Equatable {
     case toolOptions
     case mentions

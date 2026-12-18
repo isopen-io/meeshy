@@ -159,7 +159,7 @@ extension ConversationView {
             hideViewOnce: isEditing,
             imposedProtection: isEditing ? .none : viewModel.replyImposedProtection,
             pendingEffects: $viewModel.pendingEffects,
-            hideEffects: isEditing, hostAttachmentCount: composerState.zonePieceCount,
+            hideEffects: isEditing, hostAttachmentCount: composerState.zonePieceCount, hostHoldsVoice: composerState.pendingAttachments.contains { $0.type == .audio },
             focusTrigger: $composerState.focusRequested, attachmentsTrigger: $composerState.attachmentsRequested,
             mentionSource: ComposerMentionHost.conversation(isPreview: previewMode, isGuest: anonymousSession != nil).source { .conversation(viewModel, text: composerText) },
             wandScope: viewModel.conversationId

@@ -308,6 +308,8 @@ struct UniversalComposerBar: View {
     var onRemoveExternalAttachment: ((String) -> Void)? = nil
     /// Les pièces que l'hôte garde dans SA zone (la conversation) : le (+) les compte (#22110).
     var hostAttachmentCount: Int = 0
+    /// L'hôte tient déjà un vocal arrêté dans sa zone : un message n'en porte qu'un (I9, #24360).
+    var hostHoldsVoice = false
 
     // MARK: - Story-aware draft management
 

@@ -238,8 +238,10 @@ final class ComposerTrailingSlotTests: XCTestCase {
         XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, isEditing: true, canSend: true), [.saveEdit])
     }
 
-    func test_items_recordingWithContent_nothing() {
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, canSend: true), [])
+    /// #24360, I6 — pendant une prise, Envoyer paraît dès qu'un texte ou une image accompagne l'audio.
+    func test_items_recordingWithTextOrImage_send() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, canSend: true), [.send])
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, isEditing: true, canSend: true), [.send])
     }
 
     /// L'ancien bouton (#23151) : le disque à l'accent, l'avion en papier, et

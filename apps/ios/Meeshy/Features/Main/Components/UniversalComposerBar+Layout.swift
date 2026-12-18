@@ -64,56 +64,54 @@ extension UniversalComposerBar {
 
     // MARK: - Expanded Composer
 
-    /// La plaque d'enregistrement (#21961) ou [ (+) ] [ champ ] [ micro / envoi ] ;
-    /// la zone de maintien survit à la plaque qui remplace la rangée.
+    /// [ (+) ] [ champ ] [ sticker / envoi ] ; pendant une prise la rangée RESTE (#24360) : (+) devient ×,
+    /// on écrit, et la zone de maintien garde le doigt posé sur le micro.
     private var composerRow: some View {
         ZStack(alignment: .bottom) {
-            if effectiveIsRecording {
-                recordingPlate
-            } else {
-                // Gras, italique, souligné, barré (#7849, iOS 18+) : la colonne
-                // pose la barre de format AU-DESSUS de la rangée.
-                VStack(spacing: 0) {
-                    if showsFormatBar {
-                        ComposerFormatBar(accent: servedAccent, onFormat: applyEmphasis)
-                            .padding(.horizontal, MeeshySpacing.md)
-                            .padding(.top, MeeshySpacing.xsPlus)
-                            .transition(.opacity.combined(with: .move(edge: .bottom)))
-                    }
-                    HStack(alignment: .bottom, spacing: MeeshySpacing.md) {
-                        // Ce qui monte quand le texte grandit, au-dessus de (+) (B2, B3) ; glisser (+) vers le bas réduit (D1).
-                        VStack(spacing: MeeshySpacing.xs) {
-                            aboveAddColumn
-                            if resolvedShowAttachment { attachButton.modifier(plusHold).modifier(reduceSwipe) }
-                        }
-
-                        // Le champ : texte, puis (@) et (FR) en colonne (loi 10) ; panneau ouvert, toucher le texte rend le clavier.
-                        textInputField
-
-                        // Loi 11, #23151 et C1 : le sticker à droite, Envoyer dès qu'il y a du contenu, le compteur au-dessus (B4).
-                        VStack(spacing: MeeshySpacing.xxs) {
-                            ComposerCharacterCounter(budget: characterBudget, mutedColor: mutedColor)
-                            ComposerTrailingActions(
-                                items: trailingItems, keyboard: ownKeyboard.observer(host: hostKeyboard),
-                                sticker: shownSticker, stickerDoor: linePlacement.stickerOnRight, tint: servedAccent, secondary: servedSecondary, isEnabled: !characterBudget.blocksSend, onOpenSticker: { shownSticker == nil ? openLargeEmojis() : openStickerDrawer() }, onInstants: { openStickerDrawer(instants: true) },
-                                onEmojiRail: { meeshyWithMotion(.rise, reduceMotion: reduceMotion) { oneLine.emojiRail.toggle() } },
-                                onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil, scalesText: !resolvedHideEffects, textScale: pendingEffects.flags.textScaleStep, onSend: sendFromTrailingSlot)
-                            .modifier(reduceSwipe)
-                        }
-                    }
-                    .meeshyMotion(.rise, value: shownSticker?.sticker.id)
-                    // Le sticker suit le texte à la pause de frappe (retour 13) ; offre et récents comptent dans la clé.
-                    .task(id: stickerKey) {
-                        if let delay = ComposerStickerSuggestion.delay(for: text) {
-                            do { try await Task.sleep(for: delay) } catch { return }
-                        }
-                        stickerPick = stickerSuggestion
-                    }
-                    .padding(.horizontal, MeeshySpacing.md)
-                    .padding(.vertical, MeeshySpacing.smPlus)
+            // Gras, italique, souligné, barré (#7849, iOS 18+) : la colonne
+            // pose la barre de format AU-DESSUS de la rangée.
+            VStack(spacing: 0) {
+                if showsFormatBar {
+                    ComposerFormatBar(accent: servedAccent, onFormat: applyEmphasis)
+                        .padding(.horizontal, MeeshySpacing.md)
+                        .padding(.top, MeeshySpacing.xsPlus)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
-                .transition(.opacity)
+                HStack(alignment: .bottom, spacing: MeeshySpacing.md) {
+                    // Ce qui monte quand le texte grandit, au-dessus de (+) (B2, B3) ; glisser (+) vers le bas réduit (D1).
+                    VStack(spacing: MeeshySpacing.xs) {
+                        aboveAddColumn
+                        if ComposerVoiceBandLaw.plusCancels(recording: effectiveIsRecording) {
+                            ComposerRecordingCancelDoor(onCancel: cancelRecording, onLibrary: onPhotoLibrary)
+                        } else if resolvedShowAttachment { attachButton.modifier(plusHold).modifier(reduceSwipe) }
+                    }
+
+                    // Le champ : texte, puis (@) et (FR) en colonne (loi 10) ; panneau ouvert, toucher le texte rend le clavier.
+                    textInputField
+
+                    // Loi 11, #23151 et C1 : le sticker à droite, Envoyer dès qu'il y a du contenu, le compteur au-dessus (B4).
+                    VStack(spacing: MeeshySpacing.xxs) {
+                        ComposerCharacterCounter(budget: characterBudget, mutedColor: mutedColor)
+                        ComposerTrailingActions(
+                            items: trailingItems, keyboard: ownKeyboard.observer(host: hostKeyboard),
+                            sticker: shownSticker, stickerDoor: linePlacement.stickerOnRight, tint: servedAccent, secondary: servedSecondary, isEnabled: !characterBudget.blocksSend, onOpenSticker: { shownSticker == nil ? openLargeEmojis() : openStickerDrawer() }, onInstants: { openStickerDrawer(instants: true) },
+                            onEmojiRail: { meeshyWithMotion(.rise, reduceMotion: reduceMotion) { oneLine.emojiRail.toggle() } },
+                            onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil, scalesText: !resolvedHideEffects, textScale: pendingEffects.flags.textScaleStep, onSend: sendFromTrailingSlot)
+                        .modifier(reduceSwipe)
+                    }
+                }
+                .meeshyMotion(.rise, value: shownSticker?.sticker.id)
+                // Le sticker suit le texte à la pause de frappe (retour 13) ; offre et récents comptent dans la clé.
+                .task(id: stickerKey) {
+                    if let delay = ComposerStickerSuggestion.delay(for: text) {
+                        do { try await Task.sleep(for: delay) } catch { return }
+                    }
+                    stickerPick = stickerSuggestion
+                }
+                .padding(.horizontal, MeeshySpacing.md)
+                .padding(.vertical, MeeshySpacing.smPlus)
             }
+            .transition(.opacity)
         }
         .modifier(ComposerRecordingHoldArea(isRecording: effectiveIsRecording, recordedDuration: effectiveDuration,
                                             onStart: startRecording, onCancel: cancelRecording, onSend: sendRecording))
@@ -129,7 +127,8 @@ extension UniversalComposerBar {
 
             // **Une seule bande au-dessus de la ligne** (#22692) : les options ouvertes d'un outil, les
             // mentions (#22484), le détail d'une protection (#22489), les emojis
-            // du texte (#22483) — une chose à la fois, rien quand (+) s'ouvre ni pendant une prise (loi 5).
+            // du texte (#22483) — une chose à la fois, rien quand (+) s'ouvre ; une prise y pose son onde (I1, I2).
+            if effectiveIsRecording { voiceBand }
             ComposerFieldBand(text: text, reading: textReading, fallbackEmojis: quickSendEmojis, armed: armedProtections, reduceMotion: reduceMotion,
                               recording: effectiveIsRecording, panelOpen: showAttachOptions, optionsOpen: toolOptionsOpen,
                               mentions: mentionSource, emojisAtRest: emojiBandAtRest || oneLine.emojiRail, engaged: isFocused || hasText || oneLine.emojiRail,
