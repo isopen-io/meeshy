@@ -180,7 +180,6 @@
         <item quantity="one">%1$d active effect</item>
         <item quantity="other">%1$d active effects</item>
     </plurals>
-    <string name="composer_emoji_door">Emojis</string>
     <string name="composer_emoji_large">Open emojis full size</string>
     <string name="composer_mention_door">Mention</string>
     <string name="composer_recent_accessDenied">Photo access denied</string>

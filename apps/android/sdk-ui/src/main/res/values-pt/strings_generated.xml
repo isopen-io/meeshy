@@ -614,6 +614,8 @@
     <string name="viewer_engagement_reposts_other">%1$d republicações</string>
     <string name="viewer_engagement_shares_one">%1$d compartilhamento</string>
     <string name="viewer_engagement_shares_other">%1$d compartilhamentos</string>
+    <string name="viewer_keep_in_kernel">Adicionar ao Kernel</string>
+    <string name="viewer_keep_in_kernel_audio_hint">Guarda uma cópia criptografada deste áudio no seu Kernel. A transcrição não é guardada.</string>
     <string name="viewer_media_unavailable">Esta mídia não está mais disponível</string>
     <string name="viewer_more">Mais</string>
     <string name="viewer_position">Mídia %1$d de %2$d</string>
