@@ -4,11 +4,11 @@ import MeeshySDK
 /// **La baguette : un menu d'effets à sous-menus** (#24355, § E de
 /// `docs/product/barre-de-saisie-une-ligne/README.md`).
 ///
-/// Racine : Protection (Éphémère ›, Flou, Vue unique) ; Apparition › et En continu ›
+/// Racine : Protection (Éphémère, Flou, Vue unique) ; Apparition › et En continu ›
 /// ouvrent un sous-menu ; Récemment ici › ouvre les trois dernières combinaisons de la conversation ;
 /// Tout effacer quand un effet est coché. Chaque ligne porte son icône (E2). Depuis #24546, c'est le
-/// MENU SYSTÈME qui le rend, comme la langue : il porte lui-même le retour d'un sous-menu,
-/// et l'éphémère y offre directement ses durées (`ephemeralChoices`).
+/// MENU SYSTÈME qui le rend, comme la langue : il porte lui-même le retour d'un sous-menu.
+/// L'éphémère y est une bascule ; l'armer ouvre le rail de ses durées dans la bande (#24574).
 nonisolated enum ComposerWandMenu {
 
     // MARK: - Une combinaison (E4, E6)
@@ -155,8 +155,15 @@ nonisolated enum ComposerWandMenu {
 
     // MARK: - Les options (E3)
 
-    /// L'éphémère se choisit dans le menu : « Désactivé » (`nil`), puis chaque durée.
-    static let ephemeralChoices: [EphemeralChoice?] = [nil] + EphemeralChoice.menu.map(Optional.some)
+    /// Le rail des durées de l'éphémère après une rangée du menu (#24574) : armer l'éphémère l'ouvre, comme
+    /// avant le menu ; le désarmer ou tout effacer le ferme ; toute autre rangée le laisse comme il était.
+    static func ephemeralRail(after row: Row, wasOpen: Bool) -> Bool {
+        switch row {
+        case .toggle(.ephemeral, let checked): return !checked
+        case .clearAll: return false
+        default: return wasOpen
+        }
+    }
 
     // MARK: - Basculer, appliquer
 

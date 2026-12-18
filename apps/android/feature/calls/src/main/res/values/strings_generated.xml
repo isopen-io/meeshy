@@ -207,7 +207,6 @@
     <string name="call_mode_montage_title">Call montage</string>
     <string name="call_mode_photo">Take a photo</string>
     <string name="call_mode_quit">Exit</string>
-    <string name="call_mode_quit_montage_hint">Returns to the call</string>
     <string name="call_mode_record">Record video</string>
     <string name="call_mode_record_stop">Stop recording</string>
     <string name="call_mode_recording">Recording</string>

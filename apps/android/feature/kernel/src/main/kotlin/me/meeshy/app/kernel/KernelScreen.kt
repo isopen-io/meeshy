@@ -102,8 +102,7 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
     var settings by remember { mutableStateOf<KernelSettingsPage?>(null) }
     val homeState = rememberSaveableStateHolder()
     val thumbnails = remember(state.epoch) { KernelThumbnails() }
-    DisposableEffect(thumbnails) { onDispose { thumbnails.clear() } }
-    LaunchedEffect(thumbnails, state.openedCategories) { thumbnails.retain(state.openedCategories) }
+    KernelThumbnailRetention(thumbnails, state.openedCategories, library)
     LaunchedEffect(state.phase) {
         if (state.phase != KernelPhase.Open) {
             settings = null
@@ -147,7 +146,8 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
         is KernelPhase.PausedUntil -> KernelLockout(
             untilEpochMs = phase.untilEpochMs,
             failures = phase.failures,
-            onElapsed = { scope.launch { viewModel.refresh() } },
+            now = vault::now,
+            onElapsed = { scope.launch { viewModel.pauseElapsed() } },
             onDestroyRequest = { destroying = true },
         )
         is KernelPhase.Destroyed -> KernelDestroyed(phase.atEpochMs, phase.byFailures, onRecreate = { settingUp = true })

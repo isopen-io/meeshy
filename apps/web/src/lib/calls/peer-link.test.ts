@@ -184,6 +184,15 @@ describe('offre et réponse', () => {
     expect(fake.calls).toContain('candidate:c1');
   });
 
+  test('le 201e candidat tamponné fait sortir le plus ancien', async () => {
+    const { peer, fake } = link();
+    for (let i = 0; i < 201; i += 1) await peer.receiveCandidate({ candidate: `c${i}` }, 0);
+    await peer.receiveDescription({ type: 'offer', sdp: 'x' }, 1);
+    expect(fake.calls).not.toContain('candidate:c0');
+    expect(fake.calls).toContain('candidate:c1');
+    expect(fake.calls).toContain('candidate:c200');
+  });
+
   test('un signal d’une époque périmée est écarté', async () => {
     const { peer, fake } = link();
     await peer.offer();

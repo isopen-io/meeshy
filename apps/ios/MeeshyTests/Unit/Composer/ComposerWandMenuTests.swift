@@ -81,11 +81,22 @@ final class ComposerWandMenuTests: XCTestCase {
 
     // MARK: - E3. Seul l'éphémère a des options
 
-    /// L'éphémère se choisit DANS le menu : « Désactivé », puis chaque durée.
-    func test_ephemeralChoices_offOnTopThenEveryDuration() {
-        XCTAssertEqual(Menu.ephemeralChoices.count, EphemeralChoice.menu.count + 1)
-        XCTAssertNil(Menu.ephemeralChoices[0], "Désactivé en tête")
-        XCTAssertEqual(Array(Menu.ephemeralChoices.dropFirst()), EphemeralChoice.menu.map(Optional.some))
+    /// Retour porteur (#24574) : l'éphémère redevient une bascule du menu, et l'armer rouvre le rail de ses
+    /// durées dans la bande, comme avant ; le désarmer ou tout effacer le ferme, le reste ne le touche pas.
+    func test_ephemeralRail_opensWhenTheWandArmsEphemeral() {
+        XCTAssertTrue(Menu.ephemeralRail(after: .toggle(.ephemeral, checked: false), wasOpen: false))
+        XCTAssertFalse(Menu.ephemeralRail(after: .toggle(.ephemeral, checked: true), wasOpen: true))
+        XCTAssertFalse(Menu.ephemeralRail(after: .clearAll, wasOpen: true))
+        XCTAssertTrue(Menu.ephemeralRail(after: .toggle(Menu.protections[1], checked: false), wasOpen: true))
+        XCTAssertFalse(Menu.ephemeralRail(after: .toggle(Menu.protections[1], checked: false), wasOpen: false))
+    }
+
+    func test_ephemeralDurations_liveInTheBandRail_notInTheMenu() throws {
+        let controls = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerOneLineControls.swift"))
+        XCTAssertFalse(controls.contains("EphemeralChoice.menu"), "le menu n'offre plus les durées")
+        let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift"))
+        XCTAssertTrue(layout.contains("optionsOpen: ephemeralRailOpen"))
+        XCTAssertTrue(layout.contains("ephemeralDurationPicker.padding(.top, Self.railTopInset)"))
     }
 
     /// Retour porteur du 2026-12-18 : la baguette ouvre le MENU SYSTÈME, comme la langue, et le dit à la barre.
@@ -97,7 +108,7 @@ final class ComposerWandMenuTests: XCTestCase {
         XCTAssertTrue(controls.contains("struct ComposerWandMenuButton: View"))
         XCTAssertFalse(controls.contains("ComposerWandMenuPanel"), "plus de menu dessiné dans la bande")
         XCTAssertTrue(controls.contains("rows.onAppear { onPresentationChange(true) }.onDisappear { onPresentationChange(false) }"), "la barre sait que le menu est ouvert")
-        XCTAssertEqual(controls.components(separatedBy: "reported(").count - 1, 3, "le menu, ses sous-menus et ses durées le disent")
+        XCTAssertEqual(controls.components(separatedBy: "reported(").count - 1, 2, "le menu et ses sous-menus le disent")
         let language = AppSourceGuard.stripComments(try String(contentsOf: root.appendingPathComponent(
             "Meeshy/Features/Main/Components/ComposerLanguageMenu.swift"), encoding: .utf8))
         XCTAssertTrue(language.contains(".onAppear { onPresentationChange?(true) }"), "la langue aussi")

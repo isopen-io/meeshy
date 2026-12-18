@@ -11,6 +11,8 @@ struct ComposerOneLineState: Equatable {
     /// Les portes que la hauteur du champ laisse tenir au-dessus de (+) (`ComposerOneLineLayout.aboveAddRoom`).
     var aboveAddRoom = 0
     var menuFocus = ComposerLineMenuFocus()
+    /// Le rail des durées de l'éphémère, ouvert en armant l'éphémère depuis la baguette (#24574).
+    var ephemeralRail = false
     /// Le glissé de réduction en cours, de 0 à 1 (D2).
     var reduceProgress: CGFloat = 0
     /// Un appui long vient d'ouvrir la caméra depuis (+) : son relâcher n'ouvre pas AUSSI le panneau (G5).
@@ -169,9 +171,7 @@ struct ComposerWandMenuButton: View {
     let count: Int
     let tint: Color
     let rows: (ComposerWandMenu.Page) -> [ComposerWandMenu.Row]
-    let ephemeral: EphemeralChoice?
     let onRow: (ComposerWandMenu.Row) -> Void
-    let onEphemeral: (EphemeralChoice?) -> Void
     /// Reprendre les derniers effets : une action nommée pour VoiceOver, « Récemment ici » au doigt.
     let onReapply: (() -> Void)?
     let onPresentationChange: (Bool) -> Void
@@ -218,8 +218,6 @@ struct ComposerWandMenuButton: View {
     @ViewBuilder
     private func item(_ row: ComposerWandMenu.Row) -> some View {
         switch row {
-        case .toggle(.ephemeral, _):
-            ephemeralMenu
         case .submenu(let page, _):
             Menu {
                 reported(ForEach(rows(page), id: \.self, content: leaf))
@@ -254,23 +252,6 @@ struct ComposerWandMenuButton: View {
             }
         default:
             EmptyView()
-        }
-    }
-
-    /// L'éphémère offre ses durées dans le menu : « Désactivé », puis chaque durée, la courante cochée.
-    private var ephemeralMenu: some View {
-        Menu {
-            reported(ForEach(Array(ComposerWandMenu.ephemeralChoices.enumerated()), id: \.offset) { _, choice in
-                Button { onEphemeral(choice) } label: {
-                    if choice == ephemeral {
-                        Label(ComposerWandCopy.ephemeralLabel(choice), systemImage: "checkmark")
-                    } else {
-                        Text(ComposerWandCopy.ephemeralLabel(choice))
-                    }
-                }
-            })
-        } label: {
-            Label(ComposerWandCopy.ephemeralTitle(ephemeral), systemImage: ComposerWandMenu.Effect.ephemeral.symbol)
         }
     }
 }
@@ -351,14 +332,6 @@ nonisolated enum ComposerWandCopy {
     }
 
     /// « Éphémère », suivi de la durée armée.
-    @MainActor static func ephemeralTitle(_ choice: EphemeralChoice?) -> String {
-        let name = label(ComposerWandMenu.Effect.ephemeral)
-        return choice.map { "\(name) · \(EphemeralChoiceCopy.chipLabel($0))" } ?? name
-    }
-
-    @MainActor static func ephemeralLabel(_ choice: EphemeralChoice?) -> String {
-        choice.map(EphemeralChoiceCopy.chipLabel) ?? String(localized: "composer.ephemeral.off", defaultValue: "Désactivé", bundle: .main)
-    }
 
     static func isChecked(_ row: ComposerWandMenu.Row) -> Bool {
         if case .toggle(_, let checked) = row { return checked }
@@ -468,11 +441,5 @@ struct ComposerWandChoice {
         case .recent(let chosen): apply(chosen)
         case .clearAll: apply(.init(flags: [], ephemeral: nil))
         }
-    }
-
-    /// La durée de l'éphémère choisie dans le menu, sauf si le message cité l'impose.
-    func choose(ephemeral choice: EphemeralChoice?) {
-        guard imposed.ephemeral == nil else { return }
-        ephemeral.wrappedValue = choice
     }
 }
