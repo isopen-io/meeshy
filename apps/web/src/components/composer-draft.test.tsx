@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
-import { openComposerTools } from '@/test-support/composer-tools';
+import { openComposerTools, preloadComposerWandMenu } from '@/test-support/composer-tools';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { Composer } from './composer';
 import { createDraftStore, type StorageLike } from '@/lib/send/draft-store';
@@ -44,9 +44,10 @@ describe('Composer — le brouillon restaure texte ET langue (#6175)', () => {
   describe('DOM réel', () => {
     const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
-    beforeAll(() => {
+    beforeAll(async () => {
       ensureHappyDomRegistered();
       globals.IS_REACT_ACT_ENVIRONMENT = true;
+      await preloadComposerWandMenu();
     });
 
     afterAll(async () => {

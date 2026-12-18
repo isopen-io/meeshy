@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
-import { openComposerTools } from '@/test-support/composer-tools';
+import { openComposerTools, preloadComposerWandMenu } from '@/test-support/composer-tools';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { Composer } from './composer';
 
@@ -27,6 +27,7 @@ describe('Composer — la bascule « vue unique » (#7354)', () => {
     ensureHappyDomRegistered();
     await loadInterfaceCatalog('fr');
     globals.IS_REACT_ACT_ENVIRONMENT = true;
+    await preloadComposerWandMenu();
   });
 
   afterAll(async () => {

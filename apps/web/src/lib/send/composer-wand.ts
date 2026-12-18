@@ -1,6 +1,6 @@
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 
-import type { ComposerLineGlyphName as GlyphName } from '@/components/glyphs-composer-line';
+import type { ComposerWandGlyphName as GlyphName } from '@/components/glyphs-composer-wand';
 
 import type { ComposeProtection } from './compose-protection';
 import type { ImposedLocks } from './reply-contagion';

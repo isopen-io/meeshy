@@ -985,9 +985,7 @@ const it = {
   /* LES SOURCES DU COMPOSEUR (#7280) — miroir de `composer.attach.*` d'iOS. */
   ...itComposerAttach,
   ...itComposerLine,
-  'composer.viewOnce.activate': 'Attiva la modalità visione unica',
   'composer.viewOnce.active': 'Modalità visione unica attiva',
-  'composer.viewOnce.label': 'Visione unica',
   'conversation.composer.fold': 'Riduci la barra dei messaggi',
   'conversation.composer.unfold': 'Mostra la barra dei messaggi',
   'composer.protection.ephemeral.state': 'Modalità effimera attiva',

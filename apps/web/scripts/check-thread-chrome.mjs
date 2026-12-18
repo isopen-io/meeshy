@@ -211,15 +211,18 @@ const collectDayOpeners = async (page) => {
     });
     const next = { ...seen, ...found };
     if (done || step >= 60) return next;
-    await page.waitForTimeout(120);
+    await twoFrames(page);
     return visit(step + 1, next);
   };
   await page.evaluate(() => {
     document.querySelector('main').scrollTop = 0;
   });
-  await page.waitForTimeout(200);
+  await twoFrames(page);
   return visit(0, {});
 };
+
+/** Le virtualiseur monte la fenêtre au défilement, dans l'image qui suit : on attend deux images, jamais un délai. */
+const twoFrames = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
 for (const scheme of ['light', 'dark']) {
   console.log(`\n--- schéma ${scheme} ---`);

@@ -6,7 +6,6 @@ import {
   WAND_PROTECTIONS,
   comboContains,
   comboGlyph,
-  wandGlyph,
   type WandCombo,
   type WandEffect,
   type WandEffectId,
@@ -17,15 +16,14 @@ import { translate } from '@/lib/i18n-catalog';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
-import { COMPOSER_LINE_GLYPHS } from './glyphs-composer-line';
+import { COMPOSER_WAND_GLYPHS } from './glyphs-composer-wand';
 import { Glyph, GlyphSvg } from './glyph';
-import { ComposerHoldDoor } from './composer-hold-door';
-import { MeeshyBadge } from './kit/meeshy-badge';
 import { MeeshyGlass } from './kit/meeshy-glass-tone';
 
 /**
- * LA BAGUETTE ET SON MENU (#24424, § E de `docs/product/barre-de-saisie-une-ligne/README.md`) — jumelle de
- * `ComposerWandButton` + `ComposerWandMenuPanel` (iOS). La loi (`composer-wand.ts`) décide des lignes ; ce fichier ne
+ * LE MENU DE LA BAGUETTE (#24424, § E de `docs/product/barre-de-saisie-une-ligne/README.md`) — jumelle de
+ * `ComposerWandMenuPanel` (iOS) ; la baguette elle-même est `composer-wand-button.tsx`. Ce module se charge à la
+ * demande (`lazy()`), avec les icônes de ses effets : la ligne au repos ne les montre pas. La loi (`composer-wand.ts`) décide des lignes ; ce fichier ne
  * fait que les poser : Protection à cocher, Apparition › et En continu › (un sous-menu avec un retour), Récemment ici ›,
  * Tout effacer. Chaque ligne porte son icône (E2).
  *
@@ -52,43 +50,6 @@ export function comboLabel(language: InterfaceLanguage, combo: WandCombo): strin
     .filter((effect) => comboContains(combo, effect))
     .map((effect) => effectLabel(language, effect))
     .join(' · ');
-}
-
-export function ComposerWandButton({
-  count,
-  open,
-  menuId,
-  language,
-  onToggle,
-  onReapply,
-}: {
-  readonly count: number;
-  readonly open: boolean;
-  readonly menuId: string;
-  readonly language: InterfaceLanguage;
-  readonly onToggle: () => void;
-  /** Appui long : la dernière combinaison de la conversation, sans ouvrir le menu (E4) ; absent sans combinaison. */
-  readonly onReapply: (() => void) | null;
-}) {
-  const label = translate(language, 'composer.wand.label');
-  return (
-    <ComposerHoldDoor
-      label={count === 0 ? label : `${label}, ${translate(language, count === 1 ? 'composer.wand.armed.one' : 'composer.wand.armed.other', { count: String(count) })}`}
-      onTap={onToggle}
-      onHold={onReapply}
-      holdHint={translate(language, 'composer.wand.reapply')}
-      expanded={open}
-      controls={menuId}
-      data={{ 'data-composer-wand': String(count), 'data-composer-door': 'wand' }}
-    >
-      <GlyphSvg glyph={COMPOSER_LINE_GLYPHS[wandGlyph]} size={18} style={{ color: count === 0 ? 'var(--composer-icon)' : 'var(--accent)' }} />
-      {count === 0 ? null : (
-        <span aria-hidden className="pointer-events-none absolute end-0.5 top-0.5">
-          <MeeshyBadge content={{ count }} surface="solid" kind="accent" size={18} />
-        </span>
-      )}
-    </ComposerHoldDoor>
-  );
 }
 
 function WandRowButton({
@@ -124,7 +85,7 @@ function WandRowButton({
           className={base}
           style={{ color: 'var(--color-ios-ink)' }}
         >
-          <GlyphSvg glyph={COMPOSER_LINE_GLYPHS[row.effect.glyph]} size={18} style={{ color: row.checked ? 'var(--accent)' : 'var(--composer-icon)' }} />
+          <GlyphSvg glyph={COMPOSER_WAND_GLYPHS[row.effect.glyph]} size={18} style={{ color: row.checked ? 'var(--accent)' : 'var(--composer-icon)' }} />
           <span className="min-w-0 flex-1 truncate">{effectLabel(language, row.effect)}</span>
           {row.checked ? <Glyph name="check" size={16} className="shrink-0" /> : null}
         </button>
@@ -139,7 +100,7 @@ function WandRowButton({
               {row.armed}
             </span>
           ) : null}
-          <GlyphSvg glyph={COMPOSER_LINE_GLYPHS.caretRight} size={14} className="shrink-0 rtl:-scale-x-100" />
+          <GlyphSvg glyph={COMPOSER_WAND_GLYPHS.caretRight} size={14} className="shrink-0 rtl:-scale-x-100" />
         </button>
       );
     case 'back':
@@ -152,7 +113,7 @@ function WandRowButton({
     case 'recent':
       return (
         <button type="button" role="menuitem" onClick={() => onRow(row)} data-wand-recent="" className={base} style={{ color: 'var(--color-ios-ink)' }}>
-          <GlyphSvg glyph={COMPOSER_LINE_GLYPHS[comboGlyph(row.combo)]} size={18} style={{ color: 'var(--composer-icon)' }} />
+          <GlyphSvg glyph={COMPOSER_WAND_GLYPHS[comboGlyph(row.combo)]} size={18} style={{ color: 'var(--composer-icon)' }} />
           <span className="min-w-0 flex-1 truncate">{comboLabel(language, row.combo)}</span>
         </button>
       );

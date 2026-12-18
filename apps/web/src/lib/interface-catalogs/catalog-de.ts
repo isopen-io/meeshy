@@ -985,9 +985,7 @@ const de = {
   /* LES SOURCES DU COMPOSEUR (#7280) — miroir de `composer.attach.*` d'iOS. */
   ...deComposerAttach,
   ...deComposerLine,
-  'composer.viewOnce.activate': 'Einmalansicht aktivieren',
   'composer.viewOnce.active': 'Einmalansicht aktiv',
-  'composer.viewOnce.label': 'Einmalansicht',
   'conversation.composer.fold': 'Nachrichtenleiste einklappen',
   'conversation.composer.unfold': 'Nachrichtenleiste anzeigen',
   'composer.protection.ephemeral.state': 'Ephemerer Modus aktiv',

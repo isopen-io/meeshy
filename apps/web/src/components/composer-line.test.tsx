@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { preloadComposerWandMenu } from '@/test-support/composer-tools';
 
 import { Composer } from './composer';
 
@@ -16,9 +17,10 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 type Sent = Parameters<Parameters<typeof Composer>[0]['onSend']>[0];
 const mounted: { root: Root | null; container: HTMLDivElement | null } = { root: null, container: null };
 
-beforeAll(() => {
+beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
+  await preloadComposerWandMenu();
 });
 afterAll(async () => {
   await act(async () => {});

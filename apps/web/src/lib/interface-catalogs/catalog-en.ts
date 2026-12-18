@@ -985,9 +985,7 @@ const en = {
   /* LES SOURCES DU COMPOSEUR (#7280) — miroir de `composer.attach.*` d'iOS. */
   ...enComposerAttach,
   ...enComposerLine,
-  'composer.viewOnce.activate': 'Enable view-once mode',
   'composer.viewOnce.active': 'View-once mode active',
-  'composer.viewOnce.label': 'View once',
   'conversation.composer.fold': 'Collapse the message bar',
   'conversation.composer.unfold': 'Show the message bar',
   'composer.protection.ephemeral.state': 'Ephemeral mode active',

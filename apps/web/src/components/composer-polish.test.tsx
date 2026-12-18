@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { preloadComposerWandMenu } from '@/test-support/composer-tools';
 
 import { Composer } from './composer';
 import { ComposerAttachmentPanel } from './composer-attachment-panel';
@@ -17,6 +18,7 @@ beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
+  await preloadComposerWandMenu();
 });
 
 afterAll(async () => {

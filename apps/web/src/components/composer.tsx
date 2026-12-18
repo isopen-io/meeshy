@@ -8,7 +8,7 @@ import { ComposerEphemeralRail } from './composer-ephemeral-rail';
 import { ComposerEmojiRail } from './composer-emoji-rail';
 import { ComposerLanguagePill } from './composer-language-pill';
 import { ComposerLine, type ComposerLineRight } from './composer-line';
-import { ComposerWandButton, ComposerWandMenu } from './composer-wand-menu';
+import { ComposerWandButton } from './composer-wand-button';
 import { useComposerFold, useReportComposerPending } from './thread-composer-fold';
 import { ComposerContentCard } from './composer-content-card';
 import { ComposerReplyBand } from './composer-reply-band';
@@ -59,6 +59,7 @@ import { useComposerWand } from '@/lib/view/use-composer-wand';
 import { useReduceSwipe } from '@/lib/view/reduce-swipe';
 import { useVirtualKeyboard } from '@/lib/view/use-virtual-keyboard';
 import { useVoiceHold } from '@/lib/view/use-voice-hold';
+import { browserIdle } from '@/lib/view/screen-preload';
 import type { SharedPlace } from '@/lib/send/shared-place';
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { locationSupported, useLocationRequest } from '@/lib/view/use-location-request';
@@ -105,6 +106,9 @@ const LanguageSheet = lazy(() => import('./language-sheet').then((m) => ({ defau
  */
 
 const ComposerTray = lazy(() => import('./composer-tray'));
+/** Le menu de la baguette (#24424, § E) et les icônes de ses effets : chargé à la demande, préchargé au repos. */
+const loadWandMenu = () => import('./composer-wand-menu');
+const ComposerWandMenu = lazy(() => loadWandMenu().then((m) => ({ default: m.ComposerWandMenu })));
 /** La caméra de la barre (#9123) — le studio viseur armé, chargé à la demande. */
 const ComposerCapture = lazy(() => import('./composer-retouch').then((m) => ({ default: m.ComposerCapture })));
 
@@ -317,6 +321,7 @@ export const Composer = memo(function Composer({
   const { protection, effective } = shield;
   const wand = useComposerWand({ protection: shield, scope });
   const wandMenuId = useId();
+  useEffect(() => browserIdle(() => void loadWandMenu()), []);
 
   /**
    * LE RAPPORT DE BROUILLON (#6175) — à CHAQUE changement de texte, de
@@ -754,17 +759,19 @@ export const Composer = memo(function Composer({
       {/* AU-DESSUS DE LA LIGNE (#24424) — le menu de la baguette et la barre d'options de l'éphémère (§ E), le rail
           d'emojis (§ F1), la bande du vocal (§ I) : jamais une rangée d'outils permanente. */}
       {wand.open && !isRecording ? (
-        <ComposerWandMenu
-          id={wandMenuId}
-          page={wand.page}
-          rows={wand.rows}
-          language={uiLanguage}
-          onRow={wand.onRow}
-          onClose={() => {
-            wand.close();
-            rootRef.current?.querySelector<HTMLButtonElement>('[data-composer-door="wand"]')?.focus();
-          }}
-        />
+        <Suspense fallback={null}>
+          <ComposerWandMenu
+            id={wandMenuId}
+            page={wand.page}
+            rows={wand.rows}
+            language={uiLanguage}
+            onRow={wand.onRow}
+            onClose={() => {
+              wand.close();
+              rootRef.current?.querySelector<HTMLButtonElement>('[data-composer-door="wand"]')?.focus();
+            }}
+          />
+        </Suspense>
       ) : null}
       {wand.optionsBar && !isRecording ? (
         <ComposerEphemeralRail

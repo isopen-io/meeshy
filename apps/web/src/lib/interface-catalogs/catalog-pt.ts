@@ -989,9 +989,7 @@ const pt = {
   /* LES SOURCES DU COMPOSEUR (#7280) — miroir de `composer.attach.*` d'iOS. */
   ...ptComposerAttach,
   ...ptComposerLine,
-  'composer.viewOnce.activate': 'Ativar o modo de visualização única',
   'composer.viewOnce.active': 'Modo de visualização única ativo',
-  'composer.viewOnce.label': 'Visualização única',
   'conversation.composer.fold': 'Recolher a barra de mensagem',
   'conversation.composer.unfold': 'Mostrar a barra de mensagem',
   'composer.protection.ephemeral.state': 'Modo efêmero ativo',

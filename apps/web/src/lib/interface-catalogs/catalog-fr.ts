@@ -1035,9 +1035,7 @@ const fr = {
      que `composer.attach.*` ci-dessus. Libellés repris du catalogue iOS
      (`composer.viewonce.activate`/`.active`/`.label`,
      `+Protections.swift:233-235`), la référence de cette bascule. */
-  'composer.viewOnce.activate': 'Activer le mode vue unique',
   'composer.viewOnce.active': 'Mode vue unique actif',
-  'composer.viewOnce.label': 'Vue unique',
   'conversation.composer.fold': 'Réduire la barre de message',
   'conversation.composer.unfold': 'Afficher la barre de message',
   'composer.protection.ephemeral.state': 'Mode éphémère actif',
