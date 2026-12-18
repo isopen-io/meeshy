@@ -52,6 +52,9 @@ class CallAnalyticsController @Inject constructor(
         this.host = host
     }
 
+    /** Le lien est jugé dégradé de façon soutenue (la garde de [CallQualityController]). */
+    val isLinkDegraded: Boolean get() = quality.isLinkDegraded
+
     /** A call begins: open a fresh accumulator anchored on the monotonic clock. */
     fun begin() {
         analytics = CallAnalytics(startedAtMs = clock.elapsedMs())
