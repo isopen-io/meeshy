@@ -218,6 +218,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 header: header
             ) { tab in
                 page(tab, stickers: stickers, tabs: tabs)
+                    .onAppear { ContentOpenTrace.shared.noteShown(.panel) }
             }
         }
         .adaptiveOnChange(of: selection) { old, _ in previousTab = old ?? seed.openingTab(among: tabs) }

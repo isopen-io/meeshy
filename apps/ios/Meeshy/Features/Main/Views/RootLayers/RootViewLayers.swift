@@ -313,6 +313,23 @@ struct RootSheetsLayer: ViewModifier {
         }
     }
 
+    /// La fiche d'un compte, chronométrée de la demande à sa première image (#24392).
+    private func profileSheet(for user: ProfileSheetUser) -> some View {
+        UserProfileSheet(
+            user: user,
+            moodEmoji: statusViewModel.statusForUser(userId: user.userId ?? "")?.moodEmoji,
+            onMoodTap: statusViewModel.moodTapHandler(for: user.userId ?? ""),
+            presenceProvider: { PresenceManager.shared.knownPresenceState(for: $0) },
+            postsContent: { uid in
+                AnyView(ProfileUserPostsList(userId: uid, onOpenPost: { post in
+                    router.push(.postDetail(post.id, post)) // la fiche part d'abord (#16676)
+                }, leavingHost: { router.deepLinkProfileUser = nil }))
+            },
+            onCall: dialFromProfile, dependencies: .live
+        )
+        .onAppear { ContentOpenTrace.shared.noteShown(.profile) }
+    }
+
     func body(content: Content) -> some View {
         content
             #if DEBUG
@@ -331,20 +348,7 @@ struct RootSheetsLayer: ViewModifier {
                     participantId: target.participantId
                 )
             }
-            .profileCover(item: $router.deepLinkProfileUser) { user in
-                UserProfileSheet(
-                    user: user,
-                    moodEmoji: statusViewModel.statusForUser(userId: user.userId ?? "")?.moodEmoji,
-                    onMoodTap: statusViewModel.moodTapHandler(for: user.userId ?? ""),
-                    presenceProvider: { PresenceManager.shared.knownPresenceState(for: $0) },
-                    postsContent: { uid in
-                        AnyView(ProfileUserPostsList(userId: uid, onOpenPost: { post in
-                            router.push(.postDetail(post.id, post)) // la fiche part d'abord (#16676)
-                        }, leavingHost: { router.deepLinkProfileUser = nil }))
-                    },
-                    onCall: dialFromProfile, dependencies: .live
-                )
-            }
+            .profileCover(item: $router.deepLinkProfileUser) { user in profileSheet(for: user) }
             .sheet(isPresented: $showSharePicker) {
                 if let shared = router.pendingShareContent {
                     // L'écran de partage unique (#10947) ne lit aucun objet

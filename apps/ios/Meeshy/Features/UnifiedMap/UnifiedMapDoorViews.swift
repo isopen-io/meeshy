@@ -68,6 +68,7 @@ struct UnifiedMapCover: ViewModifier {
     func body(content: Content) -> some View {
         content.fullScreenCover(item: $router.presentedUnifiedMap) { opening in
             UnifiedMapPeopleDoor(opening: opening)
+                .onAppear { ContentOpenTrace.shared.noteShown(.map) }
         }
     }
 }

@@ -50,6 +50,26 @@ final class ContentOpenTraceTests: XCTestCase {
         XCTAssertEqual(reports.durations.map(\.milliseconds), [128])
     }
 
+    /// #24392 — chaque action se mesure sous son nom, et deux actions en cours ne se ferment pas l'une l'autre.
+    func test_profileMapAndPanel_areEachMeasuredUnderTheirOwnName() {
+        let (sut, clock, reports, frames) = makeSUT()
+
+        sut.noteLink(.profile)
+        clock.now += 0.050
+        sut.noteLink(.panel)
+        clock.now += 0.100
+        sut.noteShown(.panel)
+        frames.vsync()
+        sut.noteLink(.map)
+        clock.now += 0.030
+        sut.noteShown(.profile)
+        sut.noteShown(.map)
+        frames.vsync()
+
+        XCTAssertEqual(reports.durations.map(\.kind), [.panel, .profile, .map])
+        XCTAssertEqual(reports.durations.map(\.milliseconds), [100, 180, 30])
+    }
+
     /// Les étapes d'une ouverture se datent depuis le lien (#24213) : le journal dit à quel moment le post est
     /// sorti du cache, ou du réseau, et l'écart avec l'image se lit sans profileur.
     func test_elapsed_isMeasuredFromTheLink_andAbsentWithoutOne() {
