@@ -35,6 +35,9 @@ import { videoCodecProbe, type VideoCodecFamily } from './call-codec-probe';
 
 export type LinkState = 'connecting' | 'connected' | 'reconnecting' | 'failed';
 
+/** Candidats distants tenus avant la description du pair : au-delà, le plus ancien sort (iOS `QualityThresholds.iceCandidateBufferCap`). */
+export const MAX_BUFFERED_REMOTE_CANDIDATES = 200;
+
 export type OutgoingSignal =
   | { readonly type: 'offer' | 'answer'; readonly sdp: string; readonly negotiationId: number }
   | { readonly type: 'ice-candidate'; readonly candidate: string; readonly sdpMid?: string; readonly sdpMLineIndex?: number; readonly negotiationId: number };
@@ -423,7 +426,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
     receiveCandidate: async (candidate, incomingEpoch) => {
       if (closed || isStaleEpoch(incomingEpoch, epoch)) return;
       if (pc.remoteDescription === null) {
-        pendingCandidates = [...pendingCandidates, candidate];
+        pendingCandidates = [...pendingCandidates, candidate].slice(-MAX_BUFFERED_REMOTE_CANDIDATES);
         return;
       }
       try {
