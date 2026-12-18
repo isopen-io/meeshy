@@ -18,6 +18,7 @@
  *     Notifications depuis #20700, « Messagerie » en Notifications depuis
  *     #21180), plus
  *     celle de l'appareil (traduire sur cet appareil, #9898, réglage local) ;
+ *     dans Confidentialité, « Masquer mon adresse IP » (#11507) est aussi de l'appareil ;
  *     aucune entrée non portée n'est offerte — le legacy est décommissionné
  *     (#6702) — et aucun contrôle ne vise une autre origine : la suppression
  *     de compte ouvre sa page de la v2, dans le même onglet (#6715) ;
@@ -344,8 +345,12 @@ try {
       await context.setOffline(true);
       await page.waitForSelector('[data-settings-offline]');
       check(
-        (await page.$$eval('[role="switch"]', (els) => els.filter((el) => !el.disabled).length)) === 0,
+        (await page.$$eval('[role="switch"]:not([data-setting="hideIPAddress"])', (els) => els.filter((el) => !el.disabled).length)) === 0,
         `${label} : hors ligne, aucune bascule de la passerelle n'est actionnable`,
+      );
+      check(
+        (await page.$$eval('[role="switch"][data-setting="hideIPAddress"]', (els) => els.filter((el) => !el.disabled).length)) === 1,
+        `${label} : hors ligne, « Masquer mon adresse IP » reste actionnable — c'est un réglage de l'appareil (#11507)`,
       );
       await page.click('header a[href="/settings"]');
       await page.waitForSelector('[data-settings-offline]');

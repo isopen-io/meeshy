@@ -31,6 +31,7 @@
  * Les reprises épuisées, un relais TURN est imposé pour une dernière.
  */
 
+import { browserIceTransport, type IceTransport } from './call-address-privacy';
 import { videoCodecProbe, type VideoCodecFamily } from './call-codec-probe';
 
 export type LinkState = 'connecting' | 'connected' | 'reconnecting' | 'failed';
@@ -46,6 +47,10 @@ export type PeerLinkDeps = {
   readonly localUserId: string;
   readonly remoteUserId: string;
   readonly iceServers: readonly RTCIceServer[];
+  /** `relay` : l'adresse de l'appareil est masquée (#11507), le relais TURN est la seule route. Le réglage de l'appareil par défaut. */
+  readonly transport?: IceTransport;
+  /** Masqué sans aucune URL TURN : le lien ne négocie pas (jamais de rétrogradation silencieuse). Absent, le lien passe en `failed`. */
+  readonly onRelayMissing?: () => void;
   readonly localStream: MediaStream;
   readonly send: (signal: OutgoingSignal) => void;
   readonly onRemoteStream: (stream: MediaStream) => void;
@@ -106,8 +111,14 @@ const H264_PROFILES: readonly { readonly idc: string; readonly family: VideoCode
 const PROFILE_LEVEL_ID = /profile-level-id=([0-9a-f]{2})/i;
 
 /** La configuration de la connexion, celle d'iOS (`P2PWebRTCClient.swift`) : un seul transport par pair, RTCP multiplexé, pool ICE pré-chauffé. */
-export function peerConfiguration(iceServers: readonly RTCIceServer[]): RTCConfiguration {
-  return { iceServers: [...iceServers], bundlePolicy: 'max-bundle', rtcpMuxPolicy: 'require', iceCandidatePoolSize: ICE_CANDIDATE_POOL_SIZE };
+export function peerConfiguration(iceServers: readonly RTCIceServer[], transport: IceTransport = 'all'): RTCConfiguration {
+  return {
+    iceServers: [...iceServers],
+    bundlePolicy: 'max-bundle',
+    rtcpMuxPolicy: 'require',
+    iceCandidatePoolSize: ICE_CANDIDATE_POOL_SIZE,
+    ...(transport === 'relay' ? { iceTransportPolicy: 'relay' as const } : {}),
+  };
 }
 
 const h264Profile = (codec: RTCRtpCodec): number => {
@@ -204,7 +215,8 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
   const polite = isPolitePeer(deps.localUserId, deps.remoteUserId);
   const codecEfficiency = deps.videoCodecEfficiency ?? pageCodecEfficiency;
 
-  const pc = createConnection(peerConfiguration(deps.iceServers));
+  const transport = deps.transport ?? browserIceTransport();
+  const pc = createConnection(peerConfiguration(deps.iceServers, transport));
   const remote = (deps.createStream ?? (() => new MediaStream()))();
 
   let epoch = 0;
@@ -222,6 +234,13 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
   let pendingCandidates: readonly RTCIceCandidateInit[] = [];
   let audioTransceiver: RTCRtpTransceiver | null = null;
   let videoTransceiver: RTCRtpTransceiver | null = null;
+
+  /** Masqué sans TURN, le lien ne négocie RIEN : un candidat hôte ou réflexif révélerait l'adresse. */
+  const relayMissing = (): boolean => {
+    if (transport !== 'relay' || hasRelay(servers)) return false;
+    if (!closed) (deps.onRelayMissing ?? (() => deps.onState('failed')))();
+    return true;
+  };
 
   const audioTrack = (): MediaStreamTrack | null => deps.localStream.getAudioTracks()[0] ?? null;
   const videoTrack = (): MediaStreamTrack | null => deps.localStream.getVideoTracks()[0] ?? null;
@@ -395,6 +414,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
 
   return {
     offer: async () => {
+      if (relayMissing()) return;
       const audio = audioTrack();
       audioTransceiver = pc.addTransceiver(audio ?? 'audio', { direction: 'sendrecv', streams: [deps.localStream] });
       preferOpusRed(audioTransceiver);
@@ -407,7 +427,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
     },
 
     receiveDescription: async (description, incomingEpoch) => {
-      if (closed || isStaleEpoch(incomingEpoch, epoch)) return;
+      if (closed || isStaleEpoch(incomingEpoch, epoch) || relayMissing()) return;
       epoch = Math.max(epoch, incomingEpoch);
       const collision = description.type === 'offer' && (makingOffer || pc.signalingState !== 'stable');
       ignoreOffer = !polite && collision;
@@ -456,7 +476,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
     setIceServers: (next) => {
       if (closed) return;
       servers = next;
-      pc.setConfiguration({ ...pc.getConfiguration(), iceServers: [...next] });
+      pc.setConfiguration({ ...pc.getConfiguration(), iceServers: [...next], ...(transport === 'relay' || relayForced ? { iceTransportPolicy: 'relay' as const } : {}) });
     },
 
     restartIce: () => {
