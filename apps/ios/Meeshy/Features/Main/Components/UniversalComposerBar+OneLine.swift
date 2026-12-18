@@ -86,8 +86,10 @@ extension UniversalComposerBar {
             if ComposerVoiceBandLaw.photoDoor(recording: effectiveIsRecording) == .library, let library = onPhotoLibrary {
                 ComposerCameraDoorButton(tint: iconTint, onInteraction: onAnyInteraction, onCamera: library, onLongPress: library, symbol: "photo",
                                          label: String(localized: "composer.recording.addImage", defaultValue: "Ajouter une image", bundle: .main))
+                    .padding(.trailing, ComposerBarMetrics.fieldEndDoorPadding)
             } else if let openCamera = resolvedOnCamera {
                 ComposerCameraDoorButton(tint: iconTint, onInteraction: onAnyInteraction, onCamera: openCamera, onLongPress: onPhotoLibrary)
+                    .padding(.trailing, ComposerBarMetrics.fieldEndDoorPadding)
             }
         case .language: languageSelectorPill(onPresentationChange: lineMenuPresented)
         case .none: EmptyView()
