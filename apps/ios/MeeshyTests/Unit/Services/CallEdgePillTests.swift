@@ -69,6 +69,42 @@ final class CallEdgePillTests: XCTestCase {
         XCTAssertFalse(CallEdgePill.leavesEdge(away: 10, predictedAway: 20), "glisser le long du bord la garde pilule")
     }
 
+    // MARK: - #24366 Jusqu'en bas, et un onglet collé au bord
+
+    func test_pill_reachesTheBottomOfTheSafeArea() {
+        let container = CGSize(width: 402, height: 874)
+        let frame = CallEdgePill.frame(edge: .trailing, centerY: 2000, containerSize: container, safeTop: 62, safeBottom: 34)
+        XCTAssertEqual(frame.maxY, 874 - 34, accuracy: 0.001, "seule la bande de l'indicateur d'accueil reste exclue")
+    }
+
+    func test_pillCorners_areSquareAgainstTheEdge_andRoundInside() {
+        let trailing = CallEdgePill.corners(edge: .trailing, from: 20, progress: 1)
+        XCTAssertEqual(trailing.topTrailing, 0)
+        XCTAssertEqual(trailing.bottomTrailing, 0)
+        XCTAssertEqual(trailing.topLeading, CallEdgePill.cornerRadius)
+        XCTAssertEqual(trailing.bottomLeading, CallEdgePill.cornerRadius)
+        let leading = CallEdgePill.corners(edge: .leading, from: 20, progress: 1)
+        XCTAssertEqual(leading.topLeading, 0)
+        XCTAssertEqual(leading.bottomLeading, 0)
+        XCTAssertEqual(leading.topTrailing, CallEdgePill.cornerRadius)
+    }
+
+    func test_pillCorners_eachTravelToItsOwnValue_duringTheMorph() {
+        XCTAssertEqual(CallEdgePill.corners(edge: .trailing, from: 20, progress: 0), .uniform(20), "la vignette garde ses quatre coins")
+        let half = CallEdgePill.corners(edge: .trailing, from: 20, progress: 0.5)
+        XCTAssertEqual(half.topTrailing, 10, accuracy: 0.001)
+        XCTAssertEqual(half.topLeading, 20 + (CallEdgePill.cornerRadius - 20) / 2, accuracy: 0.001)
+        XCTAssertEqual(half.smallest, 10, accuracy: 0.001)
+    }
+
+    func test_pillAndVignette_drawTheTabShape() throws {
+        let pill = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallEdgePillView.swift"))
+        XCTAssertTrue(pill.contains(".meeshyGlass(in: CallEdgeTabShape(corners: corners)"))
+        let bubble = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallBubbleView.swift"))
+        XCTAssertTrue(bubble.contains(".clipShape(CallEdgeTabShape(corners: corners))"), "la vignette se découpe coin par coin")
+        XCTAssertTrue(bubble.contains("CallEdgePill.corners("))
+    }
+
     // MARK: - Câblage
 
     func test_pill_carriesTheNetworkAndTheDuration_inKitColours() throws {

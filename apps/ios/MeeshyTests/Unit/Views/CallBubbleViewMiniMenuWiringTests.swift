@@ -24,7 +24,7 @@ final class CallBubbleViewMiniMenuWiringTests: XCTestCase {
     /// #24128 — la vignette ne montre que des images : l'autre, et ma caméra quand elle est allumée.
     func test_reducedCall_showsThePerson_withoutNameNorDuration() throws {
         let source = try callBubbleViewSource()
-        XCTAssertTrue(source.contains("CallDockMorphFace(size: size, cornerRadius: cornerRadius, progress: dockProgress, callManager: callManager)")
+        XCTAssertTrue(source.contains("CallDockMorphFace(size: size, cornerRadius: corners.smallest, progress: dockProgress, callManager: callManager)")
             && faceDrawsTheParticipant(),
                       "la vignette porte la vidéo de l'autre, sinon son avatar (#19701 : plus de disque)")
         XCTAssertFalse(source.contains("CallReducedCaption("), "plus d'étiquette « nom · durée » sur la vignette (#24128)")

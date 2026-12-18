@@ -13,6 +13,7 @@ struct CallDockMorphFace: View {
     var body: some View {
         CallParticipantVisual(width: size.width, height: size.height, cornerRadius: cornerRadius, callManager: callManager,
                               rendererKey: CallReopenRenderer.key)
+            .opacity(CallDockMorph.vignetteFaceOpacity(progress: progress))
             .overlay {
                 bandFace.opacity(CallDockMorph.bandFaceOpacity(progress: progress))
             }

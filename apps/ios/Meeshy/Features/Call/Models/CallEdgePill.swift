@@ -62,7 +62,35 @@ nonisolated enum CallEdgePill {
         away >= pullOffCourse || predictedAway >= flickCourse
     }
 
+    /// #24366 — un onglet collé au bord : chaque coin passe du rayon de la vignette au sien, 0 côté bord de
+    /// l'écran, le rayon de la pilule côté intérieur.
+    static func corners(edge: BubbleHorizontalEdge, from vignetteRadius: CGFloat, progress: CGFloat) -> CallEdgeCorners {
+        let p = clamped(progress)
+        let outer = vignetteRadius * (1 - p)
+        let inner = vignetteRadius + (cornerRadius - vignetteRadius) * p
+        switch edge {
+        case .leading: return CallEdgeCorners(topLeading: outer, bottomLeading: outer, bottomTrailing: inner, topTrailing: inner)
+        case .trailing: return CallEdgeCorners(topLeading: inner, bottomLeading: inner, bottomTrailing: outer, topTrailing: outer)
+        }
+    }
+
     private static func clamped(_ value: CGFloat) -> CGFloat {
         min(max(value, 0), 1)
+    }
+}
+
+/// Les quatre rayons de la vignette qui devient la pilule de bord (iOS 16 : sans `RectangleCornerRadii`).
+nonisolated struct CallEdgeCorners: Equatable, Sendable {
+    let topLeading: CGFloat
+    let bottomLeading: CGFloat
+    let bottomTrailing: CGFloat
+    let topTrailing: CGFloat
+
+    static func uniform(_ radius: CGFloat) -> CallEdgeCorners {
+        CallEdgeCorners(topLeading: radius, bottomLeading: radius, bottomTrailing: radius, topTrailing: radius)
+    }
+
+    var smallest: CGFloat {
+        min(topLeading, bottomLeading, bottomTrailing, topTrailing)
     }
 }

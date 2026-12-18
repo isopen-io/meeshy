@@ -568,14 +568,14 @@ struct FloatingCallPillView: View {
             return
         }
         HapticFeedback.success()
+        // #24352 — le bandeau tiré cède sa place d'un coup : s'il remontait en s'effaçant pendant que la vignette
+        // paraît, l'avatar se montrerait deux fois, à deux endroits.
         var instant = Transaction()
-        instant.disablesAnimations = pullProgress >= 1
+        instant.disablesAnimations = true
         withTransaction(instant) {
-            withAnimation(reduceMotion || pullProgress >= 1 ? nil : CallReducedFormMotion.undockSpring) {
-                callManager.bubbleVerticalFraction = CallReducedForm.undockedVerticalFraction
-                callManager.displayMode = .bubble
-                pillPullOffset = 0
-            }
+            callManager.bubbleVerticalFraction = CallReducedForm.undockedVerticalFraction
+            callManager.displayMode = .bubble
+            pillPullOffset = 0
         }
     }
 
