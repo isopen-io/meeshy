@@ -64,6 +64,8 @@ class WebRtcCallCoordinatorTest {
     }
 
     private val signals: CallSignalManager = mockk(relaxed = true) {
+        coEvery { emitOfferAcked(any(), any(), any(), any(), any()) } returns true
+        coEvery { emitAnswerAcked(any(), any(), any(), any(), any()) } returns true
         every { incomingSignals } returns this@WebRtcCallCoordinatorTest.incomingSignals
     }
 
@@ -208,8 +210,8 @@ class WebRtcCallCoordinatorTest {
 
             assertThat(stalledCount).isEqualTo(1)
             verify(exactly = 1) { engine.restartIce() }
-            verify(exactly = 1) {
-                signals.emitOffer("call-9", "v=0-restart", to = "peer", from = "me", negotiationId = 1)
+            coVerify(exactly = 1) {
+                signals.emitOfferAcked("call-9", "v=0-restart", to = "peer", from = "me", negotiationId = 1)
             }
             coordinator.end()
         }
@@ -223,7 +225,7 @@ class WebRtcCallCoordinatorTest {
             peerState.value = PeerConnectionState.FAILED
 
             verify(exactly = 1) { engine.restartIce() }
-            verify(exactly = 0) { signals.emitOffer(any(), any(), any(), any(), any()) }
+            coVerify(exactly = 0) { signals.emitOfferAcked(any(), any(), any(), any(), any()) }
             coordinator.end()
         }
 
@@ -268,8 +270,8 @@ class WebRtcCallCoordinatorTest {
             coordinator.retryIceRestart()
 
             verify(exactly = 2) { engine.restartIce() }
-            verify(exactly = 1) {
-                signals.emitOffer("call-9", "v=0-restart", to = "peer", from = "me", negotiationId = 2)
+            coVerify(exactly = 1) {
+                signals.emitOfferAcked("call-9", "v=0-restart", to = "peer", from = "me", negotiationId = 2)
             }
             coordinator.end()
         }
@@ -392,8 +394,8 @@ class WebRtcCallCoordinatorTest {
             renegotiations.emit(Unit)
 
             coVerify(exactly = 1) { engine.setLocalDescription(match { it.type == SessionDescription.Type.OFFER }) }
-            verify(exactly = 1) {
-                signals.emitOffer("call-9", "v=0-restart", to = "peer", from = "me", negotiationId = 3)
+            coVerify(exactly = 1) {
+                signals.emitOfferAcked("call-9", "v=0-restart", to = "peer", from = "me", negotiationId = 3)
             }
             coordinator.end()
         }
@@ -405,7 +407,7 @@ class WebRtcCallCoordinatorTest {
 
         renegotiations.emit(Unit)
 
-        verify(exactly = 0) { signals.emitOffer(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { signals.emitOfferAcked(any(), any(), any(), any(), any()) }
     }
 
     // MARK: - Speaker routing (#4798)
@@ -530,7 +532,7 @@ class WebRtcCallCoordinatorTest {
         startAsCallee()
 
         coVerify(exactly = 1) { engine.setRemoteDescription(match { it.type == SessionDescription.Type.OFFER && it.description == "v=0-offer" }) }
-        verify(exactly = 1) { signals.emitAnswer("call-9", "v=0-answer", to = "peer", from = "me", negotiationId = 0) }
+        coVerify(exactly = 1) { signals.emitAnswerAcked("call-9", "v=0-answer", to = "peer", from = "me", negotiationId = 0) }
         coordinator.end()
     }
 
@@ -605,7 +607,7 @@ class WebRtcCallCoordinatorTest {
         coordinator.onParticipantJoined("bob")
 
         coVerify(exactly = 1) { engine.createOffer() }
-        verify(exactly = 1) { signals.emitOffer("call-9", any(), to = "alice", from = "me", negotiationId = 0) }
+        coVerify(exactly = 1) { signals.emitOfferAcked("call-9", any(), to = "alice", from = "me", negotiationId = 0) }
         verify(exactly = 1) { engine.openMeshPeer(any(), any()) }
         assertThat(coordinator.groupMesh.value.roster.members.map { it.userId }).containsExactly("alice", "bob").inOrder()
         coordinator.end()

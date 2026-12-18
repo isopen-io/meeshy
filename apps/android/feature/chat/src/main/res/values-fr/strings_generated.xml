@@ -671,7 +671,6 @@
     <string name="security_verify_standing_partial">Un appareil reste à vérifier</string>
     <string name="security_verify_standing_unverified">Non vérifié</string>
     <string name="security_verify_standing_verified">Vérifié</string>
-    <string name="security_verify_title">Chiffrement de bout en bout</string>
     <string name="security_verify_unavailable_description">La vérification du numéro de sécurité sera disponible une fois que les deux participants auront échangé leurs clés de chiffrement.</string>
     <string name="security_verify_unavailable_title">Vérification indisponible</string>
     <string name="sentiment_very_negative">Très négatif</string>
