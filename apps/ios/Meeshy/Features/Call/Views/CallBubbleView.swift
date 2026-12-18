@@ -128,10 +128,10 @@ struct CallBubbleView: View {
         let size = CallBubbleGestureResolver.interpolatedSize(progress: progress)
         let docked = dockMorphFrame(in: geometry, size: size)
         let pillFrame = edgePillFrame(in: geometry, docked: docked)
-        let morph = CallDockMorph.frame(from: docked, to: pillFrame, progress: edgeMorph)
-        let corners = CallEdgePill.corners(
-            edge: pillEdge(in: geometry, docked: docked),
-            from: CallDockMorph.cornerRadius(from: CallBubbleGestureResolver.rectangleCornerRadius, to: 0, progress: dockProgress),
+        // #24371 — la vignette et la pilule sont UNE forme : la pose s'anime d'un bloc, cadre et coins compris.
+        let pose = CallEdgePill.pose(
+            vignette: docked, pill: pillFrame, edge: pillEdge(in: geometry, docked: docked),
+            vignetteRadius: CallDockMorph.cornerRadius(from: CallBubbleGestureResolver.rectangleCornerRadius, to: 0, progress: dockProgress),
             progress: edgeMorph
         )
         let shown = reducedFrame
@@ -139,12 +139,10 @@ struct CallBubbleView: View {
         ZStack {
             shareStopSlot(size: size)
 
-            participantVisual(size: morph.size, corners: corners, frame: shown)
-                .opacity(1 - Double(edgeMorph))
-            if edgeMorph > 0 {
+            CallEdgeMorphStage(pose: pose) { size, corners in
+                participantVisual(size: size, corners: corners, frame: shown)
+            } pill: { corners in
                 CallEdgePillView(callManager: callManager, corners: corners)
-                    .frame(width: morph.width, height: morph.height)
-                    .opacity(Double(edgeMorph))
             }
         }
         // Le cadre touchable de la fenêtre passe-plat, mesuré AVANT les
@@ -157,7 +155,7 @@ struct CallBubbleView: View {
                 )
             }
         }
-        .offset(dockMorphOffset(morph, in: geometry, size: size))
+        .offset(dockMorphOffset(pose.frame, in: geometry, size: size))
         .simultaneousGesture(dragGesture(in: geometry))
         .simultaneousGesture(pinchGesture)
         .onTapGesture { expandToFullScreen(in: geometry) }

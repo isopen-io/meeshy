@@ -33,7 +33,12 @@ struct CallEdgePillView: View {
 
 /// #24366 — la forme à coins individuels de la vignette qui devient l'onglet collé au bord.
 nonisolated struct CallEdgeTabShape: Shape {
-    let corners: CallEdgeCorners
+    var corners: CallEdgeCorners
+
+    var animatableData: CallEdgeCorners.AnimatableData {
+        get { corners.animatableData }
+        set { corners.animatableData = newValue }
+    }
 
     func path(in rect: CGRect) -> Path {
         let limit = min(rect.width, rect.height) / 2
@@ -51,5 +56,57 @@ nonisolated struct CallEdgeTabShape: Shape {
         path.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.minY), radius: tl)
         path.closeSubpath()
         return path
+    }
+}
+
+/// #24371 — la scène du passage vignette ↔ pilule de bord : UNE forme dont le cadre, les coins et la progression
+/// sont ses données animables. SwiftUI rejoue son corps à chaque image du ressort ; la vidéo, la découpe et le verre
+/// reçoivent donc chaque taille intermédiaire, au lieu de sauter à la forme finale.
+struct CallEdgeMorphStage<Vignette: View, Pill: View>: View, Animatable {
+    var pose: CallEdgeMorphPose
+    @ViewBuilder let vignette: (CGSize, CallEdgeCorners) -> Vignette
+    @ViewBuilder let pill: (CallEdgeCorners) -> Pill
+
+    var animatableData: CallEdgeMorphPose.AnimatableData {
+        get { pose.animatableData }
+        set { pose.animatableData = newValue }
+    }
+
+    var body: some View {
+        ZStack {
+            vignette(pose.frame.size, pose.corners)
+                .opacity(1 - Double(pose.progress))
+            if pose.progress > 0 {
+                pill(pose.corners)
+                    .frame(width: pose.frame.width, height: pose.frame.height)
+                    .opacity(Double(pose.progress))
+            }
+        }
+        .frame(width: pose.frame.width, height: pose.frame.height)
+    }
+}
+
+nonisolated extension CallEdgeCorners {
+    typealias AnimatableData = AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>>
+
+    var animatableData: AnimatableData {
+        get { AnimatablePair(AnimatablePair(topLeading, bottomLeading), AnimatablePair(bottomTrailing, topTrailing)) }
+        set {
+            self = CallEdgeCorners(topLeading: newValue.first.first, bottomLeading: newValue.first.second,
+                                   bottomTrailing: newValue.second.first, topTrailing: newValue.second.second)
+        }
+    }
+}
+
+nonisolated extension CallEdgeMorphPose {
+    typealias AnimatableData = AnimatablePair<AnimatablePair<CGRect.AnimatableData, CallEdgeCorners.AnimatableData>, CGFloat>
+
+    var animatableData: AnimatableData {
+        get { AnimatablePair(AnimatablePair(frame.animatableData, corners.animatableData), progress) }
+        set {
+            frame.animatableData = newValue.first.first
+            corners.animatableData = newValue.first.second
+            progress = newValue.second
+        }
     }
 }
