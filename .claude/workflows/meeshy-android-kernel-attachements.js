@@ -30,6 +30,7 @@ const FUSIONNER = A.fusionner !== false
 const ATTENDRE_IOS = A.attendreIos !== false
 const ESSAIS = Number.isInteger(A.essais) && A.essais >= 0 ? A.essais : 2
 const TOURS_FABLE = Number.isInteger(A.toursFable) && A.toursFable >= 1 ? A.toursFable : 2
+const RELECTEUR = A.relecteur || 'fable'
 const ATTR = typeof A.attribution === 'string' ? A.attribution.trim() : ''
 const SAUTER = new Set(Array.isArray(A.sauter) ? A.sauter : [])
 const SEULEMENT = new Set(Array.isArray(A.seulement) ? A.seulement : [])
@@ -208,7 +209,7 @@ Juge en expert senior Android (Kotlin, Compose, coroutines, Hilt, Room) sur CHAC
 ${avant ? `\nConstats du tour précédent, que la correction dit avoir traités ou écartés : ${JSON.stringify(avant)}. Vérifie CHACUN sur le code : un constat mal corrigé reste, un écart mal justifié reste.` : ''}
 
 Gravité : \`bloquant\` = défaut de sécurité, de comportement, régression, ou écart de spécification ; \`important\` = dette que ce lot crée et qui coûtera plus cher après fusion ; \`amelioration\` = gain réel mais différable. N'invente rien : un constat sans fichier et ligne vérifiés ne s'écrit pas. Ce qui sort du périmètre du lot va dans \`suivis\` (titre sémantique + corps), jamais dans \`constats\`.
-\`verdict: 'fusionnable'\` seulement si aucun constat bloquant ni important ne reste.`, { label: `fable:${l.cle}:${tour}`, phase: 'Relire (fable)', model: 'fable', effort: 'xhigh', schema: CONSTATS })
+\`verdict: 'fusionnable'\` seulement si aucun constat bloquant ni important ne reste.`, { label: `fable:${l.cle}:${tour}`, phase: 'Relire (fable)', model: RELECTEUR, effort: 'xhigh', schema: CONSTATS })
 
 // ---------------------------------------------------------------------------
 // LE RYTHME : AUCUNE ATTENTE DE LA CI (directive du 2026-12-18)
@@ -407,7 +408,7 @@ if (faits.length) {
   transverse = await agent(`BILAN FABLE de la chaîne Android « attachement avec Kernel » (#${CHANTIER}, #${BARRE}, #${COFFRE}), clone \`${REPO}\`. Lots livrés dans ce passage : ${faits.map(b => `${b.lot} (PR #${b.pr})`).join(', ')}.
 
 Lis ENSEMBLE le code de ces PR sur \`origin/${BASE}\` (ou sur leurs branches si elles ne sont pas fusionnées) et cherche ce qu'aucune relecture lot par lot ne pouvait voir : deux lots qui ont créé deux versions du même composant, de la même loi ou du même état ; une frontière de module franchie ; un écart de vocabulaire, de geste ou d'état entre écrans ; la priorité de la bande au-dessus du champ tenue par tous les lots qui l'occupent ; un parcours complet qui casse entre deux lots (écrire → (@) → (+) → choisir → Kernel → joindre → Retour ou « Envoyer (n) ») ; une surface de sécurité ouverte par la composition (une clé, un fichier, un journal, un texte qui part au serveur en conversation chiffrée) ; une dette de performance ou de mémoire cumulée. Mêmes axes et mêmes gravités que la relecture par lot.
-Tu n'écris pas de code. Chaque constat devient une issue (\`gh api -X POST repos/${GH}/issues\`, milestone ${MILESTONE}, titre sémantique, corps Contexte · Preuve · Critère de fin · « Source : bilan fable »). ${SIGNATURE} Puis commente #${CHANTIER} : le compte rendu daté du passage (lots livrés, en attente et pourquoi, issues ouvertes). Rends les constats dans \`constats\` et la synthèse.`, { label: 'bilan:fable', phase: 'Bilan (fable)', model: 'fable', effort: 'xhigh', schema: CONSTATS })
+Tu n'écris pas de code. Chaque constat devient une issue (\`gh api -X POST repos/${GH}/issues\`, milestone ${MILESTONE}, titre sémantique, corps Contexte · Preuve · Critère de fin · « Source : bilan fable »). ${SIGNATURE} Puis commente #${CHANTIER} : le compte rendu daté du passage (lots livrés, en attente et pourquoi, issues ouvertes). Rends les constats dans \`constats\` et la synthèse.`, { label: 'bilan:fable', phase: 'Bilan (fable)', model: RELECTEUR, effort: 'xhigh', schema: CONSTATS })
 }
 
 const enAttente = bilan.filter(b => b.etat === 'en attente')
