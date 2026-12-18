@@ -1,0 +1,157 @@
+package me.meeshy.app.chat
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.google.common.truth.Truth.assertThat
+import me.meeshy.feature.chat.R
+import me.meeshy.sdk.composer.ComposerAffordances
+import me.meeshy.sdk.composer.SlowModeState
+import me.meeshy.sdk.model.MessageEffectFlags
+import me.meeshy.sdk.model.MessageEffects
+import me.meeshy.sdk.model.composer.ComposerProtectionNotice
+import me.meeshy.ui.theme.MeeshyTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * La bande unique au-dessus de la barre, dans la barre elle-même (#24430, lois 9 et 12 de
+ * `docs/product/barre-de-saisie-vue-finale.md`, jumeaux iOS #22483 et #22489) : la rangée d'emojis ne paraît pas au repos,
+ * un mot qui appelle un emoji la pose, une mention en cours la vide, et le détail d'une protection armée paraît trois
+ * secondes puis s'en va.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp")
+class ComposerFieldBandTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val everything = ComposerAffordances(
+        canSendText = true, canSendImages = true, canSendFiles = true, canSendVideos = true,
+        canSendAudios = true, canSendLocations = true, canSendLinks = true,
+    )
+
+    private fun string(id: Int, vararg args: Any): String = RuntimeEnvironment.getApplication().getString(id, *args)
+
+    @Composable
+    private fun Composer(
+        draft: String = "",
+        effects: MessageEffects = MessageEffects(),
+        offersMentions: Boolean = false,
+        onDraftChange: (String) -> Unit = {},
+    ) {
+        MeeshyTheme(darkTheme = false) {
+            ChatComposer(
+                draft = draft, draftRevision = 0, canSend = draft.isNotBlank(), isEditing = false,
+                affordances = everything, slowMode = SlowModeState.UNTHROTTLED, replyBanner = null,
+                clipboardContent = null, languageCode = "fr", accentColor = Color.Blue,
+                onDraftChange = onDraftChange, onPickLanguage = {}, onSend = {}, onCancelEdit = {},
+                onCancelReply = {}, onRemoveClipboard = {}, onPickFile = { _, _, _ -> },
+                effects = effects, offersMentions = offersMentions,
+            )
+        }
+    }
+
+    private fun armed(flag: Long) = MessageEffects(flags = flag)
+
+    @Test
+    fun `at rest the band holds no emoji row`() {
+        compose.setContent { Composer() }
+        compose.onNodeWithTag(COMPOSER_EMOJI_RAIL_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a word that calls an emoji poses the row, and its emoji lands at the caret`() {
+        val drafts = mutableListOf<String>()
+        compose.setContent { Composer(draft = "Joyeux anniversaire", onDraftChange = { drafts += it }) }
+
+        compose.onNodeWithTag(COMPOSER_EMOJI_RAIL_TAG).assertIsDisplayed()
+        compose.onNodeWithContentDescription(string(R.string.composer_text_emojis_row)).assertExists()
+        compose.onNodeWithContentDescription(string(R.string.composer_text_emojis_insert, "🎂")).performClick()
+
+        assertThat(drafts.last()).isEqualTo("Joyeux anniversaire🎂")
+    }
+
+    @Test
+    fun `a word that calls nothing leaves the band empty`() {
+        compose.setContent { Composer(draft = "xqzw") }
+        compose.onNodeWithTag(COMPOSER_EMOJI_RAIL_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a mention being typed empties the band, the host's list of people takes the place`() {
+        compose.setContent { Composer(draft = "Joyeux anniversaire @al", offersMentions = true) }
+        compose.onNodeWithTag(COMPOSER_EMOJI_RAIL_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `an at sign in a host without mentions keeps the text's emojis`() {
+        compose.setContent { Composer(draft = "Joyeux anniversaire @al", offersMentions = false) }
+        compose.onNodeWithTag(COMPOSER_EMOJI_RAIL_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun `arming view once shows its detail for three seconds, then the detail leaves on its own`() {
+        var effects by mutableStateOf(MessageEffects())
+        compose.setContent { Composer(effects = effects) }
+
+        effects = armed(MessageEffectFlags.VIEW_ONCE)
+        compose.waitForIdle()
+        compose.onNodeWithText(string(R.string.composer_protection_notice_view_once)).assertIsDisplayed()
+
+        compose.mainClock.advanceTimeBy(ComposerProtectionNotice.DISPLAY_MILLIS + 1_000)
+        compose.waitForIdle()
+        compose.onNodeWithText(string(R.string.composer_protection_notice_view_once)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the detail takes the band from the text's emojis while it shows`() {
+        var effects by mutableStateOf(MessageEffects())
+        compose.setContent { Composer(draft = "Joyeux anniversaire", effects = effects) }
+        compose.onNodeWithTag(COMPOSER_EMOJI_RAIL_TAG).assertIsDisplayed()
+
+        effects = armed(MessageEffectFlags.BLURRED)
+        compose.waitForIdle()
+
+        compose.onNodeWithText(string(R.string.composer_protection_notice_blurred)).assertIsDisplayed()
+        compose.onNodeWithTag(COMPOSER_EMOJI_RAIL_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `disarming removes the detail at once`() {
+        var effects by mutableStateOf(MessageEffects())
+        compose.setContent { Composer(effects = effects) }
+        effects = armed(MessageEffectFlags.VIEW_ONCE)
+        compose.waitForIdle()
+
+        effects = MessageEffects()
+        compose.waitForIdle()
+
+        compose.onNodeWithText(string(R.string.composer_protection_notice_view_once)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `an armed appearance effect says its name`() {
+        var effects by mutableStateOf(MessageEffects())
+        compose.setContent { Composer(effects = effects) }
+
+        effects = armed(MessageEffectFlags.SHAKE)
+        compose.waitForIdle()
+
+        compose.onNodeWithText(string(R.string.composer_effect_notice, string(R.string.chat_effects_panel_shake)))
+            .assertIsDisplayed()
+    }
+}
