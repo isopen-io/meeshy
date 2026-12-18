@@ -123,9 +123,12 @@ protocol DeviceTranslationOnDemandRequesting: AnyObject {
 final class DeviceTranslationRequesters {
     static let shared = DeviceTranslationRequesters()
 
+    nonisolated deinit {}
+
     private final class WeakRequester {
         weak var value: (any DeviceTranslationOnDemandRequesting)?
         init(_ value: any DeviceTranslationOnDemandRequesting) { self.value = value }
+        nonisolated deinit {}
     }
 
     private var byConversation: [String: WeakRequester] = [:]
