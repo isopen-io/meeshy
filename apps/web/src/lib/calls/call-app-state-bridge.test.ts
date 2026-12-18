@@ -4,6 +4,7 @@ import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names'
 
 import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import type { SocketClient } from '@/lib/net/socket';
+import { patchGlobal, type RendreGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { attachCallAppState } from './call-app-state-live';
@@ -24,13 +25,15 @@ const call = { callId: CALL, conversationId: 'c-1', media: 'audio', direction: '
 const ACCOUNT = { status: 'authenticated', token: 'jwt', sessionToken: 's', expiresAt: Number.MAX_SAFE_INTEGER, user: { id: 'u-moi', username: 'moi', displayName: 'Moi' } } as unknown as AuthenticatedSession;
 
 let visibility: DocumentVisibilityState = 'visible';
+let rendreVisibilite: RendreGlobal = () => {};
 
 beforeAll(() => {
   ensureHappyDomRegistered();
-  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
+  rendreVisibilite = patchGlobal(document, 'visibilityState', { configurable: true, get: () => visibility });
 });
 
 afterAll(async () => {
+  rendreVisibilite();
   await releaseHappyDomIfRegistered();
 });
 const setVisibility = (state: DocumentVisibilityState): void => {
