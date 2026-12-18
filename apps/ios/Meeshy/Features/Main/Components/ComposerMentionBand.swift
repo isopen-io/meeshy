@@ -243,7 +243,7 @@ struct ComposerMentionChips: View {
             .padding(.horizontal, ComposerFieldBandEmojiRow.edgeInset)
             .padding(.vertical, MeeshySpacing.xs)
         }
-        .composerBandEdgeFade()
+        .mask(ComposerFieldBandEmojiRow.edgeFade)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "composer.mention.row", defaultValue: "Personnes à mentionner", bundle: .main))
     }

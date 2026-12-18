@@ -51,7 +51,7 @@ extension UniversalComposerBar {
             .padding(.horizontal, ComposerFieldBandEmojiRow.edgeInset)
             .padding(.vertical, MeeshySpacing.sm)
         }
-        .composerBandEdgeFade()
+        .mask(ComposerFieldBandEmojiRow.edgeFade)
         .background(
             RoundedRectangle(cornerRadius: MeeshyRadius.lg)
                 .fill(railSurface)

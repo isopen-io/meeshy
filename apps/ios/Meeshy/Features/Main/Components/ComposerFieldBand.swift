@@ -197,7 +197,7 @@ struct ComposerFieldBandContent<Options: View>: View {
             }
             .padding(.horizontal, ComposerFieldBandEmojiRow.edgeInset)
         }
-        .composerBandEdgeFade()
+        .mask(ComposerFieldBandEmojiRow.edgeFade)
         .frame(height: 44)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "composer.textEmojis.row", defaultValue: "Emojis suggérés", bundle: .main))
@@ -210,17 +210,11 @@ struct ComposerFieldBandContent<Options: View>: View {
 enum ComposerFieldBandEmojiRow {
     nonisolated static let edgeInset: CGFloat = MeeshySpacing.xxl + MeeshySpacing.xs
 
+    /// **Toute rangée qui défile dans la bande se fond à ses bords** (retour porteur) :
+    /// emojis, mentions, durées de l'éphémère — un seul fondu, celui-ci.
     static var edgeFade: some View {
         LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.07),
                                .init(color: .black, location: 0.93), .init(color: .clear, location: 1)],
                        startPoint: .leading, endPoint: .trailing)
-    }
-}
-
-extension View {
-    /// **Toute rangée qui défile dans la bande se fond à ses bords** (retour porteur) :
-    /// emojis, mentions, durées de l'éphémère — un seul fondu, celui de la rangée d'emojis.
-    func composerBandEdgeFade() -> some View {
-        mask(ComposerFieldBandEmojiRow.edgeFade)
     }
 }

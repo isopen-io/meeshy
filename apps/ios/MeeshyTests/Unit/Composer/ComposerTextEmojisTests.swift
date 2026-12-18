@@ -250,7 +250,7 @@ final class ComposerTextEmojisTests: XCTestCase {
                      "Meeshy/Features/Main/Components/ComposerMentionBand.swift",
                      "Meeshy/Features/Main/Components/UniversalComposerBar+Protections.swift"] {
             let source = AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
-            XCTAssertTrue(source.contains(".composerBandEdgeFade()"), path)
+            XCTAssertTrue(source.contains(".mask(ComposerFieldBandEmojiRow.edgeFade)"), path)
             XCTAssertTrue(source.contains(".padding(.horizontal, ComposerFieldBandEmojiRow.edgeInset)"), path)
         }
     }
