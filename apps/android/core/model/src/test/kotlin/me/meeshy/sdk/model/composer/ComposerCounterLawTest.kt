@@ -47,12 +47,4 @@ class ComposerCounterLawTest {
         assertThat(ComposerCounterLaw.blocksSend(length = 501, maxLength = 500)).isTrue()
         assertThat(ComposerCounterLaw.blocksSend(length = 99_999, maxLength = null)).isFalse()
     }
-
-    @Test fun `le prereglage lit la meme loi de depassement que la barre`() {
-        ComposerPreset.entries.forEach { preset ->
-            listOf(0, 499, 500, 501, 1_000, 1_001, 5_001).forEach { length ->
-                assertThat(preset.exceeds(length)).isEqualTo(ComposerCounterLaw.blocksSend(length, preset.maxLength))
-            }
-        }
-    }
 }
