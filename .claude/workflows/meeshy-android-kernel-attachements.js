@@ -239,12 +239,12 @@ const developper = l => agent(`DÉVELOPPER, D'UN TRAIT — lot \`${l.id}\`, issu
 Spécification et règles du lot :
 ${notesDe(l)}
 
-1. Worktree \`${RACINE_WT}/wt-${l.cle}\` sur une branche \`claude/${l.id}\` partie de \`origin/${BASE}\` (quatre worktrees au plus dans tout le dépôt : retire d'abord un worktree propre et poussé s'il le faut). Pousse la branche dans les quinze minutes (squelette ou témoin rouge).
+1. Worktree \`${RACINE_WT}/wt-${l.cle}\` sur une branche \`claude/${l.id}\` partie de \`origin/${BASE}\` — si \`origin/claude/${l.id}\` existe déjà, REPRENDS-LA telle quelle (et son worktree s'il existe), sans rien jeter de ce qui y est poussé (quatre worktrees au plus dans tout le dépôt : retire d'abord un worktree propre et poussé s'il le faut). POUSSE AU PLUS TÔT (directive porteur du 2026-12-18) : premier commit (squelette ou témoin rouge) poussé dans les cinq minutes, et AUSSITÔT la PR en BROUILLON vers ${BASE} (\`gh api -X POST repos/${GH}/pulls -F draft=true\`, titre du lot, corps provisoire avec « Closes #${num[l.id].n} »). Si une PR ouverte existe déjà pour cette branche, réutilise-la.
 2. ${RELEVE_CI}
 3. Inventaire de l'existant (comportement → fichier:ligne → réutilisé, étendu, extrait, absent), commenté sur l'issue #${num[l.id].n}.
-4. TDD d'un trait : témoin rouge, puis le minimum vert, puis le refactor utile ; tout le lot. Le compilateur Android n'est pas joignable ici : tu vérifies PAR LE CODE (types, imports, signatures, appelants, modules Gradle déclarés, ressources et chaînes des sept langues, registre des tests) et par les gardes locales \`bash .claude/workflows/meeshy-dev-vert-android.gardes/run.sh\`. Relis ton diff entier comme le ferait un compilateur avant chaque push.
+4. TDD d'un trait : témoin rouge, puis le minimum vert, puis le refactor utile ; tout le lot. Le compilateur Android n'est pas joignable ici : tu vérifies PAR LE CODE (types, imports, signatures, appelants, modules Gradle déclarés, ressources et chaînes des sept langues, registre des tests) et par les gardes locales \`bash .claude/workflows/meeshy-dev-vert-android.gardes/run.sh\`. Relis ton diff entier comme le ferait un compilateur avant chaque push. COMMIT ET PUSH À CHAQUE INCRÉMENT (chaque témoin rouge, chaque passage au vert, chaque refactor) : rien ne reste plus de quelques minutes non poussé.
 5. Si le lot dure plus de ${SYNC_MIN} minutes, rapatrie ${BASE} de nouveau (étape 2a) à chaque palier ; dans tous les cas, rejoue l'étape 2 juste avant le dernier push.
-6. Pousse (4 essais espacés sur erreur réseau), ouvre la PR vers ${BASE} (\`gh api -X POST repos/${GH}/pulls\`), corps : résumé, « Existant réutilisé », témoins écrits, CI corrigée (runs lus), « Closes #${num[l.id].n} », recette sur appareil à faire. ${SIGNATURE}
+6. Pousse (4 essais espacés sur erreur réseau), mets à jour la PR déjà ouverte (\`gh api -X PATCH repos/${GH}/pulls/<n>\`) et sors-la du brouillon (\`gh api -X POST repos/${GH}/pulls/<n>/ccr/ready_for_review\`), corps : résumé, « Existant réutilisé », témoins écrits, CI corrigée (runs lus), « Closes #${num[l.id].n} », recette sur appareil à faire. ${SIGNATURE}
 ${PIED}
 Rends \`pr\`, \`branche\`, \`sha\`, \`ciCorrigee\` (runs lus et corrigés), \`existant\`, \`reste\` (ce que le lot n'a pas fait) ; sans PR, \`raison\`.`, { label: `dev:${l.cle}`, phase: 'Développer', ...modele(regimeDe(l) === 'extra'), schema: DEV })
 
@@ -271,7 +271,7 @@ Spécification du lot :
 ${notesDe(l)}
 
 1. Worktree \`${RACINE_WT}/wt-${l.cle}\` (réutilise-le s'il existe, sinon recrée-le sur la branche). \`git fetch origin ${BASE}\` puis \`git merge --no-edit origin/${BASE}\`.
-2. Chaque constat \`bloquant\` et \`important\` : en TDD, cause racine, sous \`${CHEMINS}\` seulement. Un \`amelioration\` s'applique s'il reste dans le périmètre et ne coûte pas plus qu'un commit ; sinon il devient un suivi. Tu peux ÉCARTER un constat seulement s'il est faux sur le code : dis pourquoi, preuve à l'appui.
+2. Chaque constat \`bloquant\` et \`important\` : en TDD, cause racine, un commit poussé par constat dès qu'il est corrigé, sous \`${CHEMINS}\` seulement. Un \`amelioration\` s'applique s'il reste dans le périmètre et ne coûte pas plus qu'un commit ; sinon il devient un suivi. Tu peux ÉCARTER un constat seulement s'il est faux sur le code : dis pourquoi, preuve à l'appui.
 3. Chaque suivi (et chaque amélioration différée) devient une issue : \`gh api -X POST repos/${GH}/issues\`, milestone ${MILESTONE}, titre sémantique, corps Contexte · Preuve · Critère de fin · « Source : relecture de la PR #${pr} ». ${SIGNATURE}
 4. Vérification par le code et gardes locales Android, commit, push. Aucune CI à attendre.
 5. Commente la PR : appliqués, écartés avec leur raison, issues ouvertes. ${SIGNATURE}
