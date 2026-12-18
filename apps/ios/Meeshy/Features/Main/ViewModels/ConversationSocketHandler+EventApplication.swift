@@ -159,11 +159,15 @@ extension ConversationSocketHandler {
         await delegate?.restoreMessagesForMe(ids: restoredIds)
     }
 
+    /// Épingle, désépingle et réactions ANNONCÉES EN CLAIR par la passerelle
+    /// s'écrivent par `ServedSignalStore` (#24408) : rien n'en atteint un
+    /// message chiffré de bout en bout ni une conversation apprise chiffrée.
+    /// Les signaux chiffrés authentifiés écrivent ailleurs (`EndToEndSignalApplier`).
     func applyPinned(_ event: MessagePinnedEvent) async {
         guard let persistence else { return }
         let msgId = event.messageId
         do {
-            try await persistence.updatePinned(localId: msgId, pinnedAt: Date(), pinnedBy: event.pinnedBy)
+            try await ServedSignalStore(persistence: persistence).updatePinned(localId: msgId, pinnedAt: Date(), pinnedBy: event.pinnedBy)
         } catch {
             Logger.messages.warning("[ConversationSocket] updatePinned failed \(msgId, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }
@@ -173,7 +177,7 @@ extension ConversationSocketHandler {
         guard let persistence else { return }
         let msgId = event.messageId
         do {
-            try await persistence.updatePinned(localId: msgId, pinnedAt: nil, pinnedBy: nil)
+            try await ServedSignalStore(persistence: persistence).updatePinned(localId: msgId, pinnedAt: nil, pinnedBy: nil)
         } catch {
             Logger.messages.warning("[ConversationSocket] updateUnpinned failed \(msgId, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }
@@ -187,12 +191,14 @@ extension ConversationSocketHandler {
     /// optimiste (clé `currentUserId`), ce qui affichait « 2 » pour un tap.
     func applyReactionAdded(_ event: ReactionUpdateEvent) async {
         guard let persistence else { return }
+        let served = ServedSignalStore(persistence: persistence)
+        let msgId = event.messageId
+        guard (try? await served.admits(messageKey: msgId)) != false else { return }
         if (event.userId ?? event.participantId) != currentUserId {
             ReactionAnimationGate.markAdded(messageId: event.messageId, emoji: event.emoji)
         }
-        let msgId = event.messageId
         do {
-            try await persistence.appendReaction(
+            try await served.appendReaction(
                 localId: msgId,
                 reactionId: UUID().uuidString,
                 messageId: msgId,
@@ -209,7 +215,7 @@ extension ConversationSocketHandler {
     func applyReactionRemoved(_ event: ReactionUpdateEvent) async {
         guard let persistence else { return }
         do {
-            try await persistence.removeReaction(
+            try await ServedSignalStore(persistence: persistence).removeReaction(
                 localId: event.messageId,
                 emoji: event.emoji,
                 participantId: event.participantId,
