@@ -101,7 +101,7 @@ final class ComposerGlassDoorsTests: XCTestCase {
         let panel = try source("ComposerAddPanelView.swift")
         let attachments = bar + panel
         let toolbar = try source("UniversalComposerBar+Toolbar.swift")
-        XCTAssertTrue(panel.contains("ComposerDrawerTabs.tabs(offer: seed.offer.served(by: wired))"),
+        XCTAssertTrue(panel.contains("ComposerDrawerTabs.tabs(offer: seed.offer.served(by: wired), asking: asking)"),
                       "Le (+) lit la loi des onglets, croisée avec la graine de l'hôte (#22700).")
         XCTAssertTrue(panel.contains("MeeshyAddPanel("), "Le (+) déplie le panneau d'ajout du kit (K56, #22444).")
         XCTAssertTrue(bar.contains("ComposerAddPanelView("), "La barre monte le composant unique (#22700).")
