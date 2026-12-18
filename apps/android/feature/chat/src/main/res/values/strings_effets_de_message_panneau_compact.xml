@@ -10,7 +10,5 @@
     <string name="chat_effects_panel_pulse">Pulse</string>
     <string name="chat_effects_panel_rainbow">Rainbow</string>
     <string name="chat_effects_panel_sparkle">Sparkle</string>
-    <string name="chat_effects_panel_section_entry">Entrance animation</string>
-    <string name="chat_effects_panel_section_permanent">Permanent effect</string>
     <string name="chat_effects_panel_clear_all">Clear all</string>
 </resources>

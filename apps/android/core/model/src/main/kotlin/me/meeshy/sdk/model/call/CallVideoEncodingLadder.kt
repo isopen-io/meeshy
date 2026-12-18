@@ -15,6 +15,11 @@ data class CallVideoEncodingStep(
  * réécrit que quand le palier change (pas plus d'une fois par [DEBOUNCE_SECONDS]) ou quand l'état thermique bascule.
  * La survie fige la vidéo au plancher quand le lien reste dégradé, puis la rend au palier COURANT quand il se remet ;
  * elle ne joue jamais contre la caméra coupée par l'utilisateur.
+ *
+ * Le palier et la survie ne lisent pas le même échantillon (#21044) : `sample` est le palier EFFECTIF (heuristique
+ * bornée par l'estimation de bande passante, [AdaptiveBitrateLaw.effectiveLevel]) et `survivalSample` l'heuristique
+ * RTT/perte SEULE. Un lien bridé mais sain reste en vidéo continue au palier qu'il tient ; seul un lien réellement
+ * dégradé gèle.
  */
 data class CallVideoEncodingLadder(
     val level: VideoQualityLevel = VideoQualityLevel.EXCELLENT,
@@ -34,8 +39,9 @@ data class CallVideoEncodingLadder(
         nowSeconds: Double,
         userWantsVideo: Boolean,
         policy: VideoSurvivalPolicy = VideoSurvivalPolicy(),
+        survivalSample: VideoQualityLevel = sample,
     ): CallVideoEncodingStep {
-        val survivalNext = policy.reduce(survival, sample, nowSeconds, userWantsVideo).state
+        val survivalNext = policy.reduce(survival, survivalSample, nowSeconds, userWantsVideo).state
         val frozenChanged = survivalNext.isSending != survival.isSending
         val thermalChanged = thermal != this.thermal
         val debounced = levelChangedAtSeconds?.let { nowSeconds - it < DEBOUNCE_SECONDS } ?: false

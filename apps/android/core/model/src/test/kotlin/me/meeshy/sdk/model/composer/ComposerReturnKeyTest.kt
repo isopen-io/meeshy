@@ -5,9 +5,9 @@ import org.junit.Test
 
 class ComposerReturnKeyTest {
 
-    @Test fun `la touche Retour envoie jusqu'a sept mots puis passe a la ligne`() {
-        assertThat(ComposerReturnKey.imeSends("un deux trois quatre cinq six sept")).isTrue()
-        assertThat(ComposerReturnKey.imeSends("un deux trois quatre cinq six sept huit")).isFalse()
+    @Test fun `un texte long qui grandit d'un saut de ligne final envoie aussi`() {
+        val long = "un deux trois quatre cinq six sept huit neuf dix onze douze"
+        assertThat(ComposerReturnKey.submits(long, long + "\n")).isTrue()
     }
 
     @Test fun `un texte qui grandit d'un seul saut de ligne final envoie`() {

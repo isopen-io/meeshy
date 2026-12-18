@@ -10,7 +10,5 @@
     <string name="chat_effects_panel_pulse">نبض</string>
     <string name="chat_effects_panel_rainbow">قوس قزح</string>
     <string name="chat_effects_panel_sparkle">لمعان</string>
-    <string name="chat_effects_panel_section_entry">حركة الدخول</string>
-    <string name="chat_effects_panel_section_permanent">تأثير دائم</string>
     <string name="chat_effects_panel_clear_all">مسح الكل</string>
 </resources>
