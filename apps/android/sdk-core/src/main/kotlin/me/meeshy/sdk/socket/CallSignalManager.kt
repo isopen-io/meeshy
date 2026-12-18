@@ -237,10 +237,11 @@ class CallSignalManager internal constructor(
 
     /**
      * Pré-vol d'un nouvel appel (iOS `CallOutgoingDial`) : [emitForceLeave], puis [FORCE_LEAVE_SETTLE_MS] pour laisser la
-     * passerelle valider le nettoyage avant `call:initiate`. La socket est attendue d'abord : un emit sans socket est jeté.
+     * passerelle valider le nettoyage avant `call:initiate`. La socket n'est PAS attendue ici : `call:initiate` l'attend
+     * déjà ([CONNECT_WAIT_MS]), et une seconde attente doublerait l'échec rapide d'un appel hors ligne. Socket coupée, socket.io
+     * met l'émission en tampon et la vide à la reconnexion, avant `call:initiate` ; sans socket, elle se perd comme sur iOS.
      */
     suspend fun clearStaleLines(conversationId: String) {
-        if (!awaitSocketConnected()) return
         emitForceLeave(conversationId)
         delay(FORCE_LEAVE_SETTLE_MS)
     }

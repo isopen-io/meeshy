@@ -15,8 +15,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.call.WebRtcEngine
+import me.meeshy.sdk.model.call.CallPreviewIce
 import me.meeshy.sdk.model.call.CallSignalEnvelope
 import me.meeshy.sdk.model.call.CallSignalPayload
+import me.meeshy.sdk.model.call.SocketIceServer
 import me.meeshy.sdk.socket.CallSignalManager
 import org.junit.Before
 import org.junit.Test
@@ -109,6 +111,26 @@ class WebRtcCallCoordinatorTest {
             negotiationId = negotiationId,
         ),
     )
+
+    @Test
+    fun `a call opened without served servers falls back on the default STUN, never on an empty list`() = runTest(UnconfinedTestDispatcher()) {
+        startAsCaller()
+
+        verify(exactly = 1) { engine.createConnection(CallPreviewIce.DEFAULT_SERVERS, any()) }
+        coordinator.end()
+    }
+
+    @Test
+    fun `a call opened with served servers keeps them as they are`() = runTest(UnconfinedTestDispatcher()) {
+        val turn = listOf(SocketIceServer(urls = listOf("turn:relay"), username = "u", credential = "p"))
+        coordinator.startIncoming(
+            this, "call-9", turn, peerId = "peer", selfId = "me", isVideo = false,
+            onMediaConnected = {}, onMediaStalled = {},
+        )
+
+        verify(exactly = 1) { engine.createConnection(turn, any()) }
+        coordinator.end()
+    }
 
     @Test
     fun `the first CONNECTED reports media up exactly once`() = runTest(UnconfinedTestDispatcher()) {

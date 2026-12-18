@@ -72,11 +72,6 @@ class CallPreviewRulesTest {
     }
 
     @Test
-    fun `une liste vide part sur les serveurs par defaut, une liste servie reste telle quelle`() {
-        assertThat(CallPreviewIce.orDefault(emptyList())).containsExactlyElementsIn(CallPreviewIce.DEFAULT_SERVERS).inOrder()
-    }
-
-    @Test
     fun `une config sans TURN est une faute journalisee, avec TURN elle se tait`() {
         val stun = listOf(SocketIceServer(urls = listOf("stun:s")))
         val turns = listOf(SocketIceServer(urls = listOf("stun:s", "TURNS:t:443"), username = "u", credential = "c"))

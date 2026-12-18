@@ -253,6 +253,16 @@ class CallSignalManagerTest {
     }
 
     @Test
+    fun `a force-leave frame republishes an identity-carrying RemoteHangUp on endedCalls`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.endedCalls.test {
+            deliver(handlers, "call:force-leave", """{"callId":"c9","reason":"removed"}""")
+            assertThat(awaitItem()).isEqualTo(CallEndedSignal("c9", CallEvent.RemoteHangUp))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `a non-teardown frame emits nothing on endedCalls`() = runTest {
         val (managerAndSocket, handlers) = managerWithHandlers()
         managerAndSocket.first.endedCalls.test {
@@ -568,7 +578,22 @@ class CallSignalManagerTest {
         verify(exactly = 1) { socket.emit("call:force-leave", capture(payload)) }
         assertThat(payload.captured.getString("conversationId")).isEqualTo("conv-7")
         assertThat(settled.isCompleted).isFalse()
-        testScheduler.advanceTimeBy(CallSignalManager.FORCE_LEAVE_SETTLE_MS)
+        testScheduler.advanceTimeBy(250L)
+        runCurrent()
+        assertThat(settled.isCompleted).isTrue()
+    }
+
+    @Test
+    fun `a pre-flight on a socket that is down holds call initiate back by the settle only, never by a second connect wait`() = runTest {
+        val state = MutableStateFlow(SocketConnectionState.DISCONNECTED)
+        val (managerAndSocket, _) = managerWithHandlers(state)
+        val (manager, socket) = managerAndSocket
+
+        val settled = async { manager.clearStaleLines("conv-7") }
+        runCurrent()
+
+        verify(exactly = 1) { socket.emit("call:force-leave", any()) }
+        testScheduler.advanceTimeBy(250L)
         runCurrent()
         assertThat(settled.isCompleted).isTrue()
     }
