@@ -76,11 +76,11 @@ struct CallEdgeMorphStage<Vignette: View, Pill: View>: View, Animatable {
         ZStack {
             vignette(pose.frame.size, pose.corners)
                 .opacity(1 - Double(pose.progress))
-            if pose.progress > 0 {
-                pill(pose.corners)
-                    .frame(width: pose.frame.width, height: pose.frame.height)
-                    .opacity(Double(pose.progress))
-            }
+            pill(pose.corners)
+                .frame(width: pose.frame.width, height: pose.frame.height)
+                .opacity(Double(pose.progress))
+                .allowsHitTesting(pose.progress > 0)
+                .accessibilityHidden(pose.progress == 0)
         }
         .frame(width: pose.frame.width, height: pose.frame.height)
     }
