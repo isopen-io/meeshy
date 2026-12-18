@@ -511,10 +511,10 @@ internal fun ChatComposer(
                             optionsOpen = !isEditing && wandPage != null,
                             mentionsOpen = false,
                             mentionTyped = MentionComposer.extractQuery(fieldValue.text) != null,
-                            noticeShowing = protectionNotice != null,
+                            noticeShowing = protectionNotice.notice != null,
                             textEmojis = if (line.offer.emoji) bandEmojis else emptyList(),
                         ),
-                        notice = protectionNotice,
+                        notice = protectionNotice.notice,
                         accentColor = accentColor,
                         onInsertEmoji = { emoji ->
                             interact()
@@ -522,6 +522,7 @@ internal fun ChatComposer(
                             insertEmoji(emoji)
                         },
                         onMoreEmojis = openLargeEmojis,
+                        onNoticeElapsed = protectionNotice::elapsed,
                     ) {
                         (wandPage ?: wandPageShown.page).let { page ->
                             ComposerWandBand(

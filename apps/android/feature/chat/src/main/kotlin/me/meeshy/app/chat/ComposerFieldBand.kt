@@ -20,9 +20,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,9 +75,18 @@ internal fun ComposerFieldBand(
     accentColor: Color,
     onInsertEmoji: (String) -> Unit,
     onMoreEmojis: () -> Unit,
+    onNoticeElapsed: (ComposerProtectionNotice) -> Unit,
     toolOptions: @Composable () -> Unit,
 ) {
     val still = LocalReduceMotion.current || rememberPowerSaver()
+    // Les trois secondes du détail courent quand il OCCUPE la bande, jamais derrière le menu de la baguette qui la tient.
+    val shownNotice = notice.takeIf { occupant == ComposerFieldBandOccupant.ProtectionNotice }
+    val elapse by rememberUpdatedState(onNoticeElapsed)
+    LaunchedEffect(shownNotice) {
+        val shown = shownNotice ?: return@LaunchedEffect
+        delay(ComposerProtectionNotice.DISPLAY_MILLIS)
+        elapse(shown)
+    }
     AnimatedContent(
         targetState = BandFrame(occupant, notice),
         contentKey = BandFrame::key,
@@ -92,28 +103,36 @@ internal fun ComposerFieldBand(
 }
 
 /**
- * Le détail armé, tenu par la barre : il paraît quand [effects] arme une protection ou un effet, part seul après
- * [ComposerProtectionNotice.DISPLAY_MILLIS], et tout autre changement (désarmer compris) le remplace aussitôt — miroir
- * d'iOS `ComposerProtectionNoticeTimer`. Il n'y a aucun décompte (iOS #24574).
+ * Le détail armé, tenu par la barre : il paraît quand les effets arment une protection ou un effet, et tout autre
+ * changement (désarmer compris) le remplace aussitôt — miroir d'iOS `ComposerProtectionNoticeTimer`. Il part seul
+ * [ComposerProtectionNotice.DISPLAY_MILLIS] après avoir OCCUPÉ la bande ([ComposerFieldBand]) : armé depuis le menu de la
+ * baguette, qui tient la bande et reste ouvert, il paraît quand le menu se ferme — la séquence iOS « choix, fermeture,
+ * détail ». Il n'y a aucun décompte (iOS #24574).
  */
-@Composable
-internal fun rememberComposerProtectionNotice(effects: MessageEffects): ComposerProtectionNotice? {
-    var notice by remember { mutableStateOf<ComposerProtectionNotice?>(null) }
-    val previous = remember { EffectsMemory(effects) }
-    LaunchedEffect(effects) {
-        notice = ComposerProtectionNotice.announcing(previous.value, effects)
-        previous.value = effects
+@Stable
+internal class ComposerProtectionNoticeState(private var previous: MessageEffects) {
+    var notice: ComposerProtectionNotice? by mutableStateOf<ComposerProtectionNotice?>(null)
+        private set
+
+    /** Les effets servis ont changé : le détail qu'ils annoncent, ou `null` quand rien ne s'arme. */
+    fun served(next: MessageEffects): ComposerProtectionNotice? {
+        notice = ComposerProtectionNotice.announcing(previous, next)
+        previous = next
+        return notice
     }
-    LaunchedEffect(notice) {
-        if (notice == null) return@LaunchedEffect
-        delay(ComposerProtectionNotice.DISPLAY_MILLIS)
-        notice = null
+
+    /** Le détail [shown] a fait son temps dans la bande ; un détail plus récent, lui, reste. */
+    fun elapsed(shown: ComposerProtectionNotice) {
+        if (notice == shown) notice = null
     }
-    return notice
 }
 
-/** Le dernier état d'effets vu : la comparaison se fait hors composition, aucune relecture n'en dépend. */
-private class EffectsMemory(var value: MessageEffects)
+@Composable
+internal fun rememberComposerProtectionNotice(effects: MessageEffects): ComposerProtectionNoticeState {
+    val state = remember { ComposerProtectionNoticeState(effects) }
+    LaunchedEffect(effects) { state.served(effects) }
+    return state
+}
 
 /** Ce que la bande montre, et ce qui en fait un AUTRE occupant : une nouvelle annonce rejoue l'entrée, une frappe non. */
 private data class BandFrame(val occupant: ComposerFieldBandOccupant, val notice: ComposerProtectionNotice?) {

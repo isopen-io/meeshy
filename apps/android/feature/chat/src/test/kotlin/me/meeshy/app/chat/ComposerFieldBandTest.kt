@@ -10,13 +10,18 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.composer.ComposerAffordances
 import me.meeshy.sdk.composer.SlowModeState
+import me.meeshy.sdk.model.EphemeralChoice
+import me.meeshy.sdk.model.EphemeralDuration
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.MessageEffects
+import me.meeshy.sdk.model.MessageEffectsEditor
 import me.meeshy.sdk.model.composer.ComposerProtectionNotice
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
@@ -52,6 +57,8 @@ class ComposerFieldBandTest {
         effects: MessageEffects = MessageEffects(),
         offersMentions: Boolean = false,
         onDraftChange: (String) -> Unit = {},
+        onToggleEffect: (Long) -> Unit = {},
+        onSelectEphemeralChoice: (EphemeralChoice?) -> Unit = {},
     ) {
         MeeshyTheme(darkTheme = false) {
             ChatComposer(
@@ -61,6 +68,7 @@ class ComposerFieldBandTest {
                 onDraftChange = onDraftChange, onPickLanguage = {}, onSend = {}, onCancelEdit = {},
                 onCancelReply = {}, onRemoveClipboard = {}, onPickFile = { _, _, _ -> },
                 effects = effects, offersMentions = offersMentions,
+                onToggleEffect = onToggleEffect, onSelectEphemeralChoice = onSelectEphemeralChoice,
             )
         }
     }
@@ -158,6 +166,70 @@ class ComposerFieldBandTest {
 
         compose.onNodeWithText(string(R.string.composer_effect_notice, string(R.string.chat_effects_panel_shake)))
             .assertIsDisplayed()
+    }
+
+    /**
+     * La barre telle qu'un hôte la tient : chaque rangée de la baguette change les effets servis. C'est le geste réel —
+     * sur Android, une protection s'arme DEPUIS le menu de la baguette, qui occupe la bande et reste ouvert après le choix.
+     */
+    private fun composeArmingFromTheWand(): MutableState<MessageEffects> {
+        val effects = mutableStateOf(MessageEffects())
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            Composer(
+                effects = effects.value,
+                onToggleEffect = { flag -> effects.value = MessageEffectsEditor.toggle(effects.value, flag) },
+                onSelectEphemeralChoice = { choice -> effects.value = MessageEffectsEditor.withEphemeralChoice(effects.value, choice) },
+            )
+        }
+        compose.mainClock.advanceTimeBy(FRAME_SETTLE_MILLIS)
+        return effects
+    }
+
+    private fun tapWand() {
+        compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(ANIMATION_SETTLE_MILLIS)
+    }
+
+    @Test
+    fun `view once armed from the wand shows its detail once the menu closes, then the detail leaves after three seconds`() {
+        val effects = composeArmingFromTheWand()
+        val detail = string(R.string.composer_protection_notice_view_once)
+
+        tapWand()
+        compose.onNodeWithText(string(R.string.chat_effect_view_once)).performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(ANIMATION_SETTLE_MILLIS)
+        assertThat(effects.value.has(MessageEffectFlags.VIEW_ONCE)).isTrue()
+
+        compose.mainClock.advanceTimeBy(ComposerProtectionNotice.DISPLAY_MILLIS + ANIMATION_SETTLE_MILLIS)
+        compose.onNodeWithText(detail).assertDoesNotExist()
+
+        tapWand()
+        compose.onNodeWithText(detail).assertIsDisplayed()
+
+        compose.mainClock.advanceTimeBy(ComposerProtectionNotice.DISPLAY_MILLIS + ANIMATION_SETTLE_MILLIS)
+        compose.onNodeWithText(detail).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a duration chosen in the wand shows the ephemeral detail with that duration once the menu closes`() {
+        val effects = composeArmingFromTheWand()
+        val oneMinute = EphemeralChoice.Duration(EphemeralDuration.ONE_MINUTE)
+        val detail = string(R.string.composer_protection_notice_ephemeral, string(R.string.chat_effect_duration_1m))
+
+        tapWand()
+        compose.onNodeWithText(string(R.string.composer_wand_ephemeral)).performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(ANIMATION_SETTLE_MILLIS)
+        compose.onNodeWithTag(ephemeralChoiceChipTag(oneMinute)).performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(ANIMATION_SETTLE_MILLIS)
+        assertThat(EphemeralChoice.of(effects.value)).isEqualTo(oneMinute)
+
+        compose.mainClock.advanceTimeBy(ComposerProtectionNotice.DISPLAY_MILLIS + ANIMATION_SETTLE_MILLIS)
+        tapWand()
+        compose.onNodeWithText(detail).assertIsDisplayed()
+
+        compose.mainClock.advanceTimeBy(ComposerProtectionNotice.DISPLAY_MILLIS + ANIMATION_SETTLE_MILLIS)
+        compose.onNodeWithText(detail).assertDoesNotExist()
     }
 
     private companion object {
