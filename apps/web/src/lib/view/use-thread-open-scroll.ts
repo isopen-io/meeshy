@@ -38,6 +38,13 @@ import type { UnreadBoundarySnapshot } from './unread-boundary';
  * patron que `jumpToMessage` (citation, `lib/view/use-thread-jump.ts`) : une seule
  * image suffit pour un index déjà dans la fenêtre virtualisée.
  */
+/**
+ * Les intentions qui relâchent l'ancrage d'ouverture. `pointerdown` couvre la souris et le stylet, que `touchstart`
+ * ignore : un clic sur « Lire la suite » pendant les vingt images de l'ancrage dépliait le message, puis l'ancrage le
+ * renvoyait sous l'écran (CI de `dev`, run 50281986783, `check-long-message.mjs`).
+ */
+const OPEN_PIN_INTENTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+
 export function useThreadOpenScroll(input: {
   readonly scroller: RefObject<HTMLElement | null>;
   readonly conversationId: string;
@@ -101,12 +108,12 @@ export function useThreadOpenScroll(input: {
     // qui le RELÂCHE (`release`, mêmes écouteurs) rouvre la scène par le même
     // événement, sans course possible entre les deux effets.
     const release = pinToBottom(el, { frames: BOTTOM_ANCHOR_FRAMES, onFirstFrame: onProgrammaticScroll });
-    for (const event of ['wheel', 'touchstart', 'keydown'] as const) {
+    for (const event of OPEN_PIN_INTENTS) {
       el.addEventListener(event, release, { passive: true });
     }
     return () => {
       release();
-      for (const event of ['wheel', 'touchstart', 'keydown'] as const) {
+      for (const event of OPEN_PIN_INTENTS) {
         el.removeEventListener(event, release);
       }
     };

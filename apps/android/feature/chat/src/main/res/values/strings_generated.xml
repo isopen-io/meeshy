@@ -30,6 +30,7 @@
     <string name="chat_action_delete_for_me">Delete for me</string>
     <string name="chat_action_edit">Edit</string>
     <string name="chat_action_forward">Forward</string>
+    <string name="chat_action_keep_in_kernel">Add to Kernel</string>
     <string name="chat_action_open_file">Open</string>
     <string name="chat_action_open_link">Open link</string>
     <string name="chat_action_pin">Pin</string>
