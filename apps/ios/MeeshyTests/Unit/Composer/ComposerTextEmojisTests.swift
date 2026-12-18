@@ -9,10 +9,37 @@ final class ComposerTextEmojisTests: XCTestCase {
 
     private let recents = ["😂", "❤️", "👍"]
 
-    /// Retour porteur 12 (2026-12-07) : la rangée est affichée EN CONTINU,
-    /// dès le repos, avant toute frappe — un champ vide sert la rangée habituelle.
+    /// La rangée OUVERTE sur un champ vide sert les habituels (la décision de l'ouvrir est `band`).
     func test_suggestions_blankField_servesTheUsualRow() {
         XCTAssertEqual(ComposerTextEmojis.suggestions(for: "   ", recents: recents, defaults: ["🔥"]), ["😂", "❤️", "👍", "🔥"])
+    }
+
+    /// Retour porteur du 2026-12-18, qui retourne le 12 : AU REPOS, la rangée ne paraît pas. Elle vient
+    /// quand on touche l'icône emoji, ou quand un mot du texte appelle un emoji.
+    func test_band_atRest_isEmpty() {
+        XCTAssertEqual(ComposerTextEmojis.band(reading: ComposerTextReading(text: ""), railOpen: false,
+                                               recents: recents, defaults: ["🔥"]), [])
+        XCTAssertEqual(ComposerTextEmojis.band(reading: ComposerTextReading(text: "xqzw"), railOpen: false,
+                                               recents: recents, defaults: ["🔥"]), [], "un texte sans mot à emoji ne l'appelle pas")
+    }
+
+    func test_band_iconTouched_servesTheUsualRow() {
+        XCTAssertEqual(ComposerTextEmojis.band(reading: ComposerTextReading(text: ""), railOpen: true,
+                                               recents: recents, defaults: ["🔥"]), ["😂", "❤️", "👍", "🔥"])
+    }
+
+    func test_band_aWordCallingAnEmoji_bringsTheRow_itsEmojiFirst() {
+        let band = ComposerTextEmojis.band(reading: ComposerTextReading(text: "un gâteau"), railOpen: false,
+                                           recents: recents, defaults: [])
+        XCTAssertEqual(band.first, "🍰")
+        XCTAssertTrue(band.contains("😂"), "la rangée appelée porte aussi les habituels")
+    }
+
+    func test_fieldBand_readsTheBandLaw_andTheBarPassesTheIcon() throws {
+        let band = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerFieldBand.swift"))
+        XCTAssertTrue(band.contains("ComposerTextEmojis.band(reading: reading, railOpen: railOpen"))
+        let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift"))
+        XCTAssertTrue(layout.contains("railOpen: oneLine.emojiRail"))
     }
 
     func test_bandOccupant_atRest_showsTheEmojis_untilEffectsOpen() {
@@ -214,5 +241,17 @@ final class ComposerTextEmojisTests: XCTestCase {
         let emojis = ComposerTextEmojis.contextual(for: "merci bravo")
         XCTAssertEqual(emojis.first, "🎉")
         XCTAssertFalse(emojis.contains("😡"), "\(emojis)")
+    }
+
+    /// Retour porteur du 2026-12-18 : les rangées d'infos de la bande — mentions, durées de l'éphémère —
+    /// se fondent à leurs bords comme les emojis, par le MÊME fondu.
+    func test_everyBandRail_fadesAtItsEdges_likeTheEmojis() throws {
+        for path in ["Meeshy/Features/Main/Components/ComposerFieldBand.swift",
+                     "Meeshy/Features/Main/Components/ComposerMentionBand.swift",
+                     "Meeshy/Features/Main/Components/UniversalComposerBar+Protections.swift"] {
+            let source = AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
+            XCTAssertTrue(source.contains(".composerBandEdgeFade()"), path)
+            XCTAssertTrue(source.contains(".padding(.horizontal, ComposerFieldBandEmojiRow.edgeInset)"), path)
+        }
     }
 }
