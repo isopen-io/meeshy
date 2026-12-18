@@ -1,6 +1,6 @@
 # Workflow « web : zone de saisie, pièces jointes, My Kernel et stickers »
 
-`meeshy-web-attachements.js` développe sur `apps/web` la zone de saisie, les pièces jointes, le coffre My Kernel et les stickers, jusqu'à l'iso d'`apps/ios`. **Une revue par Fable en effort maximal juge chaque lot à la fin de son développement**, et le lot n'est fusionné qu'une fois sa revue soldée.
+`meeshy-web-attachements.js` développe sur `apps/web` la zone de saisie, les pièces jointes, le coffre My Kernel et les stickers, jusqu'à l'iso d'`apps/ios`. **Une revue par Fable en effort maximal juge chaque lot à la fin de son développement.** Le lot est fusionné dans `dev` dès que sa revue est soldée, sans attendre la CI, et le lot suivant corrige les erreurs que la CI de `dev` a relevées.
 
 L'état vit dans les issues : le parapluie #24407 (`clé de chantier : web-attachements`) et ses sous-issues.
 
@@ -20,6 +20,7 @@ Un tour prend au plus `lotsMax` lots. Pour reprendre, on relance : les issues fe
 | `issues` | inventaire | une liste de numéros imposée, qui remplace l'inventaire |
 | `seulement` / `sauter` | tous / aucun | des listes de clés de lots |
 | `lotsMax` | 6 | le nombre de lots par tour |
+| `toursMax` | 4 | le nombre de tours enchaînés sans arrêt |
 | `toursRevue` | 3 | le nombre de cycles revue Fable → correction pour un lot |
 | `fusionner` | `true` | `false` laisse la PR ouverte une fois sa revue soldée |
 | `revueFinale` | `true` | la revue Fable d'ensemble en fin de tour |
@@ -52,23 +53,28 @@ Ce domaine se développe avant les pièces jointes, les stickers et le Kernel, q
 | Revue de fin de lot et revue d'ensemble | **Fable, effort max** | le regard le plus exigeant, à chaque fin de travail |
 | Correction après revue | Opus si le lot est sensible, si un constat **bloquant** porte sur la sécurité ou l'architecture, ou s'il y a plus de 4 constats ; sinon Sonnet, effort high | une correction locale (libellé, accessibilité, re-rendu) reste mécanique |
 | Nouvel audit adversarial | Opus, effort xhigh | il cherche à casser |
+| Santé de dev (lecture de la CI) | Sonnet, effort medium | une lecture de journaux, sans jugement de conception |
 | Guichet de fusion | Sonnet, effort high ; Opus pour un lot sensible | fusionner et rejouer les gates est mécanique ; un conflit sur du code sensible ne l'est pas |
 
 L'inventaire classe chaque lot `simple` ou `complexe`. En cas de doute, il le classe `complexe`.
 
-## Déroulé
+## Déroulé : en continu, sans jamais attendre la CI
 
-1. **Inventorier** (opus). L'agent balaye les issues web ouvertes du périmètre (sous-issues, recherches, milestones des stickers, du Kernel et du panneau d'ajout). Il écarte les doublons et les issues propres à iOS ou à Android, puis ouvre celles qui manquent, 12 au plus par tour, puis classe chaque lot `simple` ou `complexe`. Pour le panneau d'ajout, il reprend les clés `web-…` de `meeshy-panneau-d-ajout.js`. Il range les lots dans l'ordre zone de saisie et socle du panneau → pièces jointes → stickers → Kernel, avec le contrat serveur avant l'écran qui le lit et l'ouverture du coffre web (#21489) avant toute porte vers le Kernel.
-2. **Pour chaque lot, un à la fois** (une seule branche vivante sur `apps/web`, donc aucun conflit entre lots) :
-   - **Développer** : le workflow `meeshy-issues-dev` s'en charge (TDD, gates web, relecture Opus, audit adversarial si le lot est sensible, PR vers `dev`), avec Sonnet ou Opus selon le lot.
-   - **Revue Fable** (`model: fable`, `effort: max`, lecture seule). Elle porte sur cinq axes : architecture, optimisation, UI/UX, maintenabilité et sécurité, puis sur les treize dimensions. Chaque constat est vérifié (fichier, ligne, preuve, correction attendue), classé bloquant, important ou mineur, et porte un identifiant stable d'un tour à l'autre.
-   - **Améliorer** (Sonnet ou Opus, voir le tableau) : corrige en TDD les constats bloquants et importants, rejoue les gates et pousse. Un constat jugé faux est refusé avec une raison vérifiable, et la revue suivante peut contester ce refus.
-   - Le cycle revue → correction recommence jusqu'à une revue sans constat bloquant ni important, dans la limite de `toursRevue` cycles.
-   - **Auditer** : si un lot sensible a été corrigé après revue, l'agent `auditeur-adversarial` l'audite de nouveau.
-   - **Fusionner** : le guichet fusionne `dev` dans la branche, rejoue les gates sur l'arbre fusionné, fusionne la PR et ferme l'issue avec sa preuve et le bilan de la revue. Il ouvre une issue de suivi par constat restant et par dimension non mûre.
-3. **Revue d'ensemble** (Fable max) : elle relit ensemble tout ce que le tour a fusionné. Elle cherche les doublons entre lots, les états répartis, les gardes contournées, les fuites de mémoire aux jonctions, le poids du bundle et les écarts avec iOS. Chaque constat devient une issue, que le tour suivant développe.
+Le développement va d'un trait. Un lot se vérifie par la lecture du code et par les gates locaux (suite `apps/web`, `tsc`, build, cliquets). **Aucune étape n'attend la CI.** Elle part d'elle-même quand un lot est fusionné dans `dev`, et son verdict est lu par le lot suivant.
 
-Le tour s'arrête au premier lot qu'il ne peut pas fusionner : développement bloqué, revue non soldée, ré-audit rouge ou guichet refusé. Il en donne la raison.
+1. **Inventorier** (Opus) : l'agent balaye les issues web ouvertes du périmètre. Il ouvre celles qui manquent, 12 au plus par tour, classe chaque lot `simple` ou `complexe`, et les range par dépendance : zone de saisie et socle du panneau d'ajout → pièces jointes → stickers → Kernel. Le contrat serveur passe avant l'écran qui le lit, et le coffre web (#21489) avant toute porte vers le Kernel.
+2. **Pour chaque lot, un à la fois** (une seule branche vivante sur `apps/web`) :
+   - **Santé de dev** (Sonnet) : `node scripts/ci/dev-verte.mjs`, puis les journaux des jobs rouges. L'agent relève chaque erreur encore présente sur la tête de `dev`. Il note un run en cours sans l'attendre.
+   - **Développer** (`meeshy-issues-dev`, Sonnet ou Opus) : après la synchronisation de `dev`, le lot corrige **d'abord** les erreurs de CI relevées, puis développe d'un trait et se vérifie en local.
+   - **Revue Fable max** → **Améliorer**, jusqu'à une revue sans constat bloquant ni important, en `toursRevue` cycles au plus. **Auditer** de nouveau un lot sensible corrigé après revue.
+   - **Santé de dev**, relue juste avant la fusion : la CI du lot précédent a pu conclure entre-temps.
+   - **Fusionner** : le guichet fusionne `dev` dans la branche, **corrige les erreurs de CI vues**, rejoue les gates locaux sur l'arbre fusionné, puis refusionne `dev` si elle a avancé. Il fusionne aussitôt, sans attendre checks ni CI. La poussée sur `dev` lance `ci.yml` ; le guichet note l'id du run sans l'attendre. Il ferme ensuite l'issue avec sa preuve et ouvre les issues de suivi.
+3. **Revue d'ensemble** (Fable max) en fin de tour. Ses constats deviennent des issues, que le tour suivant reprend.
+4. **Tour suivant** : nouvel inventaire, jusqu'à `toursMax` tours ou jusqu'à ce qu'il ne reste plus de lot. La santé de `dev` est relue une dernière fois à la fin.
+
+Un lot qui échoue (développement bloqué, revue non soldée, ré-audit rouge, fusion refusée) **n'arrête pas le chantier**. Seuls les lots qui dépendent de lui attendent, et tous reviennent à l'inventaire du lancement suivant.
+
+Une erreur de CI de `dev` peut se trouver hors de `apps/web`. Le lot touche alors le seul fichier fautif, au minimum, en gardant les corrections déjà présentes sur `dev`, et le dit dans sa PR.
 
 ## Ce que le workflow ne fait pas
 

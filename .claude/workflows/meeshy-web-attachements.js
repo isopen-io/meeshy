@@ -1,16 +1,17 @@
 export const meta = {
   name: 'meeshy-web-attachements',
   description:
-    "Chantier web « zone de saisie, pièces jointes, My Kernel et stickers » de bout en bout : inventaire des issues ouvertes (et ouverture de celles qui manquent), puis lot après lot sur apps/web : développement par meeshy-issues-dev (sonnet pour un lot simple, opus pour un lot sensible ou complexe), REVUE FABLE EN EFFORT MAX à la fin de chaque lot (architecture, optimisation, UI/UX, maintenabilité, sécurité, et les treize dimensions), corrections (opus pour la sécurité, l'architecture et les lots sensibles, sonnet pour le reste) jusqu'à une revue sans constat bloquant ni important, nouvel audit adversarial des lots sensibles corrigés, guichet de fusion dans dev, issues de suivi pour le reste. Une revue Fable max d'ensemble clôt le tour.",
+    "Chantier web « zone de saisie, pièces jointes, My Kernel et stickers » de bout en bout : inventaire des issues ouvertes (et ouverture de celles qui manquent), puis EN CONTINU, tour après tour et lot après lot sur apps/web, sans jamais attendre la CI : lecture des erreurs de la CI de dev et correction en tête de lot, développement par meeshy-issues-dev (sonnet pour un lot simple, opus pour un lot sensible ou complexe), REVUE FABLE EN EFFORT MAX à la fin de chaque lot (architecture, optimisation, UI/UX, maintenabilité, sécurité, et les treize dimensions), corrections (opus pour la sécurité, l'architecture et les lots sensibles, sonnet pour le reste) jusqu'à une revue sans constat bloquant ni important, nouvel audit adversarial des lots sensibles corrigés, guichet qui refusionne dev, corrige les erreurs de CI vues et fusionne aussitôt (la CI de dev part à la fusion et se lit au lot suivant), issues de suivi pour le reste. Une revue Fable max d'ensemble clôt le tour.",
   whenToUse:
-    "Développer entièrement sur le web la zone de saisie, les pièces jointes, le coffre My Kernel et les stickers. Args, tous optionnels : { attribution (lignes de pied de commit de la session ; défaut aucune), parapluie (issue parente du chantier ; défaut : retrouvée ou ouverte), domaines (['socle','saisie','pieces-jointes','stickers','kernel'] par défaut), issues ([n] : impose la liste au lieu de l'inventaire), seulement / sauter ([cles]), lotsMax (6), toursRevue (3), fusionner (true), revueFinale (true), essais (2), qualite ('auto' : sonnet ou opus selon l'étape et le lot | 'extra' : opus partout), repo ('/home/user/meeshy'), base ('dev') }.",
+    "Développer entièrement sur le web la zone de saisie, les pièces jointes, le coffre My Kernel et les stickers. Args, tous optionnels : { attribution (lignes de pied de commit de la session ; défaut aucune), parapluie (issue parente du chantier ; défaut : retrouvée ou ouverte), domaines (['socle','saisie','pieces-jointes','stickers','kernel'] par défaut), issues ([n] : impose la liste au lieu de l'inventaire), seulement / sauter ([cles]), lotsMax (6, par tour), toursMax (4), toursRevue (3), fusionner (true), revueFinale (true), essais (2), qualite ('auto' : sonnet ou opus selon l'étape et le lot | 'extra' : opus partout), repo ('/home/user/meeshy'), base ('dev') }.",
   phases: [
     { title: 'Inventorier', detail: 'issues web ouvertes du périmètre, ordre de dépendance, issues manquantes ouvertes', model: 'opus' },
+    { title: 'Santé de dev', detail: 'lit la CI de dev (dev-verte.mjs, journaux des jobs rouges) sans attendre un run en cours', model: 'sonnet' },
     { title: 'Développer', detail: 'un lot à la fois, par meeshy-issues-dev : sonnet si simple, opus si sensible ou complexe' },
     { title: 'Revue Fable', detail: 'fable en effort max : architecture, optimisation, UI/UX, maintenabilité, sécurité', model: 'fable' },
     { title: 'Améliorer', detail: 'corrige les constats bloquants et importants en TDD : opus (sécurité, architecture, sensible) ou sonnet' },
     { title: 'Auditer', detail: 'auditeur-adversarial rejoué si un lot sensible a été corrigé après revue' },
-    { title: 'Fusionner', detail: 'guichet : dev dans la branche, gates sur l arbre fusionné, fusion, clôture, suivis : sonnet, opus si sensible' },
+    { title: 'Fusionner', detail: 'guichet : dev dans la branche, erreurs de CI de dev corrigées, gates locaux, fusion immédiate sans attendre la CI : sonnet, opus si sensible' },
     { title: 'Revue d ensemble', detail: 'fable en effort max sur tout ce que le tour a fusionné, constats en issues', model: 'fable' },
   ],
 }
@@ -30,6 +31,7 @@ const IMPOSEES = Array.isArray(A.issues) ? A.issues.filter(Number.isInteger) : [
 const SAUTER = new Set(Array.isArray(A.sauter) ? A.sauter : [])
 const SEULEMENT = new Set(Array.isArray(A.seulement) ? A.seulement : [])
 const LOTS_MAX = Number.isInteger(A.lotsMax) && A.lotsMax > 0 ? A.lotsMax : 6
+const TOURS_MAX = Number.isInteger(A.toursMax) && A.toursMax > 0 ? A.toursMax : 4
 const TOURS_REVUE = Number.isInteger(A.toursRevue) && A.toursRevue > 0 ? A.toursRevue : 3
 const FUSIONNER = A.fusionner !== false
 const REVUE_FINALE = A.revueFinale !== false
@@ -149,7 +151,7 @@ const S_AUDIT = {
 
 const S_GUICHET = {
   type: 'object',
-  properties: { fusionne: { type: 'boolean' }, sha: { type: 'string' }, devContenu: { type: 'string' }, raison: { type: 'string' }, suivis: { type: 'array', items: { type: 'number' } } },
+  properties: { fusionne: { type: 'boolean' }, sha: { type: 'string' }, devContenu: { type: 'string' }, ciRun: { type: 'string' }, raison: { type: 'string' }, suivis: { type: 'array', items: { type: 'number' } } },
   required: ['fusionne', 'raison', 'suivis'],
 }
 
@@ -162,8 +164,7 @@ const S_FINALE = {
 // ---------------------------------------------------------------------------
 // 1. INVENTAIRE — les issues existantes d'abord, les manquantes ensuite
 // ---------------------------------------------------------------------------
-phase('Inventorier')
-const inventaire = await agent(`Dépôt \`${GH}\`, clone \`${REPO}\` (fais \`git fetch origin ${BASE}\` et lis l'arbre de \`origin/${BASE}\`). Tu prépares la liste ORDONNÉE des lots web d'un chantier. Tu ne développes rien.
+const inventorier = tour => agent(`Dépôt \`${GH}\`, clone \`${REPO}\` (fais \`git fetch origin ${BASE}\` et lis l'arbre de \`origin/${BASE}\`). Tu prépares la liste ORDONNÉE des lots web d'un chantier. Tu ne développes rien.
 
 ${COMMUN}
 
@@ -174,16 +175,13 @@ ${DOMAINES.map(d => `- ${d} : ${DOMAINE_TXT[d]}`).join('\n')}
 2. ISSUES EXISTANTES. ${IMPOSEES.length ? `La liste est IMPOSÉE : ${IMPOSEES.map(n => `#${n}`).join(', ')}. Lis chacune ; n'en ajoute aucune.` : `Balaye les issues OUVERTES dont le livrable est sur le web dans le périmètre : sous-issues du parapluie ; recherches par titre et corps (« web », « sticker », « KLIPY », « Kernel », « pièce jointe », « attachment », « téléversement », « panneau d'ajout », « composer », « zone de saisie », « brouillon », « mention », « coller », « réponse », « vocal ») ; milestones des stickers, du Kernel et du panneau d'ajout (\`gh api "repos/${GH}/milestones?state=open&per_page=100&page=N"\`, puis leurs issues). Attends 3 s entre deux recherches (quota). Garde une issue si une partie de son livrable se fait dans \`apps/web\` (ou côté serveur pour un contrat que le web attend) ; écarte, dans \`horsPerimetre\`, celles qui ne visent qu'iOS ou Android, celles qui attendent une \`décision-produit\` non tranchée, et les doublons (garde la plus précise).`}
 3. MANQUES. ${IMPOSEES.length ? 'Aucune création.' : `Compare le code web de ${BASE} à iOS dans chaque domaine retenu. Pour chaque écart réel qu'aucune issue ne porte, ouvre une issue (titre sémantique = le résultat attendu, corps Contexte · Preuve · Critère de fin · Dimensions visées · Source, puis la ligne « clé de lot : <clé> », \`parent\` = le parapluie, et le milestone existant du domaine). Pour le panneau d'ajout, reprends EXACTEMENT les clés et titres web de \`.claude/workflows/meeshy-panneau-d-ajout.js\` (\`web-panneau-socle\`, \`web-galerie\`, …) pour que ce workflow-là les retrouve. Au plus 12 créations par tour : dis dans \`horsPerimetre\` (n: 0) ce que tu as laissé.`}
 4. ORDRE. Range les lots par dépendance : zone de saisie (ce que les autres lots posent dans le composer) et socle du panneau → pièces jointes → stickers → Kernel ; un contrat serveur avant l'écran qui le lit (lot de plateforme « serveur » dans les chemins ${CHEMINS.serveur.join(', ')}) ; pour le Kernel, l'ouverture du coffre web (#21489, partie web) avant toute porte vers le Kernel. \`apres\` = la clé du lot dont celui-ci dépend dans la liste, ou ''.
-5. Pour chaque lot : \`cle\` = la « clé de lot » de l'issue si elle en porte une, sinon \`web-<n>-<slug court>\` ; \`sensible\` = vrai s'il touche chiffrement, Kernel, authentification, contrôle d'accès, contenu protégé ou migration ; \`notes\` = 4 à 8 lignes concrètes pour le développeur (ce que fait iOS et où, ce que le web a déjà et où, ce qui manque, les témoins attendus, ce qui part À CÔTÉ de ce qu'on garde) ; \`creee\` = vrai si tu viens de l'ouvrir ; \`complexite\` = « complexe » si le lot touche plusieurs couches (store, réseau, socket, rendu), un état partagé, un pipeline (téléversement, file hors ligne), plus de ~5 fichiers, ou une logique sans jumeau iOS lisible — sinon « simple ». Ce champ choisit le modèle (opus ou sonnet) : en cas de doute, « complexe ».`, { label: 'inventaire', phase: 'Inventorier', model: 'opus', effort: 'high', schema: S_INVENTAIRE })
+5. Pour chaque lot : \`cle\` = la « clé de lot » de l'issue si elle en porte une, sinon \`web-<n>-<slug court>\` ; \`sensible\` = vrai s'il touche chiffrement, Kernel, authentification, contrôle d'accès, contenu protégé ou migration ; \`notes\` = 4 à 8 lignes concrètes pour le développeur (ce que fait iOS et où, ce que le web a déjà et où, ce qui manque, les témoins attendus, ce qui part À CÔTÉ de ce qu'on garde) ; \`creee\` = vrai si tu viens de l'ouvrir ; \`complexite\` = « complexe » si le lot touche plusieurs couches (store, réseau, socket, rendu), un état partagé, un pipeline (téléversement, file hors ligne), plus de ~5 fichiers, ou une logique sans jumeau iOS lisible — sinon « simple ». Ce champ choisit le modèle (opus ou sonnet) : en cas de doute, « complexe ».`, { label: tour ? `inventaire#${tour + 1}` : 'inventaire', phase: 'Inventorier', model: 'opus', effort: 'high', schema: S_INVENTAIRE })
+
+phase('Inventorier')
+const inventaire = await inventorier(0)
 
 if (!inventaire) return { erreur: 'inventaire perdu : relancer le workflow' }
 const parapluie = inventaire.parapluie
-const tous = inventaire.lots.filter(l => DOMAINES.includes(l.domaine))
-const choisis = tous.filter(l => !SAUTER.has(l.cle) && (!SEULEMENT.size || SEULEMENT.has(l.cle)))
-const LOTS = choisis.slice(0, LOTS_MAX)
-log(`Parapluie #${parapluie} — ${tous.length} lot(s) dans le périmètre (${tous.filter(l => l.creee).length} ouverts ce tour), ${LOTS.length} pris ce tour : ${LOTS.map(l => `${l.cle} (#${l.n})`).join(', ')}`)
-if (choisis.length > LOTS.length) log(`Laissés pour le tour suivant (lotsMax = ${LOTS_MAX}) : ${choisis.slice(LOTS_MAX).map(l => l.cle).join(', ')}`)
-if (inventaire.horsPerimetre.length) log(`Hors périmètre : ${inventaire.horsPerimetre.map(h => `${h.n ? `#${h.n}` : '—'} ${h.raison}`).join(' ; ')}`)
 
 // ---------------------------------------------------------------------------
 // 2. LA REVUE FABLE — le juge de fin de chaque lot
@@ -223,121 +221,168 @@ Rends \`corriges\` (ids), \`refuses\`, le \`sha\` poussé, \`vert\` (gates verts
 
 const reAudit = (l, pr) => agent(`Lot SENSIBLE « ${l.cle} » (issue #${l.n}), PR #${pr} de \`${GH}\`, clone \`${REPO}\`. Des corrections ont été poussées APRÈS l'audit du développement : audite de nouveau le diff complet de la PR contre \`origin/${BASE}\`, en cherchant à casser (fuite de clair, contenu protégé exposé à côté, clé ou session qui survit au verrouillage, contrôle d'accès contourné, rétrocompatibilité rompue). Tu n'écris rien. \`passe\` = aucun constat bloquant.`, { label: `reaudit:${l.cle}`, phase: 'Auditer', agentType: 'auditeur-adversarial', ...OPUS, schema: S_AUDIT })
 
-const guichet = (l, pr, derniere) => agent(`GUICHET DE FUSION — lot « ${l.cle} », PR #${pr} de \`${GH}\` (issue #${l.n}, parapluie #${parapluie}), clone \`${REPO}\`. Tu fusionnes cette PR dans \`${BASE}\` sans conflit, ou tu dis pourquoi tu ne le fais pas. Outils GitHub MCP par ToolSearch (\`pull_request_read\`, \`merge_pull_request\`, \`issue_write\`, \`add_issue_comment\`), sinon \`gh api\` (REST seulement).
+const S_CI = {
+  type: 'object',
+  properties: {
+    verdict: { type: 'string', enum: ['vert', 'rouge', 'aucun', 'illisible'] },
+    sha: { type: 'string' },
+    run: { type: 'string' },
+    avance: { type: 'number' },
+    enCours: { type: 'array', items: { type: 'string' } },
+    erreurs: { type: 'array', items: { type: 'object', properties: { job: { type: 'string' }, fichier: { type: 'string' }, message: { type: 'string' }, toujours: { type: 'boolean' } }, required: ['job', 'message', 'toujours'] } },
+    resume: { type: 'string' },
+  },
+  required: ['verdict', 'erreurs', 'resume'],
+}
 
-1. Fichiers de la PR. ${regleChemins(l.plateforme)} Un fichier hors chemins ⇒ \`fusionne: false\`.
+// LA CI DE DEV SE LIT, ELLE NE S'ATTEND JAMAIS : le verdict du lot précédent arrive pendant le lot suivant.
+const etatCiDev = moment => agent(`ÉTAT DE LA CI DE \`${BASE}\` — clone \`${REPO}\`, dépôt \`${GH}\`. Tu LIS, tu n'écris rien, et tu n'ATTENDS rien : un run en cours se note et se laisse.
+1. \`git fetch origin ${BASE}\` puis \`node scripts/ci/dev-verte.mjs\` (0 vert · 1 rouge · 3 aucun verdict · 2 lecture impossible) : verdict, SHA jugé, run, et de combien de commits \`${BASE}\` a avancé depuis. Relève aussi les runs de \`ci.yml\` encore en cours sur \`${BASE}\` (\`gh api "repos/${GH}/actions/workflows/ci.yml/runs?branch=${BASE}&status=in_progress&per_page=5"\`), sans les attendre.
+2. Rouge : pour chaque job en échec du run jugé (\`gh api repos/${GH}/actions/runs/<id>/jobs\`, puis \`gh api repos/${GH}/actions/jobs/<job>/logs\`), extrais CHAQUE erreur : fichier:ligne, message exact (compilation, témoin, cliquet, garde de texte). Une annulation n'est pas une erreur.
+3. Pour chaque erreur, \`toujours\` = l'erreur existe-t-elle encore sur la tête de \`origin/${BASE}\` ? Vérifie par le code (le commit fautif a-t-il été corrigé depuis ?) et, si c'est rapide, en rejouant le seul témoin concerné en local (préconditions : \`cd packages/shared && bun run build && npx prisma generate --generator client\`). Range à part ce qui relève d'un binaire absent du conteneur (tableau du CLAUDE.md racine) : ce n'est pas une erreur du dépôt.
+Rends le verdict, les erreurs et un \`resume\` d'une phrase.`, { label: `ci-dev:${moment}`, phase: 'Santé de dev', model: 'sonnet', effort: 'medium', schema: S_CI })
+
+const erreursCi = ci => (ci && ci.erreurs ? ci.erreurs.filter(e => e.toujours) : [])
+const consigneCi = ci => {
+  const e = erreursCi(ci)
+  return e.length
+    ? `ERREURS DE LA CI DE \`${BASE}\` À CORRIGER D'ABORD (run ${ci.run || '?'}, SHA ${ci.sha || '?'}) — après la synchronisation de \`${BASE}\`, avant toute autre ligne : corrige chacune à sa cause racine et rejoue en local le témoin ou la compilation qui la montre. Si le fichier fautif sort de tes chemins, touche ce seul fichier, au minimum, garde les corrections déjà sur \`${BASE}\`, et dis-le dans la PR (« Correction de la CI de ${BASE} »).\n${e.map(x => `- [${x.job}] ${x.fichier || ''} — ${x.message}`).join('\n')}`
+    : `CI de \`${BASE}\` : ${ci ? ci.resume : 'non lue'} — rien à corriger d'abord.`
+}
+const SANS_CI = `TU N'ATTENDS AUCUNE CI. Le lot se développe d'un trait ; il se vérifie par la lecture du code et par les gates LOCAUX. La CI part d'elle-même à la fusion dans \`${BASE}\`, et son verdict se lit au lot suivant.`
+
+const guichet = (l, pr, derniere, ci) => agent(`GUICHET DE FUSION — lot « ${l.cle} », PR #${pr} de \`${GH}\` (issue #${l.n}, parapluie #${parapluie}), clone \`${REPO}\`. Tu fusionnes cette PR dans \`${BASE}\` MAINTENANT, sans attendre aucune CI, ou tu dis pourquoi tu ne le fais pas. Outils GitHub MCP par ToolSearch (\`pull_request_read\`, \`merge_pull_request\`, \`issue_write\`, \`add_issue_comment\`), sinon \`gh api\` (REST seulement).
+
+1. Fichiers de la PR. ${regleChemins(l.plateforme)} Exception : une correction d'erreur de la CI de \`${BASE}\` peut toucher le fichier fautif, au minimum. Tout autre fichier hors chemins ⇒ \`fusionne: false\`.
 2. Worktree de la branche (\`${REPO.replace(/\/[^/]+$/, '')}/wt-guichet-${l.cle}\`, quatre au plus) : \`git fetch origin ${BASE}\` puis \`git merge --no-edit origin/${BASE}\` — jamais de rebase ni de \`--ours\` global ; la correction déjà sur ${BASE} se garde et le lot s'y adapte. Conflit indécidable sans perdre un comportement ⇒ \`git merge --abort\`, \`fusionne: false\`.
-3. Rejoue sur l'arbre FUSIONNÉ : ${l.plateforme === 'serveur' ? PREUVE_SERVEUR : PREUVE_WEB} Rouge ⇒ cause racine (au plus ${ESSAIS} tours) ; toujours rouge ⇒ \`fusionne: false\`.
-4. Push. JUSTE AVANT de fusionner : \`git fetch origin ${BASE}\` ; si ${BASE} a avancé, refusionne et rejoue. Puis fusionne (méthode \`merge\`).
-5. Commente l'issue #${l.n} : PR, SHA fusionné, SHA de ${BASE} contenu (« ${BASE} fusionnée dans la branche, ses corrections gardées, gardes rejouées sur l'arbre fusionné »), gates, et le bilan de la revue Fable : ${derniere ? `verdict « ${derniere.verdict} », ${derniere.resume} Dimensions mûres : ${derniere.dimensionsMures.join(', ') || '—'} ; restantes : ${derniere.dimensionsRestantes.join(', ') || '—'}.` : 'non disponible.'} Ferme l'issue si la PR ne l'a pas fermée.
-6. SUIVIS — ouvre une issue sous le parapluie #${parapluie} (titre sémantique, corps Contexte · Preuve · Critère de fin, ligne « clé de lot : web-suivi-<id> », milestone de l'issue #${l.n}) pour CHAQUE constat restant non corrigé${derniere && derniere.constats.length ? ` : ${derniere.constats.map(c => `[${c.id}] ${c.gravite} — ${c.constat} (${c.fichier})`).join(' ; ')}` : ' (aucun)'} et pour chaque dimension restante. Cherche d'abord si une issue la porte déjà (\`"clé de lot : web-suivi-<id>"\`), pour ne rien doubler.
-7. Retire le worktree s'il est propre et poussé. ${PIED} ${PIED_GH}
-Rends \`fusionne\`, \`sha\`, \`devContenu\`, \`raison\` (une phrase), \`suivis\` (numéros des issues ouvertes).`, { label: `guichet:${l.cle}`, phase: 'Fusionner', ...modeleGuichet(l), schema: S_GUICHET })
+3. ${consigneCi(ci)}
+4. Rejoue sur l'arbre FUSIONNÉ : ${l.plateforme === 'serveur' ? PREUVE_SERVEUR : PREUVE_WEB} Rouge ⇒ cause racine (au plus ${ESSAIS} tours), jamais un test sauté. Un rouge qui se reproduit à l'identique sur \`origin/${BASE}\` nu (vérifie-le) n'est pas du lot : corrige-le s'il est simple, sinon fusionne quand même et dis-le. Un rouge DU LOT toujours là ⇒ \`fusionne: false\`.
+5. Push (4 essais espacés sur erreur réseau). JUSTE AVANT de fusionner : \`git fetch origin ${BASE}\` ; si ${BASE} a avancé, refusionne-la, rejoue \`tsc\` et les témoins des fichiers touchés, pousse. Puis fusionne AUSSITÔT (méthode \`merge\`) : n'attends ni checks ni CI. Si GitHub refuse la fusion (checks requis, protection), rends \`fusionne: false\` avec le message exact.
+6. La poussée sur \`${BASE}\` lance \`ci.yml\` : relève l'id du run (\`gh api "repos/${GH}/actions/workflows/ci.yml/runs?branch=${BASE}&head_sha=<sha de fusion>"\`) et rends-le dans \`ciRun\`, SANS l'attendre. Son verdict sera lu au lot suivant.
+7. Commente l'issue #${l.n} : PR, SHA fusionné, SHA de ${BASE} contenu (« ${BASE} fusionnée dans la branche, ses corrections gardées, gardes locales rejouées sur l'arbre fusionné »), erreurs de CI de ${BASE} corrigées, run CI lancé, et le bilan de la revue Fable : ${derniere ? `verdict « ${derniere.verdict} », ${derniere.resume} Dimensions mûres : ${derniere.dimensionsMures.join(', ') || '—'} ; restantes : ${derniere.dimensionsRestantes.join(', ') || '—'}.` : 'non disponible.'} Ferme l'issue si la PR ne l'a pas fermée (une issue multi-plateformes reste ouverte : commente seulement la livraison web).
+8. SUIVIS — ouvre une issue sous le parapluie #${parapluie} (titre sémantique, corps Contexte · Preuve · Critère de fin, ligne « clé de lot : web-suivi-<id> », milestone de l'issue #${l.n}) pour CHAQUE constat restant non corrigé${derniere && derniere.constats.length ? ` : ${derniere.constats.map(c => `[${c.id}] ${c.gravite} — ${c.constat} (${c.fichier})`).join(' ; ')}` : ' (aucun)'} et pour chaque dimension restante. Cherche d'abord si une issue la porte déjà, pour ne rien doubler.
+9. Retire le worktree s'il est propre et poussé. ${PIED} ${PIED_GH}
+Rends \`fusionne\`, \`sha\`, \`devContenu\`, \`ciRun\`, \`raison\` (une phrase), \`suivis\`.`, { label: `guichet:${l.cle}`, phase: 'Fusionner', ...modeleGuichet(l), schema: S_GUICHET })
 
 // ---------------------------------------------------------------------------
-// 3. LOT APRÈS LOT — une seule branche web vivante à la fois : apps/web ne se dispute pas
+// 3. EN CONTINU — tour après tour, lot après lot, sans jamais attendre la CI.
+// Une seule branche web vivante à la fois (apps/web ne se dispute pas) ; un lot qui échoue
+// n'arrête que ceux qui dépendent de lui.
 // ---------------------------------------------------------------------------
 const bilan = []
 const livres = new Set()
-let arret = null
+const echoues = new Set()
+const traites = new Set()
+const ensembles = []
+let inv = inventaire
 
-for (const l of LOTS) {
-  if (arret) { bilan.push({ cle: l.cle, issue: l.n, etat: 'non lancé', raison: `le tour s'est arrêté à ${arret}` }); continue }
-  if (l.apres && !livres.has(l.apres) && LOTS.some(x => x.cle === l.apres)) {
-    bilan.push({ cle: l.cle, issue: l.n, etat: 'en attente', raison: `dépend de ${l.apres}, non fusionné` }); arret = l.cle; continue
+for (let tour = 0; tour < TOURS_MAX; tour++) {
+  if (tour > 0) {
+    phase('Inventorier')
+    inv = await inventorier(tour)
+    if (!inv) { log(`Tour ${tour + 1} : inventaire perdu, arrêt`); break }
   }
+  const tous = inv.lots.filter(l => DOMAINES.includes(l.domaine))
+  const choisis = tous.filter(l => !traites.has(l.cle) && !SAUTER.has(l.cle) && (!SEULEMENT.size || SEULEMENT.has(l.cle)))
+  const LOTS = choisis.slice(0, LOTS_MAX)
+  log(`Tour ${tour + 1}/${TOURS_MAX} — parapluie #${parapluie} : ${tous.length} lot(s) dans le périmètre, ${LOTS.length} pris : ${LOTS.map(l => `${l.cle} (#${l.n})`).join(', ') || 'aucun'}`)
+  if (choisis.length > LOTS.length) log(`Pour le tour suivant (lotsMax = ${LOTS_MAX}) : ${choisis.slice(LOTS_MAX).map(l => l.cle).join(', ')}`)
+  if (inv.horsPerimetre.length) log(`Hors périmètre : ${inv.horsPerimetre.map(h => `${h.n ? `#${h.n}` : '—'} ${h.raison}`).join(' ; ')}`)
+  if (!LOTS.length) { log('Plus aucun lot à prendre : fin du chantier pour ce lancement'); break }
+  const fusionnesDuTour = []
 
-  phase('Développer')
-  log(`Lot ${l.cle} (#${l.n}, ${l.domaine}, ${l.complexite}${l.sensible ? ', sensible' : ''}) : développement depuis origin/${BASE}, régime « ${modeleDev(l)} » (${modeleDev(l) === 'extra' ? 'opus' : 'sonnet, relecture opus'}), guichet ${nomModele(modeleGuichet(l))}`)
-  const notes = `${COMMUN}\n\n${l.notes}\n\n${regleChemins(l.plateforme)}\n${l.plateforme === 'serveur' ? PREUVE_SERVEUR : PREUVE_WEB}${l.sensible ? '\n\nLOT SENSIBLE : audit par l\'agent auditeur-adversarial avant toute fusion.' : ''}`
-  let dev = null
-  try {
-    dev = await workflow({ scriptPath: `${REPO}/.claude/workflows/meeshy-issues-dev.js` }, {
-      issues: [{ n: l.n, plateforme: l.plateforme, cle: l.cle, notes }],
-      repo: REPO, base: BASE, essais: ESSAIS, qualite: modeleDev(l), worktrees: 1, ...(ATTR ? { attribution: ATTR } : {}),
-    })
-  } catch (e) { dev = null }
-  const prInfo = dev && Array.isArray(dev.prs) ? dev.prs[0] : null
-  if (!prInfo) {
-    bilan.push({ cle: l.cle, issue: l.n, etat: 'bloqué au développement', raison: dev && dev.bloques && dev.bloques[0] ? dev.bloques[0].raison : 'développement perdu' })
-    arret = l.cle; continue
-  }
-  const pr = prInfo.pr
+  for (const l of LOTS) {
+    traites.add(l.cle)
+    const amont = l.apres && (echoues.has(l.apres) || (traites.has(l.apres) && !livres.has(l.apres)) || LOTS.some(x => x.cle === l.apres && !livres.has(x.cle)))
+    if (amont) {
+      echoues.add(l.cle)
+      bilan.push({ cle: l.cle, issue: l.n, etat: 'en attente', raison: `dépend de ${l.apres}, non fusionné` }); continue
+    }
+    const echec = (e) => { echoues.add(l.cle); bilan.push({ cle: l.cle, issue: l.n, ...e }); log(`Lot ${l.cle} : ${e.etat} — ${e.raison || ''} ; on continue`) }
 
-  const refuses = []
-  let derniere = null
-  let corrigeApresAudit = false
-  let rouge = false
-  for (let tour = 0; tour < TOURS_REVUE; tour++) {
-    derniere = await revue(l, pr, tour, refuses)
-    if (!derniere) break
-    const aCorriger = derniere.constats.filter(c => c.gravite !== 'mineur' && !refuses.some(r => r.id === c.id))
-    log(`Revue Fable ${l.cle} #${tour + 1} : ${derniere.verdict} — ${derniere.constats.length} constat(s), ${aCorriger.length} à corriger (${AXES.map(a => `${a} ${derniere.constats.filter(c => c.axe === a).length}`).join(', ')})`)
-    if (!aCorriger.length) break
-    log(`Correction ${l.cle} : ${nomModele(modeleCorrection(l, aCorriger))}`)
-    const corr = await ameliorer(l, pr, aCorriger)
-    if (!corr) { rouge = true; break }
-    refuses.push(...corr.refuses)
-    if (corr.sensibleTouche) corrigeApresAudit = true
-    if (!corr.vert) { rouge = true; break }
-  }
-  const restants = derniere ? derniere.constats.filter(c => c.gravite !== 'mineur' && !refuses.some(r => r.id === c.id)) : []
-  const revueSoldee = !!derniere && !rouge && (derniere.verdict === 'pret' || !restants.length)
+    phase('Santé de dev')
+    const ciAvant = await etatCiDev(`avant:${l.cle}`)
+    if (ciAvant) log(`CI de ${BASE} avant ${l.cle} : ${ciAvant.verdict} — ${erreursCi(ciAvant).length} erreur(s) encore présente(s)`)
 
-  if (l.sensible && corrigeApresAudit) {
-    phase('Auditer')
-    const au = await reAudit(l, pr)
-    if (!au || !au.passe) {
-      bilan.push({ cle: l.cle, issue: l.n, pr, etat: 'PR ouverte : ré-audit rouge', raison: au ? `${au.raison} — ${au.constats.join(' ; ')}` : 'ré-audit perdu' })
-      arret = l.cle; continue
+    phase('Développer')
+    log(`Lot ${l.cle} (#${l.n}, ${l.domaine}, ${l.complexite}${l.sensible ? ', sensible' : ''}) : régime « ${modeleDev(l)} » (${modeleDev(l) === 'extra' ? 'opus' : 'sonnet, relecture opus'}), guichet ${nomModele(modeleGuichet(l))}`)
+    const notes = `${COMMUN}\n\n${SANS_CI}\n\n${consigneCi(ciAvant)}\n\n${l.notes}\n\n${regleChemins(l.plateforme)}\n${l.plateforme === 'serveur' ? PREUVE_SERVEUR : PREUVE_WEB}${l.sensible ? '\n\nLOT SENSIBLE : audit par l\'agent auditeur-adversarial avant toute fusion.' : ''}`
+    let dev = null
+    try {
+      dev = await workflow({ scriptPath: `${REPO}/.claude/workflows/meeshy-issues-dev.js` }, {
+        issues: [{ n: l.n, plateforme: l.plateforme, cle: l.cle, notes }],
+        repo: REPO, base: BASE, essais: ESSAIS, qualite: modeleDev(l), worktrees: 1, ...(ATTR ? { attribution: ATTR } : {}),
+      })
+    } catch (e) { dev = null }
+    const prInfo = dev && Array.isArray(dev.prs) ? dev.prs[0] : null
+    if (!prInfo) { echec({ etat: 'bloqué au développement', raison: dev && dev.bloques && dev.bloques[0] ? dev.bloques[0].raison : 'développement perdu' }); continue }
+    const pr = prInfo.pr
+
+    const refuses = []
+    let derniere = null
+    let corrigeApresAudit = false
+    let rouge = false
+    for (let t = 0; t < TOURS_REVUE; t++) {
+      derniere = await revue(l, pr, t, refuses)
+      if (!derniere) break
+      const aCorriger = derniere.constats.filter(c => c.gravite !== 'mineur' && !refuses.some(r => r.id === c.id))
+      log(`Revue Fable ${l.cle} #${t + 1} : ${derniere.verdict} — ${derniere.constats.length} constat(s), ${aCorriger.length} à corriger (${AXES.map(a => `${a} ${derniere.constats.filter(c => c.axe === a).length}`).join(', ')})`)
+      if (!aCorriger.length) break
+      log(`Correction ${l.cle} : ${nomModele(modeleCorrection(l, aCorriger))}`)
+      const corr = await ameliorer(l, pr, aCorriger)
+      if (!corr) { rouge = true; break }
+      refuses.push(...corr.refuses)
+      if (corr.sensibleTouche) corrigeApresAudit = true
+      if (!corr.vert) { rouge = true; break }
+    }
+    const restants = derniere ? derniere.constats.filter(c => c.gravite !== 'mineur' && !refuses.some(r => r.id === c.id)) : []
+    if (!derniere || rouge || (derniere.verdict !== 'pret' && restants.length)) {
+      echec({ pr, etat: 'PR ouverte : revue non soldée', raison: rouge ? 'gates locaux rouges après correction' : `${restants.length} constat(s) bloquant(s) ou important(s) après ${TOURS_REVUE} tours : ${restants.map(c => c.id).join(', ')}` }); continue
+    }
+
+    if (l.sensible && corrigeApresAudit) {
+      phase('Auditer')
+      const au = await reAudit(l, pr)
+      if (!au || !au.passe) { echec({ pr, etat: 'PR ouverte : ré-audit rouge', raison: au ? `${au.raison} — ${au.constats.join(' ; ')}` : 'ré-audit perdu' }); continue }
+    }
+
+    if (!FUSIONNER) { livres.add(l.cle); bilan.push({ cle: l.cle, issue: l.n, pr, etat: 'PR prête, non fusionnée', revue: derniere.resume }); continue }
+
+    phase('Santé de dev')
+    const ciFusion = await etatCiDev(`fusion:${l.cle}`)
+    phase('Fusionner')
+    const g = await guichet(l, pr, derniere, ciFusion)
+    if (g && g.fusionne) {
+      livres.add(l.cle)
+      fusionnesDuTour.push({ cle: l.cle, issue: l.n, pr })
+      bilan.push({ cle: l.cle, issue: l.n, pr, etat: 'fusionné', sha: g.sha, devContenu: g.devContenu, ciRun: g.ciRun, suivis: g.suivis, dimensionsMures: derniere.dimensionsMures })
+      log(`Lot ${l.cle} : PR #${pr} fusionnée dans ${BASE}, CI ${g.ciRun || 'lancée'} (non attendue)${g.suivis.length ? `, suivis ${g.suivis.map(n => `#${n}`).join(', ')}` : ''}`)
+    } else {
+      echec({ pr, etat: 'PR ouverte, non fusionnée', raison: g ? g.raison : 'guichet perdu' })
     }
   }
 
-  if (!revueSoldee) {
-    bilan.push({ cle: l.cle, issue: l.n, pr, etat: 'PR ouverte : revue non soldée', raison: rouge ? 'gates rouges après correction' : `${restants.length} constat(s) bloquant(s) ou important(s) après ${TOURS_REVUE} tours : ${restants.map(c => c.id).join(', ')}` })
-    arret = l.cle; continue
-  }
-
-  if (!FUSIONNER) {
-    bilan.push({ cle: l.cle, issue: l.n, pr, etat: 'PR prête, non fusionnée', revue: derniere.resume })
-    arret = l.cle; continue
-  }
-
-  phase('Fusionner')
-  const g = await guichet(l, pr, derniere)
-  if (g && g.fusionne) {
-    livres.add(l.cle)
-    bilan.push({ cle: l.cle, issue: l.n, pr, etat: 'fusionné', sha: g.sha, devContenu: g.devContenu, suivis: g.suivis, dimensionsMures: derniere.dimensionsMures })
-    log(`Lot ${l.cle} : PR #${pr} fusionnée dans ${BASE}${g.suivis.length ? `, suivis ${g.suivis.map(n => `#${n}`).join(', ')}` : ''}`)
-  } else {
-    bilan.push({ cle: l.cle, issue: l.n, pr, etat: 'PR ouverte, non fusionnée', raison: g ? g.raison : 'guichet perdu' })
-    arret = l.cle
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 4. REVUE D'ENSEMBLE — ce que les lots ne voient pas un par un
-// ---------------------------------------------------------------------------
-let finale = null
-const fusionnes = bilan.filter(b => b.etat === 'fusionné')
-if (REVUE_FINALE && fusionnes.length) {
-  phase('Revue d ensemble')
-  finale = await agent(`REVUE D'ENSEMBLE du tour — chantier web « zone de saisie, pièces jointes, My Kernel et stickers », parapluie #${parapluie}, clone \`${REPO}\` (\`git fetch origin ${BASE}\`). PR fusionnées ce tour : ${fusionnes.map(b => `#${b.pr} (${b.cle}, issue #${b.issue})`).join(', ')}.
+  // REVUE D'ENSEMBLE du tour — ce que les lots ne voient pas un par un ; ses constats nourrissent l'inventaire suivant
+  if (REVUE_FINALE && fusionnesDuTour.length) {
+    phase('Revue d ensemble')
+    const f = await agent(`REVUE D'ENSEMBLE du tour ${tour + 1} — chantier web « zone de saisie, pièces jointes, My Kernel et stickers », parapluie #${parapluie}, clone \`${REPO}\` (\`git fetch origin ${BASE}\`). PR fusionnées ce tour : ${fusionnesDuTour.map(b => `#${b.pr} (${b.cle}, issue #${b.issue})`).join(', ')}.
 
 Lis ces PR ensemble, puis l'état de \`apps/web\` sur \`origin/${BASE}\` dans leurs zones. Cherche ce qu'aucune revue de lot ne peut voir seule : deux lots qui ont écrit la même chose deux fois, deux composants jumeaux, un état réparti entre deux stores, un cache ou un écouteur non libéré à la jonction, des écarts de vocabulaire, d'icône ou de geste entre les domaines (zone de saisie, pièces jointes, stickers, Kernel), un chemin d'envoi qui contourne une garde posée par un autre lot, un poids de bundle qui a monté, une incohérence avec iOS. Mêmes cinq axes que la revue de lot (architecture, optimisation, ui-ux, maintenabilite, securite), mêmes règles de preuve.
 
-Ensuite, pour chaque constat bloquant ou important, ouvre une issue sous le parapluie #${parapluie} (cherche d'abord qu'aucune ne le porte ; titre sémantique ; corps Contexte · Preuve · Critère de fin · Dimensions visées ; ligne « clé de lot : web-ensemble-<id> »). Le tour suivant de ce workflow les développera. Rien d'autre n'est écrit. ${PIED_GH}`, { label: 'revue-fable:ensemble', phase: 'Revue d ensemble', ...FABLE, schema: S_FINALE })
+Ensuite, pour chaque constat bloquant ou important, ouvre une issue sous le parapluie #${parapluie} (cherche d'abord qu'aucune ne le porte ; titre sémantique ; corps Contexte · Preuve · Critère de fin · Dimensions visées ; ligne « clé de lot : web-ensemble-<id> »). Le tour suivant les développe. Rien d'autre n'est écrit. ${PIED_GH}`, { label: `revue-fable:ensemble#${tour + 1}`, phase: 'Revue d ensemble', ...FABLE, schema: S_FINALE })
+    if (f) { ensembles.push({ tour: tour + 1, resume: f.resume, issues: f.issuesOuvertes, constats: f.constats.length }); log(`Revue d'ensemble du tour ${tour + 1} : ${f.constats.length} constat(s), issues ${f.issuesOuvertes.map(n => `#${n}`).join(', ') || '—'}`) }
+  }
 }
+
+phase('Santé de dev')
+const ciFin = await etatCiDev('fin')
 
 return {
   parapluie,
-  fusionnes: fusionnes.length,
-  arretA: arret,
+  fusionnes: bilan.filter(b => b.etat === 'fusionné').length,
+  echoues: [...echoues],
   lots: bilan,
-  revueEnsemble: finale ? { resume: finale.resume, issues: finale.issuesOuvertes, constats: finale.constats.length } : null,
-  laissesPourLeTourSuivant: choisis.slice(LOTS_MAX).map(l => l.cle),
-  horsPerimetre: inventaire.horsPerimetre,
-  suite: arret
-    ? `Régler le lot « ${arret} » (voir sa raison), puis relancer : les issues fermées sont sautées, les suivis et les constats d'ensemble sont repris par l'inventaire.`
-    : 'Relancer pour le tour suivant ; recette sur staging (Chrome, deux comptes) des lots fusionnés.',
+  revuesEnsemble: ensembles,
+  ciDevFin: ciFin ? { verdict: ciFin.verdict, sha: ciFin.sha, run: ciFin.run, erreurs: erreursCi(ciFin) } : null,
+  suite: `Relancer pour continuer : les issues fermées sont sautées, les lots en échec et leurs dépendants reviennent à l'inventaire, et les erreurs de la CI de ${BASE} sont corrigées par le premier lot.`,
 }
