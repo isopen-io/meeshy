@@ -3,4 +3,5 @@
     <string name="kernel_attempt_succeeded">Succeeded</string>
     <string name="kernel_attempt_failed">Failed</string>
     <string name="kernel_journal_loading">Reading the attempt log</string>
+    <string name="kernel_keep_device_memory">This phone doesn\'t have enough free memory to add this file right now.</string>
 </resources>

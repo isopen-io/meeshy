@@ -110,11 +110,19 @@ class KernelKeepFlowTest {
     }
 
     @Test
-    fun `a size announced beyond the heap budget is refused before any allocation, under the Kernel bound`() {
+    fun `a size announced beyond the heap budget is refused before any allocation, for the device, not for the Kernel`() {
         val fetched = KernelKeepReader.read(Untouchable, declaredLength = 1_000, refusal = KernelKeepHeap.refusal(budget = 999))
 
-        assertThat(fetched).isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.TOO_LARGE))
+        assertThat(fetched).isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.DEVICE_MEMORY))
         assertThat(KernelKeepHeap.refusal(budget = 999)(999)).isNull()
+    }
+
+    @Test
+    fun `a file the Kernel would hold but the heap cannot is never said too large for the Kernel`() {
+        val eightyMebibytes = 80L * 1024 * 1024
+        val budget = KernelKeepHeap.budget(max = 256L * 1024 * 1024, used = 60L * 1024 * 1024)
+
+        assertThat(KernelKeepHeap.refusal(budget = budget)(eightyMebibytes)).isEqualTo(KernelKeepRefusal.DEVICE_MEMORY)
     }
 
     @Test
@@ -122,7 +130,7 @@ class KernelKeepFlowTest {
         assertThat(KernelKeepHeap.refusal(budget = Long.MAX_VALUE)(100L * 1024 * 1024 + 1)).isEqualTo(KernelKeepRefusal.TOO_LARGE)
     }
 
-    /** Un flux dont la lecture épuise le tas : la garde le dit trop volumineux au lieu de tuer le processus. */
+    /** Un flux dont la lecture épuise le tas : la garde dit que l'appareil manque de mémoire au lieu de tuer le processus. */
     private object Exhausting : InputStream() {
         override fun read(): Int = throw OutOfMemoryError("tas épuisé")
 
@@ -130,11 +138,11 @@ class KernelKeepFlowTest {
     }
 
     @Test
-    fun `a read that exhausts the heap is said too large, announced or not`() {
+    fun `a read that exhausts the heap is said short of memory on the device, announced or not`() {
         assertThat(KernelKeepReader.read(Exhausting, declaredLength = 8, refusal = tenBytes))
-            .isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.TOO_LARGE))
+            .isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.DEVICE_MEMORY))
         assertThat(KernelKeepReader.read(Exhausting, declaredLength = null, refusal = tenBytes))
-            .isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.TOO_LARGE))
+            .isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.DEVICE_MEMORY))
     }
 
     @Test
