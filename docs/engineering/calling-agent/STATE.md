@@ -4820,3 +4820,33 @@ socket jusqu'au client.
 3. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches des autres sessions).
 4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
 5. #23746 et #16615 attendent le porteur.
+
+## Cycle 147 — 2026-12-18 (#19473 : un job vocal en échec sert une raison fixe, plus le texte de son exception)
+
+- **Base** : `origin/dev` @ `bce986f0d`, puis `dev` refusionnée sur `bce986f0d0`. **Branche** : `claude/determined-volta-bb96yr`. `lot-libre.mjs 19473` rendait LIBRE.
+- Vérifié en ouverture : la PR de suite du cycle 146 (#24633) est fusionnée. `dev-verte` : ROUGE, sur `call-screen.test.tsx` (constantes déclarées deux fois, TS2451), un doublon créé par la fusion du même correctif venu de #24590 et de #24608. Deux branches vivantes (`claude/ecstatic-clarke-vewjr6`, `claude/web-barre-une-ligne`) portent déjà la suppression du doublon. Ce cycle leur cède ce correctif. L'autre rouge, Playwright (`textarea` à 320 px), est hors appels.
+- #23569 non pris : la décision produit (NON ou OUI) n'est pas tranchée.
+- **Livré** (`services/translator/src/services/translation_pipeline_service.py`) :
+  - `job.error` vaut `VOICE_JOB_FAILED` au lieu de `str(e)`. L'entrée d'erreur de chaque langue vaut `VOICE_LANGUAGE_FAILED`. C'était une seconde fuite, servie par `/voice/translate`.
+  - `error_code` reste le nom du type, et le détail reste au journal.
+  - Ce qui sort est servi par `to_dict()`, ZMQ `voice_translation_failed`, `GET /voice/job/{id}` et `translate_sync`.
+- **Tests** : `tests/test_voice_job_error_reason.py`, 6 témoins avec la sentinelle `/secret/path SENTINELLE-19473`. Le témoin 26.55 de `test_26` est adapté : il affirmait la fuite.
+  - Rouge : `e8a80ca50`, 6/6. Vert : `1434521f0`, 6/6.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - Contre-épreuve : le fichier de `dev` rend 6 rouges.
+  - Mutations : `str(e)` ⇒ 5 rouges, par langue ⇒ 1 rouge, `error_code=None` ⇒ 2 rouges.
+  - Suites voisines : 315 verts et 1 rouge sur la branche, contre 309 verts et le même rouge sur `dev` nu. Ce rouge, `test_process_job_voice_clone_fails`, attend chatterbox, absent du conteneur.
+  - Aucun consommateur (passerelle, web, iOS, SDK, Android) ne lit le texte.
+  - Réserves :
+    - R1 : la ligne `logger.error` ne nomme pas le type (seul `traceback` le fait).
+    - R2 : le témoin par langue lit `_pipeline_result`, pas la vue servie (même dict).
+    - R3 : il reste d'autres `str(e)` servis. `operation_handlers.py` est couvert par #18668, `voice_profile_handler.py` par #18692, et le reste par la nouvelle issue **#24668**.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR du cycle 147 et la fermeture de #19473. Vérifier aussi que `dev` a perdu le doublon de `call-screen.test.tsx` : sinon, le corriger (9 lignes à retirer, `tsc` web vert, vérifié dans ce cycle).
+1. #24668 et #18668 (mêmes fuites `str(e)`, API vocale du traducteur).
+2. #23569 et #23558 attendent une décision produit.
+3. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
