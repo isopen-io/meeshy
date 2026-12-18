@@ -232,6 +232,9 @@ interface CallRecordingCapabilityModule {
     fun bindRecordingStatusOverlay(impl: CallRecordingStatusOverlay): CallOverlay
 
     @Binds
+    fun bindRecordingConsentPoster(impl: AndroidCallRecordingConsentPoster): CallRecordingConsentPoster
+
+    @Binds
     @IntoMap
     @CallActionKey(CallAction.Recording)
     fun bindRecordingActionHandler(impl: CallRecordingActionHandler): CallActionHandler
