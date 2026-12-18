@@ -479,6 +479,12 @@ class OutboxRepository @Inject constructor(
         registry.end(prerequisite)
     }
 
+    /** Les charges des lignes [kind] ancrées sur [targetId] encore dues au serveur (hors `EXHAUSTED`), la plus ancienne d'abord. */
+    suspend fun unsentPayloads(kind: OutboxKind, targetId: String): List<String> =
+        outboxDao.byKind(kind.name)
+            .filter { it.targetId == targetId && it.state != OutboxState.EXHAUSTED.name }
+            .map { it.payload }
+
     /** Les lignes `PENDING` d'un [kind], le plus ancien d'abord — ce que la reprise inspecte. */
     suspend fun pendingRows(kind: OutboxKind): List<OutboxEntity> =
         outboxDao.byState(OutboxState.PENDING.name).filter { it.kind == kind.name }

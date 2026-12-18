@@ -225,6 +225,7 @@
     <string name="my_stories_upload_title">Publicando…</string>
     <string name="my_stories_viewers">Visualizações</string>
     <string name="share_story_text">🔗 Story de %1$s: %2$s</string>
+    <string name="stories_action_bookmark">Adicionar aos favoritos</string>
     <string name="stories_action_delete">Excluir</string>
     <string name="stories_action_mute">Mudo</string>
     <string name="stories_action_react">Reagir</string>
@@ -236,6 +237,7 @@
     <string name="stories_action_share">Compartilhar</string>
     <string name="stories_action_sound">Som</string>
     <string name="stories_action_translations">Traduções</string>
+    <string name="stories_action_unbookmark">Remover dos favoritos</string>
     <string name="stories_action_views">Visualizações</string>
     <string name="stories_add">Adicionar</string>
     <string name="stories_audience_picker_cancel">Cancelar</string>
