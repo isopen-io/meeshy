@@ -44,6 +44,13 @@ final class ComposerEditLanguageTests: XCTestCase {
     func test_submits_blankText_neverLeaves() {
         XCTAssertFalse(ComposerEditLanguage.submits(content: "  ", originalContent: "Hola", declaredLanguage: "it"))
     }
+
+    /// La conversation chiffrée passe par un DÉCORATEUR : la langue déclarée doit le traverser, sinon elle se perd.
+    func test_encryptedCommands_forwardTheDeclaredLanguage() throws {
+        let decorator = AppSourceGuard.stripComments(try AppSourceGuard.unit(
+            "Meeshy/Features/Main/ViewModels/Conversation/EndToEndSignalCommands.swift"))
+        XCTAssertTrue(decorator.contains("originalLanguage: originalLanguage, beforeOptimisticWrite: beforeOptimisticWrite"))
+    }
 }
 
 /// #24359 (H2) — l'édition ouvre la pastille sur la langue du message et rend
