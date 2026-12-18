@@ -71,7 +71,8 @@ public class KernelVault(
     public val isAvailable: Boolean get() = opaque != null
     public val isOpen: Boolean get() = state.value.phase == KernelPhase.Open
     internal val epoch: Int get() = ring.epoch
-    internal fun now(): Long = clock()
+    /** L'horloge du coffre : l'écran y compte la pause (N4), que [pauseElapsed] rejuge sur la même. */
+    public fun now(): Long = clock()
 
     public fun mode(category: KernelCategory): KernelCategoryMode =
         state.value.status?.categories?.firstOrNull { it.category == category }?.mode ?: KernelCategoryMode.INHERITED

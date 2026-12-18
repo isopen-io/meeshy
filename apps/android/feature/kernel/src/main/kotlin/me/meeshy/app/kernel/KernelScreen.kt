@@ -149,6 +149,7 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
         is KernelPhase.PausedUntil -> KernelLockout(
             untilEpochMs = phase.untilEpochMs,
             failures = phase.failures,
+            now = vault::now,
             onElapsed = { scope.launch { viewModel.pauseElapsed() } },
             onDestroyRequest = { destroying = true },
         )

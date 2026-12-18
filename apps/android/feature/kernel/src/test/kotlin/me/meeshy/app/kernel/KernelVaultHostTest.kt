@@ -47,7 +47,7 @@ class KernelVaultHostTest {
     }
 
     private fun openVault(gateway: HostGateway): KernelViewModel {
-        val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope)
+        val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope, SystemKernelClock())
         compose.setContent {
             CompositionLocalProvider(LocalReduceMotion provides true) {
                 MeeshyTheme { KernelScreen(onClose = {}, viewModel = viewModel) }

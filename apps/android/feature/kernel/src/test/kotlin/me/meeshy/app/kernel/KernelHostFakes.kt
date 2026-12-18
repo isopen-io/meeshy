@@ -37,7 +37,8 @@ internal class HostOpaque : KernelOpaqueClient {
 
 /**
  * Une passerelle en mémoire pour l'écran entier : un coffre se crée, se détruit, et sa relecture d'état peut être
- * SUSPENDUE ([holdNextStatus]) pour jouer ce que l'écran rend pendant qu'elle court. Aucun `kernel:state` n'est émis.
+ * SUSPENDUE ([holdNextStatus]) pour jouer ce que l'écran rend pendant qu'elle court, servir une pause ([lockedUntil])
+ * ou ÉCHOUER ([statusFailure], l'appareil hors ligne). Aucun `kernel:state` n'est émis.
  */
 internal class HostGateway : KernelServiceProviding {
     @Volatile var hasVault = false
@@ -45,6 +46,10 @@ internal class HostGateway : KernelServiceProviding {
     @Volatile var statusHeld = false
     @Volatile var failures = 0
     @Volatile var nextFailureDestroys = false
+    /** L'échéance ISO d'une pause imposée (N4), servie telle quelle. */
+    @Volatile var lockedUntil: String? = null
+    /** Posée, chaque relecture d'état lève cette erreur, comme un appareil hors ligne. */
+    @Volatile var statusFailure: Exception? = null
     /** Les sessions que l'écran a révoquées en sortant. */
     val revoked = CopyOnWriteArrayList<String>()
     @Volatile private var held: CompletableDeferred<Unit>? = null
@@ -67,9 +72,10 @@ internal class HostGateway : KernelServiceProviding {
             it.await()
             held = null
         }
+        statusFailure?.let { throw it }
         return when {
             hasVault -> KernelStatus(
-                state = KernelStatus.State.ACTIVE, ready = true, epoch = 1, consecutiveFailures = failures,
+                state = KernelStatus.State.ACTIVE, ready = true, epoch = 1, consecutiveFailures = failures, lockedUntil = lockedUntil,
                 attemptsBeforeNextConsequence = if (nextFailureDestroys) 1 else 3, nextFailureDestroys = nextFailureDestroys,
                 categories = KernelCategory.entries.map { KernelStatus.Category(it, KernelCategoryMode.INHERITED, 0) },
             )
