@@ -303,6 +303,8 @@ class WebRtcCallCoordinator @Inject constructor(
         }, onMediaStalled = onMediaStalled)
         audio.route(speakerOn = speakerOn, isVideo = isVideo)
         val videoUnavailable = engine.commitWarmConnection(enableVideo = isVideo)
+        // Comme [begin] : un micro coupé avant que la piste existe est dit au pair dès que l'appel la pose.
+        if (userMuted) signals.emitToggleAudio(callId, enabled = false)
         activate(
             cs, callId, iceServers, peerId, selfId, isVideo, isCaller = false, conversationId, isGroupConversation,
             videoUnavailable, observesSignals = false,

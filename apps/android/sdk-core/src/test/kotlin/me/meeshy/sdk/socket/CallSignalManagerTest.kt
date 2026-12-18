@@ -543,7 +543,7 @@ class CallSignalManagerTest {
     }
 
     @Test
-    fun `the ring join puts nothing new on the wire so an older gateway takes it as any join`() = runTest {
+    fun `the ring join declares itself with the additive onRing marker that an older gateway drops`() = runTest {
         val (managerAndSocket, _) = managerWithHandlers()
         val (manager, socket) = managerAndSocket
         val payload = slot<JSONObject>()
@@ -554,6 +554,21 @@ class CallSignalManagerTest {
         val result = manager.emitRingJoinAwaitingAck("call-9")
 
         assertThat(result).isInstanceOf(CallJoinResult.Success::class.java)
+        assertThat(payload.captured.getString("callId")).isEqualTo("call-9")
+        assertThat(payload.captured.getBoolean("onRing")).isTrue()
+    }
+
+    @Test
+    fun `the answer join carries no ring marker so the gateway reads it as the pickup`() = runTest {
+        val (managerAndSocket, _) = managerWithHandlers()
+        val (manager, socket) = managerAndSocket
+        val payload = slot<JSONObject>()
+        every { socket.emit("call:join", capture(payload), any()) } answers {
+            thirdArg<(Array<Any>) -> Unit>().invoke(arrayOf(JSONObject("""{"success":true,"data":{"iceServers":[]}}""")))
+        }
+
+        manager.emitJoinAwaitingAck("call-9")
+
         assertThat(payload.captured.keys().asSequence().toList()).containsExactly("callId")
     }
 

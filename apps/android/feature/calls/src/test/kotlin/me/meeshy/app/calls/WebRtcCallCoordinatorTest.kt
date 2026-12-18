@@ -546,6 +546,7 @@ class WebRtcCallCoordinatorTest {
         runTest(UnconfinedTestDispatcher()) {
             coordinator.end()
 
+            verify(exactly = 0) { audioManager.mode = any() }
             verify(exactly = 0) { audioManager.isSpeakerphoneOn = any() }
         }
 
@@ -810,4 +811,20 @@ class WebRtcCallCoordinatorTest {
         coVerify(exactly = 1) { signals.emitAnswerAcked("call-9", "v=0-answer", to = "peer", from = "me", negotiationId = 1) }
         coordinator.end()
     }
+
+    @Test
+    fun `a mic cut during the ring is told to the peer when the warm pair is taken, as on the cold path`() =
+        runTest(UnconfinedTestDispatcher()) {
+            coordinator.warmIncoming(this, "call-9", ringRelay, peerId = "peer", selfId = "me")
+            coordinator.setMuted(true)
+
+            coordinator.startIncoming(
+                this, "call-9", ringRelay, peerId = "peer", selfId = "me", isVideo = false,
+                onMediaConnected = {}, onMediaStalled = {},
+            )
+
+            verify(exactly = 1) { signals.emitToggleAudio("call-9", enabled = false) }
+            verify { engine.setAudioEnabled(false) }
+            coordinator.end()
+        }
 }

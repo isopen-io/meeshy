@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
@@ -174,5 +175,42 @@ class CallRingWarmupControllerTest {
         runCurrent()
 
         assertThat(controller.joinedServers("call-2")).isNull()
+    }
+
+    @Test
+    fun `the answer hands over the joined relays and lifts the ring marker with a join without it`() = runTest {
+        coEvery { signals.emitRingJoinAwaitingAck("call-1") } returns CallJoinResult.Success(listOf(ackRelay))
+        val (controller, _, _) = rig(backgroundScope)
+        controller.onIncomingRing(incoming, "me")
+        runCurrent()
+
+        assertThat(controller.onAnswered("call-1")).containsExactly(ackRelay)
+        verify(exactly = 1) { signals.emitJoin("call-1") }
+    }
+
+    @Test
+    fun `an answer before the ring join took its ack stops it and leaves the join to the ordinary path`() = runTest {
+        coEvery { signals.emitRingJoinAwaitingAck("call-1") } coAnswers { kotlinx.coroutines.awaitCancellation() }
+        val (controller, _, pair) = rig(backgroundScope)
+        controller.onIncomingRing(incoming, "me")
+        runCurrent()
+
+        assertThat(controller.onAnswered("call-1")).isNull()
+        runCurrent()
+
+        verify(exactly = 0) { signals.emitJoin(any()) }
+        assertThat(pair.refreshed).isEmpty()
+        coVerify(exactly = 1) { signals.emitRingJoinAwaitingAck("call-1") }
+    }
+
+    @Test
+    fun `an answer to another call takes nothing from this ring`() = runTest {
+        coEvery { signals.emitRingJoinAwaitingAck("call-1") } returns CallJoinResult.Success(emptyList())
+        val (controller, _, _) = rig(backgroundScope)
+        controller.onIncomingRing(incoming, "me")
+        runCurrent()
+
+        assertThat(controller.onAnswered("call-2")).isNull()
+        verify(exactly = 0) { signals.emitJoin(any()) }
     }
 }

@@ -41,6 +41,13 @@ interface CallRingWarming {
     /** La salle de [callId] a été rejointe à la sonnerie. */
     fun joinedAtRing(callId: String): Boolean = joinedServers(callId) != null
 
+    /**
+     * Le décroché d'un pair préchauffé : rend les relais de la salle rejointe à la sonnerie et y lève le marqueur par un
+     * `call:join` SANS lui — la passerelle compte alors l'appelé pour décroché (#24453). `null` : la salle n'est pas
+     * encore rejointe, le join de sonnerie en vol s'arrête et le décroché la rejoint comme avant.
+     */
+    fun onAnswered(callId: String): List<SocketIceServer>?
+
     /** La FSM a bougé : un appel qui n'est plus actif ne laisse aucun join de sonnerie en vol. */
     fun onTransition(next: CallState)
 
@@ -53,6 +60,7 @@ interface CallRingWarming {
             override fun attach(host: CallSessionHost, pair: CallWarmPair) = Unit
             override fun onIncomingRing(config: CallConfig, selfId: String) = Unit
             override fun joinedServers(callId: String): List<SocketIceServer>? = null
+            override fun onAnswered(callId: String): List<SocketIceServer>? = null
             override fun onTransition(next: CallState) = Unit
             override fun reset() = Unit
         }
@@ -64,6 +72,9 @@ interface CallRingWarming {
  * ça sonne, le pair est ouvert avec les relais reçus et la salle est rejointe — le `call:join` de SONNERIE attend son
  * accusé 6 s et se retente UNE fois. L'offre de l'appelant, relayée aussitôt, est retenue sans réponse : rien ne part
  * avant le décroché, qui n'a plus qu'à activer le pair et répondre.
+ *
+ * Le join de sonnerie porte le marqueur `onRing` (#24453) : la passerelle ne le compte pas pour un décroché. Le décroché
+ * le lève ([onAnswered]) par un join sans marqueur, qui n'attend rien : la réponse part sans second aller-retour.
  *
  * Un join de sonnerie qui n'a pas abouti n'est ni une panne ni un silence : l'échec est dit dans le journal, la sonnerie
  * continue, et le décroché rejoint alors la salle comme avant (sans marqueur, accusé attendu, échec montré à l'écran).
@@ -117,6 +128,15 @@ class CallRingWarmupController @Inject constructor(
 
     override fun joinedServers(callId: String): List<SocketIceServer>? =
         ring?.takeIf { it.callId == callId }?.servers
+
+    override fun onAnswered(callId: String): List<SocketIceServer>? {
+        val current = ring?.takeIf { it.callId == callId } ?: return null
+        job?.cancel()
+        job = null
+        val servers = current.servers ?: return null
+        signals.emitJoin(callId)
+        return servers
+    }
 
     override fun onTransition(next: CallState) {
         if (!next.isActive) reset()

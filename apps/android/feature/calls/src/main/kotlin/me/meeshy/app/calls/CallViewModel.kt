@@ -595,7 +595,7 @@ class CallViewModel @Inject constructor(
         if (callId.isBlank()) return
         val opensCamera = config.isVideo && !localCameraPending
         // La salle est déjà rejointe depuis la sonnerie : le pair préchauffé prend l'offre retenue, sans second aller-retour.
-        ringWarmup.joinedServers(callId)?.takeIf { coordinator.hasWarmPair(callId) }?.let { return openIncomingMedia(it, opensCamera) }
+        if (coordinator.hasWarmPair(callId)) ringWarmup.onAnswered(callId)?.let { return openIncomingMedia(it, opensCamera) }
         coordinator.holdIncomingSignals(viewModelScope, callId)
         // Join WITH the ACK (iOS emitCallJoinWithAck parity): it confirms this socket
         // is in the room AND carries the ICE servers, so media opens straight away.

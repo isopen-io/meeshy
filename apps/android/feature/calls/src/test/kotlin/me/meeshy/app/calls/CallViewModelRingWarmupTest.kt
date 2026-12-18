@@ -155,6 +155,7 @@ class CallViewModelRingWarmupTest {
         verify(exactly = 1) { coordinator.warmIncoming(any(), "in-1", ringRelay, "ada", "me") }
         coVerify(exactly = 1) { signalManager.emitRingJoinAwaitingAck("in-1") }
         coVerify(exactly = 0) { signalManager.emitJoinAwaitingAck(any()) }
+        verify(exactly = 0) { signalManager.emitJoin(any()) }
         coVerify(exactly = 0) { signalManager.emitAnswerAcked(any(), any(), any(), any(), any()) }
         coVerify(exactly = 0) { signalManager.emitOfferAcked(any(), any(), any(), any(), any()) }
         verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
@@ -170,6 +171,7 @@ class CallViewModelRingWarmupTest {
         vm.accept()
 
         coVerify(exactly = 0) { signalManager.emitJoinAwaitingAck(any()) }
+        verify(exactly = 1) { signalManager.emitJoin("in-1") }
         answerOpenedOnce(ackRelay)
     }
 
