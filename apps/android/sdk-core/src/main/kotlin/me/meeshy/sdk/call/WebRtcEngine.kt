@@ -112,12 +112,21 @@ class WebRtcEngine internal constructor(
      * n'en part. `null` : elle tourne ; sinon la raison pour laquelle il n'y a pas d'aperçu (accès refusé, aucune caméra).
      * [createConnection] referme cet aperçu et le rouvre si la réponse garde la vidéo ; sans effet une fois le pair ouvert.
      */
-    fun startSelfPreview(): CallVideoFallback? = if (peerConnection != null) null else media.prepareVideo()
+    fun startSelfPreview(): CallVideoFallback? = if (peerConnection != null && !warmPeer) null else media.prepareVideo()
 
     /** Ma caméra d'aperçu s'éteint (Caméra coupée dans la barre, écran quitté) : sans effet une fois le pair ouvert. */
     fun stopSelfPreview() {
-        if (peerConnection == null) media.releaseVideo()
+        if (peerConnection == null || warmPeer) media.releaseVideo()
     }
+
+    /**
+     * Vrai tant que le pair a été ouvert à la SONNERIE ([createWarmConnection]) et n'a pas encore été pris par l'appel
+     * ([commitWarmConnection]) : il collecte ses candidats, mais aucune piste n'y est posée et rien n'en part. L'aperçu de
+     * ma caméra reste donc libre de s'ouvrir et de se fermer, comme avant l'ouverture du pair.
+     */
+    @Volatile
+    var warmPeer: Boolean = false
+        private set
 
     val localIceCandidates: SharedFlow<IceCandidate> = engineEvents.localIceCandidates
     val iceConnectionState: StateFlow<PeerConnection.IceConnectionState> = engineEvents.iceConnectionState
@@ -159,6 +168,30 @@ class WebRtcEngine internal constructor(
         configuration = config
         activityGate.setActive(true)
         media.prepareAudio()
+        videoFallback = if (enableVideo) media.prepareVideo() else null
+        return videoFallback != null
+    }
+
+    /**
+     * Pair de SONNERIE (iOS : pair configuré dès la sonnerie, `CallIncomingRing.startRingingPipeline`) : ouvert avec les
+     * serveurs servis pour que la collecte ICE et le pool de candidats courent pendant que ça sonne. Ni caméra ni piste
+     * posée : le décroché décide ([commitWarmConnection]). Même erreurs que [createConnection] ; hors appel décroché,
+     * [close] le referme.
+     */
+    fun createWarmConnection(iceServers: List<SocketIceServer>) {
+        createConnection(iceServers, enableVideo = false)
+        warmPeer = true
+    }
+
+    /**
+     * Le décroché prend le pair de sonnerie : la caméra demandée s'ouvre (déjà ouverte par l'aperçu : gardée), ou se ferme
+     * si l'appel se décroche « sans vidéo ». Rend `true` quand la vidéo demandée n'a pas pu démarrer ([videoFallback]).
+     * Sans effet sur un pair qui n'est pas de sonnerie.
+     */
+    fun commitWarmConnection(enableVideo: Boolean): Boolean {
+        if (!warmPeer) return videoFallback != null
+        warmPeer = false
+        if (!enableVideo) media.releaseVideo()
         videoFallback = if (enableVideo) media.prepareVideo() else null
         return videoFallback != null
     }
@@ -446,6 +479,7 @@ class WebRtcEngine internal constructor(
     private fun peerTransport(): CallIceTransport = configuration?.callTransport ?: iceTransport()
 
     fun close() {
+        warmPeer = false
         // Les liens du maillage tirent leurs pistes des sources de l'appel : ils meurent AVANT elles.
         meshPeers.forEach { it.close() }
         // Un aperçu qui émet tire ses pistes des sources de l'appel : il meurt AVANT elles.

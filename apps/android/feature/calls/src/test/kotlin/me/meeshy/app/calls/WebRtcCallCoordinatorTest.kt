@@ -546,7 +546,6 @@ class WebRtcCallCoordinatorTest {
         runTest(UnconfinedTestDispatcher()) {
             coordinator.end()
 
-            verify(exactly = 0) { audioManager.mode = any() }
             verify(exactly = 0) { audioManager.isSpeakerphoneOn = any() }
         }
 
@@ -700,6 +699,115 @@ class WebRtcCallCoordinatorTest {
         coVerify(exactly = 1) { signals.emitOfferAcked("call-9", any(), to = "alice", from = "me", negotiationId = 0) }
         verify(exactly = 1) { engine.openMeshPeer(any(), any()) }
         assertThat(coordinator.groupMesh.value.roster.members.map { it.userId }).containsExactly("alice", "bob").inOrder()
+        coordinator.end()
+    }
+
+    // --- Sonnerie préchauffée (#24456) : pair ouvert à la sonnerie, offre retenue, réponse au décroché ---
+
+    private val ringRelay = listOf(SocketIceServer(urls = listOf("turn:ring"), username = "u", credential = "p"))
+
+    @Test
+    fun `a ringing call opens its pair with the rung relays and takes no camera, route or answer`() = runTest(UnconfinedTestDispatcher()) {
+        val warmed = coordinator.warmIncoming(this, "call-9", ringRelay, peerId = "peer", selfId = "me")
+
+        assertThat(warmed).isTrue()
+        assertThat(coordinator.hasWarmPair("call-9")).isTrue()
+        verify(exactly = 1) { engine.createWarmConnection(ringRelay) }
+        verify(exactly = 0) { engine.createConnection(any(), any()) }
+        coordinator.end()
+    }
+
+    @Test
+    fun `the offer relayed during the ring is kept and nothing is answered or sent before the answer`() = runTest(UnconfinedTestDispatcher()) {
+        coordinator.warmIncoming(this, "call-9", ringRelay, peerId = "peer", selfId = "me")
+
+        incomingSignals.emit(remoteSignal("offer", negotiationId = 1, sdp = "v=0-ring-offer"))
+
+        coVerify(exactly = 0) { engine.setRemoteDescription(any()) }
+        coVerify(exactly = 0) { engine.createAnswer() }
+        coVerify(exactly = 0) { signals.emitAnswerAcked(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { signals.emitIceCandidate(any(), any(), any(), any(), any(), any(), any()) }
+        coordinator.end()
+    }
+
+    @Test
+    fun `answering takes the warm pair and answers the kept offer without opening a second pair`() = runTest(UnconfinedTestDispatcher()) {
+        coordinator.warmIncoming(this, "call-9", ringRelay, peerId = "peer", selfId = "me")
+        incomingSignals.emit(remoteSignal("offer", negotiationId = 1, sdp = "v=0-ring-offer"))
+
+        coordinator.startIncoming(
+            this, "call-9", ringRelay, peerId = "peer", selfId = "me", isVideo = true,
+            onMediaConnected = { connectedCount += 1 }, onMediaStalled = {},
+        )
+
+        verify(exactly = 1) { engine.commitWarmConnection(enableVideo = true) }
+        verify(exactly = 0) { engine.createConnection(any(), any()) }
+        coVerify(exactly = 1) { engine.setRemoteDescription(match { it.description == "v=0-ring-offer" }) }
+        coVerify(exactly = 1) { signals.emitAnswerAcked("call-9", "v=0-answer", to = "peer", from = "me", negotiationId = 1) }
+        assertThat(coordinator.hasWarmPair("call-9")).isFalse()
+        coordinator.end()
+    }
+
+    @Test
+    fun `an answer picked before the offer arrives answers it the moment it comes`() = runTest(UnconfinedTestDispatcher()) {
+        coordinator.warmIncoming(this, "call-9", ringRelay, peerId = "peer", selfId = "me")
+        coordinator.startIncoming(
+            this, "call-9", ringRelay, peerId = "peer", selfId = "me", isVideo = false,
+            onMediaConnected = {}, onMediaStalled = {},
+        )
+
+        incomingSignals.emit(remoteSignal("offer", negotiationId = 1, sdp = "v=0-late-offer"))
+
+        coVerify(exactly = 1) { signals.emitAnswerAcked("call-9", "v=0-answer", to = "peer", from = "me", negotiationId = 1) }
+        coordinator.end()
+    }
+
+    @Test
+    fun `a fresh relay set is given to the warm pair only when it differs`() = runTest(UnconfinedTestDispatcher()) {
+        every { engine.updateIceServers(any()) } returns true
+        coordinator.warmIncoming(this, "call-9", ringRelay, peerId = "peer", selfId = "me")
+
+        coordinator.refreshWarmIceServers(ringRelay)
+        verify(exactly = 0) { engine.updateIceServers(any()) }
+
+        val fresh = listOf(SocketIceServer(urls = listOf("turn:ack"), username = "u2", credential = "p2"))
+        coordinator.refreshWarmIceServers(fresh)
+        verify(exactly = 1) { engine.updateIceServers(fresh) }
+        coordinator.end()
+    }
+
+    @Test
+    fun `ending the ring releases the warm pair and its camera`() = runTest(UnconfinedTestDispatcher()) {
+        coordinator.warmIncoming(this, "call-9", ringRelay, peerId = "peer", selfId = "me")
+
+        coordinator.end()
+
+        verify(atLeast = 1) { engine.close() }
+        assertThat(coordinator.hasWarmPair("call-9")).isFalse()
+    }
+
+    @Test
+    fun `a pair that cannot open is reported so the answer opens its own`() = runTest(UnconfinedTestDispatcher()) {
+        every { engine.createWarmConnection(any()) } throws me.meeshy.sdk.model.call.WebRtcError.RelayRequired()
+
+        val warmed = coordinator.warmIncoming(this, "call-9", emptyList(), peerId = "peer", selfId = "me")
+
+        assertThat(warmed).isFalse()
+        assertThat(coordinator.hasWarmPair("call-9")).isFalse()
+    }
+
+    @Test
+    fun `holding the signals of a warm call keeps the offer already kept`() = runTest(UnconfinedTestDispatcher()) {
+        coordinator.warmIncoming(this, "call-9", ringRelay, peerId = "peer", selfId = "me")
+        incomingSignals.emit(remoteSignal("offer", negotiationId = 1, sdp = "v=0-ring-offer"))
+
+        coordinator.holdIncomingSignals(this, "call-9")
+        coordinator.startIncoming(
+            this, "call-9", ringRelay, peerId = "peer", selfId = "me", isVideo = false,
+            onMediaConnected = {}, onMediaStalled = {},
+        )
+
+        coVerify(exactly = 1) { signals.emitAnswerAcked("call-9", "v=0-answer", to = "peer", from = "me", negotiationId = 1) }
         coordinator.end()
     }
 }

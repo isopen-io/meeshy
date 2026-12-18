@@ -33,8 +33,9 @@ interface CallRingGuarding {
  * La garde locale de sonnerie (iOS `CallRingTimeouts`) : armée par la phase, désarmée par toute autre. La
  * passerelle a son propre délai et son `call:ended`, mais un événement perdu laissait l'appel à sonner sans
  * issue — chaque appel suivant se voyait « occupé ». À l'expiration l'appel se range en manqué
- * ([CallEvent.RingTimeout]) ; seul l'appelant le signale à la passerelle, par [CallSessionHost.endOnWire] (rejoué
- * socket coupée), l'appelé ne ferme pas l'appel d'un autre.
+ * ([CallEvent.RingTimeout]) ; l'appelant le signale à la passerelle, par [CallSessionHost.endOnWire] (rejoué
+ * socket coupée) ; l'appelé ne le fait que s'il a rejoint la salle à la sonnerie, avec la raison `missed`, et ne ferme
+ * jamais l'appel d'un autre sans cela.
  */
 class CallRingGuardController @Inject constructor() : CallRingGuarding {
     private var host: CallSessionHost? = null
@@ -66,8 +67,10 @@ class CallRingGuardController @Inject constructor() : CallRingGuarding {
         armed = null
         job = null
         if (CallRingGuardPolicy.guardFor(host.callState) != guard) return
+        // Lu AVANT la fin : l'arête `Ended` défait le join de sonnerie que cette lecture interroge.
+        val tellsWire = host.callId.isNotBlank() && CallRingGuardPolicy.endsOnWire(guard, host.joinedAtRing)
         host.dispatch(CallEvent.RingTimeout)
-        if (guard == CallRingGuard.Outgoing && host.callId.isNotBlank()) host.endOnWire()
+        if (tellsWire) host.endOnWire(END_REASON_MISSED.takeIf { guard == CallRingGuard.Incoming })
         host.endMedia()
     }
 
