@@ -51,7 +51,7 @@
  *  8. Aucune erreur de page ; clair et sombre rendent les MÊMES mesures (le
  *     lecteur force son canevas sombre, `story.tsx`).
  *  9. LE RAIL AUTEUR COMPLET (#7116) — sur MA story (`/story/st-mienne`,
- *     session semée) : le rail porte EXACTEMENT Envoyer, Vues, Imager,
+ *     session semée) : le rail porte EXACTEMENT Marque-page, Envoyer, Vues, Imager,
  *     Enregistrer, Commentaires, Traductions, dans cet ordre, sans rien de ce qu'un lecteur ferait à la
  *     story d'autrui ; « Vues » ouvre la feuille (en-tête « 8 vues », trois
  *     lecteurs, story EN PAUSE, rail hors d'atteinte), Échap ferme LA FEUILLE
@@ -950,10 +950,11 @@ async function runAuthorRail(colorScheme) {
      bouton « Traductions » rejoint le rail RÉDUIT, sans gate `isOwnStory`
      (« le Prisme est un outil de lecture, pas une permission »). Un gate qui
      ASSERTAIT l'absence d'un bouton que le produit sert désormais se met à
-     jour, jamais l'inverse. */
+     jour, jamais l'inverse. #22636 : le MARQUE-PAGE est offert à tout lecteur,
+     l'auteur compris (`action-rail.test.ts`), et ouvre le rail avant Envoyer. */
   check(
-    JSON.stringify(rail) === JSON.stringify(['forward', 'views', 'imager', 'save', 'comments', 'translations']),
-    `${tag} : le rail de MA story doit porter EXACTEMENT Envoyer, Vues, Imager, Enregistrer, Commentaires, Traductions — « Partager » vit dans la feuille d'envoi (#21307) — reçu ${JSON.stringify(rail)}`,
+    JSON.stringify(rail) === JSON.stringify(['bookmark', 'forward', 'views', 'imager', 'save', 'comments', 'translations']),
+    `${tag} : le rail de MA story doit porter EXACTEMENT Marque-page, Envoyer, Vues, Imager, Enregistrer, Commentaires, Traductions — « Partager » vit dans la feuille d'envoi (#21307) — reçu ${JSON.stringify(rail)}`,
   );
   const vuesCompte = await page.$eval('[data-story-action="views"] [data-viewer-count]', (el) => el.textContent?.trim() ?? '').catch(() => '');
   check(vuesCompte === '8', `${tag} : « Vues » doit porter le compte SERVI (8) — reçu « ${vuesCompte} »`);

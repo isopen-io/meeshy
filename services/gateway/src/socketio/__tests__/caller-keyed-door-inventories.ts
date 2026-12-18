@@ -295,8 +295,11 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['socketio/call-invite-events.ts#clause:conversationId: request.conversationId, userId: request.inviterUserId...', 'clause-d-appel'],
   ['socketio/call-invite-lifecycle.ts#clause:conversationId: invitation.conversationId, userId: invitation.invitee...', 'clause-d-appel'],
   ['socketio/handlers/ConversationHandler.ts#clause:conversationId: normalizedId, userId', 'clause-d-appartenance'],
-  ['socketio/handlers/StatusHandler.ts#clause:id: userId', 'clause-par-cle-primaire'],
   ['socketio/handlers/guestLinkWatch.ts#clause:id: guest.id', 'clause-par-cle-primaire'],
+  // #24541 — la clause a DÉMÉNAGÉ, elle n'est pas neuve : `StatusHandler._resolveIdentity`
+  // (budget de taille) l'a portée dans `typingIdentityCache`, `userId` renommé
+  // `participantId`. Même famille, même lecture : l'identité d'un invité de lien.
+  ['socketio/handlers/typingIdentityCache.ts#clause:id: participantId', 'clause-par-cle-primaire'],
   // #23885 — les deux clauses ont DÉMÉNAGÉ, elles ne sont pas neuves : l'extraction
   // de `LocationHandler._resolveParticipantId` (budget de taille, #4426) les a
   // portées ici telles quelles, `context` renommé `caller`. Même famille, même
