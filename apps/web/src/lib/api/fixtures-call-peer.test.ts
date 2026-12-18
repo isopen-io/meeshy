@@ -25,7 +25,7 @@ function fakeConnection() {
     onnegotiationneeded: null as unknown,
     ondatachannel: null as ((event: { channel: unknown }) => void) | null,
     setRemoteDescription: async (description: unknown) => void (connection.remoteDescription = description),
-    setLocalDescription: async () => void (connection.localDescription = { sdp: 'answer-sdp' }),
+    setLocalDescription: async () => void (connection.localDescription = { sdp: 'v=0 answer-sdp' }),
     addIceCandidate: async () => undefined,
     getTransceivers: () => [video],
     getStats: async () => new Map([['v', { type: 'inbound-rtp', kind: 'video', framesDecoded: 12 }]]),
