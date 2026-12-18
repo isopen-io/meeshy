@@ -3793,3 +3793,18 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   des binaires absents.
 - Prochain : la décision d'échéance de #23359, puis #23426 (blocage qui retrouve un Bring dont la paire a été évincée,
   avis `sre-infra`), puis le jalon 2 (écoute + titre défilant, position temporaire #14109).
+
+## 2026-12-18 — réveil de 21 h 13 UTC : un blocage retrouve un Bring dont Redis a évincé la paire (#23426)
+
+- Reprise : #24649 (#23427) fusionnée à 19 h 34 (e1f7df1797), aucune PR cercles ouverte. Lot pris : #23426
+  (`lot-libre.mjs` : LIBRE). Voie retenue : le code, pas l'infrastructure (pas de second Redis en `noeviction`).
+- Passerelle : registre des Brings vivants `bring:live:<destinataire>` (`services/bring/bringRecipients.ts`), hachage
+  SANS durée de vie donc hors d'atteinte de `volatile-lru`, une entrée par Bring (`<expéditeur>:<bringId>`). Épinglé
+  à l'envoi (un échec refuse, `BRING_UNAVAILABLE`), relu par `stopBringsOnBlock` et `stopBringsOnReceptionCut` à côté
+  de la paire, retiré par l'arrêt et le retrait. Rétention : index des échéances `bring:live:due` et balayage gardé
+  toutes les 5 minutes (`routes/bring/index.ts`) — rien ne survit plus de 5 minutes à son échéance.
+- Audit adversarial : trois constats (rétention illimitée d'un Bring tu de lui-même, retrait qui effaçait la phase avant
+  l'entrée, une entrée par expéditeur qui perdait un Bring), corrigés dans le lot.
+- Témoins : `bring-paire-evincee-23426` (14, 10 rouges avant) et `bring-registre-vrai-redis-23426` (6, sur un vrai
+  Redis en `volatile-lru` saturée : la paire part, le registre reste). 27 suites Bring + blocages (311) et `tsc` verts.
+- Prochain : la décision d'échéance de #23359, puis le jalon 2 (écoute + titre défilant, position temporaire #14109).

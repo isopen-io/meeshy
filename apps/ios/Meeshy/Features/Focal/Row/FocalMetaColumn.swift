@@ -53,16 +53,16 @@ struct FocalMetaColumn: View, Equatable {
     /// Les deux gardes historiques sont portées ICI, pas laissées derrière :
     /// **jamais de drapeau en clair sur un message voilé** — révéler la langue d'origine d'un message
     ///   protégé fuiterait une information ;
-    /// - **un seul jeu de drapeaux par groupe, sur son DERNIER message**
-    /// (#3919).
+    /// - **un seul jeu de drapeaux par groupe, sur son DERNIER message
+    /// traduisible** (#3919, #24663).
     ///
     /// Les réactions, elles, restent **hors voile** (parité bulle historique) :
     /// un message protégé sur lequel on a réagi garde sa ligne.
     nonisolated static func mountsBottomLine(hasTranslation: Bool,
                                              isBlurred: Bool,
-                                             isLastInGroup: Bool,
+                                             carriesGroupFlags: Bool,
                                              hasReactions: Bool) -> Bool {
-        let showsFlags = hasTranslation && !isBlurred && isLastInGroup
+        let showsFlags = hasTranslation && !isBlurred && carriesGroupFlags
         return showsFlags || hasReactions
     }
 

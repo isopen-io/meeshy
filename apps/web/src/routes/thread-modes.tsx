@@ -326,7 +326,7 @@ export function ThreadModes({
    * fin (#7559, #8899) — l'offre et l'effet du MENU (`useMessageMenu`). */
   readonly swipeActionsOf?: (message: Message) => { readonly canReply: boolean; readonly canForward: boolean } | undefined;
   readonly onSwipeAction?: (messageId: string, outcome: SwipeOutcome) => void;
-  readonly onPickLanguage?: (messageId: string, code: string) => void;
+  readonly onPickLanguage?: (messageId: string, code: string, members?: readonly string[]) => void;
   /** Bascule MA réaction (#5865, #10583) — même geste que `onPickLanguage`,
    * une seule loi vers `useMessageMenu.onMenuReact`. */
   readonly onReact?: (messageId: string, emoji: string) => void;
@@ -894,7 +894,7 @@ export function ThreadModes({
                           {...(rowDisplayLanguage === undefined ? {} : { displayLanguage: rowDisplayLanguage })}
                           {...(onPickLanguage === undefined
                             ? {}
-                            : { onPickLanguage: (code: string) => onPickLanguage(p.message.id, code) })}
+                            : { onPickLanguage: (code: string) => onPickLanguage(p.message.id, code), onPickGroupLanguage: (code: string) => onPickLanguage(p.message.id, code, p.flagGroup ?? undefined) })}
                           {...(rowMyReactions === undefined ? {} : { myReactions: rowMyReactions })}
                           {...(rowStoryRing === undefined ? {} : { senderStoryRing: rowStoryRing })}
                           {...(rowReact === undefined ? {} : { onReact: (emoji: string) => rowReact(p.message.id, emoji) })}
@@ -920,7 +920,7 @@ export function ThreadModes({
                           {...(rowDisplayLanguage === undefined ? {} : { displayLanguage: rowDisplayLanguage })}
                           {...(onPickLanguage === undefined
                             ? {}
-                            : { onPickLanguage: (code: string) => onPickLanguage(p.message.id, code) })}
+                            : { onPickLanguage: (code: string) => onPickLanguage(p.message.id, code), onPickGroupLanguage: (code: string) => onPickLanguage(p.message.id, code, p.flagGroup ?? undefined) })}
                           {...(rowMyReactions === undefined ? {} : { myReactions: rowMyReactions })}
                           {...(rowStoryRing === undefined ? {} : { senderStoryRing: rowStoryRing })}
                           {...(rowReact === undefined ? {} : { onReact: (emoji: string) => rowReact(p.message.id, emoji) })}

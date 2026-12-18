@@ -834,17 +834,13 @@ final class MessageListViewController: UIViewController {
 
     // MARK: - Groupe de rangées (Script/Focal)
 
-    /// Identifiants (ordre chronologique) du groupe qui se TERMINE au
-    /// message `lastLocalId` — remonte `store.messages` tant que le message
-    /// précédent CONTINUE le groupe (`MessageDayGrouping`, même règle que
-    /// `isFirstInGroup`/`isLastInGroup`). Sert à appliquer un choix de langue
-    /// posé sur le drapeau du DERNIER message à tout le groupe qu'il ferme.
-    /// Portée non-`private` pour rester directement testable (même patron
-    /// que `fireOrDeferRecoveryInvalidation` de `MessageListLayout`).
-    func messageIdsInGroup(endingAt lastLocalId: String) -> [String] {
-        let window = MessageRowGrouping.displayedWindow(of: lastLocalId, prep: lastSnapshotPrep, store: store)
-        guard let lastIndex = window.index else { return [lastLocalId] }
-        return MessageGroupRules.idsInGroup(endingAt: lastLocalId, lastIndex: lastIndex, messages: window.records)
+    /// Ids de MESSAGE (`serverId ?? localId`, clé de `bubbleLanguageSelections`), du dernier au plus ancien, du
+    /// groupe qui se termine à `messageId` : le choix de langue du porteur vaut pour tout le groupe (#24663).
+    func messageIdsInGroup(endingAt messageId: String) -> [String] {
+        let localId = serverIdToLocalId[messageId] ?? store.messages.first { $0.serverId == messageId }?.localId ?? messageId
+        let window = MessageRowGrouping.displayedWindow(of: localId, prep: lastSnapshotPrep, store: store)
+        guard let lastIndex = window.index else { return [messageId] }
+        return MessageGroupRules.members(endingAt: lastIndex, in: window.records).map { $0.serverId ?? $0.localId }
     }
 
     // MARK: - Snapshot

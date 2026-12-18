@@ -132,6 +132,42 @@ class ChatTranslationControllerTest {
         coVerify(exactly = 0) { r.repo.requestTranslation(any(), any()) }
     }
 
+    // --- #24663 group flags: one choice for the whole group ------------------------------------
+
+    private fun sticker(id: String) = LocalMessage(
+        ApiMessage(id = id, conversationId = "c1", senderId = "other", content = "", originalLanguage = "en"),
+    )
+
+    @Test
+    fun `#24663 a flag tapped on the group's bearer switches every member of the group`() = runTest {
+        val r = rig(loaded = listOf(hello(), sticker("s1")))
+
+        r.controller.onGroupFlagTap("m1", listOf("m1", "s1"), "es")
+
+        assertThat(r.overrides).containsExactly("m1", "es", "s1", "es")
+    }
+
+    @Test
+    fun `#24663 tapping the group's active flag again reverts the whole group`() = runTest {
+        val r = rig(loaded = listOf(hello(), sticker("s1")))
+
+        r.controller.onGroupFlagTap("m1", listOf("m1", "s1"), "es")
+        r.controller.onGroupFlagTap("m1", listOf("m1", "s1"), "es")
+
+        assertThat(r.overrides).isEmpty()
+    }
+
+    @Test
+    fun `#24663 a group flag for a missing language translates the bearer only`() = runTest {
+        val r = rig(loaded = listOf(hello(), sticker("s1")))
+
+        r.controller.onGroupFlagTap("m1", listOf("m1", "s1"), "de")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { r.repo.requestTranslation("m1", "de") }
+        assertThat(r.overrides).containsExactly("m1", "de")
+    }
+
     // --- audio flags: the SAME channel as the text flags -------------------------------------
 
     private fun voiceNote(protected: Boolean = false) = LocalMessage(

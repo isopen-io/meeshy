@@ -86,9 +86,19 @@ struct FocalRowInput: Equatable {
     /// pas chaque message du groupe (#3919, miroir de `isLastReceivedMessage`/mode Bulles où c'est déjà le DERNIER
     /// message qui porte l'identité).
     let isLastInGroup: Bool
+    /// La rangée porte-t-elle les drapeaux de SON groupe ? Le DERNIER membre traduisible (#24663), pas le
+    /// dernier tout court : un groupe qui finit par un sticker ou un emoji garde ses drapeaux. Le fil, qui
+    /// connaît les voisins, le pose depuis `MessageGroupFlagCarrier` ; l'aperçu, depuis sa fin de groupe.
+    var carriesGroupLanguageFlags = true
     let senderId: String
     let senderDisplayName: String
     let senderUsername: String?
+    /// Le COMPTE de l'auteur (`MeeshyMessage.senderUserId`) : `senderId` est sa
+    /// ligne de participation, et la fiche d'un membre se demande par son compte.
+    /// Sans lui, la fiche partait sur le pseudo, ou sur le NOM affiché quand le
+    /// pseudo manque — le serveur rendait 404 et un nouveau membre se lisait
+    /// « Personne ici » (#24665).
+    var senderUserId: String? = nil
     let senderAvatarURL: String?
     let senderThumbHash: String?
     let senderColorHex: String
@@ -116,7 +126,7 @@ struct FocalRowInput: Equatable {
     /// c'est `participantId` qui permet d'ouvrir sa fiche.
     var profileSheetUser: ProfileSheetUser {
         ProfileSheetUser(
-            userId: nil,
+            userId: senderIsAnonymous ? nil : (senderUserId ?? senderId),
             username: senderUsername ?? senderDisplayName,
             displayName: senderDisplayName,
             avatarURL: senderAvatarURL,
@@ -297,11 +307,13 @@ struct FocalRowInput: Equatable {
             && lhs.content == rhs.content
             && lhs.density == rhs.density
             && lhs.isFirstInGroup == rhs.isFirstInGroup
+            && lhs.carriesGroupLanguageFlags == rhs.carriesGroupLanguageFlags
             && lhs.audioHostMessage?.id == rhs.audioHostMessage?.id
             && lhs.audioHostMessage?.attachments.map(\.id) == rhs.audioHostMessage?.attachments.map(\.id)
             && lhs.senderId == rhs.senderId
             && lhs.senderDisplayName == rhs.senderDisplayName
             && lhs.senderUsername == rhs.senderUsername
+            && lhs.senderUserId == rhs.senderUserId
             && lhs.senderAvatarURL == rhs.senderAvatarURL
             && lhs.senderThumbHash == rhs.senderThumbHash
             && lhs.senderColorHex == rhs.senderColorHex
@@ -452,6 +464,8 @@ extension FocalRowInput {
         // L'aperçu n'a pas la file audio du fil : son vocal est hébergé par le
         // message lui-même, sans quoi le bloc audio ne rend rien (#18824).
         row.audioHostMessage = message
+        row.senderUserId = message.senderUserId
+        row.carriesGroupLanguageFlags = context.isLastInGroup
         return row
     }
 
