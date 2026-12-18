@@ -300,6 +300,19 @@ jobs:
           cd packages/shared
           pnpm run build
 
+      # #18982 / #24342 — l'outil de staging qui joue un serveur compromis
+      # (rotation de la clé d'un contact : scripts/staging/). libsignal est un
+      # module ESM natif que Jest ne charge pas ; son banc tourne sous
+      # `node --test`, dans un vrai processus Node, comme les autres bancs
+      # libsignal du dépôt. Placé ICI (et non dans gardes-depot) parce qu'il
+      # importe libsignal et le driver mongodb : il lui faut les node_modules
+      # que `preparer-js` installe. Le témoin prouve la garde d'hôte
+      # fail-closed, l'analyse des arguments, l'ancrage de l'encodeur sur le
+      # vecteur partagé E2EEContent v1, et — bout en bout, sans réseau — que le
+      # remplacement d'identité produit bien « identité remplacée ».
+      - name: E2EE staging tool guard (#18982)
+        run: node --test scripts/staging/__tests__/e2ee-rotate-contact-identity.test.mjs
+
       # #3658 — la feuille de langues que le translator (Python) reconnaît
       # est GÉNÉRÉE depuis `packages/shared/utils/language-codes.ts` ; rien
       # ne garantissait jusqu'ici que `generated_languages.py` n'avait pas
