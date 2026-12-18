@@ -4800,11 +4800,21 @@ socket jusqu'au client.
   - R1 : aucun témoin de bout en bout ne vérifie que l'invitation porte le même titre que `call:conversation-changed`. La propriété tient par composition des deux témoins, reliés par le type.
   - R2 : deux rouges préexistants sur `dev`, reproduits sur `dev` nu, hors appels : `caller-keyed-door-sweep` (inventaire décalé sur `StatusHandler` et `typingIdentityCache`) et `route-auth-coverage` (`GET /posts/:postId/og.audio`, à rapprocher de #24501). `dev-verte` : ROUGE sur `6504a223`.
 - **Observation du cycle 145 instruite, rien à ouvrir** : après une bascule, la session est repointée en base par compare-and-swap (`callSession.updateMany`), et `call:check-active` la relit sans cache. Le rattrapage sert donc le même groupe que l'invitation.
-- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+- **Intégration** : PR #24608, fusionnée dans `dev` (`8bba3bd7c`). La CI des PR étant gelée, la preuve est passée par `workflow_dispatch`, et deux rouges hérités de `dev` ont été corrigés dans la PR :
+  - `check-test-singleton-restoration` : `call-screen.test.tsx` ne rendait pas trois stores d'appel. Correction reprise telle quelle de #24590 (`939a823c0`), cliquet sorti 1 avant, 0 après.
+  - Budget `call_overlay` : 21,13 Ko pour un plafond de 21, après #24577 / #24129 (icônes d'état), et non #24470. `ingenieur-performance` a sorti la rangée d'icônes d'état et l'annonce aria-live dans le chunk `call_state_icons` (0,69 Ko, cliquet à 2), et la ligne d'invitation dans `call_ring_and_end`. Résultat : **20,92 à 20,93 Ko** (`99c2e2e27`). #18528 reste ouverte, sa marge de 0,5 Ko n'étant pas atteinte.
+  - QA web (`qa-regression`) : **favorable avec réserves**. Suite web entière : 41 731 verts, 0 rouge (bun 1.4.4). JSX déplacé identique. Les témoins rougissent sous mutation.
+    - Trou trouvé : « X appelle le groupe » n'avait aucun témoin. Le témoin est ajouté au lot de suite.
+    - Garde ajoutée : `call-state-icon-row.tsx` entre dans `COLD_VIEWS` (mutation : 1 rouge).
+    - Réserves A et B (rangée vide un aller-retour de chunk, aucune frontière d'erreur) : #24632.
+    - Rouge hérité de `dev`, hors appels : `interface_catalogs` à 237,12 Ko pour 237 : #24631.
+  - Rouge hérité aussi : `caller-keyed-door-sweep` (#24610).
+- **Agents** : 5 (`ingenieur-application`, `qa-regression` ×2, `ingenieur-performance`). Plafond du cycle atteint.
 
 ### Cycle suivant : par où reprendre
 
-0. Vérifier la fusion de la PR du cycle 146 et la fermeture de #23986.
+0. Vérifier la fusion de la PR de suite du cycle 146 (témoin « appelle le groupe », garde `COLD_VIEWS`, journal). Lancer `node scripts/ci/dev-verte.mjs` : #24631 et #24610 rougissaient `dev` hors appels.
 1. #23569 (le verbe QUITTER sans raison).
 2. #23558 attend une décision produit (trois options écrites dans l'issue).
 3. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches des autres sessions).
