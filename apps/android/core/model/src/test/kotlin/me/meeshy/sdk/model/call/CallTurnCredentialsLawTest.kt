@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.call
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.json.Json
 import org.junit.Test
 
 /**
@@ -59,5 +60,60 @@ class CallTurnCredentialsLawTest {
         assertThat(law(CallState.Reconnecting(2), CallState.Connected)).isFalse()
         assertThat(law(CallState.Connecting, CallState.Connected)).isFalse()
         assertThat(law(CallState.Reconnecting(3), CallState.Ended(CallEndReason.ConnectionLost))).isFalse()
+    }
+
+    // --- #13815 : les relais de la sonnerie ---
+
+    private fun ring(json: String) = CallTurnCredentialsLaw.fromRing(Json.parseToJsonElement(json))
+
+    @Test
+    fun `a ring that serves relays hands them over`() {
+        val servers = ring("""[{"urls":["turn:relay:3478"],"username":"u","credential":"p"},{"urls":"stun:s:3478"}]""")
+
+        assertThat(servers.map { it.urls }).containsExactly(listOf("turn:relay:3478"), listOf("stun:s:3478")).inOrder()
+        assertThat(servers.first().username).isEqualTo("u")
+    }
+
+    @Test
+    fun `a ring from an older gateway carries no relays`() {
+        assertThat(CallTurnCredentialsLaw.fromRing(null)).isEmpty()
+    }
+
+    @Test
+    fun `a ring whose iceServers has an unexpected shape never loses the call`() {
+        assertThat(ring("5")).isEmpty()
+        assertThat(ring("\"x\"")).isEmpty()
+        assertThat(ring("""{"urls":"turn:a"}""")).isEmpty()
+        assertThat(ring("""[5, "x"]""")).isEmpty()
+    }
+
+    @Test
+    fun `a relay whose username or credential exceeds 1024 characters is dropped, the others stay`() {
+        val tooLong = "x".repeat(1_025)
+        val atLimit = "y".repeat(1_024)
+        val servers = ring(
+            """[{"urls":"turn:a","username":"$tooLong","credential":"p"},""" +
+                """{"urls":"turn:b","username":"u","credential":"$tooLong"},""" +
+                """{"urls":"turn:c","username":"$atLimit","credential":"$atLimit"}]""",
+        )
+
+        assertThat(servers.map { it.urls.single() }).containsExactly("turn:c")
+    }
+
+    @Test
+    fun `usable keeps every relay without credentials`() {
+        val stun = SocketIceServer(urls = listOf("stun:s"))
+        assertThat(CallTurnCredentialsLaw.usable(listOf(stun, relay))).containsExactly(stun, relay).inOrder()
+    }
+
+    @Test
+    fun `a join ACK that serves nothing keeps what the ring already handed over`() {
+        val fresh = SocketIceServer(urls = listOf("turn:fresh"), username = "u2", credential = "p2")
+
+        assertThat(CallTurnCredentialsLaw.effective(emptyList(), listOf(relay))).containsExactly(relay)
+        assertThat(CallTurnCredentialsLaw.effective(listOf(fresh), listOf(relay))).containsExactly(fresh)
+        assertThat(CallTurnCredentialsLaw.effective(emptyList(), emptyList())).isEmpty()
+        assertThat(CallTurnCredentialsLaw.afterConfigure(CallTurnCredentialsLaw.effective(emptyList(), emptyList())))
+            .isEqualTo(TurnCredentialsStart.RequestNow)
     }
 }
