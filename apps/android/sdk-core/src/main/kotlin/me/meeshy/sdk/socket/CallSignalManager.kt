@@ -317,8 +317,10 @@ class CallSignalManager internal constructor(
 
     /**
      * Comme [emitOffer], avec l'accusé de la passerelle (iOS `emitCallSignalWithAck`, 3 s) : `true` quand elle a pris
-     * l'offre en compte. `false` : socket fermée, refus ou accusé absent (une ancienne passerelle) — l'appelant renvoie
-     * selon `CallSignalRetryPolicy`, avec le MÊME `negotiationId`.
+     * l'offre en compte. `false` : socket jamais revenue, refus ou accusé absent (une ancienne passerelle) — l'appelant
+     * renvoie selon `CallSignalRetryPolicy`, avec le MÊME `negotiationId`. Une socket qui se reconnecte est ATTENDUE
+     * (bornée) plutôt que comptée comme un échec : sur un réseau qui vacille, l'offre part au retour au lieu de brûler
+     * ses essais dans le vide.
      */
     suspend fun emitOfferAcked(callId: String, sdp: String, to: String, from: String, negotiationId: Int): Boolean =
         emitSignalAcked(callId, sdpSignal("offer", sdp, to, from, negotiationId))
@@ -328,7 +330,7 @@ class CallSignalManager internal constructor(
         emitSignalAcked(callId, sdpSignal("answer", sdp, to, from, negotiationId))
 
     private suspend fun emitSignalAcked(callId: String, signal: JSONObject): Boolean {
-        if (!socketManager.isConnected) return false
+        if (!awaitSocketConnected()) return false
         val payload = JSONObject().put("callId", callId).put("signal", signal)
         return withTimeoutOrNull(SIGNAL_ACK_TIMEOUT_MS) {
             suspendCancellableCoroutine { continuation ->

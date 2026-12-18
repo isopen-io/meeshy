@@ -21,18 +21,22 @@ object CallSignalRetryPolicy {
  * La livraison au moins une fois d'UN signal SDP : [send] rend `true` quand la passerelle a acquitté. Au plus
  * [maxAttempts] envois, séparés par [CallSignalRetryPolicy.delayBeforeMs] ; un ACK met fin à la boucle, l'épuisement
  * aussi, en silence (jamais une fin d'appel : une ancienne passerelle sans ACK reçoit des renvois bornés, puis plus rien).
- * Le rejeu garde le même `negotiationId` : c'est le même signal, pas une nouvelle époque. Annulable (coroutine).
+ * Le rejeu garde le même `negotiationId` : c'est le même signal, pas une nouvelle époque. [isCurrent] est relu avant
+ * chaque envoi (iOS `generation >= negotiationId`) : un signal qu'une époque plus récente a remplacé ne part plus.
+ * Annulable (coroutine).
  */
 object CallSdpRedelivery {
     suspend fun deliver(
         maxAttempts: Int,
         initialDelayMs: Long = CallSignalRetryPolicy.INITIAL_DELAY_MS,
         pause: suspend (Long) -> Unit,
+        isCurrent: () -> Boolean = { true },
         send: suspend () -> Boolean,
     ): Boolean {
         for (attempt in 1..maxAttempts) {
             val wait = CallSignalRetryPolicy.delayBeforeMs(attempt, initialDelayMs)
             if (wait > 0) pause(wait)
+            if (!isCurrent()) return false
             if (send()) return true
         }
         return false

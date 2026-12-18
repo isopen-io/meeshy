@@ -43,4 +43,18 @@ class CallSignalRetryPolicyTest {
         assertThat(ok).isTrue()
         assertThat(sends).isEqualTo(3)
     }
+
+    @Test
+    fun `a superseded signal stops before its next attempt and is never sent again`() = kotlinx.coroutines.test.runTest {
+        var current = true
+        var sends = 0
+        val ok = CallSdpRedelivery.deliver(
+            CallSignalRetryPolicy.ANSWER_TOTAL_ATTEMPTS,
+            pause = {},
+            isCurrent = { current },
+            send = { sends++; current = false; false },
+        )
+        assertThat(ok).isFalse()
+        assertThat(sends).isEqualTo(1)
+    }
 }

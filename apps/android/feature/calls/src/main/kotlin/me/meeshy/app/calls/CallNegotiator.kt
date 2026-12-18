@@ -204,10 +204,10 @@ internal class CallNegotiator(
             val offer = engine.createOffer()
             engine.setLocalDescription(offer)
             localOfferPending = true
-            val (call, to, from, generation) = Quad(callId, peerId, selfId, negotiationId)
             // Une nouvelle époque remplace tout renvoi des précédentes (offre ET réponse périmées).
             cancelRedelivery()
-            redeliver(CallSignalRetryPolicy.OFFER_MAX_ATTEMPTS, isOffer = true) {
+            val generation = negotiationId
+            redeliver(CallSignalRetryPolicy.OFFER_MAX_ATTEMPTS, isOffer = true, generation = generation) { call, to, from ->
                 signals.emitOfferAcked(call, offer.description, to = to, from = from, negotiationId = generation)
             }
         } catch (_: WebRtcError) {
@@ -292,21 +292,35 @@ internal class CallNegotiator(
         return true
     }
 
-    private data class Quad(val callId: String, val to: String, val from: String, val generation: Int)
-
     /** Réponse acquittée puis, à défaut, renvoyée à l'identique (même SDP, même `negotiationId`) : un rejeu n'est pas une époque. */
     private fun answerAcked(sdp: String, generation: Int) {
-        val (call, to, from, _) = Quad(callId, peerId, selfId, generation)
         answerRedelivery?.cancel()
-        redeliver(CallSignalRetryPolicy.ANSWER_TOTAL_ATTEMPTS, isOffer = false) {
+        redeliver(CallSignalRetryPolicy.ANSWER_TOTAL_ATTEMPTS, isOffer = false, generation = generation) { call, to, from ->
             signals.emitAnswerAcked(call, sdp, to = to, from = from, negotiationId = generation)
         }
     }
 
-    private fun redeliver(maxAttempts: Int, isOffer: Boolean, send: suspend () -> Boolean) {
+    /**
+     * Lance la livraison acquittée d'un signal de [generation], adressé à l'appel et au pair COURANTS figés à l'instant
+     * de l'envoi : un renvoi est le même signal, jamais réadressé. Il s'arrête dès qu'une époque plus récente le remplace.
+     */
+    private fun redeliver(
+        maxAttempts: Int,
+        isOffer: Boolean,
+        generation: Int,
+        send: suspend (callId: String, to: String, from: String) -> Boolean,
+    ) {
         val scope = redeliveryScope ?: return
+        val call = callId
+        val to = peerId
+        val from = selfId
         val job = scope.launch {
-            CallSdpRedelivery.deliver(maxAttempts, pause = { delay(it) }, send = send)
+            CallSdpRedelivery.deliver(
+                maxAttempts,
+                pause = { delay(it) },
+                isCurrent = { !epoch.supersedes(generation) },
+                send = { send(call, to, from) },
+            )
         }
         if (isOffer) offerRedelivery = job else answerRedelivery = job
     }

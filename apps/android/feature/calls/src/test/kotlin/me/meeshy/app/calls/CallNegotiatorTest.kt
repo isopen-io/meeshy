@@ -5,7 +5,6 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -178,6 +177,40 @@ class CallNegotiatorTest {
         testScheduler.advanceTimeBy(10_000)
 
         coVerify(exactly = 4) { h.signals.emitAnswerAcked("c1", "v=0 local-answer", "peer", "me", 2) }
+        cs.cancel()
+    }
+
+    @Test
+    fun `a new epoch stops the resends of the previous offer`() = runTest {
+        val cs = callScope()
+        val h = Harness(self = "me", peer = "peer", isCaller = true, scope = cs)
+        coEvery { h.signals.emitOfferAcked(any(), any(), any(), any(), 0) } returns false
+        h.negotiator.onParticipantJoined(cs, "peer")
+
+        h.negotiator.restartIce(cs)
+        testScheduler.advanceTimeBy(10_000)
+
+        coVerify(exactly = 1) { h.signals.emitOfferAcked("c1", any(), any(), any(), 0) }
+        coVerify(exactly = 1) { h.signals.emitOfferAcked("c1", any(), any(), any(), 1) }
+        cs.cancel()
+    }
+
+    @Test
+    fun `an answer superseded by a newer epoch is not resent`() = runTest {
+        val cs = callScope()
+        val h = Harness(self = "me", peer = "peer", isCaller = false, scope = cs)
+        coEvery { h.signals.emitAnswerAcked(any(), any(), any(), any(), any()) } returns false
+        h.incoming.emit(h.remote("offer", 2))
+
+        h.incoming.emit(
+            CallSignalEnvelope(
+                "c1",
+                CallSignalPayload(type = "ice-candidate", candidate = "candidate:1", sdpMid = "0", sdpMLineIndex = 0, from = "peer", to = "me", negotiationId = 3),
+            ),
+        )
+        testScheduler.advanceTimeBy(10_000)
+
+        coVerify(exactly = 1) { h.signals.emitAnswerAcked("c1", any(), any(), any(), 2) }
         cs.cancel()
     }
 }

@@ -758,4 +758,66 @@ class CallSignalManagerTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    // --- L'offre et la réponse SDP acquittées (#24460, iOS `emitCallSignalWithAck`, 3 s) ---
+
+    @Test
+    fun `an acknowledged offer resolves true and carries its epoch on call signal`() = runTest {
+        val (managerAndSocket, _) = managerWithHandlers()
+        val (manager, socket) = managerAndSocket
+        val payload = slot<JSONObject>()
+        every { socket.emit("call:signal", capture(payload), any()) } answers {
+            thirdArg<(Array<Any>) -> Unit>().invoke(arrayOf(JSONObject("""{"success":true}""")))
+        }
+
+        val acked = manager.emitOfferAcked("call-9", "v=0", to = "peer", from = "me", negotiationId = 2)
+
+        assertThat(acked).isTrue()
+        assertThat(payload.captured.getString("callId")).isEqualTo("call-9")
+        val signal = payload.captured.getJSONObject("signal")
+        assertThat(signal.getString("type")).isEqualTo("offer")
+        assertThat(signal.getString("to")).isEqualTo("peer")
+        assertThat(signal.getInt("negotiationId")).isEqualTo(2)
+    }
+
+    @Test
+    fun `an answer an older gateway never acknowledges resolves false after its budget`() = runTest {
+        val (managerAndSocket, _) = managerWithHandlers()
+        val (manager, socket) = managerAndSocket
+
+        val acked = manager.emitAnswerAcked("call-9", "v=0", to = "peer", from = "me", negotiationId = 0)
+
+        assertThat(acked).isFalse()
+        verify(exactly = 1) { socket.emit("call:signal", match { it.getJSONObject("signal").getString("type") == "answer" }, any()) }
+    }
+
+    @Test
+    fun `a refused signal resolves false`() = runTest {
+        val (managerAndSocket, _) = managerWithHandlers()
+        val (manager, socket) = managerAndSocket
+        every { socket.emit("call:signal", any(), any()) } answers {
+            thirdArg<(Array<Any>) -> Unit>().invoke(arrayOf(JSONObject("""{"success":false,"error":{"code":"RATE_LIMITED"}}""")))
+        }
+
+        assertThat(manager.emitOfferAcked("call-9", "v=0", to = "peer", from = "me", negotiationId = 0)).isFalse()
+    }
+
+    @Test
+    fun `an offer placed while the socket reconnects leaves once it is back instead of being lost`() = runTest {
+        val state = MutableStateFlow(SocketConnectionState.CONNECTING)
+        val (managerAndSocket, _) = managerWithHandlers(state)
+        val (manager, socket) = managerAndSocket
+        every { socket.emit("call:signal", any(), any()) } answers {
+            thirdArg<(Array<Any>) -> Unit>().invoke(arrayOf(JSONObject("""{"success":true}""")))
+        }
+
+        val pending = async { manager.emitOfferAcked("call-9", "v=0", to = "peer", from = "me", negotiationId = 0) }
+        runCurrent()
+        verify(exactly = 0) { socket.emit("call:signal", any(), any()) }
+
+        state.value = SocketConnectionState.CONNECTED
+
+        assertThat(pending.await()).isTrue()
+        verify(exactly = 1) { socket.emit("call:signal", any(), any()) }
+    }
 }
