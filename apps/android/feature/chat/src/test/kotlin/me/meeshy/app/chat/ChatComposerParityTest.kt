@@ -1,5 +1,6 @@
 package me.meeshy.app.chat
 
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -38,6 +40,9 @@ import me.meeshy.feature.chat.R
 import me.meeshy.ui.R as UiR
 import me.meeshy.sdk.composer.ComposerAffordances
 import me.meeshy.sdk.composer.SlowModeState
+import me.meeshy.sdk.feedback.HapticKind
+import me.meeshy.sdk.feedback.HapticSink
+import me.meeshy.sdk.feedback.HapticSurfacing
 import me.meeshy.sdk.model.EphemeralChoice
 import me.meeshy.sdk.model.EphemeralDuration
 import me.meeshy.sdk.model.MessageEffectFlags
@@ -45,6 +50,7 @@ import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.composer.ComposerConfiguration
 import me.meeshy.sdk.model.composer.ComposerOneLineLayout
 import me.meeshy.sdk.model.composer.ComposerPanelHeightLaw
+import me.meeshy.ui.haptics.LocalMeeshyHapticSink
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -87,9 +93,10 @@ class ChatComposerParityTest {
         offersMentions: Boolean = false,
         onPanelOpenChange: (Boolean) -> Unit = {},
         configuration: ComposerConfiguration = ComposerConfiguration.CONVERSATION,
+        haptics: HapticSink? = null,
     ) {
         MeeshyTheme(darkTheme = false) {
-            ChatComposer(
+            CompositionLocalProvider(LocalMeeshyHapticSink provides haptics) { ChatComposer(
                 draft = draft, draftRevision = 0, canSend = draft.isNotBlank(), isEditing = isEditing,
                 affordances = affordances, slowMode = slowMode, replyBanner = replyBanner,
                 clipboardContent = null, languageCode = "fr", accentColor = Color.Blue,
@@ -101,8 +108,15 @@ class ChatComposerParityTest {
                 offersMentions = offersMentions,
                 onPanelOpenChange = onPanelOpenChange,
                 configuration = configuration,
-            )
+            ) }
         }
+    }
+
+    /** Ce que la barre a fait vibrer : le témoin d'une vibration d'erreur. */
+    private class HapticLog : HapticSink {
+        val received = mutableListOf<Int>()
+        override fun perform(feedbackConstant: Int) { received += feedbackConstant }
+        val vibratedError: Boolean get() = HapticSurfacing.constantFor(HapticKind.ERROR, Build.VERSION.SDK_INT) in received
     }
 
     private fun customActionLabels(description: String): List<String> =
@@ -448,6 +462,28 @@ class ChatComposerParityTest {
         compose.setContent { Composer(draft = "a".repeat(2_012)) }
         compose.onNodeWithText("\u221212").assertExists()
         compose.onNodeWithContentDescription(string(R.string.chat_send)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `#24432 past the limit the keyboard send key vibrates and sends nothing`() {
+        var sent = 0
+        val haptics = HapticLog()
+        compose.setContent { Composer(draft = "a".repeat(2_012), onSend = { sent += 1 }, haptics = haptics) }
+        compose.onNode(hasSetTextAction()).performImeAction()
+        compose.waitForIdle()
+        assertThat(sent).isEqualTo(0)
+        assertThat(haptics.vibratedError).isTrue()
+    }
+
+    @Test
+    fun `#24432 under the limit the keyboard send key still sends`() {
+        var sent = 0
+        val haptics = HapticLog()
+        compose.setContent { Composer(draft = "a".repeat(1_953), onSend = { sent += 1 }, haptics = haptics) }
+        compose.onNode(hasSetTextAction()).performImeAction()
+        compose.waitForIdle()
+        assertThat(sent).isEqualTo(1)
+        assertThat(haptics.vibratedError).isFalse()
     }
 
     @Test

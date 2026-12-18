@@ -393,16 +393,23 @@ internal fun ChatComposer(
         reportLaunchConsumed()
     }
     val overLimit = configuration.exceeds(draft)
-    fun sendFromKeyboard() {
-        if (!(hasContent || isEditing) || !(canSend && (isEditing || slowMode.canSend))) return
-        if (overLimit) {
-            haptics.error()
-            return
-        }
+    // La porte d'envoi unique (iOS `handleSend`, #24432) : au-delà de la limite rien ne part, l'appareil vibre, et la
+    // frappe continue. Bouton, Retour, touche d'action du clavier, pastille du vocal et sticker la consultent tous.
+    fun refusedOverLimit(): Boolean {
+        if (!overLimit) return false
+        haptics.error()
+        return true
+    }
+    fun sendNow() {
+        if (refusedOverLimit()) return
         interact()
         haptics.light()
         awaitingHostEmpty = true
         onSend()
+    }
+    fun sendFromKeyboard() {
+        if (!(hasContent || isEditing) || !(canSend && (isEditing || slowMode.canSend))) return
+        sendNow()
     }
     var stickerSheetOpen by rememberSaveable { mutableStateOf(false) }
     val openStickers: (() -> Unit)? = if (offersStickers) {
@@ -621,7 +628,6 @@ internal fun ChatComposer(
                             showsPlus = joinsPieces && drawerTabs.isNotEmpty(),
                             attachmentCount = ComposerPlusBadge.count(pendingAttachmentCount),
                             attachmentTrayOpen = attachmentTrayOpen,
-                            hasSomethingToSend = hasContent || isEditing,
                             sendEnabled = canSend && !overLimit && (isEditing || slowMode.canSend),
                             accentColor = accentColor,
                             secondaryColor = secondaryColor,
@@ -663,12 +669,7 @@ internal fun ChatComposer(
                                 onEmojiRail = toggleEmojiRail,
                                 onLargeEmojis = openLargeEmojis,
                                 onPickLanguage = onPickLanguage,
-                                onSend = {
-                                    interact()
-                                    haptics.light()
-                                    awaitingHostEmpty = true
-                                    onSend()
-                                },
+                                onSend = { sendNow() },
                                 onCamera = openCamera,
                                 onLibrary = if (offersLibrary) {
                                     { interact(); openPhotos() }
@@ -676,6 +677,7 @@ internal fun ChatComposer(
                                     null
                                 },
                                 reduce = reduce,
+                                onReturn = { sendFromKeyboard() },
                             ),
                             focusRequester = focusRequester,
                             placeholder = placeholder,
