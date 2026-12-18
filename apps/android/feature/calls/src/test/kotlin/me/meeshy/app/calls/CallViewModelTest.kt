@@ -511,6 +511,17 @@ class CallViewModelTest {
     }
 
     @Test
+    fun `starting an outgoing call clears the stale lines of the conversation before initiate`() = runTest {
+        val vm = vm()
+        vm.start(outgoingVideo)
+
+        coVerifyOrder {
+            signalManager.clearStaleLines("conv-1")
+            signalManager.emitInitiate("conv-1", true)
+        }
+    }
+
+    @Test
     fun `an outgoing call rings immediately even before the ACK decides the id`() = runTest {
         coEvery { signalManager.emitInitiate(any(), any()) } returns
             CallInitiateResult.Success(CallInitiateAck(callId = "call-77"))

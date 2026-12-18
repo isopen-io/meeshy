@@ -70,4 +70,15 @@ class CallPreviewRulesTest {
         val turn = listOf(SocketIceServer(urls = listOf("turn:t"), username = "u", credential = "c"))
         assertThat(CallPreviewIce.orDefault(turn)).isEqualTo(turn)
     }
+
+    @Test
+    fun `une config sans TURN est une faute journalisee, avec TURN elle se tait`() {
+        val stun = listOf(SocketIceServer(urls = listOf("stun:s")))
+        val turns = listOf(SocketIceServer(urls = listOf("stun:s", "TURNS:t:443"), username = "u", credential = "c"))
+        assertThat(CallPreviewIce.hasTurn(stun)).isFalse()
+        assertThat(CallPreviewIce.hasTurn(turns)).isTrue()
+        assertThat(CallPreviewIce.turnFault(stun)).contains("without TURN")
+        assertThat(CallPreviewIce.turnFault(CallPreviewIce.DEFAULT_SERVERS)).contains("without TURN")
+        assertThat(CallPreviewIce.turnFault(turns)).isNull()
+    }
 }

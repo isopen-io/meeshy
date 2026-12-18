@@ -219,6 +219,22 @@ class CallViewModelPreviewTest {
     }
 
     @Test
+    fun `un ACK d'initiate sans serveurs demande des identifiants tout de suite`() {
+        coEvery { signalManager.emitInitiate(any(), any()) } returns
+            CallInitiateResult.Success(CallInitiateAck(callId = "call-1"))
+        vm().start(outgoingVideo)
+
+        verify(exactly = 1) { signalManager.emitRequestIceServers("call-1") }
+    }
+
+    @Test
+    fun `un ACK d'initiate qui sert des relais n'appelle pas le serveur`() {
+        vm().start(outgoingVideo)
+
+        verify(exactly = 0) { signalManager.emitRequestIceServers(any()) }
+    }
+
+    @Test
     fun `les relais de l'ACK de join priment sur ceux de la sonnerie`() {
         val fresh = listOf(SocketIceServer(urls = listOf("turn:fresh"), username = "u2", credential = "p2"))
         coEvery { signalManager.emitJoinAwaitingAck(any()) } returns CallJoinResult.Success(fresh)
