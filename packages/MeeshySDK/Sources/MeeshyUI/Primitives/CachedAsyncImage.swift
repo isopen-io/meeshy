@@ -368,11 +368,12 @@ public struct CachedAvatarImage: View {
         if image != nil,
            DiskCacheStore.cachedImage(for: resolved, maxPixelSize: maxPixel) != nil
             || DiskCacheStore.cachedImage(for: resolved) != nil { return }
-        if let loaded = await imageLoader.image(for: resolved, maxPixelSize: maxPixel) {
-            if self.urlString == currentUrlString {
-                withAnimation(.easeIn(duration: 0.15)) { self.image = loaded }
-            }
-        }
+        // `self.urlString` est celle de la copie figée au lancement : la comparer à l'adresse
+        // chargée est toujours vrai. Seul l'état dit que la cellule, recyclée, montre désormais
+        // quelqu'un d'autre — un portrait arrivé en retard se jette (#24678).
+        guard let loaded = await imageLoader.image(for: resolved, maxPixelSize: maxPixel),
+              !Task.isCancelled, servedURL == currentUrlString else { return }
+        withAnimation(.easeIn(duration: 0.15)) { self.image = loaded }
     }
 }
 
