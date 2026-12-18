@@ -1,0 +1,68 @@
+import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
+
+import { markNetworkChange, withCodec, withMedia, withSample } from './call-analytics';
+import { createNetworkRecovery, watchBrowserNetworkPath } from './call-network-recovery';
+import type { ActiveCall } from './call-store';
+import type { CallEngineDeps } from './engine';
+import type { Session } from './engine-session';
+
+/**
+ * **LA QUALITÉ D'UN APPEL, DANS LE MOTEUR** (#8047) — sortie de `engine.ts` pour
+ * le garder sous son budget de lignes, sans changer un octet de comportement :
+ * la boucle de relevés (2 s), l'écoute du réseau, la reprise sur changement de
+ * chemin (#19776) et le rapport à la passerelle (5 s au plus).
+ */
+
+export const QUALITY_INTERVAL_MS = 2_000;
+export const QUALITY_REPORT_MS = 5_000;
+
+export type EngineQualityDeps = {
+  readonly deps: Pick<CallEngineDeps, 'createQualityLoop' | 'watchNetwork' | 'watchNetworkPath' | 'transport' | 'now' | 'repeat' | 'reports'>;
+  readonly read: () => ActiveCall | null;
+  readonly update: (fn: (call: ActiveCall) => ActiveCall) => void;
+  readonly emit: (event: string, payload: unknown) => void;
+  readonly session: () => Session;
+  readonly stream: () => MediaStream | null;
+};
+
+export function createEngineQuality(ctx: EngineQualityDeps): { readonly start: () => void } {
+  const { deps, read, update, emit } = ctx;
+
+  /** Un relevé : le niveau et la survie à l'écran, l'échantillon au rapport de fin, le rapport à la passerelle (5 s au plus). */
+  const sample = async (): Promise<void> => {
+    const loop = ctx.session().loop;
+    const callId = read()?.callId ?? null;
+    if (loop === null || callId === null) return;
+    const tick = await loop.tick();
+    if (tick === null || ctx.session().loop !== loop || read()?.callId !== callId) return;
+    const session = ctx.session();
+    const { total, stage, codec, media = {} } = tick;
+    session.telemetry = withMedia(withCodec(withSample(session.telemetry, total), codec), media, total.jitter);
+    update((current) => ({ ...current, quality: { level: total.level, packetLoss: total.packetLoss, rtt: total.rtt, jitter: total.jitter, audioKbps: total.audioKbps, videoKbps: total.videoKbps, survival: stage } }));
+    if (total.level === 'poor') session.troubled = true;
+    if (deps.now() - session.lastQualityReport < QUALITY_REPORT_MS) return;
+    session.lastQualityReport = deps.now();
+    deps.reports.quality(callId, total, deps.now(), (payload) => emit(CLIENT_EVENTS.CALL_QUALITY_REPORT, payload));
+  };
+
+  const start = (): void => {
+    const session = ctx.session();
+    if (session.qualityTimer !== null) return;
+    session.loop = deps.createQualityLoop({
+      links: () => [...ctx.session().links.entries()].map(([userId, link]) => [userId, link.connection()] as const),
+      wantsVideo: () => (ctx.stream()?.getVideoTracks().length ?? 0) > 0,
+      sharingScreen: () => read()?.screenSharing === true,
+      now: deps.now,
+    });
+    const unwatchTelemetry = deps.watchNetwork(() => void (ctx.session().telemetry = markNetworkChange(ctx.session().telemetry)));
+    const recover = createNetworkRecovery({ now: deps.now, reconnect: () => deps.transport()?.reconnect?.(), links: () => ctx.session().links.values() });
+    const unwatchPath = (deps.watchNetworkPath ?? watchBrowserNetworkPath)(recover);
+    session.unwatchNetwork = () => {
+      unwatchTelemetry();
+      unwatchPath();
+    };
+    session.qualityTimer = deps.repeat(() => void sample(), QUALITY_INTERVAL_MS);
+  };
+
+  return { start };
+}

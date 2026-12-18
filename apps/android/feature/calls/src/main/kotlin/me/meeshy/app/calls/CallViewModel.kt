@@ -537,6 +537,8 @@ class CallViewModel @Inject constructor(
         val generation = startGeneration
         viewModelScope.launch {
             val signals = signalManager
+            signals.clearStaleLines(config.conversationId)
+            if (generation != startGeneration || !callState.isActive) return@launch
             val result = initiateFlights.await { signals.emitInitiate(config.conversationId, config.isVideo) }
             if (generation != startGeneration || !callState.isActive) return@launch settleLateInitiate(result)
             when (result) {
@@ -548,7 +550,7 @@ class CallViewModel @Inject constructor(
                         isGroupConversation = config.isGroupConversation,
                     )
                     preview.adoptIceServers(callId, result.ack.iceServers)
-                    turnCredentials.schedule(result.ack.ttlSeconds?.toLong())
+                    turnCredentials.afterConfigure(callId, result.ack.iceServers, result.ack.ttlSeconds?.toLong())
                     syncPreview()
                 }
                 is CallInitiateResult.ServerError -> dispatch(CallEvent.ConnectionFailed(result.message))

@@ -112,6 +112,7 @@ class WebRtcEngine internal constructor(
 
     val localIceCandidates: SharedFlow<IceCandidate> = engineEvents.localIceCandidates
     val iceConnectionState: StateFlow<PeerConnection.IceConnectionState> = engineEvents.iceConnectionState
+    val peerConnectionState: StateFlow<PeerConnection.PeerConnectionState> = engineEvents.peerConnectionState
     val remoteVideoTracks: SharedFlow<VideoTrack> = engineEvents.remoteTracks.video
 
     /** Canal de données, renégociation, état de connexion complet. */
