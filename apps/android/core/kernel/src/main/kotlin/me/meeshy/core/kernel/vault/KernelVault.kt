@@ -71,7 +71,8 @@ public class KernelVault(
     public val isAvailable: Boolean get() = opaque != null
     public val isOpen: Boolean get() = state.value.phase == KernelPhase.Open
     internal val epoch: Int get() = ring.epoch
-    internal fun now(): Long = clock()
+    /** L'horloge du coffre : l'écran y compte la pause (N4), que [pauseElapsed] rejuge sur la même. */
+    public fun now(): Long = clock()
 
     public fun mode(category: KernelCategory): KernelCategoryMode =
         state.value.status?.categories?.firstOrNull { it.category == category }?.mode ?: KernelCategoryMode.INHERITED
@@ -103,6 +104,18 @@ public class KernelVault(
         } catch (error: Exception) {
             mutable.update { if (it.phase == KernelPhase.Loading) it.copy(phase = KernelPhase.Failed(KernelPhases.problem(error))) else it }
         }
+    }
+
+    /**
+     * N4 : l'échéance de la pause est passée. La phase se recalcule d'abord sur l'horloge de l'appareil, puis l'état se
+     * relit : hors ligne, le pavé revient quand même ; en ligne, la passerelle a le dernier mot (pause prolongée).
+     */
+    public suspend fun pauseElapsed() {
+        mutable.update { s ->
+            val status = s.status
+            if (s.phase !is KernelPhase.PausedUntil || status == null) s else s.copy(phase = KernelPhases.phase(status, ring.isOpen(), clock()))
+        }
+        refresh()
     }
 
     // Création (N1)

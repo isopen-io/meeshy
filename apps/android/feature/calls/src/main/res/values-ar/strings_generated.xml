@@ -207,7 +207,6 @@
     <string name="call_mode_montage_title">مونتاج المكالمة</string>
     <string name="call_mode_photo">التقاط صورة</string>
     <string name="call_mode_quit">خروج</string>
-    <string name="call_mode_quit_montage_hint">يعود إلى المكالمة</string>
     <string name="call_mode_record">تسجيل فيديو</string>
     <string name="call_mode_record_stop">إيقاف التسجيل</string>
     <string name="call_mode_recording">جارٍ التسجيل</string>
