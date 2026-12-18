@@ -22,30 +22,25 @@ extension UniversalComposerBar {
               appearance: !resolvedHideEffects, continuous: !resolvedHideEffects || resolvedShowPermanentEffects)
     }
 
-    var wandCombo: ComposerWandMenu.Combo {
-        let flags = pendingEffects.wrappedValue.flags
-            .union(isBlurEnabled.wrappedValue ? .blurred : [])
-            .union(isViewOnceEnabled.wrappedValue ? .viewOnce : [])
-        return .init(flags: flags, ephemeral: ephemeralChoice.wrappedValue)
-    }
-
-    var wandRecents: [ComposerWandMenu.Combo] {
-        wandScope.map { ComposerWandRecentsStore().recents(scope: $0) } ?? []
+    var wand: ComposerWandChoice {
+        .init(effects: pendingEffects, blur: isBlurEnabled, viewOnce: isViewOnceEnabled, ephemeral: ephemeralChoice,
+              imposed: imposedProtection, scope: wandScope)
     }
 
     @ViewBuilder
     var wandButton: some View {
-        let last = wandRecents.first
-        ComposerWandButton(count: wandCombo.count, tint: iconTint, isOpen: oneLine.wandOpen,
-                           onTap: toggleWandMenu, onReapply: last.map { combo in { applyWand(combo) } })
+        let wand = wand
+        ComposerWandButton(count: wand.combo.count, tint: iconTint, isOpen: oneLine.wandOpen,
+                           onTap: toggleWandMenu, onReapply: wand.recents.first.map { combo in { onAnyInteraction?(); wand.apply(combo) } })
     }
 
     @ViewBuilder
     var wandMenu: some View {
         if let page = oneLine.wandPage {
+            let wand = wand
             VStack(spacing: MeeshySpacing.xs) {
-                if ComposerWandMenu.showsOptionsBar(menuOpen: true, current: wandCombo) { ephemeralDurationPicker }
-                ComposerWandMenuPanel(page: page, rows: ComposerWandMenu.rows(page: page, current: wandCombo, recents: wandRecents, offer: wandOffer),
+                if ComposerWandMenu.showsOptionsBar(menuOpen: true, current: wand.combo) { ephemeralDurationPicker }
+                ComposerWandMenuPanel(page: page, rows: ComposerWandMenu.rows(page: page, current: wand.combo, recents: wand.recents, offer: wandOffer),
                                       tint: servedAccent, muted: mutedColor, surface: railSurface, onRow: handleWandRow)
             }
         }
@@ -58,28 +53,9 @@ extension UniversalComposerBar {
 
     func handleWandRow(_ row: ComposerWandMenu.Row) {
         HapticFeedback.light()
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            switch row {
-            case .header: break
-            case .toggle(let effect, _): applyWand(ComposerWandMenu.toggling(effect, in: wandCombo, defaultEphemeral: ComposerWandMenu.defaultEphemeral))
-            case .submenu(let page, _): oneLine.wandPage = page
-            case .back: oneLine.wandPage = .root
-            case .recent(let combo): applyWand(combo); oneLine.wandPage = nil
-            case .clearAll: applyWand(.init(flags: [], ephemeral: nil)); oneLine.wandPage = nil
-            }
-        }
-    }
-
-    /// Pose une combinaison sur la barre ; une protection imposée par le message cité reste en place.
-    func applyWand(_ combo: ComposerWandMenu.Combo) {
         onAnyInteraction?()
-        if imposedProtection.ephemeral == nil { ephemeralChoice.wrappedValue = combo.ephemeralChoice }
-        if !imposedProtection.blurred { isBlurEnabled.wrappedValue = combo.effectFlags.contains(.blurred) }
-        isViewOnceEnabled.wrappedValue = combo.effectFlags.contains(.viewOnce)
-        pendingEffects.wrappedValue.flags = ComposerWandMenu.messageFlags(applying: combo, over: pendingEffects.wrappedValue.flags)
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { oneLine.wandPage = wand.handle(row, page: oneLine.wandPage) }
     }
-
-    func recordWandCombo() { if let wandScope { ComposerWandRecentsStore().record(wandCombo, scope: wandScope) } }
 
     /// La fin du champ : la photo sans focus, la langue avec le focus (A2, A3), rien au-delà (A4, B3).
     @ViewBuilder
@@ -113,11 +89,29 @@ extension UniversalComposerBar {
         if !showAttachOptions { showAttachmentCarousel(true) }
     }
 
+    /// L'appui long sur (+) ouvre la caméra, directement (G5) ; VoiceOver l'a en action nommée.
+    var plusHold: ComposerHoldGesture {
+        ComposerHoldGesture(name: String(localized: "composer.attach.camera", defaultValue: "Caméra", bundle: .main),
+                            onBegan: { oneLine.plusHeld = false },
+                            onHold: resolvedOnCamera.map { open in { oneLine.plusHeld = true; onAnyInteraction?(); open() } })
+    }
+
     /// Le glissé vers le bas réduit la barre, là où l'hôte sait la replier (D1, D2, D4).
     var reduceSwipe: ComposerReduceSwipeModifier {
         ComposerReduceSwipeModifier(progress: $oneLine.reduceProgress, onReduce: resolvedFoldControl.map { fold in
             { for step in ComposerFoldTap.steps(panelOpen: showAttachOptions) { step == .closePanel ? closeAttachMenu() : fold.action() } }
         })
+    }
+
+    /// L'appui long sur (@) : le pseudo choisi s'écrit au curseur (F5).
+    var mostActiveMentions: ComposerMostActiveMentions? {
+        guard let source = mentionSource, let load = source.mostActive else { return nil }
+        return ComposerMostActiveMentions(load: load) { candidate in
+            let caret = ComposerCaretInsertion.caret(in: text, selection: formatSelectionStorage, selectedText: selectionText)
+            insertAtCaret(ComposerMostActiveMention.insertion(username: candidate.username,
+                                                              after: ComposerMostActiveMention.character(before: caret?.start, in: text)))
+            source.controller.noteMention(candidate)
+        }
     }
 
     /// Ce qui monte au-dessus de (+) quand le texte grandit (B2, B3).
@@ -126,7 +120,7 @@ extension UniversalComposerBar {
         ForEach(linePlacement.aboveAdd, id: \.self) { item in
             switch item {
             case .mention:
-                ComposerMentionDoor(accent: servedAccent) { text = ComposerMentionTrigger.opening(text); focusTextField() }
+                ComposerMentionDoor(accent: servedAccent, mostActive: mostActiveMentions) { text = ComposerMentionTrigger.opening(text); focusTextField() }
             case .wand: wandButton
             }
         }

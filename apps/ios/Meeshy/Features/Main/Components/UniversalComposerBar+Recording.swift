@@ -50,7 +50,7 @@ extension UniversalComposerBar {
             // L'emoji, (@) puis la photo ou la langue, en COLONNE du champ (loi 10, A1).
             if placement.emoji { emojiDoor.meeshyPopTransition() }
             ComposerFieldTrailingDoors(offersMentions: placement.mention == .field, accent: servedAccent,
-                                       onMention: { text = ComposerMentionTrigger.opening(text); focusTextField() }) { fieldEnd }
+                                       mostActive: mostActiveMentions, onMention: { text = ComposerMentionTrigger.opening(text); focusTextField() }) { fieldEnd }
         }
         .meeshyMotion(.rise, value: placement)
         .preference(key: ComposerPendingContentKey.self,

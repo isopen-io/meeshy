@@ -84,7 +84,7 @@ extension UniversalComposerBar {
                         // Ce qui monte quand le texte grandit, au-dessus de (+) (B2, B3) ; glisser (+) vers le bas réduit (D1).
                         VStack(spacing: MeeshySpacing.xs) {
                             aboveAddColumn
-                            if resolvedShowAttachment { attachButton.modifier(reduceSwipe) }
+                            if resolvedShowAttachment { attachButton.modifier(plusHold).modifier(reduceSwipe) }
                         }
 
                         // Le champ : texte, puis (@) et (FR) en colonne (loi 10) ; panneau ouvert, toucher le texte rend le clavier.
@@ -133,7 +133,7 @@ extension UniversalComposerBar {
             ComposerFieldBand(text: text, reading: textReading, fallbackEmojis: quickSendEmojis, armed: armedProtections, reduceMotion: reduceMotion,
                               recording: effectiveIsRecording, panelOpen: showAttachOptions, optionsOpen: toolOptionsOpen,
                               mentions: mentionSource, emojisAtRest: emojiBandAtRest || oneLine.emojiRail, engaged: isFocused || hasText || oneLine.emojiRail,
-                              onInsertEmoji: insertAtCaret) { toolOptions }
+                              onMoreEmojis: openLargeEmojis, onInsertEmoji: insertAtCaret) { toolOptions }
 
             let survivors = ComposerToolbarRowLaw.survivors( // décision 19, #9893 ; plus de rangée d'outils (A1, #24353)
                 recording: effectiveIsRecording, panelOpen: showAttachOptions, hasCounter: false,

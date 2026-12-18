@@ -9,14 +9,19 @@ import MeeshyUI
 struct ComposerMentionSource {
     let controller: MentionComposerController
     let pick: (MentionCandidate) -> Void
+    /// Les membres les plus actifs, pour l'appui long sur (@) (F5) ; `nil` ⇒ pas de menu.
+    var mostActive: (() -> [MentionCandidate])? = nil
 
     /// La conversation : le candidat choisi s'insère dans SON texte, comme le
     /// faisait le panneau posé au-dessus de la barre.
     @MainActor static func conversation(_ viewModel: ConversationViewModel,
                                         text: ConversationComposerTextModel) -> ComposerMentionSource {
-        .init(controller: viewModel.mentionController) { candidate in
+        let offered = ComposerMostActiveMention.offered(conversationType: viewModel.mentionController.target?.conversationType)
+        return .init(controller: viewModel.mentionController, pick: { candidate in
             text.text = viewModel.insertMention(candidate, into: text.text)
-        }
+        }, mostActive: offered ? { [weak viewModel] in
+            ComposerMostActiveMention.ranked(senders: ConversationMessageProjector.senders(of: viewModel?.messages ?? []))
+        } : nil)
     }
 
     /// Les autres hôtes (commentaires, détail d'un post, réponse à un média,
@@ -138,6 +143,8 @@ nonisolated struct ComposerMentionDoorInk: Equatable {
 /// (`ComposerMentionDoorInk`), atténuée par `restingOpacity`.
 struct ComposerMentionDoor: View {
     let accent: Color
+    /// L'appui long : les membres les plus actifs (F5) ; `nil` ⇒ un simple bouton.
+    var mostActive: ComposerMostActiveMentions? = nil
     let action: () -> Void
     @Environment(\.colorScheme) private var colorScheme
 
@@ -150,22 +157,44 @@ struct ComposerMentionDoor: View {
     }
 
     var body: some View {
-        let ink = ink(isDark: colorScheme == .dark)
-        Button {
-            HapticFeedback.light()
-            action()
-        } label: {
-            Image(systemName: "at")
-                .font(MeeshyGlassButtonRecipe.resolve(kind: .normal, size: .s32).glyphFont)
-                .foregroundStyle(ink.inkColor)
-                .opacity(Self.restingOpacity)
-                .frame(width: Self.diameter, height: Self.diameter)
-                .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-                .contentShape(Rectangle())
+        door
+            .buttonStyle(ComposerMentionDoorPressStyle())
+            .accessibilityLabel(String(localized: "composer.mention.door", defaultValue: "Mentionner", bundle: .main))
+            .modifier(ComposerMostActiveAccessibility(mentions: mostActive))
+            .accessibilityShowsLargeContentViewer()
+    }
+
+    /// Toucher ouvre la liste ; avec `mostActive`, l'appui long ouvre le menu
+    /// système (verre liquide là où l'iOS le dessine).
+    @ViewBuilder private var door: some View {
+        if let mostActive {
+            Menu {
+                ComposerMostActiveMenuItems(mentions: mostActive)
+            } label: {
+                glyph
+            } primaryAction: {
+                HapticFeedback.light()
+                action()
+            }
+            .menuStyle(.button)
+        } else {
+            Button {
+                HapticFeedback.light()
+                action()
+            } label: {
+                glyph
+            }
         }
-        .buttonStyle(ComposerMentionDoorPressStyle())
-        .accessibilityLabel(String(localized: "composer.mention.door", defaultValue: "Mentionner", bundle: .main))
-        .accessibilityShowsLargeContentViewer()
+    }
+
+    private var glyph: some View {
+        Image(systemName: "at")
+            .font(MeeshyGlassButtonRecipe.resolve(kind: .normal, size: .s32).glyphFont)
+            .foregroundStyle(ink(isDark: colorScheme == .dark).inkColor)
+            .opacity(Self.restingOpacity)
+            .frame(width: Self.diameter, height: Self.diameter)
+            .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+            .contentShape(Rectangle())
     }
 }
 

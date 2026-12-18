@@ -11,6 +11,8 @@ struct ComposerOneLineState: Equatable {
     var emojiRail = false
     /// Le glissé de réduction en cours, de 0 à 1 (D2).
     var reduceProgress: CGFloat = 0
+    /// Un appui long vient d'ouvrir la caméra depuis (+) : son relâcher n'ouvre pas AUSSI le panneau (G5).
+    var plusHeld = false
 
     var wandOpen: Bool { wandPage != nil }
 }
@@ -53,6 +55,29 @@ struct ComposerHoldButton<Content: View>: View {
         held = true
         HapticFeedback.medium()
         onHold()
+    }
+}
+
+/// L'appui long posé sur un bouton qui a déjà son toucher (G5, J1) : `onBegan` arme la garde du relâcher,
+/// et VoiceOver reçoit l'action nommée.
+struct ComposerHoldGesture: ViewModifier {
+    let name: String
+    let onBegan: () -> Void
+    let onHold: (() -> Void)?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let onHold {
+            content
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: ComposerCameraPress.longPressDuration,
+                                     maximumDistance: ComposerCameraPress.longPressMaxMovement)
+                        .onChanged { _ in onBegan() }
+                        .onEnded { _ in HapticFeedback.medium(); onHold() })
+                .accessibilityAction(named: Text(name), onHold)
+        } else {
+            content
+        }
     }
 }
 
@@ -311,5 +336,54 @@ nonisolated struct ComposerPendingContentKey: PreferenceKey {
 
     static func reduce(value: inout Bool, nextValue: () -> Bool) {
         value = value || nextValue()
+    }
+}
+
+/// **Ce que la baguette lit et pose sur la barre** (#24355) : la combinaison
+/// courante, ses dernières combinaisons dans la conversation, et ce que fait
+/// une rangée du menu. Une protection imposée par le message cité reste en place.
+struct ComposerWandChoice {
+    let effects: Binding<MessageEffects>
+    let blur: Binding<Bool>
+    let viewOnce: Binding<Bool>
+    let ephemeral: Binding<EphemeralChoice?>
+    let imposed: ReplyProtectionContagion.Imposed
+    let scope: String?
+
+    var combo: ComposerWandMenu.Combo {
+        let flags = effects.wrappedValue.flags
+            .union(blur.wrappedValue ? .blurred : [])
+            .union(viewOnce.wrappedValue ? .viewOnce : [])
+        return .init(flags: flags, ephemeral: ephemeral.wrappedValue)
+    }
+
+    var recents: [ComposerWandMenu.Combo] {
+        scope.map { ComposerWandRecentsStore().recents(scope: $0) } ?? []
+    }
+
+    func apply(_ combo: ComposerWandMenu.Combo) {
+        if imposed.ephemeral == nil { ephemeral.wrappedValue = combo.ephemeralChoice }
+        if !imposed.blurred { blur.wrappedValue = combo.effectFlags.contains(.blurred) }
+        viewOnce.wrappedValue = combo.effectFlags.contains(.viewOnce)
+        effects.wrappedValue.flags = ComposerWandMenu.messageFlags(applying: combo, over: effects.wrappedValue.flags)
+    }
+
+    /// Retenue à l'envoi : l'appui long la repose (G3).
+    func record() {
+        if let scope { ComposerWandRecentsStore().record(combo, scope: scope) }
+    }
+
+    /// Pose ce que la rangée choisit et rend la page qui suit (`nil` : menu fermé).
+    func handle(_ row: ComposerWandMenu.Row, page: ComposerWandMenu.Page?) -> ComposerWandMenu.Page? {
+        switch row {
+        case .header: return page
+        case .toggle(let effect, _):
+            apply(ComposerWandMenu.toggling(effect, in: combo, defaultEphemeral: ComposerWandMenu.defaultEphemeral))
+            return page
+        case .submenu(let next, _): return next
+        case .back: return .root
+        case .recent(let chosen): apply(chosen); return nil
+        case .clearAll: apply(.init(flags: [], ephemeral: nil)); return nil
+        }
     }
 }

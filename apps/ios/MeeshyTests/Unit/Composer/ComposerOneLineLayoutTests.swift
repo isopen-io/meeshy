@@ -178,13 +178,26 @@ final class ComposerOneLineLayoutTests: XCTestCase {
 
     func test_reduceSwipe_isPosedOnAddSendAndSticker_neverOnTheText() throws {
         let layout = try source("UniversalComposerBar+Layout.swift")
-        XCTAssertTrue(layout.contains("attachButton.modifier(reduceSwipe)"), "D1 : depuis (+)")
+        XCTAssertTrue(layout.contains("attachButton.modifier(plusHold).modifier(reduceSwipe)"), "D1 : depuis (+)")
         XCTAssertTrue(layout.contains("onSend: sendFromTrailingSlot)\n                            .modifier(reduceSwipe)"),
                       "D1 : depuis Envoyer et le sticker")
         let field = try source("UniversalComposerBar+Recording.swift")
         XCTAssertFalse(field.contains("reduceSwipe"), "D1 : jamais depuis le texte")
         let controls = try source("ComposerOneLineControls.swift")
         XCTAssertTrue(controls.contains("\"composer.reduce\""), "D4 : VoiceOver garde « Réduire »")
+    }
+
+    // MARK: - L'appui long sur (+) (G5, J1)
+
+    func test_plusHold_opensTheCamera_andItsReleaseDoesNotOpenThePanel() throws {
+        let line = try source("UniversalComposerBar+OneLine.swift")
+        XCTAssertTrue(line.contains("onHold: resolvedOnCamera.map { open in { oneLine.plusHeld = true"), "G5 : la caméra directement")
+        let attachments = try source("UniversalComposerBar+Attachments.swift")
+        guard let tap = attachments.range(of: "ComposerCameraPress.tapOpensCamera(longPressFired: oneLine.plusHeld)"),
+              let open = attachments.range(of: "showAttachmentCarousel(true)") else { return XCTFail("le toucher de (+) ne consulte pas la garde") }
+        XCTAssertLessThan(tap.lowerBound, open.lowerBound, "le relâcher d'un appui long n'ouvre pas aussi le panneau")
+        let controls = try source("ComposerOneLineControls.swift")
+        XCTAssertTrue(controls.contains(".accessibilityAction(named: Text(name), onHold)"), "J1 : VoiceOver a l'action nommée")
     }
 
     // MARK: - Le point violet (D3)

@@ -84,7 +84,7 @@ extension UniversalComposerBar {
         guard !characterBudget.blocksSend else { return HapticFeedback.error() } // #22490 : la frappe continue, rien ne part
         onAnyInteraction?()
         RecentEmojiStore.record(RecentEmojiHistory.emojis(in: text))
-        recordWandCombo()
+        wand.record()
 
         if let onCustomSend {
             onCustomSend()
