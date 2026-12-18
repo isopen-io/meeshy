@@ -204,7 +204,6 @@
         <item quantity="many">%1$d تأثيرات نشطة</item>
         <item quantity="other">%1$d تأثيرات نشطة</item>
     </plurals>
-    <string name="composer_emoji_door">الرموز التعبيرية</string>
     <string name="composer_emoji_large">فتح الرموز التعبيرية بالحجم الكبير</string>
     <string name="composer_mention_door">إشارة</string>
     <string name="composer_recent_accessDenied">تم رفض الوصول إلى الصور</string>
