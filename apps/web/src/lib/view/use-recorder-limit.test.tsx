@@ -47,13 +47,13 @@ const engine = (): RecorderEngine => ({
 
 type Recorder = ReturnType<typeof useRecorder>;
 
-function recording(limit?: { readonly maxMs: number; readonly onReached: (attachment: PendingAttachment) => void }) {
+function recording(limit?: { readonly maxMs: number; readonly onReached: (attachment: PendingAttachment) => void }, chosen: RecorderEngine = engine()) {
   const clock = { ms: 0 };
   const ticker: { callback: (() => void) | null } = { callback: null };
   const box: { recorder: Recorder | null } = { recorder: null };
   function Harness() {
     const recorder = useRecorder({
-      engine: engine(),
+      engine: chosen,
       now: () => clock.ms,
       interval: (callback) => {
         ticker.callback = callback;
@@ -87,7 +87,8 @@ function recording(limit?: { readonly maxMs: number; readonly onReached: (attach
       await Promise.resolve();
     });
   };
-  return { start, advanceTo, status };
+  const stop = () => box.recorder?.stop() ?? Promise.resolve(null);
+  return { start, advanceTo, status, stop };
 }
 
 describe('le vocal du fil s’arrête seul à 1:15 (#21184)', () => {
@@ -113,6 +114,30 @@ describe('le vocal du fil s’arrête seul à 1:15 (#21184)', () => {
     await take.advanceTo(75_000);
     await take.advanceTo(75_100);
     expect(reached).toHaveLength(1);
+  });
+
+  test('Envoyer pendant l’arrêt du plafond : la prise revient à Envoyer, jamais aussi au tiroir (revue de #24570)', async () => {
+    const reached: PendingAttachment[] = [];
+    const finish: { now: () => void } = { now: () => undefined };
+    const slow: RecorderEngine = {
+      ...engine(),
+      stop: () =>
+        new Promise((resolve) => {
+          finish.now = () => resolve({ blob: new Blob([new Uint8Array([1, 2, 3])]), mimeType: 'audio/webm' });
+        }),
+    };
+    const take = recording({ maxMs: VOICE_RECORDING_MAX_MS, onReached: (attachment) => reached.push(attachment) }, slow);
+    await take.start();
+    await take.advanceTo(75_000);
+    const sent = take.stop();
+    await act(async () => {
+      finish.now();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect((await sent)?.kind).toBe('audio');
+    expect(reached).toHaveLength(0);
+    expect(take.status()).toBe('idle');
   });
 
   test('sans plafond, rien ne s’arrête seul', async () => {

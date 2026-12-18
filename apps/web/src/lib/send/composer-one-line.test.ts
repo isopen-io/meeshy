@@ -18,6 +18,8 @@ import {
   offersSticker,
   pendingDot,
   sendVisible,
+  endsWithEmoji,
+  lineAboveAddRoom,
   type LineContext,
 } from './composer-one-line';
 
@@ -34,6 +36,7 @@ const context = (overrides: Partial<LineContext> = {}): LineContext => ({
   recording: false,
   audioAttached: false,
   hasText: false,
+  aboveAddRoom: 0,
   offer: LINE_OFFER_EVERYTHING,
   rowWidth: 0,
   ...overrides,
@@ -85,9 +88,9 @@ describe('le palier ne redescend pas d’un seul caractère au seuil (B5)', () =
 });
 
 describe('au repos, tout tient dans le champ (A1, A2, B1)', () => {
-  test('court et sans focus : micro, baguette, emoji, @ dans le champ, la photo au bout', () => {
+  test('court et sans focus : micro, baguette, @ dans le champ, la photo au bout — aucune porte emoji (iOS #24592)', () => {
     const placement = linePlacement(context());
-    expect(placement).toEqual({ mic: true, wand: 'field', emoji: true, mention: 'field', fieldEnd: 'photo', stickerOnRight: false });
+    expect(placement).toEqual({ mic: true, wand: 'field', mention: 'field', fieldEnd: 'photo', stickerOnRight: false });
     expect(aboveAddOf(placement)).toEqual([]);
   });
 
@@ -105,27 +108,66 @@ describe('au repos, tout tient dans le champ (A1, A2, B1)', () => {
     const placement = linePlacement(
       context({ offer: { voice: false, effects: false, emoji: false, mentions: false, camera: false, language: false } }),
     );
-    expect(placement).toEqual({ mic: false, wand: 'absent', emoji: false, mention: 'absent', fieldEnd: 'none', stickerOnRight: false });
+    expect(placement).toEqual({ mic: false, wand: 'absent', mention: 'absent', fieldEnd: 'none', stickerOnRight: false });
   });
 });
 
 describe('la ligne se libère quand le texte grandit (B2, B3)', () => {
-  test('long : le micro part, la baguette monte au-dessus de (+), l’emoji devient le sticker à droite', () => {
-    const placement = linePlacement(context({ stage: 'long', fieldFocused: true, wordCount: 3, hasText: true }));
+  test('long : le micro part, la baguette monte au-dessus de (+), le sticker paraît à droite', () => {
+    const placement = linePlacement(context({ stage: 'long', wordCount: 3, hasText: true }));
     expect(placement.mic).toBe(false);
     expect(placement.wand).toBe('aboveAdd');
-    expect(placement.emoji).toBe(false);
     expect(placement.stickerOnRight).toBe(true);
     expect(placement.mention).toBe('field');
-    expect(placement.fieldEnd).toBe('language');
+    expect(placement.fieldEnd).toBe('photo');
     expect(aboveAddOf(placement)).toEqual(['wand']);
   });
 
   test('très long : @ monte au-dessus de la baguette et le champ ne porte plus que du texte', () => {
-    const placement = linePlacement(context({ stage: 'veryLong', fieldFocused: true, wordCount: 4, hasText: true }));
+    const placement = linePlacement(context({ stage: 'veryLong', wordCount: 4, hasText: true }));
     expect(aboveAddOf(placement)).toEqual(['mention', 'wand']);
     expect(placement.fieldEnd).toBe('none');
     expect(fieldHasNoIcon(placement)).toBe(true);
+  });
+});
+
+describe('au focus, le champ ne porte que la langue (retour porteur #24546, iOS `ComposerOneLineLayout`)', () => {
+  test('ni micro, ni baguette, ni @ : la langue seule, quel que soit le palier', () => {
+    for (const stage of ['short', 'long'] as const) {
+      const placement = linePlacement(context({ stage, fieldFocused: true, wordCount: 2, hasText: true }));
+      expect({ stage, mic: placement.mic, wand: placement.wand, mention: placement.mention, fieldEnd: placement.fieldEnd }).toEqual({
+        stage,
+        mic: false,
+        wand: 'absent',
+        mention: 'absent',
+        fieldEnd: 'language',
+      });
+    }
+  });
+
+  test('la baguette puis @ remontent au-dessus de (+), selon la place que la hauteur du champ leur fait', () => {
+    expect(aboveAddOf(linePlacement(context({ fieldFocused: true, aboveAddRoom: 1 })))).toEqual(['wand']);
+    expect(aboveAddOf(linePlacement(context({ fieldFocused: true, aboveAddRoom: 2 })))).toEqual(['mention', 'wand']);
+    expect(aboveAddOf(linePlacement(context({ fieldFocused: true, aboveAddRoom: 5, offer: { ...LINE_OFFER_EVERYTHING, effects: false } })))).toEqual(['mention']);
+  });
+
+  test('le sticker à droite garde son palier long, focus ou non', () => {
+    expect(linePlacement(context({ stage: 'long', fieldFocused: true })).stickerOnRight).toBe(true);
+  });
+
+  test('pendant une prise, le focus ne change rien : la ligne est celle de la prise', () => {
+    const placement = linePlacement(context({ recording: true, fieldFocused: true }));
+    expect(placement.wand).toBe('field');
+    expect(placement.mention).toBe('field');
+    expect(placement.fieldEnd).toBe('photo');
+  });
+
+  test('la place au-dessus de (+) : une porte de 44 px et son écart par palier de hauteur au-delà de la ligne', () => {
+    expect(lineAboveAddRoom(0)).toBe(0);
+    expect(lineAboveAddRoom(47)).toBe(0);
+    expect(lineAboveAddRoom(91)).toBe(0);
+    expect(lineAboveAddRoom(92)).toBe(1);
+    expect(lineAboveAddRoom(140)).toBe(2);
   });
 });
 
@@ -153,11 +195,34 @@ describe('le bouton de droite : sticker ou Envoyer (A5, C1, C2)', () => {
     expect(offersSticker({ suggested: false, placement: long })).toBe(true);
   });
 
+  const keyboard = (overrides: Partial<Parameters<typeof sendVisible>[0]> = {}) =>
+    sendVisible({ hasContent: true, softwareKeyboardShown: true, touchPrimary: true, emojiPanelOpen: false, text: 'Bonjour', ...overrides });
+
   test('Envoyer paraît sans clavier logiciel, ou avec le panneau d’emojis ; jamais sans contenu', () => {
-    expect(sendVisible({ hasContent: true, softwareKeyboardShown: false, emojiPanelOpen: false })).toBe(true);
-    expect(sendVisible({ hasContent: true, softwareKeyboardShown: true, emojiPanelOpen: false })).toBe(false);
-    expect(sendVisible({ hasContent: true, softwareKeyboardShown: true, emojiPanelOpen: true })).toBe(true);
-    expect(sendVisible({ hasContent: false, softwareKeyboardShown: false, emojiPanelOpen: true })).toBe(false);
+    expect(keyboard({ softwareKeyboardShown: false })).toBe(true);
+    expect(keyboard()).toBe(false);
+    expect(keyboard({ emojiPanelOpen: true })).toBe(true);
+    expect(keyboard({ hasContent: false, softwareKeyboardShown: false, emojiPanelOpen: true })).toBe(false);
+  });
+
+  test('un texte qui finit par un emoji dit le clavier d’emojis, qui n’a pas de Retour : Envoyer paraît (A5, C2)', () => {
+    expect(keyboard({ text: 'Bonjour 😂' })).toBe(true);
+    expect(keyboard({ text: 'Bravo 👍🏽 ' })).toBe(true);
+    expect(keyboard({ text: 'On part 🇫🇷' })).toBe(true);
+    expect(keyboard({ text: 'Rendez-vous à 10' })).toBe(false);
+    expect(keyboard({ text: 'Meeshy®' })).toBe(false);
+  });
+
+  test('sans écran tactile, la vue qui rétrécit n’est pas un clavier : Envoyer reste (fenêtre raccourcie au bureau)', () => {
+    expect(keyboard({ touchPrimary: false })).toBe(true);
+  });
+
+  test('endsWithEmoji : le dernier graphème du texte, espaces de fin ignorés', () => {
+    expect(endsWithEmoji('😂')).toBe(true);
+    expect(endsWithEmoji('ok 👨‍👩‍👧')).toBe(true);
+    expect(endsWithEmoji('❤️')).toBe(true);
+    expect(endsWithEmoji('😂 merci')).toBe(false);
+    expect(endsWithEmoji('')).toBe(false);
   });
 });
 
@@ -180,7 +245,8 @@ describe('le compte de mots est celui du détecteur de langue (H1)', () => {
 
 /**
  * LA PLACE SOULAGE LE CHAMP (#24670) — à 320 px, les cinq portes du repos laissaient 14 px au texte, soit moins
- * qu'un doigt. La place déleste à son tour, mais JAMAIS en montant une porte au-dessus de `(+)` : la barre tient sur
+ * qu'un doigt. La porte emoji partie (iOS #24592), les quatre qui restent tiennent au repos ; c'est le bouton de
+ * droite d'un texte court, ou une rangée plus étroite, qui demande encore à la place de soulager. La place déleste à son tour, mais JAMAIS en montant une porte au-dessus de `(+)` : la barre tient sur
  * une ligne au repos (§ A), et une porte promue en colonne coûte une seconde rangée — 110 px mesurés contre 72.
  */
 describe('la place soulage le champ (#24670)', () => {
@@ -192,41 +258,48 @@ describe('la place soulage le champ (#24670)', () => {
     expect(linePlacement(a(0)).fieldEnd).toBe('photo');
   });
 
-  test('à 375 et 390 px de contenu, les cinq portes du repos tiennent : rien n’est retiré', () => {
+  test('à 375 et 390 px de contenu, les portes du repos tiennent : rien n’est retiré', () => {
     for (const largeur of [375 - 24, 390 - 24, 430 - 24]) {
       expect(linePlacement(a(largeur)).mic).toBe(true);
       expect(champ(a(largeur))).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
     }
   });
 
-  test('à 320 px, le micro quitte la barre — et RIEN d’autre ne bouge', () => {
+  test('à 320 px, sans porte emoji (iOS #24592), les quatre portes du repos tiennent : rien n’est retiré', () => {
     const placement = linePlacement(a(320 - 24));
-    expect(placement.mic).toBe(false);
-    expect(placement.emoji).toBe(true);
+    expect(placement.mic).toBe(true);
+    expect(placement.wand).toBe('field');
     expect(placement.mention).toBe('field');
     expect(placement.fieldEnd).toBe('photo');
+    expect(champ(a(320 - 24))).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
   });
 
   test('aucun soulagement ne monte une porte au-dessus de (+) : la ligne reste UNE ligne', () => {
     for (const largeur of [320 - 24, 280, 200, 120]) {
-      expect(aboveAddOf(linePlacement(a(largeur)))).toEqual([]);
-      expect(linePlacement(a(largeur)).wand).toBe('field');
+      for (const hasText of [false, true]) {
+        expect(aboveAddOf(linePlacement(a(largeur, { hasText })))).toEqual([]);
+        expect(linePlacement(a(largeur, { hasText })).wand).toBe('field');
+      }
     }
   });
 
-  test('à 320 px, le champ soulagé garde au moins son plancher', () => {
-    expect(champ(a(320 - 24))).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
-  });
-
-  test('un texte court occupe le bouton de droite : la fin du champ se vide à son tour', () => {
+  test('à 320 px, un texte court occupe le bouton de droite : le micro quitte la barre — et RIEN d’autre ne bouge', () => {
     const placement = linePlacement(a(320 - 24, { hasText: true }));
     expect(placement.mic).toBe(false);
-    expect(placement.fieldEnd).toBe('none');
+    expect(placement.mention).toBe('field');
+    expect(placement.fieldEnd).toBe('photo');
     expect(champ(a(320 - 24, { hasText: true }))).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
   });
 
+  test('plus étroit encore, la fin du champ se vide à son tour', () => {
+    const placement = linePlacement(a(280, { hasText: true }));
+    expect(placement.mic).toBe(false);
+    expect(placement.fieldEnd).toBe('none');
+    expect(champ(a(280, { hasText: true }))).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
+  });
+
   test('le besoin se compte sur les portes OFFERTES : sans caméra ni mention, le micro reste à 320 px', () => {
-    expect(linePlacement(a(320 - 24, { offer: { ...LINE_OFFER_EVERYTHING, camera: false, mentions: false } })).mic).toBe(true);
+    expect(linePlacement(a(320 - 24, { hasText: true, offer: { ...LINE_OFFER_EVERYTHING, camera: false, mentions: false } })).mic).toBe(true);
   });
 
   test('la place ne RECHARGE jamais une ligne que le texte a dépouillée', () => {

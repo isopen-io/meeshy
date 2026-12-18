@@ -25,8 +25,6 @@ const esComposerLine = {
   'composer.wand.effect.pulse': 'Pulso',
   'composer.wand.effect.rainbow': 'Arcoíris',
   'composer.wand.effect.sparkle': 'Destello',
-  'composer.line.emoji': 'Emojis',
-  'composer.line.emoji.hold': 'Pulsación larga o Mayús+F10: emojis a pantalla completa',
   'composer.line.emojiRail': 'Emojis para insertar',
   'composer.line.mention': 'Mencionar a alguien',
   'composer.line.photo': 'Hacer una foto',
