@@ -35,7 +35,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.screen.KernelRootLaw
 import me.meeshy.core.kernel.screen.KernelSettingsPage
-import me.meeshy.core.kernel.screen.KernelThumbnailLaw
 import me.meeshy.core.kernel.screen.KernelUnlockLaw
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
@@ -105,7 +104,7 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
     val thumbnails = remember(state.epoch) { KernelThumbnails() }
     DisposableEffect(thumbnails) { onDispose { thumbnails.clear() } }
     LaunchedEffect(thumbnails, state.openedCategories, library) {
-        thumbnails.retain(state.openedCategories, KernelThumbnailLaw.Listing.of(library))
+        thumbnails.retain(state.openedCategories, library)
     }
     LaunchedEffect(state.phase) {
         if (state.phase != KernelPhase.Open) {

@@ -57,6 +57,7 @@ import me.meeshy.core.kernel.screen.KernelDuration
 import me.meeshy.core.kernel.screen.KernelThumbnailLaw
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelEntry
+import me.meeshy.core.kernel.vault.KernelLibraryState
 import me.meeshy.core.kernel.vault.KernelSelection
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.component.kit.MeeshyStateBlock
@@ -105,9 +106,9 @@ internal class KernelThumbnails {
      * N'y restent que les vignettes qu'on peut encore montrer ([KernelThumbnailLaw]) : un dossier refermé (sa minute de
      * grâce passée) emporte les siennes, un élément retiré la sienne seulement.
      */
-    fun retain(readable: Set<KernelCategory>, listed: KernelThumbnailLaw.Listing) {
-        val gone = synchronized(categories) { KernelThumbnailLaw.evicted(categories.toMap(), readable, listed) }
-        gone.forEach(::erase)
+    fun retain(readable: Set<KernelCategory>, library: KernelLibraryState) {
+        val held = synchronized(categories) { categories.toMap() }
+        KernelThumbnailLaw.evicted(held, readable, library).forEach(::erase)
     }
 
     fun clear() {
