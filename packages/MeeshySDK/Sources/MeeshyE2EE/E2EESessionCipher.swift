@@ -50,6 +50,10 @@ public protocol E2EESessionCipherProviding: Sendable {
     /// La clé d'identité que cet appareil connaît pour l'adresse (TOFU).
     func remoteIdentity(of address: E2EEDeviceAddress) throws -> Data?
     func deleteSession(with address: E2EEDeviceAddress) throws
+    /// Les appareils de ce contact sont désormais CONNUS (#24342) : une remise
+    /// vient de les servir tous. Un numéro d'appareil jamais vu ensuite laisse
+    /// une trace « appareil ajouté » (`E2EEPeerIdentityChange`).
+    func rememberDevicesAsKnown(of userId: String) throws
     func encrypt(_ plaintext: Data, for address: E2EEDeviceAddress) throws -> E2EECiphertext
     func decrypt(_ ciphertext: E2EECiphertext, from address: E2EEDeviceAddress) throws -> Data
     /// Déchiffre ET range ce que `persist` tire du clair dans la MÊME
@@ -110,6 +114,13 @@ public final class E2EESessionCipher: E2EESessionCipherProviding {
     public func deleteSession(with address: E2EEDeviceAddress) throws {
         let remote = try address.protocolAddress()
         try underLock { transaction in try store.deleteSession(for: remote, context: transaction) }
+    }
+
+    /// Écrit une fois par contact : la lecture qui précède épargne une écriture à chaque envoi.
+    public func rememberDevicesAsKnown(of userId: String) throws {
+        let known = try vault.read { transaction in try E2EEPeerIdentityRecords.devicesAreKnown(of: userId, in: transaction) }
+        guard !known else { return }
+        try vault.write { transaction in try E2EEPeerIdentityRecords.rememberDevices(of: userId, in: transaction) }
     }
 
     public func encrypt(_ plaintext: Data, for address: E2EEDeviceAddress) throws -> E2EECiphertext {

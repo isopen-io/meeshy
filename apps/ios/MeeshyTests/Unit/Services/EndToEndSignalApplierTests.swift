@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import MeeshyE2EE
 import MeeshySDK
@@ -81,6 +82,27 @@ final class EndToEndSignalApplierTests: XCTestCase {
         }
     }
 
+    /// Ce que le coffre dit des changements non lus d'un contact : `unsettled`
+    /// nomme ceux dont un changement n'est pas lu (ou que le coffre ne sait pas dire).
+    nonisolated final class PeerSecurityStub: EndToEndPeerSecurityProviding, @unchecked Sendable {
+        private let lock = NSLock()
+        private let unsettled: Set<String>
+        private var asked: [String] = []
+
+        init(unsettled: Set<String> = []) { self.unsettled = unsettled }
+
+        func unreadSecurityChanges(of peerUserId: String, as account: String) async -> [E2EEPeerIdentityChange] { [] }
+        func markSecurityChangesRead(_ ids: Set<String>, of peerUserId: String, as account: String) async {}
+
+        func hasUnsettledSecurityChange(of peerUserId: String, as account: String) async -> Bool {
+            lock.withLock { asked.append(peerUserId) }
+            return unsettled.contains(peerUserId)
+        }
+
+        var securityRevisions: AnyPublisher<Void, Never> { Empty().eraseToAnyPublisher() }
+        var askedPeers: [String] { lock.withLock { asked } }
+    }
+
     private func received(_ action: E2EESignalAction, from sender: String, id: String = "s1", sentAt: Date = Date()) -> E2EEReceivedSignal {
         E2EEReceivedSignal(
             signalId: id, conversationId: conversation, senderUserId: sender, senderDeviceId: 1,
@@ -94,11 +116,67 @@ final class EndToEndSignalApplierTests: XCTestCase {
 
     private func applier(
         _ signals: SignalingStub, vault: [String: E2EEPlaintextEntry], persistence: PersistenceSpy,
-        typing: @escaping @MainActor @Sendable (EndToEndTypingSignal) -> Void = { _ in }
+        typing: @escaping @MainActor @Sendable (EndToEndTypingSignal) -> Void = { _ in },
+        peerSecurity: PeerSecurityStub = PeerSecurityStub()
     ) -> EndToEndSignalApplier {
         let plaintexts = MockEndToEndMessaging()
         vault.forEach { plaintexts.store($0.value, for: $0.key) }
-        return EndToEndSignalApplier(signaling: signals, plaintexts: plaintexts, persistence: { persistence }, typing: typing)
+        return EndToEndSignalApplier(signaling: signals, plaintexts: plaintexts, persistence: { persistence }, typing: typing, peerSecurity: peerSecurity)
+    }
+
+    // MARK: - Une suppression signée d'une clé pas encore lue (#13196)
+
+    func test_drain_deletionFromAPeerWhoseKeyChangeIsUnread_masksWithoutEmptyingTheVault() async {
+        let signals = SignalingStub([received(.deleteForEveryone(target: "m1"), from: peer)])
+        let spy = PersistenceSpy()
+
+        await applier(signals, vault: ["m1": message(by: peer)], persistence: spy, peerSecurity: PeerSecurityStub(unsettled: [peer]))
+            .drain(as: me)
+
+        let calls = await spy.calls
+        XCTAssertEqual(calls, ["deleted:m1:announced"], "la ligne se masque, le clair reste au coffre")
+        XCTAssertEqual(signals.settledIds, ["s1"])
+    }
+
+    func test_drain_deletionFromAPeerWithNothingUnread_stillEmptiesTheVault() async {
+        let signals = SignalingStub([received(.deleteForEveryone(target: "m1"), from: peer)])
+        let spy = PersistenceSpy()
+        let security = PeerSecurityStub()
+
+        await applier(signals, vault: ["m1": message(by: peer)], persistence: spy, peerSecurity: security).drain(as: me)
+
+        let calls = await spy.calls
+        XCTAssertEqual(calls, ["deleted:m1:auth"])
+        XCTAssertEqual(security.askedPeers, [peer], "la garde a bien été interrogée")
+    }
+
+    func test_drain_myOwnDeletionFromAnotherDevice_isNeverHeldByAPeerAlert() async {
+        let signals = SignalingStub([received(.deleteForEveryone(target: "m1"), from: me)])
+        let spy = PersistenceSpy()
+        let security = PeerSecurityStub(unsettled: [me, peer])
+
+        await applier(signals, vault: ["m1": message(by: me)], persistence: spy, peerSecurity: security).drain(as: me)
+
+        let calls = await spy.calls
+        XCTAssertEqual(calls, ["deleted:m1:auth"])
+        XCTAssertEqual(security.askedPeers, [], "mes appareils passent par l'épingle, pas par l'alerte")
+    }
+
+    func test_drain_reactionFromAPeerWhoseKeyChangeIsUnread_appliesAsBefore() async {
+        let signals = SignalingStub([received(.reaction(target: "m1", emoji: "👍", removed: false), from: peer)])
+        let spy = PersistenceSpy()
+        let security = PeerSecurityStub(unsettled: [peer])
+
+        await applier(signals, vault: ["m1": message(by: me)], persistence: spy, peerSecurity: security).drain(as: me)
+
+        let calls = await spy.calls
+        XCTAssertEqual(calls, ["react:m1:👍:\(peer)"])
+        XCTAssertEqual(security.askedPeers, [], "seule la suppression pour tous est gardée")
+    }
+
+    func test_erasureOrigin_unsettledChange_isAnnounced_otherwiseAuthenticated() {
+        XCTAssertEqual(EndToEndSignalErasure.origin(senderHasUnsettledChange: true), .announced)
+        XCTAssertEqual(EndToEndSignalErasure.origin(senderHasUnsettledChange: false), .authenticated)
     }
 
     func test_theAuthorsDeletion_erasesTheMessage_authenticated() async {

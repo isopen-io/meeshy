@@ -41,6 +41,14 @@ nonisolated struct EndToEndTypingSignal: Equatable, Sendable {
 /// effacements AUTHENTIFIÉS : elles vident le coffre (la file de #13001). Un
 /// signal qui devance son message attend, au plus `awaitLimit`.
 ///
+/// **Une suppression pour tous ne vide pas le coffre tant qu'un changement chez
+/// son expéditeur n'est pas lu** (#13196). libsignal authentifie la clé de
+/// l'appareil, et le TOFU avec alerte accepte une clé remplacée ou un appareil
+/// ajouté : un serveur qui se fait passer pour le contact signerait donc une
+/// suppression « de l'auteur ». Tant que l'utilisateur n'a pas lu l'alerte, la
+/// ligne se MASQUE et le clair reste au coffre, comme pour une annonce de la
+/// passerelle (#13060) ; un coffre qui ne répond pas vaut « non lu ».
+///
 /// Ce lot applique la suppression pour tous, la vue unique, la réaction,
 /// l'épinglage et la frappe. La modification, les accusés et la progression de
 /// lecture sont reconnus et réglés sans effet : leur application suit (#13142).
@@ -49,7 +57,8 @@ actor EndToEndSignalApplier {
         signaling: EndToEndMessagingRuntime.shared,
         plaintexts: EndToEndMessagingRuntime.shared,
         persistence: { DependencyContainer.shared.messagePersistence },
-        typing: { MessageSocketManager.shared.deliverEndToEndTyping($0) }
+        typing: { MessageSocketManager.shared.deliverEndToEndTyping($0) },
+        peerSecurity: EndToEndMessagingRuntime.shared
     )
 
     /// La rétention des enveloppes de la passerelle : au-delà, le message visé ne viendra plus.
@@ -61,6 +70,7 @@ actor EndToEndSignalApplier {
     private let plaintexts: any EndToEndMessagingProviding
     private let persistence: @MainActor @Sendable () async -> any EndToEndSignalPersisting
     private let typing: @MainActor @Sendable (EndToEndTypingSignal) -> Void
+    private let peerSecurity: any EndToEndPeerSecurityProviding
     private let now: @Sendable () -> Date
 
     init(
@@ -68,12 +78,14 @@ actor EndToEndSignalApplier {
         plaintexts: any EndToEndMessagingProviding,
         persistence: @escaping @MainActor @Sendable () async -> any EndToEndSignalPersisting,
         typing: @escaping @MainActor @Sendable (EndToEndTypingSignal) -> Void,
+        peerSecurity: any EndToEndPeerSecurityProviding,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.signaling = signaling
         self.plaintexts = plaintexts
         self.persistence = persistence
         self.typing = typing
+        self.peerSecurity = peerSecurity
         self.now = now
     }
 
@@ -86,12 +98,14 @@ actor EndToEndSignalApplier {
         let store = await persistence()
         // Une base illisible ne situe aucun message : chaque signal visé attend ou se rejette, rien ne s'applique ailleurs.
         let rows = (try? await store.conversationIds(of: targetIds)) ?? [:]
+        let unsettled = await unsettledSenders(of: pending, as: account)
         var settled: [String] = []
         for received in pending {
             let target = received.signal.action.target.flatMap { entries[$0] }
             switch E2EESignalAuthority.verdict(for: received, localUserId: account, target: target, conversationOf: { rows[$0] }) {
             case .apply:
-                if await apply(received, to: store) { settled.append(received.signalId) }
+                let erasure = EndToEndSignalErasure.origin(senderHasUnsettledChange: unsettled.contains(received.senderUserId))
+                if await apply(received, to: store, erasure: erasure) { settled.append(received.signalId) }
             case .reject(let reason):
                 Logger.e2ee.warning("e2ee signal refused id=\(received.signalId, privacy: .public) reason=\(reason.rawValue, privacy: .public)")
                 settled.append(received.signalId)
@@ -100,6 +114,19 @@ actor EndToEndSignalApplier {
             }
         }
         await signaling.settleSignals(settled, as: account)
+    }
+
+    /// Les expéditeurs d'une suppression pour tous dont un changement de clé ou
+    /// d'appareil n'est pas lu. Mes propres appareils n'y sont jamais : ils
+    /// passent par l'épingle, pas par l'alerte.
+    private func unsettledSenders(of pending: [E2EEReceivedSignal], as account: String) async -> Set<String> {
+        let senders = Set(pending.filter { EndToEndSignalErasure.isGuarded($0, localUserId: account) }.map(\.senderUserId))
+        var unsettled: Set<String> = []
+        for sender in senders {
+            guard await peerSecurity.hasUnsettledSecurityChange(of: sender, as: account) else { continue }
+            unsettled.insert(sender)
+        }
+        return unsettled
     }
 
     /// Les messages qu'un signal nomme : sa cible, ou les messages d'un accusé.
@@ -117,12 +144,14 @@ actor EndToEndSignalApplier {
     }
 
     /// `false` quand la base a refusé « pas maintenant » : le signal reste en attente.
-    private func apply(_ received: E2EEReceivedSignal, to store: any EndToEndSignalPersisting) async -> Bool {
+    private func apply(
+        _ received: E2EEReceivedSignal, to store: any EndToEndSignalPersisting, erasure: PlaintextErasureOrigin
+    ) async -> Bool {
         let sentAt = Self.date(received.signal.sentAt)
         do {
             switch received.signal.action {
             case .deleteForEveryone(let target):
-                try await store.markDeleted(localId: target, deletedAt: sentAt, sparingOpenedViewOnce: false, expired: false, origin: .authenticated)
+                try await store.markDeleted(localId: target, deletedAt: sentAt, sparingOpenedViewOnce: false, expired: false, origin: erasure)
             case .viewOnceOpened(let target):
                 try await store.markViewOnceOpened(localId: target, at: sentAt, origin: .authenticated)
             case .reaction(let target, let emoji, let removed):
@@ -150,6 +179,22 @@ actor EndToEndSignalApplier {
             Logger.e2ee.warning("e2ee signal not applied id=\(received.signalId, privacy: .public): \(String(describing: type(of: error)), privacy: .public)")
             return false
         }
+    }
+}
+
+/// Ce qu'une suppression pour tous fait du CLAIR (#13196) : authentifiée, elle
+/// vide le coffre ; signée d'un contact dont un changement de clé ou d'appareil
+/// n'est pas lu, elle masque la ligne et laisse le clair où il est.
+nonisolated enum EndToEndSignalErasure {
+    static func origin(senderHasUnsettledChange: Bool) -> PlaintextErasureOrigin {
+        senderHasUnsettledChange ? .announced : .authenticated
+    }
+
+    /// Seule la suppression pour tous d'un CONTACT est gardée : la vue unique ne
+    /// se consomme que depuis mes appareils, dont la clé est épinglée.
+    static func isGuarded(_ received: E2EEReceivedSignal, localUserId: String) -> Bool {
+        guard case .deleteForEveryone = received.signal.action else { return false }
+        return received.senderUserId.lowercased() != localUserId.lowercased()
     }
 }
 

@@ -39,6 +39,8 @@ public enum E2EESealError: Error, Equatable {
 /// Modèle de menace : serveur compromis. Il ne reçoit que des chiffrés ; il
 /// peut annoncer un appareil de trop sur le compte du CORRESPONDANT (TOFU,
 /// jusqu'à la vérification du numéro de sécurité, #12520), jamais sur le mien.
+/// Après la première remise, cet appareil de trop ne passe plus en silence :
+/// il laisse une trace que le fil dit (#24342).
 public protocol E2EEMessageSealing: Sendable {
     func seal(_ content: E2EEContent, to peerUserId: String) async throws -> E2EESealedMessage
     /// Scelle, remet par `deliver`, et résout jusqu'à `maxAttempts` refus Sesame.
@@ -132,7 +134,12 @@ public final class E2EEMessageSealer: E2EEMessageSealing, E2EESignalSealing {
         for _ in 1...Self.maxAttempts {
             let sealed = try await seal(plaintext: plaintext, to: peerUserId, isTyping: isTyping)
             do {
-                return try await deliver(sealed)
+                let delivered = try await deliver(sealed)
+                // La passerelle a accepté cette liste d'appareils (Sesame) : ce
+                // sont ceux qu'on connaît au contact, un numéro jamais vu ensuite
+                // se dira (#24342). Un coffre qui refuse ne fait pas échouer l'envoi.
+                _ = try? cipher.rememberDevicesAsKnown(of: peerUserId)
+                return delivered
             } catch let mismatch as E2EEDevicesMismatch {
                 // Dans la file (R-2) : un scellement qui a déjà retenu cet
                 // appareil ne voit pas sa session effacée sous lui.
