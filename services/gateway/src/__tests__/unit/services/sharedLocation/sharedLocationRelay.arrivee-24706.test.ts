@@ -157,6 +157,22 @@ describe('le direct — chaque lecteur reçoit ce que sa précision lui ouvre', 
   });
 });
 
+describe('la liste seule (#19288) — retirer quelqu\'un ne rejoue rien chez ceux qui restent', () => {
+  it('l\'Ami exact qui reste ne reçoit rien, même quand le partage porte une arrivée', async () => {
+    const m = monde();
+    await startSharedLocation(m.deps, EMETTEUR, { recipients: TOUS, durationMinutes: 480, position: PARIS });
+    await updateSharedLocation(m.deps, EMETTEUR, EN_ROUTE);
+    m.avancer(10 * 60_000);
+    m.emissions.length = 0;
+
+    await startSharedLocation(m.deps, EMETTEUR, { recipients: [{ userId: AMI, precision: 'exact' }, { userId: PROCHE, precision: 'neighborhood' }], durationMinutes: 480 });
+
+    expect(m.vers(AMI)).toEqual([]);
+    expect(m.vers(PROCHE)).toEqual([]);
+    expect(m.vers(SANG).map((e) => e.event)).toEqual([SERVER_EVENTS.SHARED_LOCATION_ENDED]);
+  });
+});
+
 describe('un point choisi à la main n\'a pas d\'arrivée', () => {
   it('la clé est retirée au démarrage : rien n\'est rangé, rien n\'est servi', async () => {
     const m = monde();

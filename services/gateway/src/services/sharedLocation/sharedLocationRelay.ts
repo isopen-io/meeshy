@@ -299,11 +299,12 @@ const sameServed = (a: SharedLocationChangedEventData | null, b: SharedLocationC
   a.arrival?.arrivesAt === b.arrival?.arrivesAt &&
   a.arrival?.remainingMeters === b.arrival?.remainingMeters;
 
-/** Deux projections identiques, champ pour champ (heure, échéance et début compris). */
+/** Deux projections identiques, champ pour champ (heure, échéance et début compris) ; l'arrivée, objet, par valeur (#24706). */
 const sameProjection = (a: SharedLocationChangedEventData, b: SharedLocationChangedEventData | null): boolean => {
   if (b === null) return false;
   const keys = Object.keys(a) as (keyof SharedLocationChangedEventData)[];
-  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+  const sameArrival = a.arrival?.arrivesAt === b.arrival?.arrivesAt && a.arrival?.remainingMeters === b.arrival?.remainingMeters;
+  return keys.length === Object.keys(b).length && sameArrival && keys.every((key) => key === 'arrival' || a[key] === b[key]);
 };
 
 /**
