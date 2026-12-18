@@ -129,6 +129,11 @@ export type LinkUnfurl = {
    * endroit (`unfurlRobotsDirective`).
    */
   readonly indexable?: boolean;
+  /**
+   * La fin de vie d'un contenu éphémère (#22435) : une story indexée dit aux moteurs
+   * quand la retirer (`unavailable_after`). Absent : le contenu ne s'éteint pas seul.
+   */
+  readonly availableUntil?: Date;
   /** L'adresse canonique du contenu que la page décrit — celle de sa nature, même dépliée par `/l/<jeton>`. */
   readonly canonicalUrl?: string;
   /** La seconde image, carrée, annoncée après la large. */
@@ -145,8 +150,10 @@ export const UNFURL_ROBOTS_INDEX = 'index, follow, max-image-preview:large';
 export const UNFURL_ROBOTS_NOINDEX = 'noindex, nofollow';
 
 /** Ce que la page dit aux moteurs, dans sa balise comme dans son en-tête `X-Robots-Tag`. */
-export function unfurlRobotsDirective(unfurl: Pick<LinkUnfurl, 'indexable'>): string {
-  return unfurl.indexable === true ? UNFURL_ROBOTS_INDEX : UNFURL_ROBOTS_NOINDEX;
+export function unfurlRobotsDirective(unfurl: Pick<LinkUnfurl, 'indexable' | 'availableUntil'>): string {
+  if (unfurl.indexable !== true) return UNFURL_ROBOTS_NOINDEX;
+  if (unfurl.availableUntil === undefined) return UNFURL_ROBOTS_INDEX;
+  return `${UNFURL_ROBOTS_INDEX}, unavailable_after: ${unfurl.availableUntil.toISOString()}`;
 }
 
 const JSON_LD_UNSAFE = /[<>&\u2028\u2029]/g;

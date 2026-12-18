@@ -405,6 +405,7 @@ export function composeContentUnfurl(params: {
     video,
     audio,
     indexable: params.indexable === true,
+    ...(source.expiresAt === null ? {} : { availableUntil: source.expiresAt }),
     canonicalUrl: url,
     squareImage,
     article: { authorUrl },

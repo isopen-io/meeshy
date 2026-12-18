@@ -24,7 +24,7 @@ La directive #21168 (2026-11-30) a ouvert les contenus publics aux moteurs : `ro
 ### Conséquences
 
 - Un moteur et un humain reçoivent deux documents à la même adresse (rendu dynamique). La réponse porte `Vary: User-Agent` et un cache partagé d'une minute (#20211) : un contenu passé en privé sort de la page à la requête suivante, et de l'index au prochain passage du moteur, qui lit alors `noindex`.
-- Une story indexée expire : sa page redevient générique et `noindex`. Aucune date d'expiration n'est annoncée (`unavailable_after`) dans ce lot.
+- Une story indexée expire : sa page redevient générique et `noindex`. Tant qu'elle vit, sa directive annonce sa fin (`unavailable_after: <expiration ISO 8601>`, décision porteur du 2026-12-18, #22435). Aucun compte X de la marque n'est annoncé (`twitter:site` absent) tant qu'il n'existe pas.
 - `twitter:site` n'est pas émis : le dépôt ne déclare aucun compte de marque. `hreflang` non plus : la langue de la page se lit sur `Accept-Language` à une seule adresse.
 - Aucun sitemap ne liste les contenus : un moteur les découvre par les liens. C'est un lot à part.
 
