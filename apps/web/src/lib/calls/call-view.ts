@@ -2,6 +2,7 @@ import type { CallErrorCode } from '@meeshy/shared/types/video-call';
 
 import type { InterfaceCatalogKey } from '@/lib/i18n-catalog';
 
+import { RELAY_REQUIRED } from './call-address-privacy';
 import { type ActiveCall, type CallEndReason, type CallMember } from './call-store';
 
 /**
@@ -29,7 +30,10 @@ export const END_REASON_KEY: Readonly<Record<CallEndReason, PlainCallKey>> = {
  * Les refus de PRINCIPE de la passerelle (#8073) : un code typé qui a son
  * propre motif, et qu'un nouvel essai rencontrerait à l'identique.
  */
-const REFUSAL_KEYS: ReadonlyMap<string, PlainCallKey> = new Map<CallErrorCode, PlainCallKey>([['CALLEE_REFUSES_NON_CONTACTS', 'call.ended.refusedNonContacts']]);
+const REFUSAL_KEYS: ReadonlyMap<string, PlainCallKey> = new Map<CallErrorCode | typeof RELAY_REQUIRED, PlainCallKey>([
+  ['CALLEE_REFUSES_NON_CONTACTS', 'call.ended.refusedNonContacts'],
+  [RELAY_REQUIRED, 'call.ended.relayRequired'],
+]);
 
 const refusalKeyOf = (detail: string | null): PlainCallKey | null => (detail === null ? null : (REFUSAL_KEYS.get(detail) ?? null));
 

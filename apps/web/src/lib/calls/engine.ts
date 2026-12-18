@@ -23,6 +23,7 @@ import {
 import { createTelemetry, markCaptions, markConnected, markNegotiating, markReconnecting, type CallReports } from './call-analytics';
 import { mediaFailureOf, stopStream, type Facing, type MediaFailure } from './call-media';
 import { createJoinFlights, type EffetDuRefus, type JoinSettings } from './join-flights';
+import { RELAY_REQUIRED } from './call-address-privacy';
 import {
   adoptJoinedSession,
   callStore,
@@ -439,6 +440,11 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
         if (token === generation) onLinkState(userId, state);
       },
       onChannel: (channel) => (token === generation ? captions()?.attach(userId, channel) : undefined),
+      onRelayMissing: () => {
+        if (token !== generation) return;
+        leaveServer();
+        finish('failed', RELAY_REQUIRED);
+      },
     });
     session.links.set(userId, link);
     return link;
