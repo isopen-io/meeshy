@@ -201,6 +201,9 @@ internal fun ChatComposer(
     }
     // La baguette ouvre son menu dans la bande au-dessus du champ (E1) ; l'emoji du champ y ouvre sa rangée (F1).
     var wandPage by remember { mutableStateOf<ComposerWandMenu.Page?>(null) }
+    // La page que la bande dessine encore pendant sa sortie : fermer le menu ne la relit jamais à `null` (#24537).
+    val wandPageShown = remember { RetainedWandPage() }
+    wandPage?.let { wandPageShown.page = it }
     var emojiRailOpen by remember { mutableStateOf(false) }
     // La flèche de la pilule d'enregistrement envoie TOUT DE SUITE (iOS) : la prise rejoint le
     // plateau, puis part dès que sa préparation est finie ; le stop, lui, la laisse au plateau.
@@ -520,7 +523,7 @@ internal fun ChatComposer(
                         },
                         onMoreEmojis = openLargeEmojis,
                     ) {
-                        wandPage?.let { page ->
+                        (wandPage ?: wandPageShown.page).let { page ->
                             ComposerWandBand(
                                 page = page,
                                 effects = effects,
@@ -772,3 +775,6 @@ private const val VOICE_SEND_TIMEOUT_MS = 15_000L
 
 /** Les frames laissées au champ pour revenir d'une barre repliée avant de lui donner le focus. */
 private const val FOCUS_RETRY_FRAMES = 6
+
+/** La dernière page du menu de la baguette : la bande la dessine encore pendant que le menu sort. */
+private class RetainedWandPage(var page: ComposerWandMenu.Page = ComposerWandMenu.Page.ROOT)
