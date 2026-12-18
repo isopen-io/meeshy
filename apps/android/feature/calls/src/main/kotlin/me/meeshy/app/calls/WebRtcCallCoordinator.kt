@@ -410,9 +410,9 @@ class WebRtcCallCoordinator @Inject constructor(
 
     /**
      * Le budget d'une tentative de reconnexion a expiré (escalade du VM) :
-     * force un restart ICE frais — couvre le stall DISCONNECTED qui ne dégénère
-     * jamais en FAILED (donc jamais restarté spontanément) et l'offre de
-     * restart perdue en route. Inerte hors stall.
+     * force un restart ICE frais — couvre le pair resté DISCONNECTED après la
+     * relance de l'échéance (le moniteur n'en relance pas d'autre pendant un
+     * cycle ouvert) et l'offre de restart perdue en route. Inerte hors stall.
      */
     fun retryIceRestart() {
         if (!iceMonitor.stalled) return
