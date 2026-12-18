@@ -1,31 +1,40 @@
 package me.meeshy.app.calls
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import me.meeshy.app.calls.CallDisconnectDebounce.Verdict
 import me.meeshy.sdk.call.WebRtcEngine
 import me.meeshy.sdk.socket.CallSignalManager
-import org.webrtc.PeerConnection
+import org.webrtc.PeerConnection.PeerConnectionState
 
 /**
  * Réconciliation ICE ↔ FSM/serveur — le maillon résilience : avant lui, un
  * handoff réseau (WiFi→LTE) figeait le média Android pour toujours, l'appel
  * restant « actif » côté serveur (les heartbeats de la socket survivent au média
  * mort). Parité iOS `CallManager` :
- *  - `DISCONNECTED` mid-call = stall transitoire (souvent auto-guéri) — FSM
- *    Reconnecting + `call:reconnecting` (le serveur suspend son cleanup), sans
- *    restart : s'il dégénère, `FAILED` suit et restart alors.
- *  - `FAILED` mid-call = restart ICE immédiat (et renégociation par l'APPELANT
- *    INITIAL seul, anti-glare — c'est le [restartIce] fourni qui le décide).
- *  - retour `CONNECTED`/`COMPLETED` après un stall = `call:reconnected` +
- *    MediaConnected (FSM Reconnecting → Connected).
+ * L'autorité est l'état de connexion COMPLET du pair (`PeerConnectionState`, ICE + DTLS), comme iOS
+ * `RTCPeerConnectionState` ; l'état ICE n'est plus qu'un diagnostic (journal réseau).
+ *  - `DISCONNECTED` mid-call = souffle transitoire (souvent auto-guéri) : débouncé
+ *    [CallDisconnectDebounce.DISCONNECT_DEBOUNCE_MS] (3,5 s, iOS `disconnectDebounceSeconds`). Une coupure qui
+ *    guérit avant l'échéance n'émet rien : ni signal, ni libellé, ni tentative consommée. À l'échéance, toujours
+ *    coupé : FSM Reconnecting + `call:reconnecting` + restart ICE.
+ *  - `FAILED` mid-call = cycle + restart ICE immédiats (renégociation par l'APPELANT INITIAL seul, anti-glare —
+ *    c'est le [restartIce] fourni qui le décide).
+ *  - retour `CONNECTED` après un stall = `call:reconnected` + MediaConnected (FSM Reconnecting → Connected).
  * L'ICE pré-connexion (checking initial) reste hors sujet : c'est la phase
  * Connecting de la FSM, pas un stall.
  */
 internal class CallIceStateMonitor(
     private val engine: WebRtcEngine,
     private val signals: CallSignalManager,
+    private val debounceMs: Long = CallDisconnectDebounce.DISCONNECT_DEBOUNCE_MS,
 ) {
+    private var pendingDisconnect: Job? = null
+
     private var callId: String = ""
     private var selfId: String = ""
     private var connected: Boolean = false
@@ -59,13 +68,14 @@ internal class CallIceStateMonitor(
     /** Follow the engine's ICE state in [scope]; [restartIce] is the restart (+ renegotiation) to run on FAILED. */
     fun observe(scope: CoroutineScope, restartIce: () -> Unit) {
         this.restartIce = restartIce
-        engine.iceConnectionState
-            .onEach(::onIceState)
+        engine.peerConnectionState
+            .onEach { onPeerState(scope, it) }
             .launchIn(scope)
     }
 
     /** The call is over: drop the callbacks and the stall bookkeeping. */
     fun end() {
+        cancelPendingDisconnect()
         onMediaConnected = null
         onMediaStalled = null
         connected = false
@@ -98,20 +108,36 @@ internal class CallIceStateMonitor(
         onMediaConnected?.invoke()
     }
 
-    /** `true` quand la connexion ICE du pair est établie (`CONNECTED` ou `COMPLETED`). */
+    /** `true` quand le pair est connecté de bout en bout (ICE + DTLS) : l'ICE seul ne suffit pas. */
     val isPeerConnected: Boolean
-        get() = engine.iceConnectionState.value.let {
-            it == PeerConnection.IceConnectionState.CONNECTED || it == PeerConnection.IceConnectionState.COMPLETED
-        }
+        get() = engine.peerConnectionState.value == PeerConnectionState.CONNECTED
 
-    private fun onIceState(state: PeerConnection.IceConnectionState) {
-        when (state) {
-            PeerConnection.IceConnectionState.CONNECTED,
-            PeerConnection.IceConnectionState.COMPLETED,
-            -> onIceUp()
-            PeerConnection.IceConnectionState.DISCONNECTED -> onIceStalled(restart = false)
-            PeerConnection.IceConnectionState.FAILED -> onIceStalled(restart = true)
-            else -> Unit
+    private fun cancelPendingDisconnect() {
+        pendingDisconnect?.cancel()
+        pendingDisconnect = null
+    }
+
+    private fun onPeerState(scope: CoroutineScope, state: PeerConnectionState) {
+        when (CallDisconnectDebounce.verdictOf(state)) {
+            Verdict.Up -> {
+                cancelPendingDisconnect()
+                onIceUp()
+            }
+            Verdict.Pending -> armDisconnect(scope)
+            Verdict.Failed -> {
+                cancelPendingDisconnect()
+                onIceStalled(restart = true)
+            }
+            Verdict.Quiet -> cancelPendingDisconnect()
+        }
+    }
+
+    private fun armDisconnect(scope: CoroutineScope) {
+        if (!connected || pendingDisconnect?.isActive == true) return
+        pendingDisconnect = scope.launch {
+            delay(debounceMs)
+            pendingDisconnect = null
+            if (engine.peerConnectionState.value == PeerConnectionState.DISCONNECTED) onIceStalled(restart = true)
         }
     }
 
