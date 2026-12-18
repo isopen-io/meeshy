@@ -74,7 +74,6 @@ struct AudioEditorToolPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Button {
-                HapticFeedback.light()
                 reset()
             } label: {
                 Text(resetTitle)
@@ -112,7 +111,6 @@ struct AudioEditorToolPanel: View {
             ForEach(speeds, id: \.self) { value in
                 let isActive = abs(controller.speed - value) < 0.001
                 Button {
-                    HapticFeedback.light()
                     controller.speed = value
                     onSpeedChange()
                 } label: {
@@ -167,7 +165,6 @@ struct AudioEditorToolPanel: View {
                 ForEach(transcribableLanguages, id: \.code) { language in
                     let isActive = controller.transcriptionLanguage == language.code
                     Button {
-                        HapticFeedback.light()
                         controller.transcriptionLanguage = language.code
                     } label: {
                         HStack(spacing: MeeshySpacing.xs) {
@@ -204,7 +201,6 @@ struct AudioEditorToolPanel: View {
             }
         } else {
             Button {
-                HapticFeedback.medium()
                 controller.transcribe()
             } label: {
                 HStack(spacing: MeeshySpacing.xsPlus) {

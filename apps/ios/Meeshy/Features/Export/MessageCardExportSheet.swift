@@ -288,7 +288,6 @@ struct MessageCardExportSheet: View {
         }
         ToolbarItemGroup(placement: .primaryAction) {
             Button {
-                HapticFeedback.light()
                 var next = MessageCardTemplates.random()
                 if let model = currentModel, !model.accepts(next.link) {
                     next = MessageCardTemplateID(palette: next.palette, typeface: next.typeface, link: model.link)
@@ -301,7 +300,6 @@ struct MessageCardExportSheet: View {
             Button {
                 MessageCardFormat.writeDefault(format, to: store)
                 savedDefault = format
-                HapticFeedback.success()
                 FeedbackToastManager.shared.showSuccess(MessageCardExportText.text("export.announce.defaultSaved", "Format par défaut enregistré"))
             } label: {
                 Image(systemName: isDefault ? "bookmark.fill" : "bookmark")
@@ -442,7 +440,6 @@ struct MessageCardExportSheet: View {
 
     /// Toucher une partie de la carte ouvre l'onglet qui la règle.
     func pick(_ part: MessageCardPartID) {
-        HapticFeedback.light()
         withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
             touched = true
             focus = part
@@ -552,7 +549,6 @@ struct MessageCardExportSheet: View {
                 .font(.footnote)
                 .foregroundStyle(MeeshyColors.error)
             Button(MessageCardExportText.text("export.card.media.retry", "Réessayer")) {
-                HapticFeedback.light()
                 mediaAttempt += 1
             }
             .font(.footnote.weight(.semibold))

@@ -74,7 +74,6 @@ public struct InviteLandingView: View {
     private var header: some View {
         HStack {
             Button {
-                HapticFeedback.light()
                 onClose()
             } label: {
                 Image(systemName: "xmark")

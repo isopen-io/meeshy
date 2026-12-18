@@ -206,7 +206,6 @@ struct AccountSwitcherSheet: View {
     }
 
     private func choose(_ account: SavedAccount, status: SavedAccountStatus) {
-        HapticFeedback.light()
         if status.opensWithoutPassword {
             dismiss()
             Task { await authManager.switchAccount(to: account.id) }
@@ -218,7 +217,6 @@ struct AccountSwitcherSheet: View {
     }
 
     private func addAccount() {
-        HapticFeedback.light()
         LoginAccountHandoff.shared.hold(.addAccount)
         dismiss()
         Task { await authManager.suspendActiveSession() }

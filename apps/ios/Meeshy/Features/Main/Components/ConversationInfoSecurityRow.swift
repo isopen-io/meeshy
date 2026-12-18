@@ -65,7 +65,6 @@ struct ConversationInfoSecurityRow: View {
     // rôle autorisé (#12517, #12588, #12522), jamais pour un groupe (#12844).
     private func explanationEntry(offersToggle: Bool) -> some View {
         Button {
-            HapticFeedback.light()
             showEncryptionDetail = true
         } label: {
             HStack(spacing: MeeshySpacing.md) {
@@ -126,7 +125,6 @@ struct ConversationInfoSecurityRow: View {
     // Tête-à-tête chiffré de bout en bout : le numéro de sécurité du contact.
     private var safetyNumberEntry: some View {
         Button {
-            HapticFeedback.light()
             onVerifySafetyNumber()
         } label: {
             HStack(spacing: MeeshySpacing.md) {

@@ -138,7 +138,6 @@ struct ConversationRowItem: View {
                 countedRowCore
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        HapticFeedback.light()
                         onTap()
                     }
                     .accessibilityElement(children: .combine)

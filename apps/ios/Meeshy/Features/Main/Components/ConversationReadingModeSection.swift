@@ -59,7 +59,6 @@ struct ConversationReadingModeSection: View {
         action: @escaping () -> Void
     ) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             HStack(spacing: MeeshySpacing.md) {

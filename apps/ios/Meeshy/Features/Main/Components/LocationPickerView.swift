@@ -371,7 +371,6 @@ struct LocationPickerView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             Image(systemName: icon)
@@ -425,7 +424,6 @@ struct LocationPickerView: View {
 
             if searchText.isEmpty {
                 Button {
-                    HapticFeedback.light()
                     if inline { viewModel.listNearby() } else { viewModel.searchNearby() }
                 } label: {
                     Label(String(localized: "location.nearby", defaultValue: "Autour de moi", bundle: .main),

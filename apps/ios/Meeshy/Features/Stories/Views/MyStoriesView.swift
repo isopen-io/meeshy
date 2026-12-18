@@ -401,7 +401,6 @@ struct MyStoriesView: View {
     /// que de conserver l'ancienne (`nil` serait omis du JSON — voir
     /// `StoryVisibilityMenuResolver.Route.applyDirectly`).
     private func applyVisibility(_ mode: PostVisibility, for story: StoryItem, userIds: [String]) {
-        HapticFeedback.medium()
         Task {
             let ok = await viewModel.applyVisibility(
                 storyId: story.id, visibility: mode.rawValue, userIds: userIds)
@@ -459,7 +458,6 @@ struct MyStoriesView: View {
     private func repost(_ story: StoryItem) {
         guard !isReposting else { return }
         isReposting = true
-        HapticFeedback.medium()
         Task {
             do {
                 // `POST /posts/:id/republish` : la MÊME story repart avec une

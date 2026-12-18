@@ -124,7 +124,6 @@ extension StickerPickerView {
             ForEach(gabarits) { gabarit in
                 Button {
                     pose(gabarit, family: gabarit.family, slots: slots(for: gabarit.family))
-                    HapticFeedback.medium()
                 } label: {
                     StickerTemplatePreview(template: gabarit,
                                            slots: slots(for: gabarit.family),
@@ -158,7 +157,6 @@ extension StickerPickerView {
                 Button {
                     usage.noteUse(.emoji(emoji))
                     onStickerSelected(emoji)
-                    HapticFeedback.medium()
                 } label: {
                     Text(emoji).font(.system(size: 30)).frame(width: 44, height: 44)
                 }

@@ -166,7 +166,6 @@ struct KernelPinPad: View {
     }
 
     private func tap(_ key: String) {
-        HapticFeedback.light()
         let submitted = entry.tap(key, minimumLength: minimumLength)
         if key != "⌫" {
             UIAccessibility.post(notification: .announcement,

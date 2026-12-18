@@ -162,7 +162,6 @@ struct ConversationGuestHeaderBar: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             Button {
-                HapticFeedback.light()
                 onClose()
             } label: {
                 ConversationHeaderGlassGlyph(systemName: "xmark", accentColor: accentColor, secondaryColor: secondaryColor)

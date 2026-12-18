@@ -42,7 +42,6 @@ struct StoryCommentThreadWriter {
             )
         }
         guard let failure else { return }
-        HapticFeedback.error()
         if CommentsClosure.isRefusal(failure) {
             onCommentsClosed()
             return FeedbackToastManager.shared.showError(CommentsClosedNotice.text)
@@ -57,7 +56,6 @@ struct StoryCommentThreadWriter {
             try await service.deleteComment(postId: postId, commentId: target.id, reason: reason)
         }
         guard failure == nil else {
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(
                 String(localized: "feed.comments.delete_error", defaultValue: "Impossible de supprimer le commentaire", bundle: .main))
             return
@@ -124,10 +122,8 @@ extension StoryViewerView {
                 // sur le runloop suivant.
                 composerFocusTrigger = false
                 DispatchQueue.main.async { composerFocusTrigger = true }
-                HapticFeedback.light()
             },
             onToggleLike: {
-                HapticFeedback.light()
                 Task { await commentSession.toggleLike(comment) }
             },
             root: comment.parentId.flatMap { parentId in commentSession.thread.roots.first { $0.id == parentId } },

@@ -177,7 +177,6 @@ struct ProfileCreatedLinks: View {
         Task {
             let accepted = await model.setActive(isActive, ticketId: ticketId)
             if accepted { return }
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(ProfileLinksCopy.switchRefused)
         }
     }

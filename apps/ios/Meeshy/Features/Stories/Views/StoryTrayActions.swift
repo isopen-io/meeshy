@@ -124,11 +124,9 @@ extension StoryCameraFirstRule {
         [
             AvatarContextMenuItem(label: StoryTrayCopy.addStory, icon: "plus.circle.fill") {
                 openComposer()
-                HapticFeedback.medium()
             },
             AvatarContextMenuItem(label: ComposerCameraCopy.openCamera, icon: "camera.fill") {
                 NotificationCenter.default.post(name: .openStoryCamera, object: nil)
-                HapticFeedback.medium()
             }
         ]
     }

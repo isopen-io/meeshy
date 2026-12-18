@@ -8,6 +8,8 @@ import { apiDeps } from '@/lib/api/deps';
 import type { HttpTransport } from '@/lib/api/http';
 import { postQueryKey } from '@/lib/api/publication-detail';
 import { appQueryClient } from '@/lib/api/query-client';
+import { translate } from '@/lib/i18n-catalog';
+import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import { navigate } from '@/lib/router';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -167,6 +169,37 @@ describe('/story/<id> ouvert depuis une carte, une notification ou un lien', () 
     useGateway({ stories: NEVER, post: NEVER });
     const host = await openStory(servedStory({ likeCount: 8, isLikedByMe: true, reactionCount: 7, currentUserReactions: [] }));
     expect(await heartOf(host)).toEqual({ pressed: 'true', count: '8' });
+  });
+});
+
+/** Le nombre de diapositives que la barre de progression annonce pour l'auteur ouvert. */
+const progressOf = (host: HTMLDivElement, index: number, total: number): Element | null =>
+  host.querySelector(
+    `[role="group"][aria-label="${translate(currentInterfaceLanguage(), 'story.viewer.position', { index: String(index), total: String(total) })}"]`,
+  );
+
+describe('/story/<id> ouvert depuis sa carte, puis le corpus arrive (#22635)', () => {
+  test('les autres stories de l’auteur se proposent dès que le corpus arrive, sans quitter celle qu’on regarde', async () => {
+    const corpus: { release: (stories: unknown) => void } = { release: () => undefined };
+    const SECOND_ID = '674b1f0e9c3a2d0012ab3402';
+    useGateway({
+      stories: () =>
+        new Promise((resolve) => {
+          corpus.release = resolve;
+        }),
+      post: NEVER,
+    });
+    const host = await openStory(servedStory());
+    await waitFor(host, '[data-story-scene]');
+    expect(progressOf(host, 1, 1)).not.toBeNull();
+
+    await act(async () => {
+      corpus.release([servedStory(), servedStory({ id: SECOND_ID, createdAt: hoursFrom(-0.5), content: 'Le port, à midi.' })]);
+    });
+    for (let attempt = 0; attempt < 60 && progressOf(host, 1, 2) === null; attempt += 1) await tick();
+
+    expect(progressOf(host, 1, 2)).not.toBeNull();
+    expect(await heartOf(host)).toEqual({ pressed: 'true', count: '7' });
   });
 });
 

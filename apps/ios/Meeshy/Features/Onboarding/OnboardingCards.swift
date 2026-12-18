@@ -395,7 +395,6 @@ struct OnboardingCardView: View {
                     }
                     if let onGame {
                         Button {
-                            HapticFeedback.light()
                             onGame()
                         } label: {
                             Label(String(localized: "onboarding.recap.game", bundle: .main), systemImage: "gamecontroller.fill")

@@ -194,7 +194,6 @@ struct CallPreviewOutgoingControls: View {
         action: @escaping () -> Void
     ) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             VStack(spacing: MeeshySpacing.xsPlus) {

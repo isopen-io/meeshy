@@ -7,7 +7,6 @@ extension StickerPickerView {
 
     func meeCell(_ sticker: MeeSticker) -> some View {
         Button {
-            HapticFeedback.medium()
             usage.noteUse(.mee(sticker))
             meeStickerPick?(sticker)
         } label: {

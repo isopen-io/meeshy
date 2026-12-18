@@ -158,7 +158,6 @@ struct LibraryStickerButton: View {
         Button {
             usage.noteUse(.library(item))
             onSelect(item)
-            HapticFeedback.medium()
         } label: {
             LibraryStickerThumbnail(item: item)
         }

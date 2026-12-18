@@ -94,7 +94,6 @@ struct PostSceneSoundHeader: View {
                 // L'arrêt de la SCÈNE entière garde son
                 // propre bouton : couper le son n'arrête pas l'image.
                 Button(action: {
-                    HapticFeedback.light()
                     onTogglePlayback()
                 }) {
                     Image(systemName: isPaused ? "play.fill" : "pause.fill")

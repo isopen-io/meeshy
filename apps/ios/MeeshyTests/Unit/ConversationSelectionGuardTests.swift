@@ -58,8 +58,12 @@ final class ConversationSelectionGuardTests: XCTestCase {
             "`toggleMessageSelection` doit vérifier le plafond AVANT d'insérer un id supplémentaire."
         )
         XCTAssertTrue(
-            fn.contains("HapticFeedback.error()") && fn.contains("FeedbackToastManager.shared.showError"),
-            "Dépasser le plafond doit être SIGNALÉ (haptique + toast), jamais un no-op silencieux."
+            fn.contains("FeedbackToastManager.shared.showError"),
+            "Dépasser le plafond doit être SIGNALÉ (le toast d'erreur porte l'haptique), jamais un no-op silencieux."
+        )
+        XCTAssertFalse(
+            fn.contains("HapticFeedback."),
+            "Le toast d'erreur vibre déjà : une seconde haptique ferait deux retours pour un refus."
         )
     }
 

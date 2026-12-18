@@ -239,7 +239,6 @@ enum PendingPublicationCancel {
 
     /// Le geste d'une vue : l'accusé tombe dès que la file a répondu.
     static func start(_ cmid: String) {
-        HapticFeedback.light()
         Task { await run(cmid) }
     }
 }

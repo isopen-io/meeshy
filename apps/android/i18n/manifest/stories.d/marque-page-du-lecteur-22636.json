@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:stories": {
+      "resDir": "feature/stories/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "a11y.post.bookmark_add", "androidName": "stories_action_bookmark", "status": "adopted" },
+        { "catalog": "app", "iosKey": "a11y.post.bookmark_remove", "androidName": "stories_action_unbookmark", "status": "adopted" }
+      ]
+    }
+  }
+}

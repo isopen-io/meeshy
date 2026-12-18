@@ -307,7 +307,6 @@ struct MessageTranscriptionDetailView: View {
     private func requestTranscription(for attachmentId: String) {
         guard !isRequestingTranscription else { return }
         isRequestingTranscription = true
-        HapticFeedback.light()
 
         Task {
             do {

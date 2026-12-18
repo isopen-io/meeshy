@@ -66,7 +66,6 @@ struct QuoteComposerDoor: View {
     }
 
     private func refuse(_ message: String) -> Bool {
-        HapticFeedback.error()
         FeedbackToastManager.shared.showError(message)
         return false
     }

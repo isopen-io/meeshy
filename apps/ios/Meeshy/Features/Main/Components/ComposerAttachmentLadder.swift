@@ -126,8 +126,15 @@ nonisolated enum ComposerDrawerTabs {
     static let withheld: Set<ComposerDrawerTab> = [.recents, .emoji]
 
 
-    static func tabs(offer: ComposerAttachmentOffer) -> [ComposerDrawerTab] {
-        ComposerDrawerTab.allCases.filter { !withheld.contains($0) && isServed($0, by: offer) }
+    /// `asking` : un onglet retenu que l'utilisateur DEMANDE se sert le temps de la demande — l'appui long
+    /// sur l'emoji, ou le (+) de la rangée d'emojis, ouvre l'onglet Emoji (#24356, F1, F2).
+    static func tabs(offer: ComposerAttachmentOffer, asking: ComposerDrawerTab? = nil) -> [ComposerDrawerTab] {
+        ComposerDrawerTab.allCases.filter { (!withheld.contains($0) || $0 == asking) && isServed($0, by: offer) }
+    }
+
+    /// L'onglet retenu que la sélection demande, s'il en est un.
+    static func asked(_ selection: ComposerDrawerTab?) -> ComposerDrawerTab? {
+        selection.flatMap { withheld.contains($0) ? $0 : nil }
     }
 
     private static func isServed(_ tab: ComposerDrawerTab, by offer: ComposerAttachmentOffer) -> Bool {

@@ -470,7 +470,6 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
     public func setSpeed(_ newSpeed: PlaybackSpeed) {
         speed = newSpeed
         player?.rate = Float(speed.rawValue)
-        HapticFeedback.light()
     }
 
     public func cycleSpeed() {

@@ -47,7 +47,6 @@ extension StoryCardView {
            let locations = story.storyEffects?.locationObjects,
            !locations.isEmpty {
             StoryLocationReaderTapOverlay(locations: locations, onTap: { place in
-                HapticFeedback.light()
                 pauseTimer()
                 readerFullscreenPlace = StoryReaderPlaceWrapper(place: place)
             })
@@ -227,7 +226,7 @@ extension StoryCardView {
                 onScrubStateChanged: onScrubStateChanged,
                 pauseTimer: pauseTimer,
                 loadStoryComments: loadStoryComments,
-                saveService: .shared, participationStore: .shared
+                saveService: .shared, participationStore: .shared, bookmarkStore: .shared
             )
                 .frame(maxHeight: sidebarMaxHeight)
                 // 16pt clears the iPhone Pro rounded-corner radius at the

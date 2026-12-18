@@ -141,7 +141,6 @@ extension ConversationListView {
                     categories: conversationViewModel.userCategories,
                     currentSectionId: conversation.userState.sectionId,
                     onMove: { sectionId in
-                        HapticFeedback.light()
                         actions.onMove(sectionId)
                     }
                 )
@@ -163,7 +162,6 @@ extension ConversationListView {
     private func nativeFavoriteItems(of conversation: Conversation, actions: ConversationRowMenuActions) -> some View {
         ForEach(["⭐️", "❤️", "🔥", "💎", "🎯", "✨", "🏆", "💡"], id: \.self) { emoji in
             Button {
-                HapticFeedback.light()
                 actions.onSetFavorite(emoji)
             } label: {
                 Text(emoji)
@@ -172,7 +170,6 @@ extension ConversationListView {
         if conversation.userState.reaction != nil {
             Divider()
             Button(role: .destructive) {
-                HapticFeedback.light()
                 actions.onRemoveFavorite()
             } label: {
                 Label(

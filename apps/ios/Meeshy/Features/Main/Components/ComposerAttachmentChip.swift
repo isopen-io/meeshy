@@ -49,7 +49,6 @@ struct ComposerAttachmentChip: View {
 
     private var removeButton: some View {
         Button {
-            HapticFeedback.light()
             onRemove()
         } label: {
             Image(systemName: "xmark")

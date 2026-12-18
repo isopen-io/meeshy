@@ -284,7 +284,6 @@ private struct GamePhotoInvitationBanner: View {
             .accessibilityLabel(GamePhotoInvitationCopy.accessibility(invitation.announce))
             Spacer(minLength: 0)
             Button {
-                HapticFeedback.light()
                 onOpen()
             } label: {
                 Text(GamePhotoInvitationCopy.open)
@@ -356,7 +355,6 @@ private struct GamePhotoInvitationSheet: View {
             }
             HStack(spacing: MeeshySpacing.sm) {
                 Button {
-                    HapticFeedback.light()
                     onStart()
                 } label: {
                     Text(GamePhotoInvitationCopy.start)

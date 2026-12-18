@@ -142,6 +142,8 @@ struct ComposerMentionDoor: View {
     let accent: Color
     /// L'appui long : les membres les plus actifs (F5) ; `nil` ⇒ un simple bouton.
     var mostActive: ComposerMostActiveMentions? = nil
+    /// L'ouverture et la fermeture du menu des plus actifs, que la barre lit pour garder le focus du champ.
+    var onMenuPresentation: ((Bool) -> Void)? = nil
     let action: () -> Void
     @Environment(\.colorScheme) private var colorScheme
 
@@ -167,16 +169,16 @@ struct ComposerMentionDoor: View {
         if let mostActive {
             Menu {
                 ComposerMostActiveMenuItems(mentions: mostActive)
+                    .onAppear { onMenuPresentation?(true) }
+                    .onDisappear { onMenuPresentation?(false) }
             } label: {
                 glyph
             } primaryAction: {
-                HapticFeedback.light()
                 action()
             }
             .menuStyle(.button)
         } else {
             Button {
-                HapticFeedback.light()
                 action()
             } label: {
                 glyph
@@ -190,7 +192,7 @@ struct ComposerMentionDoor: View {
             .foregroundStyle(ink(isDark: colorScheme == .dark).inkColor)
             .opacity(Self.restingOpacity)
             .frame(width: Self.diameter, height: Self.diameter)
-            .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+            .frame(width: ComposerBarMetrics.fieldDoorWidth, height: MeeshyControlSize.tapTarget)
             .contentShape(Rectangle())
     }
 }
@@ -240,9 +242,10 @@ struct ComposerMentionChips: View {
                 }
                 ForEach(ComposerMentionOrder.ordered(controller.suggestions, memberIds: memberIds)) { chip($0) }
             }
-            .padding(.horizontal, MeeshySpacing.md)
+            .padding(.horizontal, ComposerFieldBandEmojiRow.edgeInset)
             .padding(.vertical, MeeshySpacing.xs)
         }
+        .mask(ComposerFieldBandEmojiRow.edgeFade)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "composer.mention.row", defaultValue: "Personnes à mentionner", bundle: .main))
     }

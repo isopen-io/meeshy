@@ -182,7 +182,6 @@ public struct EmojiReactionPicker: View {
     private var expandButton: some View {
         if let onExpandFullPicker {
             Button {
-                HapticFeedback.light()
                 onExpandFullPicker()
             } label: {
                 ZStack {
@@ -210,7 +209,6 @@ public struct EmojiReactionPicker: View {
     private var extraTileButton: some View {
         if let extraTile {
             Button {
-                HapticFeedback.light()
                 extraTile.action()
             } label: {
                 ZStack {
@@ -290,7 +288,6 @@ public struct EmojiReactionPicker: View {
     }
 
     private func reactToEmoji(_ emoji: String) {
-        HapticFeedback.light()
         withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { reactedEmoji = emoji }
         onReact?(emoji)
     }

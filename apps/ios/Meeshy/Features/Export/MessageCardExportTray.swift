@@ -70,7 +70,6 @@ struct MessageCardExportTray: View {
                 ForEach(tabs) { item in
                     let selected = item == tab
                     Button {
-                        HapticFeedback.light()
                         onTab(item)
                     } label: {
                         Label(item.label, systemImage: item.systemImage)
@@ -225,7 +224,6 @@ struct MessageCardExportTray: View {
         @ViewBuilder content: () -> Content
     ) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             VStack(spacing: MeeshySpacing.xsPlus) {
@@ -252,7 +250,6 @@ struct MessageCardExportTray: View {
 
     func pill(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             HStack(spacing: MeeshySpacing.xsPlus) {

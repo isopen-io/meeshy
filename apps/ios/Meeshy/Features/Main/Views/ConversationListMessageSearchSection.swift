@@ -63,7 +63,6 @@ struct ConversationListMessageSearchSection: View {
     /// c'est le geste qui la relance, jamais le défilement seul (#16476).
     private var searchFurther: some View {
         Button {
-            HapticFeedback.light()
             Task { await model.loadMore() }
         } label: {
             Text(String(localized: "search.messages.further", defaultValue: "Chercher plus loin"))
@@ -76,7 +75,6 @@ struct ConversationListMessageSearchSection: View {
     }
 
     private func open(_ result: GlobalSearchMessageResult) {
-        HapticFeedback.light()
         Task { @MainActor in
             await MessageSearchResultOpener.open(result, among: conversations(), router: router)
         }

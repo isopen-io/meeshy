@@ -418,7 +418,6 @@ struct BubbleSticker: View, Equatable {
     /// Même geste, même contrat qu'en bulle standard : le toucher est le
     /// CONSENTEMENT, et c'est lui qui appelle le canal de consommation.
     private func revealVeiledSticker() {
-        HapticFeedback.medium()
         blurController.requestReveal(
             request: BubbleBlurRevealLifecycle.RevealRequest(
                 messageId: messageId,

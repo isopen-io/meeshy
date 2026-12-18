@@ -177,9 +177,8 @@ extension UniversalComposerBar {
     var attachButton: some View {
         ComposerPlusButton(isOpen: showAttachOptions, count: plusCount, tint: servedAccent, iconColor: iconTint,
                            rotation: attachRotation) {
-            guard ComposerCameraPress.tapOpensCamera(longPressFired: oneLine.plusHeld) else { return oneLine.plusHeld = false }
+            guard !oneLine.plusHold.consumesTap() else { return }
             onAnyInteraction?()
-            HapticFeedback.light()
             guard !showAttachOptions else { return handPanelToKeyboard() }
             drawerSelection = ComposerDrawerSelection()
             showAttachmentCarousel(true)

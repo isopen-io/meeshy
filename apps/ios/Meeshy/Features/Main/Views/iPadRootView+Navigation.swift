@@ -545,7 +545,6 @@ extension iPadRootView {
         }
         suppressToastTap = true
         delayed.run(after: .milliseconds(600)) { suppressToastTap = false }
-        HapticFeedback.medium()
         notifications.manager.dismissToast()
 
         if let existing = conversationViewModel.conversations.first(where: { $0.id == conversationId }) {

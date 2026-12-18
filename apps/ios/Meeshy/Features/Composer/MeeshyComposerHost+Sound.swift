@@ -70,7 +70,6 @@ extension MeeshyComposerHost {
             background: sound,
             audioObjects: viewModel.currentEffects.audioPlayerObjects ?? []) else { return }
         viewModel.deleteElement(id: id)
-        HapticFeedback.medium()
     }
 
     /// **Faire sortir le son du FOND pour le poser sur la scène**.
@@ -110,7 +109,6 @@ extension MeeshyComposerHost {
         let place = ComposerSoundPromotion.landing(on: viewModel.currentSlide, promoting: id)
         viewModel.toggleBackground(id: id)
         viewModel.moveElement(id: id, to: place)
-        HapticFeedback.medium()
     }
 
     /// **Ce que le doigt fait de la pastille** — `nil` quand la loi refuse
@@ -164,7 +162,6 @@ extension MeeshyComposerHost {
                 // plutôt que d'être gravé dans un fichier ré-uploadé.
                 attachBorrowedBackgroundSound(sound, trim: rognage)
                 presentedPortal = nil
-                HapticFeedback.light()
             },
             // **Pas de commutateur pour une pastille du canvas** :
             // ses deux moitiés désignent le fond de la slide et la pièce jointe
@@ -362,7 +359,6 @@ extension MeeshyComposerHost {
                      fileURLs: editedForegroundSound.map { [$0.url] } ?? [])
         forgetEditedSound()
         presentedPortal = nil
-        HapticFeedback.medium()
     }
 
     /// **`nil` quand la feuille ne fait que CRÉER** — une création n'a rien à
@@ -401,7 +397,6 @@ extension MeeshyComposerHost {
         editedBackgroundSoundId = nil
         editedSceneChipId = id
         openSoundSheet(placement: nil)
-        HapticFeedback.light()
     }
 
     /// **Toucher la pastille du son de fond rouvre « Création audio » DESSUS.**
@@ -416,7 +411,6 @@ extension MeeshyComposerHost {
         editedForegroundSound = nil
         editedBackgroundSoundId = sound.id
         openSoundSheet(placement: .background)
-        HapticFeedback.light()
     }
 
     /// **Ce que le PLACEMENT décide** — la seule chose qui distingue les deux
@@ -515,7 +509,6 @@ extension MeeshyComposerHost {
             editedSceneChipId = nil
             viewModel.attachPastedAudio(url: url, role: .foreground)
             presentedPortal = nil
-            HapticFeedback.light()
             return
         }
         switch chosenSoundPlacement {
@@ -579,7 +572,6 @@ extension MeeshyComposerHost {
             oublierLaTranscriptionDe(pisteEditee, saufSi: url)
         }
         presentedPortal = nil
-        HapticFeedback.light()
     }
 
     /// **Une piste rognée change d'URL, donc de clé.** L'ancienne entrée doit
@@ -610,7 +602,6 @@ extension MeeshyComposerHost {
             onPick: { sound in
                 BorrowedSound.add(sound, to: viewModel)
                 presentedPortal = nil
-                HapticFeedback.light()
             },
             onCancel: { presentedPortal = nil }
         )
@@ -660,7 +651,6 @@ extension MeeshyComposerHost {
                         rail: .abandonne)
                 }
             }
-            HapticFeedback.light()
         }
     }
 
