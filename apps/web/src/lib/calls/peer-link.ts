@@ -32,6 +32,7 @@
  */
 
 import { videoCodecProbe, type VideoCodecFamily } from './call-codec-probe';
+import { MAX_BUFFERED_REMOTE_CANDIDATES } from './call-decode';
 
 export type LinkState = 'connecting' | 'connected' | 'reconnecting' | 'failed';
 
@@ -423,7 +424,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
     receiveCandidate: async (candidate, incomingEpoch) => {
       if (closed || isStaleEpoch(incomingEpoch, epoch)) return;
       if (pc.remoteDescription === null) {
-        pendingCandidates = [...pendingCandidates, candidate];
+        pendingCandidates = [...pendingCandidates, candidate].slice(-MAX_BUFFERED_REMOTE_CANDIDATES);
         return;
       }
       try {

@@ -63,10 +63,10 @@ describe('le pair des gates d’appel', () => {
   test('répond à l’offre qui lui est adressée, et à elle seule', async () => {
     const h = peer();
     h.created.initiated('call-1');
-    h.created.emitted(CLIENT_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'offer', sdp: 'offer-sdp', negotiationId: 1, from: 'u-other', to: 'u-somebody' } });
+    h.created.emitted(CLIENT_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'offer', sdp: 'v=0 offer-sdp', negotiationId: 1, from: 'u-other', to: 'u-somebody' } });
     await flush();
     expect(h.fired).toHaveLength(0);
-    h.created.emitted(CLIENT_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'offer', sdp: 'offer-sdp', negotiationId: 1, from: 'u-me', to: CALL_PEER_USER_ID } });
+    h.created.emitted(CLIENT_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'offer', sdp: 'v=0 offer-sdp', negotiationId: 1, from: 'u-me', to: CALL_PEER_USER_ID } });
     await flush();
     const answer = decodeSignal(h.fired.at(-1)?.[1]);
     expect(answer).toMatchObject({ callId: 'call-1', kind: 'description', type: 'answer', from: CALL_PEER_USER_ID, to: 'u-me', epoch: 1 });
@@ -75,7 +75,7 @@ describe('le pair des gates d’appel', () => {
   test('retient les annonces du client et compte les images reçues', async () => {
     const h = peer();
     h.created.initiated('call-1');
-    h.created.emitted(CLIENT_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'offer', sdp: 'o', from: 'u-me', to: CALL_PEER_USER_ID } });
+    h.created.emitted(CLIENT_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'offer', sdp: 'v=0 o', from: 'u-me', to: CALL_PEER_USER_ID } });
     await flush();
     h.created.emitted(CLIENT_EVENTS.CALL_TOGGLE_SCREEN, { callId: 'call-1', enabled: true });
     expect(h.created.probe.toggles).toEqual([{ event: CLIENT_EVENTS.CALL_TOGGLE_SCREEN, enabled: true }]);
@@ -85,7 +85,7 @@ describe('le pair des gates d’appel', () => {
   test('partage à son tour un écran, puis l’arrête, et l’annonce comme la passerelle', async () => {
     const h = peer();
     h.created.initiated('call-1');
-    h.created.emitted(CLIENT_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'offer', sdp: 'o', from: 'u-me', to: CALL_PEER_USER_ID } });
+    h.created.emitted(CLIENT_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'offer', sdp: 'v=0 o', from: 'u-me', to: CALL_PEER_USER_ID } });
     await flush();
     h.created.probe.share();
     await flush();
@@ -135,7 +135,7 @@ describe('le pair des gates d’appel', () => {
   test('retient ce que le client transcrit : les segments au socket, les entrées au canal `transcription` (#8048)', async () => {
     const h = peer();
     h.created.initiated('call-1');
-    h.created.emitted(CLIENT_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'offer', sdp: 'o', from: 'u-me', to: CALL_PEER_USER_ID } });
+    h.created.emitted(CLIENT_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'offer', sdp: 'v=0 o', from: 'u-me', to: CALL_PEER_USER_ID } });
     await flush();
     h.created.emitted(CLIENT_EVENTS.CALL_TRANSCRIPTION_SEGMENT, { callId: 'call-1', segment: { text: 'Bonjour' } });
     h.created.emitted(CLIENT_EVENTS.CALL_TRANSCRIPTION_ACTIVE, { callId: 'call-1', active: true });
