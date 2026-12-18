@@ -199,6 +199,7 @@ struct GlobalSearchView: View {
         case .messages: return viewModel.messageCount
         case .posts: return viewModel.postCount
         case .users: return viewModel.userCount
+        case .communities: return viewModel.communityCount
         }
     }
 
@@ -220,6 +221,8 @@ struct GlobalSearchView: View {
                         postsResultsList
                     case .users:
                         usersResultsList
+                    case .communities:
+                        communitiesResultsList
                     }
                 }
             }
@@ -569,7 +572,68 @@ struct GlobalSearchView: View {
         .accessibilityAddTraits(.isButton)
     }
 
+    // MARK: - Communities Results (#24500)
+
+    private var communitiesResultsList: some View {
+        ForEach(Array(viewModel.communityResults.enumerated()), id: \.element.id) { index, result in
+            Button {
+                handleCommunityTap(result)
+            } label: {
+                communityResultRow(result)
+            }
+            .buttonStyle(MeeshyPointerButtonStyle())
+            .staggeredAppear(index: index, baseDelay: 0.03)
+        }
+    }
+
+    private func communityResultRow(_ result: GlobalSearchCommunityResult) -> some View {
+        let members = MembersCountLabel.text(result.memberCount)
+        return HStack(spacing: MeeshySpacing.md) {
+            MeeshyAvatar(name: result.name, context: .userListItem, kind: .entity, avatarURL: result.avatar)
+
+            VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
+                HStack(spacing: MeeshySpacing.xs) {
+                    Text(result.name)
+                        .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .bold))
+                        .foregroundStyle(theme.textPrimary)
+                        .lineLimit(1)
+                    if result.isPrivate {
+                        Image(systemName: "lock.fill")
+                            .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
+                            .foregroundStyle(theme.textMuted)
+                            .accessibilityHidden(true)
+                    }
+                }
+
+                Text(members)
+                    .font(MeeshyFont.relative(MeeshyFont.subheadSize))
+                    .foregroundStyle(theme.textMuted)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+        }
+        .padding(MeeshySpacing.md)
+        .background(
+            RoundedRectangle(cornerRadius: MeeshyRadius.md)
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    RoundedRectangle(cornerRadius: MeeshyRadius.md)
+                        .stroke(theme.inputBorder, lineWidth: MeeshyBorder.hairline)
+                )
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(communityAccessibilityLabel(result, members: members))
+        .accessibilityAddTraits(.isButton)
+    }
+
     // MARK: - Accessibility Label Helpers
+
+    private func communityAccessibilityLabel(_ result: GlobalSearchCommunityResult, members: String) -> String {
+        guard result.isPrivate else { return "\(result.name), \(members)" }
+        let privacy = String(localized: "search.community.private", defaultValue: "Privée")
+        return "\(result.name), \(privacy), \(members)"
+    }
 
     private func userResultAccessibilityLabel(_ result: GlobalSearchUserResult, presence: PresenceState) -> String {
         let displayName = result.displayName ?? result.username
@@ -614,6 +678,13 @@ struct GlobalSearchView: View {
             dismiss()
             router.push(.postDetail(result.id, result.post))
         }
+    }
+
+    private func handleCommunityTap(_ result: GlobalSearchCommunityResult) {
+        viewModel.addToRecentSearches(viewModel.searchText)
+        HapticFeedback.light()
+        dismiss()
+        router.push(.communityDetail(result.id))
     }
 
     private func handleUserTap(_ result: GlobalSearchUserResult) {
