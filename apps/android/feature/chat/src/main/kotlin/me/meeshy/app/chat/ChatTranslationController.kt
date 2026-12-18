@@ -186,6 +186,34 @@ internal class ChatTranslationController(
     }
 
     /**
+     * Tap on a flag of a flat row's bottom line (#24663, iOS `onSetActiveDisplayLanguageForGroup`): the flags
+     * live on the group's last translatable message, so the transition is resolved on that [bearerId] and
+     * applied to every member of the group. A member that has no content in the chosen language keeps its
+     * default resolution (the projection ignores an override it cannot serve); a missing language is
+     * translated for the bearer only.
+     */
+    fun onGroupFlagTap(bearerId: String, memberIds: List<String>, code: String) {
+        val message = messages.value.firstOrNull { it.message.id == bearerId }?.message ?: return
+        val prefs = sessionRepository.currentUser.value ?: EmptyContentPreferences
+        val members = (memberIds + bearerId).toSet()
+        val result = LanguageFlagTapResolver.resolve(
+            tappedCode = code,
+            activeCode = resolvedActiveCode(bearerId, message, prefs),
+            originalLanguage = message.originalLanguage,
+            translations = message.translations,
+        )
+        when (result) {
+            is LanguageFlagTapResolver.Result.Activate ->
+                mutableActiveLanguageOverride.update { it + members.associateWith { result.code } }
+            LanguageFlagTapResolver.Result.Revert ->
+                mutableActiveLanguageOverride.update { it - members }
+            is LanguageFlagTapResolver.Result.RequestTranslation ->
+                requestOnDemandTranslation(bearerId, result.targetLanguage)
+            LanguageFlagTapResolver.Result.None -> Unit
+        }
+    }
+
+    /**
      * The viewer tapped a configured language the message has no content for yet:
      * translate it on demand, then switch the bubble to it. The merged translation
      * arrives through the cache stream (so the strip's translatable chip becomes a

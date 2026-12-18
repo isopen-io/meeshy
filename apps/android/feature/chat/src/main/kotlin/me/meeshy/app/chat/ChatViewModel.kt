@@ -734,6 +734,7 @@ class ChatViewModel @Inject constructor(
 
     /** Tap on a Prisme language-flag chip: switch the bubble's displayed language, or revert. */
     fun onFlagTap(messageId: String, code: String) = translation.onFlagTap(messageId, code)
+    fun onGroupFlagTap(messageId: String, memberIds: List<String>, code: String) = translation.onGroupFlagTap(messageId, memberIds, code)
 
     fun selectAudioLanguage(messageId: String, code: String) = translation.selectAudioLanguage(messageId, code)
 

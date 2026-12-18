@@ -662,6 +662,8 @@ describe('la qualité d’un appel se mesure, s’adapte et se voit (#8047)', ()
     await h.engine.start(DIRECT);
     h.advance(3_000);
     h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina', displayName: 'Amina' } });
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'answer', from: PEER, to: ME, sdp: 'v=0', negotiationId: 1 } });
+    await flush();
     h.advance(1_500);
     h.linkState(h.links[0] as FakeLink, 'connected');
     return h;

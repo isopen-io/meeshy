@@ -2,6 +2,7 @@ package me.meeshy.sdk.model.profile
 
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.ApiMessageSender
 import me.meeshy.sdk.model.FeedComment
 import me.meeshy.sdk.model.FeedPost
 import me.meeshy.sdk.model.MeeshyUser
@@ -16,20 +17,24 @@ import me.meeshy.sdk.model.interlocutor
  */
 
 /**
- * L'auteur d'un message. Sans compte (`sender.userId` absent alors qu'un expéditeur est servi),
- * [ProfileSheetUser.userId] reste nul et `senderId` — un `Participant.id` — voyage dans
+ * L'auteur d'un message (miroir de `ProfileSheetUser.from(message:)` iOS, #24665). Le compte se lit sur
+ * l'expéditeur servi (`sender.userId`, puis `sender.user.id`), sinon dans `senderId` que le fil normalise
+ * en `User.id` — jamais quand `senderId` vaut l'identifiant de participation de l'expéditeur, qui mènerait
+ * l'annuaire des comptes à un 404 (« Personne ici »). Le TYPE `anonymous` tranche le visiteur sans compte ;
+ * sans type servi, un expéditeur sans compte lisible en est un. `Participant.id` voyage dans
  * [ProfileSheetUser.participantId].
  */
 fun ProfileSheetUser.Companion.from(
     message: ApiMessage,
-    senderIsAnonymous: Boolean = message.sender != null && message.sender?.userId.isNullOrBlank(),
+    senderIsAnonymous: Boolean = message.sender?.let { it.isAnonymous || (it.type == null && it.servedAccountId == null) } == true,
 ): ProfileSheetUser {
     val sender = message.sender
-    val participantId = (message.senderId ?: sender?.id)?.takeIf { it.isNotBlank() }
-    val accountId = sender?.userId?.takeIf { it.isNotBlank() }
+    val participantId = (sender?.id ?: message.senderId)?.takeIf { it.isNotBlank() }
+    val accountId = sender?.servedAccountId
+        ?: message.senderId?.takeIf { it.isNotBlank() && it != sender?.id }
     val name = sender?.displayName?.takeIf { it.isNotBlank() }
     return ProfileSheetUser(
-        userId = if (senderIsAnonymous) null else (accountId ?: participantId),
+        userId = if (senderIsAnonymous) null else accountId,
         username = sender?.username?.takeIf { it.isNotBlank() } ?: name ?: "?",
         displayName = name,
         avatarUrl = sender?.avatar,
@@ -37,6 +42,9 @@ fun ProfileSheetUser.Companion.from(
         isAnonymous = senderIsAnonymous,
     )
 }
+
+private val ApiMessageSender.servedAccountId: String?
+    get() = userId?.takeIf { it.isNotBlank() } ?: user?.id?.takeIf { it.isNotBlank() }
 
 fun ProfileSheetUser.Companion.from(storyGroup: StoryGroup): ProfileSheetUser =
     ProfileSheetUser(

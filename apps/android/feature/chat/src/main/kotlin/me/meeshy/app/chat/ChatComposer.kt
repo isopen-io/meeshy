@@ -49,6 +49,10 @@ import me.meeshy.sdk.model.composer.ComposerCapability
 import me.meeshy.sdk.model.composer.ComposerLaunch
 import me.meeshy.sdk.model.composer.ComposerConfiguration
 import me.meeshy.sdk.model.composer.ComposerFieldAfterSend
+import me.meeshy.sdk.model.composer.ComposerFieldBandOccupant
+import me.meeshy.sdk.model.composer.ComposerTextEmojis
+import me.meeshy.sdk.model.composer.ComposerTextReadingMemo
+import me.meeshy.sdk.model.composer.UnicodeEmojiNames
 import me.meeshy.sdk.model.composer.ComposerSendAlignment
 import me.meeshy.sdk.model.composer.ComposerTextFormat
 import me.meeshy.sdk.model.composer.ComposerToolbarLaw
@@ -197,6 +201,9 @@ internal fun ChatComposer(
     }
     // La baguette ouvre son menu dans la bande au-dessus du champ (E1) ; l'emoji du champ y ouvre sa rangée (F1).
     var wandPage by remember { mutableStateOf<ComposerWandMenu.Page?>(null) }
+    // La page que la bande dessine encore pendant sa sortie : fermer le menu ne la relit jamais à `null` (#24537).
+    val wandPageShown = remember { RetainedWandPage() }
+    wandPage?.let { wandPageShown.page = it }
     var emojiRailOpen by remember { mutableStateOf(false) }
     // La flèche de la pilule d'enregistrement envoie TOUT DE SUITE (iOS) : la prise rejoint le
     // plateau, puis part dès que sa préparation est finie ; le stop, lui, la laisse au plateau.
@@ -248,6 +255,17 @@ internal fun ChatComposer(
     // Cursor-aware mirror of `draft` so the Emoji tile inserts at the caret; `draft` stays the source of truth.
     var fieldValue by remember { mutableStateOf(TextFieldValue(draft, selection = TextRange(draft.length))) }
     LaunchedEffect(draftRevision) { fieldValue = TextFieldValue(draft, selection = TextRange(draft.length)) }
+    // Le texte se lit UNE fois par frappe (décision 14) ; la table des noms d'emojis se construit hors du fil principal.
+    var namesReady by remember { mutableStateOf(UnicodeEmojiNames.indexIfReady() != null) }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.Default) { UnicodeEmojiNames.index }
+        namesReady = true
+    }
+    val textReading = remember { ComposerTextReadingMemo() }.reading(fieldValue.text, namesReady)
+    val bandEmojis = remember(textReading, emojiRailOpen, quickEmojis) {
+        ComposerTextEmojis.band(textReading, railOpen = emojiRailOpen, recents = quickEmojis, defaults = ComposerTextEmojis.EVERYDAY)
+    }
+    val protectionNotice = rememberComposerProtectionNotice(effects)
     fun insertEmoji(emoji: String) {
         val r = ComposerEmojiInsertion.insert(fieldValue.text, fieldValue.selection.start, fieldValue.selection.end, emoji)
         fieldValue = TextFieldValue(r.text, TextRange(r.cursor))
@@ -488,46 +506,54 @@ internal fun ChatComposer(
                         modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
                     )
                 }
-                val inputAvailable = !voice.isRecording && !isEndToEnd && !affordances.isReadOnly
-                val page = wandPage
-                if (inputAvailable && !isEditing && page != null) {
-                    if (ComposerWandMenu.showsOptionsBar(menuOpen = true, effects = effects)) {
-                        ComposerEphemeralRail(
-                            selected = EphemeralChoice.of(effects),
-                            accentColor = accentColor,
-                            onPick = { choice ->
-                                haptics.light()
-                                onSelectEphemeralChoice(choice)
-                            },
-                        )
-                    }
-                    ComposerWandMenuPanel(
-                        rows = ComposerWandMenu.rows(page, effects, wandOffer(configuration)),
-                        maxHeight = composerBandCeiling(),
+                // La bande reste composée pendant une prise vocale : sa loi la vide, et sa sortie se joue (iOS `.empty`).
+                val bandAvailable = !isEndToEnd && !affordances.isReadOnly
+                if (bandAvailable) {
+                    ComposerFieldBand(
+                        occupant = ComposerFieldBandOccupant.resolve(
+                            recording = voice.isRecording,
+                            panelOpen = attachmentTrayOpen || emojiPickerOpen || cameraChooserOpen || stickerSheetOpen,
+                            optionsOpen = !isEditing && wandPage != null,
+                            mentionsOpen = false,
+                            mentionTyped = MentionComposer.extractQuery(fieldValue.text) != null,
+                            noticeShowing = protectionNotice.notice != null,
+                            textEmojis = if (line.offer.emoji) bandEmojis else emptyList(),
+                        ),
+                        notice = protectionNotice.notice,
                         accentColor = accentColor,
-                        onRow = { row ->
-                            interact()
-                            haptics.light()
-                            ComposerWandMenu.intents(row, effects).forEach { intent ->
-                                when (intent) {
-                                    is ComposerWandMenu.Intent.Toggle -> onToggleEffect(intent.flag)
-                                    is ComposerWandMenu.Intent.Ephemeral -> onSelectEphemeralChoice(intent.choice)
-                                    ComposerWandMenu.Intent.ClearPanel -> onClearEffects()
-                                }
-                            }
-                            wandPage = ComposerWandMenu.nextPage(row, page)
-                        },
-                    )
-                } else if (inputAvailable && emojiRailOpen && line.offer.emoji) {
-                    ComposerEmojiRail(
-                        emojis = quickEmojis,
-                        onInsert = { emoji ->
+                        onInsertEmoji = { emoji ->
                             interact()
                             haptics.light()
                             insertEmoji(emoji)
                         },
-                        onMore = openLargeEmojis,
-                    )
+                        onMoreEmojis = openLargeEmojis,
+                        onNoticeElapsed = protectionNotice::elapsed,
+                    ) {
+                        (wandPage ?: wandPageShown.page).let { page ->
+                            ComposerWandBand(
+                                page = page,
+                                effects = effects,
+                                configuration = configuration,
+                                accentColor = accentColor,
+                                onPickEphemeral = { choice ->
+                                    haptics.light()
+                                    onSelectEphemeralChoice(choice)
+                                },
+                                onRow = { row ->
+                                    interact()
+                                    haptics.light()
+                                    ComposerWandMenu.intents(row, effects).forEach { intent ->
+                                        when (intent) {
+                                            is ComposerWandMenu.Intent.Toggle -> onToggleEffect(intent.flag)
+                                            is ComposerWandMenu.Intent.Ephemeral -> onSelectEphemeralChoice(intent.choice)
+                                            ComposerWandMenu.Intent.ClearPanel -> onClearEffects()
+                                        }
+                                    }
+                                    wandPage = ComposerWandMenu.nextPage(row, page)
+                                },
+                            )
+                        }
+                    }
                 }
                 when {
                     voice.isRecording -> ComposerRecordingPlate(
@@ -600,7 +626,7 @@ internal fun ChatComposer(
                             protectionTint = protectionTint,
                             languageCode = languageCode,
                             wandCount = ComposerWandMenu.count(effects),
-                            wandOpen = page != null,
+                            wandOpen = wandPage != null,
                             counter = ComposerCounterLaw.state(draft.length, configuration.maxLength),
                             actions = ComposerLineActions(
                                 onToggleTray = {
@@ -621,7 +647,7 @@ internal fun ChatComposer(
                                     interact()
                                     haptics.light()
                                     emojiRailOpen = false
-                                    wandPage = if (page == null) ComposerWandMenu.Page.ROOT else null
+                                    wandPage = if (wandPage == null) ComposerWandMenu.Page.ROOT else null
                                 },
                                 onMention = {
                                     interact()
@@ -755,3 +781,6 @@ private const val VOICE_SEND_TIMEOUT_MS = 15_000L
 
 /** Les frames laissées au champ pour revenir d'une barre repliée avant de lui donner le focus. */
 private const val FOCUS_RETRY_FRAMES = 6
+
+/** La dernière page du menu de la baguette : la bande la dessine encore pendant que le menu sort. */
+private class RetainedWandPage(var page: ComposerWandMenu.Page = ComposerWandMenu.Page.ROOT)
