@@ -49,6 +49,8 @@ export type ComposerLineProps = {
   readonly sendSlotRef: RefObject<HTMLDivElement | null>;
   readonly animateSlot: boolean;
   readonly counter: CharacterCounter | null;
+  /** La rangée se MESURE : sa largeur de contenu dit à la loi si les portes du repos tiennent (#24670). */
+  readonly rowRef: (node: Element | null) => void;
 };
 
 const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
@@ -171,7 +173,7 @@ export function ComposerLine(props: ComposerLineProps) {
   const { language, placement, recording, focused } = props;
   const above = aboveAddOf(placement);
   return (
-    <div data-composer-line="" className="flex items-end gap-2 px-3 py-2.5">
+    <div ref={props.rowRef} data-composer-line="" className="flex items-end gap-2 px-3 py-2.5">
       <div className="flex shrink-0 flex-col items-center gap-1">
         {above.length === 0 ? null : (
           <div data-composer-above-add="" className="flex flex-col items-center">
