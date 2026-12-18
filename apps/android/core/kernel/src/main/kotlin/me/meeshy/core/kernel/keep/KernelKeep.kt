@@ -24,7 +24,9 @@ public enum class KernelKeepSource(public val wire: String) {
 
 /**
  * Ce qu'un hôte demande de garder dans le Kernel : l'adresse d'un média qu'il montre EN CLAIR, et ce qu'il en sait.
- * Aucun octet : la garde les lit en mémoire, après le code. Une pièce scellée n'a pas d'adresse, donc pas de requête.
+ * Aucun octet : la garde les lit en mémoire AVANT d'ouvrir la feuille — bornés par le Kernel et par le tas de l'appareil —,
+ * les tient pendant la saisie du code et les oublie si la feuille se ferme sans garder. Une pièce scellée n'a pas
+ * d'adresse, donc pas de requête.
  */
 public class KernelKeepRequest(
     public val url: String,
@@ -58,6 +60,12 @@ public object KernelKeepAddress {
 public interface KernelKeeping {
     public val isAvailable: StateFlow<Boolean>
 
+    /**
+     * Une garde lit ses médias, de l'appui à la feuille (relecture de #24445) : l'application le MONTRE — sans quoi
+     * l'utilisateur croirait que rien ne s'est passé et retaperait. Un second appui pendant ce temps n'en lance pas d'autre.
+     */
+    public val isPreparing: StateFlow<Boolean>
+
     public fun keep(requests: List<KernelKeepRequest>)
 
     /** Relit la porte quand elle n'a rien su (hors ligne au premier essai) ; un verdict connu ne se relit pas. */
@@ -66,6 +74,7 @@ public interface KernelKeeping {
     public companion object {
         public val Absent: KernelKeeping = object : KernelKeeping {
             override val isAvailable: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
+            override val isPreparing: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
             override fun keep(requests: List<KernelKeepRequest>) = Unit
         }
     }
@@ -79,6 +88,9 @@ public object KernelKeepOffer {
 
 /** Le type que les OCTETS déclarent par leur signature, quand ni la requête ni l'adresse n'en portent (miroir d'iOS). */
 public object KernelMimeSniffer {
+    /** Les octets de tête que la signature lit : un média n'est jamais relu au-delà pour dire son type. */
+    public const val HEAD: Int = 16
+
     public fun mimeType(bytes: ByteArray, kindHint: String? = null): String? {
         val head = bytes.copyOfRange(0, minOf(bytes.size, HEAD))
         fun has(signature: IntArray, at: Int = 0): Boolean =
@@ -107,12 +119,15 @@ public object KernelMimeSniffer {
         "qt  " -> "video/quicktime"
         else -> if (kindHint?.startsWith("audio/") == true) "audio/mp4" else "video/mp4"
     }
-
-    private const val HEAD = 16
 }
 
-/** Pourquoi une garde n'a pas pu partir AVANT le Kernel : le fichier trop lourd, ou illisible. */
-public enum class KernelKeepRefusal { TOO_LARGE, UNREADABLE }
+/**
+ * Pourquoi une garde n'a pas pu partir AVANT le Kernel : le fichier trop lourd POUR LE KERNEL, trop lourd pour la mémoire
+ * libre de L'APPAREIL à cet instant ([DEVICE_MEMORY] — le Kernel l'accepterait, ce téléphone ne le tient pas maintenant),
+ * illisible (absent, refusé par le serveur), ou INJOIGNABLE — le réseau coupé, qui se réessaie, jamais dit
+ * « introuvable » d'un média qu'on a sous les yeux.
+ */
+public enum class KernelKeepRefusal { TOO_LARGE, DEVICE_MEMORY, UNREADABLE, UNREACHABLE }
 
 /**
  * Ce qui se range, fabriqué depuis les octets lus et la requête : le type déclaré, sinon celui de l'extension, sinon celui
@@ -155,12 +170,21 @@ public object KernelKeepIncoming {
         stamp: String,
         untitled: (KernelCategory) -> String,
         thumbnail: ByteArray? = null,
+    ): KernelIncoming = of(KernelPlainSource.of(bytes), request, stamp, untitled, thumbnail)
+
+    /** Depuis un média déjà lu par blocs : seule sa tête est relue pour en dire le type, rien n'est recopié. */
+    public fun of(
+        source: KernelPlainSource,
+        request: KernelKeepRequest,
+        stamp: String,
+        untitled: (KernelCategory) -> String,
+        thumbnail: ByteArray? = null,
     ): KernelIncoming {
-        val mime = mimeType(bytes, request)
+        val mime = mimeType(source.read(0, minOf(source.size, KernelMimeSniffer.HEAD.toLong()).toInt()), request)
         val category = KernelCategory.inferred(mime)
         val name = request.name?.trim()?.takeIf { it.isNotEmpty() } ?: untitledName(untitled(category), stamp, mime)
         return KernelIncoming(
-            source = KernelPlainSource.of(bytes),
+            source = source,
             name = name,
             mimeType = mime,
             category = category,

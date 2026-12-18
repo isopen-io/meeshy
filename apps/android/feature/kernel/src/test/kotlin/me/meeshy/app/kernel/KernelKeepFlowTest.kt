@@ -10,6 +10,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -70,13 +71,78 @@ class KernelKeepFlowTest {
         assertThat(fetched).isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE))
     }
 
+    private val KernelKeepFetch.whole: ByteArray
+        get() = (this as KernelKeepFetch.Read).source.let { it.read(0, it.size.toInt()) }
+
     @Test
     fun `what fits is read whole, announced or not`() {
         val announced = KernelKeepReader.read(ByteArrayInputStream(bytes(9)), declaredLength = 9, refusal = tenBytes)
         val unannounced = KernelKeepReader.read(ByteArrayInputStream(bytes(9)), declaredLength = null, refusal = tenBytes)
 
-        assertThat((announced as KernelKeepFetch.Read).bytes).isEqualTo(bytes(9))
-        assertThat((unannounced as KernelKeepFetch.Read).bytes).isEqualTo(bytes(9))
+        assertThat(announced.whole).isEqualTo(bytes(9))
+        assertThat(unannounced.whole).isEqualTo(bytes(9))
+    }
+
+    @Test
+    fun `an unannounced size spanning several blocks is read whole, every range where it was`() {
+        val size = 3 * 64 * 1024 + 17
+        val fetched = KernelKeepReader.read(ByteArrayInputStream(bytes(size)), declaredLength = null, refusal = { null })
+        val source = (fetched as KernelKeepFetch.Read).source
+
+        assertThat(source.size).isEqualTo(size.toLong())
+        assertThat(fetched.whole).isEqualTo(bytes(size))
+        assertThat(source.read(64 * 1024 - 3, 9)).isEqualTo(bytes(size).copyOfRange(64 * 1024 - 3, 64 * 1024 + 6))
+        assertThat(source.read(size.toLong(), 0)).isEmpty()
+    }
+
+    @Test
+    fun `a stream longer than its announce, within the bound, keeps every byte in order`() {
+        val fetched = KernelKeepReader.read(ByteArrayInputStream(bytes(9)), declaredLength = 4, refusal = tenBytes)
+
+        assertThat(fetched.whole).isEqualTo(bytes(9))
+    }
+
+    @Test
+    fun `the heap budget is a third of what the device still has free, never below nothing`() {
+        assertThat(KernelKeepHeap.budget(max = 300, used = 0)).isEqualTo(100L)
+        assertThat(KernelKeepHeap.budget(max = 300, used = 150)).isEqualTo(50L)
+        assertThat(KernelKeepHeap.budget(max = 100, used = 200)).isEqualTo(0L)
+    }
+
+    @Test
+    fun `a size announced beyond the heap budget is refused before any allocation, for the device, not for the Kernel`() {
+        val fetched = KernelKeepReader.read(Untouchable, declaredLength = 1_000, refusal = KernelKeepHeap.refusal(budget = 999))
+
+        assertThat(fetched).isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.DEVICE_MEMORY))
+        assertThat(KernelKeepHeap.refusal(budget = 999)(999)).isNull()
+    }
+
+    @Test
+    fun `a file the Kernel would hold but the heap cannot is never said too large for the Kernel`() {
+        val eightyMebibytes = 80L * 1024 * 1024
+        val budget = KernelKeepHeap.budget(max = 256L * 1024 * 1024, used = 60L * 1024 * 1024)
+
+        assertThat(KernelKeepHeap.refusal(budget = budget)(eightyMebibytes)).isEqualTo(KernelKeepRefusal.DEVICE_MEMORY)
+    }
+
+    @Test
+    fun `the Kernel bound still holds when the heap is vast`() {
+        assertThat(KernelKeepHeap.refusal(budget = Long.MAX_VALUE)(100L * 1024 * 1024 + 1)).isEqualTo(KernelKeepRefusal.TOO_LARGE)
+    }
+
+    /** Un flux dont la lecture épuise le tas : la garde dit que l'appareil manque de mémoire au lieu de tuer le processus. */
+    private object Exhausting : InputStream() {
+        override fun read(): Int = throw OutOfMemoryError("tas épuisé")
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int = throw OutOfMemoryError("tas épuisé")
+    }
+
+    @Test
+    fun `a read that exhausts the heap is said short of memory on the device, announced or not`() {
+        assertThat(KernelKeepReader.read(Exhausting, declaredLength = 8, refusal = tenBytes))
+            .isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.DEVICE_MEMORY))
+        assertThat(KernelKeepReader.read(Exhausting, declaredLength = null, refusal = tenBytes))
+            .isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.DEVICE_MEMORY))
     }
 
     @Test
@@ -128,7 +194,7 @@ class KernelKeepFlowTest {
         )
         val parts = KeepParts(HostGateway(), appScope, fetcher = fetcher)
         assertThat(available(parts)).isTrue()
-        val sheet = async(start = CoroutineStart.UNDISPATCHED) { parts.navigator.navigation.first() }
+        val sheet = async(start = CoroutineStart.UNDISPATCHED) { parts.navigator.navigation.filterNotNull().first() }
 
         parts.coordinator.keep(listOf(keepRequest("https://cdn.meeshy.me/a.jpg", name = "a.jpg"), keepRequest("https://cdn.meeshy.me/b", mimeType = "image/*")))
 
@@ -167,7 +233,7 @@ class KernelKeepFlowTest {
     fun `a sheet already on screen does not stack a second one`() = runBlocking {
         val parts = KeepParts(HostGateway(), appScope)
         parts.coordinator.take()
-        val sheet = async(start = CoroutineStart.UNDISPATCHED) { withTimeoutOrNull(200) { parts.navigator.navigation.first() } }
+        val sheet = async(start = CoroutineStart.UNDISPATCHED) { withTimeoutOrNull(200) { parts.navigator.navigation.filterNotNull().first() } }
 
         parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("late.jpg"))))
 

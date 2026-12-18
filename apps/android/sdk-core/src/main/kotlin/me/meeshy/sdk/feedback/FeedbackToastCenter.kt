@@ -45,11 +45,16 @@ public class FeedbackToastCenter internal constructor(private val clock: () -> L
         }
     }
 
-    /** Le tap de l'utilisateur : l'action s'exécute UNE fois, puis le toast se ferme. Sans effet sur un toast déjà remplacé. */
+    /**
+     * Le tap de l'utilisateur : l'action s'exécute UNE fois, puis le toast se ferme. Sans effet sur un toast déjà remplacé.
+     * Toucher l'ACTION est une nouvelle demande : la déduplication l'oublie, sans quoi « Réessayer » qui échoue de nouveau
+     * dans les 2 s ne dirait plus rien (relecture 2 de la PR #24615).
+     */
     public fun tap(id: Long) {
         val action = synchronized(lock) {
             if (state.value?.id != id) return
             tapHandler.also {
+                if (it != null) lastShown = null
                 tapHandler = null
                 state.value = null
             }

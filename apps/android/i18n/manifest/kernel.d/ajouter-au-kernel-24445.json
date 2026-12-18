@@ -18,7 +18,10 @@
         { "catalog": "app", "iosKey": "kernel.add.name.photo", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.add.name.video", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.add.name.audio", "status": "adopted" },
-        { "catalog": "app", "iosKey": "kernel.add.name.document", "status": "adopted" }
+        { "catalog": "app", "iosKey": "kernel.add.name.document", "status": "adopted" },
+        { "catalog": "app", "iosKey": "media.save.preparing", "androidName": "kernel_keep_preparing", "status": "adopted" },
+        { "catalog": "app", "iosKey": "contacts.discover.invite.error.offline", "androidName": "kernel_keep_offline", "status": "adopted" },
+        { "androidName": "kernel_keep_device_memory", "status": "android-only" }
       ]
     }
   }

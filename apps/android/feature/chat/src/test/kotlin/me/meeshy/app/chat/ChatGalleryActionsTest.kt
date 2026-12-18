@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.core.kernel.keep.KernelKeepSource
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ConversationClearance
@@ -162,5 +163,28 @@ class ChatGalleryActionsTest {
         port.forward(0)
         assertThat(gestures.reactions).containsExactly(Triple("m3", "v1", "🔥"))
         assertThat(gestures.forwards).containsExactly("m3" to "v1")
+    }
+
+    @Test
+    fun `#24445 la page claire se garde au Kernel par l'adresse qu'elle charge, sous le nom et le type de sa piece`() {
+        val named = mapOf("m1" to carrier("m1", photo("p1").copy(originalName = "plage.jpg", width = 1200, height = 800)))
+
+        val request = checkNotNull(port(named).kernelKeepRequest(0))
+
+        assertThat(request.url).isEqualTo("https://cdn.meeshy.me/p1.jpg")
+        assertThat(request.source).isEqualTo(KernelKeepSource.CONVERSATION)
+        assertThat(request.name).isEqualTo("plage.jpg")
+        assertThat(request.mimeType).isEqualTo("image/jpeg")
+        assertThat(request.width).isEqualTo(1200)
+    }
+
+    @Test
+    fun `#24445 une page sans porteur, sur l'appareil, protegee ou chiffree n'a rien a garder`() {
+        assertThat(port(clear).kernelKeepRequest(2)).isNull()
+        assertThat(port(emptyMap()).kernelKeepRequest(0)).isNull()
+        assertThat(port(mapOf("m1" to carrier("m1", photo("p1", isViewOnce = true)))).kernelKeepRequest(0)).isNull()
+        assertThat(port(mapOf("m1" to carrier("m1", photo("p1")).copy(isEncrypted = true, encryptionMode = "server"))).kernelKeepRequest(0))
+            .isNull()
+        assertThat(port(clear, state = ChatUiState(conversationId = "c1", encryptionMode = "e2ee")).kernelKeepRequest(0)).isNull()
     }
 }

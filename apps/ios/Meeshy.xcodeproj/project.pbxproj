@@ -1744,6 +1744,7 @@
 		4D0C9FE09A416F006CA08DBD /* InactivityAlertViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44FF51167475531EA7CC2A12 /* InactivityAlertViews.swift */; };
 		4D180E2A1144219DEC0A6276 /* FocalConversationStartRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8642B9134228E8352D4895C6 /* FocalConversationStartRow.swift */; };
 		4D37A35AFE056CC9373ACAFB /* WebRTCSharedFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DC23C843E9C29956CE769DF /* WebRTCSharedFactory.swift */; };
+		4D5B49C8C13D1A6059D3E81A /* ComposerHoldCapsule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99A6F49BEFC4DF29EB772B0E /* ComposerHoldCapsule.swift */; };
 		4D6136A6E86515C89B2DD2CB /* StickerReferenceRefusal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F8730905417222F061A668D /* StickerReferenceRefusal.swift */; };
 		4D6A7EA9AC43EDCC13341C7A /* ShareContentZone.swift in Sources */ = {isa = PBXBuildFile; fileRef = B85E06BEEB34F2C9B738B994 /* ShareContentZone.swift */; };
 		4D6AAD6A9F1DD255902D649A /* RiverLaneHeaderStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E02CABF31AE0718B0150BF1 /* RiverLaneHeaderStrip.swift */; };
@@ -9152,6 +9153,7 @@
 		997D91455EA674A04E4C3887 /* UnifiedMapOriginZoneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedMapOriginZoneView.swift; sourceTree = "<group>"; };
 		9984B15600793C69EE2FBE8A /* GameSparkPairsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameSparkPairsTests.swift; sourceTree = "<group>"; };
 		999E6A933311A85C4E453575 /* ComposerPanelHandleLaw.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerPanelHandleLaw.swift; sourceTree = "<group>"; };
+		99A6F49BEFC4DF29EB772B0E /* ComposerHoldCapsule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerHoldCapsule.swift; sourceTree = "<group>"; };
 		99AD0885063F61BFF13C00BD /* RouterContentLinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouterContentLinkTests.swift; sourceTree = "<group>"; };
 		99B65A82FD03537E8BBE2E82 /* MessageListViewController+TypingCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MessageListViewController+TypingCell.swift"; sourceTree = "<group>"; };
 		99BE2E78FCA18AD5A4FDD72A /* ComposerEmojiKeywords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerEmojiKeywords.swift; sourceTree = "<group>"; };
@@ -12724,6 +12726,7 @@
 				07C4348683676F5FDC1B970C /* ComposerGalleryDateMarks.swift */,
 				99E3FFED3C1D649F1A2F5A9C /* ComposerGalleryIndex.swift */,
 				398164D2E77E1E1774A535FA /* ComposerGestureTip.swift */,
+				99A6F49BEFC4DF29EB772B0E /* ComposerHoldCapsule.swift */,
 				89B3848082174F8917EC73A8 /* ComposerKeyboardStickers.swift */,
 				6CE2EB76BD4DD272D6409A32 /* ComposerLanguageMenu.swift */,
 				0F802DBACF243534B0024F6C /* ComposerLinksPage.swift */,
@@ -20070,6 +20073,7 @@
 				6E6912D01670DD14675EE3FC /* ComposerHardwareKeys.swift in Sources */,
 				D3C18BA9D2EA1AB04C617A23 /* ComposerHashtagSheet.swift in Sources */,
 				40CF2AD24FAFC46739F2B29A /* ComposerHashtags.swift in Sources */,
+				4D5B49C8C13D1A6059D3E81A /* ComposerHoldCapsule.swift in Sources */,
 				48F0DEAF579EBA55D8B0A629 /* ComposerHostRules.swift in Sources */,
 				3BD4B49033229CCC3585E7FF /* ComposerHydration.swift in Sources */,
 				E30B15FA8547C601D38952B5 /* ComposerInlineEdit.swift in Sources */,

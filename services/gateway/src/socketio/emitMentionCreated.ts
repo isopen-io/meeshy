@@ -165,16 +165,34 @@ async function admissionOrSilence(
   try {
     const rows = await loadMentionRecipientRows(params.prisma, conversationId, candidates, onError);
     if (rows === null) return null;
-    return await withheldMentionRecipients(params.prisma, {
+    const withheld = await withheldMentionRecipients(params.prisma, {
       conversationId,
       candidateUserIds: candidates,
       rows,
       ...(params.now ? { now: params.now } : {}),
     });
+    return new Set([...withheld, ...strangersOf(candidates, rows)]);
   } catch (error) {
     onError?.(error);
     return null;
   }
+}
+
+/**
+ * Les nommés SANS participation vivante (#24377, décision porteur du
+ * 2026-12-18 : « ni le texte ni l'alerte »). Aucune conversation ne se lit sans
+ * y participer — `verdictAccesConversation` l'exige pour tous les types, la
+ * conversation globale comprise —, donc rien ne part vers qui n'y participe
+ * pas : ni le texte, ni l'alerte. Un salon de communauté ouverte ACCEPTE la
+ * mention d'un étranger (sa portée est l'annuaire) ; elle reste surlignée pour
+ * les membres, et la notification persistée l'excluait déjà (#20100 bis).
+ */
+function strangersOf(
+  candidates: readonly string[],
+  rows: readonly { readonly userId: string | null }[],
+): readonly string[] {
+  const participants = new Set(rows.flatMap((row) => (row.userId == null ? [] : [row.userId])));
+  return candidates.filter((candidate) => !participants.has(candidate));
 }
 
 export async function emitMentionCreated(params: MentionCreatedParams): Promise<void> {

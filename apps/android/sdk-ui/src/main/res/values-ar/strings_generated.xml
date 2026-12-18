@@ -261,12 +261,10 @@
     <string name="focal_call_audio_missed">مكالمة صوتية فائتة</string>
     <string name="focal_call_audio_ongoing">مكالمة صوتية جارية</string>
     <string name="focal_call_callback_action">معاودة الاتصال</string>
-    <string name="focal_call_callback_hint_double_tap">انقر مرتين لمعاودة الاتصال</string>
     <string name="focal_call_cancelled">مكالمة ملغاة</string>
     <string name="focal_call_details_action">تفاصيل المكالمة</string>
     <string name="focal_call_incoming">واردة</string>
     <string name="focal_call_incoming_suffix">واردة</string>
-    <string name="focal_call_join_a11y_hint_double_tap">انقر مرتين للانضمام إلى المكالمة</string>
     <string name="focal_call_join_action">الانضمام إلى المكالمة</string>
     <string name="focal_call_join_hint">اضغط للانضمام</string>
     <string name="focal_call_journal_hide">إخفاء النص المكتوب</string>
@@ -632,6 +630,7 @@
     <string name="viewer_engagement_reposts_other">%1$d إعادات نشر</string>
     <string name="viewer_engagement_shares_one">مشاركة واحدة (%1$d)</string>
     <string name="viewer_engagement_shares_other">%1$d مشاركات</string>
+    <string name="viewer_keep_in_kernel">إضافة إلى Kernel</string>
     <string name="viewer_media_unavailable">هذه الوسائط لم تعد متاحة</string>
     <string name="viewer_more">المزيد</string>
     <string name="viewer_position">الوسائط %1$d من %2$d</string>

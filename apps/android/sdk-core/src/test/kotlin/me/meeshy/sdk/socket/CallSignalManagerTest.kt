@@ -8,6 +8,7 @@ import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.call.CallJoinResult
@@ -518,6 +519,57 @@ class CallSignalManagerTest {
 
         assertThat(result).isEqualTo(CallJoinResult.Failure("socket not connected"))
         verify(exactly = 0) { socket.emit("call:join", any(), any()) }
+    }
+
+    @Test
+    fun `the ring join waits 6 seconds for its ack where the answer join waits 5`() = runTest {
+        val (managerAndSocket, _) = managerWithHandlers()
+        val (manager, socket) = managerAndSocket
+        val ack = slot<(Array<Any>) -> Unit>()
+        every { socket.emit("call:join", any(), capture(ack)) } returns Unit
+
+        val answerJoin = async { manager.emitJoinAwaitingAck("call-9") }
+        val ringJoin = async { manager.emitRingJoinAwaitingAck("call-9") }
+        runCurrent()
+        advanceTimeBy(5_001)
+        runCurrent()
+
+        assertThat(answerJoin.isCompleted).isTrue()
+        assertThat(ringJoin.isCompleted).isFalse()
+
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertThat(ringJoin.await()).isInstanceOf(CallJoinResult.Failure::class.java)
+    }
+
+    @Test
+    fun `the ring join declares itself with the additive onRing marker that an older gateway drops`() = runTest {
+        val (managerAndSocket, _) = managerWithHandlers()
+        val (manager, socket) = managerAndSocket
+        val payload = slot<JSONObject>()
+        every { socket.emit("call:join", capture(payload), any()) } answers {
+            thirdArg<(Array<Any>) -> Unit>().invoke(arrayOf(JSONObject("""{"success":true,"data":{"iceServers":[]}}""")))
+        }
+
+        val result = manager.emitRingJoinAwaitingAck("call-9")
+
+        assertThat(result).isInstanceOf(CallJoinResult.Success::class.java)
+        assertThat(payload.captured.getString("callId")).isEqualTo("call-9")
+        assertThat(payload.captured.getBoolean("onRing")).isTrue()
+    }
+
+    @Test
+    fun `the answer join carries no ring marker so the gateway reads it as the pickup`() = runTest {
+        val (managerAndSocket, _) = managerWithHandlers()
+        val (manager, socket) = managerAndSocket
+        val payload = slot<JSONObject>()
+        every { socket.emit("call:join", capture(payload), any()) } answers {
+            thirdArg<(Array<Any>) -> Unit>().invoke(arrayOf(JSONObject("""{"success":true,"data":{"iceServers":[]}}""")))
+        }
+
+        manager.emitJoinAwaitingAck("call-9")
+
+        assertThat(payload.captured.keys().asSequence().toList()).containsExactly("callId")
     }
 
     @Test

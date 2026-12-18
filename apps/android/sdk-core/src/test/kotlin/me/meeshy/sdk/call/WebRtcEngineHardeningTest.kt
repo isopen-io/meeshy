@@ -64,6 +64,41 @@ class WebRtcEngineHardeningTest {
     }
 
     @Test
+    fun `le pair de sonnerie n'ouvre aucune camera et n'attache rien avant le decroche`() = runTest {
+        val rig = Rig()
+
+        rig.engine.createWarmConnection(emptyList())
+
+        assertThat(rig.engine.warmPeer).isTrue()
+        assertThat(rig.engine.localVideoTrack).isNull()
+        verify(exactly = 0) { rig.peer.addTrack(any(), any()) }
+        verify(exactly = 0) { rig.sender.setTrack(any(), any()) }
+    }
+
+    @Test
+    fun `prendre le pair de sonnerie sans video le rend a l'appel et ne demande aucune camera`() {
+        val rig = Rig()
+        rig.engine.createWarmConnection(emptyList())
+
+        val videoUnavailable = rig.engine.commitWarmConnection(enableVideo = false)
+
+        assertThat(videoUnavailable).isFalse()
+        assertThat(rig.engine.warmPeer).isFalse()
+        assertThat(rig.engine.localVideoTrack).isNull()
+    }
+
+    @Test
+    fun `fermer le pair de sonnerie le libere`() {
+        val rig = Rig()
+        rig.engine.createWarmConnection(emptyList())
+
+        rig.engine.close()
+
+        assertThat(rig.engine.warmPeer).isFalse()
+        verify { rig.peer.dispose() }
+    }
+
+    @Test
     fun `l'offreur attache ses pistes a la creation de l'offre`() = runTest {
         val rig = Rig()
         rig.engine.createConnection(emptyList())

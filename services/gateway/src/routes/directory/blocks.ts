@@ -160,7 +160,8 @@ export async function bloquer(
   cancelAutoAcquaintanceOnBlock(fastify.prisma, { blockerId: moi, blockedId: cibleId });
 
   // Le Bring (#13936) : un Bring qui sonne entre les deux s'arrête, sans rien apprendre au bloqué.
-  stopBringsAfterUserBlock(fastify, moi, cibleId);
+  // Attendu (#23427) : la réponse au blocage ne part qu'une fois l'arrêt posé ; il ne rejette jamais.
+  await stopBringsAfterUserBlock(fastify, moi, cibleId);
   // Le talkie (#13935) : une voix qui passe entre les deux est coupée, sans rien apprendre au bloqué.
   const couper = async () => cutTalkiesOnBlock(talkieCutDepsOf(), { blockerId: moi, blockedId: cibleId, scope: 'user' });
   couper().catch((error: unknown) => logError(fastify.log, '[BLOCKS] Talkie not cut after block', error));

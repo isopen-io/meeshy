@@ -1810,3 +1810,19 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Revue `auditeur-adversarial` : **B1 bloquant** — l'étranger désormais accepté reçoit `mention:created` avec le texte intégral d'un salon qu'il ne peut pas lire (le push est retenu, le socket non). Décision demandée au porteur : (a, recommandée) retenir le texte pour qui ne lit pas le salon, ou (b) l'assumer. A1 → #24602, clients → #24603 (web), #24604 (iOS), #24605 (Android).
 - PR #24601 ouverte en BROUILLON, non fusionnable avant la décision B1. Gates : shared 25/25, suites mention passerelle 227/227, `tsc` vert, transverses passerelle partiels (rouges hors binaires = `route-auth-coverage`, `caller-keyed-door-sweep`, identiques sur `dev` nu).
 - Prochain run : selon la décision, le garde de `emitMentionCreated` (lecture du type de la conversation, doubles de ses ~15 suites à adapter), puis fusion de #24601.
+
+## 2026-12-18 — suite du réveil de 17:37 UTC
+
+- Le porteur a fusionné #24601 dans `dev` à 18:42 UTC avec le constat B1 ouvert, puis a tranché à 18:48 : « ni le texte ni l'alerte » vers qui ne peut pas lire le salon.
+- Lot : PR #24639 (branche `claude/communautes-mention-etranger-retenu`). `emitMentionCreated` retient tout nommé sans participation vivante (`strangersOf`), quel que soit le type de conversation : la seconde revue adversariale a montré qu'aucune conversation ne se lit sans participation (`verdictAccesConversation`), ce qui clôt aussi le régime « annuaire » des conversations publiques. Aucune lecture en plus.
+- Gates : suites mention passerelle 190/190 (3 827 témoins) sur l'arbre fusionné, `tsc` vert, cliquet de taille des suites vert, transverses passerelle : seuls rouges = binaires image absents. Mutation vérifiée (retirer `strangersOf` fait rougir les trois témoins).
+- Reste de #24377 : les clients (#24603 web, #24604 iOS, #24605 Android) et #24602 (blocage et découvrabilité en portée annuaire).
+
+## 2026-12-18 — réveil 19:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#24639 fusionnée par le porteur à 19:23). `node scripts/ci/lot-libre.mjs 24602` : libre.
+- Lot : #24602 (constat A1 de la revue de #24377), passerelle seule. En portée annuaire (conversation publique, globale, broadcast, salon de communauté ouverte), `validateMentionPermissions` acceptait « tout compte existant » : taper le pseudo contournait le blocage que la recherche applique.
+- Mise en œuvre : `reachableInDirectory` reprend la règle de la recherche. Le blocage est écarté dans les deux sens (`getBlockedUserIdsAmong`, bornée aux candidats). Un non-membre doit être découvrable par l'expéditeur (`undiscoverableAmong`, fermée sur l'échec, un ami caché reste trouvable). Un membre du salon reste mentionnable même caché, comme la recherche le propose dans le contexte. Le refus a le même texte pour bloqué, caché et inexistant. Une lecture de blocage en échec lève, et l'appelant s'abstient. Les portées fermées ne lisent rien de plus.
+- Témoins : `MentionService.directory-separation-24602.test.ts` (10, 8 rouges sur `dev` nu). Doubles adaptés dans `MentionService.test.ts` (taille inchangée, cliquet #4531) et `mention-non-member-14066.test.ts`.
+- Revue `auditeur-adversarial` : bloquant n° 1, antérieur au lot et indépendant de la portée : `resolveMentionedUsers` relit le texte brut et sert le nom de tout compte actif dans `message:new` et `meta.mentionedUsers` → #24656. Le témoin d'échec qui ne pouvait pas tomber est corrigé. Même trou sur les posts publics → #24657. Le cache de suggestions (60 s) ne refiltre pas la découvrabilité (écart #7852 transitoire, mineur).
+- Prochain lot recommandé : #24656 (sécurité, gateway seul), puis #24657, puis les miroirs clients de #24377 (#24603 web, #24604 iOS, #24605 Android).
