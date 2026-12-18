@@ -502,8 +502,9 @@ internal fun ChatComposer(
                         modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
                     )
                 }
-                val inputAvailable = !voice.isRecording && !isEndToEnd && !affordances.isReadOnly
-                if (inputAvailable) {
+                // La bande reste composée pendant une prise vocale : sa loi la vide, et sa sortie se joue (iOS `.empty`).
+                val bandAvailable = !isEndToEnd && !affordances.isReadOnly
+                if (bandAvailable) {
                     ComposerFieldBand(
                         occupant = ComposerFieldBandOccupant.resolve(
                             recording = voice.isRecording,

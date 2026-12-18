@@ -250,6 +250,22 @@ class ComposerFieldBandTest {
         compose.onNodeWithText(detail).assertDoesNotExist()
     }
 
+    /** #24537 — fermer la baguette ne relit jamais la page à `null` : le menu sort de la bande, il ne s'y efface pas d'un coup. */
+    @Test
+    fun `closing the wand keeps its menu drawn while the band lets it out, then it is gone`() {
+        composeArmingFromTheWand()
+        tapWand()
+        compose.onNodeWithTag(COMPOSER_WAND_MENU_TAG).assertIsDisplayed()
+
+        compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag(COMPOSER_WAND_MENU_TAG).assertExists()
+
+        compose.mainClock.advanceTimeBy(ANIMATION_SETTLE_MILLIS)
+        compose.onNodeWithTag(COMPOSER_WAND_MENU_TAG).assertDoesNotExist()
+    }
+
     @Test
     fun `TalkBack hears the armed detail once, at arming, even while the wand's menu holds the band`() {
         val heard = mutableListOf<String>()
