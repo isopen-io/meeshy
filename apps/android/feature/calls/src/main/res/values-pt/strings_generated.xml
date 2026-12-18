@@ -12,6 +12,10 @@
     <string name="call_actions_label">Ações da chamada</string>
     <string name="call_actions_my_image">Minha imagem</string>
     <string name="call_actions_the_call">A chamada</string>
+    <string name="call_banner_answer_label">Atender a chamada</string>
+    <string name="call_banner_decline_label">Recusar a chamada</string>
+    <string name="call_banner_stow">Recolher a chamada</string>
+    <string name="call_banner_stow_hint">Deslize para baixo para atender em tela cheia, para cima para recolher a chamada</string>
     <string name="call_captions_journal">Registro</string>
     <string name="call_capture_alert_recording">%1$s está gravando a tela</string>
     <string name="call_capture_alert_screenshot">%1$s fez uma captura de tela</string>

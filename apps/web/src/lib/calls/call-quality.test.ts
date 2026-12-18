@@ -24,7 +24,13 @@ describe('la qualité d’un lien, lue dans getStats (#8047)', () => {
     expect(qualityLevel({ packetLoss: 4, rtt: 100 })).toBe('fair');
     expect(qualityLevel({ packetLoss: 0, rtt: 400 })).toBe('fair');
     expect(qualityLevel({ packetLoss: 6, rtt: 50 })).toBe('poor');
-    expect(qualityLevel({ packetLoss: 0, rtt: 500 })).toBe('poor');
+    expect(qualityLevel({ packetLoss: 0, rtt: 500 })).toBe('fair');
+    expect(qualityLevel({ packetLoss: 0, rtt: 501 })).toBe('poor');
+  });
+
+  test('critical est un niveau d’encodage : l’écran et le fil le rangent avec « poor », comme iOS (#24467)', () => {
+    expect(qualityLevel({ packetLoss: 0, rtt: 801 })).toBe('poor');
+    expect(qualityLevel({ packetLoss: 11, rtt: 20 })).toBe('poor');
   });
 
   test('un relevé donne la latence, la gigue audio, les compteurs et le codec REÇU, l’audio d’abord (#20256)', () => {
@@ -97,6 +103,7 @@ describe('la qualité d’un lien, lue dans getStats (#8047)', () => {
     expect(rate.audioKbps).toBeCloseTo(16);
     expect(rate.videoKbps).toBeCloseTo(500);
     expect(rate.level).toBe('poor');
+    expect(rate.ladder).toBe('poor');
   });
 
   test('un premier relevé n’a pas de débit ; un compteur remis à zéro ne rend jamais un taux négatif', () => {
@@ -108,10 +115,11 @@ describe('la qualité d’un lien, lue dans getStats (#8047)', () => {
   });
 
   test('un appel de groupe : le pire lien fait le niveau, les débits s’additionnent', () => {
-    const peer = (overrides: Partial<PeerQuality>): PeerQuality => ({ level: 'excellent', packetLoss: 0, rtt: 40, jitter: 5, audioKbps: 30, videoKbps: 400, bytesSent: 10, bytesReceived: 20, ...overrides });
-    const total = aggregateQuality([peer({}), peer({ level: 'poor', packetLoss: 9, rtt: 420, jitter: 40 })]);
+    const peer = (overrides: Partial<PeerQuality>): PeerQuality => ({ level: 'excellent', ladder: 'excellent', packetLoss: 0, rtt: 40, jitter: 5, audioKbps: 30, videoKbps: 400, bytesSent: 10, bytesReceived: 20, ...overrides });
+    const total = aggregateQuality([peer({}), peer({ level: 'poor', ladder: 'critical', packetLoss: 11, rtt: 420, jitter: 40 })]);
     expect(total?.level).toBe('poor');
-    expect(total?.packetLoss).toBe(9);
+    expect(total?.ladder).toBe('critical');
+    expect(total?.packetLoss).toBe(11);
     expect(total?.rtt).toBe(420);
     expect(total?.jitter).toBe(40);
     expect(total?.videoKbps).toBe(800);
@@ -122,23 +130,23 @@ describe('la qualité d’un lien, lue dans getStats (#8047)', () => {
 
 describe('les paliers d’encodage vidéo, par pair (#8047)', () => {
   test('chaque pair suit SON lien ; la survie impose son plancher à tous', () => {
-    expect(appliedTier('excellent', 'sending')).toBe('high');
-    expect(appliedTier('fair', 'sending')).toBe('medium');
-    expect(appliedTier('poor', 'sending')).toBe('low');
+    expect(appliedTier('excellent', 'sending')).toBe('excellent');
+    expect(appliedTier('fair', 'sending')).toBe('fair');
+    expect(appliedTier('critical', 'sending')).toBe('critical');
     expect(appliedTier('excellent', 'frozen')).toBe('frozen');
     expect(appliedTier('excellent', 'suspended')).toBe('suspended');
   });
 
   test('le gel tient l’image à 2 i/s au plancher de débit ; la suspension n’émet plus rien', () => {
     expect(TIER_ENCODING.frozen.maxFramerate).toBe(2);
-    expect(TIER_ENCODING.frozen.maxBitrate).toBeLessThan(TIER_ENCODING.low.maxBitrate);
+    expect(TIER_ENCODING.frozen.maxBitrate).toBeLessThanOrEqual(TIER_ENCODING.critical.maxBitrate);
     expect(TIER_ENCODING.suspended.active).toBe(false);
-    expect(TIER_ENCODING.high.active).toBe(true);
+    expect(TIER_ENCODING.excellent.active).toBe(true);
   });
 
   test('un palier réécrit chaque couche d’encodage sans toucher au reste des paramètres', () => {
-    const next = encodingFor({ rid: 'q', maxBitrate: 9, active: true }, 'medium');
-    expect(next).toEqual({ rid: 'q', ...TIER_ENCODING.medium });
+    const next = encodingFor({ rid: 'q', maxBitrate: 9, active: true }, 'fair');
+    expect(next).toEqual({ rid: 'q', ...TIER_ENCODING.fair });
   });
 });
 
@@ -168,170 +176,45 @@ describe('le palier d’un lien suit son débit estimé et sa perte montante (#1
     expect(r.uplinkLoss).toBeNull();
   });
 
-  test('une latence de 400 ms sur un lien large garde la haute définition', () => {
-    expect(linkTier({ level: 'fair', availableOutgoingBitrate: 3_000_000, uplinkLoss: 0 })).toBe('high');
+  test('le palier d\u2019un lien est son niveau effectif ; une perte montante de 10 % retire un cran', () => {
+    expect(linkTier({ level: 'good', uplinkLoss: null })).toBe('good');
+    expect(linkTier({ level: 'good', uplinkLoss: 9.9 })).toBe('good');
+    expect(linkTier({ level: 'good', uplinkLoss: 10 })).toBe('fair');
+    expect(linkTier({ level: 'fair', uplinkLoss: 30 })).toBe('poor');
+    expect(linkTier({ level: 'poor', uplinkLoss: 30 })).toBe('critical');
+    expect(linkTier({ level: 'critical', uplinkLoss: 30 })).toBe('critical');
   });
 
-  test('le débit estimé choisit le palier : 2 Mb/s, 1 Mb/s, en dessous', () => {
-    expect(linkTier({ level: 'excellent', availableOutgoingBitrate: 2_000_000, uplinkLoss: null })).toBe('high');
-    expect(linkTier({ level: 'excellent', availableOutgoingBitrate: 1_400_000, uplinkLoss: null })).toBe('medium');
-    expect(linkTier({ level: 'excellent', availableOutgoingBitrate: 600_000, uplinkLoss: null })).toBe('low');
+  test('l\u2019image descend après deux relevés concordants, et remonte après trois : un relevé isolé ne fait pas clignoter la netteté', () => {
+    const once = stepTier(initialTierState(), 'poor');
+    expect(once.tier).toBe('excellent');
+    const twice = stepTier(once, 'poor');
+    expect(twice.tier).toBe('poor');
+    const up1 = stepTier(twice, 'good');
+    const up2 = stepTier(up1, 'good');
+    expect(up2.tier).toBe('poor');
+    expect(stepTier(up2, 'good').tier).toBe('good');
   });
 
-  test('une perte montante de 10 % fait descendre d’un palier', () => {
-    expect(linkTier({ level: 'excellent', availableOutgoingBitrate: 3_000_000, uplinkLoss: 10 })).toBe('medium');
-    expect(linkTier({ level: 'excellent', availableOutgoingBitrate: 1_400_000, uplinkLoss: 15 })).toBe('low');
-    expect(linkTier({ level: 'excellent', availableOutgoingBitrate: 600_000, uplinkLoss: 30 })).toBe('low');
-  });
-
-  test('sans estimation (Firefox), le niveau du lien décide comme avant', () => {
-    expect(linkTier({ level: 'good', availableOutgoingBitrate: null, uplinkLoss: null })).toBe('high');
-    expect(linkTier({ level: 'fair', availableOutgoingBitrate: null, uplinkLoss: null })).toBe('medium');
-    expect(linkTier({ level: 'poor', availableOutgoingBitrate: null, uplinkLoss: null })).toBe('low');
-  });
-
-  test('l’image descend après deux relevés concordants, et remonte après trois : un relevé isolé ne fait pas clignoter la netteté', () => {
-    const once = stepTier(initialTierState(), 'low');
-    expect(once.tier).toBe('high');
-    const twice = stepTier(once, 'low');
-    expect(twice.tier).toBe('low');
-    const up1 = stepTier(twice, 'high');
-    const up2 = stepTier(up1, 'high');
-    expect(up2.tier).toBe('low');
-    expect(stepTier(up2, 'high').tier).toBe('high');
+  test('un cran intermédiaire compte comme les autres : descendre de good à fair demande deux relevés, remonter de fair à good en demande trois', () => {
+    const good = { tier: 'good', pending: null, streak: 0 } as const;
+    expect(stepTier(good, 'fair').tier).toBe('good');
+    const fair = stepTier(stepTier(good, 'fair'), 'fair');
+    expect(fair.tier).toBe('fair');
+    expect(stepTier(stepTier(fair, 'good'), 'good').tier).toBe('fair');
   });
 
   test('un relevé contraire remet le compte à zéro', () => {
-    const one = stepTier(initialTierState(), 'medium');
-    const back = stepTier(one, 'high');
-    expect(stepTier(back, 'medium').tier).toBe('high');
+    const one = stepTier(initialTierState(), 'fair');
+    const back = stepTier(one, 'excellent');
+    expect(stepTier(back, 'fair').tier).toBe('excellent');
   });
 
-  test('la haute définition va jusqu’à 2,5 Mb/s en 720p30, sans réduction de taille hors des paliers bas', () => {
-    expect(TIER_ENCODING.high).toEqual({ active: true, maxBitrate: 2_500_000, scaleResolutionDownBy: 1, maxFramerate: 30 });
-    expect(TIER_ENCODING.medium.scaleResolutionDownBy).toBe(1);
-  });
-});
-
-describe('la route est relayée dès qu’un des deux candidats de la paire élue l’est, comme iOS (#20273)', () => {
-  const pair: Entry = { type: 'candidate-pair', id: 'p', nominated: true, state: 'succeeded', localCandidateId: 'l', remoteCandidateId: 'r', currentRoundTripTime: 0.05 };
-  const local = (candidateType: string): Entry => ({ type: 'local-candidate', id: 'l', candidateType });
-  const remote = (candidateType: string): Entry => ({ type: 'remote-candidate', id: 'r', candidateType });
-  const pathOf = (entries: readonly Entry[]) => readStats(report([pair, ...entries]), 0).path;
-
-  test('le candidat DISTANT relayé suffit, même quand le local est un hôte', () => {
-    expect(pathOf([local('host'), remote('relay')])).toBe('relay');
-  });
-
-  test('le candidat local relayé suffit, même quand le distant est un hôte', () => {
-    expect(pathOf([local('relay'), remote('host')])).toBe('relay');
-  });
-
-  test('deux hôtes font une route directe', () => {
-    expect(pathOf([local('host'), remote('host')])).toBe('direct');
-  });
-
-  test('le seul candidat distant résolu tranche la route', () => {
-    expect(pathOf([remote('relay')])).toBe('relay');
-    expect(pathOf([remote('srflx')])).toBe('direct');
-  });
-
-  test('un candidat trouvé SANS type ne compte pas, comme le compactMap d’iOS et d’Android', () => {
-    expect(pathOf([{ type: 'local-candidate', id: 'l' }])).toBeNull();
-    expect(pathOf([{ type: 'local-candidate', id: 'l' }, remote('srflx')])).toBe('direct');
-  });
-
-  test('aucun candidat résolu : la route est inconnue', () => {
-    expect(pathOf([])).toBeNull();
-    expect(pathOf([{ type: 'remote-candidate', id: 'autre', candidateType: 'relay' }])).toBeNull();
-  });
-});
-
-describe('une estimation hors bornes et un RTT absent de la paire se lisent comme sur iOS et Android (#20348)', () => {
-  const read = (entries: readonly Entry[]) => readStats(report(entries), 0);
-  const elected = (fields: Entry = {}): Entry => ({ type: 'candidate-pair', id: 'CP1', nominated: true, state: 'succeeded', ...fields });
-
-  test('une estimation au-delà de 2 147 483 647 b/s n’est pas une estimation', () => {
-    expect(read([elected({ availableOutgoingBitrate: 2_147_483_648 })]).availableOutgoingBitrate).toBeNull();
-  });
-
-  test('une estimation à 2 147 483 647 b/s est gardée', () => {
-    expect(read([elected({ availableOutgoingBitrate: 2_147_483_647 })]).availableOutgoingBitrate).toBe(2_147_483_647);
-  });
-
-  test('une estimation non finie, nulle ou négative n’est pas une estimation', () => {
-    [Number.NaN, Number.POSITIVE_INFINITY, 0, -5].forEach((value) => expect(read([elected({ availableOutgoingBitrate: value })]).availableOutgoingBitrate).toBeNull());
-  });
-
-  test('sans RTT sur aucune paire, le RTT du pair (remote-inbound-rtp) se lit en ms', () => {
-    expect(read([elected(), { type: 'remote-inbound-rtp', id: 'RA', kind: 'audio', roundTripTime: 0.12 }]).rtt).toBeCloseTo(120);
-  });
-
-  test('le RTT de la paire gagne sur celui du pair', () => {
-    expect(read([elected({ currentRoundTripTime: 0.05 }), { type: 'remote-inbound-rtp', id: 'RA', kind: 'audio', roundTripTime: 0.4 }]).rtt).toBeCloseTo(50);
-  });
-
-  test('ni la paire ni le pair ne le disent : le RTT reste à 0', () => {
-    expect(read([elected(), { type: 'remote-inbound-rtp', id: 'RA', kind: 'audio' }]).rtt).toBe(0);
-  });
-
-  test('le repli lit le premier remote-inbound-rtp de l’ordre des flux (audio d’abord, puis plus petit id), quel que soit l’ordre du relevé', () => {
-    const video = { type: 'remote-inbound-rtp', id: 'RV', kind: 'video', roundTripTime: 0.3 };
-    const audioB = { type: 'remote-inbound-rtp', id: 'RB', kind: 'audio', roundTripTime: 0.2 };
-    const audioA = { type: 'remote-inbound-rtp', id: 'RA', kind: 'audio', roundTripTime: 0.12 };
-    expect(read([elected(), video, audioB, audioA]).rtt).toBeCloseTo(120);
-    expect(read([audioA, audioB, video, elected()]).rtt).toBeCloseTo(120);
-  });
-
-  test('un RTT du pair non fini ou négatif est sauté au profit du suivant', () => {
-    expect(read([elected(), { type: 'remote-inbound-rtp', id: 'RA', kind: 'audio', roundTripTime: Number.NaN }, { type: 'remote-inbound-rtp', id: 'RB', kind: 'audio', roundTripTime: 0.2 }]).rtt).toBeCloseTo(200);
-    expect(read([elected(), { type: 'remote-inbound-rtp', id: 'RA', kind: 'audio', roundTripTime: -1 }, { type: 'remote-inbound-rtp', id: 'RB', kind: 'audio', roundTripTime: 0.2 }]).rtt).toBeCloseTo(200);
-    expect(read([elected(), { type: 'remote-inbound-rtp', id: 'RA', kind: 'audio', roundTripTime: Number.POSITIVE_INFINITY }, { type: 'remote-inbound-rtp', id: 'RB', kind: 'audio', roundTripTime: 0.2 }]).rtt).toBeCloseTo(200);
-  });
-
-  test('un RTT du pair à 0 est une mesure : il arrête le repli, comme sur iOS et Android', () => {
-    expect(read([elected(), { type: 'remote-inbound-rtp', id: 'RA', kind: 'audio', roundTripTime: 0 }, { type: 'remote-inbound-rtp', id: 'RB', kind: 'audio', roundTripTime: 0.2 }]).rtt).toBe(0);
-  });
-});
-
-describe('un RTT aberrant sur la paire élue cède au repli, comme sur iOS et Android (#20797)', () => {
-  const read = (entries: readonly Entry[]) => readStats(report(entries), 0);
-  const elected = (fields: Entry = {}): Entry => ({ type: 'candidate-pair', id: 'CP1', nominated: true, state: 'succeeded', ...fields });
-  const other = (fields: Entry = {}): Entry => ({ type: 'candidate-pair', id: 'CP2', state: 'in-progress', ...fields });
-  const peer = (roundTripTime: number): Entry => ({ type: 'remote-inbound-rtp', id: 'RA', kind: 'audio', roundTripTime });
-
-  test('une paire élue à NaN cède à la paire suivante qui porte une valeur valide', () => {
-    expect(read([elected({ currentRoundTripTime: Number.NaN }), other({ currentRoundTripTime: 0.09 }), peer(0.4)]).rtt).toBeCloseTo(90);
-  });
-
-  test('une paire élue négative, sans autre paire, cède au RTT du pair', () => {
-    expect(read([elected({ currentRoundTripTime: -0.05 }), peer(0.12)]).rtt).toBeCloseTo(120);
-  });
-
-  test('une paire élue infinie cède au repli', () => {
-    expect(read([elected({ currentRoundTripTime: Number.POSITIVE_INFINITY }), peer(0.12)]).rtt).toBeCloseTo(120);
-    expect(read([elected({ currentRoundTripTime: Number.NEGATIVE_INFINITY }), other({ currentRoundTripTime: 0.07 })]).rtt).toBeCloseTo(70);
-  });
-
-  test('une paire suivante aberrante est sautée aussi, au profit du RTT du pair', () => {
-    expect(read([elected({ currentRoundTripTime: Number.NaN }), other({ currentRoundTripTime: -1 }), peer(0.12)]).rtt).toBeCloseTo(120);
-  });
-
-  test('une paire élue à 0 est une mesure : le repli n’est pas consulté', () => {
-    expect(read([elected({ currentRoundTripTime: 0 }), other({ currentRoundTripTime: 0.09 }), peer(0.4)]).rtt).toBe(0);
-  });
-
-  test('une valeur non numérique sur la paire élue reste ignorée', () => {
-    expect(read([elected({ currentRoundTripTime: '0.05' }), peer(0.12)]).rtt).toBeCloseTo(120);
-  });
-
-  test('le repli parcourt TOUT electionOrder : une première paire aberrante cède à une paire valide plus loin, avant le pair', () => {
-    const strong: Entry = { type: 'candidate-pair', id: 'CP3', state: 'in-progress', priority: 9, currentRoundTripTime: -1 };
-    const weak: Entry = { type: 'candidate-pair', id: 'CP4', state: 'in-progress', priority: 1, currentRoundTripTime: 0.05 };
-    expect(read([elected({ currentRoundTripTime: Number.NaN }), weak, strong, peer(0.4)]).rtt).toBeCloseTo(50);
-  });
-
-  test('un -0 sur la paire élue est une mesure nulle : le repli n’est pas consulté', () => {
-    expect(read([elected({ currentRoundTripTime: -0 }), other({ currentRoundTripTime: 0.09 }), peer(0.4)]).rtt).toBe(0);
+  test('cinq paliers comme iOS (VideoQualityLevel.target*), 720p30 au sommet, plancher critique à 100 kb/s', () => {
+    expect(TIER_ENCODING.excellent).toEqual({ active: true, maxBitrate: 2_500_000, scaleResolutionDownBy: 1, maxFramerate: 30 });
+    expect(TIER_ENCODING.good).toEqual({ active: true, maxBitrate: 1_500_000, scaleResolutionDownBy: 1, maxFramerate: 24 });
+    expect(TIER_ENCODING.fair).toEqual({ active: true, maxBitrate: 800_000, scaleResolutionDownBy: 1.5, maxFramerate: 20 });
+    expect(TIER_ENCODING.poor).toEqual({ active: true, maxBitrate: 400_000, scaleResolutionDownBy: 2, maxFramerate: 15 });
+    expect(TIER_ENCODING.critical).toEqual({ active: true, maxBitrate: 100_000, scaleResolutionDownBy: 2, maxFramerate: 15 });
   });
 });

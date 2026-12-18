@@ -12,6 +12,10 @@
     <string name="call_actions_label">Azioni della chiamata</string>
     <string name="call_actions_my_image">La mia immagine</string>
     <string name="call_actions_the_call">La chiamata</string>
+    <string name="call_banner_answer_label">Rispondi alla chiamata</string>
+    <string name="call_banner_decline_label">Rifiuta la chiamata</string>
+    <string name="call_banner_stow">Riduci la chiamata</string>
+    <string name="call_banner_stow_hint">Trascina giù per rispondere a schermo intero, su per riporre la chiamata</string>
     <string name="call_captions_journal">Registro</string>
     <string name="call_capture_alert_recording">%1$s sta registrando lo schermo</string>
     <string name="call_capture_alert_screenshot">%1$s ha fatto uno screenshot</string>

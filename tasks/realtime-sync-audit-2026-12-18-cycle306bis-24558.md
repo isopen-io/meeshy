@@ -55,13 +55,36 @@ enveloppeur interne pour que la boîte du bouton reste à 44 pendant l'entrée.
 200 ms. Ce que le garde doit affirmer est « la cible fait 44 », pas « elle n'a
 jamais été mise en mouvement ».
 
+**CONVERGENCE — une autre session a corrigé le même défaut en parallèle, et sa
+correction est celle qui est gardée.** `5d0f6682d`, fusionnée dans `dev` pendant
+ce lot, remplace `getBoundingClientRect().height` par **`offsetHeight`** : la
+taille de MISE EN PAGE, qu'aucune transformation ne fait varier, donc sans
+attente. La directive de fusion ne laisse pas le choix — *« là où les deux côtés
+ont touché le même endroit, la correction déjà sur `dev` se garde et le lot s'y
+adapte »* — et c'est ce que la résolution fait, en écrivant sur place ce que ce
+choix ne voit plus.
+
+Les deux corrections ne sont PAS équivalentes, et l'écart est relevé en **#24563** :
+
+| mesure | une cible qui ENTRE | une cible DURABLEMENT réduite |
+|---|---|---|
+| boîte rendue, après `auRepos` | juste (44) | **rougit** |
+| `offsetHeight` | juste (44) | **passe** |
+
+**Ce qui reste de ce lot après la fusion est la moitié qui compte le plus
+largement** : `EN_MOUVEMENT` dans `lib/reach-at-rest.mjs`, le site unique de
+`reachAtRest`, que **sept gates** consomment — et ceux-là mesurent bien la boîte
+rendue. `offsetHeight` répare UN site ; l'élargissement du sélecteur répare la
+classe.
+
 **Et le garde n'a pas été assoupli — c'est mesuré.**
 
 | mesure | résultat |
 |---|---|
 | garde sur `dev` nu (4 couples thème × gabarit) | **ROUGE** — `[37,63]` |
-| garde avec le correctif, navigateur RÉEL | **VERT** — `[44,63]`, exit 0, 4 couples |
-| mutation « la pastille passe à `minHeight: 36` » | *(voir § Preuve)* |
+| garde avec le correctif de la branche (`auRepos` + rect), navigateur RÉEL | **VERT** — `[44,63]`, exit 0, 4 couples |
+| mutation « la pastille passe à `minHeight: 36` » | **ROUGE** — `[36,63]`, exit 1, 4 couples : le garde n'a rien perdu de ses dents |
+| garde sur l'arbre FUSIONNÉ (`offsetHeight` de `dev`), navigateur RÉEL | **VERT** — `[44,63]`, exit 0, 4 couples |
 | mutation « le sélecteur du garde resserré à `dialog` seul » | **ROUGE** — le témoin de couplage |
 
 **Le témoin de couplage est la pièce qui manquait.** Les deux moitiés — le

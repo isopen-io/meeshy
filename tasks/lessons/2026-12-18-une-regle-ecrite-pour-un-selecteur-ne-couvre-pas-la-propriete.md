@@ -53,11 +53,18 @@ jamais le garde.
    `auRepos`, exportée pour qu'un gate puisse l'attendre avant ses propres
    mesures. Le prédicat passe de `matches` à `closest` : une animation ne vise
    pas toujours la racine de ce qui entre, et le sens est le sûr — on attend
-   plus, jamais moins.
+   plus, jamais moins. **C'est cette moitié-là qui porte la leçon**, parce
+   qu'elle sert les SEPT gates de `reachAtRest`, et non le seul site d'où le
+   rouge est venu.
 2. **Garder la borne de temps.** Une animation INFINIE (pulsation, indicateur
    d'attente) ne doit pas faire pendre un gate ; le délai est la seule borne qui
    ne demande pas de deviner lesquelles le sont.
-3. **Ne pas assouplir l'assertion**, et le PROUVER. Mutation : la pastille à
+3. **Ne pas assouplir l'assertion**, et le PROUVER. *(Au site d'où le rouge est
+   venu, c'est finalement `offsetHeight` — la correction parallèle de `dev`,
+   `5d0f6682d`, gardée à la fusion comme la directive l'exige — qui mesure.
+   Elle répare le même défaut sans attente, mais ne voit plus une cible
+   DURABLEMENT transformée : l'écart est écrit sur place et relevé en #24563.
+   La mutation ci-dessous a été jouée sur la correction de la branche.)* Mutation : la pastille à
    `minHeight: 36` fait rendre `[36,63]` au garde et le fait rougir sur les
    quatre couples thème × gabarit. Le garde mesure désormais la vraie taille au
    repos, pas un artefact de transformation.
