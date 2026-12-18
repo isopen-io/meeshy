@@ -25,7 +25,7 @@ protocol ConversationCommandProviding: AnyObject {
     /// `nil` ⇒ la langue du message n'est pas réécrite.
     func editMessage(
         messageId: String, serverId: String, content: String, originalContent: String?,
-        originalLanguage: String? = nil, beforeOptimisticWrite: () -> Void
+        originalLanguage: String?, beforeOptimisticWrite: () -> Void
     ) async -> ConversationCommandFailure?
     func compensate(_ payload: OfflineRetryExhausted, currentUserId: String, serverId: (String) -> String) async
 }
@@ -328,7 +328,7 @@ final class ConversationCommandHandler: ConversationCommandProviding {
 
     func editMessage(
         messageId: String, serverId: String, content: String, originalContent: String?,
-        beforeOptimisticWrite: () -> Void
+        originalLanguage: String? = nil, beforeOptimisticWrite: () -> Void
     ) async -> ConversationCommandFailure? {
         let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
