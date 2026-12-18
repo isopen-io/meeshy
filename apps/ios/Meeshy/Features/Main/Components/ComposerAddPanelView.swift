@@ -118,10 +118,13 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     @ViewBuilder let recents: () -> Recents
     /// L'onglet quitté pour le courant : « Sortir » d'une page (My Kernel) y revient (#23117).
     @State private var previousTab: ComposerDrawerTab?
+    /// L'onglet retenu ouvert sur demande reste là tant que le panneau est ouvert.
+    @State private var askedTab: ComposerDrawerTab?
 
     /// Les onglets servis : offerts par la graine ET câblés par l'hôte.
-    static func tabs(seed: ComposerAddPanelSeed, wired: ComposerAttachmentOffer) -> [ComposerDrawerTab] {
-        ComposerDrawerTabs.tabs(offer: seed.offer.served(by: wired))
+    static func tabs(seed: ComposerAddPanelSeed, wired: ComposerAttachmentOffer,
+                     asking: ComposerDrawerTab? = nil) -> [ComposerDrawerTab] {
+        ComposerDrawerTabs.tabs(offer: seed.offer.served(by: wired), asking: asking)
     }
 
     /// Les puces en haut du panneau, par onglet : celles de Stickers, celles
@@ -199,7 +202,8 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     }
 
     var body: some View {
-        let tabs = ComposerWholeGallery.tabs(Self.tabs(seed: seed, wired: wiring.wired), whole: wholeGallery)
+        let tabs = ComposerWholeGallery.tabs(Self.tabs(seed: seed, wired: wiring.wired,
+                                                       asking: ComposerDrawerTabs.asked(selection) ?? askedTab), whole: wholeGallery)
         ComposerStickerShelfServing(state: tabs.contains(.stickers) ? wiring.stickerState : nil) { stickers in
             MeeshyAddPanel(
                 label: String(localized: "composer.a11y.attachCarousel", defaultValue: "Types de pièces jointes", bundle: .main),
@@ -218,9 +222,13 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 header: header
             ) { tab in
                 page(tab, stickers: stickers, tabs: tabs)
+                    .onAppear { ContentOpenTrace.shared.noteShown(.panel) }
             }
         }
-        .adaptiveOnChange(of: selection) { old, _ in previousTab = old ?? seed.openingTab(among: tabs) }
+        .adaptiveOnChange(of: selection) { old, new in
+            previousTab = old ?? seed.openingTab(among: tabs)
+            if let asked = ComposerDrawerTabs.asked(new) { askedTab = asked }
+        }
         // G4 : la galerie entière revient sous le champ sur la Galerie.
         .adaptiveOnChange(of: wholeGallery) { _, whole in if whole, tabs.contains(.gallery) { selection = .gallery } }
     }
