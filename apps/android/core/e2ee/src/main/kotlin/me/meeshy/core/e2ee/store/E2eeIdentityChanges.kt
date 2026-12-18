@@ -2,6 +2,7 @@ package me.meeshy.core.e2ee.store
 
 import java.util.UUID
 import kotlinx.serialization.Serializable
+import me.meeshy.core.e2ee.safety.E2eePeerVerificationRecords
 import me.meeshy.core.e2ee.vault.RecordKind
 import me.meeshy.core.e2ee.vault.RecordReader
 import me.meeshy.core.e2ee.vault.RecordTransaction
@@ -61,6 +62,8 @@ public object E2eeIdentityChanges {
     /**
      * Le store vient de ranger [saved] là où il avait [previous] (rien : un appareil jamais vu). Écrit la trace que cela
      * mérite et rend sa nature. [saysAddedDevice] est faux pour mes propres appareils : ils ont leur approbation.
+     * Une clé REMPLACÉE emporte la marque « vérifié » de cet appareil (#12520) : elle ne valait que pour la clé d'avant, et
+     * part dans la transaction qui range la nouvelle.
      *
      * Un compte servi dans une autre casse (#18973) ne déguise pas un remplacement en ajout : sans identité sous la clé
      * exacte, celle du même compte et du même numéro, casse ignorée, tient lieu de clé d'avant.
@@ -82,6 +85,7 @@ public object E2eeIdentityChanges {
             else -> null
         } ?: return null
         record(userId, deviceId, kind, nowMillis, transaction)
+        if (kind == E2eeIdentityChangeKind.KEY_REPLACED) E2eePeerVerificationRecords.clear(userId, deviceId, transaction)
         return kind
     }
 

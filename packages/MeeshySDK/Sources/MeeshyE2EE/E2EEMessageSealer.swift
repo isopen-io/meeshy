@@ -1,6 +1,7 @@
 import Foundation
 import LibSignalClient
 import MeeshySDK
+import os
 
 /// Ce qu'un envoi libsignal porte sur le fil (spec § 4.3) : une enveloppe par
 /// appareil destinataire, l'appareil émetteur, et ceux de MES appareils que je
