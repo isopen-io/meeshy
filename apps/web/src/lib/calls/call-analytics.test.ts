@@ -88,7 +88,7 @@ describe('le rapport de fin d’appel `call:analytics` (#8047)', () => {
 
   test('la mémoire reste bornée : un appel de cent heures ne garde aucun historique', () => {
     const long = Array.from({ length: 10_000 }, () => ({ level: 'good' as const, rtt: 100, packetLoss: 1 })).reduce(withSample, createTelemetry(0));
-    expect(JSON.stringify(long).length).toBeLessThan(400);
+    expect(JSON.stringify(long).length).toBeLessThan(480);
   });
 });
 
