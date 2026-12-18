@@ -449,7 +449,7 @@ struct UniversalComposerBar: View {
             lastKeyboardHeight: restingKeyboardHeight,
             contentFloor: onRecentMediaSelected != nil ? ComposerPanelHeightLaw.recentMediaFloor(horizontalSizeClass: horizontalSizeClass) : 150,
             windowHeight: hostWindowHeight, safeAreaTop: hostInsets.top, safeAreaBottom: hostInsets.bottom,
-            measuredChrome: composerChromeHeight)
+            measuredChrome: composerChromeHeight, offersGallery: ComposerWholeGallery.isOffered(drawerOffer))
     }
 
     /// La hauteur étirée du relais vers la photothèque, `nil` hors relais.

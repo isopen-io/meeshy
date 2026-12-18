@@ -4619,6 +4619,8 @@
 		D10BEBAE304D9CA64376FE30 /* NSEAPIRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2A3D19CB4977884BCA48A5E /* NSEAPIRequest.swift */; };
 		D1100A7FEE4097B79024167F /* UnwellViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7B55DC0EED0C7F0D35D03A7 /* UnwellViews.swift */; };
 		D11CB378300F1CFA1B27A80D /* ComposerDrawerAfterPickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28C132470426FAE246B2DFA2 /* ComposerDrawerAfterPickTests.swift */; };
+		B9BF03FA55338EFBBFFB2EA6 /* ComposerGestureTipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E15A13DE648FF77BDFCAD1D4 /* ComposerGestureTipTests.swift */; };
+		E8775508EE5CCE6D67D18D18 /* ComposerWholeGalleryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C3D7590C404A3ED378521F8 /* ComposerWholeGalleryTests.swift */; };
 		5E98367E13DBB98718A013FC /* ComposerEditLanguageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F6764334FFA8A3D28F3EF29 /* ComposerEditLanguageTests.swift */; };
 		96B366729F9C9FCE5CBAD151 /* ComposerMostActiveMentionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55E7DEA4743927BDD5EA5E78 /* ComposerMostActiveMentionTests.swift */; };
 		5A6D69A83858683FF132F4C6 /* ComposerWandMenuTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAB097D4973C9F81171C1EE1 /* ComposerWandMenuTests.swift */; };
@@ -4978,6 +4980,8 @@
 		E142DD2F89B3072A5A7649D8 /* VoIPPushSessionBoundaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80F1BBFAEA7628B91AEDE02A /* VoIPPushSessionBoundaryTests.swift */; };
 		E151248F06D65CD03E5C945C /* MeeshyApp+VisitorContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBBC2ED2F1AB3BC4DF812B17 /* MeeshyApp+VisitorContent.swift */; };
 		E15E5A61CC9F7429CBA8B3A4 /* ComposerSendVisibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = C422CE1769C2ACA14BDF4613 /* ComposerSendVisibility.swift */; };
+		2DEEB010CC793E245426A241 /* ComposerGestureTip.swift in Sources */ = {isa = PBXBuildFile; fileRef = A570D86447284E85273DA97E /* ComposerGestureTip.swift */; };
+		6D34C48918D1EF2F0CAE7A9E /* ComposerWholeGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 420BA41D05B6EECAFBA98D38 /* ComposerWholeGallery.swift */; };
 		2643FC7159504117934F92C0 /* ComposerEditLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0138FB36E5E221F7FBDE3224 /* ComposerEditLanguage.swift */; };
 		B4A1B2C8921997FBBCCE36F6 /* ComposerMostActiveMentions.swift in Sources */ = {isa = PBXBuildFile; fileRef = F360F8842C0941B607E240E5 /* ComposerMostActiveMentions.swift */; };
 		29BED88BB64E124F7797114E /* UniversalComposerBar+OneLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C3A088DA7115FF938B2ED40 /* UniversalComposerBar+OneLine.swift */; };
@@ -6646,6 +6650,8 @@
 		28A47EEDABAE18386CF3F23A /* MoodReaction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoodReaction.swift; sourceTree = "<group>"; };
 		28B4347D63F818806B4CCCC3 /* ComposerCardSeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerCardSeed.swift; sourceTree = "<group>"; };
 		28C132470426FAE246B2DFA2 /* ComposerDrawerAfterPickTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerDrawerAfterPickTests.swift; sourceTree = "<group>"; };
+		E15A13DE648FF77BDFCAD1D4 /* ComposerGestureTipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerGestureTipTests.swift; sourceTree = "<group>"; };
+		2C3D7590C404A3ED378521F8 /* ComposerWholeGalleryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerWholeGalleryTests.swift; sourceTree = "<group>"; };
 		5F6764334FFA8A3D28F3EF29 /* ComposerEditLanguageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerEditLanguageTests.swift; sourceTree = "<group>"; };
 		55E7DEA4743927BDD5EA5E78 /* ComposerMostActiveMentionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerMostActiveMentionTests.swift; sourceTree = "<group>"; };
 		DAB097D4973C9F81171C1EE1 /* ComposerWandMenuTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerWandMenuTests.swift; sourceTree = "<group>"; };
@@ -9994,6 +10000,8 @@
 		C417DD7B144255A7A06040AB /* ComposerContactsShelf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerContactsShelf.swift; sourceTree = "<group>"; };
 		C41ABBBE57123483ECDE6E41 /* AudioSessionWritesOffMainGuardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioSessionWritesOffMainGuardTests.swift; sourceTree = "<group>"; };
 		C422CE1769C2ACA14BDF4613 /* ComposerSendVisibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerSendVisibility.swift; sourceTree = "<group>"; };
+		A570D86447284E85273DA97E /* ComposerGestureTip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerGestureTip.swift; sourceTree = "<group>"; };
+		420BA41D05B6EECAFBA98D38 /* ComposerWholeGallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerWholeGallery.swift; sourceTree = "<group>"; };
 		0138FB36E5E221F7FBDE3224 /* ComposerEditLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerEditLanguage.swift; sourceTree = "<group>"; };
 		F360F8842C0941B607E240E5 /* ComposerMostActiveMentions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerMostActiveMentions.swift; sourceTree = "<group>"; };
 		0C3A088DA7115FF938B2ED40 /* UniversalComposerBar+OneLine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UniversalComposerBar+OneLine.swift"; sourceTree = "<group>"; };
@@ -12703,6 +12711,8 @@
 				8F6CB75F5EAC59163C4B013A /* ComposerSendButton.swift */,
 				DE5EF4E8AC6C4D5E73006AB3 /* ComposerSendPress.swift */,
 				C422CE1769C2ACA14BDF4613 /* ComposerSendVisibility.swift */,
+				A570D86447284E85273DA97E /* ComposerGestureTip.swift */,
+				420BA41D05B6EECAFBA98D38 /* ComposerWholeGallery.swift */,
 				0138FB36E5E221F7FBDE3224 /* ComposerEditLanguage.swift */,
 				F360F8842C0941B607E240E5 /* ComposerMostActiveMentions.swift */,
 				0C3A088DA7115FF938B2ED40 /* UniversalComposerBar+OneLine.swift */,
@@ -14000,6 +14010,8 @@
 				4345126EC3ED9B87A6944CCB /* ComposerDocumentTrayPublishTests.swift */,
 				4C40F758012FF10DFFFAF5FB /* ComposerDoorInventoryGuardTests.swift */,
 				28C132470426FAE246B2DFA2 /* ComposerDrawerAfterPickTests.swift */,
+				E15A13DE648FF77BDFCAD1D4 /* ComposerGestureTipTests.swift */,
+				2C3D7590C404A3ED378521F8 /* ComposerWholeGalleryTests.swift */,
 				5F6764334FFA8A3D28F3EF29 /* ComposerEditLanguageTests.swift */,
 				55E7DEA4743927BDD5EA5E78 /* ComposerMostActiveMentionTests.swift */,
 				DAB097D4973C9F81171C1EE1 /* ComposerWandMenuTests.swift */,
@@ -20156,6 +20168,8 @@
 				FDD2E80F416D854367184263 /* ComposerSendPress.swift in Sources */,
 				56E30C0156A22694D1D3009A /* ComposerSendRelation.swift in Sources */,
 				E15E5A61CC9F7429CBA8B3A4 /* ComposerSendVisibility.swift in Sources */,
+				2DEEB010CC793E245426A241 /* ComposerGestureTip.swift in Sources */,
+				6D34C48918D1EF2F0CAE7A9E /* ComposerWholeGallery.swift in Sources */,
 				2643FC7159504117934F92C0 /* ComposerEditLanguage.swift in Sources */,
 				B4A1B2C8921997FBBCCE36F6 /* ComposerMostActiveMentions.swift in Sources */,
 				29BED88BB64E124F7797114E /* UniversalComposerBar+OneLine.swift in Sources */,
@@ -22832,6 +22846,8 @@
 				DCE70C7780EC76C47021F955 /* ComposerDocumentTrayPublishTests.swift in Sources */,
 				EB0B4013327F7B816CD39B55 /* ComposerDoorInventoryGuardTests.swift in Sources */,
 				D11CB378300F1CFA1B27A80D /* ComposerDrawerAfterPickTests.swift in Sources */,
+				B9BF03FA55338EFBBFFB2EA6 /* ComposerGestureTipTests.swift in Sources */,
+				E8775508EE5CCE6D67D18D18 /* ComposerWholeGalleryTests.swift in Sources */,
 				5E98367E13DBB98718A013FC /* ComposerEditLanguageTests.swift in Sources */,
 				96B366729F9C9FCE5CBAD151 /* ComposerMostActiveMentionTests.swift in Sources */,
 				5A6D69A83858683FF132F4C6 /* ComposerWandMenuTests.swift in Sources */,

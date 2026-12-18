@@ -37,7 +37,7 @@ extension UniversalComposerBar {
             ComposerAddPanelView(seed: addPanelSeed, wiring: addPanelWiring(gallery: gallery), verb: panelSendVerb,
                                  selection: $drawerSelection.tab,
                                  surface: style == .dark ? .onMedia : .theme, tint: servedAccent,
-                                 accentHex: servedAccentHex, isDark: style == .dark,
+                                 accentHex: servedAccentHex, isDark: style == .dark, wholeGallery: panelDetent == .gallery,
                                  onClosePanel: { closeAttachMenu() }) {
                 mediaPanelGrabHandle
             } recents: {

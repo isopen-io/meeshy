@@ -19,7 +19,17 @@ struct ComposerPanelGrabHandle: View {
     @GestureState private var isTouching = false
 
     var body: some View {
-        ComposerPanelGrabCapsule(color: color, emphasis: 0.55)
+        VStack(spacing: MeeshySpacing.xxs) {
+            ComposerPanelGrabCapsule(color: color, emphasis: 0.55)
+            // Toute la galerie (G3, #24358) : la poignée et « Galerie », rien d'autre.
+            if detent == .gallery {
+                Text(Self.spokenDetent(.gallery))
+                    .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
+                    .foregroundStyle(color)
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+            }
+        }
             .frame(maxWidth: .infinity)
             // Bande tactile confortable : 4 pt de haut ne s'attrapent pas.
             .contentShape(Rectangle().inset(by: -12))
@@ -48,6 +58,7 @@ struct ComposerPanelGrabHandle: View {
         case .compact: return String(localized: "composer.panel.detent.compact", defaultValue: "Compact", bundle: .main)
         case .medium: return String(localized: "composer.panel.detent.medium", defaultValue: "Moyen", bundle: .main)
         case .large: return String(localized: "composer.panel.detent.large", defaultValue: "Grand", bundle: .main)
+        case .gallery: return String(localized: "composer.panel.detent.gallery", defaultValue: "Galerie", bundle: .main)
         }
     }
 
