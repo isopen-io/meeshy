@@ -25,8 +25,6 @@ const deComposerLine = {
   'composer.wand.effect.pulse': 'Pulsieren',
   'composer.wand.effect.rainbow': 'Regenbogen',
   'composer.wand.effect.sparkle': 'Funkeln',
-  'composer.line.emoji': 'Emojis',
-  'composer.line.emoji.hold': 'Lange drücken oder Umschalt+F10: Emojis groß',
   'composer.line.emojiRail': 'Emojis zum Einfügen',
   'composer.line.mention': 'Jemanden erwähnen',
   'composer.line.photo': 'Foto aufnehmen',

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { MIN_SENDABLE_DURATION_MS } from '@/lib/view/use-recorder';
 import { LONG_PRESS_MS } from '@/lib/view/long-press';
-import { REDUCE_SWIPE_COMMIT, reduceCommits, reduceProgress, swipeSwallowsTap } from '@/lib/view/reduce-swipe';
+import { REDUCE_SWIPE_COMMIT, reduceCommits, reduceProgress, reduceSwipeStarts } from '@/lib/view/reduce-swipe';
 
 import {
   VOICE_CANCEL_DISTANCE_PX,
@@ -90,7 +90,15 @@ describe('le glissé qui réduit la barre (D2)', () => {
   });
 
   test('un toucher reste un toucher', () => {
-    expect(swipeSwallowsTap(2, 3)).toBe(false);
-    expect(swipeSwallowsTap(0, 12)).toBe(true);
+    expect(reduceSwipeStarts(2, 3)).toBe(false);
+    expect(reduceSwipeStarts(0, 12)).toBe(true);
+  });
+
+  test('seul un geste MAJORITAIREMENT vers le bas devient un glissé : un doigt qui dérive de côté ou vers le haut reste un toucher', () => {
+    expect(reduceSwipeStarts(8, 0)).toBe(false);
+    expect(reduceSwipeStarts(-12, 3)).toBe(false);
+    expect(reduceSwipeStarts(0, -8)).toBe(false);
+    expect(reduceSwipeStarts(12, 9)).toBe(false);
+    expect(reduceSwipeStarts(5, 9)).toBe(true);
   });
 });
