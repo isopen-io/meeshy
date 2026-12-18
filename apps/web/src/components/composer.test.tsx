@@ -873,7 +873,10 @@ describe('Composer — la langue d’écriture est un contrôle avec effet (#582
       });
       try {
         const el = mount(() => {});
+        const field = el.querySelector<HTMLTextAreaElement>('textarea')!;
         expect(el.querySelector('[data-composer-language]')).not.toBeNull();
+        // Au focus, le champ ne porte que la langue (#24546) : le micro revient quand on quitte le champ.
+        act(() => field.blur());
         act(() => {
           el.querySelector<HTMLButtonElement>('[aria-label="Enregistrer un message vocal"]')!.click();
         });
@@ -882,6 +885,8 @@ describe('Composer — la langue d’écriture est un contrôle avec effet (#582
         await act(async () => {
           for (let i = 0; i < 5; i += 1) await Promise.resolve();
         });
+        // Champ repris en pleine prise : la pastille ne revient pas sur la ligne.
+        act(() => field.focus());
         expect(el.querySelector('[data-composer-language]')).toBeNull();
       } finally {
         Reflect.deleteProperty(globalThis, 'MediaRecorder');

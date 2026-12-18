@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { preloadComposerWandMenu } from '@/test-support/composer-tools';
+import { deviceWandRecents } from '@/lib/send/wand-recents-store';
 
 import { Composer } from './composer';
 
@@ -34,14 +35,30 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, 'mediaDevices');
 });
 
-function mount(onSend: (payload: Sent) => void = () => undefined): HTMLDivElement {
+type ComposerProps = Parameters<typeof Composer>[0];
+
+function mount(onSend: (payload: Sent) => void = () => undefined, props: Partial<ComposerProps> = {}): HTMLDivElement {
   const container = document.createElement('div');
   document.body.appendChild(container);
   mounted.container = container;
   mounted.root = createRoot(container);
-  act(() => mounted.root?.render(<Composer onSend={onSend} preferred={['fr']} />));
+  act(() => mounted.root?.render(<Composer onSend={onSend} preferred={['fr']} {...props} />));
   return container;
 }
+
+/** Un navigateur qui sait enregistrer : le micro a sa porte (la prise elle-même n'est pas servie ici). */
+const microphoneSupported = () => {
+  Object.defineProperty(globalThis, 'MediaRecorder', { value: class {}, configurable: true });
+  Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: () => Promise.reject(new Error('aucun micro')) }, configurable: true });
+};
+
+/** Un champ dont le texte occupe `height` px : la ligne y lit la place au-dessus de (+). */
+const tallField = (el: ParentNode, height: number) => Object.defineProperty(field(el), 'scrollHeight', { configurable: true, value: height });
+const frame = () => act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
+const key = (target: Element | null, init: KeyboardEventInit) =>
+  act(() => {
+    target?.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+  });
 
 const field = (el: ParentNode) => el.querySelector<HTMLTextAreaElement>('textarea')!;
 const capsule = (el: ParentNode) => el.querySelector<HTMLElement>('[data-composer-field]')!;
@@ -76,6 +93,24 @@ describe('A — la ligne au repos', () => {
     focus(el);
     expect(capsule(el).querySelector('[data-composer-language]')).not.toBeNull();
     expect(door(el, 'photo')).toBeNull();
+  });
+
+  test('au focus, le champ ne porte que la langue : ni micro, ni baguette, ni emoji, ni @ (retour porteur #24546)', () => {
+    microphoneSupported();
+    const el = mount();
+    focus(el);
+    expect(Array.from(el.querySelectorAll<HTMLElement>('[data-composer-door]')).map((node) => node.dataset.composerDoor)).toEqual([]);
+    expect(capsule(el).querySelector('[data-composer-language]')).not.toBeNull();
+    expect(aboveAdd(el)).toBeNull();
+  });
+
+  test('au focus, la baguette remonte au-dessus de (+) dès que la hauteur du champ lui fait la place', () => {
+    const el = mount();
+    tallField(el, 120);
+    focus(el);
+    type(el, 'Un deux trois');
+    expect(raised(el, 'wand')).toBe(true);
+    expect(raised(el, 'mention')).toBe(false);
   });
 
   test('chaque porte du champ est une cible de 44 px nommée', () => {
@@ -130,6 +165,91 @@ describe('C — le bouton de droite', () => {
     type(el, 'Salut');
     expect(door(el, 'send')).not.toBeNull();
   });
+
+  describe('clavier logiciel ouvert (A5, C2)', () => {
+    const saved: { viewport?: PropertyDescriptor | undefined; matchMedia?: PropertyDescriptor | undefined } = {};
+    beforeAll(() => {
+      saved.viewport = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+      saved.matchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+    });
+    afterEach(() => {
+      if (saved.viewport === undefined) Reflect.deleteProperty(window, 'visualViewport');
+      else Object.defineProperty(window, 'visualViewport', saved.viewport);
+      if (saved.matchMedia === undefined) Reflect.deleteProperty(window, 'matchMedia');
+      else Object.defineProperty(window, 'matchMedia', saved.matchMedia);
+    });
+    /** Un appareil (tactile ou non) dont la vue visible rétrécit de 384 px quand le champ prend le focus. */
+    const device = ({ touch }: { readonly touch: boolean }) => {
+      const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0, width: window.innerWidth });
+      Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        value: (query: string) => ({ matches: touch && query.includes('pointer: coarse'), media: query, addEventListener() {}, removeEventListener() {} }),
+      });
+      return {
+        shrink: () =>
+          act(() => {
+            viewport.height = window.innerHeight - 384;
+            viewport.dispatchEvent(new Event('resize'));
+          }),
+      };
+    };
+
+    test('au téléphone, la touche Retour envoie : Envoyer laisse sa place', () => {
+      const phone = device({ touch: true });
+      const el = mount();
+      focus(el);
+      phone.shrink();
+      type(el, 'Bonjour');
+      expect(door(el, 'send')).toBeNull();
+    });
+
+    test('un texte qui finit par un emoji (clavier d’emojis, sans Retour qui envoie) : Envoyer paraît', () => {
+      const phone = device({ touch: true });
+      const el = mount();
+      focus(el);
+      phone.shrink();
+      type(el, 'Bonjour 😂');
+      expect(door(el, 'send')).not.toBeNull();
+    });
+
+    test('au bureau, une fenêtre raccourcie n’est pas un clavier : Envoyer reste', () => {
+      const desk = device({ touch: false });
+      const el = mount();
+      focus(el);
+      desk.shrink();
+      type(el, 'Bonjour');
+      expect(door(el, 'send')).not.toBeNull();
+    });
+  });
+
+  test('double clic sur Envoyer avec du texte ⇒ UN seul envoi', () => {
+    const sent: Sent[] = [];
+    const el = mount((payload) => sent.push(payload));
+    type(el, 'bonjour');
+    act(() => {
+      const button = door(el, 'send')!;
+      button.click();
+      button.click();
+    });
+    expect(sent.map((payload) => payload.text)).toEqual(['bonjour']);
+  });
+
+  test('après un envoi, le logement d’Envoyer reste, inerte, le temps d’un double clic : le second clic ne tombe sur aucune porte (#7985)', async () => {
+    const sent: Sent[] = [];
+    const el = mount((payload) => sent.push(payload));
+    focus(el);
+    type(el, 'bonjour');
+    press(door(el, 'send'));
+    const slot = el.querySelector<HTMLElement>('[data-composer-send-slot]')!;
+    expect(slot.style.width).toBe('44px');
+    expect(slot.querySelector('button')).toBeNull();
+    press(slot);
+    expect(sent.length).toBe(1);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 530)));
+    expect(el.querySelector<HTMLElement>('[data-composer-send-slot]')?.style.width).toBe('0px');
+  });
 });
 
 describe('E — la baguette', () => {
@@ -183,6 +303,133 @@ describe('E — la baguette', () => {
     expect(el.querySelector('[data-composer-door="wand"]')?.getAttribute('data-composer-wand')).toBe('0');
   });
 
+  test('le menu se tient au clavier : un seul arrêt de tabulation, flèches, Début et Fin', async () => {
+    const el = mount();
+    press(el.querySelector('[data-composer-door="wand"]'));
+    await frame();
+    const menu = el.querySelector('[role="menu"]');
+    const items = Array.from(menu?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []);
+    expect(items.length > 3).toBe(true);
+    expect(items.filter((item) => item.tabIndex === 0).length).toBe(1);
+    expect(document.activeElement).toBe(items[0] ?? null);
+    key(document.activeElement, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[1] ?? null);
+    key(document.activeElement, { key: 'End' });
+    expect(document.activeElement).toBe(items.at(-1) ?? null);
+    key(document.activeElement, { key: 'Home' });
+    expect(document.activeElement).toBe(items[0] ?? null);
+  });
+
+  test('« Protection » est un groupe nommé : aucun paragraphe n’est enfant direct du menu', () => {
+    const el = mount();
+    press(el.querySelector('[data-composer-door="wand"]'));
+    const menu = el.querySelector('[role="menu"]');
+    expect(menu?.querySelector(':scope > p')).toBeNull();
+    const group = menu?.querySelector<HTMLElement>('[role="group"]');
+    const labelId = group?.getAttribute('aria-labelledby') ?? '';
+    expect(el.querySelector(`[id="${labelId}"]`)?.textContent).toBe('Protection');
+    expect(group?.querySelector('[data-composer-blur]')).not.toBeNull();
+  });
+
+  test('refermé par la baguette, le menu rend le focus à la baguette (le champ ne l’avait pas)', async () => {
+    const el = mount();
+    const wand = () => el.querySelector<HTMLButtonElement>('[data-composer-door="wand"]');
+    press(wand());
+    await frame();
+    press(wand());
+    await frame();
+    expect(el.querySelector('[data-composer-wand-menu]')).toBeNull();
+    expect(document.activeElement).toBe(wand());
+  });
+
+  test('ouvert champ au focus, le menu garde la ligne au focus et rend le focus au champ à la fermeture (#24546)', async () => {
+    const el = mount();
+    tallField(el, 120);
+    focus(el);
+    type(el, 'Un deux trois');
+    press(el.querySelector('[data-composer-above-add] [data-composer-door="wand"]'));
+    await frame();
+    expect(el.querySelector('[data-composer-wand-menu]')?.contains(document.activeElement)).toBe(true);
+    expect(capsule(el).querySelector('[data-composer-language]')).not.toBeNull();
+    key(document.activeElement, { key: 'Escape' });
+    await frame();
+    expect(el.querySelector('[data-composer-wand-menu]')).toBeNull();
+    expect(document.activeElement).toBe(field(el));
+  });
+
+  test('« Tout effacer » désarme tout ce qui est armé', () => {
+    const sent: Sent[] = [];
+    const el = mount((payload) => sent.push(payload));
+    press(el.querySelector('[data-composer-door="wand"]'));
+    press(el.querySelector('[data-composer-blur]'));
+    press(el.querySelector('[data-wand-page="appearance"]'));
+    press(el.querySelector('[data-wand-effect="confetti"]'));
+    press(el.querySelector('[data-wand-back]'));
+    expect(el.querySelector('[data-composer-door="wand"]')?.getAttribute('data-composer-wand')).toBe('2');
+    press(el.querySelector('[data-wand-clear-all]'));
+    expect(el.querySelector('[data-composer-door="wand"]')?.getAttribute('data-composer-wand')).toBe('0');
+    type(el, 'Rien d’armé');
+    press(door(el, 'send'));
+    expect(sent[0]?.protection).toEqual({});
+  });
+
+  test('la préférence de la conversation ARME le composeur à l’ouverture, et chaque envoi la porte (#8306)', () => {
+    const sent: Sent[] = [];
+    const el = mount((payload) => sent.push(payload), { stickyProtection: { blurred: true } });
+    expect(el.querySelector('[data-composer-door="wand"]')?.getAttribute('data-composer-wand')).toBe('1');
+    type(el, 'Un');
+    press(door(el, 'send'));
+    type(el, 'Deux');
+    press(door(el, 'send'));
+    expect(sent.map((payload) => payload.protection.blurred)).toEqual([true, true]);
+  });
+
+  describe('« Récemment ici » (E4, E6)', () => {
+    const scope = 'u_temoin.conv-recents';
+    afterEach(() => {
+      Object.keys(localStorage)
+        .filter((name) => name.startsWith('meeshy.composer-wand.'))
+        .forEach((name) => localStorage.removeItem(name));
+    });
+    const sendArmed = (el: HTMLElement) => {
+      press(el.querySelector('[data-composer-door="wand"]'));
+      press(el.querySelector('[data-composer-blur]'));
+      type(el, 'Flouté');
+      press(door(el, 'send'));
+      press(el.querySelector('[data-composer-door="wand"]'));
+      press(el.querySelector('[data-wand-clear-all]'));
+    };
+
+    test('une combinaison envoyée revient dans « Récemment ici », et la toucher la réapplique', () => {
+      const el = mount(() => undefined, { scope });
+      sendArmed(el);
+      press(el.querySelector('[data-wand-page="recent"]'));
+      const recent = el.querySelector<HTMLButtonElement>('[data-wand-recent]');
+      expect(recent?.textContent).toContain('Flou');
+      press(recent);
+      expect(el.querySelector('[data-composer-wand-menu]')).toBeNull();
+      expect(el.querySelector('[data-composer-door="wand"]')?.getAttribute('data-composer-wand')).toBe('1');
+    });
+
+    test('l’appui long de la baguette (Maj+F10) réapplique la dernière combinaison, sans ouvrir le menu', () => {
+      const el = mount(() => undefined, { scope });
+      sendArmed(el);
+      press(el.querySelector('[data-composer-door="wand"]'));
+      expect(el.querySelector('[data-composer-wand-menu]')).toBeNull();
+      key(el.querySelector('[data-composer-door="wand"]'), { key: 'F10', shiftKey: true });
+      expect(el.querySelector('[data-composer-wand-menu]')).toBeNull();
+      expect(el.querySelector('[data-composer-door="wand"]')?.getAttribute('data-composer-wand')).toBe('1');
+    });
+
+    test('les combinaisons sont gardées par compte : un autre lecteur de la même conversation n’en lit aucune', () => {
+      const el = mount(() => undefined, { scope });
+      sendArmed(el);
+      expect(deviceWandRecents().recents(scope)).toHaveLength(1);
+      expect(deviceWandRecents().recents('u_autre.conv-recents')).toEqual([]);
+      expect(deviceWandRecents().recents('local.conv-recents')).toEqual([]);
+    });
+  });
+
   test('Échap referme le menu', () => {
     const el = mount();
     press(el.querySelector('[data-composer-door="wand"]'));
@@ -214,6 +461,29 @@ describe('F — emojis et mentions dans la bande', () => {
     expect(buttons.length > 1).toBe(true);
     expect(buttons.at(-1)?.hasAttribute('data-composer-emoji-more')).toBe(true);
     expect(buttons.at(-1)?.closest('.overflow-x-auto')).toBeNull();
+  });
+
+  test('la bande n’a qu’un occupant : ouvrir le rail d’emojis referme le menu de la baguette, et l’inverse', () => {
+    const el = mount();
+    press(el.querySelector('[data-composer-door="wand"]'));
+    press(el.querySelector('[data-composer-ephemeral]'));
+    expect(el.querySelector('[data-composer-ephemeral-picker]')).not.toBeNull();
+    press(el.querySelector('[data-composer-door="emoji"]'));
+    expect(el.querySelector('[data-composer-emoji-rail]')).not.toBeNull();
+    expect(el.querySelector('[data-composer-wand-menu]')).toBeNull();
+    expect(el.querySelector('[data-composer-ephemeral-picker]')).toBeNull();
+    press(el.querySelector('[data-composer-door="wand"]'));
+    expect(el.querySelector('[data-composer-wand-menu]')).not.toBeNull();
+    expect(el.querySelector('[data-composer-emoji-rail]')).toBeNull();
+  });
+
+  test('le panneau (+) ouvert vide la bande', () => {
+    const el = mount();
+    press(el.querySelector('[data-composer-door="emoji"]'));
+    expect(el.querySelector('[data-composer-emoji-rail]')).not.toBeNull();
+    press(el.querySelector('[data-composer-attach-glyph]')?.closest('button') ?? null);
+    expect(el.querySelector('[data-composer-emoji-rail]')).toBeNull();
+    expect(el.querySelector('[data-composer-wand-menu]')).toBeNull();
   });
 
   test('la porte @ écrit « @ » au curseur', () => {
@@ -269,11 +539,19 @@ describe('G — la photo du champ', () => {
 });
 
 describe('I — le vocal garde la ligne', () => {
-  const microphone = () => {
+  /** L'arrêt d'un vrai `MediaRecorder` rend son audio APRÈS coup (86 ms mesurés, 371 ms sur un téléphone moyen). */
+  const microphone = ({ stopDelayMs = 0 }: { readonly stopDelayMs?: number } = {}) => {
     class FakeMediaRecorder {
-      ondataavailable: (() => void) | null = null;
+      mimeType = 'audio/webm';
+      ondataavailable: ((event: { readonly data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
       start() {}
-      stop() {}
+      stop() {
+        setTimeout(() => {
+          this.ondataavailable?.({ data: new Blob(['voix'], { type: 'audio/webm' }) });
+          this.onstop?.();
+        }, stopDelayMs);
+      }
     }
     Object.defineProperty(globalThis, 'MediaRecorder', { value: FakeMediaRecorder, configurable: true });
     Object.defineProperty(navigator, 'mediaDevices', {
@@ -292,6 +570,126 @@ describe('I — le vocal garde la ligne', () => {
     act(async () => {
       for (let i = 0; i < 5; i += 1) await Promise.resolve();
     });
+  /** L'horloge de la prise (`useRecorder` lit `Date.now`) : une durée se pose, elle ne s'attend pas. */
+  const clock = { ms: 0 };
+  const realDateNow = Date.now;
+  afterEach(() => {
+    Date.now = realDateNow;
+  });
+  const fakeClock = () => {
+    clock.ms = realDateNow();
+    Date.now = () => clock.ms;
+  };
+  const elapse = (ms: number) => {
+    clock.ms += ms;
+  };
+  const wait = (ms: number) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+  const until = async (predicate: () => boolean) => {
+    for (let tries = 0; tries < 60 && !predicate(); tries += 1) await wait(10);
+  };
+  const handsFree = async (el: ParentNode) => {
+    press(el.querySelector('[data-composer-mic]'));
+    await settle();
+    await bandLoaded(el);
+  };
+  const enter = (el: ParentNode) =>
+    act(() => {
+      field(el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    });
+  const pointer = (kind: string, target: EventTarget) =>
+    act(() => {
+      target.dispatchEvent(new PointerEvent(kind, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: 10, clientY: 10 }));
+    });
+  const shapeOf = (payload: Sent) => ({ text: payload.text, audio: payload.attachments.filter((piece) => piece.file.type.startsWith('audio/')).length });
+
+  test('Entrée pendant une prise emporte l’audio ET le texte, en UN message (I8)', async () => {
+    fakeClock();
+    microphone({ stopDelayMs: 10 });
+    const sent: Sent[] = [];
+    const el = mount((payload) => sent.push(payload));
+    await handsFree(el);
+    elapse(1200);
+    type(el, 'Bonjour');
+    enter(el);
+    await until(() => sent.length > 0);
+    expect(sent.map(shapeOf)).toEqual([{ text: 'Bonjour', audio: 1 }]);
+    expect(el.querySelector('[data-composer-voice-band]')).toBeNull();
+  });
+
+  test('le bouton Envoyer pendant une prise emporte l’audio ET le texte, en UN message (I8)', async () => {
+    fakeClock();
+    microphone({ stopDelayMs: 10 });
+    const sent: Sent[] = [];
+    const el = mount((payload) => sent.push(payload));
+    await handsFree(el);
+    elapse(1200);
+    type(el, 'Bonjour');
+    press(door(el, 'send'));
+    await until(() => sent.length > 0);
+    expect(sent.map(shapeOf)).toEqual([{ text: 'Bonjour', audio: 1 }]);
+    expect(el.querySelector('[data-composer-voice-band]')).toBeNull();
+  });
+
+  test('ce qu’on tape pendant l’arrêt de la prise part avec elle : le brouillon du moment, jamais celui du clic', async () => {
+    fakeClock();
+    microphone({ stopDelayMs: 80 });
+    const sent: Sent[] = [];
+    const el = mount((payload) => sent.push(payload));
+    await handsFree(el);
+    elapse(1200);
+    type(el, 'Bonjour');
+    press(door(el, 'send'));
+    type(el, 'Bonjour à tous');
+    await until(() => sent.length > 0);
+    expect(sent.map(shapeOf)).toEqual([{ text: 'Bonjour à tous', audio: 1 }]);
+    expect(field(el).value).toBe('');
+  });
+
+  test('relâcher le micro tenu envoie le vocal (I1)', async () => {
+    fakeClock();
+    microphone();
+    const sent: Sent[] = [];
+    const el = mount((payload) => sent.push(payload));
+    pointer('pointerdown', el.querySelector('[data-composer-mic]')!);
+    await settle();
+    elapse(1200);
+    await wait(400);
+    pointer('pointerup', window);
+    await until(() => sent.length > 0);
+    expect(sent.map(shapeOf)).toEqual([{ text: '', audio: 1 }]);
+  });
+
+  test('sous la durée minimale, relâcher n’envoie rien et rend la ligne (I11)', async () => {
+    fakeClock();
+    microphone();
+    const sent: Sent[] = [];
+    const el = mount((payload) => sent.push(payload));
+    pointer('pointerdown', el.querySelector('[data-composer-mic]')!);
+    await settle();
+    elapse(300);
+    await wait(400);
+    pointer('pointerup', window);
+    await wait(30);
+    expect(sent).toEqual([]);
+    expect(el.querySelector('[data-composer-voice-band]')).toBeNull();
+    expect(el.querySelector('[data-composer-mic]')).not.toBeNull();
+  });
+
+  test('■ joint l’audio au message sans rien envoyer ; Envoyer le fait partir ensuite (I7)', async () => {
+    fakeClock();
+    microphone();
+    const sent: Sent[] = [];
+    const el = mount((payload) => sent.push(payload));
+    await handsFree(el);
+    elapse(1200);
+    await until(() => el.querySelector('[data-composer-voice-stop]:not([aria-disabled])') !== null);
+    press(el.querySelector('[data-composer-voice-stop]'));
+    await until(() => el.querySelector('[data-composer-plus-count="1"]') !== null);
+    expect(sent).toEqual([]);
+    expect(el.querySelector('[data-composer-voice-band]')).toBeNull();
+    press(door(el, 'send'));
+    expect(sent.map(shapeOf)).toEqual([{ text: '', audio: 1 }]);
+  });
 
   test('un clic au clavier lance un vocal mains libres : bande au-dessus, ■, (+) devient ×, le champ reste libre', async () => {
     microphone();

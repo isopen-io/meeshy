@@ -152,7 +152,16 @@ describe('le repli de la barre d’une conversation (#16341)', () => {
     view.close();
   });
 
-  test('glisser Envoyer vers le bas replie la barre, et le clic qui suit le glissé n’envoie rien (§ D1)', () => {
+  test('le glissé ne part que de (+) : ni Envoyer ni le sticker ne portent la poignée (§ D1, retour porteur #24546)', () => {
+    const view = mount('c-1', composerFoldMemory(disk()));
+    const handles = Array.from(view.container.querySelectorAll<HTMLElement>('[data-composer-reduce]'));
+    expect(handles.length).toBe(1);
+    expect(handles[0]?.querySelector('[data-composer-attach-glyph]')).not.toBeNull();
+    expect(view.container.querySelector('[data-composer-send-slot]')?.hasAttribute('data-composer-reduce')).toBe(false);
+    view.close();
+  });
+
+  test('glisser Envoyer vers le bas ne replie rien, et le clic envoie (§ D1)', () => {
     const sent: string[] = [];
     const view = mount('c-1', composerFoldMemory(disk()), () => void sent.push('sent'));
     const send = view.container.querySelector<HTMLElement>('[data-composer-send]')!;
@@ -164,8 +173,8 @@ describe('le repli de la barre d’une conversation (#16341)', () => {
     fire('pointermove', 170);
     fire('pointerup', 170);
     act(() => send.click());
-    expect(view.folded()).toBe(true);
-    expect(sent).toEqual([]);
+    expect(view.folded()).toBe(false);
+    expect(sent).toEqual(['sent']);
     view.close();
   });
 
@@ -182,6 +191,29 @@ describe('le repli de la barre d’une conversation (#16341)', () => {
     expect(sent).toEqual(['sent']);
     view.close();
   });
+
+  for (const [dx, dy] of [
+    [8, 0],
+    [0, -8],
+    [12, 3],
+  ] as const) {
+    test(`un toucher du (+) qui dérive de (${dx}, ${dy}) px n’est pas un glissé : il ouvre le panneau`, () => {
+      const view = mount('c-1', composerFoldMemory(disk()));
+      const handle = view.container.querySelector<HTMLElement>('[data-composer-reduce]')!;
+      const plus = handle.querySelector<HTMLButtonElement>('button')!;
+      const fire = (type: string, x: number, y: number) =>
+        act(() => {
+          plus.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 9, clientX: x, clientY: y }));
+        });
+      fire('pointerdown', 100, 100);
+      fire('pointermove', 100 + dx, 100 + dy);
+      fire('pointerup', 100 + dx, 100 + dy);
+      act(() => plus.click());
+      expect(view.folded()).toBe(false);
+      expect(plus.getAttribute('aria-expanded')).toBe('true');
+      view.close();
+    });
+  }
 
   test('un appui sans glissé ne capture pas le pointeur : le clic revient au (+), seul un glissé le capture', () => {
     const view = mount('c-1', composerFoldMemory(disk()));

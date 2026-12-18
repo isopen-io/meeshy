@@ -13,7 +13,6 @@ import { useComposerFold, useReportComposerPending } from './thread-composer-fol
 import { ComposerContentCard } from './composer-content-card';
 import { ComposerReplyBand } from './composer-reply-band';
 import { confirmSendGesture } from './composer-send-rebound';
-import { impact } from '@/lib/view/haptics';
 import { MentionFieldPanel } from './mention-suggestions';
 import { ComposerEmojiSheet, ComposerStickerSheet } from './composer-sheets-lazy';
 import type { ComposerNotice } from './composer-tray';
@@ -40,8 +39,8 @@ import {
 import type { ParsedVCard } from '@meeshy/shared/types/contact-card';
 import { characterCounterOf, type ComposeProtection } from '@/lib/send/compose-protection';
 import { composeWordCount } from '@/lib/send/compose-language';
-import { lineCharacterCount, linePlacement, nextLineStage, offersSticker, pendingDot, sendVisible, type LineStage } from '@/lib/send/composer-one-line';
-import { sendsWhileRecording, voiceMark, voiceRelease } from '@/lib/send/composer-voice-band';
+import { lineAboveAddRoom, lineCharacterCount, linePlacement, nextLineStage, offersSticker, pendingDot, sendVisible, type LineStage } from '@/lib/send/composer-one-line';
+import { sendsWhileRecording } from '@/lib/send/composer-voice-band';
 import type { ComposerDraft } from '@/lib/send/draft-store';
 import type { ComposerRefill } from '@/lib/send/composer-refill';
 import type { ComposerVoicemail } from '@/lib/send/use-composer-access';
@@ -56,9 +55,10 @@ import { useComposerInserts } from '@/lib/view/composer-insert';
 import { useComposeLanguage } from '@/lib/view/use-compose-language';
 import { useComposerProtection } from '@/lib/view/use-composer-protection';
 import { useComposerWand } from '@/lib/view/use-composer-wand';
+import { useComposerBand } from '@/lib/view/use-composer-band';
 import { useReduceSwipe } from '@/lib/view/reduce-swipe';
-import { useVirtualKeyboard } from '@/lib/view/use-virtual-keyboard';
-import { useVoiceHold } from '@/lib/view/use-voice-hold';
+import { primaryPointerIsCoarse, useVirtualKeyboard } from '@/lib/view/use-virtual-keyboard';
+import { useComposerVoice } from '@/lib/view/use-composer-voice';
 import { browserIdle } from '@/lib/view/screen-preload';
 import type { SharedPlace } from '@/lib/send/shared-place';
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
@@ -239,11 +239,13 @@ export const Composer = memo(function Composer({
    * Le collage (#9037) suit la MÊME limite : ce `maxLength` s'il est fourni,
    * sinon `MAX_MESSAGE_LENGTH` partagé (2000, `lib/send/paste-route.ts`). */
   maxLength?: number;
-  /** La conversation de ce composeur : les dernières combinaisons de la baguette y sont gardées (#24424, § E4). */
+  /** Le lecteur et la conversation (`wandRecentsScopeOf`) : les dernières combinaisons de la baguette y sont gardées (#24424, § E4). */
   scope?: string;
 }) {
   const [text, setText] = useState(() => draft?.text ?? '');
   const [focused, setFocused] = useState(false);
+  /** Les portes que la hauteur du champ laisse tenir au-dessus de (+), au focus (`lineAboveAddRoom`). */
+  const [aboveAddRoom, setAboveAddRoom] = useState(0);
   const [pending, setPending] = useState<readonly PendingAttachment[]>([]);
   const [panelOpen, setPanelOpen] = useState(false);
   /** LA DERNIÈRE CAUSE DE REFUS D'UN FICHIER (droit, taille, nombre) —
@@ -259,7 +261,6 @@ export const Composer = memo(function Composer({
   const locator = useLocationRequest();
   const [emojiSheetOpen, setEmojiSheetOpen] = useState(false);
   const [stickerSheetOpen, setStickerSheetOpen] = useState(false);
-  const [emojiRailOpen, setEmojiRailOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const library = useRef<HTMLInputElement>(null);
   /* LE SONDAGE (#12639) — tuile et feuille servies par `composer-poll.tsx`, jamais sans un fil qui l'admet. */
@@ -320,6 +321,8 @@ export const Composer = memo(function Composer({
   const shield = useComposerProtection({ stickyProtection, draft, imposed: imposedProtection, language: uiLanguage });
   const { protection, effective } = shield;
   const wand = useComposerWand({ protection: shield, scope });
+  /* La bande n'a qu'un occupant, et un menu ouvert depuis le champ garde la ligne au focus (#24424, #24546). */
+  const band = useComposerBand({ wand, panelOpen, setPanelOpen, recording: isRecording, field, root: rootRef });
   const wandMenuId = useId();
   useEffect(() => browserIdle(() => void loadWandMenu()), []);
 
@@ -471,6 +474,7 @@ export const Composer = memo(function Composer({
     compose.setText(''); // Le vidage réinitialise la détection (miroir `TextAnalyzer` texte vidé).
     setPending([]);
     setPanelOpen(false);
+    setAboveAddRoom(0);
     if (field.current) {
       field.current.style.height = 'auto';
       /* LE CHAMP GARDE LE FOCUS APRÈS UN ENVOI — S'IL L'AVAIT (#5813, #5668) : le clavier ne se referme pas sous le
@@ -658,43 +662,20 @@ export const Composer = memo(function Composer({
     setPending((prev) => removePendingAttachment(prev, localId));
   };
 
-  const startRecording = () => {
-    impact('medium');
-    recorder.start();
-  };
-
-  /* LE MICRO TENU (#24424, § I) — relâcher envoie, glisser annule, toucher lance un vocal mains libres. */
-  const [fingerDown, setFingerDown] = useState(false);
-  const voiceHold = useVoiceHold({
-    start: () => {
-      setFingerDown(true);
-      startRecording();
-    },
-    release: ({ heldMs, movedPx, interrupted }) => {
-      setFingerDown(false);
-      const decision = interrupted ? 'cancel' : voiceRelease({ heldMs, durationMs: recorder.state.durationMs, movedPx });
-      if (decision === 'cancel') recorder.cancel();
-      if (decision === 'send') sendRecordingNow();
+  /* LE MICRO TENU (#24424, § I) — relâcher envoie, glisser annule, toucher lance un vocal mains libres. Envoyer pendant
+     la prise emporte TOUT (texte + tiroir + ce vocal), lu au retour de l'arrêt : le brouillon tel qu'il est alors. */
+  const sendLatest = useRef(send);
+  sendLatest.current = send;
+  const voice = useComposerVoice({
+    recorder,
+    attach: (attachment) => setPending((prev) => addPendingAttachment(prev, attachment)),
+    sendWith: (attachment) => {
+      const { text: now, pending: pieces } = draftNow.current;
+      sendLatest.current(now, attachment === null ? pieces : addPendingAttachment(pieces, attachment));
     },
   });
-
-  /** ARRÊTER → JOINDRE — place le vocal dans le tiroir, la composition
-   * continue (miroir `stopRecordingToAttachment`, `+AttachmentHandlers.swift:107-114`). */
-  const stopRecordingToTray = () => {
-    void recorder.stop().then((attachment) => {
-      if (attachment !== null) setPending((prev) => addPendingAttachment(prev, attachment));
-    });
-  };
-
-  /** ENVOYER (barre d'enregistrement) — termine l'enregistrement puis envoie
-   * TOUT ce que le composeur porte (texte + tiroir + ce vocal), un seul
-   * geste, comme `sendRecording` (`+AttachmentHandlers.swift:123-143`). */
-  const sendRecordingNow = () => {
-    void recorder.stop().then((attachment) => {
-      const attachments = attachment === null ? pending : addPendingAttachment(pending, attachment);
-      send(text, attachments);
-    });
-  };
+  /** UN SEUL CHEMIN D'ENVOI pour le bouton et la touche Entrée (I8) : pendant une prise, l'audio part avec le reste. */
+  const submit = () => (isRecording ? voice.sendNow() : sendDraft());
 
   /* LA LIGNE (#24424) — le palier suit le texte avec hystérésis ; la loi pure place chaque porte. */
   const stageRef = useRef<LineStage>('short');
@@ -703,21 +684,24 @@ export const Composer = memo(function Composer({
   const hasText = text.trim().length > 0;
   /* La caméra (photo du champ, appui long du (+)) n'existe que si une image peut partir (loi 4). */
   const canPhoto = mayAttachHere('image/*');
+  const lineFocused = focused || band.lineHeld || languageSheetOpen;
   const placement = linePlacement({
     stage,
-    fieldFocused: focused,
+    fieldFocused: lineFocused,
     wordCount: composeWordCount(text),
     recording: isRecording,
     audioAttached: pending.some((piece) => piece.file.type.startsWith('audio/')),
     hasText,
+    aboveAddRoom,
     offer: { voice: canRecord, effects: true, emoji: true, mentions: true, camera: canPhoto, language: true },
   });
   const keyboard = useVirtualKeyboard(focused);
+  const touchPrimary = useMemo(primaryPointerIsCoarse, []);
   const right: ComposerLineRight = isRecording
     ? sendsWhileRecording({ hasText, pieces: pending.length })
       ? 'send'
       : 'none'
-    : sendVisible({ hasContent: sendTarget, softwareKeyboardShown: keyboard.open, emojiPanelOpen: emojiRailOpen || emojiSheetOpen })
+    : sendVisible({ hasContent: sendTarget, softwareKeyboardShown: keyboard.open, touchPrimary, emojiPanelOpen: band.emojiRailOpen || emojiSheetOpen, text })
       ? 'send'
       : offersSticker({ suggested: false, placement })
         ? 'sticker'
@@ -760,7 +744,7 @@ export const Composer = memo(function Composer({
 
       {/* AU-DESSUS DE LA LIGNE (#24424) — le menu de la baguette et la barre d'options de l'éphémère (§ E), le rail
           d'emojis (§ F1), la bande du vocal (§ I) : jamais une rangée d'outils permanente. */}
-      {wand.open && !isRecording ? (
+      {band.occupant === 'wand' ? (
         <Suspense fallback={null}>
           <ComposerWandMenu
             id={wandMenuId}
@@ -768,20 +752,19 @@ export const Composer = memo(function Composer({
             rows={wand.rows}
             language={uiLanguage}
             onRow={wand.onRow}
-            onClose={() => {
-              wand.close();
-              rootRef.current?.querySelector<HTMLButtonElement>('[data-composer-door="wand"]')?.focus();
-            }}
+            onClose={wand.close}
+            trigger={band.wandDoor}
+            returnFocusTo={band.returnFocusTo}
           />
         </Suspense>
       ) : null}
-      {wand.optionsBar && !isRecording ? (
+      {band.occupant === 'wand' && wand.optionsBar ? (
         <ComposerEphemeralRail
           {...(shield.shown.ephemeralSeconds === null ? {} : { ephemeralSeconds: shield.shown.ephemeralSeconds })}
           onSelectEphemeral={(seconds) => wand.setEphemeralSeconds(seconds ?? null)}
         />
       ) : null}
-      {emojiRailOpen && !isRecording ? <ComposerEmojiRail language={uiLanguage} onPick={insertEmoji} onMore={() => setEmojiSheetOpen(true)} /> : null}
+      {band.occupant === 'emojiRail' ? <ComposerEmojiRail language={uiLanguage} onPick={insertEmoji} onMore={() => setEmojiSheetOpen(true)} /> : null}
 
       {languageSheetOpen ? (
         <Suspense fallback={null}>
@@ -838,27 +821,27 @@ export const Composer = memo(function Composer({
 
       {isRecording ? (
         <Suspense fallback={<div style={{ minHeight: 56 }} aria-hidden />}>
-          <ComposerTray variant="voice-band" recorderState={recorder.state} mark={voiceMark(fingerDown)} onStop={stopRecordingToTray} limitMs={VOICE_RECORDING_MAX_MS} />
+          <ComposerTray variant="voice-band" recorderState={recorder.state} mark={voice.mark} onStop={voice.stopToTray} limitMs={VOICE_RECORDING_MAX_MS} />
         </Suspense>
       ) : null}
       {focused && hasSelection && !isRecording ? <ComposerFormatBar onFormat={applyEmphasis} /> : null}
       <ComposerLine
         language={uiLanguage}
         placement={placement}
-        focused={focused}
+        focused={lineFocused}
         recording={isRecording}
         plus={{
           label: plusLabel,
           open: panelOpen,
           count: pending.length,
-          onPress: () => setPanelOpen((v) => !v),
+          onPress: band.togglePanel,
           onCamera: canPhoto ? openCamera : null,
           onCancelRecording: recorder.cancel,
         }}
         reduce={reduce}
-        wand={<ComposerWandButton count={wand.count} open={wand.open} menuId={wandMenuId} language={uiLanguage} onToggle={wand.toggle} onReapply={wand.reapply} />}
-        mic={canRecord ? { ...voiceHold, busy: recorder.state.status === 'requesting' } : null}
-        emoji={{ open: emojiRailOpen, onTap: () => setEmojiRailOpen((v) => !v), onHold: () => setEmojiSheetOpen(true) }}
+        wand={<ComposerWandButton count={wand.count} open={wand.open} menuId={wandMenuId} language={uiLanguage} onToggle={band.toggleWand} onReapply={wand.reapply} />}
+        mic={canRecord ? { ...voice.hold, busy: recorder.state.status === 'requesting' } : null}
+        emoji={{ open: band.emojiRailOpen, onTap: band.toggleEmojiRail, onHold: () => setEmojiSheetOpen(true) }}
         onMention={insertMention}
         photo={{ onCamera: openCamera, onLibrary: () => library.current?.click() }}
         languagePill={<ComposerLanguagePill code={compose.language} onOpen={() => setLanguageSheetOpen(true)} buttonRef={languagePillRef} inField />}
@@ -883,9 +866,11 @@ export const Composer = memo(function Composer({
               mention.syncCaret(el);
               onTextChange?.(el.value);
               compose.setText(el.value);
-              // Croissance jusqu'a cinq lignes, comme iOS (`lineLimit(1...5)`).
+              // Croissance jusqu'a cinq lignes, comme iOS (`lineLimit(1...5)`) ; la hauteur dit la place au-dessus de (+).
               el.style.height = 'auto';
-              el.style.height = `${Math.min(el.scrollHeight, 5 * 22)}px`;
+              const height = Math.min(el.scrollHeight, 5 * 22);
+              el.style.height = `${height}px`;
+              setAboveAddRoom(lineAboveAddRoom(height));
             }}
             onPaste={(e) =>
               handleComposerPaste(e, { maxLength, textOrigin, addFiles, onSticker: sendSticker, insertText: insertEmoji, language: uiLanguage })
@@ -914,7 +899,7 @@ export const Composer = memo(function Composer({
               const enter = enterKeyIntent(e.nativeEvent, { multiline: true });
               if (enter === 'none') return;
               e.preventDefault();
-              if (enter === 'submit') sendDraft();
+              if (enter === 'submit') submit();
             }}
             placeholder={translate(uiLanguage, isRecording ? 'composer.line.recording.placeholder' : 'composer.field.placeholder')}
             aria-label={translate(uiLanguage, 'composer.field.label')}
@@ -928,11 +913,10 @@ export const Composer = memo(function Composer({
         }
         right={right}
         onSend={() => {
-          if (isRecording) return sendRecordingNow();
-          confirmSendGesture(sendSlot.current);
-          sendDraft();
+          if (!isRecording) confirmSendGesture(sendSlot.current);
+          submit();
         }}
-        sticker={{ onTap: () => setEmojiRailOpen((v) => !v), onHold: () => setEmojiSheetOpen(true) }}
+        sticker={{ onTap: band.toggleEmojiRail, onHold: () => setEmojiSheetOpen(true) }}
         sendSlotRef={sendSlot}
         animateSlot={slotSettled.current}
         counter={characterCounterOf({ text, ...(maxLength === undefined ? {} : { maxLength }) })}

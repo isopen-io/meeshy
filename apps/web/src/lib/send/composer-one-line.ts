@@ -9,6 +9,10 @@ import { COMPOSE_LOCK_WORDS, graphemeCount } from './compose-language';
  * part, la baguette monte au-dessus de (+), l'emoji devient le sticker à droite ; très long, @ monte à son tour et le
  * champ ne porte plus que du texte.
  *
+ * AU FOCUS, LE CHAMP NE PORTE QUE LA LANGUE (retour porteur du 2026-12-18, iOS #24546) : micro, baguette, emoji et @
+ * le quittent ; la baguette puis @ reviennent au-dessus de (+) dès que le champ, en grandissant, leur fait la place
+ * (`lineAboveAddRoom`), et le sticker à droite au palier long.
+ *
  * La loi décide, les vues lisent (J3) : aucune vue ne recompte le texte ni ne compare un seuil.
  */
 
@@ -67,8 +71,19 @@ export type LineContext = {
   /** Un vocal arrêté est joint au message (I7). */
   readonly audioAttached: boolean;
   readonly hasText: boolean;
+  /** Le nombre de portes que la hauteur du champ laisse tenir au-dessus de (+), au focus (`lineAboveAddRoom`). */
+  readonly aboveAddRoom: number;
   readonly offer: LineOffer;
 };
+
+/** Le côté d'une porte de la ligne, et l'écart entre la colonne au-dessus de (+) et (+) (cibles de 44 px, J2). */
+const LINE_DOOR_PX = 44;
+const LINE_ABOVE_ADD_GAP_PX = 4;
+
+/** Les portes de la colonne au-dessus de (+) que la hauteur du champ laisse tenir sans grandir la ligne. */
+export function lineAboveAddRoom(fieldHeight: number): number {
+  return Math.max(0, Math.floor((fieldHeight - LINE_DOOR_PX) / (LINE_DOOR_PX + LINE_ABOVE_ADD_GAP_PX)));
+}
 
 /** Où une icône se pose. */
 export type LineSpot = 'field' | 'aboveAdd' | 'absent';
@@ -94,15 +109,28 @@ function fieldEndOf(context: LineContext): LineFieldEnd {
   return offer.language && context.wordCount <= LINE_LANGUAGE_WORD_LIMIT ? 'language' : 'none';
 }
 
+/** Au focus, ce qui tient au-dessus de (+) : la baguette d'abord, la plus proche de (+), puis @. */
+function focusedAboveAdd(context: LineContext): readonly LineAboveAdd[] {
+  const byPriority: readonly LineAboveAdd[] = [...(context.offer.effects ? (['wand'] as const) : []), ...(context.offer.mentions ? (['mention'] as const) : [])];
+  return byPriority.slice(0, Math.max(0, context.aboveAddRoom));
+}
+
+function spotOf(item: LineAboveAdd, focused: boolean, risen: readonly LineAboveAdd[], resting: LineSpot): LineSpot {
+  if (!focused) return resting;
+  return risen.includes(item) ? 'aboveAdd' : 'absent';
+}
+
 export function linePlacement(context: LineContext): LinePlacement {
   const { offer } = context;
   const short = context.stage === 'short';
   const veryLong = context.stage === 'veryLong';
+  const focused = context.fieldFocused && !context.recording;
+  const risen = focused ? focusedAboveAdd(context) : [];
   return {
-    mic: offer.voice && short && !context.recording && !(context.audioAttached && context.hasText),
-    wand: offer.effects ? (short ? 'field' : 'aboveAdd') : 'absent',
-    emoji: offer.emoji && short,
-    mention: offer.mentions ? (veryLong ? 'aboveAdd' : 'field') : 'absent',
+    mic: offer.voice && short && !focused && !context.recording && !(context.audioAttached && context.hasText),
+    wand: offer.effects ? spotOf('wand', focused, risen, short ? 'field' : 'aboveAdd') : 'absent',
+    emoji: offer.emoji && short && !focused,
+    mention: offer.mentions ? spotOf('mention', focused, risen, veryLong ? 'aboveAdd' : 'field') : 'absent',
     fieldEnd: veryLong ? 'none' : fieldEndOf(context),
     stickerOnRight: offer.emoji && !short,
   };
@@ -123,10 +151,32 @@ export function offersSticker({ suggested, placement }: { readonly suggested: bo
   return suggested || placement.stickerOnRight;
 }
 
-/** Envoyer paraît sans clavier logiciel, ou avec le panneau d'emojis, où Retour n'envoie pas (A5, C2). */
-export function sendVisible(input: { readonly hasContent: boolean; readonly softwareKeyboardShown: boolean; readonly emojiPanelOpen: boolean }): boolean {
-  return input.hasContent && (!input.softwareKeyboardShown || input.emojiPanelOpen);
+const TRAILING_EMOJI = /(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\u{FE0F})[\u{FE0F}\u{20E3}\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*\s*$/u;
+
+/** Le texte finit par un emoji (espaces de fin ignorés) : le signe, au web, que le clavier d'emojis est ouvert. */
+export const endsWithEmoji = (text: string): boolean => TRAILING_EMOJI.test(text);
+
+/**
+ * Envoyer paraît sauf quand la touche Retour d'un clavier logiciel le fait déjà (A5, C2). iOS lit le TYPE du clavier
+ * (`UITextInputMode`) ; le web ne le peut pas, il le déduit donc sans jamais retirer Envoyer sur la seule foi d'une
+ * hauteur : un texte qui finit par un emoji dit le clavier d'emojis, qui n'a pas de Retour qui envoie ; et la vue qui
+ * rétrécit ne dit un clavier logiciel que sur un écran tactile (`pointer: coarse`) — un bureau dont on raccourcit la
+ * fenêtre n'en a pas. Écart web consigné dans `apps/web/decisions.md` (D-259, #24597).
+ */
+export function sendVisible(input: {
+  readonly hasContent: boolean;
+  readonly softwareKeyboardShown: boolean;
+  readonly touchPrimary: boolean;
+  readonly emojiPanelOpen: boolean;
+  readonly text: string;
+}): boolean {
+  if (!input.hasContent) return false;
+  const returnSends = input.softwareKeyboardShown && input.touchPrimary && !input.emojiPanelOpen && !endsWithEmoji(input.text);
+  return !returnSends;
 }
+
+/** Le temps d'un double clic : le logement d'Envoyer reste, vide, après un envoi (#7985). */
+export const SEND_SLOT_HOLD_MS = 500;
 
 /** La barre réduite porte un point dès qu'un contenu attend — réponse, texte, vocal, pièce jointe (D3). */
 export function pendingDot(input: { readonly hasContent: boolean; readonly recording: boolean; readonly replying: boolean }): boolean {
