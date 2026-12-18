@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
-import { openComposerTools } from '@/test-support/composer-tools';
+import { openComposerTools, preloadComposerWandMenu } from '@/test-support/composer-tools';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { Composer } from './composer';
 import { createDraftStore, type StorageLike } from '@/lib/send/draft-store';
@@ -25,7 +25,7 @@ import { useComposerDraft } from '@/lib/view/use-draft';
  * changement (§ T8).
  */
 describe('Composer — le brouillon restaure texte ET langue (#6175)', () => {
-  test('rendu statique : le champ porte le texte du brouillon, la pastille annonce sa langue', () => {
+  test('rendu statique : le champ porte le texte du brouillon (la langue se lit au focus et à l’envoi, § A3)', () => {
     const html = renderToStaticMarkup(
       <Composer
         onSend={() => {}}
@@ -34,21 +34,20 @@ describe('Composer — le brouillon restaure texte ET langue (#6175)', () => {
       />,
     );
     expect(html).toContain('Hallo, wie geht es dir?');
-    expect(html).toMatch(/aria-label="Langue d’écriture : (allemand|Deutsch|German)"/);
   });
 
-  test('sans brouillon, le champ est vide et la pastille reste au rang 1 du lecteur', () => {
+  test('sans brouillon, le champ est vide', () => {
     const html = renderToStaticMarkup(<Composer onSend={() => {}} preferred={['en', 'fr']} />);
     expect(html).not.toContain('Hallo');
-    expect(html).toMatch(/aria-label="Langue d’écriture : (anglais|English)"/);
   });
 
   describe('DOM réel', () => {
     const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
-    beforeAll(() => {
+    beforeAll(async () => {
       ensureHappyDomRegistered();
       globals.IS_REACT_ACT_ENVIRONMENT = true;
+      await preloadComposerWandMenu();
     });
 
     afterAll(async () => {
@@ -280,6 +279,7 @@ describe('useComposerDraft + Composer — la graine atteint le PREMIER montage, 
     const field = container.querySelector<HTMLTextAreaElement>('[aria-label="Écrire un message"]');
     expect(field).not.toBeNull();
     expect(field!.value).toBe('Hallo zusammen');
+    act(() => field!.focus());
     expect(container.querySelector('[data-composer-language="de"]')).not.toBeNull();
   });
 

@@ -701,18 +701,10 @@ describe('Composer — la langue d’écriture est un contrôle avec effet (#582
     };
   };
 
-  test('rendu statique : la pastille annonce le rang 1 du Prisme, sur un rang ≠ fr', () => {
+  test('rendu statique : au repos, la pastille n’est pas sur la ligne — elle vient au focus (#24424, § A3)', () => {
     const html = renderToStaticMarkup(<Composer onSend={() => {}} preferred={['en', 'fr']} />);
-    expect(html).toMatch(/aria-label="Langue d’écriture : (anglais|English)"/);
-    expect(html).toContain('>EN<');
-  });
-
-  test('la pastille est un <button type="button"> avec aria-haspopup="dialog" (loi 4)', () => {
-    const html = renderToStaticMarkup(<Composer onSend={() => {}} preferred={['fr']} />);
-    const match = html.match(/<button[^>]*data-composer-language="fr"[^>]*>/);
-    expect(match).not.toBeNull();
-    expect(match?.[0]).toContain('type="button"');
-    expect(match?.[0]).toContain('aria-haspopup="dialog"');
+    expect(html).toContain('data-composer-line');
+    expect(html).not.toContain('data-composer-language');
   });
 
   describe('DOM réel', () => {
@@ -748,8 +740,22 @@ describe('Composer — la langue d’écriture est un contrôle avec effet (#582
       act(() => {
         root.render(<Composer onSend={onSend} preferred={['fr', 'en']} />);
       });
+      act(() => container.querySelector<HTMLTextAreaElement>('textarea')!.focus());
       return container;
     };
+
+    test('au focus, la pastille annonce le rang 1 du Prisme, sur un rang ≠ fr, et ouvre une feuille (loi 4)', () => {
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+      act(() => root.render(<Composer onSend={() => {}} preferred={['en', 'fr']} />));
+      act(() => container.querySelector<HTMLTextAreaElement>('textarea')!.focus());
+      const pill = container.querySelector<HTMLButtonElement>('[data-composer-language]')!;
+      expect(pill.getAttribute('aria-label') ?? '').toMatch(/^Langue d’écriture : (anglais|English)$/);
+      expect(pill.textContent).toContain('EN');
+      expect(pill.getAttribute('type')).toBe('button');
+      expect(pill.getAttribute('aria-haspopup')).toBe('dialog');
+    });
 
     const type = (field: HTMLTextAreaElement, value: string) => {
       act(() => {
@@ -854,7 +860,7 @@ describe('Composer — la langue d’écriture est un contrôle avec effet (#582
       expect(sent!.language).toBe('de');
     });
 
-    test('pendant un enregistrement, la rangée haute (pastille) n’est pas montée', async () => {
+    test('pendant un enregistrement, la pastille quitte la ligne (§ I, la langue reste celle d’avant)', async () => {
       class FakeMediaRecorder {
         ondataavailable: (() => void) | null = null;
         start() {}
@@ -867,7 +873,7 @@ describe('Composer — la langue d’écriture est un contrôle avec effet (#582
       });
       try {
         const el = mount(() => {});
-        expect(el.querySelector('[data-composer-toolbar]')).not.toBeNull();
+        expect(el.querySelector('[data-composer-language]')).not.toBeNull();
         act(() => {
           el.querySelector<HTMLButtonElement>('[aria-label="Enregistrer un message vocal"]')!.click();
         });
@@ -876,7 +882,7 @@ describe('Composer — la langue d’écriture est un contrôle avec effet (#582
         await act(async () => {
           for (let i = 0; i < 5; i += 1) await Promise.resolve();
         });
-        expect(el.querySelector('[data-composer-toolbar]')).toBeNull();
+        expect(el.querySelector('[data-composer-language]')).toBeNull();
       } finally {
         Reflect.deleteProperty(globalThis, 'MediaRecorder');
         Reflect.deleteProperty(navigator, 'mediaDevices');
