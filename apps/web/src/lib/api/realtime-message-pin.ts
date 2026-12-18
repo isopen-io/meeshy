@@ -1,8 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { MessagePinnedEventData, MessageUnpinnedEventData } from '@meeshy/shared/types/socketio-events/message';
 
-import { patchThreadMessages } from './messages';
+import { findCachedThreadMessage, patchThreadMessages } from './messages';
 import { pinnedMessagesQueryKey } from './pinned-messages';
+import { currentSignalRegime, servedSignalAppliesTo, type SignalRegime } from './served-signal-admission';
 import type { Message } from './types';
 
 /**
@@ -25,6 +26,12 @@ import type { Message } from './types';
  * Aucune fuite inter-conversation : seule la rangée de la conversation que la
  * charge NOMME est touchée. Rejouée, l'écriture ne change rien — même
  * référence, aucun rendu.
+ *
+ * **Une ANNONCE de la passerelle ne touche pas une ligne chiffrée de bout en
+ * bout** (#24341), ni aucune ligne d'une conversation apprise chiffrée : l'épingle
+ * y voyage en signal chiffré, et une annonce en clair ne vient d'aucun membre
+ * (`served-signal-admission.ts`). Le geste local (`applyMessagePin`) n'est pas
+ * une annonce.
  */
 export type MessagePin = { readonly pinnedAt: Date; readonly pinnedBy: string } | null;
 
@@ -71,7 +78,11 @@ export function applyMessagePin(
   );
 }
 
-export function applyMessagePinnedEvent(queryClient: QueryClient, data: MessagePinnedEventData): void {
+const announcementApplies = (queryClient: QueryClient, data: MessageUnpinnedEventData, regime: SignalRegime): boolean =>
+  servedSignalAppliesTo(regime, data.conversationId, findCachedThreadMessage(queryClient, data.conversationId, data.messageId));
+
+export function applyMessagePinnedEvent(queryClient: QueryClient, data: MessagePinnedEventData, regime: SignalRegime = currentSignalRegime()): void {
+  if (!announcementApplies(queryClient, data, regime)) return;
   applyMessagePin(queryClient, {
     conversationId: data.conversationId,
     messageId: data.messageId,
@@ -79,6 +90,7 @@ export function applyMessagePinnedEvent(queryClient: QueryClient, data: MessageP
   });
 }
 
-export function applyMessageUnpinnedEvent(queryClient: QueryClient, data: MessageUnpinnedEventData): void {
+export function applyMessageUnpinnedEvent(queryClient: QueryClient, data: MessageUnpinnedEventData, regime: SignalRegime = currentSignalRegime()): void {
+  if (!announcementApplies(queryClient, data, regime)) return;
   applyMessagePin(queryClient, { conversationId: data.conversationId, messageId: data.messageId, pin: null });
 }

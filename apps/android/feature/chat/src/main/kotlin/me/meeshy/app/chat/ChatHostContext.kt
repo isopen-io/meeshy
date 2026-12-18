@@ -81,7 +81,7 @@ internal class ChatSheetVisibility {
     /** La fiche Chiffrement (#13463). */
     var encryption by mutableStateOf(false)
 
-    /** La vérification du numéro de sécurité d'un groupe chiffré de bout en bout (#13463). */
+    /** Le numéro de sécurité du contact d'un tête-à-tête chiffré de bout en bout (#12520, #24451). */
     var securityVerification by mutableStateOf(false)
 
     /** « Imager » demandé hors du menu — la baguette du plein écran audio (#16334) : l'atelier s'ouvre sur ce message. */
