@@ -12,16 +12,20 @@ import me.meeshy.ui.component.bubble.BubbleImage
 /**
  * « Ajouter au Kernel » de la SEULE pièce d'une bulle (#24445, G1 et G8, miroir de `MessageExitTransport.keepInKernel`,
  * iOS) : son adresse EN CLAIR sur le réseau et ce que la bulle en sait. `null` — donc aucun verbe — pour plusieurs pièces,
- * une pièce scellée, protégée ou encore sur l'appareil : la garde ne lit que ce que le lecteur voit déjà.
+ * une pièce scellée, protégée ou encore sur l'appareil : la garde ne lit que ce que le lecteur voit déjà. Une pièce
+ * CHIFFRÉE n'a pas d'adresse en clair : le réseau n'en sert que le chiffré, que le Kernel garderait illisible.
  */
 internal val BubbleContent.onlyKernelKeepRequest: KernelKeepRequest?
     get() {
-        if (menuPieces.size != 1 || isEndToEndSealed || isDeleted) return null
+        if (menuPieces.size != 1 || isDeleted || isCiphered) return null
         val request = images.singleOrNull()?.let(::imageRequest)
             ?: files.singleOrNull()?.let(::fileRequest)
             ?: audios.singleOrNull()?.let(::audioRequest)
         return request?.takeIf { KernelKeepAddress.isFetchable(it.url) }
     }
+
+private val BubbleContent.isCiphered: Boolean
+    get() = isEndToEndSealed || isEndToEndOpened || exitOffer.isEncrypted
 
 /** La requête de la page AFFICHÉE de l'aperçu d'une pièce ; `null` pour une page protégée ou sans adresse en clair. */
 internal val PiecePage.kernelKeepRequest: KernelKeepRequest?

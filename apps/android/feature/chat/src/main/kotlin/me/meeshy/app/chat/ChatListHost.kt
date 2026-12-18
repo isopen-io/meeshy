@@ -405,7 +405,8 @@ internal fun ChatListHost(
     PermissionFlowHost(storageAccess)
     val saveToGallery = rememberSaveToGallery()
     val kernelKeep = LocalKernelKeep.current
-    val kernelOffered = kernelKeepOffered()
+    // #24445 — une pièce d'une conversation chiffrée n'a pas d'adresse en clair : le réseau n'en sert que le chiffré.
+    val kernelOffered = kernelKeepOffered() && !state.isEndToEnd
     pieceOverlay?.let { overlay ->
         MessagePieceOverlay(
             model = overlay,

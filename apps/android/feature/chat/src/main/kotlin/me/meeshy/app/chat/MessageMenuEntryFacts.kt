@@ -9,7 +9,8 @@ import me.meeshy.ui.component.bubble.DeliveryStatus
 
 /**
  * What [MessageMenuEntries] reads of a bubble: the reader's facts, never a rule. [offersKernel] is the Kernel being
- * there to keep (#24445); the bubble adds that its only piece has an address in clear ([onlyKernelKeepRequest]).
+ * there to keep (#24445); the bubble adds that its only piece has an address in clear ([onlyKernelKeepRequest]), which
+ * no piece of an end-to-end conversation has: the network serves its ciphertext only.
  */
 internal fun BubbleContent.menuEntryFacts(
     hasThread: Boolean,
@@ -33,7 +34,7 @@ internal fun BubbleContent.menuEntryFacts(
         hasThread = hasThread,
         pieces = menuPieces,
         exits = exitOffer,
-        offersKernel = offersKernel && onlyKernelKeepRequest != null,
+        offersKernel = offersKernel && !conversationIsEndToEnd && onlyKernelKeepRequest != null,
     )
 }
 

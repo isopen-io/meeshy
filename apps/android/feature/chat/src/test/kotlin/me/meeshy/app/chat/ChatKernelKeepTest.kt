@@ -5,6 +5,7 @@ import me.meeshy.app.chat.piece.PieceOverlayModel
 import me.meeshy.core.kernel.keep.KernelKeepSource
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.model.MessageExitOffer
 import me.meeshy.sdk.model.PinAction
 import me.meeshy.sdk.model.piece.MessagePieceTarget
 import me.meeshy.ui.component.bubble.BubbleAudio
@@ -26,6 +27,8 @@ class ChatKernelKeepTest {
         isViewOnce: Boolean = false,
         isDeleted: Boolean = false,
         isEndToEndSealed: Boolean = false,
+        isEndToEndOpened: Boolean = false,
+        exitOffer: MessageExitOffer = MessageExitOffer.Unrestricted,
     ) = BubbleContent(
         messageId = "665f1c2ab3e4d5f6a7b8c9d0",
         text = "",
@@ -42,6 +45,8 @@ class ChatKernelKeepTest {
         audios = audios,
         isViewOnce = isViewOnce,
         isEndToEndSealed = isEndToEndSealed,
+        isEndToEndOpened = isEndToEndOpened,
+        exitOffer = exitOffer,
     )
 
     private val photo = BubbleImage(attachmentId = "a1", url = "https://gate.meeshy.me/f/a1.jpg", width = 800, height = 600)
@@ -50,14 +55,16 @@ class ChatKernelKeepTest {
         attachmentId = "a3", url = "https://gate.meeshy.me/f/a3-fr.mp3", originalUrl = "https://gate.meeshy.me/f/a3.m4a", durationSeconds = 12,
     )
 
-    private fun menu(bubble: BubbleContent, offersKernel: Boolean) = MessageActionMenu.actions(
-        bubble.actionContext(
-            canWrite = true,
-            pinAction = PinAction.Pin,
-            hostedEntries = MessageAction.entries.toSet(),
-            offersKernel = offersKernel,
-        ),
-    )
+    private fun menu(bubble: BubbleContent, offersKernel: Boolean, conversationIsEndToEnd: Boolean = false) =
+        MessageActionMenu.actions(
+            bubble.actionContext(
+                canWrite = true,
+                pinAction = PinAction.Pin,
+                hostedEntries = MessageAction.entries.toSet(),
+                conversationIsEndToEnd = conversationIsEndToEnd,
+                offersKernel = offersKernel,
+            ),
+        )
 
     @Test
     fun `the menu of a single photo offers it right after Save when the Kernel is there`() {
@@ -91,6 +98,20 @@ class ChatKernelKeepTest {
             bubble(images = listOf(photo.copy(url = "file:///data/user/0/me.meeshy.app/cache/a1.jpg"))),
         )
         withheld.forEach { assertThat(menu(it, offersKernel = true)).doesNotContain(MessageAction.KeepInKernel) }
+    }
+
+    @Test
+    fun `a ciphered piece is never kept, since the network serves only its ciphertext`() {
+        val ciphered = listOf(
+            bubble(images = listOf(photo), exitOffer = MessageExitOffer.Unrestricted.copy(isEncrypted = true)),
+            bubble(files = listOf(contract), isEndToEndOpened = true),
+        )
+        ciphered.forEach {
+            assertThat(it.onlyKernelKeepRequest).isNull()
+            assertThat(menu(it, offersKernel = true)).doesNotContain(MessageAction.KeepInKernel)
+        }
+        assertThat(menu(bubble(audios = listOf(voice)), offersKernel = true, conversationIsEndToEnd = true))
+            .doesNotContain(MessageAction.KeepInKernel)
     }
 
     @Test
