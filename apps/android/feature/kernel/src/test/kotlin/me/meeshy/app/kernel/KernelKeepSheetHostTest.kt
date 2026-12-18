@@ -44,6 +44,12 @@ class KernelKeepSheetHostTest {
         appScope.cancel()
     }
 
+    /** Chaque tour laisse le fil principal au repos : une écriture faite hors composition y atteint le recomposeur. */
+    private fun settle(condition: () -> Boolean) = compose.waitUntil(timeoutMillis = 5_000) {
+        compose.waitForIdle()
+        condition()
+    }
+
     private fun shows(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
     /** Un Kernel déjà créé, fermé : la feuille montre sa porte. */
@@ -70,7 +76,7 @@ class KernelKeepSheetHostTest {
     }
 
     private fun lockedVault(viewModel: KernelKeepViewModel): KernelVault {
-        compose.waitUntil(timeoutMillis = 5_000) {
+        settle {
             (viewModel.host.value as? KernelHost.Ready)?.vault?.state?.value?.phase is KernelPhase.Locked
         }
         return (viewModel.host.value as KernelHost.Ready).vault
@@ -83,7 +89,7 @@ class KernelKeepSheetHostTest {
 
         sheet(parts, AtomicInteger(0))
 
-        compose.waitUntil(timeoutMillis = 5_000) { shows("Filed in Images.") }
+        settle { shows("Filed in Images.") }
         assertThat(shows("beach.jpg")).isTrue()
         assertThat(shows("Add to Kernel")).isTrue()
     }
@@ -95,7 +101,7 @@ class KernelKeepSheetHostTest {
 
         sheet(parts, AtomicInteger(0))
 
-        compose.waitUntil(timeoutMillis = 5_000) { shows("2 media") }
+        settle { shows("2 media") }
         assertThat(shows("Each media is filed by its type.")).isTrue()
     }
 
@@ -111,11 +117,11 @@ class KernelKeepSheetHostTest {
 
         runBlocking { viewModel.unlock(KEEP_CODE, null) }
 
-        compose.waitUntil(timeoutMillis = 5_000) { closes.get() == 1 }
-        compose.waitUntil(timeoutMillis = 5_000) { parts.announcer.kept.isNotEmpty() }
+        settle { closes.get() == 1 }
+        settle { parts.announcer.kept.isNotEmpty() }
         assertThat(parts.announcer.kept.single().single()).isSameInstanceAs(item)
         assertThat(gateway.created).containsExactly(item.clientItemId)
-        compose.waitUntil(timeoutMillis = 5_000) { gateway.inner.revoked.isNotEmpty() }
+        settle { gateway.inner.revoked.isNotEmpty() }
         assertThat(vault.isReadable(KernelCategory.IMAGE)).isFalse()
     }
 
@@ -130,7 +136,7 @@ class KernelKeepSheetHostTest {
 
         compose.onAllNodesWithContentDescription("Close").onFirst().performClick()
 
-        compose.waitUntil(timeoutMillis = 5_000) { closes.get() == 1 }
+        settle { closes.get() == 1 }
         assertThat(viewModel.isHandedOff).isFalse()
         assertThat(gateway.created).isEmpty()
         assertThat(parts.announcer.anything).isFalse()
@@ -143,6 +149,6 @@ class KernelKeepSheetHostTest {
 
         sheet(parts, closes)
 
-        compose.waitUntil(timeoutMillis = 5_000) { closes.get() == 1 }
+        settle { closes.get() == 1 }
     }
 }
