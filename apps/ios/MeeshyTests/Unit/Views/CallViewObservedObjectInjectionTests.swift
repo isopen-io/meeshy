@@ -179,7 +179,7 @@ final class CallViewObservedObjectInjectionTests: XCTestCase {
     func test_callBubbleView_injectsOwnCallManagerIntoCallParticipantVisual() throws {
         let source = try source(of: "Call/Views/CallBubbleView.swift")
         XCTAssertTrue(
-            source.contains("CallDockMorphFace(size: size, cornerRadius: cornerRadius, progress: dockProgress, callManager: callManager)"),
+            source.contains("CallDockMorphFace(size: size, cornerRadius: corners.smallest, progress: dockProgress, callManager: callManager)"),
             "CallBubbleView must pass its own `callManager` into the face that draws CallParticipantVisual."
         )
         let face = try self.source(of: "Call/Views/CallDockMorphFace.swift")

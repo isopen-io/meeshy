@@ -128,22 +128,21 @@ struct CallBubbleView: View {
         let size = CallBubbleGestureResolver.interpolatedSize(progress: progress)
         let docked = dockMorphFrame(in: geometry, size: size)
         let pillFrame = edgePillFrame(in: geometry, docked: docked)
-        let morph = CallDockMorph.frame(from: docked, to: pillFrame, progress: edgeMorph)
-        let cornerRadius = CallDockMorph.cornerRadius(
-            from: CallDockMorph.cornerRadius(from: CallBubbleGestureResolver.rectangleCornerRadius, to: 0, progress: dockProgress),
-            to: CallEdgePill.cornerRadius, progress: edgeMorph
+        // #24371 — la vignette et la pilule sont UNE forme : la pose s'anime d'un bloc, cadre et coins compris.
+        let pose = CallEdgePill.pose(
+            vignette: docked, pill: pillFrame, edge: pillEdge(in: geometry, docked: docked),
+            vignetteRadius: CallDockMorph.cornerRadius(from: CallBubbleGestureResolver.rectangleCornerRadius, to: 0, progress: dockProgress),
+            progress: edgeMorph
         )
         let shown = reducedFrame
 
         ZStack {
             shareStopSlot(size: size)
 
-            participantVisual(size: morph.size, cornerRadius: cornerRadius, frame: shown)
-                .opacity(1 - Double(edgeMorph))
-            if edgeMorph > 0 {
-                CallEdgePillView(callManager: callManager)
-                    .frame(width: morph.width, height: morph.height)
-                    .opacity(Double(edgeMorph))
+            CallEdgeMorphStage(pose: pose) { size, corners in
+                participantVisual(size: size, corners: corners, frame: shown)
+            } pill: { corners in
+                CallEdgePillView(callManager: callManager, corners: corners)
             }
         }
         // Le cadre touchable de la fenêtre passe-plat, mesuré AVANT les
@@ -156,7 +155,7 @@ struct CallBubbleView: View {
                 )
             }
         }
-        .offset(dockMorphOffset(morph, in: geometry, size: size))
+        .offset(dockMorphOffset(pose.frame, in: geometry, size: size))
         .simultaneousGesture(dragGesture(in: geometry))
         .simultaneousGesture(pinchGesture)
         .onTapGesture { expandToFullScreen(in: geometry) }
@@ -181,8 +180,9 @@ struct CallBubbleView: View {
     /// La vignette : la vidéo de l'autre, sinon son avatar (`CallParticipantVisual`) ; ma caméra
     /// en incrustation quand elle est allumée ; une icône d'état anormal ; l'icône de mon partage.
     /// Aucun bouton d'appel (#19696), aucun disque (#19701), ni nom ni durée (#24128).
-    private func participantVisual(size: CGSize, cornerRadius: CGFloat, frame shown: CallReducedFrame) -> some View {
-        CallDockMorphFace(size: size, cornerRadius: cornerRadius, progress: dockProgress, callManager: callManager)
+    private func participantVisual(size: CGSize, corners: CallEdgeCorners, frame shown: CallReducedFrame) -> some View {
+        CallDockMorphFace(size: size, cornerRadius: corners.smallest, progress: dockProgress, callManager: callManager)
+            .clipShape(CallEdgeTabShape(corners: corners))
             .overlay(alignment: .bottomTrailing) {
                 if shown.showsSelfInset, dockProgress == 0 {
                     CallReducedSelfInset(track: callManager.localVideoTrack, intendedFront: callManager.isUsingFrontCamera, frameWidth: size.width)
@@ -304,9 +304,12 @@ struct CallBubbleView: View {
 
     /// La pilule, collée au bord que la vignette touche (ou qu'elle occupe déjà), à la hauteur du doigt.
     private func edgePillFrame(in geometry: GeometryProxy, docked: CGRect) -> CGRect {
-        let edge = isOnEdge ? callManager.bubbleEdge : CallEdgePill.overshoot(of: docked, containerWidth: geometry.size.width).edge
-        return CallEdgePill.frame(edge: edge, centerY: docked.midY, containerSize: geometry.size,
-                                  safeTop: windowInsets.top, safeBottom: windowInsets.bottom)
+        CallEdgePill.frame(edge: pillEdge(in: geometry, docked: docked), centerY: docked.midY, containerSize: geometry.size,
+                           safeTop: windowInsets.top, safeBottom: windowInsets.bottom)
+    }
+
+    private func pillEdge(in geometry: GeometryProxy, docked: CGRect) -> BubbleHorizontalEdge {
+        isOnEdge ? callManager.bubbleEdge : CallEdgePill.overshoot(of: docked, containerWidth: geometry.size.width).edge
     }
 
     private func dockMorphOffset(_ morph: CGRect, in geometry: GeometryProxy, size: CGSize) -> CGSize {
@@ -339,7 +342,7 @@ struct CallBubbleView: View {
                 let room = topEdge(in: geometry)
                 let height = CallReducedForm.elasticVerticalTranslation(value.translation.height, room: room)
                 dragTranslation = CGSize(width: value.translation.width, height: height)
-                let progress = CallReducedForm.dockProgress(topEdge: room + height)
+                let progress = CallReducedForm.dockProgress(topEdge: room + value.translation.height)
                 if (progress >= 1) != (dockProgress >= 1) { HapticFeedback.light() }
                 dockProgress = progress
                 edgeTravel = progress > 0 ? 0 : CallEdgePill.pushProgress(overshoot: vignetteOvershoot(in: geometry).amount)

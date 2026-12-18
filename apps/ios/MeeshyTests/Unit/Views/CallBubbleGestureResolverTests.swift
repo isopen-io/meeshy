@@ -61,9 +61,18 @@ final class CallBubbleGestureResolverTests: XCTestCase {
         XCTAssertEqual(CallBubbleGestureResolver.clampedVerticalPosition(40, availableHeight: 700, bubbleRadius: 28), below)
     }
 
-    func test_clampedVerticalPosition_intoFabZone_clampsAboveIt() {
-        // availableHeight 700, fabExclusionZoneHeight 148, bubbleRadius 28 → max = 700-148-28 = 524
-        XCTAssertEqual(CallBubbleGestureResolver.clampedVerticalPosition(680, availableHeight: 700, bubbleRadius: 28), 524)
+    /// #24366 — la vignette se pose jusqu'en bas de la zone sûre, par-dessus les boutons flottants : seule la
+    /// bande de l'indicateur d'accueil (hors zone sûre) reste exclue.
+    func test_clampedVerticalPosition_reachesTheBottomOfTheSafeArea() {
+        XCTAssertEqual(CallBubbleGestureResolver.clampedVerticalPosition(680, availableHeight: 700, bubbleRadius: 28), 672)
+        XCTAssertEqual(CallBubbleGestureResolver.clampedVerticalPosition(1000, availableHeight: 700, bubbleRadius: 28), 672)
+    }
+
+    func test_center_atTheBottomFraction_touchesTheBottomOfTheSafeArea() {
+        let size = CGSize(width: 90, height: 160)
+        let center = CallBubbleGestureResolver.center(container: CGSize(width: 402, height: 874), safeTop: 62, safeBottom: 34,
+                                                      edge: .trailing, verticalFraction: 1, size: size)
+        XCTAssertEqual(center.y + size.height / 2, 874 - 34, accuracy: 0.001, "aucune réserve au-dessus des boutons flottants")
     }
 
     func test_clampedVerticalPosition_tinyAvailableHeight_neverInverted() {

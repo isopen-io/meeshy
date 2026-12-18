@@ -45,7 +45,7 @@ final class CallBubbleViewSizeTierWiringTests: XCTestCase {
     func test_callParticipantVisual_usesInterpolatedRectangleInitializer() throws {
         let source = try callBubbleViewSource()
         XCTAssertTrue(
-            source.contains("CallDockMorphFace(size: size, cornerRadius: cornerRadius, progress: dockProgress, callManager: callManager)")
+            source.contains("CallDockMorphFace(size: size, cornerRadius: corners.smallest, progress: dockProgress, callManager: callManager)")
             && faceDrawsTheParticipant(),
             "CallBubbleView must drive CallParticipantVisual's size from the live " +
             "interpolated tier size, not a fixed circle diameter."

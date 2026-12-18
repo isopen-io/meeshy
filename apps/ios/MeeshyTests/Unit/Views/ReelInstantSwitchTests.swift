@@ -514,6 +514,20 @@ final class ReelsCoverTests: XCTestCase {
         XCTAssertFalse(ReelsCover.isCovered(hasLaunch: false, revealCompleted: true))
     }
 
+    /// #24171 — une conversation poussée recouvre la liste : la pile ne la réévalue plus à chaque poussée.
+    func test_listCover_aPushedRoute_coversTheList() {
+        XCTAssertTrue(ConversationListCover.isCovered(reelsCoverScreen: false, routeIsEmpty: false, postSheetIsPresented: false))
+        XCTAssertTrue(ConversationListCover.isCovered(reelsCoverScreen: true, routeIsEmpty: true, postSheetIsPresented: false))
+        XCTAssertFalse(ConversationListCover.isCovered(reelsCoverScreen: false, routeIsEmpty: true, postSheetIsPresented: false),
+                       "pile vide, sans réels : la liste se voit et suit la racine")
+    }
+
+    /// #24213 — la feuille d'un post (détente `.large`) recouvre la liste : elle ne se réévalue plus pendant
+    /// que le post se bâtit.
+    func test_listCover_aPresentedPostSheet_coversTheList() {
+        XCTAssertTrue(ConversationListCover.isCovered(reelsCoverScreen: false, routeIsEmpty: true, postSheetIsPresented: true))
+    }
+
     func test_freeze_twoCoveredValuesAreEqual_soTheBodyIsNotReevaluated() {
         XCTAssertEqual(CoveredFreeze(isCovered: true) { Text("a") },
                        CoveredFreeze(isCovered: true) { Text("b") })
@@ -547,7 +561,10 @@ final class ReelsCoverTests: XCTestCase {
 
     func test_root_freezesTheListAndHidesWhatTheReelsCover() throws {
         let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/RootView.swift"))
-        XCTAssertTrue(source.contains("CoveredFreeze(isCovered: reelsCoverScreen) { ConversationListView("))
+        XCTAssertTrue(source.contains("CoveredFreeze(isCovered: conversationListIsCovered)"))
+        XCTAssertTrue(source.contains("ConversationListCover.isCovered("))
+        XCTAssertTrue(source.contains("reelsCoverScreen: reelsCoverScreen, routeIsEmpty: router.path.isEmpty,"))
+        XCTAssertTrue(source.contains("postSheetIsPresented: router.presentedPost != nil"))
         XCTAssertTrue(source.contains(".equatable()"))
         XCTAssertEqual(source.components(separatedBy: ".opacity(reelsCoverScreen ? 0 : 1)").count - 1, 2,
                        "la pile de navigation et le fil ne se composent plus sous les réels")
