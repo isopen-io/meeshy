@@ -41,4 +41,5 @@
     <string name="skeleton_link_row_loading">Chargement d\'un lien</string>
     <string name="talkie_send_voice">Le talkie ne passe pas en ce moment : envoyez plutôt un message vocal.</string>
     <string name="use_this_phone_number">Utiliser le numéro de ce téléphone</string>
+    <string name="viewer_keep_in_kernel_audio_hint">Garde une copie chiffrée de ce son dans ton Kernel, sans sa transcription.</string>
 </resources>

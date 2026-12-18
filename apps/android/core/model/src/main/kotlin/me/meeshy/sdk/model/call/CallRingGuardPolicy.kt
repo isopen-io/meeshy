@@ -26,6 +26,15 @@ object CallRingGuardPolicy {
     const val INCOMING_MS: Long = OUTGOING_MS + INCOMING_MARGIN_MS
 
     /**
+     * Qui dit l'expiration à la passerelle. L'appelant toujours (il a posé l'appel). L'appelé SEULEMENT s'il a rejoint
+     * la salle à la sonnerie (préchauffage) : il y est alors participant sans avoir décroché, et un `call:ended` perdu
+     * le laisserait là — le compte resterait « déjà en appel » pour la conversation suivante. Sans join de sonnerie,
+     * l'appelé n'a rien à défaire et ne ferme pas l'appel d'un autre.
+     */
+    fun endsOnWire(guard: CallRingGuard, joinedAtRing: Boolean): Boolean =
+        guard == CallRingGuard.Outgoing || joinedAtRing
+
+    /**
      * Sortant : tant que ça sonne, `Offering` compris — le join de l'appelé est automatique à la sonnerie et
      * l'offre part avant tout décroché humain ; seule la réponse SDP désarme. Entrant : tant que ça sonne.
      */

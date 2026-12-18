@@ -28,12 +28,13 @@ internal fun BubbleContent.onlyKernelKeepRequest(conversationIsEndToEnd: Boolean
 }
 
 /**
- * La requête d'une page de l'aperçu d'une pièce, telle que la page la sait ; `null` pour une page protégée ou sans adresse
- * en clair. L'aperçu la remet derrière [PieceClearAddress] (`PieceOverlayModel.kernelKeepRequest`) : jamais lue seule.
+ * La requête d'une page de l'aperçu d'une pièce, telle que la page la sait ; `null` pour une page protégée, sans adresse
+ * en clair ou qui ne montre que sa vignette ([PiecePage.showsOriginal]). L'aperçu la remet derrière [PieceClearAddress]
+ * (`PieceOverlayModel.kernelKeepRequest`) : jamais lue seule.
  */
 internal val PiecePage.kernelKeepRequest: KernelKeepRequest?
     get() {
-        if (isProtected) return null
+        if (isProtected || !showsOriginal) return null
         val address = url?.takeIf(KernelKeepAddress::isFetchable) ?: return null
         val kind = mimeType ?: if (isVideo) VIDEO_KIND else IMAGE_KIND
         return KernelKeepRequest(address, KernelKeepSource.CONVERSATION, name = name, mimeType = kind)

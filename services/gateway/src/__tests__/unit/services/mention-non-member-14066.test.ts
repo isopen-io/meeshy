@@ -109,8 +109,9 @@ function fakePrisma(world: { readonly type: string; readonly memberships: readon
     userContact: { findMany: jest.fn(async () => []) },
     communityMember: { findMany: jest.fn(async () => []), findFirst: jest.fn(async () => null) },
     user: {
-      findMany: jest.fn(async ({ where }: { where: { id?: { in?: string[] } } }) =>
-        (where.id?.in ?? [STRANGER]).flatMap((u) => (people[u as keyof typeof people] ? [people[u as keyof typeof people]] : []))
+      // #24602 — « qui, parmi eux, m'a bloqué ? » : personne dans ce monde.
+      findMany: jest.fn(async ({ where }: { where: { id?: { in?: string[] }; blockedUserIds?: unknown } }) =>
+        where.blockedUserIds ? [] : (where.id?.in ?? [STRANGER]).flatMap((u) => (people[u as keyof typeof people] ? [people[u as keyof typeof people]] : []))
       ),
       findUnique: jest.fn(async () => ({ blockedUserIds: [] })),
     },

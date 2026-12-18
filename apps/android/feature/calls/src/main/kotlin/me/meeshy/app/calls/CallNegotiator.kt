@@ -64,6 +64,17 @@ internal class CallNegotiator(
     private var answerRedelivery: Job? = null
     private var redeliveryScope: CoroutineScope? = null
 
+    /**
+     * `true` pendant la SONNERIE d'un appel entrant préchauffé : les signaux du pair sont retenus dans l'ordre
+     * ([heldSignals]), aucun n'atteint le moteur et rien n'est répondu — rien ne part avant le décroché (iOS
+     * `CallManager+IncomingSignal`, offre tamponnée). Retenir TOUT, et pas la seule offre, garde l'ordre d'arrivée et
+     * l'aiguillage du maillage exactement ceux du chemin sans préchauffage, qui vide sa file au décroché.
+     */
+    private var holdsSignals: Boolean = false
+
+    /** Les signaux reçus pendant la sonnerie, rejoués par [answerHeldSignals] au décroché. */
+    private val heldSignals = ArrayDeque<CallSignalEnvelope>()
+
     /** Signals kept for a call whose connection is not open yet (see [hold]). */
     private var held: HeldSignals? = null
 
@@ -94,6 +105,7 @@ internal class CallNegotiator(
     /** Drop whatever [hold] kept: the call ended before its connection opened. */
     fun release() {
         cancelRedelivery()
+        heldSignals.clear()
         held?.let {
             it.collector.cancel()
             it.queue.close()
@@ -112,7 +124,37 @@ internal class CallNegotiator(
         localOfferPending = false
         this.isCaller = isCaller
         this.remoteOfferSeen = false
+        holdsSignals = false
+        heldSignals.clear()
         refreshRole()
+    }
+
+    /** Un appel entrant s'ouvre à la sonnerie : comme [begin] pour l'appelé, mais les signaux reçus sont retenus jusqu'au décroché. */
+    fun beginRinging(callId: String, peerId: String, selfId: String) {
+        begin(callId, peerId, selfId, isCaller = false)
+        holdsSignals = true
+    }
+
+    /** `true` quand l'offre du pair est arrivée pendant la sonnerie et attend le décroché. */
+    val hasBufferedOffer: Boolean get() = heldSignals.any { it.signal.type == "offer" }
+
+    /**
+     * Le décroché : les signaux retenus sont rejoués dans l'ordre par le chemin ordinaire (époque, rejeu, rôle, maillage), et
+     * l'offre est répondue maintenant. Un signal qui arrive pendant le rejeu passe derrière les autres ; l'offre qui n'est
+     * pas encore arrivée sera répondue à son arrivée. `true` : une offre retenue part en réponse.
+     */
+    fun answerHeldSignals(): Boolean {
+        val offerHeld = hasBufferedOffer
+        val scope = redeliveryScope
+        if (scope == null) {
+            holdsSignals = false
+            return false
+        }
+        scope.launch {
+            while (true) processSignal(heldSignals.removeFirstOrNull() ?: break)
+            holdsSignals = false
+        }
+        return offerHeld
     }
 
     private fun refreshRole() {
@@ -216,6 +258,13 @@ internal class CallNegotiator(
     }
 
     private suspend fun onRemoteSignal(envelope: CallSignalEnvelope) {
+        if (!holdsSignals) return processSignal(envelope)
+        // Sonnerie : l'offre est « vue » (l'appelé qui l'attend n'est pas en panne), rien ne touche le moteur.
+        if (envelope.signal.type == "offer") remoteOfferSeen = true
+        heldSignals.addLast(envelope)
+    }
+
+    private suspend fun processSignal(envelope: CallSignalEnvelope) {
         if (router?.invoke(envelope) == true) return
         try {
             applyRemoteSignal(envelope)
