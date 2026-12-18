@@ -31,6 +31,9 @@
         <receiver
             android:name="me.meeshy.app.calls.CallHangUpReceiver"
             android:exported="false" />
+        <receiver
+            android:name="me.meeshy.app.calls.CallRecordingConsentReceiver"
+            android:exported="false" />
         <!-- lot: calls-media-projection-service — la brique commune partage d'écran / enregistrement. -->
         <service
             android:name="me.meeshy.app.calls.MediaProjectionService"

@@ -402,3 +402,33 @@ describe('L’image composée suit la décision de la page', () => {
     expect((await image(false)).headers['x-robots-tag']).toBe(NOINDEX);
   });
 });
+
+describe('Une story s’indexe, et dit aux moteurs quand elle cesse d’exister (#22435)', () => {
+  const expireDemain = () => new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+  it('une story vivante s’indexe avec `unavailable_after` à son expiration, dans la balise ET dans l’en-tête', async () => {
+    const expiresAt = expireDemain();
+    const { reponse, html } = await page({ ligne: contenu({ type: 'STORY', expiresAt }) });
+    const attendu = `${INDEX}, unavailable_after: ${expiresAt.toISOString()}`;
+    expect(meta(html, 'robots')).toBe(attendu);
+    expect(reponse.headers['x-robots-tag']).toBe(attendu);
+  });
+
+  it('un contenu sans expiration ne porte aucune `unavailable_after`', async () => {
+    const { html } = await page();
+    expect(meta(html, 'robots')).toBe(INDEX);
+    expect(html).not.toContain('unavailable_after');
+  });
+
+  it('sur un déploiement non indexable, une story reste `noindex` sans date', async () => {
+    const { reponse, html } = await page({ ligne: contenu({ type: 'STORY', expiresAt: expireDemain() }), indexable: false });
+    expect(meta(html, 'robots')).toBe(NOINDEX);
+    expect(reponse.headers['x-robots-tag']).toBe(NOINDEX);
+  });
+
+  it('aucun compte X de la marque n’est annoncé, pour une story comme pour un post', async () => {
+    const { html } = await page({ ligne: contenu({ type: 'STORY', expiresAt: expireDemain() }) });
+    expect(meta(html, 'twitter:site')).toBeUndefined();
+    expect(meta(html, 'twitter:creator')).toBeUndefined();
+  });
+});

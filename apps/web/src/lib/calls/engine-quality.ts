@@ -36,9 +36,9 @@ export function createEngineQuality(ctx: EngineQualityDeps): { readonly start: (
     const tick = await loop.tick();
     if (tick === null || ctx.session().loop !== loop || read()?.callId !== callId) return;
     const session = ctx.session();
-    const { total, stage, codec, media = {} } = tick;
+    const { total, stage, codec, media = {}, profile, audioBitrate } = tick;
     session.telemetry = withMedia(withCodec(withSample(session.telemetry, total), codec), media, total.jitter);
-    update((current) => ({ ...current, quality: { level: total.level, packetLoss: total.packetLoss, rtt: total.rtt, jitter: total.jitter, audioKbps: total.audioKbps, videoKbps: total.videoKbps, survival: stage } }));
+    update((current) => ({ ...current, quality: { level: total.level, packetLoss: total.packetLoss, rtt: total.rtt, jitter: total.jitter, audioKbps: total.audioKbps, videoKbps: total.videoKbps, survival: stage, profile, audioBitrate } }));
     if (total.level === 'poor') session.troubled = true;
     if (deps.now() - session.lastQualityReport < QUALITY_REPORT_MS) return;
     session.lastQualityReport = deps.now();

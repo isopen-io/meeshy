@@ -12,6 +12,10 @@
     <string name="call_actions_label">Call actions</string>
     <string name="call_actions_my_image">My image</string>
     <string name="call_actions_the_call">The call</string>
+    <string name="call_banner_answer_label">Answer the call</string>
+    <string name="call_banner_decline_label">Decline the call</string>
+    <string name="call_banner_stow">Tuck the call away</string>
+    <string name="call_banner_stow_hint">Pull down to answer full screen, up to tuck the call away</string>
     <string name="call_captions_journal">Transcript</string>
     <string name="call_capture_alert_recording">%1$s is recording the screen</string>
     <string name="call_capture_alert_screenshot">%1$s took a screenshot</string>
