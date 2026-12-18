@@ -89,9 +89,10 @@ struct ComposerVoiceBand: View {
         ComposerVoiceBandLaw.mirrored(ComposerVoiceBandLaw.levels(levels?.map { Double($0) }, reduceMotion: reduceMotion))
     }
 
+    /// La bande reste au-dessus de la capsule pendant le maintien : son onde et le point rouge, sans ■ (#24624).
     var body: some View {
         let wave = wave
-        HStack(spacing: MeeshySpacing.sm) {
+        return HStack(spacing: MeeshySpacing.sm) {
             waveHalf(wave.leading)
             counter
             waveHalf(wave.trailing)
@@ -99,7 +100,6 @@ struct ComposerVoiceBand: View {
         .frame(height: ComposerVoiceBandLaw.height)
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.top, MeeshySpacing.xs)
-        .opacity(1 - Double(hold.cancelProgress) * 0.5)
         .meeshyMotion(.rise, value: mark)
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
     }

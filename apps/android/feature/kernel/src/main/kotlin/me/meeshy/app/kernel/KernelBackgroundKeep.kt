@@ -39,7 +39,8 @@ interface KernelKeepAnnouncing {
     /** [problem] : ce que le coffre a refusé ; `null` — on est SORTI du Kernel (arrière-plan, verrouillage ailleurs). */
     fun stopped(problem: KernelProblem?, kept: Int, total: Int, retry: () -> Unit)
 
-    fun refused(reason: KernelKeepRefusal)
+    /** [retry] relance la garde sur les MÊMES requêtes ; seul un média injoignable l'offre. */
+    fun refused(reason: KernelKeepRefusal, retry: () -> Unit)
 }
 
 /**

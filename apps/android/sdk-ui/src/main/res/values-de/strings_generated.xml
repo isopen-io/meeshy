@@ -608,6 +608,8 @@
     <string name="viewer_engagement_reposts_other">%1$d Reposts</string>
     <string name="viewer_engagement_shares_one">%1$d Mal geteilt</string>
     <string name="viewer_engagement_shares_other">%1$d Mal geteilt</string>
+    <string name="viewer_keep_in_kernel">Zum Kernel hinzufügen</string>
+    <string name="viewer_keep_in_kernel_audio_hint">Bewahrt eine verschlüsselte Kopie dieses Tons in deinem Kernel auf. Die Transkription wird nicht aufbewahrt.</string>
     <string name="viewer_media_unavailable">Dieses Medium ist nicht mehr verfügbar</string>
     <string name="viewer_more">Mehr</string>
     <string name="viewer_position">Medium %1$d von %2$d</string>
