@@ -212,6 +212,18 @@ describe('F — emojis et mentions dans la bande', () => {
   });
 });
 
+describe('G — la photo du champ', () => {
+  test('la photothèque qu’ouvre l’appui long est une entrée de fichiers nommée, sans capture imposée', () => {
+    const el = mount();
+    const input = el.querySelector<HTMLInputElement>('input[type="file"][data-composer-library]');
+    expect({
+      label: input?.getAttribute('aria-label') ?? null,
+      accept: input?.getAttribute('accept') ?? null,
+      capture: input?.hasAttribute('capture') ?? null,
+    }).toEqual({ label: 'Ajouter une image', accept: 'image/*,video/*', capture: false });
+  });
+});
+
 describe('I — le vocal garde la ligne', () => {
   const microphone = () => {
     class FakeMediaRecorder {
@@ -225,6 +237,13 @@ describe('I — le vocal garde la ligne', () => {
       configurable: true,
     });
   };
+  const bandLoaded = async (el: ParentNode) => {
+    for (let tries = 0; tries < 50 && el.querySelector('[data-composer-voice-band]') === null; tries += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    }
+  };
   const settle = () =>
     act(async () => {
       for (let i = 0; i < 5; i += 1) await Promise.resolve();
@@ -235,6 +254,7 @@ describe('I — le vocal garde la ligne', () => {
     const el = mount();
     press(el.querySelector('[data-composer-mic]'));
     await settle();
+    await bandLoaded(el);
     expect(el.querySelector('[data-composer-voice-band="stop"]')).not.toBeNull();
     expect(el.querySelector('[data-composer-voice-stop]')).not.toBeNull();
     expect(el.querySelector('[data-composer-plus-cancel]')).not.toBeNull();

@@ -730,7 +730,7 @@ function VoiceBand({
               onStop();
             }}
             {...(canStop ? {} : { 'aria-disabled': true })}
-            className="-my-2 grid size-11 shrink-0 place-items-center rounded-full"
+            className="-my-2 grid size-11 shrink-0 place-items-center rounded-full active:opacity-70"
             aria-label={translate(language, 'composer.recording.stop')}
             title={canStop ? translate(language, 'composer.recording.stop.hint') : translate(language, 'composer.recording.holdOn')}
           >

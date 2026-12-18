@@ -82,7 +82,8 @@ describe('le repli de la barre d’une conversation (#16341)', () => {
     const view = mount('c-1', composerFoldMemory(disk()));
     view.click('[data-composer-fold]');
     expect(view.folded()).toBe(true);
-    expect(view.container.querySelector('[data-composer-unfold]')?.getAttribute('aria-label')).toBe('Afficher la barre de message');
+    expect(view.container.querySelector('[data-composer-unfold]')?.getAttribute('aria-label')).toBe('Afficher la barre de message, Un message attend');
+    expect(view.container.querySelector('[data-composer-pending-dot]')).not.toBeNull();
     expect(view.container.querySelector('[data-composer-fold]')).toBeNull();
     expect(view.field().value).toBe('brouillon');
     view.click('[data-composer-unfold]');
@@ -122,13 +123,65 @@ describe('le repli de la barre d’une conversation (#16341)', () => {
     view.close();
   });
 
-  test('le ⌄ vit dans le verre, à l’angle de la rangée d’outils, avec une cible de 44 px', () => {
+  test('« Réduire », l’action nommée du glissé, vit dans la ligne, cible de 44 px peinte au seul focus clavier (§ D4)', () => {
     const view = mount('c-1', composerFoldMemory(disk()));
     const fold = view.container.querySelector<HTMLElement>('[data-composer-fold]');
-    expect(fold?.closest('[data-composer-toolbar]')).not.toBeNull();
-    expect(fold?.className).not.toContain('max-[359px]:hidden');
+    expect(fold?.closest('[data-composer-line]')).not.toBeNull();
+    expect(fold?.className).toContain('sr-only');
+    expect(fold?.className).toContain('focus-visible:not-sr-only');
     expect(fold?.style.width).toBe('44px');
     expect(fold?.getAttribute('aria-controls')).toBe(view.container.querySelector('[data-composer-fold-body]')?.id ?? null);
+    view.close();
+  });
+
+  test('glisser le (+) vers le bas replie la barre ; un glissé court la laisse, et n’ouvre pas le panneau (§ D1, D2)', () => {
+    const view = mount('c-1', composerFoldMemory(disk()));
+    const handle = view.container.querySelector<HTMLElement>('[data-composer-reduce]')!;
+    const fire = (type: string, y: number) =>
+      act(() => {
+        handle.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: 10, clientY: y }));
+      });
+    fire('pointerdown', 100);
+    fire('pointermove', 120);
+    fire('pointerup', 120);
+    expect(view.folded()).toBe(false);
+    fire('pointerdown', 100);
+    fire('pointermove', 170);
+    fire('pointerup', 170);
+    expect(view.folded()).toBe(true);
+    view.close();
+  });
+
+  test('un appui sans glissé ne capture pas le pointeur : le clic revient au (+), seul un glissé le capture', () => {
+    const view = mount('c-1', composerFoldMemory(disk()));
+    const handle = view.container.querySelector<HTMLElement>('[data-composer-reduce]')!;
+    const captured: number[] = [];
+    handle.setPointerCapture = (pointerId: number) => {
+      captured.push(pointerId);
+    };
+    const fire = (type: string, y: number) =>
+      act(() => {
+        handle.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, clientX: 10, clientY: y }));
+      });
+    fire('pointerdown', 100);
+    fire('pointermove', 103);
+    expect(captured).toEqual([]);
+    fire('pointerup', 103);
+    fire('pointerdown', 100);
+    fire('pointermove', 130);
+    expect(captured).toEqual([7]);
+    fire('pointerup', 130);
+    view.close();
+  });
+
+  test('sans texte ni vocal ni citation, la bulle repliée ne porte aucun point (§ D3)', () => {
+    const view = mount('c-1', composerFoldMemory(disk()));
+    act(() => {
+      view.field().value = '';
+      view.field().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    view.click('[data-composer-fold]');
+    expect(view.container.querySelector('[data-composer-pending-dot]')).toBeNull();
     view.close();
   });
 

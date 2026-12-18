@@ -292,7 +292,7 @@ describe("le bouton d'envoi — un fond de marque UNIQUE, une encre qui se LIT d
   // charte nomme déjà. Pas une exemption : un jeton partagé.
   const read = (rel: string) => readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), 'utf8');
   const edit = read('components/message-edit-composer.tsx');
-  const composer = read('components/composer.tsx');
+  const composer = read('components/composer-line.tsx');
   const tray = read('components/composer-tray.tsx');
 
   test('message-edit-composer.tsx ne porte plus aucun littéral de couleur', () => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useRef } from 'react';
 
 import {
   WAND_APPEARANCES,
@@ -14,6 +14,7 @@ import {
   type WandRow,
 } from '@/lib/send/composer-wand';
 import { translate } from '@/lib/i18n-catalog';
+import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
 import { COMPOSER_LINE_GLYPHS } from './glyphs-composer-line';
@@ -78,7 +79,7 @@ export function ComposerWandButton({
       holdHint={translate(language, 'composer.wand.reapply')}
       expanded={open}
       controls={menuId}
-      data={{ 'data-composer-wand': String(count) }}
+      data={{ 'data-composer-wand': String(count), 'data-composer-door': 'wand' }}
     >
       <GlyphSvg glyph={COMPOSER_LINE_GLYPHS[wandGlyph]} size={18} style={{ color: count === 0 ? 'var(--composer-icon)' : 'var(--accent)' }} />
       {count === 0 ? null : (
@@ -190,11 +191,8 @@ export function ComposerWandMenu({
   useEffect(() => {
     panel.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
   }, [page]);
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Escape') return;
-    event.stopPropagation();
-    onClose();
-  };
+  /* Une couche de la pile du retour : Échap et le retour Android la referment, seulement quand elle est au sommet. */
+  useBackDismiss(onClose, { escape: true });
   return (
     <div ref={panel} className="contents">
     <MeeshyGlass
@@ -205,7 +203,6 @@ export function ComposerWandMenu({
       role="menu"
       aria-label={page === 'root' ? translate(language, 'composer.wand.label') : translate(language, PAGE_TITLE_KEYS[page])}
       data-composer-wand-menu={page}
-      onKeyDown={onKeyDown}
       className="mx-2 mt-2 flex flex-col gap-0.5 rounded-[18px] p-1.5"
       style={{ boxShadow: 'inset 0 0 0 0.5px color-mix(in srgb, var(--accent) 25%, transparent)' }}
     >

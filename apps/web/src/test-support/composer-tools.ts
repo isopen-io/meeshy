@@ -1,12 +1,14 @@
 import { act } from 'react';
 
 /**
- * OUVRIR LE MENU DU « + » (épure #18361, règle 6) — les quatre outils du composeur (éphémère, flou, vue unique,
- * effets) sont rangés derrière lui. Un témoin qui touche l'un d'eux l'ouvre comme le ferait la personne.
+ * OUVRIR LE MENU DE LA BAGUETTE (#24424, § E) — éphémère, flou, vue unique et les effets sont rangés derrière la
+ * baguette du champ, plus derrière le « + ». Un témoin qui touche l'un d'eux l'ouvre comme le ferait la personne.
  */
 export const OPEN_ATTACH_MENU = 'button[aria-label="Ouvrir le menu des pièces jointes"]';
+export const WAND_DOOR = '[data-composer-door="wand"]';
 
 export function openComposerTools(host: ParentNode): void {
-  const plus = host.querySelector<HTMLButtonElement>(OPEN_ATTACH_MENU);
-  if (plus !== null) act(() => plus.click());
+  if (host.querySelector('[data-composer-wand-menu]') !== null) return;
+  const wand = host.querySelector<HTMLButtonElement>(WAND_DOOR);
+  if (wand !== null) act(() => wand.click());
 }

@@ -130,7 +130,7 @@ describe('Composer — l’accent substitué de la rangée haute est CÂBLÉ (#6
 
   /**
    * #7667 — la vue unique colore la barre, prime sur le flou, et les deux
-   * sont EXCLUSIFS : armer l'un éteint l'autre, jusqu'au `aria-pressed` de la
+   * sont EXCLUSIFS : armer l'un éteint l'autre, jusqu'au `aria-checked` de la
    * bascule qu'on n'a pas touchée.
    */
   test('vue unique armée ⇒ `--accent` devient `var(--ios-state-view-once)` et le champ l’annonce', () => {
@@ -154,15 +154,15 @@ describe('Composer — l’accent substitué de la rangée haute est CÂBLÉ (#6
     act(() => {
       viewOnce.click();
     });
-    expect(el.querySelector('[data-composer-blur]')!.getAttribute('aria-pressed')).toBe('false');
-    expect(el.querySelector('[data-composer-view-once]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(el.querySelector('[data-composer-blur]')!.getAttribute('aria-checked')).toBe('false');
+    expect(el.querySelector('[data-composer-view-once]')!.getAttribute('aria-checked')).toBe('true');
     expect(el.querySelector<HTMLElement>('[data-composer]')!.style.getPropertyValue('--accent')).toBe('var(--ios-state-view-once)');
 
     act(() => {
       el.querySelector<HTMLButtonElement>('[data-composer-blur]')!.click();
     });
-    expect(el.querySelector('[data-composer-view-once]')!.getAttribute('aria-pressed')).toBe('false');
-    expect(el.querySelector('[data-composer-blur]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(el.querySelector('[data-composer-view-once]')!.getAttribute('aria-checked')).toBe('false');
+    expect(el.querySelector('[data-composer-blur]')!.getAttribute('aria-checked')).toBe('true');
   });
 
   test('sans protection, le champ n’annonce rien', () => {
@@ -171,13 +171,13 @@ describe('Composer — l’accent substitué de la rangée haute est CÂBLÉ (#6
     expect(field.hasAttribute('aria-description')).toBe(false);
   });
 
-  test('#9121 — toutes les icônes de la barre lisent `--composer-icon` : commune au repos, la couleur de l’effet armé sinon', () => {
+  test('#9121 — toutes les portes de la ligne lisent `--composer-icon` : commune au repos, la couleur de l’effet armé sinon', () => {
     const el = mount(() => {});
     const root = el.querySelector<HTMLElement>('[data-composer]')!;
     expect(root.style.getPropertyValue('--composer-icon')).toBe('var(--color-ios-ink-2)');
-    for (const selector of ['[data-composer-ephemeral]', '[data-composer-blur]', '[data-composer-view-once]', '[data-composer-effects]']) {
-      expect(el.querySelector<HTMLElement>(selector)?.style.color).toBe('var(--composer-icon)');
-    }
+    const doors = [...el.querySelectorAll<HTMLElement>('[data-composer-door]')];
+    expect(doors.length).toBeGreaterThan(0);
+    for (const door of doors) expect({ door: door.dataset.composerDoor, color: door.style.color }).toEqual({ door: door.dataset.composerDoor, color: 'var(--composer-icon)' });
     act(() => {
       el.querySelector<HTMLButtonElement>('[data-composer-ephemeral]')!.click();
     });
@@ -185,11 +185,12 @@ describe('Composer — l’accent substitué de la rangée haute est CÂBLÉ (#6
       [...el.querySelectorAll<HTMLButtonElement>('[data-composer-ephemeral-picker] button')][1]!.click();
     });
     expect(root.style.getPropertyValue('--composer-icon')).toBe('var(--color-error)');
-    expect(el.querySelector<HTMLElement>('[data-composer-blur]')?.style.color).toBe('var(--composer-icon)');
+    expect(el.querySelector<HTMLElement>('[data-composer-door="wand"]')?.style.color).toBe('var(--composer-icon)');
   });
 
   test('#9121 — la pastille de langue lit `--composer-icon`, comme sur iOS (`languageSelectorPill` → `iconTint`)', () => {
     const el = mount(() => {});
+    act(() => el.querySelector<HTMLTextAreaElement>('textarea')!.focus());
     const capsule = el.querySelector<HTMLElement>('[data-composer-language] > span')!;
     expect(capsule.className).toContain('text-[var(--composer-icon,var(--color-ios-ink))]');
   });

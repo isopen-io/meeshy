@@ -68,7 +68,7 @@ export function ComposerHoldDoor({
       {...(controls === undefined ? {} : { 'aria-controls': controls })}
       {...(hold === null || holdHint === undefined ? {} : { 'aria-keyshortcuts': 'Shift+F10', 'aria-description': holdHint })}
       {...data}
-      className="relative -my-px grid size-11 shrink-0 place-items-center self-end rounded-full focus-visible:outline-2 focus-visible:outline-offset-[-4px]"
+      className="relative -my-px grid size-11 shrink-0 place-items-center self-end rounded-full active:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-[-4px]"
       style={{ color: 'var(--composer-icon)', touchAction: 'manipulation', WebkitTouchCallout: 'none', userSelect: 'none', outlineColor: 'var(--accent)' }}
     >
       {children}

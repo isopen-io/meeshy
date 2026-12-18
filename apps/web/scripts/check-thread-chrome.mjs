@@ -182,6 +182,45 @@ const close = async (page) => {
   await page.__context.close();
 };
 
+/**
+ * La carte « index de rangée → libellé du séparateur de JOUR qu'elle porte
+ * (`data-day-separator`, jamais celui des non-lus), et sa place dans le fil »
+ * du fil ENTIER : le fil se parcourt du haut en bas par demi-écrans, et chaque
+ * fenêtre montée verse ses rangées dans la carte. Le virtualiseur ne monte
+ * jamais tout le fil à la fois ; c'est la seule façon de connaître l'ouvreur
+ * d'un jour dont la rangée n'est plus montée.
+ */
+const collectDayOpeners = async (page) => {
+  const visit = async (step, seen) => {
+    const { done, found } = await page.evaluate(() => {
+      const m = document.querySelector('main');
+      const origin = m.getBoundingClientRect().top - m.scrollTop;
+      const found = Object.fromEntries(
+        [...document.querySelectorAll('main li[data-index]')].map((li) => [
+          li.dataset.index,
+          {
+            label: li.querySelector(':scope > [data-day-separator] > span')?.textContent ?? null,
+            top: li.getBoundingClientRect().top - origin,
+            bottom: li.getBoundingClientRect().bottom - origin,
+          },
+        ]),
+      );
+      const done = m.scrollTop >= m.scrollHeight - m.clientHeight - 1;
+      m.scrollTop += m.clientHeight / 2;
+      return { done, found };
+    });
+    const next = { ...seen, ...found };
+    if (done || step >= 60) return next;
+    await page.waitForTimeout(120);
+    return visit(step + 1, next);
+  };
+  await page.evaluate(() => {
+    document.querySelector('main').scrollTop = 0;
+  });
+  await page.waitForTimeout(200);
+  return visit(0, {});
+};
+
 for (const scheme of ['light', 'dark']) {
   console.log(`\n--- schéma ${scheme} ---`);
 
@@ -321,6 +360,23 @@ for (const scheme of ['light', 'dark']) {
   // ---------------------------------------------------------------------- 3
   {
     const page = await openThread(scheme);
+    /*
+      LE LIBELLÉ ATTENDU SE LIT SUR LE FIL ENTIER, pas sur ce que le
+      virtualiseur a monté (#24424). L'oracle cherchait le séparateur EN FLUX
+      parmi les seules `<li>` présentes : dès que la rangée qui OUVRE le jour
+      de la tête visible sort de la fenêtre montée, il rendait `null` pendant
+      que la pilule servait le bon jour. Mesuré quand la barre de saisie est
+      passée sur une ligne : 50 px de fil en moins, le défilement borné
+      s'arrêtait une rangée plus haut, et la tête visible appartenait à « Hier »
+      dont l'ouvreur était démonté. Un premier passage relève donc, rangée par
+      rangée, le séparateur que porte chaque index — la MÊME carte que
+      `dayOpenerIndexOf` remonte — avant toute mesure.
+    */
+    const openers = await collectDayOpeners(page);
+    const days = Object.values(openers)
+      .map((row) => row.label)
+      .filter((label) => label !== null);
+    expect(new Set(days).size >= 2, `${scheme} · le relevé du fil voit au moins deux jours (${JSON.stringify(days)})`);
     await page.evaluate(() => {
       const m = document.querySelector('main');
       m.scrollTop = 0;
@@ -330,20 +386,41 @@ for (const scheme of ['light', 'dark']) {
     // de fixtures n'en compte pas vingt écrans), pour que la tête visible ne
     // soit plus la première du fil — là où la sticky se tait, à raison : le
     // séparateur EN FLUX est encore à l'écran.
-    const travelled = await page.evaluate(() => {
+    //
+    // LA TÊTE SE POSE AU MILIEU D'UNE RANGÉE QUI N'OUVRE AUCUN JOUR (#24424).
+    // La borne « hauteur du fil » dépend de la hauteur de la barre de saisie
+    // (le fil réserve sa place sous le dernier message) : à 50 px près, la
+    // tête tombait sur la rangée qui ouvre « Aujourd'hui », son séparateur EN
+    // FLUX encore visible — la pilule s'y tait À RAISON, et la mesure n'avait
+    // plus rien à mesurer. Sous la borne, on prend donc la dernière rangée
+    // SANS séparateur précédée d'un ouvreur, et on y pose la tête en son
+    // milieu : la position ne dépend plus d'aucune hauteur de chrome.
+    const travelled = await page.evaluate((openers) => {
       const m = document.querySelector('main');
       const first = document.querySelector('main li[data-index]');
       const rowHeight = first === null ? 88 : first.getBoundingClientRect().height;
-      m.scrollTop = Math.min(m.scrollHeight - m.clientHeight, 20 * rowHeight);
+      const bound = Math.min(m.scrollHeight - m.clientHeight, 20 * rowHeight);
+      const rows = Object.entries(openers)
+        .map(([index, row]) => ({ index: Number(index), ...row }))
+        .sort((a, b) => a.index - b.index);
+      const landing = rows
+        .filter(
+          (row, at) =>
+            row.label === null &&
+            rows.slice(0, at).some((above) => above.label !== null) &&
+            (row.top + row.bottom) / 2 <= bound,
+        )
+        .at(-1);
+      m.scrollTop = landing === undefined ? bound : (landing.top + landing.bottom) / 2;
       return { scrollTop: m.scrollTop, clientHeight: m.clientHeight };
-    });
+    }, openers);
     await page.waitForTimeout(500);
     expect(
       travelled.scrollTop > travelled.clientHeight,
       `${scheme} · le fil a bien défilé de plus d'un écran avant la mesure (${Math.round(travelled.scrollTop)} px)`,
     );
 
-    const pill = await page.evaluate(() => {
+    const pill = await page.evaluate((openers) => {
       const node = document.querySelector('.thread-day-pill');
       if (node === null) return null;
       const heading = node.querySelector('[role="heading"]');
@@ -352,21 +429,17 @@ for (const scheme of ['light', 'dark']) {
       const host = document.querySelector('header.thread-header').parentElement;
       const centre = document.elementFromPoint(12, Math.round(rect.top + rect.height / 2));
       // LE LIBELLÉ ATTENDU : le dernier séparateur EN FLUX au-dessus ou sur la
-      // tête visible — la MÊME question que `updateStickyDayLabel` (:896-957).
-      const scroller = document.querySelector('main');
-      let expected = null;
-      for (const li of [...document.querySelectorAll('main li[data-index]')].sort(
-        (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top,
-      )) {
-        if (li.getBoundingClientRect().bottom <= scroller.getBoundingClientRect().top) {
-          const opener = li.querySelector(':scope > div > span');
-          if (opener !== null) expected = opener.textContent;
-          continue;
-        }
-        const opener = li.querySelector(':scope > div > span');
-        if (opener !== null) expected = opener.textContent;
-        break;
-      }
+      // tête visible — la MÊME question que `updateStickyDayLabel` (:896-957),
+      // remontée sur la carte du fil ENTIER relevée avant la mesure.
+      const scrollerTop = document.querySelector('main').getBoundingClientRect().top;
+      const head = [...document.querySelectorAll('main li[data-index]')]
+        .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+        .find((li) => li.getBoundingClientRect().bottom > scrollerTop);
+      const headIndex = head === undefined ? -1 : Number(head.dataset.index);
+      const openerIndex = Array.from({ length: headIndex + 1 }, (_, i) => headIndex - i).find(
+        (index) => (openers[index]?.label ?? null) !== null,
+      );
+      const expected = openerIndex === undefined ? null : openers[openerIndex].label;
       return {
         label: heading?.textContent ?? null,
         role: heading?.getAttribute('role') ?? null,
@@ -378,7 +451,7 @@ for (const scheme of ['light', 'dark']) {
         pointerEvents: getComputedStyle(node).pointerEvents,
         catchesTheFinger: node.contains(centre),
       };
-    });
+    }, openers);
 
     if (expect(pill !== null, `${scheme} · une pilule de jour COLLANTE est montée après vingt rangées`)) {
       expect(pill.role === 'heading', `${scheme} · la pilule collante porte role="heading" (${pill.role})`);
@@ -592,6 +665,8 @@ for (const scheme of ['light', 'dark']) {
     await page.waitForTimeout(300);
 
     const PILL = '[data-composer] button[aria-label^="Langue d’écriture"]';
+    /* La pastille vit au bout du champ, au focus (#24424, § A3) : on écrit comme la personne. */
+    await page.locator('[data-composer] textarea').focus();
 
     const pillBox = await page.evaluate((sel) => {
       const pill = document.querySelector(sel);
@@ -620,8 +695,8 @@ for (const scheme of ['light', 'dark']) {
       return {
         width: p.width,
         height: p.height,
-        bottom: p.bottom,
-        textareaTop: t.top,
+        left: p.left,
+        textareaRight: t.right,
         opacity: getComputedStyle(pill).opacity,
         overlapsPlus,
         paintedLeft: painted.left,
@@ -646,8 +721,8 @@ for (const scheme of ['light', 'dark']) {
         `${scheme} · elle ne fait pas défiler la page horizontalement (${pillBox.docScrollWidth} ≤ ${pillBox.viewportWidth})`,
       );
       expect(
-        pillBox.bottom <= pillBox.textareaTop,
-        `${scheme} · elle ne recouvre pas le champ (son bas ${Math.round(pillBox.bottom)} ≤ le haut du champ ${Math.round(pillBox.textareaTop)})`,
+        pillBox.left >= pillBox.textareaRight - 0.5,
+        `${scheme} · elle ne recouvre pas le texte (sa gauche ${Math.round(pillBox.left)} ≥ la fin du texte ${Math.round(pillBox.textareaRight)})`,
       );
       expect(!pillBox.overlapsPlus, `${scheme} · elle ne chevauche pas le bouton « + »`);
 
@@ -730,22 +805,10 @@ for (const scheme of ['light', 'dark']) {
 
   // ---------------------------------------------------------------------- 7
   /**
-   * LES TROIS BASCULES DE LA RANGÉE HAUTE (#6175, revue-correction) — même
-   * mesure que § 6, étendue aux occupantes qui l'ont rejointe : éphémère,
-   * flou, effets.
-   *
-   * DEUX DÉFAUTS MESURÉS ICI, que le témoin unitaire ne pouvait pas voir :
-   *
-   * · LA CIBLE, EN LARGEUR. `min-h-11` sans `min-w-11` donne 32×44 — le test
-   *   unitaire lisait la CLASSE `min-h-11` et restait vert sur la dimension
-   *   voisine (leçon du dépôt : un témoin vert sur la dimension voisine).
-   *
-   * · LE CONTRASTE DE L'ÉTAT ARMÉ, DANS CHAQUE SCHÉMA. Une encre à la
-   *   couleur d'état sur un lavis de cette MÊME couleur mesurait 4,47:1 pour
-   *   « 1min » en CLAIR et 2,90:1 pour « Flou » en SOMBRE : chacune ne
-   *   rougissait que dans UN des deux schémas. La capsule « effets » en
-   *   portait une troisième forme, à l'accent — donc un contraste qui variait
-   *   avec la couleur de chaque conversation, sans plancher.
+   * LA BAGUETTE (#24424, § E) — les bascules ont quitté la rangée haute pour le menu de la baguette du champ. On y
+   * mesure ce que le témoin unitaire ne voit pas : chaque ligne du menu tient la cible de 44 px ; l'éphémère armé ouvre
+   * sa barre d'options, à 8 px du verre, capsules de 44 px ; une ligne ARMÉE tient la barre AA dans chaque schéma ;
+   * Apparition est une page du même menu, jamais une feuille.
    */
   {
     const context = await browser.newContext({
@@ -764,170 +827,70 @@ for (const scheme of ['light', 'dark']) {
     await page.waitForSelector('[data-message]');
     await page.waitForTimeout(300);
 
-    /* Les outils sont rangés derrière le « + » (épure #18361, règle 6) : on l'ouvre comme la personne le ferait. */
-    await page.locator('button[aria-label="Ouvrir le menu des pièces jointes"]').click();
-    await page.waitForSelector('[data-composer-effects]');
+    await page.locator('[data-composer-door="wand"]').click();
+    await page.waitForSelector('[data-composer-wand-menu="root"]');
+    const rowsOf = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('[data-composer-wand-menu] button')].map((b) => {
+          const r = b.getBoundingClientRect();
+          return { label: b.textContent?.trim() ?? '', height: Math.round(r.height) };
+        }),
+      );
+    const rows = await rowsOf();
+    const shortRows = rows.filter((row) => row.height < 44);
+    expect(rows.length >= 5 && shortRows.length === 0, `${scheme} · les ${rows.length} lignes du menu de la baguette tiennent 44 px (${shortRows.map((r) => `${r.label} ${r.height}`).join(', ') || 'toutes'})`);
+    expect((await page.locator('dialog[open]').count()) === 0, `${scheme} · la baguette n'ouvre AUCUNE feuille`);
 
-    const TOGGLES = [
-      ['[data-composer-ephemeral]', 'éphémère'],
-      ['[data-composer-blur]', 'flou'],
-      ['[data-composer-effects]', 'effets'],
-    ];
-
-    const boxOf = (sel) =>
-      page.evaluate((s) => {
-        const el = document.querySelector(s);
-        if (el === null) return null;
-        const r = el.getBoundingClientRect();
-        return { width: Math.round(r.width * 10) / 10, height: Math.round(r.height * 10) / 10 };
-      }, sel);
-
-    /* LA BARRE GARDE TOUTE SA LARGEUR (#7985, après #7980) — le cadre des
-       emojis rapides vit dans la ligne de saisie, focus ou non : chaque
-       bascule tient sa cible 44×44 dans les DEUX états, et plus rien ne se
-       replie à côté d'un cadre qui ne monte plus sur la barre. */
-    for (const state of ['repos', 'focus']) {
-      if (state === 'focus') await page.locator('[aria-label="Écrire un message"]').focus();
-      for (const [sel, name] of TOGGLES) {
-        const box = await boxOf(sel);
-        expect(
-          box !== null && box.width >= 44 && box.height >= 44,
-          `${scheme} · ${state}, « ${name} » tient la cible 44×44 (${box?.width}×${box?.height})`,
-        );
-      }
-    }
-    await page.locator('[aria-label="Écrire un message"]').blur();
-
-    /* L'ÉTAT ARMÉ, PAS SEULEMENT L'ÉTAT AU REPOS — c'est l'armé qui peint un
-       lavis sous son encre, donc lui seul peut tomber sous AA. On ARME par
-       le geste réel (la loi 4 : le contrôle a un effet), jamais en posant une
-       classe. */
     await page.locator('[data-composer-ephemeral]').click();
     await page.waitForSelector('[data-composer-ephemeral-picker]');
-    const picker = await page.evaluate(() =>
-      [...document.querySelectorAll('[data-composer-ephemeral-picker] button')].map((b) => {
-        const r = b.getBoundingClientRect();
-        return { label: b.getAttribute('aria-label') ?? b.textContent, height: Math.round(r.height) };
-      }),
-    );
-    const tooShort = picker.filter((c) => c.height < 44);
-    expect(
-      picker.length > 0 && tooShort.length === 0,
-      `${scheme} · les ${picker.length} capsules de durée tiennent 44 px de haut (${tooShort.map((c) => `${c.label} ${c.height}`).join(', ') || 'toutes'})`,
-    );
-
+    await page.waitForFunction(() => document.querySelector('[data-composer-ephemeral-picker]')?.getAnimations().every((a) => a.playState !== 'running') ?? false);
+    const picker = await page.evaluate(() => {
+      const rail = document.querySelector('[data-composer-ephemeral-picker]');
+      const glass = document.querySelector('[data-composer]');
+      const r = rail.getBoundingClientRect();
+      const g = glass.getBoundingClientRect();
+      return {
+        inset: { start: Math.round(r.left - g.left), end: Math.round(g.right - r.right) },
+        short: [...rail.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().height < 44).length,
+      };
+    });
+    expect(picker.short === 0, `${scheme} · les capsules de durée tiennent 44 px de haut`);
+    expect(picker.inset.start === 8 && picker.inset.end === 8, `${scheme} · la barre d'options garde 8 px avec le bord du verre (${JSON.stringify(picker.inset)})`);
     await page.locator('[data-composer-ephemeral-picker] button', { hasText: '1min' }).first().click();
     await page.locator('[data-composer-blur]').click();
     await page.waitForTimeout(150);
-
     for (const [sel, name] of [
       ['[data-composer-ephemeral]', 'éphémère'],
       ['[data-composer-blur]', 'flou'],
     ]) {
-      const armed = await boxOf(sel);
-      expect(armed.width >= 44 && armed.height >= 44, `${scheme} · « ${name} » ARMÉE tient la cible (${armed.width}×${armed.height})`);
+      const checked = await page.locator(sel).getAttribute('aria-checked');
+      expect(checked === 'true', `${scheme} · « ${name} » est cochée dans le menu`);
       const ratio = await contrastOf(page, `${sel} span`);
       expect(ratio !== null && ratio >= 4.5, `${scheme} · « ${name} » ARMÉE tient la barre AA (${ratio}:1)`);
     }
+    const counted = await page.locator('[data-composer-door="wand"]').getAttribute('data-composer-wand');
+    expect(counted === '2', `${scheme} · la baguette compte les deux protections armées (${counted})`);
 
-    /* LE RAIL ÉPHÉMÈRE GARDE 8 PX AVEC LE BORD DU VERRE (#7980, miroir
-       #7966) — en haut et sur les côtés. On le rouvre (le choix l'a fermé). */
-    const railInset = async (sel) => {
-      await page.waitForFunction((s) => document.querySelector(s)?.getAnimations().every((a) => a.playState !== 'running') ?? false, sel);
-      return page.evaluate((s) => {
-        const rail = document.querySelector(s);
-        const glass = document.querySelector('[data-composer]');
-        if (rail === null || glass === null) return null;
-        const r = rail.getBoundingClientRect();
-        const g = glass.getBoundingClientRect();
-        return { top: Math.round(r.top - g.top), start: Math.round(r.left - g.left), end: Math.round(g.right - r.right) };
-      }, sel);
-    };
-    await page.locator('[data-composer-ephemeral]').click();
-    await page.locator('[data-composer-ephemeral]').click();
-    await page.waitForSelector('[data-composer-ephemeral-picker]');
-    const ephemeralInset = await railInset('[data-composer-ephemeral-picker]');
-    expect(
-      ephemeralInset !== null && ephemeralInset.top === 8 && ephemeralInset.start === 8 && ephemeralInset.end === 8,
-      `${scheme} · le rail éphémère garde 8 px avec le bord du verre (${JSON.stringify(ephemeralInset)})`,
-    );
-
-    /* LE PANNEAU D'EFFETS (#7980) — INLINE, jamais une feuille : il prend la
-       place du rail éphémère (les deux s'excluent), garde les mêmes 8 px, et
-       ses capsules sont des cibles au même titre. */
-    await page.locator('[data-composer-effects]').click();
-    await page.waitForSelector('[data-composer-effects-panel]');
-    expect((await page.locator('dialog[open]').count()) === 0, `${scheme} · la baguette n'ouvre AUCUNE feuille`);
-    expect(
-      (await page.locator('[data-composer-ephemeral-picker]').count()) === 0,
-      `${scheme} · le panneau d'effets FERME le rail éphémère`,
-    );
-    const effectsInset = await railInset('[data-composer-effects-panel]');
-    expect(
-      effectsInset !== null && effectsInset.top === 8 && effectsInset.start === 8 && effectsInset.end === 8,
-      `${scheme} · le panneau d'effets garde 8 px avec le bord du verre (${JSON.stringify(effectsInset)})`,
-    );
-    const chips = await page.evaluate(() =>
-      [...document.querySelectorAll('[data-composer-effects-panel] button[aria-pressed]')].map((b) => {
-        const r = b.getBoundingClientRect();
-        return { label: b.getAttribute('aria-label') ?? b.textContent, height: Math.round(r.height) };
-      }),
-    );
-    const shortChips = chips.filter((c) => c.height < 44);
-    expect(
-      chips.length === 10 && shortChips.length === 0,
-      `${scheme} · les ${chips.length} capsules du panneau d'effets tiennent 44 px (${shortChips.map((c) => `${c.label} ${c.height}`).join(', ') || 'toutes'})`,
-    );
-
-    await page.locator('[data-composer-effects-panel] button', { hasText: 'Confettis' }).first().click();
-    await page.waitForSelector('[data-composer-effects-panel] button[aria-pressed="true"]');
-    const chipRatio = await contrastOf(page, '[data-composer-effects-panel] button[aria-pressed="true"]');
-    expect(chipRatio !== null && chipRatio >= 4.5, `${scheme} · une capsule d'effet ACTIVE tient la barre AA (${chipRatio}:1)`);
-    const idleRatio = await contrastOf(page, '[data-composer-effects-panel] button[aria-pressed="false"]');
-    expect(idleRatio !== null && idleRatio >= 4.5, `${scheme} · une capsule d'effet au repos tient la barre AA (${idleRatio}:1)`);
-    const clearBox = await page.evaluate(() => {
-      const b = document.querySelector('[data-composer-effects-panel] [data-effects-clear-all]');
-      if (b === null) return null;
-      const r = b.getBoundingClientRect();
-      return { height: Math.round(r.height) };
-    });
-    expect(clearBox !== null && clearBox.height >= 44, `${scheme} · « Tout effacer » paraît, cible ≥ 44 px (${JSON.stringify(clearBox)})`);
-    const clearRatio = await contrastOf(page, '[data-composer-effects-panel] [data-effects-clear-all]');
-    expect(clearRatio !== null && clearRatio >= 4.5, `${scheme} · « Tout effacer » tient la barre AA (${clearRatio}:1)`);
-    await page.screenshot({ path: join(CAPTURES, `thread-composer-effects-panel.${scheme}.png`) });
+    await page.locator('[data-wand-page="appearance"]').click();
+    await page.waitForSelector('[data-composer-wand-menu="appearance"]');
+    await page.locator('[data-wand-effect="confetti"]').click();
+    const confetti = await page.locator('[data-wand-effect="confetti"]').getAttribute('aria-checked');
+    expect(confetti === 'true', `${scheme} · « Confettis » se coche dans la page Apparition`);
+    const chipRatio = await contrastOf(page, '[data-wand-effect="confetti"] span');
+    expect(chipRatio !== null && chipRatio >= 4.5, `${scheme} · un effet COCHÉ tient la barre AA (${chipRatio}:1)`);
+    await page.screenshot({ path: join(CAPTURES, `thread-composer-wand-menu.${scheme}.png`) });
+    await page.keyboard.press('Escape');
+    expect((await page.locator('[data-composer-wand-menu]').count()) === 0, `${scheme} · Échap referme le menu de la baguette`);
 
     await context.close();
   }
 
   // ---------------------------------------------------------------------- 8
   /**
-   * LE CADRE DES EMOJIS RAPIDES (#7985, directive porteur 2026-09-25, après
-   * #7980) — TROIS emojis EN PERMANENCE, sur une rangée, à la hauteur de la
-   * ligne de saisie, focus ou non ; la barre d'outils garde toute sa largeur
-   * (sa porte sticker et sa caméra comprises, #9082) et aucun de ses contrôles ne glisse sous le cadre.
-   * Mesuré à 390 px et à 320 px — la largeur à laquelle l'ancienne forme
-   * « cinq sur tout le côté droit » débordait (#7984).
-   *
-   * LA BARRE TIENT DANS SA BOÎTE (#7992) — à 320 px, la pastille de langue
-   * allait de 252 à 324 px (`scrollWidth` 324 pour 320). Huit cibles de 44 px
-   * ne tiennent pas dans 296 px : comme `ComposerToolbarStrip` (iOS,
-   * `ViewThatFits`), seule la bande menante défile. On mesure donc la barre
-   * (jamais plus large que sa boîte), l'angle droit (entier dans la barre), et
-   * chaque outil de la bande menante une fois amené à l'écran : ENTIER dans la
-   * bande, et c'est lui qui reçoit le doigt en son centre.
-   *
-   * Puis EN SÉRIE : deux taps sur le même emoji font DEUX bulles (plus de
-   * dédoublonnage par contenu), et un double clic sur « Envoyer » n'en fait
-   * qu'UNE (le brouillon est vidé à l'instant de l'envoi). Fixtures seules :
-   * aucun envoi ne quitte le navigateur.
-   *
-   * LA LANGUE SE LIT SANS GESTE (#9251) — la pastille ferme la bande menante
-   * sans y défiler : entière dans la barre aux deux largeurs ; et une bande qui
-   * défile le dit par un fondu à son bord de fin.
-   *
-   * Enfin (#7983) : l'appui long — et Maj+F10 — ouvre la palette sans envoyer
-   * l'emoji pressé, l'emoji choisi y part directement, et au rechargement le
-   * cadre est classé par l'usage de l'appareil.
+   * LA BARRE TIENT SUR UNE LIGNE (#24424, § A, B, F, J2) — à 390 et à 320 px : aucune rangée d'outils au-dessus,
+   * une ligne d'au plus 72 px (44 + marges + bord), chaque porte ENTIÈRE dans le champ et cible de 44 px, aucun débord horizontal ; au
+   * focus la pastille de langue se lit entière ; un texte long fait monter la baguette au-dessus du (+) ; la porte
+   * emoji ouvre un rail dont l'emoji s'écrit au curseur. Fixtures seules : aucun envoi ne quitte le navigateur.
    */
   for (const width of [390, 320]) {
     const context = await browser.newContext({
@@ -944,81 +907,36 @@ for (const scheme of ['light', 'dark']) {
     }, scheme);
     const page = await context.newPage();
     await page.goto(`${BASE}/c/c-deploiement`, { waitUntil: 'load' });
-    await page.waitForSelector('[data-composer-quick-emoji]');
+    await page.waitForSelector('[data-composer-line]');
     await page.waitForSelector('[data-message]');
 
     const measure = () =>
       page.evaluate(() => {
-        const box = (el) => {
-          if (el === null) return null;
-          const r = el.getBoundingClientRect();
-          return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height };
-        };
-        const frame = document.querySelector('[data-composer-quick-emoji]');
-        const toolbar = document.querySelector('[data-composer-toolbar]');
-        const field = document.querySelector('[aria-label="Écrire un message"]')?.parentElement ?? null;
-        const toolbarControls = [...(toolbar?.children ?? [])].filter((c) => c.getBoundingClientRect().width > 0);
-        const rightmost = Math.max(...toolbarControls.map((c) => c.getBoundingClientRect().right));
-        const buttons = [...document.querySelectorAll('[data-composer-quick-emoji] button')].map((b) => {
+        const line = document.querySelector('[data-composer-line]');
+        const field = line.querySelector('[data-composer-field]');
+        const fr = field.getBoundingClientRect();
+        const visible = [...line.querySelectorAll('button')].filter((b) => {
           const r = b.getBoundingClientRect();
-          return { w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top) };
+          return r.width > 2 && r.height > 2;
         });
-        const leading = toolbar?.querySelector('[data-composer-toolbar-leading]') ?? null;
-        const pill = toolbar?.querySelector('[data-composer-language]') ?? null;
-        const pillPainted = pill === null ? null : [pill, ...pill.querySelectorAll('*')].map((n) => n.getBoundingClientRect()).filter((r) => r.width > 0).reduce(
-          (u, r) => ({ left: Math.min(u.left, r.left), right: Math.max(u.right, r.right), top: Math.min(u.top, r.top), bottom: Math.max(u.bottom, r.bottom) }),
-          { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity },
-        );
-        const pillHit = pill === null ? null : (() => {
-          const r = pill.getBoundingClientRect();
-          return pill.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
-        })();
-        const barRect = toolbar?.getBoundingClientRect() ?? null;
-        const pillWhole = pillPainted !== null && barRect !== null && pillHit === true &&
-          pillPainted.left >= Math.max(barRect.left, 0) - 0.5 && pillPainted.right <= Math.min(barRect.right, window.innerWidth) + 0.5;
-        const pillScrolls = pill !== null && leading !== null && leading.contains(pill);
-        const bandScrolls = leading !== null && leading.scrollWidth > leading.clientWidth + 1;
-        const bandSignals = leading !== null && leading.hasAttribute('data-scrolls-further') && getComputedStyle(leading).maskImage.includes('gradient');
-        const controls = [...(toolbar?.querySelectorAll('button, label') ?? [])].filter((c) => c.getBoundingClientRect().width > 0);
-        const nameOf = (c) => c.getAttribute('aria-label') ?? c.querySelector('[aria-label]')?.getAttribute('aria-label') ?? c.tagName;
-        const barBox = toolbar?.getBoundingClientRect() ?? null;
-        const escaping = barBox === null ? [] : controls.filter((c) => {
-          const r = c.getBoundingClientRect();
-          if (leading !== null && leading.contains(c)) return false;
-          return r.left < barBox.left - 0.5 || r.right > barBox.right + 0.5;
-        }).map(nameOf);
-        const unreachable = leading === null ? [] : controls.filter((c) => leading.contains(c)).filter((c) => {
-          c.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-          const r = c.getBoundingClientRect();
-          const host = leading.getBoundingClientRect();
+        const nameOf = (b) => b.getAttribute('aria-label') ?? b.textContent?.trim() ?? b.tagName;
+        const small = visible.filter((b) => {
+          const r = b.getBoundingClientRect();
+          return r.width < 43.5 || r.height < 43.5;
+        });
+        const outside = [...field.querySelectorAll('[data-composer-door], [data-composer-language]')].filter((d) => {
+          const r = d.getBoundingClientRect();
           const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-          return r.left < host.left - 0.5 || r.right > host.right + 0.5 || !c.contains(hit);
-        }).map(nameOf);
-        if (leading !== null) leading.scrollLeft = 0;
-        const small = controls
-          .map((c) => ({ c, r: c.getBoundingClientRect() }))
-          .filter(({ r }) => r.width < 44 || r.height < 44)
-          .map(({ c, r }) => `${nameOf(c)} ${Math.round(r.width)}×${Math.round(r.height)}`);
+          return r.left < fr.left - 0.5 || r.right > fr.right + 0.5 || !d.contains(hit);
+        });
         return {
-          barOverflow: toolbar === null ? null : `${toolbar.scrollWidth}/${toolbar.clientWidth}`,
-          barOverflows: toolbar !== null && toolbar.scrollWidth > toolbar.clientWidth,
-          escaping,
-          unreachable,
-          small,
-          frame: box(frame),
-          toolbar: box(toolbar),
-          field: box(field),
-          toolbarRight: rightmost,
-          toolbarScrolls: toolbar === null ? false : toolbar.scrollWidth > toolbar.clientWidth + 1,
-          doors: toolbar?.querySelector('[data-composer-sticker]') === null && toolbar?.querySelector('[data-composer-camera]') === null,
-          pageScrolls: document.documentElement.scrollWidth > window.innerWidth + 1,
-          pill: pillPainted === null ? null : `${Math.round(pillPainted.left)}→${Math.round(pillPainted.right)}`,
-          pillWhole,
-          pillScrolls,
-          bandScrolls,
-          bandSignals,
-          band: leading === null ? null : `${leading.scrollWidth}/${leading.clientWidth}`,
-          buttons,
+          toolbar: document.querySelector('[data-composer-toolbar]') !== null,
+          height: Math.round(line.getBoundingClientRect().height),
+          small: small.map(nameOf),
+          outside: outside.map(nameOf),
+          overflow: line.scrollWidth > line.clientWidth + 1 || document.documentElement.scrollWidth > window.innerWidth + 1,
+          pill: field.querySelector('[data-composer-language]') !== null,
+          raised: document.querySelector('[data-composer-above-add] [data-composer-door="wand"]') !== null,
         };
       });
 
@@ -1026,83 +944,28 @@ for (const scheme of ['light', 'dark']) {
       if (state === 'focus') await page.locator('[aria-label="Écrire un message"]').focus();
       const m = await measure();
       const tag = `${scheme} · ${width} px · ${state}`;
-      expect(m.buttons.length === 3 && new Set(m.buttons.map((b) => b.top)).size === 1, `${tag} · trois emojis sur UNE rangée (${JSON.stringify(m.buttons)})`);
-      if (expect(m.frame !== null && m.toolbar !== null && m.field !== null, `${tag} · cadre, barre et champ sont rendus`)) {
-        expect(
-          Math.round(m.frame.height) === 44 && m.frame.top >= m.toolbar.bottom - 1 && Math.abs(m.frame.bottom - m.field.bottom) <= 1,
-          `${tag} · le cadre tient la ligne de saisie, 44 px, sous la barre (cadre ${Math.round(m.frame.top)}→${Math.round(m.frame.bottom)}, barre ↓${Math.round(m.toolbar.bottom)}, champ ↓${Math.round(m.field.bottom)})`,
-        );
-        expect(
-          m.toolbarRight <= m.frame.left || m.frame.top >= m.toolbar.bottom - 1,
-          `${tag} · aucun contrôle de la barre ne glisse sous le cadre (dernier bord ${Math.round(m.toolbarRight)}, cadre ←${Math.round(m.frame.left)})`,
-        );
-      }
-      expect(m.doors, `${tag} · la barre ne double plus le sticker et la caméra, rangés dans le menu du + (#18361)`);
-      expect(!m.barOverflows, `${tag} · la barre d'outils ne déborde pas de sa boîte (#7992 — scrollWidth/clientWidth ${m.barOverflow})`);
-      expect(m.escaping.length === 0, `${tag} · aucun contrôle de l'angle droit ne sort de la barre (${m.escaping.join(', ') || 'tous dedans'})`);
-      expect(
-        m.unreachable.length === 0,
-        `${tag} · chaque outil de la bande menante, amené à l'écran, y tient ENTIER et reçoit le doigt (${m.unreachable.join(', ') || 'tous'})`,
-      );
-      expect(m.small.length === 0, `${tag} · chaque contrôle de la barre tient la cible 44×44 (${m.small.join(', ') || 'tous'})`);
-      expect(!m.pageScrolls, `${tag} · aucun défilement horizontal de la page`);
-      expect(
-        m.pillWhole && !m.pillScrolls,
-        `${tag} · la pastille de langue se lit ENTIÈRE sans geste, hors de la bande qui défile (#9251 — capsule ${m.pill}, barre ${m.toolbar === null ? '?' : `${Math.round(m.toolbar.left)}→${Math.round(m.toolbar.right)}`})`,
-      );
-      expect(
-        !m.bandScrolls || m.bandSignals,
-        `${tag} · une bande menante qui défile le DIT par un fondu à son bord de fin (#9251 — ${m.band})`,
-      );
-      const tiny = m.buttons.filter((b) => b.w < 24 || b.h < 24);
-      expect(tiny.length === 0, `${tag} · chaque emoji tient au moins la cible AA de 24 px (${JSON.stringify(m.buttons)})`);
-      await page.screenshot({ path: join(CAPTURES, `thread-composer-quick-emoji.${width}.${state}.${scheme}.png`) });
+      expect(!m.toolbar, `${tag} · aucune rangée d'outils au-dessus de la ligne`);
+      expect(m.height <= 72, `${tag} · la barre tient sur UNE ligne de 44 px, marges et bord compris (${m.height} px)`);
+      expect(m.small.length === 0, `${tag} · chaque porte de la ligne tient la cible 44×44 (${m.small.join(', ') || 'toutes'})`);
+      expect(m.outside.length === 0, `${tag} · chaque porte du champ y tient ENTIÈRE et reçoit le doigt (${m.outside.join(', ') || 'toutes'})`);
+      expect(!m.overflow, `${tag} · aucun débord horizontal`);
+      expect(m.pill === (state === 'focus'), `${tag} · la pastille de langue ${state === 'focus' ? 'paraît au focus' : 'n’est pas là au repos'}`);
+      await page.screenshot({ path: join(CAPTURES, `thread-composer-line.${width}.${state}.${scheme}.png`) });
     }
 
-    if (width === 390) {
-      const bubbles = () => page.locator('[data-message]').count();
-      const emoji = page.locator('[data-composer-quick-emoji] button').first();
-      const before = await bubbles();
-      await emoji.click();
-      await emoji.click();
-      await page.waitForFunction((n) => document.querySelectorAll('[data-message]').length >= n + 2, before, { timeout: 3000 }).catch(() => {});
-      const afterSeries = await bubbles();
-      expect(afterSeries === before + 2, `${scheme} · deux taps sur le même emoji ⇒ DEUX bulles (${before} → ${afterSeries})`);
+    await page.locator('[aria-label="Écrire un message"]').fill('Un texte qui dépasse douze caractères');
+    const long = await measure();
+    expect(long.raised, `${scheme} · ${width} px · un texte long fait monter la baguette au-dessus du (+)`);
+    expect(long.small.length === 0 && !long.overflow, `${scheme} · ${width} px · la ligne libérée garde ses cibles et sa largeur`);
+    await page.locator('[aria-label="Écrire un message"]').fill('');
 
-      await page.locator('[aria-label="Écrire un message"]').fill('double clic');
-      await page.locator('[aria-label="Envoyer"]').dblclick();
-      await page.waitForTimeout(600);
-      const afterDouble = await bubbles();
-      expect(afterDouble === afterSeries + 1, `${scheme} · double clic sur « Envoyer » ⇒ UNE bulle (${afterSeries} → ${afterDouble})`);
-
-      const picker = '[data-quick-emoji-picker] dialog[open]';
-      const pressed = page.locator('[data-composer-quick-emoji] button').nth(2);
-      await pressed.hover();
-      await page.mouse.down();
-      await page.waitForTimeout(650);
-      await page.mouse.up();
-      const pickerOpened = await page.waitForSelector(picker, { timeout: 3000 }).then(() => true, () => false);
-      expect(pickerOpened, `${scheme} · appui long sur un emoji rapide ⇒ la palette des emojis (#7983)`);
-      expect((await bubbles()) === afterDouble, `${scheme} · l’appui long n’envoie pas l’emoji pressé`);
-      if (pickerOpened) {
-        await page.locator(`${picker} button[aria-label="🎉"]`).click();
-        await page.waitForFunction((n) => document.querySelectorAll('[data-message]').length >= n + 1, afterDouble, { timeout: 3000 }).catch(() => {});
-        expect((await bubbles()) === afterDouble + 1, `${scheme} · l’emoji choisi dans la palette part directement`);
-        expect((await page.locator(picker).count()) === 0, `${scheme} · la palette se referme après le choix`);
-      }
-
-      await page.reload({ waitUntil: 'load' });
-      await page.waitForSelector('[data-composer-quick-emoji]');
-      const ranked = await page.locator('[data-composer-quick-emoji] button').allTextContents();
-      expect(ranked[0] === '😂' && ranked[1] === '🎉', `${scheme} · au rechargement, le cadre est classé par l’usage de cet appareil (${ranked.join(' ')})`);
-
-      const keyboardTarget = page.locator('[data-composer-quick-emoji] button').first();
-      await keyboardTarget.focus();
-      await page.keyboard.press('Shift+F10');
-      const byKeyboard = await page.waitForSelector(picker, { timeout: 3000 }).then(() => true, () => false);
-      expect(byKeyboard, `${scheme} · Maj+F10 sur un emoji rapide ouvre la même palette`);
-      await page.keyboard.press('Escape');
-    }
+    await page.locator('[data-composer-door="emoji"]').click();
+    await page.waitForSelector('[data-composer-emoji-rail]');
+    const emoji = page.locator('[data-composer-emoji-rail] [data-emoji]').first();
+    const picked = await emoji.getAttribute('data-emoji');
+    await emoji.click();
+    const written = await page.locator('[aria-label="Écrire un message"]').inputValue();
+    expect(written === picked, `${scheme} · ${width} px · l'emoji du rail s'écrit au curseur (« ${written} »)`);
 
     await context.close();
   }

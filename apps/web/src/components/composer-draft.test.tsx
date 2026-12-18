@@ -25,7 +25,7 @@ import { useComposerDraft } from '@/lib/view/use-draft';
  * changement (§ T8).
  */
 describe('Composer — le brouillon restaure texte ET langue (#6175)', () => {
-  test('rendu statique : le champ porte le texte du brouillon, la pastille annonce sa langue', () => {
+  test('rendu statique : le champ porte le texte du brouillon (la langue se lit au focus et à l’envoi, § A3)', () => {
     const html = renderToStaticMarkup(
       <Composer
         onSend={() => {}}
@@ -34,13 +34,11 @@ describe('Composer — le brouillon restaure texte ET langue (#6175)', () => {
       />,
     );
     expect(html).toContain('Hallo, wie geht es dir?');
-    expect(html).toMatch(/aria-label="Langue d’écriture : (allemand|Deutsch|German)"/);
   });
 
-  test('sans brouillon, le champ est vide et la pastille reste au rang 1 du lecteur', () => {
+  test('sans brouillon, le champ est vide', () => {
     const html = renderToStaticMarkup(<Composer onSend={() => {}} preferred={['en', 'fr']} />);
     expect(html).not.toContain('Hallo');
-    expect(html).toMatch(/aria-label="Langue d’écriture : (anglais|English)"/);
   });
 
   describe('DOM réel', () => {
@@ -280,6 +278,7 @@ describe('useComposerDraft + Composer — la graine atteint le PREMIER montage, 
     const field = container.querySelector<HTMLTextAreaElement>('[aria-label="Écrire un message"]');
     expect(field).not.toBeNull();
     expect(field!.value).toBe('Hallo zusammen');
+    act(() => field!.focus());
     expect(container.querySelector('[data-composer-language="de"]')).not.toBeNull();
   });
 

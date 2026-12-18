@@ -1,18 +1,19 @@
-import { Suspense, lazy, memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { VOICE_RECORDING_MAX_MS } from '@meeshy/shared/types/capture-limits';
 import type { ParticipantPermissions } from '@meeshy/shared/types/participant';
 
-import { ComposerEphemeralRail, ComposerTopRow } from './composer-top-row';
+import { ComposerEphemeralRail } from './composer-ephemeral-rail';
+import { ComposerEmojiRail } from './composer-emoji-rail';
+import { ComposerLanguagePill } from './composer-language-pill';
+import { ComposerLine, type ComposerLineRight } from './composer-line';
+import { ComposerWandButton, ComposerWandMenu } from './composer-wand-menu';
+import { useComposerFold, useReportComposerPending } from './thread-composer-fold';
 import { ComposerContentCard } from './composer-content-card';
 import { ComposerReplyBand } from './composer-reply-band';
-import { QUICK_EMOJI_FRAME_WIDTH, QuickEmojiFrame } from './composer-quick-emoji';
 import { confirmSendGesture } from './composer-send-rebound';
 import { impact } from '@/lib/view/haptics';
-import { Glyph } from './glyph';
-import { MeeshyGlassButton } from './kit/meeshy-glass-button';
-import { MeeshyBadge, MeeshyBadgeAnchor } from './kit/meeshy-badge';
 import { MentionFieldPanel } from './mention-suggestions';
 import { ComposerEmojiSheet, ComposerStickerSheet } from './composer-sheets-lazy';
 import type { ComposerNotice } from './composer-tray';
@@ -37,19 +38,15 @@ import {
   pickContact,
 } from '@/lib/send/contact-card';
 import type { ParsedVCard } from '@meeshy/shared/types/contact-card';
-import {
-  composerAccentOf,
-  decorativeEffectCountOf,
-  toggledVeil,
-  type ComposeProtection,
-  type VeilState,
-} from '@/lib/send/compose-protection';
-import { composerChromeAccentStyle, composerIconTintStyle } from '@/lib/send/composer-accent';
+import { characterCounterOf, type ComposeProtection } from '@/lib/send/compose-protection';
+import { composeWordCount } from '@/lib/send/compose-language';
+import { lineCharacterCount, linePlacement, nextLineStage, offersSticker, pendingDot, sendVisible, type LineStage } from '@/lib/send/composer-one-line';
+import { sendsWhileRecording, voiceMark, voiceRelease } from '@/lib/send/composer-voice-band';
 import type { ComposerDraft } from '@/lib/send/draft-store';
 import type { ComposerRefill } from '@/lib/send/composer-refill';
 import type { ComposerVoicemail } from '@/lib/send/use-composer-access';
 import type { StickyProtection } from '@/lib/send/protection-preference';
-import { NO_IMPOSED_PROTECTION, contaminatedComposeProtection, imposedLocksOf } from '@/lib/send/reply-contagion';
+import { NO_IMPOSED_PROTECTION } from '@/lib/send/reply-contagion';
 import type { ImposedReplyProtection } from '@meeshy/shared/utils/reply-protection-contagion';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -57,6 +54,11 @@ import type { ComposerDraftReport } from '@/lib/view/use-draft';
 import type { ReplyToPreview } from '@/lib/view/use-reply-preview';
 import { useComposerInserts } from '@/lib/view/composer-insert';
 import { useComposeLanguage } from '@/lib/view/use-compose-language';
+import { useComposerProtection } from '@/lib/view/use-composer-protection';
+import { useComposerWand } from '@/lib/view/use-composer-wand';
+import { useReduceSwipe } from '@/lib/view/reduce-swipe';
+import { useVirtualKeyboard } from '@/lib/view/use-virtual-keyboard';
+import { useVoiceHold } from '@/lib/view/use-voice-hold';
 import type { SharedPlace } from '@/lib/send/shared-place';
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { locationSupported, useLocationRequest } from '@/lib/view/use-location-request';
@@ -74,13 +76,6 @@ import { usePollComposer } from './composer-poll';
 import { registerBuiltStickerSender } from '@/lib/stickers/sticker-build-request';
 
 /**
- * LE PANNEAU D'EFFETS, CHARGÉ À LA DEMANDE (#6175, panneau inline depuis
- * #7980) — même discipline que `LanguageSheet` ci-dessous : il ne pèse sur le
- * chunk du fil que si un lecteur touche la baguette.
- */
-const EffectsPanel = lazy(() => import('./effects-panel').then((m) => ({ default: m.EffectsPanel })));
-
-/**
  * LA FEUILLE DE LANGUE, CHARGÉE À LA DEMANDE (#5828) — même discipline que
  * `ComposerTray` ci-dessous : elle ne pèse sur le chunk du fil que si un
  * lecteur touche la pastille.
@@ -90,15 +85,14 @@ const LanguageSheet = lazy(() => import('./language-sheet').then((m) => ({ defau
 /**
  * LE COMPOSEUR.
  *
- * Trois partis d'iOS qu'on ne devine pas :
+ * LA BARRE TIENT SUR UNE LIGNE (#24424, planche `docs/product/barre-de-saisie-une-ligne/README.md`) :
  *
- * 1. Le MICRO est DANS le champ, a gauche, et DISPARAIT des que le champ prend
- *    le focus. Il ne prend donc aucune place au moment ou l'on ecrit, et reste
- *    a portee immediate quand on hesite.
- * 2. Le bouton d'envoi est ABSENT quand il n'y a rien a envoyer, jamais
- *    grise — sa place est prise par le cadre des emojis rapides
- *    (`composer-quick-emoji.tsx`, #7980). Griser un bouton, c'est montrer une
- *    porte fermee ; iOS montre une autre porte.
+ * 1. `(+)` puis le champ, qui porte micro, baguette, emoji, @ et photo — aucune
+ *    rangée d'outils au-dessus. Le texte qui s'allonge libère le champ par
+ *    paliers (`composer-one-line.ts`) ; `composer-line.tsx` RENDS la ligne.
+ * 2. Le bouton de droite est ENVOYER quand il y a quelque chose à envoyer et
+ *    que la touche Retour du clavier logiciel ne le fait pas déjà, sinon le
+ *    sticker sur un texte long, sinon rien — jamais un bouton grisé.
  * 3. Le fond du composeur est TRANSPARENT (aucun materiau, decision #3920) :
  *    ce sont les bandeaux et le champ qui portent leur propre fond.
  *
@@ -151,6 +145,7 @@ export const Composer = memo(function Composer({
   stickyProtection,
   onDraftChange,
   maxLength,
+  scope,
   guestAttachments,
   refill,
   voicemail,
@@ -240,6 +235,8 @@ export const Composer = memo(function Composer({
    * Le collage (#9037) suit la MÊME limite : ce `maxLength` s'il est fourni,
    * sinon `MAX_MESSAGE_LENGTH` partagé (2000, `lib/send/paste-route.ts`). */
   maxLength?: number;
+  /** La conversation de ce composeur : les dernières combinaisons de la baguette y sont gardées (#24424, § E4). */
+  scope?: string;
 }) {
   const [text, setText] = useState(() => draft?.text ?? '');
   const [focused, setFocused] = useState(false);
@@ -258,6 +255,9 @@ export const Composer = memo(function Composer({
   const locator = useLocationRequest();
   const [emojiSheetOpen, setEmojiSheetOpen] = useState(false);
   const [stickerSheetOpen, setStickerSheetOpen] = useState(false);
+  const [emojiRailOpen, setEmojiRailOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const library = useRef<HTMLInputElement>(null);
   /* LE SONDAGE (#12639) — tuile et feuille servies par `composer-poll.tsx`, jamais sans un fil qui l'admet. */
   const poll = usePollComposer({ onOpen: () => setPanelOpen(false) });
   const [capturing, setCapturing] = useState(false);
@@ -308,72 +308,15 @@ export const Composer = memo(function Composer({
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
   const languagePillRef = useRef<HTMLButtonElement>(null);
 
-  /**
-   * LA PROTECTION (#6175) — les quatre bascules de la rangée haute, seedées
-   * depuis le brouillon restauré.
-   *
-   * `viewOnce` (#7597) — vaut pour TOUT ce qui part (texte, image, audio,
-   * vidéo, document, sticker, #7498), armée d'un tap comme sur iOS (#7472).
-   * La gate « image en attente » de #7354 la rendait invisible dans l'état
-   * par défaut du composeur : c'est le défaut que #7597 corrige.
-   */
-  /* LA PRÉFÉRENCE DE LA CONVERSATION D'ABORD (#8306) — réécrite à chaque
-     changement, elle est toujours au moins aussi fraîche que le brouillon ;
-     celui-ci ne sert de graine qu'aux conversations sans préférence. */
-  const armed = stickyProtection ?? draft?.protection;
-  const [ephemeralSeconds, setEphemeralSeconds] = useState<number | undefined>(armed?.ephemeralSeconds);
-  const [ephemeralPickerOpen, setEphemeralPickerOpen] = useState(false);
-  // Un brouillon d'avant #7667 peut porter flou ET vue unique : la vue
-  // unique, plus forte, l'emporte dès la restauration.
-  const [blurred, setBlurred] = useState(armed?.blurred === true && armed?.viewOnce !== true);
-  const [viewOnce, setViewOnce] = useState(armed?.viewOnce === true);
-  const [effectFlags, setEffectFlags] = useState(draft?.protection.effectFlags ?? 0);
-  /** Flou et vue unique sont EXCLUSIFS (#7667) — la loi pure décide, la
-   * rangée haute ne fait que poser ses deux valeurs. */
-  const applyVeil = (next: VeilState) => {
-    setBlurred(next.blurred);
-    setViewOnce(next.viewOnce);
-  };
-  /** LE PANNEAU D'EFFETS INLINE (#7980) — il partage la place du rail
-   * éphémère, au-dessus de la barre d'outils : l'un s'ouvre, l'autre se
-   * ferme (miroir #7967). */
-  const [effectsPanelOpen, setEffectsPanelOpen] = useState(false);
-  const protection: ComposeProtection = useMemo(
-    () => ({
-      ...(ephemeralSeconds === undefined ? {} : { ephemeralSeconds }),
-      ...(blurred ? { blurred: true } : {}),
-      ...(viewOnce ? { viewOnce: true } : {}),
-      ...(effectFlags === 0 ? {} : { effectFlags }),
-    }),
-    [ephemeralSeconds, blurred, viewOnce, effectFlags],
-  );
-  /* LA PROTECTION QUI PART (#8557) — celle de l'utilisateur, recouverte par
-     ce que la citation impose : c'est elle que la rangée haute MONTRE et que
-     l'envoi PORTE ; `protection` seule est rapportée au brouillon. */
-  const locks = imposedLocksOf(imposedProtection);
-  const effective = useMemo(() => contaminatedComposeProtection(protection, imposedProtection), [protection, imposedProtection]);
+  /** La langue d'INTERFACE, lue UNE fois par rendu — les libellés de ce composant la partagent tous. */
+  const uiLanguage = currentInterfaceLanguage();
 
-
-  /**
-   * L'ACCENT SUBSTITUÉ (#6175, puis #7667) — éphémère > vue unique > flou >
-   * effets > `undefined` (l'accent de la conversation, hérité du parent). Voir `composer-accent.ts` pour ce que cette substitution
-   * couvre et ce qu'elle diffère. Posé sur la RACINE du composeur : toute
-   * surface qui lit déjà `var(--accent)` (le champ, le bouton d'envoi, la
-   * pastille de langue…) en hérite sans qu'aucune n'ait à le savoir — le même
-   * mécanisme que `withAccent` au niveau de l'écran (`thread.tsx`).
-   */
-  const accentState = composerAccentOf(effective);
-  const chromeAccentStyle = { ...composerChromeAccentStyle(accentState), ...composerIconTintStyle(accentState) };
-  /** La couleur ne se voit pas au lecteur d'écran : le champ DIT la
-   * protection dominante (#7667, miroir `accessibilityHint` iOS). */
-  const protectionAnnouncement =
-    accentState === 'ephemeral'
-      ? translate(currentInterfaceLanguage(), 'composer.protection.ephemeral.state')
-      : accentState === 'viewOnce'
-        ? translate(currentInterfaceLanguage(), 'composer.viewOnce.active')
-        : accentState === 'blur'
-          ? translate(currentInterfaceLanguage(), 'composer.protection.blur.state')
-          : undefined;
+  /* LA PROTECTION (#6175, #8306, #8557) — semée par la préférence de la conversation puis le brouillon, recouverte par
+     ce que la citation impose ; la baguette (#24424, § E) la règle. Flou et vue unique restent exclusifs (#7667). */
+  const shield = useComposerProtection({ stickyProtection, draft, imposed: imposedProtection, language: uiLanguage });
+  const { protection, effective } = shield;
+  const wand = useComposerWand({ protection: shield, scope });
+  const wandMenuId = useId();
 
   /**
    * LE RAPPORT DE BROUILLON (#6175) — à CHAQUE changement de texte, de
@@ -425,11 +368,6 @@ export const Composer = memo(function Composer({
      AUCUNE porte à montrer. Le panneau, lui, existe toujours : la tuile
      « Emoji » n'a besoin d'aucun droit ni d'aucun moteur. */
   const canLocate = locationSupported();
-
-  /** La langue d'INTERFACE, lue UNE fois par rendu — les libellés de ce
-   * composant la partagent tous (`interface-language.ts`), et la relire à
-   * chaque appel toucherait `document.documentElement` autant de fois. */
-  const uiLanguage = currentInterfaceLanguage();
 
   /* CE QUE LA POSITION A REFUSÉ, DIT À LA MÊME PLACE QUE LE RESTE (#7280) —
      un second bandeau propre à la position se serait empilé sur celui du
@@ -530,33 +468,14 @@ export const Composer = memo(function Composer({
     setPanelOpen(false);
     if (field.current) {
       field.current.style.height = 'auto';
-      /* LE CHAMP GARDE LE FOCUS APRÈS UN ENVOI AU DOIGT — MAIS SEULEMENT
-         S'IL L'AVAIT DÉJÀ (revue-correction #5813 défaut majeur 8, puis
-         défaut 9 de la revue #5668) — le geste NOMINAL sur téléphone, texte
-         tapé puis envoyé. Sans ce rappel, le `<button>` d'envoi prenait le
-         focus (la touche Entrée, elle, ne le perd jamais : le champ reste
-         la cible de l'événement), le clavier se refermait, le micro se
-         remontait et le champ RÉTRÉCISSAIT sous le doigt.
-         Ce rappel était INCONDITIONNEL (#5668, défaut 9) : sur le chemin
-         VOCAL (`sendRecordingNow`) ou un envoi de photo SANS avoir touché
-         le champ, l'utilisateur n'avait JAMAIS eu le focus dessus — le
-         reprendre ouvrait le clavier et faisait DISPARAÎTRE le micro de la
-         rangée (`canRecord && !focused`), pour un geste qu'il n'avait pas
-         demandé. iOS ne pose JAMAIS `isTyping = true` à l'envoi
-         (`ConversationView.swift:314`, aucun site de `sendMessageWithAttachments`
-         ne le repose) : le focus y reste ce qu'il ÉTAIT. `keepFocus` est
-         l'état du champ CAPTURÉ par `send()` avant l'envoi, jamais deviné
-         ici. */
+      /* LE CHAMP GARDE LE FOCUS APRÈS UN ENVOI — S'IL L'AVAIT (#5813, #5668) : le clavier ne se referme pas sous le
+         doigt ; un vocal ou une photo envoyés sans avoir touché le champ ne l'ouvrent pas. iOS ne pose jamais
+         `isTyping = true` à l'envoi (`ConversationView.swift:314`). `keepFocus` est capturé par `send()`. */
       if (opts?.keepFocus) field.current.focus();
     }
-    // LES PROTECTIONS RESTENT ARMÉES (#8306, directive porteur 2026-09-27) —
-    // éphémère, flou et vue unique décrivent la CONVERSATION et survivent à
-    // l'envoi (leur préférence est tenue par l'hôte, `useComposerDraft`) ;
-    // les effets DÉCORATIFS décrivent CE message et repartent à zéro, comme
-    // #6175 le posait pour tout.
-    setEphemeralPickerOpen(false);
-    setEffectsPanelOpen(false);
-    setEffectFlags(0);
+    // LES PROTECTIONS RESTENT ARMÉES (#8306) ; les effets DÉCORATIFS décrivent CE message et repartent à zéro.
+    wand.close();
+    shield.resetAfterSend();
     /* LE LIEU NE SURVIT PAS AU MESSAGE QUI VIENT DE PARTIR (#7280) — même
        règle que la protection, et pour la même raison : il DÉCRIT ce
        message-là. Le garder attacherait la position d'il y a dix minutes au
@@ -575,6 +494,7 @@ export const Composer = memo(function Composer({
     const language = compose.language;
     const origin = textOrigin.current;
     onSend({ text: own, attachments, language, protection: effective, place, ...(origin === undefined ? {} : { origin }) });
+    wand.recordSent();
     compose.noteSent(); // Le choix cesse d'être ÉPINGLÉ, mais reste COLLANT (Q3).
     resetAfterSend({ keepFocus });
   };
@@ -682,6 +602,15 @@ export const Composer = memo(function Composer({
     const end = el?.selectionEnd ?? text.length;
     mention.write(`${text.slice(0, start)}${emoji}${text.slice(end)}`, start + emoji.length);
   };
+  /* LA PORTE @ (#24424, § F3) — écrit « @ » au curseur, détaché du mot qui précède : la liste des mentions s'ouvre. */
+  const insertMention = () => {
+    const start = field.current?.selectionStart ?? text.length;
+    insertEmoji(start === 0 || /\s$/u.test(text.slice(0, start)) ? '@' : ' @');
+  };
+  const openCamera = () => {
+    setPanelOpen(false);
+    setCapturing(true);
+  };
 
   /**
    * ENVOYER UN STICKER DE LA BIBLIOTHÈQUE (#7938) — un message À LUI SEUL,
@@ -729,6 +658,21 @@ export const Composer = memo(function Composer({
     recorder.start();
   };
 
+  /* LE MICRO TENU (#24424, § I) — relâcher envoie, glisser annule, toucher lance un vocal mains libres. */
+  const [fingerDown, setFingerDown] = useState(false);
+  const voiceHold = useVoiceHold({
+    start: () => {
+      setFingerDown(true);
+      startRecording();
+    },
+    release: ({ heldMs, movedPx, interrupted }) => {
+      setFingerDown(false);
+      const decision = interrupted ? 'cancel' : voiceRelease({ heldMs, durationMs: recorder.state.durationMs, movedPx });
+      if (decision === 'cancel') recorder.cancel();
+      if (decision === 'send') sendRecordingNow();
+    },
+  });
+
   /** ARRÊTER → JOINDRE — place le vocal dans le tiroir, la composition
    * continue (miroir `stopRecordingToAttachment`, `+AttachmentHandlers.swift:107-114`). */
   const stopRecordingToTray = () => {
@@ -747,13 +691,40 @@ export const Composer = memo(function Composer({
     });
   };
 
+  /* LA LIGNE (#24424) — le palier suit le texte avec hystérésis ; la loi pure place chaque porte. */
+  const stageRef = useRef<LineStage>('short');
+  const stage = nextLineStage({ characterCount: lineCharacterCount(text), previous: stageRef.current });
+  stageRef.current = stage;
+  const hasText = text.trim().length > 0;
+  const placement = linePlacement({
+    stage,
+    fieldFocused: focused,
+    wordCount: composeWordCount(text),
+    recording: isRecording,
+    audioAttached: pending.some((piece) => piece.file.type.startsWith('audio/')),
+    hasText,
+    offer: { voice: canRecord, effects: true, emoji: true, mentions: true, camera: mayAttachHere('image/*'), language: true },
+  });
+  const keyboard = useVirtualKeyboard(focused);
+  const right: ComposerLineRight = isRecording
+    ? sendsWhileRecording({ hasText, pieces: pending.length })
+      ? 'send'
+      : 'none'
+    : sendVisible({ hasContent: sendTarget, softwareKeyboardShown: keyboard.open, emojiPanelOpen: emojiRailOpen || emojiSheetOpen })
+      ? 'send'
+      : offersSticker({ suggested: false, placement })
+        ? 'sticker'
+        : 'none';
+  const reduce = useReduceSwipe(useComposerFold());
+  useReportComposerPending(pendingDot({ hasContent: sendTarget, recording: isRecording, replying: hasReply }));
+
   return (
     /* `data-composer` — l'ANCRE du gate (`check-thread-states.mjs § 7`, « 0
        contrôle sans gestionnaire »), même convention que `data-row` et
        `data-message` : sans elle, le script doit deviner la racine du
        composeur en remontant le DOM, et il attrape le lien « Retour » de
        l'en-tête. Une ancre nommée est moins chère qu'un sélecteur fragile. */
-    <div data-composer className="relative flex flex-col pb-safe" style={chromeAccentStyle}>
+    <div ref={rootRef} data-composer className="relative flex flex-col pb-safe" style={shield.chromeStyle}>
       <MentionFieldPanel field={mention} language={uiLanguage} />
 
       {replyTo ? <ComposerReplyBand replyTo={replyTo} language={uiLanguage} onCancel={onCancelReply} /> : null}
@@ -780,71 +751,28 @@ export const Composer = memo(function Composer({
         </Suspense>
       ) : null}
 
-      {/* LES RAILS AU-DESSUS DE LA BARRE D'OUTILS (#7980, miroir #7966/#7967)
-          — la durée éphémère OU les effets, jamais les deux, à 8 px du bord
-          haut du verre et de ses côtés. */}
-      {!isRecording && ephemeralPickerOpen && !locks.ephemeral ? (
+      {/* AU-DESSUS DE LA LIGNE (#24424) — le menu de la baguette et la barre d'options de l'éphémère (§ E), le rail
+          d'emojis (§ F1), la bande du vocal (§ I) : jamais une rangée d'outils permanente. */}
+      {wand.open && !isRecording ? (
+        <ComposerWandMenu
+          id={wandMenuId}
+          page={wand.page}
+          rows={wand.rows}
+          language={uiLanguage}
+          onRow={wand.onRow}
+          onClose={() => {
+            wand.close();
+            rootRef.current?.querySelector<HTMLButtonElement>('[data-composer-door="wand"]')?.focus();
+          }}
+        />
+      ) : null}
+      {wand.optionsBar && !isRecording ? (
         <ComposerEphemeralRail
-          {...(ephemeralSeconds === undefined ? {} : { ephemeralSeconds })}
-          onSelectEphemeral={(seconds) => {
-            setEphemeralSeconds(seconds);
-            setEphemeralPickerOpen(false);
-          }}
+          {...(shield.shown.ephemeralSeconds === null ? {} : { ephemeralSeconds: shield.shown.ephemeralSeconds })}
+          onSelectEphemeral={(seconds) => wand.setEphemeralSeconds(seconds ?? null)}
         />
       ) : null}
-      {!isRecording && effectsPanelOpen ? (
-        <Suspense fallback={null}>
-          <EffectsPanel flags={effectFlags} onChange={setEffectFlags} />
-        </Suspense>
-      ) : null}
-
-      {/* LA RANGÉE HAUTE (#5828, #6175) — miroir `topToolbar`
-          (`UniversalComposerBar+Toolbar.swift:25-81`) : posée AU-DESSUS du
-          champ, jamais DANS lui, et DÉMONTÉE pendant un enregistrement
-          (`+Layout.swift:200-206`, « aucun outil en main pendant le vocal »).
-
-          ANCRÉE EN TÊTE DE RANGÉE, jamais à droite (revue-correction) — iOS
-          range ses outils dans le groupe MENANT (`◎ 👁 ✦ 😐 [🇫🇷 FR ⌄]`, la
-          pastille APRÈS quatre icônes, `topToolbar` finissant par `Spacer()`
-          + le compteur de caractères conditionnel ; capture de référence
-          `targets/thread.composer-top-row.{light,dark}.png`, 25 nœuds). */}
-      {!isRecording ? (
-        <ComposerTopRow
-          composing={focused}
-          {...(effective.ephemeralSeconds === undefined ? {} : { ephemeralSeconds: effective.ephemeralSeconds })}
-          ephemeralPickerOpen={ephemeralPickerOpen && !locks.ephemeral}
-          locks={locks}
-          onToggleEphemeral={() => {
-            if (locks.ephemeral) return;
-            if (ephemeralSeconds !== undefined) {
-              // ARMÉ ⇒ tap DÉSARME (miroir `+Protections.swift:26-34`).
-              setEphemeralSeconds(undefined);
-              setEphemeralPickerOpen(false);
-              return;
-            }
-            setEffectsPanelOpen(false);
-            setEphemeralPickerOpen((v) => !v);
-          }}
-          blurred={effective.blurred === true}
-          onToggleBlur={() => {
-            if (!locks.blurred) applyVeil(toggledVeil('blurred', { blurred, viewOnce }));
-          }}
-          viewOnce={viewOnce}
-          onToggleViewOnce={() => applyVeil(toggledVeil('viewOnce', { blurred, viewOnce }))}
-          effectCount={decorativeEffectCountOf(effectFlags)}
-          effectsPanelOpen={effectsPanelOpen}
-          onToggleEffects={() => {
-            setEphemeralPickerOpen(false);
-            setEffectsPanelOpen((v) => !v);
-          }}
-          toolsOpen={panelOpen}
-          languageCode={compose.language}
-          onOpenLanguage={() => setLanguageSheetOpen(true)}
-          languagePillRef={languagePillRef}
-          text={text}
-          {...(maxLength === undefined ? {} : { maxLength })}
-        />
-      ) : null}
+      {emojiRailOpen && !isRecording ? <ComposerEmojiRail language={uiLanguage} onPick={insertEmoji} onMore={() => setEmojiSheetOpen(true)} /> : null}
 
       {languageSheetOpen ? (
         <Suspense fallback={null}>
@@ -854,11 +782,11 @@ export const Composer = memo(function Composer({
             onSelect={(code) => {
               compose.choose(code);
               setLanguageSheetOpen(false);
-              languagePillRef.current?.focus();
+              field.current?.focus();
             }}
             onClose={() => {
               setLanguageSheetOpen(false);
-              languagePillRef.current?.focus();
+              field.current?.focus();
             }}
           />
         </Suspense>
@@ -901,188 +829,118 @@ export const Composer = memo(function Composer({
 
       {isRecording ? (
         <Suspense fallback={<div style={{ minHeight: 56 }} aria-hidden />}>
-          <ComposerTray
-            variant="recording-bar"
-            recorderState={recorder.state}
-            onCancelRecording={recorder.cancel}
-            onStopToTray={stopRecordingToTray}
-            onSendRecording={sendRecordingNow}
-            limitMs={VOICE_RECORDING_MAX_MS}
-          />
+          <ComposerTray variant="voice-band" recorderState={recorder.state} mark={voiceMark(fingerDown)} onStop={stopRecordingToTray} limitMs={VOICE_RECORDING_MAX_MS} />
         </Suspense>
-      ) : (
-        <>
-        {focused && hasSelection ? <ComposerFormatBar onFormat={applyEmphasis} /> : null}
-        <div className="flex items-end gap-3 px-3 py-2.5">
-          {/* LE PANNEAU N'EST PLUS JAMAIS VIDE, DONC LE « + » NE S'EFFACE PLUS
-              (#7280) — la garde qui vivait ici (`canAttachAnything`)
-              l'empêchait d'ouvrir un mur : sans droit d'image, de fichier ni
-              d'audio, les trois tuiles disparaissaient et le panneau ne
-              montrait rien. « Emoji » change cette arithmétique — elle
-              n'attache RIEN, elle insère dans le texte, donc elle n'exige ni
-              droit d'envoi ni moteur navigateur, et elle est toujours là.
-              La garde est RETIRÉE, pas neutralisée en `true` : un prédicat
-              qui ne peut plus être faux est un contrôle qui ment sur ce
-              qu'il garde. Le jour où « Emoji » se garde à son tour (un
-              droit, un réglage), c'est ce commentaire qu'il faut relire — et
-              la garde qu'il faut rendre. */}
-          <MeeshyBadgeAnchor
-            badgeSize={18}
-            badge={
-              pending.length === 0 ? null : (
-                <span aria-hidden data-composer-plus-count={pending.length}>
-                  <MeeshyBadge content={{ count: pending.length }} surface="solid" kind="accent" size={18} />
-                </span>
-              )
-            }
-          >
-          <MeeshyGlassButton
-            size={44}
-            tone="theme"
-            tint="card"
-            glyphTint="var(--composer-icon)"
-            haptic="light"
-            activation={{ expanded: panelOpen }}
-            kind="normal"
-            label={plusLabel}
-            onPress={() => setPanelOpen((v) => !v)}
-            glyph={
-              <span
-                data-composer-attach-glyph
-                {...(panelOpen ? { 'data-open': '' } : {})}
-                className="grid place-items-center transition-transform duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)] motion-reduce:transition-none"
-                style={{ transform: panelOpen ? 'rotate(45deg)' : 'none' }}
-              >
-                <Glyph name="plus" size={20} />
-              </span>
-            }
-          />
-          </MeeshyBadgeAnchor>
-
-          <div
-            className="field-box composer-capsule flex min-w-0 flex-1 items-end"
-            style={{
-              minHeight: 44,
-              borderRadius: 22,
-              backgroundColor: 'color-mix(in srgb, var(--accent) 6%, transparent)',
-              borderWidth: 1.5,
-              borderStyle: 'solid',
-              borderColor: `color-mix(in srgb, var(--accent) ${focused ? 50 : 20}%, transparent)`,
+      ) : null}
+      {focused && hasSelection && !isRecording ? <ComposerFormatBar onFormat={applyEmphasis} /> : null}
+      <ComposerLine
+        language={uiLanguage}
+        placement={placement}
+        focused={focused}
+        recording={isRecording}
+        plus={{
+          label: plusLabel,
+          open: panelOpen,
+          count: pending.length,
+          onPress: () => setPanelOpen((v) => !v),
+          onCamera: placement.fieldEnd === 'none' && !mayAttachHere('image/*') ? null : openCamera,
+          onCancelRecording: recorder.cancel,
+        }}
+        reduce={reduce}
+        wand={<ComposerWandButton count={wand.count} open={wand.open} menuId={wandMenuId} language={uiLanguage} onToggle={wand.toggle} onReapply={wand.reapply} />}
+        mic={canRecord ? { ...voiceHold, busy: recorder.state.status === 'requesting' } : null}
+        emoji={{ open: emojiRailOpen, onTap: () => setEmojiRailOpen((v) => !v), onHold: () => setEmojiSheetOpen(true) }}
+        onMention={insertMention}
+        photo={{ onCamera: openCamera, onLibrary: () => library.current?.click() }}
+        languagePill={<ComposerLanguagePill code={compose.language} onOpen={() => setLanguageSheetOpen(true)} buttonRef={languagePillRef} inField />}
+        onFieldLeave={() => setFocused(false)}
+        field={
+          <textarea
+            ref={field}
+            rows={1}
+            /* Entrée ENVOIE (`onKeyDown`) : le clavier logiciel doit le DIRE,
+               comme `.submitLabel(.send)` iOS — sans quoi Android dessine un
+               saut de ligne sur une touche qui part (#8031). */
+            enterKeyHint="send"
+            value={text}
+            onFocus={() => {
+              setFocused(true);
+              mention.onFocus();
             }}
-          >
-            {canRecord && !focused && !sendTarget ? (
-              <button
-                type="button"
-                onClick={startRecording}
-                aria-busy={recorder.state.status === 'requesting'}
-                className="grid size-9 shrink-0 place-items-center self-end"
-                style={{ marginBottom: 4, marginLeft: 4, color: 'var(--composer-icon)' }}
-                aria-label={translate(uiLanguage, 'composer.attach.voice.action')}
-              >
-                <Glyph
-                  name="microphone"
-                  size={18}
-                  {...(recorder.state.status === 'requesting' ? { className: 'animate-pulse' } : {})}
-                />
-              </button>
-            ) : null}
-            <textarea
-              ref={field}
-              rows={1}
-              /* Entrée ENVOIE (`onKeyDown`) : le clavier logiciel doit le DIRE,
-                 comme `.submitLabel(.send)` iOS — sans quoi Android dessine un
-                 saut de ligne sur une touche qui part (#8031). */
-              enterKeyHint="send"
-              value={text}
-              onFocus={() => {
-                setFocused(true);
-                mention.onFocus();
-              }}
-              onBlur={() => {
-                setFocused(false);
-                mention.onBlur();
-              }}
-              onInput={(e) => {
-                const el = e.currentTarget;
-                setText(el.value);
-                mention.syncCaret(el);
-                onTextChange?.(el.value);
-                compose.setText(el.value);
-                // Croissance jusqu'a cinq lignes, comme iOS (`lineLimit(1...5)`).
-                el.style.height = 'auto';
-                el.style.height = `${Math.min(el.scrollHeight, 5 * 22)}px`;
-              }}
-              onPaste={(e) =>
-                handleComposerPaste(e, { maxLength, textOrigin, addFiles, onSticker: sendSticker, insertText: insertEmoji, language: uiLanguage })
-              }
-              onClick={(e) => mention.syncCaret(e.currentTarget)}
-              onKeyUp={(e) => {
-                mention.syncCaret(e.currentTarget);
-                syncSelection(e.currentTarget);
-              }}
-              onMouseUp={(e) => syncSelection(e.currentTarget)}
-              /* LE MOTIF « CHAMP + LISTE À DESCENDANT ACTIF » (#7826) — le
-                 champ reste un `textbox` multiligne (ARIA in HTML n'admet
-                 aucun autre rôle sur `<textarea>`), et annonce sa liste par
-                 `aria-autocomplete`/`aria-controls`/`aria-activedescendant`. */
-              {...mention.aria}
-              onKeyDown={(e) => {
-                if (mention.onKeyDown(e.nativeEvent)) return;
-                const emphasis = emphasisShortcutOf(e);
-                if (emphasis !== null) {
-                  e.preventDefault();
-                  applyEmphasis(emphasis);
-                  return;
-                }
-                // La touche Entree ENVOIE (`.submitLabel(.send)`) ; Maj+Entree
-                // insere une ligne.
-                const enter = enterKeyIntent(e.nativeEvent, { multiline: true });
-                if (enter === 'none') return;
+            onBlur={() => mention.onBlur()}
+            onInput={(e) => {
+              const el = e.currentTarget;
+              setText(el.value);
+              mention.syncCaret(el);
+              onTextChange?.(el.value);
+              compose.setText(el.value);
+              // Croissance jusqu'a cinq lignes, comme iOS (`lineLimit(1...5)`).
+              el.style.height = 'auto';
+              el.style.height = `${Math.min(el.scrollHeight, 5 * 22)}px`;
+            }}
+            onPaste={(e) =>
+              handleComposerPaste(e, { maxLength, textOrigin, addFiles, onSticker: sendSticker, insertText: insertEmoji, language: uiLanguage })
+            }
+            onClick={(e) => mention.syncCaret(e.currentTarget)}
+            onKeyUp={(e) => {
+              mention.syncCaret(e.currentTarget);
+              syncSelection(e.currentTarget);
+            }}
+            onMouseUp={(e) => syncSelection(e.currentTarget)}
+            /* LE MOTIF « CHAMP + LISTE À DESCENDANT ACTIF » (#7826) — le
+               champ reste un `textbox` multiligne (ARIA in HTML n'admet
+               aucun autre rôle sur `<textarea>`), et annonce sa liste par
+               `aria-autocomplete`/`aria-controls`/`aria-activedescendant`. */
+            {...mention.aria}
+            onKeyDown={(e) => {
+              if (mention.onKeyDown(e.nativeEvent)) return;
+              const emphasis = emphasisShortcutOf(e);
+              if (emphasis !== null) {
                 e.preventDefault();
-                if (enter === 'submit') sendDraft();
-              }}
-              placeholder={translate(uiLanguage, 'composer.field.placeholder')}
-              aria-label={translate(uiLanguage, 'composer.field.label')}
-              {...(protectionAnnouncement === undefined ? {} : { 'aria-description': protectionAnnouncement })}
-              className="min-w-0 flex-1 resize-none bg-transparent py-3 text-input leading-[22px] outline-none placeholder:text-ios-ink-3"
-              style={{ paddingInlineStart: canRecord && !focused && !sendTarget ? 2 : 16, paddingInlineEnd: 16 }}
-            />
-          </div>
-
-          <div
-            ref={sendSlot}
-            data-composer-send-slot
-            className="flex shrink-0 items-end justify-end"
-            style={{ width: sendTarget ? 44 : QUICK_EMOJI_FRAME_WIDTH, height: 44 }}
-          >
-            {sendTarget ? (
-              <button
-                type="button"
-                /* `preventDefault` sur l'appui EMPÊCHE le bouton de voler le
-                   focus au moment même du tap (revue-correction #5813, défaut
-                   majeur 8) — sans lui, le champ perdait le focus une image
-                   avant que `send()` ne le lui rende, et cette image suffit à
-                   voir le micro remonter et le champ rétrécir. */
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  confirmSendGesture(sendSlot.current);
-                  sendDraft();
-                }}
-                className={`send-accent-fill grid size-11 place-items-center rounded-chip transition-transform active:scale-[0.96] motion-reduce:transition-none${slotSettled.current ? ' composer-slot-in' : ''}`}
-                style={{
-                  background: 'var(--send-accent-fill)',
-                }}
-                aria-label={translate(uiLanguage, 'composer.send')}
-              >
-                <Glyph name="arrowUp" size={20} className="text-ios-on-brand" />
-              </button>
-            ) : (
-              <QuickEmojiFrame onSend={send} animateIn={slotSettled.current} />
-            )}
-          </div>
-        </div>
-        </>
-      )}
+                applyEmphasis(emphasis);
+                return;
+              }
+              // La touche Entree ENVOIE (`.submitLabel(.send)`) ; Maj+Entree
+              // insere une ligne.
+              const enter = enterKeyIntent(e.nativeEvent, { multiline: true });
+              if (enter === 'none') return;
+              e.preventDefault();
+              if (enter === 'submit') sendDraft();
+            }}
+            placeholder={translate(uiLanguage, isRecording ? 'composer.line.recording.placeholder' : 'composer.field.placeholder')}
+            aria-label={translate(uiLanguage, 'composer.field.label')}
+            {...(shield.announcement === undefined ? {} : { 'aria-description': shield.announcement })}
+            className="min-w-0 flex-1 resize-none bg-transparent py-3 text-input leading-[22px] outline-none placeholder:text-ios-ink-3"
+            style={{
+              paddingInlineStart: placement.mic || placement.wand === 'field' ? 2 : 16,
+              paddingInlineEnd: placement.emoji || placement.mention === 'field' || placement.fieldEnd !== 'none' ? 2 : 16,
+            }}
+          />
+        }
+        right={right}
+        onSend={() => {
+          if (isRecording) return sendRecordingNow();
+          confirmSendGesture(sendSlot.current);
+          sendDraft();
+        }}
+        sticker={{ onTap: () => setEmojiRailOpen((v) => !v), onHold: () => setEmojiSheetOpen(true) }}
+        sendSlotRef={sendSlot}
+        animateSlot={slotSettled.current}
+        counter={characterCounterOf({ text, ...(maxLength === undefined ? {} : { maxLength }) })}
+      />
+      <input
+        ref={library}
+        type="file"
+        accept="image/*,video/*"
+        multiple
+        hidden
+        aria-label={translate(uiLanguage, 'composer.line.library')}
+        data-composer-library=""
+        onChange={(event) => {
+          addFiles(event.currentTarget.files, 'imported');
+          event.currentTarget.value = '';
+        }}
+      />
 
       {/* SOUS la rangée, à la place du clavier — `attachmentCarouselPanel`
           (`+Layout.swift:254-258`). */}

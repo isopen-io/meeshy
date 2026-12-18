@@ -1,0 +1,248 @@
+import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
+
+import { aboveAddOf, type LinePlacement } from '@/lib/send/composer-one-line';
+import { photoDoor } from '@/lib/send/composer-voice-band';
+import type { CharacterCounter } from '@/lib/send/compose-protection';
+import { translate } from '@/lib/i18n-catalog';
+import type { InterfaceLanguage } from '@/lib/interface-language';
+import type { ReduceSwipeHandlers } from '@/lib/view/reduce-swipe';
+
+import { ComposerHoldDoor } from './composer-hold-door';
+import { Glyph, GlyphSvg } from './glyph';
+import { COMPOSER_LINE_GLYPHS } from './glyphs-composer-line';
+import { MeeshyBadge, MeeshyBadgeAnchor } from './kit/meeshy-badge';
+import { MeeshyGlassButton } from './kit/meeshy-glass-button';
+import { ComposerFoldButton } from './thread-composer-fold';
+
+export type ComposerLineRight = 'send' | 'sticker' | 'none';
+
+export type ComposerLineProps = {
+  readonly language: InterfaceLanguage;
+  readonly placement: LinePlacement;
+  readonly focused: boolean;
+  readonly recording: boolean;
+  readonly plus: {
+    readonly label: string;
+    readonly open: boolean;
+    readonly count: number;
+    readonly onPress: () => void;
+    readonly onCamera: (() => void) | null;
+    readonly onCancelRecording: () => void;
+  };
+  readonly reduce: ReduceSwipeHandlers | null;
+  readonly wand: ReactNode;
+  readonly mic: {
+    readonly onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
+    readonly onClick: () => void;
+    readonly busy: boolean;
+  } | null;
+  readonly emoji: { readonly open: boolean; readonly onTap: () => void; readonly onHold: () => void };
+  readonly onMention: () => void;
+  readonly photo: { readonly onCamera: () => void; readonly onLibrary: () => void };
+  readonly languagePill: ReactNode;
+  readonly field: ReactNode;
+  /** Le focus quitte le CHAMP (texte, pastille, portes) : la pastille de langue y vit, Tab ne doit pas la chasser. */
+  readonly onFieldLeave: () => void;
+  readonly right: ComposerLineRight;
+  readonly onSend: () => void;
+  readonly sticker: { readonly onTap: () => void; readonly onHold: () => void };
+  readonly sendSlotRef: RefObject<HTMLDivElement | null>;
+  readonly animateSlot: boolean;
+  readonly counter: CharacterCounter | null;
+};
+
+const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
+
+function MentionDoor({ language, onMention }: { readonly language: InterfaceLanguage; readonly onMention: () => void }) {
+  return (
+    <ComposerHoldDoor label={translate(language, 'composer.line.mention')} onTap={onMention} data={{ 'data-composer-door': 'mention', 'data-composer-mention': '' }}>
+      <GlyphSvg glyph={COMPOSER_LINE_GLYPHS.at} size={20} />
+    </ComposerHoldDoor>
+  );
+}
+
+function PlusDoor({ language, plus, recording, reduce }: Pick<ComposerLineProps, 'language' | 'plus' | 'recording' | 'reduce'>) {
+  const turned = plus.open || recording;
+  return (
+    <span className="shrink-0" {...(reduce === null ? {} : { ...reduce, 'data-composer-reduce': '', style: { touchAction: 'none' } })}>
+      <MeeshyBadgeAnchor
+        badgeSize={18}
+        badge={
+          plus.count === 0 || recording ? null : (
+            <span aria-hidden data-composer-plus-count={plus.count}>
+              <MeeshyBadge content={{ count: plus.count }} surface="solid" kind="accent" size={18} />
+            </span>
+          )
+        }
+      >
+        <MeeshyGlassButton
+          size={44}
+          tone="theme"
+          tint="card"
+          glyphTint="var(--composer-icon)"
+          haptic="light"
+          kind="normal"
+          {...(recording ? { data: { 'data-composer-plus-cancel': '' } } : { activation: { expanded: plus.open } })}
+          label={recording ? translate(language, 'composer.recording.cancel') : plus.label}
+          {...(recording ? { hint: translate(language, 'composer.recording.cancel.hint') } : {})}
+          onPress={recording ? plus.onCancelRecording : plus.onPress}
+          {...(recording || plus.onCamera === null ? {} : { onLongPress: plus.onCamera, longPressLabel: translate(language, 'composer.line.plus.hold') })}
+          glyph={
+            <span
+              data-composer-attach-glyph
+              {...(turned ? { 'data-open': '' } : {})}
+              className="grid place-items-center transition-transform duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)] motion-reduce:transition-none"
+              style={{ transform: turned ? 'rotate(45deg)' : 'none' }}
+            >
+              <Glyph name="plus" size={20} />
+            </span>
+          }
+        />
+      </MeeshyBadgeAnchor>
+    </span>
+  );
+}
+
+function RightSlot({ language, right, onSend, sticker, sendSlotRef, animateSlot, counter }: Pick<ComposerLineProps, 'language' | 'right' | 'onSend' | 'sticker' | 'sendSlotRef' | 'animateSlot' | 'counter'>) {
+  return (
+    <div className="flex shrink-0 flex-col items-center justify-end">
+      {counter ? (
+        <span data-composer-counter className="pb-1 text-caption tabular-nums" style={{ color: counter.overflow ? 'var(--color-error)' : 'var(--color-ios-ink-2)' }}>
+          {counter.text}
+        </span>
+      ) : null}
+      <div ref={sendSlotRef} data-composer-send-slot className="flex items-end justify-end" style={{ width: right === 'none' ? 0 : 44, height: 44 }}>
+        {right === 'send' ? (
+          <button
+            type="button"
+            data-composer-send=""
+            onPointerDown={keepFocus}
+            onClick={onSend}
+            className={`send-accent-fill grid size-11 place-items-center rounded-chip transition-transform active:scale-[0.96] motion-reduce:transition-none${animateSlot ? ' composer-slot-in' : ''}`}
+            style={{ background: 'var(--send-accent-fill)' }}
+            aria-label={translate(language, 'composer.send')}
+          >
+            <Glyph name="arrowUp" size={20} className="text-ios-on-brand" />
+          </button>
+        ) : right === 'sticker' ? (
+          <ComposerHoldDoor
+            label={translate(language, 'composer.line.sticker')}
+            holdHint={translate(language, 'composer.line.sticker.hold')}
+            onTap={sticker.onTap}
+            onHold={sticker.onHold}
+            data={{ 'data-composer-sticker': '' }}
+          >
+            <GlyphSvg glyph={COMPOSER_LINE_GLYPHS.sticker} size={22} />
+          </ComposerHoldDoor>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * LA LIGNE (#24424, planche `docs/product/barre-de-saisie-une-ligne/README.md` § A, iOS `UniversalComposerBar+OneLine`) —
+ * `(+)` puis le champ : micro et baguette avant le texte, emoji, @ et photo (ou langue au focus) après. Ce composant ne
+ * DÉCIDE rien : `linePlacement` dit où va chaque porte, le composeur dit ce qu'elle fait.
+ *
+ * Ce qui quitte le champ quand le texte s'allonge monte AU-DESSUS du (+), dans l'ordre @ puis baguette (§ B) : la main
+ * le retrouve à la même verticale.
+ */
+export function ComposerLine(props: ComposerLineProps) {
+  const { language, placement, recording, focused } = props;
+  const above = aboveAddOf(placement);
+  return (
+    <div data-composer-line="" className="flex items-end gap-2 px-3 py-2.5">
+      <div className="flex shrink-0 flex-col items-center gap-1">
+        {above.length === 0 ? null : (
+          <div data-composer-above-add="" className="flex flex-col items-center">
+            {above.map((door) => (door === 'mention' ? <MentionDoor key={door} language={language} onMention={props.onMention} /> : <span key={door}>{props.wand}</span>))}
+          </div>
+        )}
+        <PlusDoor language={language} plus={props.plus} recording={recording} reduce={props.reduce} />
+      </div>
+
+      <div
+        data-composer-field=""
+        onBlur={(event) => {
+          const next = event.relatedTarget;
+          if (!(next instanceof Node && event.currentTarget.contains(next))) props.onFieldLeave();
+        }}
+        className="field-box composer-capsule flex min-w-0 flex-1 items-end"
+        style={{
+          minHeight: 44,
+          borderRadius: 22,
+          backgroundColor: 'color-mix(in srgb, var(--accent) 6%, transparent)',
+          borderWidth: 1.5,
+          borderStyle: 'solid',
+          borderColor: `color-mix(in srgb, var(--accent) ${focused ? 50 : 20}%, transparent)`,
+        }}
+      >
+        {placement.mic && props.mic !== null ? (
+          <button
+            type="button"
+            data-composer-door="mic"
+            data-composer-mic=""
+            onPointerDown={props.mic.onPointerDown}
+            onClick={props.mic.onClick}
+            aria-busy={props.mic.busy}
+            aria-label={translate(language, 'composer.attach.voice.action')}
+            aria-description={translate(language, 'composer.line.mic.hold')}
+            className="-my-px grid size-11 shrink-0 place-items-center self-end active:opacity-70"
+            style={{ color: 'var(--composer-icon)', touchAction: 'none' }}
+          >
+            <Glyph name="microphone" size={18} {...(props.mic.busy ? { className: 'animate-pulse' } : {})} />
+          </button>
+        ) : null}
+        {placement.wand === 'field' ? props.wand : null}
+        {props.field}
+        {placement.emoji ? (
+          <ComposerHoldDoor
+            label={translate(language, 'composer.line.emoji')}
+            holdHint={translate(language, 'composer.line.emoji.hold')}
+            onTap={props.emoji.onTap}
+            onHold={props.emoji.onHold}
+            expanded={props.emoji.open}
+            data={{ 'data-composer-door': 'emoji', 'data-composer-emoji': '' }}
+          >
+            <Glyph name="smiley" size={20} />
+          </ComposerHoldDoor>
+        ) : null}
+        {placement.mention === 'field' ? <MentionDoor language={language} onMention={props.onMention} /> : null}
+        {placement.fieldEnd === 'photo' ? (
+          photoDoor(recording) === 'library' ? (
+            <ComposerHoldDoor label={translate(language, 'composer.line.library')} onTap={props.photo.onLibrary} data={{ 'data-composer-door': 'photo', 'data-composer-photo': '' }}>
+              <Glyph name="image" size={20} />
+            </ComposerHoldDoor>
+          ) : (
+            <ComposerHoldDoor
+              label={translate(language, 'composer.line.photo')}
+              holdHint={translate(language, 'composer.line.photo.hold')}
+              onTap={props.photo.onCamera}
+              onHold={props.photo.onLibrary}
+              data={{ 'data-composer-door': 'photo', 'data-composer-photo': '' }}
+            >
+              <GlyphSvg glyph={COMPOSER_LINE_GLYPHS.camera} size={20} />
+            </ComposerHoldDoor>
+          )
+        ) : null}
+        {placement.fieldEnd === 'language' ? (
+          <span className="shrink-0 self-end" onPointerDown={keepFocus} onMouseDown={keepFocus}>
+            {props.languagePill}
+          </span>
+        ) : null}
+      </div>
+
+      <RightSlot
+        language={language}
+        right={props.right}
+        onSend={props.onSend}
+        sticker={props.sticker}
+        sendSlotRef={props.sendSlotRef}
+        animateSlot={props.animateSlot}
+        counter={props.counter}
+      />
+      <ComposerFoldButton composing={focused || recording} />
+    </div>
+  );
+}

@@ -22,6 +22,19 @@ type Drag = { readonly id: number; readonly x: number; readonly y: number; reado
 
 const rootOf = (element: Element): HTMLElement | null => element.closest<HTMLElement>('[data-composer]');
 
+/**
+ * La capture ne se pose qu'une fois le geste devenu un GLISSÉ. Posée dès l'appui, elle détournait le `pointerup` vers
+ * la poignée : le navigateur adresse alors le clic à l'ancêtre commun, et le (+) ne s'ouvrait plus sous la souris.
+ */
+const capture = (target: HTMLElement, pointerId: number): void => {
+  if (typeof target.setPointerCapture !== 'function') return;
+  try {
+    target.setPointerCapture(pointerId);
+  } catch {
+    /* Un pointeur déjà relâché ne se capture pas : le geste reste un toucher. */
+  }
+};
+
 const follow = (root: HTMLElement | null, progress: number): void => {
   if (root === null) return;
   root.style.transform = progress === 0 ? '' : `translateY(${Math.round(progress * REDUCE_SWIPE_COURSE_PX * 0.5)}px)`;
@@ -57,14 +70,6 @@ export function useReduceSwipe(onReduce: (() => void) | null): ReduceSwipeHandle
   return {
     onPointerDown: (event) => {
       swallow.current = false;
-      const target = event.currentTarget;
-      if (typeof target.setPointerCapture === 'function') {
-        try {
-          target.setPointerCapture(event.pointerId);
-        } catch {
-          /* Un pointeur déjà relâché ne se capture pas : le geste reste un toucher. */
-        }
-      }
       drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, root: rootOf(event.currentTarget), moved: false };
     },
     onPointerMove: (event) => {
@@ -73,6 +78,7 @@ export function useReduceSwipe(onReduce: (() => void) | null): ReduceSwipeHandle
       const dx = event.clientX - current.x;
       const dy = event.clientY - current.y;
       if (!current.moved && !swipeSwallowsTap(dx, dy)) return;
+      if (!current.moved) capture(event.currentTarget, event.pointerId);
       current.moved = true;
       follow(current.root, reduceProgress(dy));
     },
