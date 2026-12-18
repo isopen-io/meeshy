@@ -11,6 +11,7 @@ import { thresholdsNow } from '../../services/relations/relationRequestGate';
 import { relationIoOf } from '../../socketio/relationEvents';
 import { createCustomRateLimiter, rateLimitDisabled, type RateLimiter } from '../../utils/rate-limiter.js';
 import { logError } from '../../utils/logger';
+import { guardedInterval } from '../../utils/guarded-timer.js';
 import { sendInternalError, sendSuccess } from '../../utils/response';
 import { errorResponses, otherUserOf, relationLimiter, sendCoded, userIdParams } from '../relations/shared';
 
@@ -19,6 +20,9 @@ import { errorResponses, otherUserOf, relationLimiter, sendCoded, userIdParams }
  * compteur porte le JOUR du destinataire, la durée de vie ne sert qu'à l'effacer.
  */
 const QUOTA_WINDOW_MS = 26 * 3_600_000;
+
+/** Le pas du balayage du registre des Brings vivants : une entrée échue ne survit pas plus de cinq minutes. */
+const BRING_LIVE_SWEEP_MS = 5 * 60_000;
 
 /**
  * Un limiteur par plafond (1, 3, 30…), tous sur le MÊME préfixe : le compteur d'une
@@ -112,6 +116,16 @@ export async function bringRoutes(fastify: FastifyInstance): Promise<void> {
   const reads = relationLimiter(fastify, 'bring:read:u', 120);
   const sends = relationLimiter(fastify, 'bring:send:u', 60);
   const stops = relationLimiter(fastify, 'bring:stop:u', 120);
+
+  // Le registre des Brings vivants n'a pas de durée de vie (#23426) : ce balayage efface ce qui s'est tu de lui-même.
+  const sweeper = guardedInterval({
+    name: 'bring-live-sweep',
+    everyMs: BRING_LIVE_SWEEP_MS,
+    logger: { error: (message, error) => logError(fastify.log, message, error) },
+    run: () => bringRecipientsOf(getCacheStore()).sweep(),
+  });
+  sweeper.unref?.();
+  fastify.addHook('onClose', async () => clearInterval(sweeper));
 
   fastify.get<{ Params: { userId: string } }>('/:userId', {
     onRequest: [fastify.authenticate],
