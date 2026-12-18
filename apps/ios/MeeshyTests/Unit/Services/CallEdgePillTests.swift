@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import Meeshy
 
 /// #24310 — la vignette poussée contre un bord gauche ou droit devient une pilule collée à ce bord, qui
@@ -69,6 +70,42 @@ final class CallEdgePillTests: XCTestCase {
         XCTAssertFalse(CallEdgePill.leavesEdge(away: 10, predictedAway: 20), "glisser le long du bord la garde pilule")
     }
 
+    // MARK: - #24366 Jusqu'en bas, et un onglet collé au bord
+
+    func test_pill_reachesTheBottomOfTheSafeArea() {
+        let container = CGSize(width: 402, height: 874)
+        let frame = CallEdgePill.frame(edge: .trailing, centerY: 2000, containerSize: container, safeTop: 62, safeBottom: 34)
+        XCTAssertEqual(frame.maxY, 874 - 34, accuracy: 0.001, "seule la bande de l'indicateur d'accueil reste exclue")
+    }
+
+    func test_pillCorners_areSquareAgainstTheEdge_andRoundInside() {
+        let trailing = CallEdgePill.corners(edge: .trailing, from: 20, progress: 1)
+        XCTAssertEqual(trailing.topTrailing, 0)
+        XCTAssertEqual(trailing.bottomTrailing, 0)
+        XCTAssertEqual(trailing.topLeading, CallEdgePill.cornerRadius)
+        XCTAssertEqual(trailing.bottomLeading, CallEdgePill.cornerRadius)
+        let leading = CallEdgePill.corners(edge: .leading, from: 20, progress: 1)
+        XCTAssertEqual(leading.topLeading, 0)
+        XCTAssertEqual(leading.bottomLeading, 0)
+        XCTAssertEqual(leading.topTrailing, CallEdgePill.cornerRadius)
+    }
+
+    func test_pillCorners_eachTravelToItsOwnValue_duringTheMorph() {
+        XCTAssertEqual(CallEdgePill.corners(edge: .trailing, from: 20, progress: 0), .uniform(20), "la vignette garde ses quatre coins")
+        let half = CallEdgePill.corners(edge: .trailing, from: 20, progress: 0.5)
+        XCTAssertEqual(half.topTrailing, 10, accuracy: 0.001)
+        XCTAssertEqual(half.topLeading, 20 + (CallEdgePill.cornerRadius - 20) / 2, accuracy: 0.001)
+        XCTAssertEqual(half.smallest, 10, accuracy: 0.001)
+    }
+
+    func test_pillAndVignette_drawTheTabShape() throws {
+        let pill = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallEdgePillView.swift"))
+        XCTAssertTrue(pill.contains(".meeshyGlass(in: CallEdgeTabShape(corners: corners)"))
+        let bubble = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallBubbleView.swift"))
+        XCTAssertTrue(bubble.contains(".clipShape(CallEdgeTabShape(corners: corners))"), "la vignette se découpe coin par coin")
+        XCTAssertTrue(bubble.contains("CallEdgePill.pose("), "les coins de la vignette viennent de CallEdgePill.corners, par la pose")
+    }
+
     // MARK: - Câblage
 
     func test_pill_carriesTheNetworkAndTheDuration_inKitColours() throws {
@@ -85,6 +122,58 @@ final class CallEdgePillTests: XCTestCase {
         XCTAssertTrue(bubble.contains("CallEdgePillView("))
         XCTAssertTrue(bubble.contains("CallEdgePill.becomesPill("))
         XCTAssertTrue(bubble.contains("CallEdgePill.leavesEdge("))
-        XCTAssertTrue(bubble.contains("CallDockMorph.frame(from: docked, to: pillFrame, progress: edgeMorph)"), "le cadre passe de l'un à l'autre")
+        XCTAssertTrue(bubble.contains("vignette: docked, pill: pillFrame"), "le cadre passe de l'un à l'autre")
+        XCTAssertTrue(bubble.contains("progress: edgeMorph"))
+    }
+    // MARK: - #24371 Une seule forme, dont le cadre et les coins s'animent
+
+    func test_morphPose_isTheVignetteAtZero_andThePillAtOne() {
+        let vignette = CGRect(x: 290, y: 500, width: 96, height: 160)
+        let pill = CGRect(x: 298, y: 562, width: 104, height: 36)
+        let start = CallEdgePill.pose(vignette: vignette, pill: pill, edge: .trailing, vignetteRadius: 20, progress: 0)
+        XCTAssertEqual(start.frame, vignette)
+        XCTAssertEqual(start.corners, .uniform(20))
+        let end = CallEdgePill.pose(vignette: vignette, pill: pill, edge: .trailing, vignetteRadius: 20, progress: 1)
+        XCTAssertEqual(end.frame, pill)
+        XCTAssertEqual(end.corners, CallEdgePill.corners(edge: .trailing, from: 20, progress: 1))
+    }
+
+    /// Ce que SwiftUI fait de l'animation entre deux poses : chaque image intermédiaire est une forme entre
+    /// les deux, cadre et coins compris — jamais la vignette puis la pilule.
+    func test_morphPose_animatesFrameCornersAndProgress_together() {
+        let vignette = CGRect(x: 290, y: 500, width: 96, height: 160)
+        let pill = CGRect(x: 298, y: 562, width: 104, height: 36)
+        let start = CallEdgePill.pose(vignette: vignette, pill: pill, edge: .trailing, vignetteRadius: 20, progress: 0)
+        let end = CallEdgePill.pose(vignette: vignette, pill: pill, edge: .trailing, vignetteRadius: 20, progress: 1)
+        var delta = end.animatableData
+        delta -= start.animatableData
+        delta.scale(by: 0.5)
+        delta += start.animatableData
+        var mid = start
+        mid.animatableData = delta
+        XCTAssertEqual(mid.progress, 0.5, accuracy: 0.001)
+        XCTAssertEqual(mid.frame.width, 100, accuracy: 0.001)
+        XCTAssertEqual(mid.frame.height, 98, accuracy: 0.001)
+        XCTAssertEqual(mid.frame.minX, 294, accuracy: 0.001)
+        XCTAssertEqual(mid.frame.minY, 531, accuracy: 0.001)
+        let expected = CallEdgePill.corners(edge: .trailing, from: 20, progress: 0.5)
+        XCTAssertEqual(mid.corners.topTrailing, expected.topTrailing, accuracy: 0.001)
+        XCTAssertEqual(mid.corners.topLeading, expected.topLeading, accuracy: 0.001)
+    }
+
+    func test_tabShape_animatesEachCorner() {
+        var shape = CallEdgeTabShape(corners: .uniform(20))
+        let target = CallEdgePill.corners(edge: .leading, from: 20, progress: 1)
+        shape.animatableData = CallEdgeTabShape(corners: target).animatableData
+        XCTAssertEqual(shape.corners, target, "sans données animables, les coins sautaient à leur valeur finale")
+    }
+
+    func test_bubble_drawsTheVignetteAndThePill_inOneAnimatableStage() throws {
+        let bubble = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallBubbleView.swift"))
+        XCTAssertTrue(bubble.contains("CallEdgeMorphStage(pose:"), "une seule forme porte la vignette et la pilule")
+        XCTAssertFalse(bubble.contains("if edgeMorph > 0"), "une pilule insérée à son cadre final ne partage aucune géométrie avec la vignette")
+        let pill = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallEdgePillView.swift"))
+        XCTAssertTrue(pill.contains("struct CallEdgeMorphStage"))
+        XCTAssertTrue(pill.contains("Animatable"))
     }
 }

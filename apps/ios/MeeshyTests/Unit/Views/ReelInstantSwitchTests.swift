@@ -555,7 +555,8 @@ final class ReelsCoverTests: XCTestCase {
 
     func test_root_freezesTheListAndHidesWhatTheReelsCover() throws {
         let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/RootView.swift"))
-        XCTAssertTrue(source.contains("CoveredFreeze(isCovered: ConversationListCover.isCovered("))
+        XCTAssertTrue(source.contains("CoveredFreeze(isCovered: conversationListIsCovered)"))
+        XCTAssertTrue(source.contains("ConversationListCover.isCovered("))
         XCTAssertTrue(source.contains("reelsCoverScreen: reelsCoverScreen, routeIsEmpty: router.path.isEmpty"))
         XCTAssertTrue(source.contains(".equatable()"))
         XCTAssertEqual(source.components(separatedBy: ".opacity(reelsCoverScreen ? 0 : 1)").count - 1, 2,

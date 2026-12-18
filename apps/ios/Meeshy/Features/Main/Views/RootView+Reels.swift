@@ -79,6 +79,11 @@ extension RootView {
         ReelsCover.isCovered(hasLaunch: reelsPresenter.launch != nil, revealCompleted: reelsRevealCompleted)
     }
 
+    /// La liste se fige sous les réels ET sous toute route poussée par-dessus elle (#24171).
+    var conversationListIsCovered: Bool {
+        ConversationListCover.isCovered(reelsCoverScreen: reelsCoverScreen, routeIsEmpty: router.path.isEmpty)
+    }
+
     /// Closes the reels overlay with the reverse wave: pause the reel, re-apply
     /// the mask, shrink the disc back toward the feed button (1→0), THEN dismiss.
     /// Reduce Motion cross-fades.

@@ -256,6 +256,16 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
         return result
     }
 
+    /// #24364 — l'appareil sait-il transcrire cette langue SUR PLACE ? Sans cela on ne demande rien :
+    /// la capture refuserait de toute façon tout repli serveur.
+    static func supportsOnDeviceRecognition(language: String) -> Bool {
+        SFSpeechRecognizer(locale: Locale(identifier: language))?.supportsOnDeviceRecognition ?? false
+    }
+
+    func reportOnDeviceUnsupported(language: String) {
+        lastError = .onDeviceNotSupported(language: language)
+    }
+
     // MARK: - Lifecycle
 
     func startTranscribing(callId: String, localLanguage: String, localUserId: String, localDisplayName: String = "") {

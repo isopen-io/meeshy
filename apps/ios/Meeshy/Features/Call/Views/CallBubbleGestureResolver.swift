@@ -14,11 +14,6 @@ enum CallBubbleGestureResolver {
     /// Marge entre le bord de la bulle et le bord d'écran quand ancrée (même
     /// convention que `minEdgePadding` du FAB principal, `FloatingButtons.swift:68`).
     static let bubbleEdgeMargin: CGFloat = 20
-    /// Hauteur (pt), depuis le bas de la zone sûre, réservée au FAB principal —
-    /// la bulle ne doit jamais s'y déposer, quel que soit son bord d'ancrage.
-    /// Reprend le pire cas `bottomSafeZoneWithSearch` (110pt,
-    /// `FloatingButtons.swift:70`) + le rayon du bouton FAB (52/2=26pt) + marge 12pt.
-    static let fabExclusionZoneHeight: CGFloat = 148
 
     /// Vrai si le relâchement du drag doit replier la pill en bulle : distance
     /// OU vélocité au-delà du seuil, direction gauche ou droite indifféremment.
@@ -35,12 +30,12 @@ enum CallBubbleGestureResolver {
     }
 
     /// Clampe une position Y candidate (pt, relative au haut de la zone sûre)
-    /// dans les bornes valides pour le centre de la bulle : jamais dans la
-    /// zone du FAB principal en bas, jamais dans la bande du haut — l'en-tête de l'écran, où la vignette se fond dans
+    /// dans les bornes valides pour le centre de la bulle : jusqu'en bas de la zone sûre, par-dessus les boutons
+    /// flottants (#24366), jamais dans la bande du haut — l'en-tête de l'écran, où la vignette se fond dans
     /// le bandeau (#24296).
     static func clampedVerticalPosition(_ y: CGFloat, availableHeight: CGFloat, bubbleRadius: CGFloat) -> CGFloat {
         let minY = CallReducedForm.dockZone + bubbleRadius
-        let maxY = max(availableHeight - fabExclusionZoneHeight - bubbleRadius, minY)
+        let maxY = max(availableHeight - bubbleRadius, minY)
         return min(max(y, minY), maxY)
     }
 

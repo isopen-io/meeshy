@@ -62,7 +62,53 @@ nonisolated enum CallEdgePill {
         away >= pullOffCourse || predictedAway >= flickCourse
     }
 
+    /// #24366 — un onglet collé au bord : chaque coin passe du rayon de la vignette au sien, 0 côté bord de
+    /// l'écran, le rayon de la pilule côté intérieur.
+    static func corners(edge: BubbleHorizontalEdge, from vignetteRadius: CGFloat, progress: CGFloat) -> CallEdgeCorners {
+        let p = clamped(progress)
+        let outer = vignetteRadius * (1 - p)
+        let inner = vignetteRadius + (cornerRadius - vignetteRadius) * p
+        switch edge {
+        case .leading: return CallEdgeCorners(topLeading: outer, bottomLeading: outer, bottomTrailing: inner, topTrailing: inner)
+        case .trailing: return CallEdgeCorners(topLeading: inner, bottomLeading: inner, bottomTrailing: outer, topTrailing: outer)
+        }
+    }
+
+    /// #24371 — la forme du moment entre la vignette (0) et la pilule (1) : son cadre, ses coins, sa progression.
+    /// La vue l'anime d'un bloc, si bien que chaque image du ressort est une forme intermédiaire.
+    static func pose(vignette: CGRect, pill: CGRect, edge: BubbleHorizontalEdge, vignetteRadius: CGFloat, progress: CGFloat) -> CallEdgeMorphPose {
+        let p = clamped(progress)
+        return CallEdgeMorphPose(
+            frame: CallDockMorph.frame(from: vignette, to: pill, progress: p),
+            corners: corners(edge: edge, from: vignetteRadius, progress: p),
+            progress: p
+        )
+    }
+
     private static func clamped(_ value: CGFloat) -> CGFloat {
         min(max(value, 0), 1)
+    }
+}
+
+/// #24371 — UNE forme porte la vignette et la pilule de bord : cadre, coins et progression s'animent ensemble.
+nonisolated struct CallEdgeMorphPose: Equatable, Sendable {
+    var frame: CGRect
+    var corners: CallEdgeCorners
+    var progress: CGFloat
+}
+
+/// Les quatre rayons de la vignette qui devient la pilule de bord (iOS 16 : sans `RectangleCornerRadii`).
+nonisolated struct CallEdgeCorners: Equatable, Sendable {
+    let topLeading: CGFloat
+    let bottomLeading: CGFloat
+    let bottomTrailing: CGFloat
+    let topTrailing: CGFloat
+
+    static func uniform(_ radius: CGFloat) -> CallEdgeCorners {
+        CallEdgeCorners(topLeading: radius, bottomLeading: radius, bottomTrailing: radius, topTrailing: radius)
+    }
+
+    var smallest: CGFloat {
+        min(topLeading, bottomLeading, bottomTrailing, topTrailing)
     }
 }
