@@ -40,6 +40,17 @@ public class KernelKeepRequest(
 }
 
 /**
+ * Une adresse que la garde sait lire : HTTPS ou HTTP, rien d'autre. Un fichier de l'appareil (`file:`, `content:`) n'a
+ * pas de requête par ce chemin — un hôte n'offre pas le verbe sur une pièce qu'il ne pourrait pas lire.
+ */
+public object KernelKeepAddress {
+    public fun isFetchable(url: String): Boolean {
+        val scheme = url.trim().substringBefore("://", missingDelimiterValue = "").lowercase()
+        return (scheme == "https" || scheme == "http") && url.trim().length > scheme.length + 3
+    }
+}
+
+/**
  * Le port « Ajouter au Kernel » qu'un écran consomme sans rien savoir du coffre (miroir du `MediaSaveCoordinator.keepInKernel`
  * d'iOS). [isAvailable] porte la seule condition que l'hôte ajoute à la loi d'« Enregistrer » ; [keep] ouvre la feuille G6.
  * Un hôte muet reçoit [Absent] : le verbe n'existe pas, jamais grisé.
@@ -48,6 +59,9 @@ public interface KernelKeeping {
     public val isAvailable: StateFlow<Boolean>
 
     public fun keep(requests: List<KernelKeepRequest>)
+
+    /** Relit la porte quand elle n'a rien su (hors ligne au premier essai) ; un verdict connu ne se relit pas. */
+    public fun refresh() {}
 
     public companion object {
         public val Absent: KernelKeeping = object : KernelKeeping {
@@ -120,7 +134,15 @@ public object KernelKeepIncoming {
         telling(request.mimeType)?.let { return it }
         val fromName = listOfNotNull(request.name, pathOf(request.url)).map { MimeTypeResolver.mimeTypeForFilename(it) }
             .firstOrNull { it != OCTET_STREAM }
-        return fromName ?: KernelMimeSniffer.mimeType(bytes, request.mimeType) ?: OCTET_STREAM
+        return fromName ?: KernelMimeSniffer.mimeType(bytes, request.mimeType) ?: fallback(request.mimeType) ?: OCTET_STREAM
+    }
+
+    /** Ce que la nature annoncée dit quand les octets se taisent (une image ⇒ JPEG), comme iOS — jamais pour un fichier. */
+    private fun fallback(kindHint: String?): String? = when (kindHint?.substringBefore('/')?.trim()?.lowercase()) {
+        "image" -> "image/jpeg"
+        "video" -> "video/mp4"
+        "audio" -> "audio/mp4"
+        else -> null
     }
 
     /**
@@ -202,5 +224,10 @@ public object KernelKeepRun {
             kept++
         }
         return kept
+    }
+
+    /** Ce qui ne sera pas gardé — la feuille fermée avant le code, une garde coupée par la sortie du compte — oublie ses clés. */
+    public fun discard(items: List<KernelIncoming>) {
+        items.forEach { it.release() }
     }
 }

@@ -53,6 +53,24 @@ class KernelKeepTest {
     }
 
     @Test
+    fun `a media whose bytes say nothing takes the type of its announced kind, never an opaque one`() {
+        val silent = byteArrayOf(1, 2, 3)
+
+        assertThat(incoming(silent, request(mimeType = "image/*")).mimeType).isEqualTo("image/jpeg")
+        assertThat(incoming(silent, request(mimeType = "video/*")).category).isEqualTo(KernelCategory.VIDEO)
+        assertThat(incoming(silent, request(mimeType = "audio/*")).mimeType).isEqualTo("audio/mp4")
+        assertThat(incoming(silent, request(mimeType = "*/*")).mimeType).isEqualTo("application/octet-stream")
+    }
+
+    @Test
+    fun `only an address on the network is fetched, never a file of the device`() {
+        assertThat(KernelKeepAddress.isFetchable("https://gate.meeshy.me/a.jpg")).isTrue()
+        assertThat(KernelKeepAddress.isFetchable("HTTP://localhost:3000/a.jpg")).isTrue()
+        listOf("file:///data/data/me.meeshy.app/secret", "content://media/1", "https://", "/relative/a.jpg", "")
+            .forEach { assertThat(KernelKeepAddress.isFetchable(it)).isFalse() }
+    }
+
+    @Test
     fun `an unnamed media takes the word of its kind and the instant, a named one keeps its name`() {
         assertThat(incoming(jpeg, request(mimeType = "image/jpeg")).name).isEqualTo("Image 2026-12-18 10.00.00.jpg")
         assertThat(incoming(pdf, request(name = "  contrat.pdf ")).name).isEqualTo("contrat.pdf")
@@ -146,5 +164,14 @@ class KernelKeepTest {
         assertThat(kept).isEqualTo(2)
         assertThat(items.map { it.clientItemId }).isEqualTo(firstIds)
         assertThat(items.map { it.isReleased }).containsExactly(false, true).inOrder()
+    }
+
+    @Test
+    fun `what will not be kept forgets its keys`() {
+        val items = listOf(incoming(jpeg, request()), incoming(pdf, request(name = "a.pdf")))
+
+        KernelKeepRun.discard(items)
+
+        assertThat(items.all { it.isReleased }).isTrue()
     }
 }
