@@ -57,8 +57,75 @@ class CallAnalyticsTest {
     }
 
     @Test
-    fun `negotiationTimeMs is omitted — no anchor on Android, the schema allows absence`() {
-        assertThat(fieldsOf(CallAnalytics(startedAtMs = 0))).doesNotContainKey("negotiationTimeMs")
+    fun `negotiationTimeMs is -1 without an answer anchor, like iOS`() {
+        val fields = fieldsOf(CallAnalytics(startedAtMs = 0).connected(4_000))
+
+        assertThat(fields["negotiationTimeMs"]).isEqualTo(-1L)
+    }
+
+    @Test
+    fun `negotiationTimeMs is -1 for a call that never connected`() {
+        val fields = fieldsOf(CallAnalytics(startedAtMs = 0).answered(1_000))
+
+        assertThat(fields["negotiationTimeMs"]).isEqualTo(-1L)
+    }
+
+    @Test
+    fun `negotiationTimeMs is the answer-to-connected delta, without the human ringing`() {
+        val analytics = CallAnalytics(startedAtMs = 1_000).ringing(1_200).answered(21_000).connected(21_900)
+
+        val fields = fieldsOf(analytics)
+        assertThat(fields["negotiationTimeMs"]).isEqualTo(900L)
+        assertThat(fields["setupTimeMs"]).isEqualTo(20_900L)
+    }
+
+    @Test
+    fun `answered and ringing anchors are idempotent`() {
+        val analytics = CallAnalytics(startedAtMs = 0).ringing(100).ringing(900).answered(2_000).answered(9_000).connected(3_000)
+
+        assertThat(analytics.ringingAtMs).isEqualTo(100L)
+        assertThat(fieldsOf(analytics)["negotiationTimeMs"]).isEqualTo(1_000L)
+    }
+
+    @Test
+    fun `anchors stay ordered even when a later event reads an earlier instant`() {
+        val analytics = CallAnalytics(startedAtMs = 5_000).ringing(4_000).answered(3_000).firstMedia(2_000)
+
+        assertThat(analytics.ringingAtMs).isEqualTo(5_000L)
+        assertThat(analytics.answeredAtMs).isEqualTo(5_000L)
+        assertThat(analytics.firstMediaAtMs).isEqualTo(5_000L)
+    }
+
+    @Test
+    fun `the instants are ordered initiated, ringing, answered, first media, connected on a nominal call`() {
+        val a = CallAnalytics(startedAtMs = 0).ringing(10).answered(500).firstMedia(900).connected(1_000)
+
+        assertThat(listOf(a.startedAtMs, a.ringingAtMs, a.answeredAtMs, a.firstMediaAtMs, a.connectedAtMs))
+            .isInOrder()
+    }
+
+    @Test
+    fun `answer to first media is measured from the answer, null without either anchor`() {
+        val a = CallAnalytics(startedAtMs = 0).answered(500).firstMedia(1_250)
+
+        assertThat(a.answerToFirstMediaMs()).isEqualTo(750L)
+        assertThat(CallAnalytics(startedAtMs = 0).answered(500).answerToFirstMediaMs()).isNull()
+        assertThat(CallAnalytics(startedAtMs = 0).firstMedia(500).answerToFirstMediaMs()).isNull()
+    }
+
+    @Test
+    fun `the first-media log line is stamped and names the role, absent without anchors`() {
+        val a = CallAnalytics(startedAtMs = 0).answered(500).firstMedia(1_250)
+
+        assertThat(a.answerToFirstMediaLine("callee")).isEqualTo("call-setup: answer->first-media 750ms role=callee at=1250ms")
+        assertThat(CallAnalytics(startedAtMs = 0).answerToFirstMediaLine("caller")).isNull()
+    }
+
+    @Test
+    fun `networkTransitions counts the folded network edges`() {
+        val fields = fieldsOf(CallAnalytics(startedAtMs = 0).networkTransition().networkTransition())
+
+        assertThat(fields["networkTransitions"]).isEqualTo(2)
     }
 
     // --- reconnects -----------------------------------------------------------
@@ -150,7 +217,7 @@ class CallAnalyticsTest {
         )
 
         assertThat(fields.keys).containsExactly(
-            "setupTimeMs", "durationSeconds", "reconnectionCount", "networkTransitions",
+            "setupTimeMs", "negotiationTimeMs", "durationSeconds", "reconnectionCount", "networkTransitions",
             "averageRtt", "averagePacketLoss", "maxPacketLoss", "codec", "effectsUsed",
             "filtersUsed", "transcriptionUsed", "qualityDistribution", "platform",
             "deviceModel", "isVideo", "endReason",

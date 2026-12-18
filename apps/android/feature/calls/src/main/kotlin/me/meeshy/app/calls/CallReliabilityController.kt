@@ -32,6 +32,9 @@ interface CallReliability {
 
     fun onTransition(next: CallState)
 
+    /** Chaque front réseau, déjà regroupé (400 ms), prévient [listener] avant que la reconnexion soit demandée. */
+    fun observeNetworkEdges(listener: () -> Unit) = Unit
+
     /** Un nouvel appel commence : aucune horloge du précédent ne survit. */
     fun reset()
 
@@ -61,6 +64,7 @@ class CallReliabilityController @Inject constructor(
     private var monitorJob: Job? = null
     private var networkJob: Job? = null
     private var signalingJob: Job? = null
+    private var edgeListener: () -> Unit = {}
 
     private val established = MutableStateFlow(false)
     private val _signalingDegraded = MutableStateFlow(false)
@@ -92,6 +96,10 @@ class CallReliabilityController @Inject constructor(
         established.value = next is CallState.Connected || next is CallState.Reconnecting
         syncMonitor(next)
         syncNetworkWatch(next)
+    }
+
+    override fun observeNetworkEdges(listener: () -> Unit) {
+        edgeListener = listener
     }
 
     override fun reset() {
@@ -128,7 +136,10 @@ class CallReliabilityController @Inject constructor(
         val media = media ?: return
         val trigger = CallReconnectionTrigger(signals)
         networkJob = host.scope.launch {
-            networkWatcher.edges().collect { trigger.request(host, media) }
+            networkWatcher.edges().collect {
+                edgeListener()
+                trigger.request(host, media)
+            }
         }
     }
 

@@ -57,6 +57,74 @@ class CallAnalyticsSetupTimeTest {
             assertThat(fields.single()["setupTimeMs"]).isEqualTo(1_500L)
         }
 
+    private fun controllerFor(
+        host: FakeHost,
+        clock: SteppedClock,
+        signals: CallSignalManager,
+    ) = CallAnalyticsController(signals, clock, InMemoryCallQualitySummaryStore(), silentAnalyticsSnapshots)
+        .apply { attach(host) }
+
+    private fun reportOf(signals: CallSignalManager): Map<String, Any> {
+        val fields = mutableListOf<Map<String, Any>>()
+        verify(exactly = 1) { signals.emitAnalytics("call-1", capture(fields)) }
+        return fields.single()
+    }
+
+    @Test
+    fun `negotiation time starts at the answer, not at the human ringing`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val signals: CallSignalManager = mockk(relaxed = true)
+            val clock = SteppedClock(wallMs = 0L, monotonicMs = 10_000L)
+            val host = FakeHost(backgroundScope)
+            val controller = controllerFor(host, clock, signals)
+
+            controller.begin()
+            clock.monotonicMs += 100
+            controller.onTransition(CallState.Idle, CallState.Ringing(isOutgoing = true))
+            clock.monotonicMs += 20_000
+            controller.onTransition(CallState.Ringing(true), CallState.Offering)
+            clock.monotonicMs += 300
+            controller.onTransition(CallState.Offering, CallState.Connecting)
+            clock.monotonicMs += 600
+            controller.onTransition(CallState.Connecting, CallState.Connected)
+            controller.onTransition(CallState.Connected, CallState.Ended(CallEndReason.Local))
+
+            val report = reportOf(signals)
+            assertThat(report["negotiationTimeMs"]).isEqualTo(900L)
+            assertThat(report["setupTimeMs"]).isEqualTo(21_000L)
+        }
+
+    @Test
+    fun `negotiation time is -1 when the call never left the ringing`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val signals: CallSignalManager = mockk(relaxed = true)
+            val clock = SteppedClock(wallMs = 0L, monotonicMs = 0L)
+            val host = FakeHost(backgroundScope)
+            val controller = controllerFor(host, clock, signals)
+
+            controller.begin()
+            controller.onTransition(CallState.Idle, CallState.Ringing(isOutgoing = false))
+            controller.onTransition(CallState.Ringing(false), CallState.Ended(CallEndReason.Missed))
+
+            assertThat(reportOf(signals)["negotiationTimeMs"]).isEqualTo(-1L)
+        }
+
+    @Test
+    fun `each network edge is one transition in the report`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val signals: CallSignalManager = mockk(relaxed = true)
+            val clock = SteppedClock(wallMs = 0L, monotonicMs = 0L)
+            val host = FakeHost(backgroundScope)
+            val controller = controllerFor(host, clock, signals)
+
+            controller.begin()
+            controller.onNetworkTransition()
+            controller.onNetworkTransition()
+            controller.onTransition(CallState.Connected, CallState.Ended(CallEndReason.Local))
+
+            assertThat(reportOf(signals)["networkTransitions"]).isEqualTo(2)
+        }
+
     private companion object {
         const val ONE_HOUR_MS = 3_600_000L
     }

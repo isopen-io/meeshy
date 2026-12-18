@@ -9,6 +9,7 @@ import me.meeshy.sdk.model.call.CallEndReason
 import me.meeshy.sdk.model.call.CallQualitySample
 import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.socket.CallSignalManager
+import timber.log.Timber
 import javax.inject.Inject
 
 /**
@@ -53,13 +54,32 @@ class CallAnalyticsController @Inject constructor(
 
     /** One live stats tick, folded into the averages and the quality distribution. */
     fun onSample(sample: CallQualitySample) {
-        analytics = analytics?.plusSample(sample)
+        val folded = analytics?.plusSample(sample)
+        analytics = if (sample.bytesReceived > 0L) folded?.let(::markFirstMedia) else folded
         lastSample = sample
         host?.let { quality.onSample(it, sample) }
     }
 
+    /** Un front réseau, déjà regroupé par [CallNetworkWatcher] : une coupure = une transition. */
+    fun onNetworkTransition() {
+        analytics = analytics?.networkTransition()
+    }
+
+    private fun markFirstMedia(current: CallAnalytics): CallAnalytics {
+        if (current.firstMediaAtMs != null) return current
+        val next = current.firstMedia(clock.elapsedMs())
+        next.answerToFirstMediaLine(if (host?.config?.isOutgoing == true) "caller" else "callee")?.let { Timber.i(it) }
+        return next
+    }
+
     /** Folds the FSM edge, and reports the call once it ends. */
     fun onTransition(previous: CallState, next: CallState) {
+        if (next is CallState.Ringing && previous != next) {
+            analytics = analytics?.ringing(clock.elapsedMs())
+        }
+        if ((next is CallState.Offering || next is CallState.Connecting) && previous != next) {
+            analytics = analytics?.answered(clock.elapsedMs())
+        }
         if (previous !is CallState.Connected && next is CallState.Connected) {
             analytics = analytics?.connected(clock.elapsedMs())
             startSnapshots()

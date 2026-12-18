@@ -265,6 +265,7 @@ class CallViewModel @Inject constructor(
         ringGuard.attach(host)
         reliability.attach(host, coordinator)
         analytics.attach(host)
+        reliability.observeNetworkEdges(analytics::onNetworkTransition)
         turnCredentials.attach(host)
         errors.attach(host)
         ongoing.attach(viewModelScope, state, onHangUp = ::hangUp, onToggleMute = ::toggleMute, onAnswer = ::accept, onDecline = ::decline)
