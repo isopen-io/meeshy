@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
@@ -33,6 +34,10 @@ class FocalFlatRowRobolectricTest {
         isOutgoing: Boolean = false,
         isFirstInGroup: Boolean = true,
         isDeleted: Boolean = false,
+        headsGroupIdentity: Boolean = isFirstInGroup,
+        isLastInGroup: Boolean = true,
+        bearsGroupFlags: Boolean = isLastInGroup,
+        languageStrip: List<LanguageChip> = emptyList(),
     ) = BubbleContent(
         messageId = "m1",
         text = text,
@@ -45,6 +50,15 @@ class FocalFlatRowRobolectricTest {
         isDeleted = isDeleted,
         createdAtIso = "2026-10-01T07:48:00Z",
         isFirstInGroup = isFirstInGroup,
+        isLastInGroup = isLastInGroup,
+        headsGroupIdentity = headsGroupIdentity,
+        bearsGroupFlags = bearsGroupFlags,
+        languageStrip = languageStrip,
+    )
+
+    private val translatedStrip = listOf(
+        LanguageChip(code = "en", info = null, isOriginal = true, isActive = false),
+        LanguageChip(code = "es", info = null, isOriginal = false, isActive = true),
     )
 
     private fun show(content: BubbleContent, callbacks: BubbleCallbacks = BubbleCallbacks.None) {
@@ -114,5 +128,45 @@ class FocalFlatRowRobolectricTest {
         val text = compose.onNodeWithText("Bonsoir à tous", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val gapUnderText = row.bottom - text.bottom
         assertThat(gapUnderText.value).isWithin(0.5f).of(FlatRowMetrics.paddingVertical.value)
+    }
+
+    @Test
+    fun `#24664 a continuation that heads its group after a deleted head carries the author`() {
+        show(content(isFirstInGroup = false, headsGroupIdentity = true))
+        compose.onNodeWithText("Mégane", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `#24664 a deleted head hands its header on and shows no author itself`() {
+        show(content(isDeleted = true, headsGroupIdentity = false))
+        assertThat(
+            compose.onAllNodes(androidx.compose.ui.test.hasText("Mégane"), useUnmergedTree = true)
+                .fetchSemanticsNodes(),
+        ).isEmpty()
+    }
+
+    @Test
+    fun `#24663 the group's flag bearer shows its flags even when it does not close the group`() {
+        show(content(isLastInGroup = false, bearsGroupFlags = true, languageStrip = translatedStrip))
+        compose.onNodeWithContentDescription("es", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `#24663 the last row of a group that is not its flag bearer shows no flag`() {
+        show(content(isLastInGroup = true, bearsGroupFlags = false, languageStrip = translatedStrip))
+        compose.onNodeWithContentDescription("es", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `#24663 a flag of the bottom line speaks for the whole group`() {
+        val group = mutableListOf<String>()
+        val single = mutableListOf<String>()
+        show(
+            content(bearsGroupFlags = true, languageStrip = translatedStrip),
+            BubbleCallbacks(onFlagTap = { single += it }, onGroupFlagTap = { group += it }),
+        )
+        compose.onNodeWithContentDescription("es", useUnmergedTree = true).performClick()
+        assertThat(group).containsExactly("es")
+        assertThat(single).isEmpty()
     }
 }

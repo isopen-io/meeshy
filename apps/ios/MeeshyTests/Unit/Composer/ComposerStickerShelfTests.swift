@@ -72,7 +72,7 @@ final class ComposerStickerShelfTests: XCTestCase {
 
     func test_liveStickers_servirLesOngletsParDonnee_laPuceVivantEnTete() {
         var tab: StickerInstantTab?
-        let live = ComposerLiveStickers(catalogue: nil, vivant: false, tab: nil, onTab: { tab = $0 })
+        let live = ComposerLiveStickers(catalogue: nil, vivant: false, tab: nil, onTab: { tab = $0 }, onMore: {})
         XCTAssertEqual(live.chip, .instant)
         XCTAssertEqual(live.instantTabs.first, .heure)
         XCTAssertTrue(Set(live.instantTabs).isSuperset(of: [.heure, .lieu, .meteo, .texte]),
@@ -80,11 +80,33 @@ final class ComposerStickerShelfTests: XCTestCase {
         XCTAssertTrue(Set(live.instantTabs).isSuperset(of: [.date, .distance, .niveau]),
                       "les vivants remplissent la date, la distance et le niveau (#23669)")
         XCTAssertEqual(live.instantTab, live.instantTabs.first, "le premier onglet servi s'ouvre")
-        XCTAssertEqual(live.filters.chips.map(\.id), [StickerFlatChip.vivant.rawValue] + live.instantTabs.map(\.rawValue),
-                       "la puce Vivant ouvre la rangée des onglets (#23669)")
+        XCTAssertEqual(live.filters.chips.map(\.id),
+                       [ComposerLiveStickers.moreID, StickerFlatChip.vivant.rawValue] + live.instantTabs.map(\.rawValue),
+                       "« Plus » ouvre la rangée, devant la puce Vivant et les onglets (#23669, #24651)")
         XCTAssertEqual(live.filters.mode, .multiple)
         live.filters.onChange([], StickerInstantTab.meteo.rawValue)
         XCTAssertEqual(tab, .meteo)
+    }
+
+    /// Retour porteur du 2026-12-18 (#24651) : « Tous les stickers » devient l'onglet « Plus », en tête de la rangée.
+    /// Le toucher ouvre tous les stickers ; « Plus » n'est jamais sélectionné et ne choisit ni onglet ni Vivant.
+    func test_liveStickers_lOngletPlus_ouvreTousLesStickers_enTeteDeLaRangee() {
+        var more = 0
+        var vivant: [Bool] = []
+        var tab: StickerInstantTab?
+        let live = ComposerLiveStickers(catalogue: nil, vivant: false, tab: nil, onVivant: { vivant.append($0) },
+                                        onTab: { tab = $0 }, onMore: { more += 1 })
+        XCTAssertEqual(live.filters.chips.first?.id, ComposerLiveStickers.moreID)
+        XCTAssertEqual(live.filters.chips.first?.title, String(localized: "composer.liveStickers.more", defaultValue: "Plus", bundle: .main))
+        XCTAssertFalse(live.filters.selection.contains(ComposerLiveStickers.moreID))
+        live.filters.onChange([], ComposerLiveStickers.moreID)
+        XCTAssertEqual(more, 1)
+        XCTAssertEqual(vivant, [])
+        XCTAssertNil(tab)
+        XCTAssertFalse(StickerInstantTab.allCases.map(\.rawValue).contains(ComposerLiveStickers.moreID))
+        XCTAssertNotEqual(ComposerLiveStickers.moreID, StickerFlatChip.vivant.rawValue)
+        XCTAssertFalse(ComposerLiveStickers(catalogue: nil, vivant: false, tab: nil).filters.chips.map(\.id).contains(ComposerLiveStickers.moreID),
+                       "sans suite offerte, pas d'onglet « Plus » (loi 4)")
     }
 
     func test_liveStickers_laVueDuSDKRecoitLaPuceLOngletEtLeMessage() {
@@ -136,7 +158,11 @@ final class ComposerStickerShelfTests: XCTestCase {
         XCTAssertTrue(sheet.contains(".presentationDragIndicator(.visible)"))
         XCTAssertTrue(sheet.contains("ComposerDrawerStickerPage("), "la même vue du SDK que le panneau, pas une seconde")
         XCTAssertTrue(sheet.contains("ComposerTextStickerFrames("), "les cadres à mots restent atteignables")
-        XCTAssertTrue(sheet.contains("onAllStickers()"), "le raccourci « Tous les stickers »")
+        XCTAssertTrue(sheet.contains("onMore: { onAllStickers(); dismiss() }"), "l'onglet « Plus » mène à tous les stickers (#24651)")
+        XCTAssertFalse(sheet.contains("\"common.cancel\""), "plus de bouton Annuler (#24651)")
+        XCTAssertFalse(sheet.contains("\"composer.liveStickers.all\""), "plus de raccourci « Tous les stickers » dans la barre de navigation")
+        XCTAssertTrue(sheet.contains("Image(systemName: \"xmark\")"), "au plus un ✕")
+        XCTAssertTrue(sheet.contains("\"common.close\""), "le ✕ se nomme « Fermer »")
         XCTAssertTrue(sheets.contains("onDismiss: { afterDismiss?()"),
                       "le panneau ne s'ouvre qu'une fois la feuille partie : le champ qui reprend le focus ne le replie pas")
         let attachments = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Attachments.swift"))

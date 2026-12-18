@@ -214,7 +214,7 @@ private fun FlatStandardBody(
         label = "focal-loupe",
     )
     var contentRect by remember { mutableStateOf<Rect?>(null) }
-    val election = rememberElectionChrome(focus, content.isFirstInGroup, reduce)
+    val election = rememberElectionChrome(focus, content.headsGroupIdentity, reduce)
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val namedActions = callbacks.accessibilityActions
     val ink = MeeshyTheme.tokens.textPrimary
@@ -258,7 +258,7 @@ private fun FlatStandardBody(
             verticalArrangement = Arrangement.spacedBy(FlatRowMetrics.paddingVertical),
         ) {
             FlatBadges(content)
-            if (content.isFirstInGroup) {
+            if (content.headsGroupIdentity) {
                 // En focus l'identité passe sur la chip du cadre : l'en-tête garde sa place, s'efface.
                 Box(Modifier.graphicsLayer { alpha = election.chromeAlpha() }) {
                     FocalIdentityHeader(input = rowInput, onSenderTap = callbacks.onSenderTap)
@@ -492,8 +492,9 @@ private fun FlatFailedRetry(failure: BubbleFailure, onRetry: (() -> Unit)?) {
 }
 
 /**
- * Ce que porte la ligne basse (iOS `mountsBottomLine`) : les drapeaux (trois au plus, sur le DERNIER
- * message du groupe, jamais sur un message voilé) puis les réactions et le (+) du dernier message
+ * Ce que porte la ligne basse (iOS `mountsBottomLine`) : les drapeaux (trois au plus, sur le dernier
+ * message TRADUISIBLE du groupe — un sticker ou un emoji qui ferme la suite ne les emporte pas, #24663)
+ * puis les réactions et le (+) du dernier message
  * reçu. `null` quand elle ne porte rien : elle ne se monte pas, et ne réserve aucune place.
  */
 private class FlatBottomLineContent(
@@ -504,7 +505,7 @@ private class FlatBottomLineContent(
 ) {
     companion object {
         fun of(content: BubbleContent): FlatBottomLineContent? {
-            val flags = if (content.isLastInGroup && content.blurReveal == null && content.languageStrip.size > 1) {
+            val flags = if (content.bearsGroupFlags && content.offersLanguageFlags) {
                 content.languageStrip.take(FocalMetrics.FocusStrip.FLAG_LIMIT_PLAIN)
             } else {
                 emptyList()
@@ -528,7 +529,8 @@ private fun FlatBottomLine(line: FlatBottomLineContent, accentColor: Color, call
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
         modifier = Modifier.padding(start = FlatRowMetrics.indent),
     ) {
-        flags.forEach { chip -> CompactFlagChip(chip, MeeshyTheme.tokens.textPrimary, callbacks.onFlagTap) }
+        val onFlagTap = callbacks.onGroupFlagTap ?: callbacks.onFlagTap
+        flags.forEach { chip -> CompactFlagChip(chip, MeeshyTheme.tokens.textPrimary, onFlagTap) }
         if (mountsReactions) {
             ReactionStrip(
                 reactions = content.reactions,

@@ -47,13 +47,14 @@ extension FocalRow {
             // elles, restent hors voile (parité bulle historique).
             //
             // UN SEUL jeu de drapeaux par groupe, sur son DERNIER message
-            // (miroir du mode Bulles,
+            // TRADUISIBLE (#24663 : un sticker ou un emoji en fin de groupe ne
+            // les emporte plus) (miroir du mode Bulles,
             // où c'est déjà le dernier message qui porte l'identité). Le
             // choix posé ici s'applique à TOUT le groupe
             // (`onSetActiveDisplayLanguageForGroup`) ; changer la langue d'UN
             // message précis du groupe reste possible via la magnification
             // (`focusStrip`, `onSetActiveDisplayLanguage`) ou le long-press.
-            if let translation = content.translation, !content.requiresVeil, input.isLastInGroup {
+            if let translation = content.translation, !content.requiresVeil, input.carriesGroupLanguageFlags {
                 plainLanguageFlags(translation)
             }
             if mountsReactions {
@@ -140,8 +141,8 @@ extension FocalRow {
                     isActive: code.lowercased() == translation.activeLangCode.lowercased(),
                     metrics: .compact
                 ) {
-                    // Rangée ORDINAIRE, montée sur le DERNIER message d'un
-                    // groupe : le choix s'applique à tout le groupe.
+                    // Rangée ORDINAIRE, montée sur le porteur du groupe : le
+                    // choix s'applique à tout le groupe.
                     actions.onSetActiveDisplayLanguageForGroup?(content.messageId, code)
                 }
             }

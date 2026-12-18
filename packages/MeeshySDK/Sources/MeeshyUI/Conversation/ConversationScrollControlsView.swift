@@ -142,7 +142,6 @@ public struct ConversationScrollControlsView: View {
     /// d'animation dans la sous-vue" ; le garde sur hasTypingIndicator evite tout
     /// tick utile quand personne ne tape.
     @State private var typingDotPhase: Int = 0
-    @Environment(\.meeshyPresenceResolver) private var presenceResolver
     // `@State` (not `let`) — a plain stored `let` re-evaluates its initializer
     // every time ConversationView reconstructs this leaf view (any unrelated
     // body re-evaluation — the very churn this view was pulled out to avoid,
@@ -609,7 +608,8 @@ public struct ConversationScrollControlsView: View {
         return Self.typingFaceSize + extra
     }
 
-    /// Un visage de la pile. Extrait de `typingAvatarStack` : inline, la chaîne
+    /// Un visage de la pile : l'avatar nu, ni présence ni contour équipé — les points disent déjà que la
+    /// personne est là (#24679). Extrait de `typingAvatarStack` : inline, la chaîne
     /// ZStack → ForEach → overlay → frame → overlay dépassait le budget de
     /// type-check de Swift (« unable to type-check this expression in
     /// reasonable time »).
@@ -619,9 +619,7 @@ public struct ConversationScrollControlsView: View {
             name: face.displayName,
             context: .custom(Self.typingFaceSize),
             accentColor: accentColor,
-            avatarURL: face.avatarURL,
-            presenceState: presenceResolver?(face.id),
-            ring: face.ring
+            avatarURL: face.avatarURL
         )
         .overlay(Circle().strokeBorder(Color(hex: accentColor), lineWidth: MeeshyBorder.emphasis))
         .offset(x: offsetX)

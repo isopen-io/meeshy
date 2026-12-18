@@ -129,7 +129,7 @@ describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () =
 
   it('un index des expéditeurs injoignable ne laisse pas sonner : BRING_UNAVAILABLE, rien de posé', async () => {
     const w = world();
-    const out = await sendBring({ ...w.deps, recipients: { add: async () => { throw new Error('redis'); }, senders: async () => [] } }, MOI, AUTRE);
+    const out = await sendBring({ ...w.deps, recipients: { ...memoryBringRecipients(() => NOW.getTime()), add: async () => { throw new Error('redis'); } } }, MOI, AUTRE);
 
     expect(out).toMatchObject({ ok: false, code: 'BRING_UNAVAILABLE' });
     expect(w.emits).toEqual([]);
@@ -168,12 +168,16 @@ describe('#14474 — l’index des expéditeurs', () => {
       expire: (key: string, ttl: number) => { calls.push(`expire ${key} ${ttl}`); return multi; },
       exec: async () => [[null, 1], [null, 1]],
     };
-    const client = { multi: () => multi, smembers: async (key: string) => { calls.push(`smembers ${key}`); return [MOI]; } };
+    const client = {
+      multi: () => multi,
+      smembers: async (key: string) => { calls.push(`smembers ${key}`); return [MOI]; },
+      hkeys: async (key: string) => { calls.push(`hkeys ${key}`); return [`${MOI}:b1`]; },
+    };
     const index = redisBringRecipients(client as never);
 
     await index.add(AUTRE, MOI, 60);
     expect(await index.senders(AUTRE)).toEqual([MOI]);
-    expect(calls).toEqual([`sadd bring:to:${AUTRE} ${MOI}`, `expire bring:to:${AUTRE} 60`, `smembers bring:to:${AUTRE}`]);
+    expect(calls).toEqual([`sadd bring:to:${AUTRE} ${MOI}`, `expire bring:to:${AUTRE} 60`, `smembers bring:to:${AUTRE}`, `hkeys bring:live:${AUTRE}`]);
   });
 
   it('sous Redis : une commande refusée dans la transaction fait échouer l’inscription', async () => {
