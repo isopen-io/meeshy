@@ -44,7 +44,7 @@ describe('estimateCallMos', () => {
     });
   });
 
-  it('égale la référence Android sur un jeu fixe (témoin jumeau de CallMosTest.kt, #11932)', () => {
+  it('égale la référence iOS sur un jeu fixe, comme Android (CallMOSTests.swift, CallMosTest.kt, #11932)', () => {
     const fixed: ReadonlyArray<readonly [number, number, number, number]> = [
       [0, 0, 0, 4.404394368375001],
       [200, 20, 2, 3.7617124204120373],

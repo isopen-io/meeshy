@@ -57,8 +57,9 @@ class CallMosTest {
     }
 
     /**
-     * Jeu FIXE de parité (#11932) : mêmes entrées et mêmes sorties que le témoin jumeau de
-     * `packages/shared/utils/call-mos.test.ts`. Un écart de formule rougit les deux côtés.
+     * Jeu FIXE de parité (#11932) : mêmes entrées et mêmes sorties que la référence iOS
+     * (`CallMOSTests.test_estimate_aFixedSet_matchesTheKotlinAndTypeScriptTwins`) et que le
+     * témoin web de `packages/shared/utils/call-mos.test.ts`. Un écart de formule rougit ici.
      */
     @Test
     fun `le MOS egale la reference TypeScript sur un jeu fixe`() {
