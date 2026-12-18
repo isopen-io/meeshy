@@ -39,6 +39,11 @@ internal class CallEngineEvents(
     private val _iceConnectionState = MutableStateFlow(PeerConnection.IceConnectionState.NEW)
     val iceConnectionState: StateFlow<PeerConnection.IceConnectionState> = _iceConnectionState.asStateFlow()
 
+    private val _peerConnectionState = MutableStateFlow(PeerConnection.PeerConnectionState.NEW)
+
+    /** L'état de connexion COMPLET du pair (ICE + DTLS) : l'autorité de « connecté » (iOS `RTCPeerConnectionState`). */
+    val peerConnectionState: StateFlow<PeerConnection.PeerConnectionState> = _peerConnectionState.asStateFlow()
+
     private val _events = MutableSharedFlow<CallEngineEvent>(extraBufferCapacity = 64)
     val events: SharedFlow<CallEngineEvent> = _events.asSharedFlow()
 
@@ -51,6 +56,7 @@ internal class CallEngineEvents(
     fun reset() {
         openedChannels.clear()
         _iceConnectionState.value = PeerConnection.IceConnectionState.NEW
+        _peerConnectionState.value = PeerConnection.PeerConnectionState.NEW
         remoteTracks.reset()
     }
 
@@ -68,7 +74,10 @@ internal class CallEngineEvents(
         }
 
         override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
-            newState?.let { _events.tryEmit(CallEngineEvent.ConnectionChanged(it)) }
+            newState?.let {
+                _peerConnectionState.value = it
+                _events.tryEmit(CallEngineEvent.ConnectionChanged(it))
+            }
         }
 
         override fun onSignalingChange(state: PeerConnection.SignalingState?) {
