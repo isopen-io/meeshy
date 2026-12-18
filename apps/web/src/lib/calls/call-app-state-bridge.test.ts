@@ -6,6 +6,7 @@ import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import type { SocketClient } from '@/lib/net/socket';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { attachCallAppState } from './call-app-state-live';
 import { bridgeCallEvents } from './call-socket-bridge';
 import { callStore, type ActiveCall } from './call-store';
 import { resetCallTransportForTests } from './call-transport';
@@ -75,5 +76,15 @@ describe('le pont de l’onglet en arrière-plan', () => {
     detach();
     setVisibility('visible');
     expect(lifecycle()).toHaveLength(1);
+  });
+
+  test('le document retiré après coup (page déchargée) : un changement d’appel ne lève rien', async () => {
+    sessionStore.setState({ session: ACCOUNT });
+    const { socket, emitted } = fakeSocket();
+    const detach = attachCallAppState(socket);
+    await releaseHappyDomIfRegistered();
+    expect(() => callStore.setState({ call })).not.toThrow();
+    detach();
+    expect(emitted).toEqual([]);
   });
 });

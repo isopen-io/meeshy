@@ -9,12 +9,14 @@ import { callStore } from './call-store';
 /** Les réels : la visibilité du document, le magasin d'appel, la socket et le compte connecté. */
 export function attachCallAppState(socket: Pick<SocketClient, 'connected' | 'emit' | 'on' | 'off'>): () => void {
   if (typeof document === 'undefined') return () => undefined;
+  /* Le document de l'attache, jamais le global relu plus tard : la page déchargée, il manque. */
+  const page = document;
   return bindCallAppState({
     store: callStore,
-    visible: () => document.visibilityState === 'visible',
+    visible: () => page.visibilityState === 'visible',
     onVisibilityChange: (listener) => {
-      document.addEventListener('visibilitychange', listener);
-      return () => document.removeEventListener('visibilitychange', listener);
+      page.addEventListener('visibilitychange', listener);
+      return () => page.removeEventListener('visibilitychange', listener);
     },
     emit: (event, payload) => socket.emit(event, payload),
     connected: () => socket.connected,

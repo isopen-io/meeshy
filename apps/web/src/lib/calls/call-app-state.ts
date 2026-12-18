@@ -3,11 +3,11 @@ import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { CallStoreApi } from './call-store';
 
 /**
- * **L'ONGLET EN ARRIÈRE-PLAN LE DIT AU PAIR ET À LA PASSERELLE** (#24474 ; `CallAppStateObserver`
+ * **L'ONGLET EN ARRIÈRE-PLAN LE DIT À LA PASSERELLE** (#24474 ; `CallAppStateObserver`
  * d'iOS, `startBackgroundMonitoring`). iOS émet `call:backgrounded` en quittant le premier plan
  * pendant un appel OU une sonnerie, et `call:foregrounded` au retour. La passerelle en déduit le
- * délai de battement (300 s en arrière-plan, 120 s sinon) : sans ce signal un onglet caché est
- * coupé trop tôt.
+ * délai de battement (`CALL_BACKGROUND_HEARTBEAT_TIMEOUT_MS`, 300 s, au lieu de 120 s) : sans ce
+ * signal un onglet caché est coupé trop tôt. Comme sur iOS, rien n'est relayé au pair.
  *
  * Transposition web : `visibilitychange`. Le navigateur n'impose pas de suspendre la caméra,
  * donc rien d'autre ne bouge. Un seul signal par appel et par transition ; hors appel, silence ;
