@@ -16,8 +16,15 @@ class KernelSettingsLawsTest {
         assertThat(KernelSettingsLaw.back(KernelSettingsPage.ChangeCode)).isEqualTo(KernelSettingsPage.Main)
         assertThat(KernelSettingsLaw.back(KernelSettingsPage.OwnCode(KernelCategory.VIDEO))).isEqualTo(KernelSettingsPage.Main)
         assertThat(KernelSettingsLaw.back(KernelSettingsPage.Journal)).isEqualTo(KernelSettingsPage.Main)
-        assertThat(KernelSettingsLaw.back(KernelSettingsPage.Destroy)).isEqualTo(KernelSettingsPage.Main)
         assertThat(KernelSettingsLaw.back(KernelSettingsPage.Main)).isNull()
+    }
+
+    @Test
+    fun `une page s'enfonce quand on y entre depuis les reglages, et remonte quand le retour y ramene`() {
+        assertThat(KernelSettingsLaw.deepens(from = KernelSettingsPage.Main, to = KernelSettingsPage.Journal)).isTrue()
+        assertThat(KernelSettingsLaw.deepens(from = KernelSettingsPage.Main, to = KernelSettingsPage.OwnCode(KernelCategory.IMAGE))).isTrue()
+        assertThat(KernelSettingsLaw.deepens(from = KernelSettingsPage.ChangeCode, to = KernelSettingsPage.Main)).isFalse()
+        assertThat(KernelSettingsLaw.deepens(from = KernelSettingsPage.Journal, to = KernelSettingsPage.Main)).isFalse()
     }
 
     @Test

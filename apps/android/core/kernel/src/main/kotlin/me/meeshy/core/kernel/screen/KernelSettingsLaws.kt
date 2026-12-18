@@ -4,7 +4,11 @@ import java.time.LocalDate
 import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 
-/** Les pages des réglages du Kernel ouvert (N12 à N14), miroir des feuilles de `KernelSettingsView` (iOS). */
+/**
+ * Les pages des réglages du Kernel ouvert (N12, N13), miroir des feuilles de `KernelSettingsView` (iOS). La destruction
+ * (N14) n'en est pas une : l'écran racine l'héberge au-dessus de toute phase, pour qu'elle survive à la fermeture du
+ * coffre qu'elle provoque (relecture de la PR #24478).
+ */
 public sealed interface KernelSettingsPage {
     /** N12 — changer le code, code propre par dossier, journal, détruire. */
     public data object Main : KernelSettingsPage
@@ -12,8 +16,6 @@ public sealed interface KernelSettingsPage {
     public data class OwnCode(val category: KernelCategory) : KernelSettingsPage
     /** N13 — le journal des tentatives. */
     public data object Journal : KernelSettingsPage
-    /** N14 — la destruction volontaire. */
-    public data object Destroy : KernelSettingsPage
 }
 
 /** Ce que l'interrupteur « code propre » d'un dossier déclenche. */
@@ -26,6 +28,9 @@ public object KernelSettingsLaw {
 
     /** Le retour système : une sous-page revient aux réglages ; les réglages se referment (`null`) sur l'accueil. */
     public fun back(page: KernelSettingsPage): KernelSettingsPage? = if (page == KernelSettingsPage.Main) null else KernelSettingsPage.Main
+
+    /** Le sens de la transition : on s'enfonce quand le retour depuis [to] ramènerait à [from], on remonte sinon. */
+    public fun deepens(from: KernelSettingsPage, to: KernelSettingsPage): Boolean = back(to) == from
 
     /** Activer le code propre d'un dossier demande ce code ; le retirer part tout de suite. */
     public fun ownCodeToggled(category: KernelCategory, enabled: Boolean): KernelOwnCodeToggle =

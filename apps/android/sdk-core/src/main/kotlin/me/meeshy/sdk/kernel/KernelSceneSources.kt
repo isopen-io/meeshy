@@ -1,4 +1,4 @@
-package me.meeshy.app.kernel
+package me.meeshy.sdk.kernel
 
 import dagger.Module
 import dagger.Provides
@@ -15,7 +15,9 @@ import me.meeshy.sdk.session.SessionRepository
 
 /**
  * La source « Scènes » (`GET /me/media-library`) pour les hôtes qui la montrent — l'espace Meeshy du panneau
- * d'ajout, la feuille Sources. Chaque hôte tient SA source ; le cache, lui, est partagé et rangé par compte.
+ * d'ajout, la feuille Sources. Chaque hôte tient SA source ; le cache, lui, est partagé et rangé par compte. Rangée
+ * dans `:sdk-core`, à côté du transport qui sert la route : tout module d'écran l'injecte sans arête vers
+ * `:feature:kernel` (ADR-033, relecture de la PR #24478).
  */
 class KernelSceneSources @Inject constructor(
     private val scenes: KernelSceneMediaProviding,

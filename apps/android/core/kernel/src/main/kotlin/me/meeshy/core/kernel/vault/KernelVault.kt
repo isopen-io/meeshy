@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -450,6 +451,13 @@ public class KernelVault(
 
     // Réglages (N12 à N14)
 
+    /**
+     * Une écriture chez la passerelle va AU BOUT, même si l'écran qui l'a lancée part : elle court sur [scope], qui
+     * survit à l'écran, et l'appelant n'attend que son issue (les `Task` non structurées d'iOS). Annuler l'appelant
+     * n'annule que l'attente — jamais une requête en vol, ni la relecture d'état qui la suit (relecture de la PR #24478).
+     */
+    private suspend fun <T> toTheEnd(block: suspend () -> T): T = scope.async { block() }.await()
+
     /** Nouveau code du coffre : nouvel enregistrement OPAQUE, MK ré-enveloppée. Aucun fichier n'est rechiffré. */
     public suspend fun changeVaultCode(code: String): Boolean = reRegister(VAULT, code, "code-changed", KernelCategoryMode.INHERITED) { exportKey ->
         (ring.masterKey() ?: throw KernelServiceError.SessionRequired).use { mk ->
@@ -470,22 +478,24 @@ public class KernelVault(
         }
 
     /** Retire le code propre : la catégorie hérite de nouveau du code du Kernel. */
-    public suspend fun removeOwnCode(category: KernelCategory): Boolean = working {
-        try {
-            val wrapped = (ring.masterKey() ?: throw KernelServiceError.SessionRequired).use { mk ->
-                categoryKey(category).use { KernelCrypto.wrapCategoryKey(it, mk, category.name) }
+    public suspend fun removeOwnCode(category: KernelCategory): Boolean = toTheEnd {
+        working {
+            try {
+                val wrapped = (ring.masterKey() ?: throw KernelServiceError.SessionRequired).use { mk ->
+                    categoryKey(category).use { KernelCrypto.wrapCategoryKey(it, mk, category.name) }
+                }
+                val token = session()
+                withOwnEcho("category-code-changed") { origin ->
+                    service.codeFinish(category.name, KernelCategoryMode.INHERITED, null, wrapped, token, origin)
+                }
+                refresh()
+                true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                handle(error)
+                false
             }
-            val token = session()
-            withOwnEcho("category-code-changed") { origin ->
-                service.codeFinish(category.name, KernelCategoryMode.INHERITED, null, wrapped, token, origin)
-            }
-            refresh()
-            true
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            handle(error)
-            false
         }
     }
 
@@ -506,21 +516,23 @@ public class KernelVault(
         wrap: (ByteArray) -> String,
     ): Boolean {
         val opaque = opaque ?: return false
-        return working {
-            try {
-                val token = session()
-                val registration = opaque.startRegistration(code)
-                val response = service.codeStart(target, registration.request, token)
-                val finished = opaque.finishRegistration(code, registration.state, response)
-                val wrapped = (KernelBase64Url.decode(finished.exportKey) ?: return@working false).use { withContext(crypto) { wrap(it) } }
-                withOwnEcho(reason) { origin -> service.codeFinish(target, mode, finished.record, wrapped, token, origin) }
-                refresh()
-                true
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                handle(error)
-                false
+        return toTheEnd {
+            working {
+                try {
+                    val token = session()
+                    val registration = opaque.startRegistration(code)
+                    val response = service.codeStart(target, registration.request, token)
+                    val finished = opaque.finishRegistration(code, registration.state, response)
+                    val wrapped = (KernelBase64Url.decode(finished.exportKey) ?: return@working false).use { withContext(crypto) { wrap(it) } }
+                    withOwnEcho(reason) { origin -> service.codeFinish(target, mode, finished.record, wrapped, token, origin) }
+                    refresh()
+                    true
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    handle(error)
+                    false
+                }
             }
         }
     }
@@ -538,27 +550,33 @@ public class KernelVault(
         }
     }
 
-    public suspend fun attempts(): List<KernelAttemptRow> = try {
-        service.attempts(session())
+    /** N13 : un échec de lecture se DIT ([KernelAttemptsRead.Failed]) — il ne se confond pas avec un journal vide. */
+    public suspend fun attempts(): KernelAttemptsRead = try {
+        KernelAttemptsRead.Rows(service.attempts(session()))
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
         handle(error)
-        emptyList()
+        KernelAttemptsRead.Failed(KernelPhases.problem(error))
     }
 
-    /** N14 : le mot tapé est vérifié par l'écran, le mot de passe du compte par la passerelle. */
-    public suspend fun destroy(accountPassword: String): Boolean = working {
-        try {
-            service.destroy(accountPassword)
-            forgetKeys()
-            refresh()
-            true
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            handle(error)
-            false
+    /**
+     * N14 : le mot tapé est vérifié par l'écran, le mot de passe du compte par la passerelle. La relecture qui suit va au
+     * bout ([toTheEnd]) : c'est elle qui rend « Kernel détruit », sans attendre l'écho `kernel:state`.
+     */
+    public suspend fun destroy(accountPassword: String): Boolean = toTheEnd {
+        working {
+            try {
+                service.destroy(accountPassword)
+                forgetKeys()
+                refresh()
+                true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                handle(error)
+                false
+            }
         }
     }
 

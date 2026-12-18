@@ -1,7 +1,11 @@
 package me.meeshy.app.kernel
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
@@ -9,6 +13,9 @@ import me.meeshy.core.kernel.screen.KernelSettingsPage
 import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
+import me.meeshy.core.kernel.vault.KernelAttemptsRead
+import me.meeshy.core.kernel.vault.KernelProblem
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -16,7 +23,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** #24428 — N12 et N13 : l'interrupteur « code propre » d'un dossier, et le journal des tentatives. */
+/**
+ * #24428 — N12 et N13 : l'interrupteur « code propre » d'un dossier, changer le code, le journal des tentatives, et la
+ * destruction rendue à l'écran racine. Relecture de la PR #24478 : l'issue d'une tentative se LIT, le journal dit son
+ * échec et se relit, un code refusé par la passerelle reste sur le pavé.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "en")
 class KernelSettingsScreenTest {
@@ -29,14 +40,34 @@ class KernelSettingsScreenTest {
         problem = null,
     )
 
-    private fun actions(removed: MutableList<KernelCategory> = mutableListOf(), rows: List<KernelAttemptRow> = emptyList()) =
-        KernelSettingsActions(
-            changeVaultCode = { true },
-            setOwnCode = { _, _ -> true },
-            removeOwnCode = { removed += it; true },
-            attempts = { rows },
-            destroy = { true },
-        )
+    private fun actions(
+        removed: MutableList<KernelCategory> = mutableListOf(),
+        rows: List<KernelAttemptRow> = emptyList(),
+        reads: () -> KernelAttemptsRead = { KernelAttemptsRead.Rows(rows) },
+        saved: MutableList<String> = mutableListOf(),
+        accepts: Boolean = true,
+        destroyAsked: () -> Unit = {},
+    ) = KernelSettingsActions(
+        changeVaultCode = { saved += it; accepts },
+        setOwnCode = { _, _ -> true },
+        removeOwnCode = { removed += it; true },
+        attempts = { reads() },
+        requestDestroy = destroyAsked,
+    )
+
+    private fun show(page: KernelSettingsPage, actions: KernelSettingsActions, pages: MutableList<KernelSettingsPage?> = mutableListOf()) {
+        compose.setContent {
+            CompositionLocalProvider(LocalReduceMotion provides true) {
+                MeeshyTheme { KernelSettings(page, facts(), actions, onPage = { pages += it }) }
+            }
+        }
+    }
+
+    private fun typeCode(code: String) {
+        code.forEach { compose.onNodeWithContentDescription(it.toString()).performClick() }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+    }
 
     @Test
     fun `turning on a folder's own code asks for that code before anything is sent`() {
@@ -84,6 +115,79 @@ class KernelSettingsScreenTest {
             compose.onAllNodesWithText("Lyon · 81.2.x.x · Pixel 9").fetchSemanticsNodes().isNotEmpty()
         }
         assertThat(compose.onAllNodesWithText("Pixel 9").fetchSemanticsNodes()).hasSize(1)
+    }
+
+    @Test
+    fun `each attempt says whether it succeeded or failed to the screen reader`() {
+        val rows = listOf(
+            KernelAttemptRow(kind = "unlock", success = false, at = "2026-12-18T10:00:00Z", device = "Pixel 9", location = "Lyon", ip = "81.2.x.x"),
+            KernelAttemptRow(kind = "unlock", success = true, at = "2026-12-18T10:05:00Z", device = "Pixel 8"),
+        )
+        show(KernelSettingsPage.Journal, actions(rows = rows))
+
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasText("Lyon · 81.2.x.x · Pixel 9") and hasStateDescription("Failed")).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertThat(compose.onAllNodes(hasText("Pixel 8") and hasStateDescription("Succeeded")).fetchSemanticsNodes()).hasSize(1)
+    }
+
+    @Test
+    fun `a journal that could not be read says why and reads again on Try again`() {
+        var calls = 0
+        val rows = listOf(KernelAttemptRow(kind = "unlock", success = true, at = "2026-12-18T10:05:00Z", device = "Pixel 9"))
+        show(
+            KernelSettingsPage.Journal,
+            actions(reads = { calls += 1; if (calls == 1) KernelAttemptsRead.Failed(KernelProblem.GENERIC) else KernelAttemptsRead.Rows(rows) }),
+        )
+
+        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText("Try again").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Try again").performClick()
+
+        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText("Pixel 9").fetchSemanticsNodes().isNotEmpty() }
+        assertThat(calls).isEqualTo(2)
+    }
+
+    @Test
+    fun `a new Kernel code typed twice is saved, then the settings come back`() {
+        val pages = mutableListOf<KernelSettingsPage?>()
+        val saved = mutableListOf<String>()
+        show(KernelSettingsPage.ChangeCode, actions(saved = saved), pages)
+
+        typeCode("975318")
+        typeCode("975318")
+
+        compose.waitUntil(timeoutMillis = 5_000) { pages.isNotEmpty() }
+        assertThat(saved).containsExactly("975318")
+        assertThat(pages).containsExactly(KernelSettingsPage.Main)
+    }
+
+    @Test
+    fun `a new code the gateway refuses stays on the pad and says so`() {
+        val pages = mutableListOf<KernelSettingsPage?>()
+        val saved = mutableListOf<String>()
+        show(KernelSettingsPage.ChangeCode, actions(saved = saved, accepts = false), pages)
+
+        typeCode("975318")
+        typeCode("975318")
+
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("An error occurred. Try again.").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertThat(saved).containsExactly("975318")
+        assertThat(pages).isEmpty()
+    }
+
+    @Test
+    fun `Destroy now hands the destruction to the Kernel screen instead of opening a settings page`() {
+        val pages = mutableListOf<KernelSettingsPage?>()
+        var asked = 0
+        show(KernelSettingsPage.Main, actions(destroyAsked = { asked += 1 }), pages)
+
+        compose.onNodeWithText("Destroy now").performClick()
+        compose.waitForIdle()
+
+        assertThat(asked).isEqualTo(1)
+        assertThat(pages).isEmpty()
     }
 
     @Test

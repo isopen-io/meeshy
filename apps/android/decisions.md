@@ -1357,3 +1357,29 @@ est transposé à Compose est dit ligne par ligne.
 - **Chaînes** : aucune clé ajoutée ni retirée, comme iOS.
 - **Photos** : `MapScreensPhotoTest` (entrée `map_photos`) reçoit le titre aux grains ville et quartier (plan, image), la
   fiche dense sous le spectre (niveau injecté) et l'action Bring à un, deux et sans limite, en clair et en sombre.
+
+## ADR-045 — Les clés du Kernel vivent en mémoire seulement : pas d'Android Keystore tant que rien ne se garde d'une session à l'autre (2026-12-18, #24428, relecture de la PR #24478)
+
+**Contexte.** La spécification du coffre Android (#21489) nommait « Keystore Android ». La conception § 5.3
+(`docs/product/kernel-attachements/conception.md`) ne prescrit pas de Keystore : la clé maîtresse et les clés de dossier
+se déballent à l'ouverture, sous une clé dérivée de l'`export_key` OPAQUE, et ne servent que le temps d'une ouverture.
+iOS ne les garde pas non plus (`KernelVaultModel`, aucun trousseau).
+
+**Décision.** Aucune clé du Kernel n'est persistée sur Android. Elles vivent dans `KernelKeyRing` (`:core:kernel`) et
+s'effacent quand on sort (écran quitté, arrière-plan, verrouillage, `kernel:state` d'un autre appareil) ; le clair ne vit
+que dans la composition. Rien ne se range dans l'Android Keystore, parce qu'il n'y a rien à y ranger : le Keystore
+protège une clé qui DOIT survivre au processus, et celles-ci ne le doivent pas.
+
+**Ce qui le tient.** `KernelNoDiskTest` (`:feature:kernel`) lit les sources du cœur, de l'écran et du transport, refuse
+toute API qui ferait sortir une donnée de la mémoire du processus (disque, préférences, base, Bundle d'état sauvegardé,
+`SavedStateHandle`, journal système, `FileProvider`, `ContentResolver`, presse-papiers), et nomme une par une les trois
+exceptions bénignes de l'état sauvegardé (un drapeau, la puce choisie, la position de défilement). Ses trois racines sont
+des entrées de sa tâche de test : un lot qui ne touche que l'une d'elles le rejoue.
+
+**Ce qui ferait revenir sur la décision.** Tout besoin de GARDER une clé d'une session à l'autre : un déverrouillage
+biométrique, une ouverture sans code dans une fenêtre de grâce, un dépôt hors ligne chiffré pour plus tard. La clé gardée
+irait alors dans l'Android Keystore (clé non exportable, `setUserAuthenticationRequired` pour la biométrie, invalidée à
+l'ajout d'une empreinte), et ce choix passerait par l'agent `auditeur-adversarial` avant toute fusion.
+
+**Statut.** accepté par le lot ; à trancher par l'agent `auditeur-adversarial` avant la fusion du lot dans `dev` (lot
+sensible : cryptographie). Cet ADR n'est pas un audit cryptographique tiers.

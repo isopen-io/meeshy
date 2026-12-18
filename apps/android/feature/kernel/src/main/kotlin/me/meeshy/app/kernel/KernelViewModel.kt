@@ -12,12 +12,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
+import me.meeshy.core.kernel.vault.KernelAttemptsRead
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelEntry
 import me.meeshy.core.kernel.vault.KernelPickEvent
+import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
 import me.meeshy.core.kernel.vault.KernelVault
 
@@ -81,6 +82,10 @@ class KernelViewModel @Inject constructor(
         vault?.refresh()
     }
 
+    /**
+     * Cette écriture et les trois suivantes vont au bout même si l'écran qui les attend part : le coffre les mène sur la
+     * portée qui survit à l'écran. `viewModelScope` ne suffirait pas — fermer la feuille l'annule.
+     */
     suspend fun destroy(accountPassword: String): Boolean = vault?.destroy(accountPassword) ?: false
 
     suspend fun changeVaultCode(code: String): Boolean = vault?.changeVaultCode(code) ?: false
@@ -89,7 +94,7 @@ class KernelViewModel @Inject constructor(
 
     suspend fun removeOwnCode(category: KernelCategory): Boolean = vault?.removeOwnCode(category) ?: false
 
-    suspend fun attempts(): List<KernelAttemptRow> = vault?.attempts().orEmpty()
+    suspend fun attempts(): KernelAttemptsRead = vault?.attempts() ?: KernelAttemptsRead.Failed(KernelProblem.UNAVAILABLE)
 
     suspend fun create(code: String): KernelCreateOutcome = vault?.create(code) ?: KernelCreateOutcome.FAILED
 

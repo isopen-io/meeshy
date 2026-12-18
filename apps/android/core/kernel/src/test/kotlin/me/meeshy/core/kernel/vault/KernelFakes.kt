@@ -55,6 +55,10 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     val attemptSessions = mutableListOf<String>()
     var onUnlockFinish: suspend () -> Unit = {}
     var onDownloadPart: suspend (Int) -> Unit = {}
+    var onStatus: suspend () -> Unit = {}
+    var onCodeFinish: suspend () -> Unit = {}
+    /** Posé : une destruction laisse sa trace, et l'état relu dit « détruit » plutôt que « aucun coffre ». */
+    var destroyedAt: String? = null
     private var sessions = 0
     private var logins = mutableMapOf<String, String>()
     private var clock = 0
@@ -65,8 +69,14 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
 
     private fun keys() = categories.map { (c, v) -> KernelSessionGrant.CategoryKey(c, v.first, v.second) }
 
-    override suspend fun status(): KernelStatus =
-        if (!hasVault) KernelStatus(state = KernelStatus.State.NO_VAULT)
+    override suspend fun status(): KernelStatus {
+        onStatus()
+        return currentStatus()
+    }
+
+    private fun currentStatus(): KernelStatus =
+        if (!hasVault) destroyedAt?.let { KernelStatus(state = KernelStatus.State.DESTROYED, destroyedAt = it, reason = "REQUEST") }
+            ?: KernelStatus(state = KernelStatus.State.NO_VAULT)
         else KernelStatus(
             state = KernelStatus.State.ACTIVE, ready = true, epoch = 1, consecutiveFailures = failures,
             attemptsBeforeNextConsequence = 3 - failures % 3,
@@ -113,6 +123,7 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     override suspend fun codeStart(target: String, registrationRequest: String, session: String) = "code-response"
 
     override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?): KernelStatus {
+        onCodeFinish()
         origins += origin
         if (target == "VAULT") {
             records["VAULT"] = registrationRecord!!
@@ -121,7 +132,7 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
             registrationRecord?.let { records[target] = it }
             categories[KernelCategory.valueOf(target)] = mode to wrappedKey
         }
-        return status()
+        return currentStatus()
     }
 
     override suspend fun createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String, cipherSize: Long, partCount: Int, session: String): KernelService.CreatedItem {

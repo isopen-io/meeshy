@@ -78,20 +78,21 @@ class KernelVaultSettingsTest {
     }
 
     @Test
-    fun `le journal des tentatives se lit sous la session du coffre, et jamais coffre ferme`() = runTest {
+    fun `le journal des tentatives se lit sous la session du coffre, et coffre ferme il dit pourquoi au lieu d'une liste vide`() = runTest {
         val gateway = FakeGateway().apply {
             attemptRows = listOf(KernelAttemptRow(kind = "unlock", success = false, at = "2026-12-13T10:00:00.000Z", device = "Pixel 9", location = "Lyon", ip = "81.2.x.x"))
         }
         val vault = vault(gateway)
         vault.create("246813")
 
-        assertThat(vault.attempts().single().location).isEqualTo("Lyon")
+        val read = vault.attempts()
+        assertThat(read).isInstanceOf(KernelAttemptsRead.Rows::class.java)
+        assertThat((read as KernelAttemptsRead.Rows).rows.single().location).isEqualTo("Lyon")
         assertThat(gateway.attemptSessions).hasSize(1)
 
         vault.leave().join()
-        assertThat(vault.attempts()).isEmpty()
+        assertThat(vault.attempts()).isEqualTo(KernelAttemptsRead.Failed(KernelProblem.LOCKED))
         assertThat(gateway.attemptSessions).hasSize(1)
-        assertThat(vault.state.value.lastError).isEqualTo(KernelProblem.LOCKED)
     }
 
     @Test

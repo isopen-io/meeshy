@@ -1,5 +1,9 @@
 package me.meeshy.app.kernel
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,8 +47,11 @@ import me.meeshy.core.kernel.vault.KernelPhase
 import me.meeshy.core.kernel.vault.KernelPhases
 import me.meeshy.core.kernel.vault.KernelVault
 import me.meeshy.feature.kernel.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -109,6 +116,8 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
         }
     }
 
+    // UN seul hôte de la destruction (N14), qu'on la demande de la pause ou des réglages : hissé au-dessus de la phase,
+    // il reste composé quand la destruction referme le coffre (Open → Loading → Destroyed) — relecture de la PR #24478.
     if (destroying) {
         KernelDestroyConfirm(
             isWorking = state.isWorking,
@@ -170,28 +179,44 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
                     exit = leave,
                 )
             }
-            val page = settings
-            if (page == null) {
-                homeState.SaveableStateProvider(HOME_STATE) { KernelHome(facts, thumbnails, actions) }
-            } else {
-                KernelSettings(
-                    page = page,
-                    facts = KernelSettingsFacts(
-                        modes = KernelCategory.entries.associateWith(vault::mode),
-                        isWorking = state.isWorking,
-                        problem = state.lastError,
-                    ),
-                    actions = remember(viewModel) {
-                        KernelSettingsActions(
-                            changeVaultCode = viewModel::changeVaultCode,
-                            setOwnCode = viewModel::setOwnCode,
-                            removeOwnCode = viewModel::removeOwnCode,
-                            attempts = viewModel::attempts,
-                            destroy = viewModel::destroy,
-                        )
-                    },
-                    onPage = { next -> settings = next?.takeIf { vault.isOpen } },
+            val settingsActions = remember(viewModel) {
+                KernelSettingsActions(
+                    changeVaultCode = viewModel::changeVaultCode,
+                    setOwnCode = viewModel::setOwnCode,
+                    removeOwnCode = viewModel::removeOwnCode,
+                    attempts = viewModel::attempts,
+                    requestDestroy = { destroying = true },
                 )
+            }
+            val reduce = LocalReduceMotion.current
+            AnimatedContent(
+                targetState = settings,
+                contentKey = { it == null },
+                transitionSpec = {
+                    val sign = if (targetState != null) 1 else -1
+                    meeshyContentTransform(
+                        reduce,
+                        slideInHorizontally(MeeshyMotion.springDefault()) { sign * it } togetherWith
+                            slideOutHorizontally(MeeshyMotion.springDefault()) { -sign * it / 3 },
+                    )
+                },
+                label = "kernel-home-settings",
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                if (page == null) {
+                    homeState.SaveableStateProvider(HOME_STATE) { KernelHome(facts, thumbnails, actions) }
+                } else {
+                    KernelSettings(
+                        page = page,
+                        facts = KernelSettingsFacts(
+                            modes = KernelCategory.entries.associateWith(vault::mode),
+                            isWorking = state.isWorking,
+                            problem = state.lastError,
+                        ),
+                        actions = settingsActions,
+                        onPage = { next -> settings = next?.takeIf { vault.isOpen } },
+                    )
+                }
             }
         }
     }
