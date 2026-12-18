@@ -4,14 +4,14 @@ import MeeshyUI
 
 /// **L'ancien bouton Envoyer** (#23151), dès que le champ a du contenu : un disque au dégradé de l'accent de la
 /// conversation et l'avion en papier. Son geste est la loi `ComposerSendPress` : toucher envoie ; appui bref puis
-/// glissé vertical règle la taille du texte, prévisualisée dans le champ, et lâcher envoie (#23152) ; appui long
-/// immobile ouvre les cadres à mots (#5326).
+/// glissé vertical règle la taille du texte, prévisualisée dans le champ, et lâcher envoie (#23152). L'appui long
+/// immobile n'ouvre rien : il est réservé à la programmation des messages (#24574) ; les cadres à mots vivent dans
+/// la feuille de l'appui long sur le sticker.
 struct ComposerSendButton: View {
     let tint: Color
     let secondary: Color
     let isEnabled: Bool
     var scalesText = false
-    var onTextStickers: (() -> Void)?
     var onScalePreview: (Int) -> Void = { _ in }
     let onSend: (Int?) -> Void
 
@@ -27,13 +27,10 @@ struct ComposerSendButton: View {
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance: 0).onChanged(track).onEnded { _ in finish() },
                      including: isEnabled ? .all : .none)
-            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in openTextStickers() },
-                                 including: isEnabled ? .all : .none)
             .accessibilityElement()
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(String(localized: "composer.send.label", defaultValue: "Envoyer le message", bundle: .main))
             .accessibilityAction { if isEnabled { onSend(nil) } }
-            .modifier(ComposerTextStickersAction(perform: onTextStickers))
             .modifier(ComposerSendScaleActions(isOn: scalesText && isEnabled, onSend: onSend))
             .transition(.composerTourbillon)
             .accessibilityIdentifier(MeeshyA11yID.composerSend)
@@ -77,15 +74,6 @@ struct ComposerSendButton: View {
         case .none: if wasScaling { onScalePreview(0) }
         }
     }
-
-    private func openTextStickers() {
-        guard let onTextStickers else { return }
-        var current = press ?? ComposerSendPress(scales: scalesText)
-        guard current.longPressFired() else { return }
-        press = current
-        HapticFeedback.medium()
-        onTextStickers()
-    }
 }
 
 /// Les deux paliers au lecteur d'écran (#23152) : « Envoyer en plus grand », « Envoyer en plus petit ».
@@ -117,9 +105,10 @@ struct ComposerTrailingActions: View {
     let secondary: Color
     let isEnabled: Bool
     let onOpenSticker: () -> Void
-    var onInstants: () -> Void = {}
+    /// L'appui long sur le sticker, suggéré ou générique : la feuille des stickers vivants (#24574) ; `nil` quand
+    /// la barre ne sert pas l'onglet Stickers.
+    var onLiveStickers: (() -> Void)?
     var onEmojiRail: () -> Void = {}
-    let onTextStickers: (() -> Void)?
     var scalesText = false
     /// Le palier de taille du texte en attente (#23152) : le glissé le prévisualise, l'envoi le transmet.
     var textScale: Binding<Int> = .constant(0)
@@ -136,19 +125,20 @@ struct ComposerTrailingActions: View {
     @ViewBuilder
     private func actions(_ items: [ComposerTrailingSlot.Item]) -> some View {
         if let sticker, items.contains(.sticker) {
-            ComposerSuggestedStickerButton(pick: sticker, onOpen: onOpenSticker, onInstants: onInstants)
+            ComposerSuggestedStickerButton(pick: sticker, onOpen: onOpenSticker, onLiveStickers: onLiveStickers)
         } else if stickerDoor, items.contains(.sticker) {
-            // C3 : toucher pose la rangée d'emojis, l'appui long ouvre le panneau en grand.
+            // C3 : toucher pose la rangée d'emojis ; l'appui long ouvre les stickers vivants (#24574), à défaut
+            // les emojis en grand.
             ComposerHoldButton(label: String(localized: "composer.attach.sticker", defaultValue: "Sticker", bundle: .main),
-                               holdName: String(localized: "composer.emoji.large", defaultValue: "Ouvrir les emojis en grand", bundle: .main),
-                               onTap: onEmojiRail, onHold: onOpenSticker) {
+                               holdName: onLiveStickers == nil ? Self.largeEmojisName : ComposerSuggestedStickerButton.liveStickersActionName,
+                               onTap: onEmojiRail, onHold: onLiveStickers ?? onOpenSticker) {
                 ComposerGlassDoorGlyph(symbol: ComposerDrawerTab.stickers.systemImage, tint: tint)
             }
             .meeshyPopTransition()
         }
         if items.contains(.send) {
             ComposerSendButton(tint: tint, secondary: secondary, isEnabled: isEnabled, scalesText: scalesText,
-                               onTextStickers: onTextStickers, onScalePreview: { textScale.wrappedValue = $0 }) { step in
+                               onScalePreview: { textScale.wrappedValue = $0 }) { step in
                 if let step { textScale.wrappedValue = step }
                 onSend()
             }
@@ -156,5 +146,9 @@ struct ComposerTrailingActions: View {
         if items.contains(.saveEdit) {
             ComposerSaveEditButton(tint: tint, isEnabled: isEnabled, action: onSend)
         }
+    }
+
+    private static var largeEmojisName: String {
+        String(localized: "composer.emoji.large", defaultValue: "Ouvrir les emojis en grand", bundle: .main)
     }
 }
