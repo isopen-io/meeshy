@@ -7,11 +7,15 @@ import me.meeshy.sdk.model.ObjectIdGuard
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.DeliveryStatus
 
-/** What [MessageMenuEntries] reads of a bubble: the reader's facts, never a rule. */
+/**
+ * What [MessageMenuEntries] reads of a bubble: the reader's facts, never a rule. [offersKernel] is the Kernel being
+ * there to keep (#24445); the bubble adds that its only piece has an address in clear ([onlyKernelKeepRequest]).
+ */
 internal fun BubbleContent.menuEntryFacts(
     hasThread: Boolean,
     conversationIsEndToEnd: Boolean,
     nowMillis: Long,
+    offersKernel: Boolean = false,
 ): MessageMenuEntries.Facts {
     val source = originalText ?: text
     return MessageMenuEntries.Facts(
@@ -29,6 +33,7 @@ internal fun BubbleContent.menuEntryFacts(
         hasThread = hasThread,
         pieces = menuPieces,
         exits = exitOffer,
+        offersKernel = offersKernel && onlyKernelKeepRequest != null,
     )
 }
 

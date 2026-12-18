@@ -1,0 +1,152 @@
+package me.meeshy.app.chat
+
+import com.google.common.truth.Truth.assertThat
+import me.meeshy.app.chat.piece.PieceOverlayModel
+import me.meeshy.core.kernel.keep.KernelKeepSource
+import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.model.PinAction
+import me.meeshy.sdk.model.piece.MessagePieceTarget
+import me.meeshy.ui.component.bubble.BubbleAudio
+import me.meeshy.ui.component.bubble.BubbleContent
+import me.meeshy.ui.component.bubble.BubbleFile
+import me.meeshy.ui.component.bubble.BubbleImage
+import org.junit.Test
+
+/**
+ * #24445 — « Ajouter au Kernel » dans le menu d'un message (G1, G8) et dans l'aperçu d'une pièce : juste après
+ * « Enregistrer », pour la seule pièce en clair d'un message, et seulement quand le Kernel est là pour garder.
+ */
+class ChatKernelKeepTest {
+
+    private fun bubble(
+        images: List<BubbleImage> = emptyList(),
+        files: List<BubbleFile> = emptyList(),
+        audios: List<BubbleAudio> = emptyList(),
+        isViewOnce: Boolean = false,
+        isDeleted: Boolean = false,
+        isEndToEndSealed: Boolean = false,
+    ) = BubbleContent(
+        messageId = "665f1c2ab3e4d5f6a7b8c9d0",
+        text = "",
+        isOutgoing = false,
+        isTranslated = false,
+        originalText = null,
+        senderName = null,
+        showSenderName = false,
+        isEdited = false,
+        isDeleted = isDeleted,
+        createdAtIso = null,
+        images = images,
+        files = files,
+        audios = audios,
+        isViewOnce = isViewOnce,
+        isEndToEndSealed = isEndToEndSealed,
+    )
+
+    private val photo = BubbleImage(attachmentId = "a1", url = "https://gate.meeshy.me/f/a1.jpg", width = 800, height = 600)
+    private val contract = BubbleFile(attachmentId = "a2", name = "contrat.pdf", url = "https://gate.meeshy.me/f/a2.pdf", mimeType = "application/pdf")
+    private val voice = BubbleAudio(
+        attachmentId = "a3", url = "https://gate.meeshy.me/f/a3-fr.mp3", originalUrl = "https://gate.meeshy.me/f/a3.m4a", durationSeconds = 12,
+    )
+
+    private fun menu(bubble: BubbleContent, offersKernel: Boolean) = MessageActionMenu.actions(
+        bubble.actionContext(
+            canWrite = true,
+            pinAction = PinAction.Pin,
+            hostedEntries = MessageAction.entries.toSet(),
+            offersKernel = offersKernel,
+        ),
+    )
+
+    @Test
+    fun `the menu of a single photo offers it right after Save when the Kernel is there`() {
+        val actions = menu(bubble(images = listOf(photo)), offersKernel = true)
+
+        assertThat(actions.indexOf(MessageAction.KeepInKernel)).isEqualTo(actions.indexOf(MessageAction.SaveMedia) + 1)
+    }
+
+    @Test
+    fun `a document and a sound are kept too, without being saved to the gallery`() {
+        assertThat(menu(bubble(files = listOf(contract)), offersKernel = true)).contains(MessageAction.KeepInKernel)
+        assertThat(menu(bubble(audios = listOf(voice)), offersKernel = true)).contains(MessageAction.KeepInKernel)
+    }
+
+    @Test
+    fun `without the Kernel, the verb does not exist`() {
+        assertThat(menu(bubble(images = listOf(photo)), offersKernel = false)).doesNotContain(MessageAction.KeepInKernel)
+    }
+
+    @Test
+    fun `a protected, sealed, removed or multiple piece offers nothing to keep`() {
+        val withheld = listOf(
+            bubble(images = listOf(photo.copy(isBlurred = true))),
+            bubble(images = listOf(photo.copy(isViewOnce = true))),
+            bubble(images = listOf(photo.copy(isProtected = true))),
+            bubble(images = listOf(photo), isViewOnce = true),
+            bubble(files = listOf(contract.copy(isSealed = true, url = null))),
+            bubble(images = listOf(photo), isEndToEndSealed = true),
+            bubble(images = listOf(photo), isDeleted = true),
+            bubble(images = listOf(photo, photo.copy(attachmentId = "a9"))),
+            bubble(images = listOf(photo.copy(url = "file:///data/user/0/me.meeshy.app/cache/a1.jpg"))),
+        )
+        withheld.forEach { assertThat(menu(it, offersKernel = true)).doesNotContain(MessageAction.KeepInKernel) }
+    }
+
+    @Test
+    fun `the request carries what the bubble knows of its only piece, from the conversation`() {
+        val image = checkNotNull(bubble(images = listOf(photo)).onlyKernelKeepRequest)
+        assertThat(image.url).isEqualTo(photo.url)
+        assertThat(image.source).isEqualTo(KernelKeepSource.CONVERSATION)
+        assertThat(image.mimeType).isEqualTo("image/*")
+        assertThat(image.width).isEqualTo(800)
+
+        val document = checkNotNull(bubble(files = listOf(contract)).onlyKernelKeepRequest)
+        assertThat(document.name).isEqualTo("contrat.pdf")
+        assertThat(document.mimeType).isEqualTo("application/pdf")
+    }
+
+    @Test
+    fun `a sound is kept by its original voice, never by the translated track the bubble plays`() {
+        val sound = checkNotNull(bubble(audios = listOf(voice)).onlyKernelKeepRequest)
+
+        assertThat(sound.url).isEqualTo("https://gate.meeshy.me/f/a3.m4a")
+        assertThat(sound.durationMs).isEqualTo(12_000L)
+    }
+
+    @Test
+    fun `the verb stays among the first actions, next to Save`() {
+        val tiers = MessageActionResolver.split(menu(bubble(images = listOf(photo)), offersKernel = true))
+
+        assertThat(tiers.primary).contains(MessageAction.KeepInKernel)
+    }
+
+    private fun piece(id: String, mime: String = "image/jpeg") =
+        ApiMessageAttachment(id = id, mimeType = mime, fileUrl = "/full/$id", originalName = "$id.jpg", width = 400, height = 300)
+
+    private fun overlay(vararg pieces: ApiMessageAttachment) = checkNotNull(
+        PieceOverlayModel.of(
+            ApiMessage(id = "m1", conversationId = "c1", senderId = "u", content = "", attachments = pieces.toList()),
+            pieces.first().id,
+            canReply = true,
+        ) { "https://cdn$it" },
+    )
+
+    @Test
+    fun `the preview of a piece offers it after Save only when the Kernel is there`() {
+        val model = overlay(piece("a"), piece("b"))
+
+        val offered = model.actionsFor(0, kernelOffered = true)
+        assertThat(offered.indexOf(MessagePieceTarget.Action.KEEP_IN_KERNEL)).isEqualTo(offered.indexOf(MessagePieceTarget.Action.SAVE) + 1)
+        assertThat(model.actionsFor(0)).doesNotContain(MessagePieceTarget.Action.KEEP_IN_KERNEL)
+    }
+
+    @Test
+    fun `the page shown is kept under its own name and type`() {
+        val request = checkNotNull(overlay(piece("a"), piece("b", mime = "video/mp4")).pages[1].kernelKeepRequest)
+
+        assertThat(request.url).isEqualTo("https://cdn/full/b")
+        assertThat(request.name).isEqualTo("b.jpg")
+        assertThat(request.mimeType).isEqualTo("video/mp4")
+    }
+}
