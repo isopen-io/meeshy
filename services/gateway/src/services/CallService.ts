@@ -1561,6 +1561,7 @@ export class CallService {
     // CallSession.version so a concurrent joiner can't silently slip past
     // the cap check above (see joinCallAttempt's doc comment).
     const versionConflict = Symbol('versionConflict');
+    const ringJoinedAt = ringJoinStamp(data.onRing);
     const outcome = await this.prisma.$transaction(async (tx) => {
       // Create participant. See the C5 note on the initiator's `create` above
       // — `leftAt: null` must be explicit or later `findFirst({ leftAt: null })`
@@ -1572,7 +1573,7 @@ export class CallService {
           role: ParticipantRole.participant,
           leftAt: null,
           answeredAt: null,
-          ringJoinedAt: ringJoinStamp(data.onRing),
+          ringJoinedAt,
           isAudioEnabled: settings?.audioEnabled ?? true,
           isVideoEnabled: isVideoCall ? (settings?.videoEnabled ?? true) : false
         }
