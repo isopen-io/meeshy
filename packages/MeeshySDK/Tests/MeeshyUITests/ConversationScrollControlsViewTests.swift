@@ -152,6 +152,17 @@ final class ConversationScrollControlsViewTests: XCTestCase {
         )
     }
 
+    /// Retour porteur (#24679) : dans la pastille de frappe, le visage de l'auteur suffit — ni pastille de
+    /// présence (les points disent déjà qu'il est là), ni contour équipé.
+    func test_typingFace_showsTheBareAvatar_withoutPresenceNorRing() throws {
+        let source = try sdkSource("Sources/MeeshyUI/Conversation/ConversationScrollControlsView.swift")
+        guard let start = source.range(of: "private func typingFace(") else { return XCTFail("typingFace introuvable") }
+        let face = source[start.upperBound...].prefix(600)
+        XCTAssertTrue(face.contains("MeeshyAvatar("))
+        XCTAssertFalse(face.contains("presenceState:"), "aucune présence sur le visage de frappe")
+        XCTAssertFalse(face.contains("ring:"), "aucun contour équipé sur le visage de frappe")
+    }
+
     /// Et la pile RESTE montée : retirer le texte ne doit pas retirer l'annonce.
     /// Sans cette moitié, le témoin ci-dessus passerait au vert sur une rangée
     /// de frappe entièrement supprimée.
