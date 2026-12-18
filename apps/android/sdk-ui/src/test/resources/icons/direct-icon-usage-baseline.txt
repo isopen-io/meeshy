@@ -29,7 +29,6 @@ feature/calls/src/main/kotlin/me/meeshy/app/calls/CallPill.kt
 feature/calls/src/main/kotlin/me/meeshy/app/calls/CallPillControls.kt
 feature/calls/src/main/kotlin/me/meeshy/app/calls/CallPillModel.kt
 feature/calls/src/main/kotlin/me/meeshy/app/calls/CallPillPanel.kt
-feature/calls/src/main/kotlin/me/meeshy/app/calls/CallQualityFeedbackSheet.kt
 feature/calls/src/main/kotlin/me/meeshy/app/calls/CallRemoteVideoSurfaceView.kt
 feature/calls/src/main/kotlin/me/meeshy/app/calls/CallStage.kt
 feature/calls/src/main/kotlin/me/meeshy/app/calls/CallTypeBadge.kt

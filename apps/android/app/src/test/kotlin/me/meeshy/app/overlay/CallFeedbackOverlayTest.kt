@@ -1,9 +1,9 @@
 package me.meeshy.app.overlay
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
 import androidx.navigation.NavHostController
 import androidx.test.core.app.ApplicationProvider
@@ -77,18 +77,29 @@ class CallFeedbackOverlayTest {
     @Test
     fun `nothing is drawn before a call asks`() {
         show()
-        compose.onNodeWithText("Not now").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Not now").assertDoesNotExist()
     }
 
     @Test
     fun `a lost call shows the card and a good rating goes out and closes it`() {
         endLostCall()
         show()
-        compose.onNodeWithText("Not now").assertIsDisplayed()
-        compose.onNodeWithContentDescription("5 of 5 stars").performClick()
+        compose.onNodeWithText("How was your call with Ana?").assertIsDisplayed()
+        compose.onNodeWithContentDescription("5 out of 5").performClick()
         compose.waitForIdle()
         assertThat(sent.single().rating).isEqualTo(5)
-        compose.onNodeWithText("Not now").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Not now").assertDoesNotExist()
+    }
+
+    @Test
+    fun `Not now closes the card without sending anything`() {
+        endLostCall()
+        show()
+        compose.onNodeWithContentDescription("Not now").performClick()
+        compose.waitForIdle()
+        assertThat(sent).isEmpty()
+        assertThat(controller.prompt.value).isNull()
+        compose.onNodeWithText("How was your call with Ana?").assertDoesNotExist()
     }
 
     @Test
@@ -101,9 +112,9 @@ class CallFeedbackOverlayTest {
             ),
         )
         show()
-        compose.onNodeWithText("Not now").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Not now").assertDoesNotExist()
         holder.publish(null)
         compose.waitForIdle()
-        compose.onNodeWithText("Not now").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Not now").assertIsDisplayed()
     }
 }
