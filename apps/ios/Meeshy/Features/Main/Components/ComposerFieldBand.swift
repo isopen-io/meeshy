@@ -86,6 +86,8 @@ struct ComposerFieldBand<Options: View>: View {
     let mentions: ComposerMentionSource?
     var emojisAtRest = true
     var engaged = true
+    /// L'icône emoji a été touchée : la rangée paraît même sans mot qui appelle un emoji.
+    var railOpen = false
     /// Le (+) fixe au bout de la rangée d'emojis, qui ouvre le panneau d'emojis (#24356, F1) ; `nil` : aucun.
     var onMoreEmojis: (() -> Void)? = nil
     let onInsertEmoji: (String) -> Void
@@ -109,7 +111,8 @@ struct ComposerFieldBand<Options: View>: View {
     }
 
     private func content(mentionsOpen: Bool, memberIds: Set<String>) -> ComposerFieldBandContent<Options> {
-        let emojis = ComposerTextEmojis.suggestions(reading: reading, recents: fallbackEmojis, defaults: ComposerTextEmojis.everyday)
+        let emojis = ComposerTextEmojis.band(reading: reading, railOpen: railOpen, recents: fallbackEmojis,
+                                             defaults: ComposerTextEmojis.everyday)
         return ComposerFieldBandContent(
             occupant: .resolve(recording: recording, panelOpen: panelOpen, optionsOpen: optionsOpen, mentionsOpen: mentionsOpen,
                                mentionTyped: ComposerMentionQuery.trailingHandle(in: text) != nil,
@@ -194,7 +197,7 @@ struct ComposerFieldBandContent<Options: View>: View {
             }
             .padding(.horizontal, ComposerFieldBandEmojiRow.edgeInset)
         }
-        .mask(ComposerFieldBandEmojiRow.edgeFade)
+        .composerBandEdgeFade()
         .frame(height: 44)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "composer.textEmojis.row", defaultValue: "Emojis suggérés", bundle: .main))
@@ -211,5 +214,13 @@ enum ComposerFieldBandEmojiRow {
         LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.07),
                                .init(color: .black, location: 0.93), .init(color: .clear, location: 1)],
                        startPoint: .leading, endPoint: .trailing)
+    }
+}
+
+extension View {
+    /// **Toute rangée qui défile dans la bande se fond à ses bords** (retour porteur) :
+    /// emojis, mentions, durées de l'éphémère — un seul fondu, celui de la rangée d'emojis.
+    func composerBandEdgeFade() -> some View {
+        mask(ComposerFieldBandEmojiRow.edgeFade)
     }
 }
