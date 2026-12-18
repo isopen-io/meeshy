@@ -156,7 +156,7 @@ private fun KernelKeepHeader(items: List<KernelIncoming>) {
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(HEADER_TILE)
-                    .background(MeeshyTheme.tokens.surfaceSecondary, RoundedCornerShape(MeeshyRadius.md)),
+                    .background(MeeshyTheme.tokens.surfaceFill, RoundedCornerShape(MeeshyRadius.md)),
             ) {
                 Icon(categoryIcon(items.first().category), contentDescription = null, tint = MeeshyPalette.Indigo400)
             }
