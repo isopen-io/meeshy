@@ -295,6 +295,10 @@
     <string name="settings_notifications_title">Mitteilungen</string>
     <string name="settings_open_source_licenses">Open-Source-Lizenzen</string>
     <string name="settings_packs_domain">Pakettyp</string>
+    <string name="settings_privacy_calls">Anrufe</string>
+    <string name="settings_privacy_calls_hide_ip">Meine IP-Adresse verbergen</string>
+    <string name="settings_privacy_calls_hide_ip_info">Deine Anrufe laufen über ein Meeshy-Relais: Dein Gegenüber sieht deine IP-Adresse nicht. Die Verbindung kann etwas langsamer sein. Diese Einstellung gilt für dieses Gerät.</string>
+    <string name="settings_privacy_calls_hide_ip_question">Was bewirkt „Meine IP-Adresse verbergen“?</string>
     <string name="settings_privacy_policy">Datenschutzrichtlinie</string>
     <string name="settings_privacy_title">Datenschutz</string>
     <string name="settings_push_notifications">Push-Benachrichtigungen</string>

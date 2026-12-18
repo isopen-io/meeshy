@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { ActiveCall, CallMember, CallQuality } from './call-store';
-import { reducedFrameOf, REDUCED_STATE_KEY } from './call-reduced-frame';
+import { reducedFrameOf } from './call-reduced-frame';
+import { CALL_STATE_ICON_KEY, CALL_STATE_ICON_ORDER } from './call-state-icon';
 
 /**
  * **#24128 — CE QUE MONTRE L'APPEL RÉDUIT, ET RIEN D'AUTRE** (directive porteur du 2026-12-16) :
@@ -86,7 +87,16 @@ describe('UNE icône d’état anormal, la plus grave d’abord', () => {
     expect(reducedFrameOf(call({ isGroup: true, members: { 'u-a': peer({ micMuted: true }), 'u-b': peer({ userId: 'u-b' }) } }), true).abnormal).toBeNull();
   });
 
-  test('chaque état se nomme par une clé déjà dite ailleurs dans l’appel', () => {
-    expect(REDUCED_STATE_KEY).toEqual({ reconnecting: 'call.reconnecting', offline: 'common.offline', 'weak-network': 'call.quality.poor', 'peer-muted': 'call.peer.muted', 'mic-muted': 'call.mic.muted' });
+  test('chaque état est une icône d’état de l’appel (#24129, `CallReducedFrame.abnormal: CallStateIcon?` d’iOS) : un seul vocabulaire, un seul nom accessible', () => {
+    const states = [
+      reducedFrameOf(call({ phase: { kind: 'reconnecting' } }), true).abnormal,
+      reducedFrameOf(call(), false).abnormal,
+      reducedFrameOf(call({ members: { 'u-a': peer({ weakNetwork: true }) } }), true).abnormal,
+      reducedFrameOf(call({ members: { 'u-a': peer({ micMuted: true }) } }), true).abnormal,
+      reducedFrameOf(call({ micMuted: true }), true).abnormal,
+    ];
+    expect(states).toEqual(['reconnecting', 'offline', 'weak-network', 'peer-muted', 'mic-muted']);
+    expect(states.every((state) => state !== null && CALL_STATE_ICON_ORDER.includes(state))).toBe(true);
+    expect(CALL_STATE_ICON_KEY).toMatchObject({ reconnecting: 'call.reconnecting', offline: 'common.offline', 'weak-network': 'call.quality.poor', 'peer-muted': 'call.peer.muted', 'mic-muted': 'call.mic.muted' });
   });
 });

@@ -11,6 +11,7 @@ enum class CallFailureReason(val token: String) {
     ConnectTimedOut("connect timed out"),
     JoinRefused("join refused"),
     MediaSetup("media setup failed"),
+    RelayUnavailable("relay unavailable"),
     Unknown("failed"),
     ;
 

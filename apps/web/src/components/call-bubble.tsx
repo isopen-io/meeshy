@@ -34,7 +34,8 @@ import { browserPreferenceStorage } from '@/lib/calls/call-devices';
 import { reducedTitle } from '@/lib/calls/call-header';
 import { cachedCallNames } from '@/lib/calls/call-header-names';
 import { pipOpenStore, remoteSource } from '@/lib/calls/call-pip';
-import { reducedFrameOf, REDUCED_STATE_KEY, type ReducedState } from '@/lib/calls/call-reduced-frame';
+import { reducedFrameOf, type ReducedState } from '@/lib/calls/call-reduced-frame';
+import { CALL_STATE_ICON_KEY } from '@/lib/calls/call-state-icon';
 import { peerColor } from '@/lib/calls/call-speaker-color';
 import { callStore, type ActiveCall } from '@/lib/calls/call-store';
 import { translate } from '@/lib/i18n-catalog';
@@ -99,7 +100,7 @@ const DISC = 'grid size-7 place-items-center rounded-full text-on-media';
 
 /** L'état anormal le plus grave, en icône nommée (et sa bulle d'aide) ; il ne prend aucun toucher. */
 function BubbleState({ state, language }: { readonly state: ReducedState; readonly language: InterfaceLanguage }) {
-  const label = translate(language, REDUCED_STATE_KEY[state]);
+  const label = translate(language, CALL_STATE_ICON_KEY[state]);
   return (
     <MeeshyGlass as="span" tone="deep" density="dense" role="img" aria-label={label} title={label} className={`pointer-events-none absolute end-1 top-1 z-20 ${DISC}`} data-call-bubble-state={state}>
       <GlyphSvg glyph={STATE_GLYPH[state]} size={15} />

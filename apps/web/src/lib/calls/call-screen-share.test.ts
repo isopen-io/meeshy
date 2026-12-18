@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import { decodeMediaToggled } from './call-decode';
 import { pipSource } from './call-pip';
 import type { CallMember } from './call-store';
-import { callLayout, canShareScreen, screenSharer, statusPills } from './call-view';
+import { callStateIcons } from './call-state-icon';
+import { callLayout, canShareScreen, screenSharer } from './call-view';
 
 /**
  * LE PARTAGE D'ÉCRAN, SANS ÉCRAN (#8063) — ce que la passerelle annonce
@@ -51,7 +52,7 @@ describe('la disposition quand un pair partage', () => {
 
 describe('ce que voit celui qui partage', () => {
   test('« Écran partagé » n’est plus une pastille : c’est un bandeau sous l’en-tête (P16.4)', () => {
-    expect(statusPills({ micMuted: false, screenSharing: true, members: {}, quality: null, isGroup: false })).toEqual([]);
+    expect(callStateIcons({ phase: { kind: 'connected' }, micMuted: false, members: {}, quality: null, isGroup: false }, { online: true, signalingConnected: true, layout: 'screen' })).toEqual([]);
   });
 });
 

@@ -12,6 +12,12 @@ sealed class WebRtcError(message: String, cause: Throwable? = null) : Exception(
     /** `configure` a échoué : la fabrique n'a pas rendu de pair, l'installation de l'appel est abandonnée. */
     class ConfigureFailed(val detail: String) : WebRtcError("Failed to create peer connection: $detail")
 
+    /**
+     * « Masquer mon adresse IP » est actif et aucun relais TURN n'est servi (#22325) : l'appel échoue plutôt que de
+     * révéler l'adresse. Le message est le jeton de [CallFailureReason.RelayUnavailable], que l'écran de fin dit.
+     */
+    class RelayRequired : WebRtcError(CallFailureReason.RelayUnavailable.token)
+
     /** La description distante est refusée AVANT d'atteindre libwebrtc. */
     class InvalidRemoteDescription(val reason: SdpRejection) : WebRtcError("Invalid remote SDP: ${reason.name}")
 
