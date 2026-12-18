@@ -6,6 +6,8 @@ enum APIMessageUpsert {
     struct Context: Sendable {
         let currentUserId: String?
         let preferredLanguages: [String]
+        /// La mémoire du compte : cette conversation est-elle apprise chiffrée de bout en bout (#24408) ?
+        var conversationSeals: ServedSignalAdmission.ConversationSeals? = nil
     }
 
     struct PendingMutations: Sendable {
@@ -52,14 +54,43 @@ enum APIMessageUpsert {
 
     static func upsertBatch(_ apiMessages: [APIMessage], context: Context, in db: Database) throws -> Set<String> {
         let pending = PendingMutations.load(db)
+        let sealed = try sealedConversations(of: apiMessages, context: context, in: db)
         let encoder = JSONEncoder()
         var changedConversationIds: Set<String> = []
         for api in apiMessages {
-            if let conversationId = try upsertOne(api, context: context, pending: pending, encoder: encoder, in: db) {
+            let changed = try upsertOne(
+                api, context: context, pending: pending, encoder: encoder,
+                conversationSealed: sealed.contains(api.conversationId), in: db
+            )
+            if let conversationId = changed {
                 changedConversationIds.insert(conversationId)
             }
         }
         return changedConversationIds
+    }
+
+    /// Les conversations du lot apprises chiffrées de bout en bout : par la mémoire du compte, par une ligne chiffrée
+    /// que la base tient déjà, ou par une ligne chiffrée que ce lot apporte. Le lot se juge d'un bloc, quel que soit
+    /// l'ordre de ses messages (#24408).
+    static func sealedConversations(of apiMessages: [APIMessage], context: Context, in db: Database) throws -> Set<String> {
+        let broughtSealed = Set(apiMessages.filter {
+            EndToEndDiskPlaintextLaw.sealsContent(isEncrypted: $0.isEncrypted ?? false, encryptionMode: $0.encryptionMode)
+        }.map(\.conversationId))
+        return try Set(apiMessages.map(\.conversationId)).filter { conversationId in
+            try broughtSealed.contains(conversationId)
+                || ServedSignalRows.conversationSealed(conversationId, remembered: context.conversationSeals, in: db)
+        }
+    }
+
+    /// Un message servi pour la PREMIÈRE fois : scellé, ou rangé dans une conversation apprise chiffrée, il entre sans
+    /// les réactions que la charge lui prête (`ServedSignalAdmission`, #24408). L'épingle servie ne s'écrit jamais.
+    static func firstServed(_ record: MessageRecord, api: APIMessage, conversationSealed: Bool) -> MessageRecord {
+        guard !ServedSignalAdmission.applies(conversationSealed: conversationSealed, to: api) else { return record }
+        var bare = record
+        bare.reactionsJson = nil
+        bare.reactionCount = 0
+        bare.currentUserReactionsJson = nil
+        return bare
     }
 
     static func upsertOne(
@@ -67,6 +98,7 @@ enum APIMessageUpsert {
         context: Context,
         pending: PendingMutations,
         encoder: JSONEncoder,
+        conversationSealed: Bool = false,
         in db: Database
     ) throws -> String? {
         let incoming = columns(for: api, context: context, encoder: encoder)
@@ -78,12 +110,16 @@ enum APIMessageUpsert {
         let changedConversationId: String?
         let settled: MessageRecord
         if let existing = try existingRecord(for: api, in: db) {
-            let updated = merged(existing, api: api, columns: incoming, reply: reply, pending: pending)
+            let updated = merged(
+                existing, api: api, columns: incoming, reply: reply, pending: pending, conversationSealed: conversationSealed
+            )
             let written = try persistMerged(updated, before: existing, api: api, in: db)
             changedConversationId = written ? api.conversationId : nil
             settled = updated
         } else {
-            let record = inserted(api: api, columns: incoming, reply: reply)
+            let record = firstServed(
+                inserted(api: api, columns: incoming, reply: reply), api: api, conversationSealed: conversationSealed
+            )
             try persistInserted(record, api: api, in: db)
             changedConversationId = api.conversationId
             settled = record
