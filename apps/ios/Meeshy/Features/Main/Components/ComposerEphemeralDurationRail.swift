@@ -4,12 +4,15 @@ import MeeshyUI
 
 /// **Le rail des durées de l'éphémère** (#8303), dans la bande de la barre : « Désactivé », la flamme-œil,
 /// puis chaque durée. Armer l'éphémère depuis la baguette l'ouvre ; il ne vit pas dans le menu (#24574).
-/// Choisir est sans haptique : la pastille qui se remplit suffit.
+/// Un choix le referme (#24592) : le détail « Éphémère armé · durée » prend alors sa place, puis part seul.
+/// Choisir est sans haptique.
 struct ComposerEphemeralDurationRail: View {
     let choice: Binding<EphemeralChoice?>
     let offTint: Color
     let selectedFill: Color
     let dark: Bool
+    /// Un choix fait : la barre referme le rail.
+    let onChosen: () -> Void
 
     private var tint: Color { ComposerProtection.ephemeral.tint }
 
@@ -34,7 +37,7 @@ struct ComposerEphemeralDurationRail: View {
 
     private var offChip: some View {
         let isOff = choice.wrappedValue == nil
-        return Button { choice.wrappedValue = nil } label: {
+        return Button { choice.wrappedValue = nil; onChosen() } label: {
             Text(String(localized: "composer.ephemeral.off", defaultValue: "Désactivé", bundle: .main))
                 .font(.caption).fontWeight(.semibold)
                 .foregroundStyle(isOff ? Color.white : offTint)
@@ -48,7 +51,7 @@ struct ComposerEphemeralDurationRail: View {
     /// La flamme-œil porte son pictogramme et son libellé, une durée porte la flamme et ses secondes.
     private func durationChip(_ duration: EphemeralChoice) -> some View {
         let isSelected = choice.wrappedValue == duration
-        return Button { choice.wrappedValue = duration } label: {
+        return Button { choice.wrappedValue = duration; onChosen() } label: {
             HStack(spacing: MeeshySpacing.xs) {
                 if duration == .afterRead {
                     FlameEyeGlyph(size: 13, tint: isSelected ? .white : tint)
