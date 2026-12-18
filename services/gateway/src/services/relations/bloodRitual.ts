@@ -52,6 +52,7 @@ import { judgeRelationRequest } from './relationRequestGate';
 import { recordLevel } from './userRelationWriter';
 import { forgetBloodBundleBetween, withdrawRitualSharesBetween } from './ritualShareWithdrawal';
 import { niveauEffectif } from '../friendship';
+import { bloodProximityRetractorOf } from '../bloodLocation/bloodProximityRetraction';
 import { minorProtectedBetween } from '@meeshy/shared/utils/age';
 
 export const RITUAL_TTL_MS = 60_000;
@@ -315,13 +316,22 @@ const confirmationColumns = (confirmation: RelationRitualConfirmation, at: Date,
 
 type ConsentWrite = { readonly ownerId: string; readonly otherId: string; readonly consents: RelationRitualConfirmation; readonly at: Date; readonly minorProtected: boolean };
 
+/**
+ * #23353 — un rituel qui écrit la proximité FERMÉE peut l'éteindre sur une ligne qu'un accord
+ * d'équipe hors rituel avait allumée (#16623) : les alertes « X est tout près » que l'autre en
+ * tenait disaient où X se trouvait, et partent avec elle. Le retrait suit l'écriture : une panne
+ * n'empêche pas la proximité de se fermer, elle laisse l'alerte (journalisée par `reportAfterSeal`).
+ */
 async function writeConsents(deps: RitualDeps, write: ConsentWrite) {
-  const columns = { ...confirmationColumns(write.consents, write.at, write.minorProtected), consentedAt: write.at };
+  const shares = confirmationColumns(write.consents, write.at, write.minorProtected);
+  const columns = { ...shares, consentedAt: write.at };
   await deps.prisma.relationFeatureSetting.upsert({
     where: { ownerId_otherId: { ownerId: write.ownerId, otherId: write.otherId } },
     create: { ownerId: write.ownerId, otherId: write.otherId, ...columns },
     update: columns,
   });
+  if (shares[CONSENT_COLUMN.locationProximity] !== false) return;
+  await bloodProximityRetractorOf(deps.prisma)({ kind: 'at', ownerId: write.ownerId, readerId: write.otherId });
 }
 
 /** La protection du mineur entre les deux, lue au scellement ; une lecture qui échoue protège (fail-closed). */

@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import me.meeshy.core.kernel.KernelPlainSource
+import me.meeshy.core.kernel.keep.KernelKeepRun
 import me.meeshy.core.kernel.service.KernelCategory
 import org.junit.Test
 
@@ -132,6 +133,27 @@ class KernelVaultRaceTest {
 
         assertThat(vault.library.add(incoming)).isFalse()
         assertThat(vault.library.add(incoming)).isTrue()
+
+        vault.library.loadEntries(KernelCategory.IMAGE)
+        val entry = vault.library.state.value.entries.getValue(KernelCategory.IMAGE).single()
+        assertThat(vault.library.content(entry)).isEqualTo(bytes)
+    }
+
+    @Test
+    fun `la garde relâche la clé d'un dépôt CONFIRMÉ, et garde celle d'un échec pour que sa reprise reste lisible`() = runTest {
+        val gateway = FakeGateway().apply { failUploads = 1 }
+        val vault = vault(gateway, StandardTestDispatcher(testScheduler))
+        vault.create("1234")
+        val bytes = ByteArray(2_000) { it.toByte() }
+        val items = listOf(KernelIncoming(KernelPlainSource.of(bytes), "a.jpg", "image/jpeg", KernelCategory.IMAGE))
+
+        val first = KernelKeepRun.resume(items, from = 0) { vault.library.add(it) }
+        assertThat(first).isEqualTo(0)
+        assertThat(items.single().isReleased).isFalse()
+
+        val retried = KernelKeepRun.resume(items, from = first) { vault.library.add(it) }
+        assertThat(retried).isEqualTo(1)
+        assertThat(items.single().isReleased).isTrue()
 
         vault.library.loadEntries(KernelCategory.IMAGE)
         val entry = vault.library.state.value.entries.getValue(KernelCategory.IMAGE).single()

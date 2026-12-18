@@ -487,7 +487,6 @@ const TOLERES = new Map([
   ['src/components/call-effects-mode.test.tsx', 1],
   ['src/components/call-recording-layer.test.tsx', 2],
   ['src/components/call-screen-top-of-screen.test.tsx', 2],
-  ['src/components/call-screen.test.tsx', 2],
   ['src/components/call-self-camera.test.tsx', 1],
   ['src/components/call-share-banner.test.tsx', 1],
   ['src/components/call-stage-duo.test.tsx', 1],

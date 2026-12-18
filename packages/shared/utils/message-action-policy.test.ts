@@ -7,6 +7,7 @@ import {
   messageActionsFor,
   type ActionConversation,
   type ActionViewer,
+  type DeviceTranslationCapability,
   type MessageActionSubject,
 } from './message-action-policy';
 import { messageContentKind } from './message-content-kind';
@@ -30,12 +31,13 @@ const message = (overrides: Partial<MessageActionSubject> = {}): MessageActionSu
 
 const mine = { senderId: 'part-viewer', authorUserId: 'user-viewer' } as const;
 
-const actions = (parts: { message?: Partial<MessageActionSubject>; conversation?: Partial<ActionConversation>; viewer?: Partial<ActionViewer>; now?: number } = {}) =>
+const actions = (parts: { message?: Partial<MessageActionSubject>; conversation?: Partial<ActionConversation>; viewer?: Partial<ActionViewer>; now?: number; deviceTranslation?: DeviceTranslationCapability } = {}) =>
   messageActionsFor({
     message: message(parts.message),
     conversation: conversation(parts.conversation),
     viewer: viewer(parts.viewer),
     now: parts.now ?? NOW,
+    ...(parts.deviceTranslation ? { deviceTranslation: parts.deviceTranslation } : {}),
   });
 
 describe('messageActionsFor — les verdicts alignés sur la passerelle (#11205)', () => {
@@ -70,7 +72,7 @@ describe('messageActionsFor — les verdicts alignés sur la passerelle (#11205)
   it('en E2EE : pas de modification, traduction sur l’appareil, aucun service qui lit le clair', () => {
     const { verdicts } = actions({ message: mine, conversation: { encryptionMode: 'e2ee' } });
     expect(verdicts.edit).toBeNull();
-    expect(verdicts.translate).toBe('device');
+    expect(verdicts.translate).toBeNull();
     expect(verdicts.sentiment).toBeNull();
     expect(verdicts.serverFeatureAbsence).toBe('e2ee-server-feature-absent');
     expect(actions({ message: { content: '', attachments: [{ mimeType: 'audio/m4a' }] }, conversation: { encryptionMode: 'e2ee' } }).verdicts.transcribe).toBeNull();
@@ -98,6 +100,29 @@ describe('messageActionsFor — les verdicts alignés sur la passerelle (#11205)
 
   it('hors E2EE, la traduction bascule la langue servie', () => {
     expect(actions().verdicts.translate).toBe('served-switch');
+  });
+
+  describe('traduction sur l’appareil (#24612)', () => {
+    const e2ee = { encryptionMode: 'e2ee' };
+
+    it('en E2EE, un appareil capable traduit sur l’appareil', () => {
+      expect(actions({ conversation: e2ee, deviceTranslation: 'available' }).verdicts.translate).toBe('device');
+    });
+
+    it('en E2EE, un appareil incapable ou muet ne se voit pas offrir « Traduire »', () => {
+      expect(actions({ conversation: e2ee, deviceTranslation: 'unavailable' }).verdicts.translate).toBeNull();
+      expect(actions({ conversation: e2ee }).verdicts.translate).toBeNull();
+      expect(actions({ conversation: e2ee, deviceTranslation: 'unavailable' }).groups.primary).not.toContain('translate');
+    });
+
+    it.each(['server', 'hybrid', null])('au régime %j, la capacité de l’appareil ne change rien', (encryptionMode) => {
+      expect(actions({ conversation: { encryptionMode }, deviceTranslation: 'unavailable' }).verdicts.translate).toBe('served-switch');
+      expect(actions({ conversation: { encryptionMode } }).verdicts.translate).toBe('served-switch');
+    });
+
+    it('un appareil capable ne rend pas traduisible ce qui n’a pas de texte lisible', () => {
+      expect(actions({ message: { content: '' }, conversation: e2ee, deviceTranslation: 'available' }).verdicts.translate).toBeNull();
+    });
   });
 
   it('on ne signale pas son propre message, ni un message système', () => {
@@ -201,7 +226,7 @@ describe('messageActionsFor — ce que la passerelle accorde sans le droit d’�
     const { verdicts, groups } = actions({ message: mine, conversation: { encryptionMode } });
     expect(verdicts.forward).toBe(false);
     expect(verdicts.edit).toBeNull();
-    expect(verdicts.translate).toBe('device');
+    expect(verdicts.translate).toBeNull();
     expect(verdicts.sentiment).toBeNull();
     expect(verdicts.serverFeatureAbsence).toBe('e2ee-server-feature-absent');
     expect(groups.primary).not.toContain('forward');

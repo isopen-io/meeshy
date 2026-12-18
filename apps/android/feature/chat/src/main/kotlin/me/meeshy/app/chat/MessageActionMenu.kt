@@ -59,6 +59,8 @@ enum class MessageAction {
     Translate,
     /** Saves the message's only photo or video to the gallery (iOS `.saveMedia`). */
     SaveMedia,
+    /** Keeps the message's only piece in the Kernel, re-encrypted on the device (#24445, iOS `.keepInKernel`). */
+    KeepInKernel,
     /** Hands the message's text, or its only photo or sound, to the system share sheet (iOS `.share`). */
     Share,
     /** Opens the transcription fiche of an audio or video message (iOS `.transcription`). */
@@ -188,6 +190,7 @@ object MessageActionMenu {
             add(MessageAction.Copy)
         }
         addEntry(MessageAction.SaveMedia)
+        addEntry(MessageAction.KeepInKernel)
         addEntry(MessageAction.Share)
         if (ctx.hasOpenableFile && ctx.exitOffer.offers(MessageExit.SHARE)) {
             add(MessageAction.OpenFile)
@@ -240,6 +243,7 @@ object MessageActionMenu {
         MessageAction.Thread to MessageMenuEntries.Entry.THREAD,
         MessageAction.Translate to MessageMenuEntries.Entry.TRANSLATE,
         MessageAction.SaveMedia to MessageMenuEntries.Entry.SAVE_MEDIA,
+        MessageAction.KeepInKernel to MessageMenuEntries.Entry.KEEP_IN_KERNEL,
         MessageAction.Share to MessageMenuEntries.Entry.SHARE,
         MessageAction.Transcription to MessageMenuEntries.Entry.TRANSCRIPTION,
         MessageAction.Reactions to MessageMenuEntries.Entry.REACTIONS,

@@ -124,6 +124,7 @@ const COLD_VIEWS = [
   'components/call-screen-zoom-surface.tsx',
   'components/use-screen-zoom.ts',
   'components/call-share-banner.tsx',
+  'components/call-state-icon-row.tsx',
 ] as const;
 
 const camera = { kind: 'video', readyState: 'live', getCapabilities: () => ({}), getSettings: () => ({}), applyConstraints: async () => undefined };

@@ -44,6 +44,7 @@ import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyA
 import { forceLeaveSparesLiveCall } from './call-force-leave-scope';
 import { departedMemberParticipantWhere, participantKeyWhere } from './departed-member-participant-where';
 import { registerCallControlEvents } from './call-controls';
+import { relayPeerReconnected, relayPeerReconnecting } from './call-peer-reconnection';
 import type { ReactionMutationManager } from './broadcastReactionMutation';
 import { CallRecordingService } from '../services/calls/callRecording';
 import { notifyMissedCallAfterEnd, notifyMissedCallAfterEndDetached } from '../services/calls/missedCallAfterEnd';
@@ -3638,7 +3639,11 @@ export class CallEventsHandler {
         const membership = await this.resolveActiveCallParticipantId(userId, data.callId);
         if (!membership) return;
 
-        await this.callService.updateCallStatus(data.callId, CallStatus.reconnecting).catch((err) => logger.warn('call:status update failed (reconnecting)', { callId: data.callId, err }));
+        const settled = await this.callService.updateCallStatus(data.callId, CallStatus.reconnecting).catch((err) => { logger.warn('call:status update failed (reconnecting)', { callId: data.callId, err }); return null; });
+
+        // #24471 — relayé seulement si le serveur a ADMIS la transition : un appel
+        // qui sonne encore ou déjà terminé ne se dit pas « en reconnexion ».
+        if (settled?.status === CallStatus.reconnecting) relayPeerReconnecting(socket, { callId: data.callId, participantId: membership, userId }, data.attempt);
 
         logger.info('Call reconnecting', {
           callId: data.callId,
@@ -3689,7 +3694,9 @@ export class CallEventsHandler {
           return;
         }
 
-        await this.callService.updateCallStatus(data.callId, CallStatus.active).catch((err) => logger.warn('call:status update failed (active on reconnect)', { callId: data.callId, err }));
+        const reopened = await this.callService.updateCallStatus(data.callId, CallStatus.active).catch((err) => { logger.warn('call:status update failed (active on reconnect)', { callId: data.callId, err }); return null; });
+
+        if (reopened?.status === CallStatus.active) relayPeerReconnected(socket, { callId: data.callId, participantId: membership, userId });
 
         logger.info('Call reconnected', {
           callId: data.callId,

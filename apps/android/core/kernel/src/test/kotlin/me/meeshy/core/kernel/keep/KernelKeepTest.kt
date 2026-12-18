@@ -1,0 +1,177 @@
+package me.meeshy.core.kernel.keep
+
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.test.runTest
+import me.meeshy.core.kernel.KernelPlainSource
+import me.meeshy.core.kernel.screen.KernelServed
+import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.vault.KernelIncoming
+import org.junit.Test
+
+/** « Ajouter au Kernel » (#24445, G6 et décision 17) : la catégorie se déduit, rien n'est demandé, rien n'est avalé. */
+class KernelKeepTest {
+
+    private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0x00)
+    private val pdf = "%PDF-1.7".encodeToByteArray()
+    private val words = mapOf(
+        KernelCategory.IMAGE to "Image", KernelCategory.VIDEO to "Vidéo",
+        KernelCategory.AUDIO to "Son", KernelCategory.DOCUMENT to "Document",
+    )
+
+    private fun request(
+        url: String = "https://gate.meeshy.me/api/v1/attachments/file/abc",
+        name: String? = null,
+        mimeType: String? = null,
+        source: KernelKeepSource = KernelKeepSource.CONVERSATION,
+    ) = KernelKeepRequest(url = url, source = source, name = name, mimeType = mimeType)
+
+    private fun incoming(bytes: ByteArray, request: KernelKeepRequest) =
+        KernelKeepIncoming.of(bytes, request, stamp = "2026-12-18 10.00.00", untitled = { words.getValue(it) })
+
+    @Test
+    fun `the category is deduced from the declared type, never asked`() {
+        assertThat(incoming(jpeg, request(mimeType = "image/jpeg")).category).isEqualTo(KernelCategory.IMAGE)
+        assertThat(incoming(jpeg, request(mimeType = "video/mp4")).category).isEqualTo(KernelCategory.VIDEO)
+        assertThat(incoming(jpeg, request(mimeType = "audio/ogg")).category).isEqualTo(KernelCategory.AUDIO)
+        assertThat(incoming(jpeg, request(mimeType = "application/pdf")).category).isEqualTo(KernelCategory.DOCUMENT)
+    }
+
+    @Test
+    fun `without a declared type, the name then the address then the bytes tell it`() {
+        assertThat(incoming(pdf, request(name = "contrat.pdf")).mimeType).isEqualTo("application/pdf")
+        assertThat(incoming(jpeg, request(url = "https://x/y/photo.png?sig=1")).mimeType).isEqualTo("image/png")
+        assertThat(incoming(jpeg, request()).mimeType).isEqualTo("image/jpeg")
+        assertThat(incoming(pdf, request(mimeType = "application/octet-stream")).mimeType).isEqualTo("application/pdf")
+    }
+
+    @Test
+    fun `bytes nobody can name stay opaque, filed as a document`() {
+        val kept = incoming(byteArrayOf(1, 2, 3), request())
+
+        assertThat(kept.mimeType).isEqualTo("application/octet-stream")
+        assertThat(kept.category).isEqualTo(KernelCategory.DOCUMENT)
+    }
+
+    @Test
+    fun `a media whose bytes say nothing takes the type of its announced kind, never an opaque one`() {
+        val silent = byteArrayOf(1, 2, 3)
+
+        assertThat(incoming(silent, request(mimeType = "image/*")).mimeType).isEqualTo("image/jpeg")
+        assertThat(incoming(silent, request(mimeType = "video/*")).category).isEqualTo(KernelCategory.VIDEO)
+        assertThat(incoming(silent, request(mimeType = "audio/*")).mimeType).isEqualTo("audio/mp4")
+        assertThat(incoming(silent, request(mimeType = "*/*")).mimeType).isEqualTo("application/octet-stream")
+    }
+
+    @Test
+    fun `only an address on the network is fetched, never a file of the device`() {
+        assertThat(KernelKeepAddress.isFetchable("https://gate.meeshy.me/a.jpg")).isTrue()
+        assertThat(KernelKeepAddress.isFetchable("HTTP://localhost:3000/a.jpg")).isTrue()
+        listOf("file:///data/data/me.meeshy.app/secret", "content://media/1", "https://", "/relative/a.jpg", "")
+            .forEach { assertThat(KernelKeepAddress.isFetchable(it)).isFalse() }
+    }
+
+    @Test
+    fun `an unnamed media takes the word of its kind and the instant, a named one keeps its name`() {
+        assertThat(incoming(jpeg, request(mimeType = "image/jpeg")).name).isEqualTo("Image 2026-12-18 10.00.00.jpg")
+        assertThat(incoming(pdf, request(name = "  contrat.pdf ")).name).isEqualTo("contrat.pdf")
+    }
+
+    @Test
+    fun `the source is sealed in the manifest as the host declared it`() {
+        assertThat(incoming(jpeg, request(source = KernelKeepSource.PUBLICATION)).origin).isEqualTo("publication")
+        assertThat(incoming(jpeg, request()).origin).isEqualTo("conversation")
+    }
+
+    @Test
+    fun `the iso family is told by its brand, a generic brand by the announced kind`() {
+        fun iso(brand: String) = ByteArray(4) + "ftyp".encodeToByteArray() + brand.encodeToByteArray()
+
+        assertThat(KernelMimeSniffer.mimeType(iso("heic"))).isEqualTo("image/heic")
+        assertThat(KernelMimeSniffer.mimeType(iso("qt  "))).isEqualTo("video/quicktime")
+        assertThat(KernelMimeSniffer.mimeType(iso("isom"), kindHint = "audio/*")).isEqualTo("audio/mp4")
+        assertThat(KernelMimeSniffer.mimeType(iso("isom"))).isEqualTo("video/mp4")
+    }
+
+    @Test
+    fun `a file beyond what memory holds is refused before the Kernel, an unknown size is not`() {
+        assertThat(KernelKeepIncoming.refusal(KernelKeepIncoming.MAX_IN_MEMORY + 1)).isEqualTo(KernelKeepRefusal.TOO_LARGE)
+        assertThat(KernelKeepIncoming.refusal(KernelKeepIncoming.MAX_IN_MEMORY)).isNull()
+        assertThat(KernelKeepIncoming.refusal(null)).isNull()
+    }
+
+    @Test
+    fun `a guest, a build without the client or a gateway that does not serve the Kernel offers nothing`() {
+        assertThat(KernelKeepOffer.isAvailable(KernelServed.SERVED, hasClient = true, isRegistered = true)).isTrue()
+        assertThat(KernelKeepOffer.isAvailable(KernelServed.SERVED, hasClient = true, isRegistered = false)).isFalse()
+        assertThat(KernelKeepOffer.isAvailable(KernelServed.SERVED, hasClient = false, isRegistered = true)).isFalse()
+        assertThat(KernelKeepOffer.isAvailable(KernelServed.NOT_SERVED, hasClient = true, isRegistered = true)).isFalse()
+        assertThat(KernelKeepOffer.isAvailable(KernelServed.UNKNOWN, hasClient = true, isRegistered = true)).isFalse()
+    }
+
+    @Test
+    fun `an absent port offers nothing and keeps nothing`() {
+        assertThat(KernelKeeping.Absent.isAvailable.value).isFalse()
+        KernelKeeping.Absent.keep(listOf(request()))
+    }
+
+    @Test
+    fun `neither the address nor the name of a request goes to a log`() {
+        val text = request(url = "https://x/secret-holiday.jpg", name = "secret-holiday.jpg", mimeType = "image/jpeg").toString()
+
+        assertThat(text).doesNotContain("secret")
+    }
+
+    @Test
+    fun `the sheet opens the Kernel first, then the own code of the first unreadable category, then keeps`() {
+        val pending = listOf(KernelCategory.IMAGE, KernelCategory.DOCUMENT)
+
+        assertThat(KernelKeepStage.resolve(isOpen = false, settingUp = false, pending = pending) { true }).isEqualTo(KernelKeepStage.Vault)
+        assertThat(KernelKeepStage.resolve(isOpen = true, settingUp = true, pending = pending) { true }).isEqualTo(KernelKeepStage.Vault)
+        assertThat(KernelKeepStage.resolve(isOpen = true, settingUp = false, pending = pending) { it == KernelCategory.IMAGE })
+            .isEqualTo(KernelKeepStage.CategoryCode(KernelCategory.DOCUMENT))
+        assertThat(KernelKeepStage.resolve(isOpen = true, settingUp = false, pending = pending) { true }).isEqualTo(KernelKeepStage.Keep)
+    }
+
+    @Test
+    fun `the keep is handed off once, only when everything is readable`() {
+        assertThat(KernelKeepStage.handsOff(KernelKeepStage.Keep, alreadyHandedOff = false)).isTrue()
+        assertThat(KernelKeepStage.handsOff(KernelKeepStage.Keep, alreadyHandedOff = true)).isFalse()
+        assertThat(KernelKeepStage.handsOff(KernelKeepStage.Vault, alreadyHandedOff = false)).isFalse()
+        assertThat(KernelKeepStage.handsOff(KernelKeepStage.CategoryCode(KernelCategory.AUDIO), alreadyHandedOff = false)).isFalse()
+    }
+
+    private fun item(name: String) = KernelIncoming(KernelPlainSource.of(byteArrayOf(1)), name, "image/jpeg", KernelCategory.IMAGE)
+
+    @Test
+    fun `the keep stops at the first failure, says how many are kept, and releases only the confirmed keys`() = runTest {
+        val items = listOf(item("a"), item("b"), item("c"))
+        val tried = mutableListOf<String>()
+
+        val kept = KernelKeepRun.resume(items, from = 0) { tried += it.name; it.name != "b" }
+
+        assertThat(kept).isEqualTo(1)
+        assertThat(tried).containsExactly("a", "b").inOrder()
+        assertThat(items.map { it.isReleased }).containsExactly(true, false, false).inOrder()
+    }
+
+    @Test
+    fun `a retry resumes from what is left, under the same instances`() = runTest {
+        val items = listOf(item("a"), item("b"))
+        val firstIds = items.map { it.clientItemId }
+
+        val kept = KernelKeepRun.resume(items, from = 1) { true }
+
+        assertThat(kept).isEqualTo(2)
+        assertThat(items.map { it.clientItemId }).isEqualTo(firstIds)
+        assertThat(items.map { it.isReleased }).containsExactly(false, true).inOrder()
+    }
+
+    @Test
+    fun `what will not be kept forgets its keys`() {
+        val items = listOf(incoming(jpeg, request()), incoming(pdf, request(name = "a.pdf")))
+
+        KernelKeepRun.discard(items)
+
+        assertThat(items.all { it.isReleased }).isTrue()
+    }
+}

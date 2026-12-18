@@ -4,6 +4,7 @@ import type { CallControlAck, CallControlErrorCode } from '@meeshy/shared/types/
 import { registerCallInviteEvents, type CallInviteRing } from '../call-invite-events';
 import type { PendingCallInvitation } from '../call-invite-lifecycle';
 import type { RebranchOutcome } from '../../services/calls/callConversationRebranch';
+import { servedCallTitle } from '../../services/calls/served-call-title';
 
 const CALL = '64b7f0c2a1b2c3d4e5f60718';
 const CONV = '64b7f0c2a1b2c3d4e5f60719';
@@ -263,13 +264,18 @@ describe('call:invite-participant — inviter, c’est faire entrer dans la conv
     expect(h.admit).not.toHaveBeenCalled();
   });
 
-  it('#23843 — le titre du groupe d’arrivée sonne borné comme le push, et un titre blanc reste null', async () => {
-    const long = `  ${'a'.repeat(79)}😀${'b'.repeat(40)}  `;
-    const titled = harness({ route: 'rebranch', rebranch: { kind: 'rebranched', conversationId: GROUP, title: long, created: true, memberUserIds: ['alice', 'bob', DAVE] } });
+  it('#23986 — la sonnerie porte le titre que la bascule a SERVI, tel quel, sans le borner une seconde fois', async () => {
+    const served = servedCallTitle(`${'a'.repeat(79)}😀${'b'.repeat(40)}`);
+    const titled = harness({ route: 'rebranch', rebranch: { kind: 'rebranched', conversationId: GROUP, title: served, created: true, memberUserIds: ['alice', 'bob', DAVE] } });
     await titled.invite({ callId: CALL, userId: DAVE });
-    expect(titled.rings[0].event.conversationTitle).toBe(`${'a'.repeat(79)}😀…`);
+    expect(titled.rings[0].event.conversationTitle).toBe(served);
+    expect(Array.from(titled.rings[0].event.conversationTitle as string)).toHaveLength(81);
 
-    const blank = harness({ route: 'rebranch', rebranch: { kind: 'rebranched', conversationId: GROUP, title: '   ', created: true, memberUserIds: ['alice', 'bob', DAVE] } });
+    const verbatim = harness({ route: 'rebranch', rebranch: { kind: 'rebranched', conversationId: GROUP, title: ' Les trois ', created: true, memberUserIds: ['alice', 'bob', DAVE] } });
+    await verbatim.invite({ callId: CALL, userId: DAVE });
+    expect(verbatim.rings[0].event.conversationTitle).toBe(' Les trois ');
+
+    const blank = harness({ route: 'rebranch', rebranch: { kind: 'rebranched', conversationId: GROUP, title: null, created: true, memberUserIds: ['alice', 'bob', DAVE] } });
     await blank.invite({ callId: CALL, userId: DAVE });
     expect(blank.rings[0].event.conversationTitle).toBeNull();
   });
