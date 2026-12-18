@@ -5,6 +5,7 @@ import { markNegotiating, createTelemetry } from './call-analytics';
 import { isCallLive, type ActiveCall, type CallStoreApi, type WaitingCall } from './call-store';
 import type { AcceptOptions, CallEngineDeps, JoinCallRequest } from './engine';
 import { baseCall, type Session } from './engine-session';
+import { createRingWarm, type RingWarm } from './engine-ring-warm';
 import type { EffetDuRefus, JoinSettings } from './join-flights';
 
 /**
@@ -18,7 +19,7 @@ import type { EffetDuRefus, JoinSettings } from './join-flights';
 export const INCOMING_RING_SAFETY_MS = 70_000;
 
 export type EngineRingDeps = {
-  readonly deps: Pick<CallEngineDeps, 'tones' | 'schedule' | 'cancel' | 'now' | 'ringLabel'>;
+  readonly deps: Pick<CallEngineDeps, 'tones' | 'schedule' | 'cancel' | 'now' | 'ringLabel' | 'createStream' | 'ringWarmup' | 'mediaGranted'>;
   readonly store: CallStoreApi;
   readonly read: () => ActiveCall | null;
   readonly write: (call: ActiveCall | null) => void;
@@ -28,11 +29,13 @@ export type EngineRingDeps = {
   readonly generation: () => number;
   readonly bump: () => number;
   readonly request: (event: string, payload: unknown) => Promise<unknown>;
+  readonly emit: (event: string, payload: unknown) => void;
   readonly resetToIdle: () => void;
   readonly leaveServer: () => void;
-  readonly acquire: (video: boolean, facing: 'user') => Promise<MediaStream | null>;
+  /** `quiet` : l'échec ne finit pas l'appel et ne dit rien (le média d'une sonnerie, #24457). */
+  readonly acquire: (video: boolean, facing: 'user', quiet?: boolean) => Promise<MediaStream | null>;
   readonly releaseStale: (stream: MediaStream) => void;
-  readonly requestJoin: (callId: string, settings: JoinSettings, effetDuRefus: EffetDuRefus) => Promise<ReturnType<typeof decodeAck> | null>;
+  readonly requestJoin: (callId: string, settings: JoinSettings, effetDuRefus: EffetDuRefus, options?: { readonly onRing?: boolean }) => Promise<ReturnType<typeof decodeAck> | null>;
   readonly afterJoinAck: (ack: ReturnType<typeof decodeAck>) => boolean;
   readonly startHeartbeat: (callId: string) => void;
   readonly joinExisting: (request: JoinCallRequest, callId: string) => Promise<void>;
@@ -49,6 +52,9 @@ export type EngineRing = {
   readonly declineWaiting: () => void;
   /** Le filet de sonnerie entrante s'arrête avec l'appel. */
   readonly stopTimer: () => void;
+  /** Un `call:signal` de l'appelant pendant la sonnerie se garde-t-il (#24457) ? */
+  readonly holds: RingWarm['holds'];
+  readonly heldStream: RingWarm['heldStream'];
 };
 
 export function createEngineRing(ctx: EngineRingDeps): EngineRing {
@@ -58,6 +64,20 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
     if (timer !== null) deps.cancel(timer);
     timer = null;
   };
+
+  const warm = createRingWarm({
+    enabled: deps.ringWarmup !== false,
+    ...(deps.mediaGranted === undefined ? {} : { mediaGranted: deps.mediaGranted }),
+    read,
+    update,
+    session,
+    generation: ctx.generation,
+    emit: ctx.emit,
+    requestJoin: ctx.requestJoin,
+    acquireQuietly: (video) => ctx.acquire(video, 'user', true),
+    createStream: deps.createStream,
+    discard: ctx.releaseStale,
+  });
 
   const incoming = (event: DecodedInitiated): void => {
     const current = read();
@@ -85,6 +105,7 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
     });
     ctx.remember(event.initiator, null, event.initiatorFlags);
     ctx.ringing();
+    warm.start(event);
     deps.tones.start('ring', { titleLabel: deps.ringLabel() });
     timer = deps.schedule(() => {
       timer = null;
@@ -103,16 +124,21 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
     session().telemetry = markNegotiating(session().telemetry, deps.now());
     write({ ...call, phase: { kind: 'connecting' }, micMuted: options?.micMuted === true });
     const video = call.media === 'video' && options?.audioOnly !== true;
-    const stream = await ctx.acquire(video, 'user');
+    const warmed = await warm.media(video);
+    const stream = warmed ?? (await ctx.acquire(video, 'user'));
     if (stream !== null && token !== ctx.generation()) ctx.releaseStale(stream);
     if (token !== ctx.generation()) return;
     if (stream === null) {
       void request(CLIENT_EVENTS.CALL_END, { callId, reason: 'rejected' });
       return;
     }
+    const muted = options?.micMuted === true;
+    if (warmed !== null) for (const microphone of stream.getAudioTracks()) microphone.enabled = !muted;
     update((current) => ({ ...current, localStream: stream, cameraOn: stream.getVideoTracks().length > 0 }));
+    warm.pickUp(stream);
     const ack = await ctx.requestJoin(callId, ctx.mediaSettings(stream), 'ferme-l-appel');
     if (ack === null || token !== ctx.generation()) return;
+    warm.corrections(callId, stream, muted);
     if (ctx.afterJoinAck(ack)) ctx.startHeartbeat(callId);
   };
 
@@ -147,5 +173,5 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
     void request(CLIENT_EVENTS.CALL_END, { callId: waiting.callId, reason: 'rejected' });
   };
 
-  return { incoming, accept, decline, answerWaiting, declineWaiting, stopTimer };
+  return { incoming, accept, decline, answerWaiting, declineWaiting, stopTimer, holds: warm.holds, heldStream: warm.heldStream };
 }

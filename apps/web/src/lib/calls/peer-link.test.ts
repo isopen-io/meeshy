@@ -69,7 +69,7 @@ function fakeConnection(options: { readonly codecPreferences?: boolean } = {}) {
   return { pc, calls, setState };
 }
 
-function link(options: { readonly local?: string; readonly remote?: string; readonly video?: boolean; readonly receiveOnly?: boolean; readonly shapeSdp?: (sdp: string) => string; readonly codecPreferences?: boolean; readonly iceServers?: readonly RTCIceServer[]; readonly transport?: 'all' | 'relay'; readonly onRelayMissing?: () => void } = {}) {
+function link(options: { readonly local?: string; readonly remote?: string; readonly video?: boolean; readonly receiveOnly?: boolean; readonly shapeSdp?: (sdp: string) => string; readonly codecPreferences?: boolean; readonly iceServers?: readonly RTCIceServer[]; readonly transport?: 'all' | 'relay'; readonly onRelayMissing?: () => void; readonly holdAnswer?: boolean } = {}) {
   const configs: RTCConfiguration[] = [];
   const fake = fakeConnection(options.codecPreferences === undefined ? {} : { codecPreferences: options.codecPreferences });
   const sent: OutgoingSignal[] = [];
@@ -87,6 +87,7 @@ function link(options: { readonly local?: string; readonly remote?: string; read
     ...(options.onRelayMissing === undefined ? {} : { onRelayMissing: options.onRelayMissing }),
     localStream,
     ...(options.receiveOnly === true ? { receiveOnly: true } : {}),
+    ...(options.holdAnswer === true ? { holdAnswer: true } : {}),
     ...(options.shapeSdp === undefined ? {} : { shapeSdp: options.shapeSdp }),
     send: (signal) => void sent.push(signal),
     onRemoteStream: () => undefined,
@@ -106,7 +107,7 @@ function link(options: { readonly local?: string; readonly remote?: string; read
   const runTimers = () => {
     for (const timer of timers.splice(0)) if (timer.active) timer.fn();
   };
-  return { peer, fake, sent, states, timers, runTimers, remoteTracks, configs };
+  return { peer, fake, sent, states, timers, runTimers, remoteTracks, configs, tracks };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -671,5 +672,67 @@ describe('masquer son adresse IP : le relais TURN devient obligatoire (#11507)',
     const { peer, sent } = link({ iceServers: STUN_ONLY });
     await peer.offer();
     expect(sent.map((signal) => signal.type)).toEqual(['offer']);
+  });
+});
+
+describe('lien retenu pendant la sonnerie (#24457)', () => {
+  test('l’offre est appliquée et gardée : ni réponse, ni état, ni candidat local avant answer()', async () => {
+    const { peer, fake, sent, states } = link({ holdAnswer: true, video: false });
+    await peer.receiveDescription({ type: 'offer', sdp: 'remote-offer' }, 1);
+    expect(fake.calls).toContain('setRemote:offer');
+    expect(fake.calls).not.toContain('setLocal:answer');
+    expect(sent).toEqual([]);
+    expect(states).toEqual([]);
+    expect(fake.pc.signalingState).toBe('have-remote-offer');
+  });
+
+  test('un candidat reçu pendant la retenue est appliqué, pas perdu', async () => {
+    const { peer, fake } = link({ holdAnswer: true });
+    await peer.receiveDescription({ type: 'offer', sdp: 'remote-offer' }, 1);
+    await peer.receiveCandidate({ candidate: 'c1' }, 1);
+    expect(fake.calls).toContain('candidate:c1');
+  });
+
+  test('answer() attache les pistes acquises depuis, passe en « connecting » et envoie la réponse', async () => {
+    const { peer, fake, sent, states, tracks } = link({ holdAnswer: true, video: true });
+    tracks.length = 0;
+    fake.pc.addTransceiver('audio', { direction: 'recvonly' });
+    fake.pc.addTransceiver('video', { direction: 'recvonly' });
+    await peer.receiveDescription({ type: 'offer', sdp: 'remote-offer' }, 1);
+    const [audioLine, videoLine] = fake.pc.getTransceivers();
+    expect(audioLine?.sender.track).toBeNull();
+    tracks.push({ kind: 'audio' }, { kind: 'video' });
+    await peer.answer();
+    expect(audioLine?.sender.track).toEqual({ kind: 'audio' });
+    expect(videoLine?.sender.track).toEqual({ kind: 'video' });
+    expect(videoLine?.direction).toBe('sendrecv');
+    expect(states).toEqual(['connecting']);
+    expect(sent).toEqual([{ type: 'answer', sdp: 'answer-sdp', negotiationId: 1 }]);
+  });
+
+  test('une seconde offre pendant la retenue REMPLACE la première au lieu d’être ignorée', async () => {
+    const { peer, fake, sent } = link({ holdAnswer: true, local: 'u-z', remote: 'u-a' });
+    await peer.receiveDescription({ type: 'offer', sdp: 'one' }, 1);
+    await peer.receiveDescription({ type: 'offer', sdp: 'two' }, 2);
+    expect(fake.calls.filter((call) => call === 'setRemote:offer')).toHaveLength(2);
+    await peer.answer();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ type: 'answer', negotiationId: 2 });
+  });
+
+  test('answer() sans offre levée la retenue sans rien envoyer ; l’offre suivante reçoit sa réponse', async () => {
+    const { peer, sent } = link({ holdAnswer: true });
+    await peer.answer();
+    expect(sent).toEqual([]);
+    await peer.receiveDescription({ type: 'offer', sdp: 'late' }, 1);
+    expect(sent).toHaveLength(1);
+  });
+
+  test('answer() est sans effet une seconde fois', async () => {
+    const { peer, sent } = link({ holdAnswer: true });
+    await peer.receiveDescription({ type: 'offer', sdp: 'o' }, 1);
+    await peer.answer();
+    await peer.answer();
+    expect(sent).toHaveLength(1);
   });
 });
