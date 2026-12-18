@@ -77,6 +77,16 @@ struct CommentRowView: View, Equatable {
         )
     }
 
+    /// Imager + menu, serrés en bout de ligne : chacun garde sa cible de 44 pt,
+    /// le retrait négatif ne reprend que le vide entre les glyphes (#24713).
+    private var trailingActions: some View {
+        HStack(spacing: -MeeshySpacing.md) {
+            imagerButton
+            moreMenu
+        }
+        .padding(.trailing, -MeeshySpacing.md)
+    }
+
     private var imagerButton: CommentImagerButton {
         CommentImagerButton(
             target: CommentImagerTarget(comment: comment, showOriginal: showOriginal, accentColor: accentColor,
@@ -328,11 +338,7 @@ struct CommentRowView: View, Equatable {
 
                     Spacer(minLength: 0)
                     CommentReactionBar(reactions: reactions, look: reactionLook) { onReact?($0) }
-                    HStack(spacing: -MeeshySpacing.md) {
-                        imagerButton
-                        moreMenu
-                    }
-                    .padding(.trailing, -MeeshySpacing.md)
+                    trailingActions
                 }
                 .padding(.vertical, -CommentReactionBar.rowTrim)
             }
