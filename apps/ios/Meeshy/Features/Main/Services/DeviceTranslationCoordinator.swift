@@ -121,9 +121,12 @@ protocol DeviceTranslationOnDemandRequesting: AnyObject {
 /// aurait un effet, et l'action y demande la traduction — jamais à la passerelle.
 @MainActor
 final class DeviceTranslationRequesters {
+    nonisolated deinit {}
+
     static let shared = DeviceTranslationRequesters()
 
     private final class WeakRequester {
+        nonisolated deinit {}
         weak var value: (any DeviceTranslationOnDemandRequesting)?
         init(_ value: any DeviceTranslationOnDemandRequesting) { self.value = value }
     }
