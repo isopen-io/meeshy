@@ -282,9 +282,11 @@ final class CallOverlayWindowHost: CallWindowHosting {
 /// fenêtre principale : elle ne capte que les touches posées sur elle, ne
 /// devient jamais fenêtre clé, et la pastille couverte se replie en bulle.
 enum CallReturnPoint {
-    /// La fenêtre existe tant qu'un appel vivant est réduit.
+    /// La fenêtre existe tant qu'un appel vivant est réduit, et pendant sa fin (#24389) : la vignette y dit
+    /// « Appel terminé » avant de se résorber, au lieu de partir avec sa fenêtre.
     static func isWindowNeeded(callState: CallState, displayMode: CallDisplayMode, isHandingOff: Bool = false) -> Bool {
-        callState.isActive && (displayMode != .fullScreen || isHandingOff)
+        guard displayMode != .fullScreen else { return callState.isActive && isHandingOff }
+        return callState.isActive || callState.isEnded
     }
 
     /// La bulle se montre en mode bulle, et en mode pastille quand un plein

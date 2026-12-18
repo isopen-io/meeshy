@@ -171,3 +171,57 @@ nonisolated enum CallPillDragAxis: Equatable, Sendable {
         translation.height > abs(translation.width) ? .pull : .swipe
     }
 }
+
+// MARK: - #24389 La fin d'un appel réduit
+
+/// La vignette telle que l'écran la montre : l'appel qu'elle porte, si elle se voit, et où elle est posée.
+struct CallReducedSnapshot: Equatable, Sendable {
+    var callId: String?
+    var isShowing: Bool
+    var edge: BubbleHorizontalEdge
+    var verticalFraction: CGFloat
+}
+
+/// La sortie de la vignette : elle rétrécit vers son ancre en s'effaçant.
+struct CallReducedExit: Equatable {
+    let scale: CGFloat
+    let opacity: Double
+    let anchor: UnitPoint
+}
+
+/// **#24389 — l'autre raccroche pendant que l'appel est réduit : la vignette DIT la fin, puis se résorbe.**
+///
+/// Elle disparaissait d'une image : sa fenêtre se retirait dès `.ended`, et la vignette elle-même ne se montrait
+/// qu'à un appel actif. Elle garde désormais sa place pendant `.ended` : « Appel terminé » et la durée, le
+/// vocabulaire de la carte de fin du plein écran, puis un rétrécissement vers son bord, au ressort `morph` du kit.
+/// Le tout tient dans la tenue de `.ended` (`QualityThresholds.callEndSettleSeconds`).
+enum CallReducedEnding {
+    /// Le temps de lire « Appel terminé · 01:28 ».
+    static let holdSeconds: TimeInterval = 0.9
+    static let exitScale: CGFloat = 0.6
+
+    /// La vignette qu'on voyait quand l'appel s'est terminé, à la place où elle était — `nil` si rien ne se voyait,
+    /// si l'appel continue, ou si elle portait un autre appel.
+    static func farewell(from shown: CallReducedSnapshot, to now: CallReducedSnapshot, callState: CallState) -> CallReducedSnapshot? {
+        guard callState.isEnded, shown.isShowing, !now.isShowing, shown.callId == now.callId else { return nil }
+        return shown
+    }
+
+    /// Le motif de la carte de fin ; un échec, dont le détail ne tient pas dans une vignette, s'y dit « terminé ».
+    static func title(for callState: CallState) -> String? {
+        guard case .ended(let reason) = callState else { return nil }
+        if case .failed = reason { return CallEndedCopy.text(.remote) }
+        return CallEndedCopy.text(reason)
+    }
+
+    /// Le mouvement du kit qui porte l'arrivée de « Appel terminé » et la sortie.
+    static let motion: MeeshyMotionToken = .morph
+
+    static func exitSeconds(reduce: Bool) -> TimeInterval {
+        Double(MeeshyMotionRecipe.resolve(token: motion, reduce: reduce).effectiveDurationMilliseconds) / 1000
+    }
+
+    static func exit(edge: BubbleHorizontalEdge, reduce: Bool) -> CallReducedExit {
+        CallReducedExit(scale: reduce ? 1 : exitScale, opacity: 0, anchor: edge == .trailing ? .trailing : .leading)
+    }
+}

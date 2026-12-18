@@ -212,4 +212,67 @@ final class CallReducedFormTests: XCTestCase {
         XCTAssertEqual(CallPillDragAxis.of(CGSize(width: 40, height: 10)), .swipe)
         XCTAssertEqual(CallPillDragAxis.of(CGSize(width: 0, height: -20)), .swipe, "vers le haut, rien à tirer")
     }
+
+    // MARK: - #24389 La fin d'un appel réduit
+
+    private func shown(_ edge: BubbleHorizontalEdge = .leading, at fraction: CGFloat = 0.4, call: String = "c1") -> CallReducedSnapshot {
+        CallReducedSnapshot(callId: call, isShowing: true, edge: edge, verticalFraction: fraction)
+    }
+
+    private let vanished = CallReducedSnapshot(callId: "c1", isShowing: false, edge: .trailing, verticalFraction: 0.08)
+
+    /// La fenêtre de la vignette reste montée pendant la fin : la retirer à `.ended` effaçait la vignette d'une image.
+    func test_returnPointWindow_staysWhileAReducedCallSaysItEnded() {
+        XCTAssertTrue(CallReturnPoint.isWindowNeeded(callState: .ended(reason: .remote), displayMode: .bubble))
+        XCTAssertTrue(CallReturnPoint.isWindowNeeded(callState: .ended(reason: .remote), displayMode: .pip))
+        XCTAssertFalse(CallReturnPoint.isWindowNeeded(callState: .ended(reason: .remote), displayMode: .fullScreen),
+                       "en plein écran, c'est la carte de fin qui le dit")
+        XCTAssertFalse(CallReturnPoint.isWindowNeeded(callState: .idle, displayMode: .bubble))
+    }
+
+    /// La vignette qu'on voyait quand l'autre a raccroché passe par l'état de fin, à la place où elle était —
+    /// la remise à zéro de sa position (`resetPerCallState`) ne la déplace pas pendant qu'elle dit la fin.
+    func test_farewell_beginsWhenTheShownVignetteIsHungUp_whereItWas() {
+        XCTAssertEqual(CallReducedEnding.farewell(from: shown(), to: vanished, callState: .ended(reason: .remote)), shown())
+    }
+
+    /// Rien ne part d'une vignette qu'on ne voyait pas, ni d'une vignette qui se tait alors que l'appel continue.
+    func test_farewell_needsAShownVignetteAndAnEndedCall() {
+        XCTAssertNil(CallReducedEnding.farewell(from: vanished, to: vanished, callState: .ended(reason: .remote)))
+        XCTAssertNil(CallReducedEnding.farewell(from: shown(), to: vanished, callState: .connected))
+        XCTAssertNil(CallReducedEnding.farewell(from: shown(), to: shown(), callState: .ended(reason: .remote)))
+        XCTAssertNil(CallReducedEnding.farewell(from: shown(call: "c0"), to: vanished, callState: .ended(reason: .remote)),
+                     "la vignette d'un appel précédent ne dit pas la fin de celui-ci")
+    }
+
+    /// Elle dit la fin, puis se résorbe, le tout pendant que l'appel reste `.ended` : jamais un retrait sec au `.idle`.
+    func test_farewell_saysTheEndThenLeaves_withinTheEndedHold() {
+        for reduce in [false, true] {
+            XCTAssertGreaterThan(CallReducedEnding.holdSeconds, 0.5, "le temps de lire « Appel terminé »")
+            XCTAssertGreaterThan(CallReducedEnding.exitSeconds(reduce: reduce), 0, "une sortie animée, jamais une image")
+            XCTAssertLessThan(CallReducedEnding.holdSeconds + CallReducedEnding.exitSeconds(reduce: reduce),
+                              QualityThresholds.callEndSettleSeconds)
+        }
+    }
+
+    /// La sortie rétrécit la vignette vers son ancre (le bord où elle est posée) en s'effaçant ; sous
+    /// « Réduire les animations », un fondu seul.
+    func test_farewellExit_shrinksTowardItsAnchor_orOnlyFadesWhenReduced() {
+        let trailing = CallReducedEnding.exit(edge: .trailing, reduce: false)
+        XCTAssertLessThan(trailing.scale, 1)
+        XCTAssertEqual(trailing.opacity, 0)
+        XCTAssertEqual(trailing.anchor, .trailing)
+        XCTAssertEqual(CallReducedEnding.exit(edge: .leading, reduce: false).anchor, .leading)
+        let reduced = CallReducedEnding.exit(edge: .trailing, reduce: true)
+        XCTAssertEqual(reduced.scale, 1)
+        XCTAssertEqual(reduced.opacity, 0)
+    }
+
+    /// Le même vocabulaire que la carte de fin du plein écran ; un échec, trop long pour la vignette, s'y dit « terminé ».
+    func test_farewellTitle_isTheFullScreenEndCopy() {
+        XCTAssertEqual(CallReducedEnding.title(for: .ended(reason: .remote)), CallEndedCopy.text(.remote))
+        XCTAssertEqual(CallReducedEnding.title(for: .ended(reason: .local)), CallEndedCopy.text(.local))
+        XCTAssertEqual(CallReducedEnding.title(for: .ended(reason: .failed("ice"))), CallEndedCopy.text(.remote))
+        XCTAssertNil(CallReducedEnding.title(for: .connected))
+    }
 }
