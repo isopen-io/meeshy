@@ -1,0 +1,206 @@
+package me.meeshy.core.kernel.keep
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import me.meeshy.core.kernel.KernelCrypto
+import me.meeshy.core.kernel.KernelPlainSource
+import me.meeshy.core.kernel.screen.KernelEntryAvailability
+import me.meeshy.core.kernel.screen.KernelServed
+import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.vault.KernelIncoming
+import me.meeshy.sdk.model.MimeTypeResolver
+
+/**
+ * D'où vient ce qu'on garde (G4, G6) — DÉCLARÉ par le site appelant, jamais déduit (miroir de `KernelKeepSource`, iOS).
+ * [wire] part scellé dans le manifeste ; la feuille G6 en tire sa note de pied (où reste l'original).
+ */
+public enum class KernelKeepSource(public val wire: String) {
+    CONVERSATION("conversation"),
+    PUBLICATION("publication"),
+    GALLERY("camera-roll"),
+    FILES("files"),
+}
+
+/**
+ * Ce qu'un hôte demande de garder dans le Kernel : l'adresse d'un média qu'il montre EN CLAIR, et ce qu'il en sait.
+ * Aucun octet : la garde les lit en mémoire, après le code. Une pièce scellée n'a pas d'adresse, donc pas de requête.
+ */
+public class KernelKeepRequest(
+    public val url: String,
+    public val source: KernelKeepSource,
+    public val name: String? = null,
+    public val mimeType: String? = null,
+    public val width: Int? = null,
+    public val height: Int? = null,
+    public val durationMs: Long? = null,
+) {
+    /** Ni l'adresse ni le nom ne partent dans un journal : ils disent ce que l'utilisateur met à l'abri. */
+    override fun toString(): String = "KernelKeepRequest(${source.wire}, $mimeType)"
+}
+
+/**
+ * Le port « Ajouter au Kernel » qu'un écran consomme sans rien savoir du coffre (miroir du `MediaSaveCoordinator.keepInKernel`
+ * d'iOS). [isAvailable] porte la seule condition que l'hôte ajoute à la loi d'« Enregistrer » ; [keep] ouvre la feuille G6.
+ * Un hôte muet reçoit [Absent] : le verbe n'existe pas, jamais grisé.
+ */
+public interface KernelKeeping {
+    public val isAvailable: StateFlow<Boolean>
+
+    public fun keep(requests: List<KernelKeepRequest>)
+
+    public companion object {
+        public val Absent: KernelKeeping = object : KernelKeeping {
+            override val isAvailable: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
+            override fun keep(requests: List<KernelKeepRequest>) = Unit
+        }
+    }
+}
+
+/** Quand « Ajouter au Kernel » existe : un compte INSCRIT (un invité n'a pas de Kernel), un client OPAQUE, un `/me/kernel` servi. */
+public object KernelKeepOffer {
+    public fun isAvailable(served: KernelServed, hasClient: Boolean, isRegistered: Boolean): Boolean =
+        isRegistered && KernelEntryAvailability.isShown(served, hasClient)
+}
+
+/** Le type que les OCTETS déclarent par leur signature, quand ni la requête ni l'adresse n'en portent (miroir d'iOS). */
+public object KernelMimeSniffer {
+    public fun mimeType(bytes: ByteArray, kindHint: String? = null): String? {
+        val head = bytes.copyOfRange(0, minOf(bytes.size, HEAD))
+        fun has(signature: IntArray, at: Int = 0): Boolean =
+            head.size >= at + signature.size && signature.indices.all { head[at + it].toInt() and 0xFF == signature[it] }
+        fun hasText(text: String, at: Int = 0): Boolean = has(text.encodeToByteArray().map { it.toInt() and 0xFF }.toIntArray(), at)
+        return when {
+            has(intArrayOf(0xFF, 0xD8, 0xFF)) -> "image/jpeg"
+            has(intArrayOf(0x89, 0x50, 0x4E, 0x47)) -> "image/png"
+            hasText("GIF8") -> "image/gif"
+            hasText("RIFF") && hasText("WEBP", 8) -> "image/webp"
+            hasText("RIFF") && hasText("WAVE", 8) -> "audio/wav"
+            hasText("%PDF") -> "application/pdf"
+            hasText("OggS") -> "audio/ogg"
+            hasText("ID3") || has(intArrayOf(0xFF, 0xFB)) -> "audio/mpeg"
+            has(intArrayOf(0x1A, 0x45, 0xDF, 0xA3)) -> "video/webm"
+            hasText("ftyp", 4) -> isoMediaType(if (head.size >= 12) head.copyOfRange(8, 12).decodeToString() else "", kindHint)
+            else -> null
+        }
+    }
+
+    /** La famille ISO couvre vidéo, son et HEIF : la marque tranche, la nature annoncée départage une marque générique. */
+    private fun isoMediaType(brand: String, kindHint: String?): String = when (brand) {
+        "heic", "heix", "heim", "heis", "mif1", "msf1" -> "image/heic"
+        "avif", "avis" -> "image/avif"
+        "M4A ", "M4B " -> "audio/mp4"
+        "qt  " -> "video/quicktime"
+        else -> if (kindHint?.startsWith("audio/") == true) "audio/mp4" else "video/mp4"
+    }
+
+    private const val HEAD = 16
+}
+
+/** Pourquoi une garde n'a pas pu partir AVANT le Kernel : le fichier trop lourd, ou illisible. */
+public enum class KernelKeepRefusal { TOO_LARGE, UNREADABLE }
+
+/**
+ * Ce qui se range, fabriqué depuis les octets lus et la requête : le type déclaré, sinon celui de l'extension, sinon celui
+ * que les octets disent — jamais `application/octet-stream` pour un média reconnu. La catégorie s'en DÉDUIT (décision 17 :
+ * aucune question). Sans nom connu, « <genre> <date>.<ext> », comme une pièce rangée depuis l'appareil.
+ */
+public object KernelKeepIncoming {
+
+    /** Ce que la garde lit en mémoire au plus : au-delà, le fichier est dit trop volumineux, rien n'est écrit sur le disque. */
+    public const val MAX_IN_MEMORY: Long = 100L * 1024 * 1024
+
+    public fun refusal(size: Long?): KernelKeepRefusal? = when {
+        size == null -> null
+        size > minOf(MAX_IN_MEMORY, KernelCrypto.MAX_PLAIN_SIZE) -> KernelKeepRefusal.TOO_LARGE
+        else -> null
+    }
+
+    public fun mimeType(bytes: ByteArray, request: KernelKeepRequest): String {
+        telling(request.mimeType)?.let { return it }
+        val fromName = listOfNotNull(request.name, pathOf(request.url)).map { MimeTypeResolver.mimeTypeForFilename(it) }
+            .firstOrNull { it != OCTET_STREAM }
+        return fromName ?: KernelMimeSniffer.mimeType(bytes, request.mimeType) ?: OCTET_STREAM
+    }
+
+    /**
+     * [untitled] : le mot du genre dans la langue de l'utilisateur (« Image », « Vidéo »…) ; [stamp] : l'instant, déjà
+     * formaté par l'hôte. La vignette est celle que l'hôte a su tirer des octets, ou rien.
+     */
+    public fun of(
+        bytes: ByteArray,
+        request: KernelKeepRequest,
+        stamp: String,
+        untitled: (KernelCategory) -> String,
+        thumbnail: ByteArray? = null,
+    ): KernelIncoming {
+        val mime = mimeType(bytes, request)
+        val category = KernelCategory.inferred(mime)
+        val name = request.name?.trim()?.takeIf { it.isNotEmpty() } ?: untitledName(untitled(category), stamp, mime)
+        return KernelIncoming(
+            source = KernelPlainSource.of(bytes),
+            name = name,
+            mimeType = mime,
+            category = category,
+            width = request.width,
+            height = request.height,
+            durationMs = request.durationMs,
+            thumbnail = thumbnail,
+            origin = request.source.wire,
+        )
+    }
+
+    private fun untitledName(word: String, stamp: String, mime: String): String =
+        MimeTypeResolver.preferredExtensionForMime(mime)?.let { "$word $stamp.$it" } ?: "$word $stamp"
+
+    private fun telling(mime: String?): String? = mime?.trim()?.takeIf { it.isNotEmpty() && '*' !in it && !it.equals(OCTET_STREAM, ignoreCase = true) }
+
+    private fun pathOf(url: String): String? =
+        url.substringBefore('?').substringBefore('#').substringAfterLast('/').takeIf { '.' in it }
+
+    private const val OCTET_STREAM = "application/octet-stream"
+}
+
+/**
+ * **Ce que la feuille G6 montre** (miroir de `KernelKeepStage`, iOS) : le Kernel à ouvrir (ou son assistant), le code
+ * d'une catégorie qui a le sien (N9), ou la garde. « Garder » n'arrive qu'une fois l'assistant fini, puis la première
+ * catégorie illisible de ce qui reste à garder demande SON code — jamais un « Réessayer » qui rebute à l'infini.
+ */
+public sealed interface KernelKeepStage {
+    public data object Vault : KernelKeepStage
+    public data class CategoryCode(val category: KernelCategory) : KernelKeepStage
+    public data object Keep : KernelKeepStage
+
+    public companion object {
+        public fun resolve(
+            isOpen: Boolean,
+            settingUp: Boolean,
+            pending: List<KernelCategory>,
+            readable: (KernelCategory) -> Boolean,
+        ): KernelKeepStage {
+            if (!isOpen || settingUp) return Vault
+            return pending.firstOrNull { !readable(it) }?.let(::CategoryCode) ?: Keep
+        }
+
+        /** La garde part quand tout est lisible, et une seule fois : un nouveau rendu ne la double pas. */
+        public fun handsOff(stage: KernelKeepStage, alreadyHandedOff: Boolean): Boolean = stage == Keep && !alreadyHandedOff
+    }
+}
+
+/**
+ * La garde d'un lot, dans l'ordre : elle s'arrête au premier échec et rend combien sont gardés en tout. Un élément
+ * CONFIRMÉ déposé relâche sa clé (#24445, relevé de #24443) : la garde est seule à le tenir, et une reprise ne prend
+ * que ceux qui restent — sous les MÊMES instances, donc les mêmes identifiants client et les mêmes clés.
+ */
+public object KernelKeepRun {
+    public suspend fun resume(items: List<KernelIncoming>, from: Int, add: suspend (KernelIncoming) -> Boolean): Int {
+        var kept = from.coerceIn(0, items.size)
+        while (kept < items.size) {
+            val item = items[kept]
+            if (!add(item)) break
+            item.release()
+            kept++
+        }
+        return kept
+    }
+}
