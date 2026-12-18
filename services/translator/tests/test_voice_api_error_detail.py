@@ -99,3 +99,20 @@ async def test_handler_failure_publishes_a_fixed_error_and_logs_the_type_only(ca
     captured = capsys.readouterr()
     assert "SENTINELLE-24668" not in captured.err
     assert "SENTINELLE-24668" not in captured.out
+
+
+def test_async_translation_failure_logs_the_type_only(tmp_path, caplog):
+    pipeline = MagicMock()
+    pipeline.submit_job = AsyncMock(side_effect=SecretLeakingError(SENTINEL))
+    client = _client(tmp_path, translation_pipeline=pipeline)
+
+    with caplog.at_level(logging.DEBUG):
+        client.post(
+            "/api/v1/voice/translate/async",
+            files={"audio": ("a.wav", io.BytesIO(b"RIFFfake"), "audio/wav")},
+            data={"target_languages": "fr"},
+        )
+
+    assert "SENTINELLE-24668" not in caplog.text
+    assert "SecretLeakingError" in caplog.text
+    assert all(record.exc_info is None for record in caplog.records)
