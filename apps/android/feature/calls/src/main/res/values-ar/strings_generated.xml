@@ -12,6 +12,10 @@
     <string name="call_actions_label">إجراءات المكالمة</string>
     <string name="call_actions_my_image">صورتي</string>
     <string name="call_actions_the_call">المكالمة</string>
+    <string name="call_banner_answer_label">الرد على المكالمة</string>
+    <string name="call_banner_decline_label">رفض المكالمة</string>
+    <string name="call_banner_stow">طيّ المكالمة</string>
+    <string name="call_banner_stow_hint">اسحب لأسفل للرد بملء الشاشة، أو لأعلى لإخفاء المكالمة</string>
     <string name="call_captions_journal">السجل</string>
     <string name="call_capture_alert_recording">%1$s يسجّل الشاشة</string>
     <string name="call_capture_alert_screenshot">التقط %1$s لقطة شاشة</string>
