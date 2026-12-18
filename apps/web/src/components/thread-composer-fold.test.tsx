@@ -41,14 +41,14 @@ const disk = (): SafeStorage => {
   };
 };
 
-function mount(conversationId: string, memory: ComposerFoldMemory) {
+function mount(conversationId: string, memory: ComposerFoldMemory, onSend: () => void = () => {}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root: Root = createRoot(container);
   act(() =>
     root.render(
       <ThreadComposerChrome fold={{ conversationId, memory }}>
-        <Composer onSend={() => {}} preferred={['fr']} />
+        <Composer onSend={onSend} preferred={['fr']} />
       </ThreadComposerChrome>,
     ),
   );
@@ -149,6 +149,37 @@ describe('le repli de la barre d’une conversation (#16341)', () => {
     fire('pointermove', 170);
     fire('pointerup', 170);
     expect(view.folded()).toBe(true);
+    view.close();
+  });
+
+  test('glisser Envoyer vers le bas replie la barre, et le clic qui suit le glissé n’envoie rien (§ D1)', () => {
+    const sent: string[] = [];
+    const view = mount('c-1', composerFoldMemory(disk()), () => void sent.push('sent'));
+    const send = view.container.querySelector<HTMLElement>('[data-composer-send]')!;
+    const fire = (type: string, y: number) =>
+      act(() => {
+        send.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 3, clientX: 10, clientY: y }));
+      });
+    fire('pointerdown', 100);
+    fire('pointermove', 170);
+    fire('pointerup', 170);
+    act(() => send.click());
+    expect(view.folded()).toBe(true);
+    expect(sent).toEqual([]);
+    view.close();
+  });
+
+  test('un toucher d’Envoyer, sans glissé, envoie toujours', () => {
+    const sent: string[] = [];
+    const view = mount('c-1', composerFoldMemory(disk()), () => void sent.push('sent'));
+    const send = view.container.querySelector<HTMLElement>('[data-composer-send]')!;
+    act(() => {
+      send.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 4, clientX: 10, clientY: 100 }));
+      send.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 4, clientX: 10, clientY: 101 }));
+    });
+    act(() => send.click());
+    expect(view.folded()).toBe(false);
+    expect(sent).toEqual(['sent']);
     view.close();
   });
 

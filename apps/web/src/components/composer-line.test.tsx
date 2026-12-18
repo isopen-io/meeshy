@@ -207,10 +207,52 @@ describe('F — emojis et mentions dans la bande', () => {
     expect(sent).toEqual([]);
   });
 
+  test('le (+) du rail est fixe à sa droite : il suit les emojis, qui défilent sans lui (F1)', () => {
+    const el = mount();
+    press(el.querySelector('[data-composer-door="emoji"]'));
+    const buttons = Array.from(el.querySelectorAll<HTMLButtonElement>('[data-composer-emoji-rail] button'));
+    expect(buttons.length > 1).toBe(true);
+    expect(buttons.at(-1)?.hasAttribute('data-composer-emoji-more')).toBe(true);
+    expect(buttons.at(-1)?.closest('.overflow-x-auto')).toBeNull();
+  });
+
   test('la porte @ écrit « @ » au curseur', () => {
     const el = mount();
     press(el.querySelector('[data-composer-door="mention"]'));
     expect(field(el).value).toBe('@');
+  });
+});
+
+describe('G5 — l’appui long du (+) ouvre la caméra, seulement si une image peut partir (loi 4)', () => {
+  const rightsWithoutImages = {
+    canSendMessages: true,
+    canSendFiles: true,
+    canSendImages: false,
+    canSendVideos: true,
+    canSendAudios: true,
+    canSendLocations: true,
+    canSendLinks: true,
+  };
+  const plusButton = (el: ParentNode) => el.querySelector('[data-composer-attach-glyph]')?.closest('button') ?? null;
+  const mountWithout = (): HTMLDivElement => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    mounted.container = container;
+    mounted.root = createRoot(container);
+    act(() => mounted.root?.render(<Composer onSend={() => undefined} preferred={['fr']} rights={rightsWithoutImages} />));
+    return container;
+  };
+
+  test('avec le droit d’image, le (+) porte l’appui long de la caméra', () => {
+    const el = mount();
+    expect(plusButton(el)?.hasAttribute('data-long-press-action')).toBe(true);
+  });
+
+  test('sans le droit d’image, ni au repos ni champ au focus, le (+) n’a d’appui long', () => {
+    const el = mountWithout();
+    expect(plusButton(el)?.hasAttribute('data-long-press-action')).toBe(false);
+    focus(el);
+    expect(plusButton(el)?.hasAttribute('data-long-press-action')).toBe(false);
   });
 });
 
@@ -264,6 +306,26 @@ describe('I — le vocal garde la ligne', () => {
     expect(field(el).disabled).toBe(false);
     expect(field(el).placeholder).toBe('Écrire…');
     expect(el.querySelector('[data-composer-mic]')).toBeNull();
+  });
+
+  test('après un vocal tenu au doigt puis annulé, le clavier relance un vocal (J1) : le clic d’un geste fini n’en avale pas un autre', async () => {
+    microphone();
+    const el = mount();
+    const pointer = (type: string, target: EventTarget) =>
+      act(() => {
+        target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: 10, clientY: 10 }));
+      });
+    pointer('pointerdown', el.querySelector('[data-composer-mic]')!);
+    await settle();
+    expect(el.querySelector('[data-composer-mic]')).toBeNull();
+    pointer('pointerup', window);
+    await settle();
+    press(el.querySelector('[data-composer-plus-cancel]'));
+    await settle();
+    expect(el.querySelector('[data-composer-plus-cancel]')).toBeNull();
+    press(el.querySelector('[data-composer-mic]'));
+    await settle();
+    expect(el.querySelector('[data-composer-plus-cancel]')).not.toBeNull();
   });
 
   test('× annule le vocal et rend la ligne', async () => {
