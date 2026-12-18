@@ -1,5 +1,68 @@
 # @meeshy/gateway
 
+## 1.106.0
+
+### Minor Changes
+
+- Changements automatiques détectés :
+
+  - le profil, la carte et le panneau d'ajout se chronomètrent du toucher à leur première image
+  - l'astuce des gestes compile de nouveau — l'enum se ferme, sa mémoire et son glissé reviennent
+  - l'astuce des gestes part seule et ne couvre plus la barre ; gardes de source suivies
+  - la vignette qui dit la fin garde la porte du relais lue par sa garde de source
+  - la feuille d'un post fige la liste qu'elle recouvre
+  - la vignette atteint la pilule de bord par une poussée lente, et le ressort du lâcher joue la moitié du morphe
+  - sur la story, le texte écrit pendant la prise part avec le vocal
+  - le corps de RootView repasse sous sa référence de cohésion
+  - la langue d'un long message reste modifiable à l'édition, et deux témoins suivent la ligne
+  - la relance d'un média réveille le flusher par sa file, plus par la base de l'app
+  - une conversation ouverte fige la liste qu'elle recouvre
+  - la langue déclarée à l'édition traverse le protocole des commandes et son décorateur chiffré
+  - la demande de transcrire sa voix, quand l'autre lit les sous-titres, passe par la plaque et non par l'alerte système
+  - le vocal vit dans la bande, et la ligne reste vivante pendant la prise
+  - la galerie entière au 4e cran de la poignée, et l'astuce des gestes cachés à la première ouverture
+  - la vignette devient la pilule de bord par un morphe, cadre et coins animés
+  - la langue figée à dix mots se change en modifiant le message
+  - la langue d'un message se change en le modifiant
+  - membres d'abord, puis amis, puis la plateforme si le contexte est public
+  - la garde de la bannière d'appel lit le corps de bandFace au lieu d'une découpe qui plantait
+  - appui long sur (+) et sur (@), (+) au bout de la rangée d'emojis
+  - la barre réduite porte un point violet quand un contenu attend
+  - chaque conversation peint le fond signature de son type, qui défile en profondeur au quart [xcodegen]
+  - chaque conversation peint le fond signature de son type, qui défile en profondeur au quart
+  - vignette et pilule se posent jusqu'en bas, la pilule est un onglet collé au bord
+  - la barre de saisie tient sur une ligne, la baguette remplace la rangée d'outils
+  - le fond signature défile en profondeur sous le fil, et le fil ne charge que le fond de son type
+  - vignette et barre du haut ne se changent l'une en l'autre que sous une poussée forcée
+  - TalkBack dit « 1 réaction » sur une pastille de réaction
+  - le passage bandeau ↔ vignette ne montre jamais l'avatar deux fois
+  - Diffusion, le fond signature des diffusions, et le web peint le fond signature de chaque type
+  - la loi du menu de la baguette et ses combinaisons récentes par conversation [xcodegen]
+  - la loi de la barre sur une ligne — paliers du texte, place de chaque icône, bouton de droite [xcodegen]
+  - rouvrir un appel réduit garde l'image de l'autre, sans cadre noir
+  - les dix fonds signature entrent dans Essentiels, avec le fond par défaut de chaque type de conversation
+  - traduire les dix fonds signature au contrat du catalogue
+  - les libellés de liaison des appareils et des gestes chiffrés sont classés au manifeste, Android redevient vert
+  - une réaction posée depuis mon autre appareil s'allume comme la mienne
+  - le relais des pages du tiroir porte une deinit non isolée
+  - la vignette poussée contre un bord devient une pilule qui porte le réseau et la durée
+  - les libellés de liaison des appareils tiennent en 80 caractères, dev redevient vert
+  - l'app ne plante plus quand elle reçoit un signal chiffré d'un autre appareil
+  - la barre de saisie de la conversation ne se reconstruit que si ce qu'elle montre change
+  - Android s'enregistre, se lie à mes autres appareils par QR, alerte d'une clé changée et scelle ses gestes
+  - à la progression 1, la forme a le cadre mesuré et le contenu du vrai bandeau, et le tirage part de son cadre
+  - l'en-tête du détail passe par MediaFormat et MetaSeparator, sans clé morte
+  - l'en-tête du détail garde l'horloge d'une publication qui part
+  - le séparateur de l'en-tête du détail de post passe par MetaSeparator et la clé morte feed.post.detail.view_profile quitte le catalogue
+  - la vignette poussée vers le haut devient le bandeau sous le doigt, et le bandeau tiré redevient la vignette
+  - la vignette d'appel ne montre plus la qualité de connexion
+  - la vignette rouverte reste à sa place jusqu'à ce que l'écran d'appel se pose sur elle
+  - la référence des couleurs Color(hex:) inconnues revient à 407, le compte de la tête de dev
+  - les références des règles maison suivent la baisse de foreground-color (512) et motion-literal-spring (315)
+  - la bannière tient jusqu'à ce que l'écran d'appel se soit posé sur elle, opaque dès sa première image
+  - le détail d'un post donne sa hauteur au média, l'auteur et la langue montent dans l'en-tête (#24315)
+  - à la fin d'un appel, la ligne ne propose jamais « Joindre » — la pastille se résorbe en fondu
+
 ## 1.105.0
 
 ### Minor Changes
