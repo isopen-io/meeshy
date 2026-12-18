@@ -150,8 +150,27 @@ final class ComposerMentionBandTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(ComposerMentionDoor.restingOpacity, 0.15)
         let band = try source("Meeshy/Features/Main/Components/ComposerMentionBand.swift")
         XCTAssertFalse(band.contains(".background(Circle().fill(ink.backdropColor))"), "plus de disque plein sous le (@)")
-        XCTAssertTrue(band.contains(".opacity(Self.restingOpacity)"))
+        XCTAssertTrue(band.contains(".opacity(armed == nil ? Self.restingOpacity : 1)"))
         XCTAssertTrue(band.contains("MeeshyControlSize.tapTarget"), "la cible reste de 44 pt")
+    }
+
+    /// Retour porteur du 2026-12-18 (#24651) : la baguette a le style du (@) — UN glyphe partagé, même police,
+    /// même encre, même cote, même appui, aucun fond ; armée seulement, elle prend sa couleur, pleine.
+    func test_wand_hasTheMentionDoorStyle() throws {
+        let band = try source("Meeshy/Features/Main/Components/ComposerMentionBand.swift")
+        let controls = try source("Meeshy/Features/Main/Components/ComposerOneLineControls.swift")
+        XCTAssertTrue(band.contains("ComposerFieldDoorGlyph(symbol: \"at\", accent: accent)"), "le (@) rend le glyphe partagé")
+        XCTAssertTrue(controls.contains("ComposerFieldDoorGlyph(symbol: ComposerWandMenu.wandSymbol, accent: accent, armed: count > 0 ? tint : nil)"),
+                      "la baguette rend le même glyphe, à l'encre du (@) au repos")
+        XCTAssertTrue(band.contains(".buttonStyle(ComposerFieldDoorPressStyle())") && controls.contains(".buttonStyle(ComposerFieldDoorPressStyle())"),
+                      "le même appui")
+        XCTAssertTrue(controls.contains(".menuStyle(.button)"), "la baguette reste le menu système")
+        XCTAssertFalse(controls.contains("ComposerGlassDoorGlyph(symbol: ComposerWandMenu.wandSymbol"), "plus du glyphe des portes de verre")
+        XCTAssertEqual(ComposerMentionDoor.diameter, ComposerFieldDoorGlyph.diameter)
+        XCTAssertEqual(ComposerMentionDoor.restingOpacity, ComposerFieldDoorGlyph.restingOpacity)
+        let line = try source("Meeshy/Features/Main/Components/UniversalComposerBar+OneLine.swift")
+        XCTAssertTrue(line.contains("wandButton\n                    .padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.aboveAddDoorHeight) / 2)"),
+                      "au-dessus de (+), la baguette déborde comme le (@)")
     }
 
     /// Un hôte qui n'offre pas les mentions n'a ni (@) ni chips (loi 8).

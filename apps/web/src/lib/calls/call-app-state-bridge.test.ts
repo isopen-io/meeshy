@@ -25,11 +25,15 @@ const call = { callId: CALL, conversationId: 'c-1', media: 'audio', direction: '
 const ACCOUNT = { status: 'authenticated', token: 'jwt', sessionToken: 's', expiresAt: Number.MAX_SAFE_INTEGER, user: { id: 'u-moi', username: 'moi', displayName: 'Moi' } } as unknown as AuthenticatedSession;
 
 let visibility: DocumentVisibilityState = 'visible';
-let rendreVisibilite: RendreGlobal = () => {};
+let rendreVisibilite: RendreGlobal = () => undefined;
 
 beforeAll(() => {
   ensureHappyDomRegistered();
-  rendreVisibilite = patchGlobal(document, 'visibilityState', { configurable: true, get: () => visibility });
+  rendreVisibilite = patchGlobal(document, 'visibilityState', {
+    configurable: true,
+    get: () => visibility,
+    set: (state: DocumentVisibilityState) => { visibility = state; },
+  });
 });
 
 afterAll(async () => {

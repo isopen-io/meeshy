@@ -251,6 +251,22 @@ struct MessageListSnapshotPrep: Equatable {
         }
     }
 
+    /// Les VOISINS d'une ligne qui a bougé ou qui arrive : la suite de son auteur (#24663, #24664). Une
+    /// suppression fait de son successeur une tête de groupe (avatar, nom) ; une arrivée retire la fin de groupe
+    /// et peut-être les drapeaux à l'ancienne queue. Leur LIGNE n'a pas bougé, donc `changedItems` les ignore.
+    static func groupNeighbors(
+        records: [MessageRecord],
+        baseline: [String: Int64],
+        presentIn present: Set<MessageListItem>
+    ) -> [MessageListItem] {
+        let touched = records.indices.filter { baseline[records[$0].localId] != records[$0].changeVersion }
+        guard !touched.isEmpty, touched.count < records.count else { return [] }
+        return MessageGroupRules.redrawScope(touching: touched, in: records).compactMap { record in
+            let item = MessageListItem.message(localId: record.localId)
+            return present.contains(item) ? item : nil
+        }
+    }
+
     /// **Les items qu'une pose redessine, selon sa portée** — la règle, pure : elle ne lit que ce qu'on lui remet.
     ///
     /// Seuls les items DÉJÀ dans le snapshot appliqué (`previousItems`) se reconfigurent. `records` sont les
@@ -275,6 +291,9 @@ struct MessageListSnapshotPrep: Equatable {
             }
         case .changedRecords:
             var changed = changedItems(records: records, baseline: baseline, presentIn: previousItems)
+            let alreadyChanged = Set(changed)
+            changed += groupNeighbors(records: records, baseline: baseline, presentIn: previousItems)
+                .filter { !alreadyChanged.contains($0) }
             if typingRosterChanged, previousItems.contains(.typingIndicator) {
                 changed.append(.typingIndicator)
             }

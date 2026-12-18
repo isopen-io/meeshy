@@ -7,10 +7,11 @@ import MeeshySDK
 
 enum MessageRowGrouping {
 
+    /// Un message SUPPRIMÉ n'est plus une prise de parole : tête de groupe, il emportait l'avatar (#24664).
     static func candidate(of record: MessageRecord) -> MessageDayGrouping.GroupCandidate {
         .init(
             senderId: record.senderId,
-            isSystem: record.messageSource == MeeshyMessage.MessageSource.system.rawValue,
+            isSystem: record.messageSource == MeeshyMessage.MessageSource.system.rawValue || record.deletedAt != nil,
             createdAt: record.createdAt
         )
     }
@@ -18,7 +19,7 @@ enum MessageRowGrouping {
     static func candidate(of message: MeeshyMessage) -> MessageDayGrouping.GroupCandidate {
         .init(
             senderId: message.senderId,
-            isSystem: message.messageSource == .system,
+            isSystem: message.messageSource == .system || message.deletedAt != nil,
             createdAt: message.createdAt
         )
     }
