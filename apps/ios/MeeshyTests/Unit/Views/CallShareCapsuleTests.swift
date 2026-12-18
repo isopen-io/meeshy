@@ -104,7 +104,7 @@ final class CallShareCapsuleTests: XCTestCase {
         let effect = try XCTUnwrap(DeclarationBodyScanner.body(containing: "func body(content: Content)", in: morph))
         XCTAssertTrue(effect.contains(".clipped()\n            .modifier(CallFormMorphShaping(target: target, progress: progress))"))
         let play = try XCTUnwrap(DeclarationBodyScanner.body(containing: "static func playExpansion(", in: morph))
-        XCTAssertTrue(play.contains("guard let origin, !reduceMotion else { return }"))
+        XCTAssertTrue(play.contains("guard let origin, !reduceMotion else {"))
         XCTAssertTrue(play.contains("target.wrappedValue = origin"))
         XCTAssertTrue(play.contains("Task { @MainActor in"), "#24303 — la fenêtre neuve rend d'abord la forme de départ, le ressort part au tour suivant : lancé dans la même passe, il sautait au plein écran")
         let header = try source("Meeshy/Features/Call/Views/CallView+Header.swift")
@@ -118,7 +118,8 @@ final class CallShareCapsuleTests: XCTestCase {
         let pill = try source("Meeshy/Features/Call/Views/FloatingCallPillView.swift")
         XCTAssertTrue(pill.contains("CallPipMorph.expand(callManager, from: CallShareCapsuleMotion.window(reduceMotion: reduceMotion, from: band), reduceMotion: reduceMotion)"))
         let bubble = try source("Meeshy/Features/Call/Views/CallBubbleView.swift")
-        XCTAssertTrue(bubble.contains("cornerRadius: CallBubbleGestureResolver.rectangleCornerRadius"), "#24303 — la vignette elle-même s'agrandit, rayon compris")
+        XCTAssertTrue(bubble.contains("CallDockMorph.cornerRadius(from: CallBubbleGestureResolver.rectangleCornerRadius, to: CallEdgePill.cornerRadius, progress: edgeMorph)"),
+                      "#24303 — la vignette elle-même s'agrandit, rayon compris ; #24310 — la pilule de bord aussi, depuis sa forme")
         XCTAssertTrue(bubble.contains("CallPipMorph.expand(callManager, from: CallShareCapsuleMotion.window(reduceMotion: reduceMotion, from: form), reduceMotion: reduceMotion)"))
         XCTAssertFalse(bubble.contains("callManager.displayMode = .fullScreen"), "plus de bascule sans déploiement, toucher comme VoiceOver")
         let morph = try source("Meeshy/Features/Call/Models/CallPipMorph.swift")
@@ -163,6 +164,40 @@ final class CallShareCapsuleTests: XCTestCase {
         let host = try XCTUnwrap(DeclarationBodyScanner.body(containing: "final class CallReturnPointWindowHost", in: presenter))
         let hide = try XCTUnwrap(DeclarationBodyScanner.body(containing: "func hide()", in: host))
         XCTAssertTrue(hide.contains("Task { @MainActor in"))
+    }
+
+    /// #24303 — le relais : la bannière tient (fenêtre, carte et phase figées) jusqu'à ce que l'écran d'appel se
+    /// soit dessiné sur son cadre, et cet écran est opaque dès sa première image (fond sous l'aperçu caméra).
+    func test_formHandoff_holdsTheBannerUntilTheCallScreenIsDrawn_overAnOpaqueScreen() throws {
+        let morph = try source("Meeshy/Features/Call/Models/CallPipMorph.swift")
+        let handOff = try XCTUnwrap(DeclarationBodyScanner.body(containing: "static func handOff(", in: morph))
+        XCTAssertTrue(handOff.contains("CallFormHandoff.shared.begin(from: .banner)"))
+        let play = try XCTUnwrap(DeclarationBodyScanner.body(containing: "static func playExpansion(", in: morph))
+        XCTAssertTrue(play.contains("CallFormHandoff.shared.end()"))
+        let presenter = try source("Meeshy/Features/Main/Views/RootLayers/CallWindowPresenter.swift")
+        XCTAssertTrue(presenter.contains("isHandingOff: handingOff"))
+        let banner = try source("Meeshy/Features/Call/Views/CallInAppBannerView.swift")
+        XCTAssertTrue(banner.contains("handoffPhase ?? phase"), "la carte garde sa phase pendant le relais")
+        let view = try source("Meeshy/Features/Call/Views/CallView.swift")
+        let backdrop = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private var surfaceBackdropBody", in: view))
+        let background = try XCTUnwrap(backdrop.range(of: "callBackground"))
+        let preview = try XCTUnwrap(backdrop.range(of: "LocalCameraVideoView("))
+        XCTAssertTrue(background.lowerBound < preview.lowerBound, "le fond opaque est posé SOUS l'aperçu, qui peut n'avoir encore aucune image")
+    }
+
+    /// #24322 — rouvrir depuis la vignette : elle reste à sa place, sous l'écran d'appel qui se monte sur elle
+    /// (mesuré : un demi-seconde de liste nue entre la vignette disparue et l'écran d'appel).
+    func test_vignetteExpansion_holdsTheVignetteUntilTheCallScreenIsDrawn() throws {
+        let morph = try source("Meeshy/Features/Call/Models/CallPipMorph.swift")
+        let expand = try XCTUnwrap(DeclarationBodyScanner.body(containing: "static func expand(", in: morph))
+        XCTAssertTrue(expand.contains("if origin.form != nil { CallFormHandoff.shared.begin(from: .vignette) }"))
+        let bubble = try source("Meeshy/Features/Call/Views/CallBubbleView.swift")
+        XCTAssertTrue(bubble.contains(") || isHandingOff {"), "la vignette tient pendant le relais")
+        XCTAssertTrue(bubble.contains(".onReceive(CallFormHandoff.shared.$holder)"))
+        let open = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private func expandToFullScreen(", in: bubble))
+        XCTAssertTrue(open.contains("isHandingOff = CallFormHandoff.shared.holder == .vignette"), "elle ne tient que si le relais a vraiment commencé")
+        let banner = try source("Meeshy/Features/Call/Views/CallInAppBannerView.swift")
+        XCTAssertTrue(banner.contains("endHandoff(stillHandingOff: $0 == .banner)"), "la carte du bandeau ne tient que pour son propre relais")
     }
 
     // MARK: - S1.7 — le lancement du partage CONTRACTE l'appel vers la capsule

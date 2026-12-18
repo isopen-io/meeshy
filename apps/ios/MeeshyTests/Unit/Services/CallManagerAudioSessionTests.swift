@@ -363,7 +363,7 @@ final class CallManagerAudioSessionTests: XCTestCase {
         }
         let fnBody = String(source[fnRange.lowerBound ..< endRange.upperBound])
 
-        guard let awaitRange = fnBody.range(of: "await self.transcriptionService.requestPermission()"),
+        guard let awaitRange = fnBody.range(of: "await TranscriptionPermissionRoute.settle("),
               let guardRange = fnBody.range(of: "guard self.currentCallId == callId, self.callState.isActive else {"),
               let startRange = fnBody.range(of: "self.transcriptionService.startTranscribing(") else {
             XCTFail(

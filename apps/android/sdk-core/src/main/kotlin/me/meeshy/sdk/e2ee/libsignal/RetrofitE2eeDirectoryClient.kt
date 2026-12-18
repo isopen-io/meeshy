@@ -16,6 +16,8 @@ import me.meeshy.core.e2ee.wire.E2eePreKeyStock
 import me.meeshy.core.e2ee.wire.E2eePublishKeysRequest
 import me.meeshy.core.e2ee.wire.E2eeRemoteException
 import me.meeshy.core.e2ee.wire.E2eeRetirement
+import me.meeshy.core.e2ee.wire.E2eeSignalReceipt
+import me.meeshy.core.e2ee.wire.E2eeSignalRequest
 import me.meeshy.core.e2ee.wire.E2eeUserBundles
 import me.meeshy.core.e2ee.wire.E2eeUserDevices
 import me.meeshy.core.e2ee.wire.LibsignalSendRequest
@@ -61,6 +63,10 @@ internal class RetrofitE2eeDirectoryClient @Inject constructor(api: MeeshyApi) :
         val data = E2eeJson.parseToJsonElement(raw).jsonObject["data"] ?: throw E2eeRemoteException("MISSING_DATA", response.code())
         return MeeshyApi.json.decodeFromJsonElement(ApiMessage.serializer(), data)
     }
+
+    /** Un signal chiffré (#13142) : la route unique, qui n'en sait ni le type ni le message visé. */
+    suspend fun sendSignal(conversationId: String, request: E2eeSignalRequest): E2eeSignalReceipt =
+        data(routes.sendSignal(conversationId, body(E2eeSignalRequest.serializer(), request)), E2eeSignalReceipt.serializer())
 
     private fun <T> body(serializer: KSerializer<T>, value: T): RequestBody =
         E2eeJson.encodeToString(serializer, value).toRequestBody(JSON)

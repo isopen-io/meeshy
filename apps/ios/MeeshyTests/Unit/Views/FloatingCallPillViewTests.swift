@@ -387,14 +387,18 @@ final class FloatingCallPillViewTests: XCTestCase {
     // construction. Mesure de pixels de part et d'autre du joint :
     // `TopChromeBandRenderTests`. Cette garde-ci empêche seulement qu'un lot
     // futur repose un dégradé ou un voile : elle ne prouve rien à elle seule.
+    //
+    // fb17108e8c — le fond de la bannière vit dans `bandFace`, la face que
+    // `pillContent` déplace et que la forme du tirage recopie : la garde lit ce
+    // bloc-là. Une ancre qui précède l'autre rend un échec, jamais un piège.
     func test_banner_isFullIndigo_noScrimNoFade() throws {
         let source = try pillSource()
-        guard let backgroundRange = source.range(of: ".background("),
-              let offsetRange = source.range(of: ".offset(x: pillDragOffset") else {
-            XCTFail("expected pillContent to keep its .background + .offset chain")
+        guard let faceRange = source.range(of: "private var bandFace: some View {"),
+              let endRange = source.range(of: "// MARK: - User Info", range: faceRange.upperBound..<source.endIndex) else {
+            XCTFail("expected the banner's background chain to live in bandFace, before « User Info »")
             return
         }
-        let backgroundBlock = String(source[backgroundRange.lowerBound..<offsetRange.lowerBound])
+        let backgroundBlock = String(source[faceRange.upperBound..<endRange.lowerBound])
         XCTAssertFalse(
             backgroundBlock.contains("TopBarBottomFade"),
             "No bottom fade on the call banner — the bar must end in a clean " +

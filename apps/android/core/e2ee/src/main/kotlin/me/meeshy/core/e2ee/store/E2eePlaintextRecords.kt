@@ -7,6 +7,8 @@ import me.meeshy.core.e2ee.content.E2eeContent
 import me.meeshy.core.e2ee.content.E2eeEnvelopeOrigin
 import me.meeshy.core.e2ee.content.E2eeOpening
 import me.meeshy.core.e2ee.content.E2eePlaintextReader
+import me.meeshy.core.e2ee.content.E2eeSignal
+import me.meeshy.core.e2ee.content.E2eeSignalAction
 import me.meeshy.core.e2ee.vault.RecordKind
 import me.meeshy.core.e2ee.vault.RecordReader
 import me.meeshy.core.e2ee.vault.RecordTransaction
@@ -132,18 +134,79 @@ public object E2eePlaintextRecords {
     }
 }
 
+/** Un signal reçu tel que libsignal l'a AUTHENTIFIÉ : son expéditeur est l'appareil de la session qui l'a chiffré. */
+public data class E2eeReceivedSignal(
+    /** L'identifiant opaque que la passerelle a donné au signal. */
+    val signalId: String,
+    val conversationId: String,
+    val senderUserId: String,
+    val senderDeviceId: Int,
+    val signal: E2eeSignal,
+    /** L'instant LOCAL du rangement : jamais l'horloge de l'émetteur. */
+    val storedAt: Long,
+) {
+    /** Le message visé, quand l'action en vise un seul. */
+    val target: String? get() = when (val action = signal.action) {
+        is E2eeSignalAction.Reaction -> action.target
+        is E2eeSignalAction.ReadProgress -> action.target
+        is E2eeSignalAction.Edit -> action.target
+        is E2eeSignalAction.DeleteForEveryone -> action.target
+        is E2eeSignalAction.ViewOnceOpened -> action.target
+        is E2eeSignalAction.Pin -> action.target
+        is E2eeSignalAction.Typing, is E2eeSignalAction.Receipt, is E2eeSignalAction.Unknown -> null
+    }
+}
+
 /**
  * Les signaux reçus (#13142), rangés avec la conversation de LEUR ENVELOPPE et l'instant local du rangement, pour partir
- * avec elle (#18981) — un signal `edit` porte du texte. Leur application, au-delà de la suppression pour tous, reste à
- * porter (#13202) : le JSON est gardé tel que libsignal l'a rendu, sans son remplissage.
+ * avec elle (#18981) — un signal `edit` porte du texte. Le JSON est gardé tel que libsignal l'a rendu, sans son
+ * remplissage, avec l'appareil que libsignal a authentifié ; l'app l'applique puis le règle (#14618).
  */
 public object E2eeReceivedSignals {
     @Serializable
-    private data class SignalRecord(val conversation: String, val json: String, val storedAt: Long)
+    private data class SignalRecord(
+        val conversation: String,
+        val json: String,
+        val storedAt: Long,
+        /** L'appareil que libsignal a authentifié ; absent d'un signal rangé avant #14618, qui ne s'applique jamais. */
+        val sender: String? = null,
+        val senderDevice: Int? = null,
+        /** Posé quand l'app l'a appliqué ou écarté : il ne se rejoue plus. */
+        val settledAt: Long? = null,
+    )
 
-    public fun save(signalId: String, conversationId: String, json: String, transaction: RecordTransaction, storedAt: Long) {
-        val record = SignalRecord(conversationId, json, storedAt)
+    public fun save(signalId: String, origin: E2eeEnvelopeOrigin, json: String, transaction: RecordTransaction, storedAt: Long) {
+        write(signalId, SignalRecord(origin.conversationId, json, storedAt, origin.senderUserId, origin.senderDeviceId), transaction)
+    }
+
+    private fun write(signalId: String, record: SignalRecord, transaction: RecordTransaction) {
         transaction.save(RecordKind.SIGNAL_RECEIVED, signalId, recordJson.encodeToString(SignalRecord.serializer(), record).toByteArray())
+    }
+
+    /** Une ligne que le coffre ne relit pas, ou d'un format antérieur, ne bloque pas les autres. */
+    private fun read(signalId: String, reader: RecordReader): SignalRecord? = try {
+        reader.load(RecordKind.SIGNAL_RECEIVED, signalId)?.let { recordJson.decodeFromString(SignalRecord.serializer(), it.decodeToString()) }
+    } catch (_: Exception) {
+        null
+    }
+
+    internal fun pending(reader: RecordReader): List<E2eeReceivedSignal> =
+        reader.keys(RecordKind.SIGNAL_RECEIVED).sorted().mapNotNull { id -> read(id, reader)?.takeIf { it.settledAt == null }?.let { received(id, it) } }
+
+    /** Le signal relu par la lecture STRICTE, confronté à l'appareil authentifié ; une version future attend une app plus récente. */
+    private fun received(signalId: String, record: SignalRecord): E2eeReceivedSignal? {
+        val origin = E2eeEnvelopeOrigin(record.conversation, record.sender ?: return null, record.senderDevice ?: return null)
+        val opening = E2eePlaintextReader.open(record.json.toByteArray(Charsets.UTF_8), origin) as? E2eeOpening.Signal ?: return null
+        return E2eeReceivedSignal(signalId, record.conversation, origin.senderUserId, origin.senderDeviceId, opening.signal, record.storedAt)
+    }
+
+    internal fun settle(signalIds: Collection<String>, nowMillis: Long, settledBefore: Long, transaction: RecordTransaction) {
+        signalIds.forEach { id ->
+            read(id, transaction)?.takeIf { it.settledAt == null }?.let { write(id, it.copy(settledAt = nowMillis), transaction) }
+        }
+        transaction.keys(RecordKind.SIGNAL_RECEIVED)
+            .filter { id -> read(id, transaction)?.settledAt?.let { it < settledBefore } == true }
+            .forEach { transaction.remove(RecordKind.SIGNAL_RECEIVED, it) }
     }
 
     internal fun storedIn(conversationId: String, storedUpTo: Long, reader: RecordReader): List<String> =

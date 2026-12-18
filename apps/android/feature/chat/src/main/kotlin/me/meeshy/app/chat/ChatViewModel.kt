@@ -249,7 +249,9 @@ class ChatViewModel @Inject constructor(
         workManager = workManager,
         ownReactionWithdrawals = ownReactionWithdrawals,
         rowStore = reactionRows,
+        endToEnd = endToEnd,
     )
+    private val sealedGestures get() = controllers.find<ChatSealedGesturesController>()
 
     private val translation = ChatTranslationController(
         scope = viewModelScope,
@@ -1006,15 +1008,13 @@ class ChatViewModel @Inject constructor(
      * for all participants. Only offered for an own message within the
      * [me.meeshy.sdk.model.MessageDeletability] window (gated in the UI).
      *
-     * #13790 — reacting, pinning and deleting for everyone travel as encrypted signals in an
-     * end-to-end conversation, which this device cannot seal: there they have no effect at all —
-     * except deleting a message the server already reads (#13804, [erasesInClear])
-     * (no optimistic change, no outbox row), whichever path called. An unknown mode is queued —
-     * the outbox reads the mode before anything leaves (`EndToEndOutboxAdmission`).
+     * #14618 — reacting, pinning and deleting for everyone travel as encrypted signals in an end-to-end
+     * conversation ([ChatSealedGesturesController]), never through the outbox — except deleting a message the server
+     * already reads (#13804, [erasesInClear]). An unknown mode is queued: the outbox reads it before anything leaves.
      */
     fun deleteForEveryone(messageId: String) {
         _state.update { it.copy(actionMessageId = null) }
-        if (_state.value.isEndToEnd && !erasesInClear(messageId)) return
+        if (_state.value.isEndToEnd && !erasesInClear(messageId)) return sealedGestures?.deleteForEveryone(messageId) ?: Unit
         viewModelScope.launch {
             try {
                 if (messageRepository.deleteOptimistic(messageId)) {
@@ -1063,10 +1063,6 @@ class ChatViewModel @Inject constructor(
      * A deleted (or otherwise unresolvable) bubble is inert — see [MessagePinToggle].
      */
     fun togglePin(messageId: String) {
-        if (_state.value.isEndToEnd) {
-            _state.update { it.copy(actionMessageId = null) }
-            return
-        }
         val bubble = _state.value.messages.firstOrNull { it.messageId == messageId }
         val pin = when (MessagePinToggle.resolve(bubble?.isDeleted ?: true, bubble?.pinnedAtIso)) {
             PinAction.Pin -> true
@@ -1077,6 +1073,7 @@ class ChatViewModel @Inject constructor(
             }
         }
         _state.update { it.copy(actionMessageId = null) }
+        if (_state.value.isEndToEnd) return sealedGestures?.setPinned(messageId, pin) ?: Unit
         viewModelScope.launch {
             try {
                 if (messageRepository.setPinnedOptimistic(messageId, pin)) {

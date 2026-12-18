@@ -23,6 +23,9 @@ struct CallInAppBannerView: View {
     @State private var cardFrame: CGRect = .zero
     @State private var tray: CallInAppBannerTray?
     @State private var isComposing = false
+    /// #24303 — le relais vers l'écran d'appel : la carte tient, dans la phase où on l'a lâchée.
+    @State private var isHandingOff = false
+    @State private var handoffPhase: CallInAppBannerPhase?
 
     private var actions: CallInAppBannerActions { CallInAppBannerActions(call: CallInAppBannerLiveCall(callManager)) }
 
@@ -30,18 +33,20 @@ struct CallInAppBannerView: View {
         CallInAppBannerRule.isShowing(
             displayMode: callManager.displayMode,
             callState: callManager.callState,
-            isSystemPiPActive: callManager.isSystemPiPActive
+            isSystemPiPActive: callManager.isSystemPiPActive,
+            isHandingOff: isHandingOff
         ) && !isComposing
     }
 
     var body: some View {
         ZStack(alignment: .top) {
             if isShowing, let phase = CallInAppBannerRule.phase(of: callManager.callState) {
-                card(phase: phase)
+                card(phase: handoffPhase ?? phase)
                     .transition(transition)
             }
         }
         .frame(maxWidth: .infinity, alignment: .top)
+        .onReceive(CallFormHandoff.shared.$holder) { endHandoff(stillHandingOff: $0 == .banner) }
         .meeshyAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, value: isShowing)
     }
 
@@ -342,6 +347,7 @@ struct CallInAppBannerView: View {
         HapticFeedback.medium()
         let form = CallForm(rect: cardFrame, cornerRadius: CallInAppBannerStretch.cornerRadius(progress: stretchProgress),
                             container: DeviceLayout.windowSize)
+        handoffPhase = CallInAppBannerRule.phase(of: callManager.callState)
         CallPipMorph.handOff(callManager, from: form, reduceMotion: reduceMotion)
         switch CallInAppBannerRule.openStep(callState: callManager.callState) {
         case .answerFullScreen:
@@ -350,6 +356,19 @@ struct CallInAppBannerView: View {
             actions.expand()
         }
         tray = nil
+    }
+
+    /// Le relais fini, l'écran d'appel recouvre la carte : elle se retire sans mouvement et oublie son tirage.
+    private func endHandoff(stillHandingOff: Bool) {
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) {
+            isHandingOff = stillHandingOff
+            guard !stillHandingOff else { return }
+            handoffPhase = nil
+            dragTranslation = 0
+            stretchRoom = nil
+        }
     }
 
     private func stow() {

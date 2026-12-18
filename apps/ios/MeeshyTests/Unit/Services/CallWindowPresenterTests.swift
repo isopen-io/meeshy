@@ -422,6 +422,33 @@ final class CallReturnPointTests: XCTestCase {
         XCTAssertFalse(CallReturnPoint.isWindowNeeded(callState: .idle, displayMode: .bubble))
     }
 
+    /// #24303 — la fenêtre de la bannière reste tant que l'écran d'appel ne s'est pas monté sur elle.
+    func test_isWindowNeeded_fullScreenWhileHandingOff_keepsTheBannerWindow() {
+        XCTAssertTrue(CallReturnPoint.isWindowNeeded(callState: .connecting, displayMode: .fullScreen, isHandingOff: true))
+        XCTAssertFalse(CallReturnPoint.isWindowNeeded(callState: .connecting, displayMode: .fullScreen, isHandingOff: false))
+        XCTAssertFalse(CallReturnPoint.isWindowNeeded(callState: .idle, displayMode: .fullScreen, isHandingOff: true))
+    }
+
+    func test_formHandoff_beginsAndEnds() {
+        let handoff = CallFormHandoff()
+        XCTAssertFalse(handoff.isHandingOff)
+        handoff.begin(from: .banner)
+        XCTAssertTrue(handoff.isHandingOff)
+        XCTAssertEqual(handoff.holder, .banner)
+        handoff.end()
+        XCTAssertFalse(handoff.isHandingOff)
+        XCTAssertNil(handoff.holder)
+    }
+
+    /// #24322 — rouvrir depuis la vignette ne fait pas reparaître la carte du bandeau : seule la forme qui
+    /// relaie reste à sa place.
+    func test_formHandoff_namesTheFormThatHolds() {
+        let handoff = CallFormHandoff()
+        handoff.begin(from: .vignette)
+        XCTAssertTrue(handoff.isHandingOff)
+        XCTAssertEqual(handoff.holder, .vignette)
+    }
+
     // MARK: - Le recouvrement
 
     func test_isCovered_rootPresentingAFullScreen_coversThePill() {

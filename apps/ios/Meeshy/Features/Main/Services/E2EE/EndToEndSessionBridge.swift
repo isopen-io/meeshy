@@ -83,9 +83,11 @@ final class EndToEndSessionBridge: EndToEndSessionBridging {
         // une connexion déjà établie publie à l'abonnement, avant même que
         // l'ouverture de la session ait atteint le runtime (audit #12769).
         envelopes
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] envelope in Task { @MainActor in self?.enqueue { await runtime.receive(envelope, as: userId) } } }
             .store(in: &subscriptions)
         connections
+            .receive(on: DispatchQueue.main)
             .removeDuplicates()
             .filter { $0 }
             .sink { [weak self] _ in Task { @MainActor in self?.enqueue { await runtime.catchUp(as: userId) } } }
@@ -114,15 +116,27 @@ final class EndToEndSessionBridge: EndToEndSessionBridging {
             .sink { [weak self] messageId in Task { @MainActor in self?.enqueue { await janitor.reconsider(messageId) } } }
             .store(in: &subscriptions)
         // #13142 — chaque signal reçu s'applique ; une rafale (rattrapage) se juge d'un seul passage.
-        runtime.opened
-            .filter { if case .signal = $0 { true } else { false } }
-            .debounce(for: .milliseconds(150), scheduler: DispatchQueue.main)
+        Self.signalArrivals(runtime.opened)
             .sink { [weak self] _ in Task { @MainActor in self?.enqueue { await signals.drain(as: userId) } } }
             .store(in: &subscriptions)
         storeChanges
+            .receive(on: DispatchQueue.main)
             .debounce(for: .seconds(1), scheduler: DispatchQueue.main)
             .sink { [weak self] in Task { @MainActor in self?.enqueue { await janitor.drain() } } }
             .store(in: &subscriptions)
+    }
+
+    /// Les signaux ouverts, une rafale jugée d'un seul passage, livrés sur le fil
+    /// principal : le runtime publie depuis son acteur, et une fermeture écrite
+    /// dans ce type hérite de `@MainActor`, donc tuait l'app à la première
+    /// frappe reçue (#24344).
+    nonisolated static func signalArrivals(_ outcomes: AnyPublisher<E2EEOpenOutcome, Never>) -> AnyPublisher<Void, Never> {
+        outcomes
+            .receive(on: DispatchQueue.main)
+            .filter { if case .signal = $0 { true } else { false } }
+            .map { _ in () }
+            .debounce(for: .milliseconds(150), scheduler: DispatchQueue.main)
+            .eraseToAnyPublisher()
     }
 
     /// Rend la main quand la session demandée est ouverte, aussitôt s'il n'y en

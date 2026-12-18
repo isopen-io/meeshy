@@ -23,13 +23,15 @@ import org.signal.libsignal.protocol.state.SignedPreKeyRecord
  * store se construit pour une transaction et ne lui survit pas : un déchiffrement et le nouvel état du ratchet partent
  * ensemble ou pas du tout (l'API Java de libsignal n'a pas de contexte de transaction, la transaction est le store).
  *
- * Confiance : TOFU avec alerte (spec § 4.1 et § 7.3) pour un CONTACT. Un ENVOI vers un de MES autres appareils n'est
+ * Confiance : TOFU avec alerte (spec § 4.1 et § 7.3) pour un CONTACT : sa clé remplacée laisse une trace que le fil dit
+ * ([E2eeIdentityChanges], #18982). Un ENVOI vers un de MES autres appareils n'est
  * permis que sous la clé épinglée à son approbation, vérifiée ici, dans la transaction même de libsignal.
  */
 public class MeeshySignalProtocolStore(
     private val identity: E2eeLocalIdentity,
     private val transaction: RecordTransaction,
     private val ownUserId: String? = null,
+    private val nowMillis: () -> Long = System::currentTimeMillis,
 ) : SignalProtocolStore {
 
     private fun key(address: SignalProtocolAddress): String = "${address.name}.${address.deviceId}"
@@ -44,8 +46,9 @@ public class MeeshySignalProtocolStore(
         val serialized = identityKey.serialize()
         val previous = transaction.load(RecordKind.REMOTE_IDENTITY, key(address))
         transaction.save(RecordKind.REMOTE_IDENTITY, key(address), serialized)
-        return if (previous == null || previous.contentEquals(serialized)) IdentityKeyStore.IdentityChange.NEW_OR_UNCHANGED
-        else IdentityKeyStore.IdentityChange.REPLACED_EXISTING
+        if (previous == null || previous.contentEquals(serialized)) return IdentityKeyStore.IdentityChange.NEW_OR_UNCHANGED
+        E2eeIdentityChanges.record(address.name, address.deviceId, nowMillis(), transaction)
+        return IdentityKeyStore.IdentityChange.REPLACED_EXISTING
     }
 
     override fun isTrustedIdentity(address: SignalProtocolAddress, identityKey: IdentityKey, direction: IdentityKeyStore.Direction): Boolean {

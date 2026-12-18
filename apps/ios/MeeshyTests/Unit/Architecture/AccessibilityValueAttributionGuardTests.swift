@@ -71,7 +71,8 @@ final class AccessibilityValueAttributionGuardTests: XCTestCase {
         ("carte de fil", ["FeedPostCard.swift", "FeedPostCard+Header.swift"]),
         ("carte de réel", ["ReelFeedCard.swift"]),
         ("plein écran réel", ["ReelsPlayerView.swift", "ReelPageView+Info.swift", "ReelsPlayerView+Carousel.swift"]),
-        ("détail de post", ["PostDetailView.swift", "PostDetailView+TextZone.swift"]),
+        // Le détail d'un post n'affiche plus la portée : le bloc auteur a
+        // quitté la page pour donner sa hauteur au média (#24315).
     ]
 
     private func repoRoot() -> URL {

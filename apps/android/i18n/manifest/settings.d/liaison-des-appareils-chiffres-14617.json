@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:settings": {
+      "resDir": "feature/settings/src/main/res",
+      "entries": [
+        { "androidName": "device_pairing_approve", "status": "android-only" },
+        { "androidName": "device_pairing_approve_enrolled", "status": "android-only" },
+        { "androidName": "device_pairing_approve_message", "status": "android-only" },
+        { "androidName": "device_pairing_approve_title", "status": "android-only" },
+        { "androidName": "device_pairing_approved_message", "status": "android-only" },
+        { "androidName": "device_pairing_approved_title", "status": "android-only" },
+        { "androidName": "device_pairing_code_digits_a11y", "status": "android-only" },
+        { "androidName": "device_pairing_code_digits_note", "status": "android-only" },
+        { "androidName": "device_pairing_code_qr_a11y", "status": "android-only" },
+        { "androidName": "device_pairing_explanation", "status": "android-only" },
+        { "androidName": "device_pairing_failed_message", "status": "android-only" },
+        { "androidName": "device_pairing_failed_title", "status": "android-only" },
+        { "androidName": "device_pairing_no_match_message", "status": "android-only" },
+        { "androidName": "device_pairing_no_match_title", "status": "android-only" },
+        { "androidName": "device_pairing_numbered", "status": "android-only" },
+        { "androidName": "device_pairing_other_device_message", "status": "android-only" },
+        { "androidName": "device_pairing_other_device_title", "status": "android-only" },
+        { "androidName": "device_pairing_read_action", "status": "android-only" },
+        { "androidName": "device_pairing_read_done", "status": "android-only" },
+        { "androidName": "device_pairing_read_text", "status": "android-only" },
+        { "androidName": "device_pairing_read_title", "status": "android-only" },
+        { "androidName": "device_pairing_revoke", "status": "android-only" },
+        { "androidName": "device_pairing_revoke_confirm", "status": "android-only" },
+        { "androidName": "device_pairing_revoke_message", "status": "android-only" },
+        { "androidName": "device_pairing_scan", "status": "android-only" },
+        { "androidName": "device_pairing_scanner_camera_a11y", "status": "android-only" },
+        { "androidName": "device_pairing_scanner_denied", "status": "android-only" },
+        { "androidName": "device_pairing_scanner_emulator", "status": "android-only" },
+        { "androidName": "device_pairing_scanner_emulator_submit", "status": "android-only" },
+        { "androidName": "device_pairing_scanner_instruction", "status": "android-only" },
+        { "androidName": "device_pairing_scanner_no_camera", "status": "android-only" },
+        { "androidName": "device_pairing_show_action", "status": "android-only" },
+        { "androidName": "device_pairing_show_text", "status": "android-only" },
+        { "androidName": "device_pairing_show_title", "status": "android-only" },
+        { "androidName": "device_pairing_status_approved", "status": "android-only" },
+        { "androidName": "device_pairing_status_pending", "status": "android-only" },
+        { "androidName": "device_pairing_step_a11y", "status": "android-only" }
+      ]
+    }
+  }
+}

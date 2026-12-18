@@ -168,6 +168,17 @@ class MessageMergePolicyTest {
         assertThat(outcome.message.reactionSummary).isNull()
     }
 
+    /** #14618 — réactions et épinglage d'un message chiffré voyagent en signaux : la passerelle, qui n'en sait rien, ne les efface pas. */
+    @Test
+    fun `a served page never erases the reactions nor the pin of an end to end message`() {
+        val local = message(reactionSummary = mapOf("🔥" to 1), pinnedAt = "2026-06-01T12:00:00Z").copy(encryptionMode = "e2ee")
+
+        val outcome = MessageMergePolicy.merge(local, message(reactionSummary = null, pinnedAt = null).copy(encryptionMode = "e2ee"))
+
+        assertThat(outcome.message.reactionSummary).containsExactly("🔥", 1)
+        assertThat(outcome.message.pinnedAt).isEqualTo("2026-06-01T12:00:00Z")
+    }
+
     @Test
     fun `a pending pin keeps the local pin state`() {
         val local = message(pinnedAt = "2026-06-01T12:00:00Z")

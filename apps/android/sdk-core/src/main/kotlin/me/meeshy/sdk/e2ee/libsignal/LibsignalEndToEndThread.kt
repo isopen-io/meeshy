@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -51,6 +52,7 @@ internal class LibsignalEndToEndThread @Inject constructor(
     private val outboxRepository: OutboxRepository,
     private val clock: CacheClock,
     private val erasures: PlaintextErasureLedger,
+    private val gestures: EndToEndGestures,
 ) : EndToEndThreadAccess {
 
     override suspend fun sendText(
@@ -95,6 +97,9 @@ internal class LibsignalEndToEndThread @Inject constructor(
         )
         return cid
     }
+
+    override fun perform(conversationId: String, peerUserId: String, gesture: EndToEndGesture): Deferred<Boolean> =
+        gestures.perform(conversationId, peerUserId, gesture)
 
     override suspend fun forgetHiddenForMe(messageIds: Collection<String>) = erasures.recordNamed(messageIds)
 

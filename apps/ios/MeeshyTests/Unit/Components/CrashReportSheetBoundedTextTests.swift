@@ -71,13 +71,20 @@ final class CrashReportSheetBoundedTextTests: XCTestCase {
 
     // MARK: - Mesure
 
-    /// Le seuil porte sur ce que le rapport AJOUTE au rendu de la feuille :
-    /// monter un `NavigationStack` neuf coûte à lui seul ~30 ms sur simulateur,
-    /// et ce coût-là ne dépend pas de la taille du rapport. Sans borne, le
-    /// rapport de 1 Mo ajoutait ~110 ms (mesuré le 2026-12-06).
+    /// Le seuil porte sur ce que la TAILLE du rapport ajoute au rendu de la
+    /// feuille : monter un `NavigationStack` neuf coûte à lui seul ~30 ms sur
+    /// simulateur, et ce coût-là ne dépend pas de la taille du rapport. Sans
+    /// borne, le rapport de 1 Mo ajoutait ~110 ms (mesuré le 2026-12-06).
+    ///
+    /// La référence est un rapport qui REMPLIT l'extrait, pas un rapport de
+    /// 1 Ko : contre 1 Ko, la différence mesurait surtout la mise en page des
+    /// 3 Ko d'extrait de plus — 25 à 31 ms sur un runner chargé, au ras du
+    /// plafond (30,93 ms, run 50091823309 du 2026-12-17). Contre un extrait
+    /// plein, elle ne mesure plus que ce que la borne doit annuler, et un
+    /// rendu sans borne la dépasse toujours de loin.
     func test_expandedSheet_oneMegabyteReport_addsUnder30ms() {
         let heavy = makeReport(detailsSize: 1_000_000)
-        let light = makeReport(detailsSize: 1_000)
+        let light = makeReport(detailsSize: CrashReportExcerpt.defaultLimit)
         render(CrashReportSheet(reports: [heavy], initiallyExpanded: heavy.id))
 
         let extra = extraRenderTime(of: heavy, over: light)
@@ -90,10 +97,11 @@ final class CrashReportSheetBoundedTextTests: XCTestCase {
 
     /// La recette du 2026-12-06 demandait un faux rapport de 5 Mo : c'est la
     /// taille d'un `callStackTree` de hang réel. Ouvert dans la feuille, il
-    /// coûte ce que coûte un rapport de 1 Ko, à la marge près.
+    /// coûte ce que coûte un rapport qui remplit tout juste l'extrait, à la
+    /// marge près.
     func test_expandedSheet_fiveMegabyteReport_addsUnder30ms() {
         let heavy = makeReport(detailsSize: 5_000_000)
-        let light = makeReport(detailsSize: 1_000)
+        let light = makeReport(detailsSize: CrashReportExcerpt.defaultLimit)
         render(CrashReportSheet(reports: [heavy], initiallyExpanded: heavy.id))
 
         let extra = extraRenderTime(of: heavy, over: light)

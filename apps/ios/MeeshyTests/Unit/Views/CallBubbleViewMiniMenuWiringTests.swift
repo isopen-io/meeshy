@@ -24,7 +24,8 @@ final class CallBubbleViewMiniMenuWiringTests: XCTestCase {
     /// #24128 — la vignette ne montre que des images : l'autre, et ma caméra quand elle est allumée.
     func test_reducedCall_showsThePerson_withoutNameNorDuration() throws {
         let source = try callBubbleViewSource()
-        XCTAssertTrue(source.contains("CallParticipantVisual(width: size.width, height: size.height, cornerRadius: cornerRadius, callManager: callManager)"),
+        XCTAssertTrue(source.contains("CallDockMorphFace(size: size, cornerRadius: corners.smallest, progress: dockProgress, callManager: callManager)")
+            && faceDrawsTheParticipant(),
                       "la vignette porte la vidéo de l'autre, sinon son avatar (#19701 : plus de disque)")
         XCTAssertFalse(source.contains("CallReducedCaption("), "plus d'étiquette « nom · durée » sur la vignette (#24128)")
         XCTAssertFalse(source.contains("TransientCallSignalGlyph("), "plus de barres de signal quand tout va bien (#24128)")
@@ -56,9 +57,6 @@ final class CallBubbleViewMiniMenuWiringTests: XCTestCase {
         track: Bool = true,
         suspended: Bool = false,
         sharing: Bool = false,
-        reconnecting: Bool = false,
-        networkLost: Bool = false,
-        signalingDegraded: Bool = false,
         peerMuted: Bool = false
     ) -> CallReducedFrame {
         CallReducedFrame.resolve(
@@ -66,9 +64,6 @@ final class CallBubbleViewMiniMenuWiringTests: XCTestCase {
             hasLocalVideoTrack: track,
             isLocalVideoSuspended: suspended,
             isSharingScreen: sharing,
-            isReconnecting: reconnecting,
-            isNetworkLost: networkLost,
-            isSignalingDegraded: signalingDegraded,
             isPeerMuted: peerMuted
         )
     }
@@ -89,11 +84,22 @@ final class CallBubbleViewMiniMenuWiringTests: XCTestCase {
         XCTAssertFalse(frame().showsShareBadge)
     }
 
-    func test_frame_oneAbnormalBadge_mostSevereFirst() {
+    func test_frame_peerMicOff_isTheOnlyBadge() {
         XCTAssertEqual(frame(peerMuted: true).abnormal, .peerMuted)
-        XCTAssertEqual(frame(signalingDegraded: true, peerMuted: true).abnormal, .signalingDegraded)
-        XCTAssertEqual(frame(networkLost: true, signalingDegraded: true, peerMuted: true).abnormal, .networkLost)
-        XCTAssertEqual(frame(reconnecting: true, networkLost: true, peerMuted: true).abnormal, .reconnecting)
+        XCTAssertNil(frame().abnormal)
+    }
+
+    /// #24308 — la vignette ne porte aucun indicateur de qualité : il vit dans « Qualité de l'appel » en plein
+    /// écran et sur le bandeau du haut.
+    func test_vignette_mountsNoQualityIndicator() throws {
+        let source = AppSourceGuard.stripComments(try callBubbleViewSource())
+        for quality in ["isReconnecting", "isNetworkLost", "isSignalingDegraded", "signalStrength", "connectionQuality"] {
+            XCTAssertFalse(source.contains(quality), "\(quality) — la qualité ne se lit plus sur la vignette")
+        }
+        let banner = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/FloatingCallPillView.swift"))
+        XCTAssertTrue(banner.contains("TransientCallSignalGlyph(strength: signalStrength"), "le bandeau du haut garde le signal")
+        let screen = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift"))
+        XCTAssertTrue(screen.contains(".callQualityDetailTrigger(isPresented:"), "le plein écran garde « Qualité de l'appel »")
     }
 
     func test_frame_accessibilityLabel_namesThePeer_theCallState_andWhatTheIconsSay() {
@@ -110,5 +116,10 @@ final class CallBubbleViewMiniMenuWiringTests: XCTestCase {
         XCTAssertFalse(CallReducedFrame.sharingLabel.hasPrefix("call.reduced"))
         XCTAssertFalse(CallReducedFrame.stopShareLabel.hasPrefix("call.reduced"))
         XCTAssertNotEqual(CallReducedFrame.sharingLabel, CallReducedFrame.stopShareLabel)
+    }
+
+    private func faceDrawsTheParticipant() -> Bool {
+        let face = (try? AppSourceGuard.unit("Meeshy/Features/Call/Views/CallDockMorphFace.swift")) ?? ""
+        return face.contains("CallParticipantVisual(width: size.width, height: size.height, cornerRadius: cornerRadius, callManager: callManager")
     }
 }
