@@ -27,6 +27,13 @@ public enum E2EERecordKind: String, CaseIterable, Sendable {
     /// Un SIGNAL reçu (#13142), par identifiant de signal : rangé avec le
     /// déchiffrement, appliqué puis réglé par l'app (`E2EESignalInbox`).
     case signal
+    /// Un changement chez un contact que l'utilisateur n'a pas encore lu
+    /// (#13196, #24342), par adresse d'appareil : sa clé remplacée, ou un
+    /// appareil ajouté (`E2EEPeerIdentityChange`).
+    case remoteIdentityChange
+    /// Les appareils d'un contact sont CONNUS depuis une première remise
+    /// (#24342), par compte : un numéro d'appareil jamais vu ensuite est un ajout.
+    case peerDevicesKnown
 }
 
 /// Une transaction sur les enregistrements : c'est elle que libsignal reçoit

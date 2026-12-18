@@ -7,23 +7,29 @@ import LibSignalClient
 /// transaction que libsignal lui passe comme contexte : un déchiffrement et le
 /// nouvel état du ratchet partent ensemble ou pas du tout.
 ///
-/// Confiance : TOFU (spec § 4.1 et § 7.3). Une identité inconnue est acceptée ;
-/// une identité qui change est enregistrée et `saveIdentity` rend
-/// `.replacedExisting`, l'envoi continue (politique Signal par défaut). Rien ne
-/// le SIGNALE encore à l'utilisateur : l'alerte de changement de clé et les
-/// numéros de sécurité sont à venir (constat IOS-01 de la revue E2EE, #18906).
+/// Confiance : TOFU avec alerte (spec § 4.1 et § 7.3). Une identité inconnue
+/// est acceptée ; une identité qui change est enregistrée, `saveIdentity` rend
+/// `.replacedExisting` et l'envoi continue (politique Signal par défaut). Le
+/// changement ne meurt plus dans libsignal : la clé REMPLACÉE d'un appareil
+/// connu d'un contact, et un appareil AJOUTÉ chez un contact aux appareils
+/// connus, laissent une trace datée dans la transaction même (#13196, #24342,
+/// `E2EEPeerIdentityChange`), que le fil dit jusqu'à ce qu'elle soit lue. Le
+/// refus strict et les numéros de sécurité comparables restent à venir (#12520).
 public final class MeeshySignalProtocolStore: IdentityKeyStore, PreKeyStore, SignedPreKeyStore, KyberPreKeyStore,
     SessionStore, SenderKeyStore, Sendable
 {
     private let identity: E2EELocalIdentity
     private let ownUserId: String?
+    private let now: @Sendable () -> Date
 
     /// `ownUserId` : le compte de CET appareil. Avec lui, un envoi vers un de mes
     /// autres appareils n'est permis que sous la clé que j'ai épinglée (spec
-    /// § 3.5, #12976).
-    public init(identity: E2EELocalIdentity, ownUserId: String? = nil) {
+    /// § 3.5, #12976), et mes appareils ne laissent aucune trace de contact.
+    /// `now` : l'heure LOCALE qui date un changement chez un contact.
+    public init(identity: E2EELocalIdentity, ownUserId: String? = nil, now: @escaping @Sendable () -> Date = { Date() }) {
         self.identity = identity
         self.ownUserId = ownUserId
+        self.now = now
     }
 
     private func transaction(_ context: StoreContext) throws -> any E2EERecordTransaction {
@@ -39,17 +45,38 @@ public final class MeeshySignalProtocolStore: IdentityKeyStore, PreKeyStore, Sig
 
     public func localRegistrationId(context: StoreContext) throws -> UInt32 { identity.registrationId }
 
+    /// Range la clé, et DIT ce qui change chez un contact, dans la même
+    /// transaction : le remplacement et sa trace partent ensemble ou pas du tout,
+    /// en réception (`signalDecryptPreKey`) comme à l'envoi (`processPreKeyBundle`).
     public func saveIdentity(_ identity: IdentityKey, for address: ProtocolAddress, context: StoreContext) throws -> IdentityChange {
         let records = try transaction(context)
+        let serialized = identity.serialize()
         let previous = try records.load(.remoteIdentity, Self.key(address))
-        try records.save(identity.serialize(), as: .remoteIdentity, Self.key(address))
-        return previous == nil || previous == identity.serialize() ? .newOrUnchanged : .replacedExisting
+        try records.save(serialized, as: .remoteIdentity, Self.key(address))
+        guard previous != serialized else { return .newOrUnchanged }
+        if let change = try contactChange(replacing: previous, for: address, in: records) {
+            try E2EEPeerIdentityRecords.note(change, userId: address.name, deviceId: address.deviceId, at: now(), in: records)
+        }
+        return previous == nil ? .newOrUnchanged : .replacedExisting
+    }
+
+    /// Ce qu'une clé neuve dit d'un CONTACT : remplacée sous un numéro connu
+    /// (#13196), ou un appareil ajouté à ceux qu'on lui connaissait (#24342).
+    /// Mes propres appareils n'en disent rien : ils passent par l'épingle (spec
+    /// § 3.5). Tant que les appareils d'un contact ne sont pas connus — avant la
+    /// première remise qui les sert tous —, ils s'apprennent sans rien signaler.
+    private func contactChange(
+        replacing previous: Data?, for address: ProtocolAddress, in records: any E2EERecordTransaction
+    ) throws -> E2EEPeerIdentityChange.Kind? {
+        if let ownUserId, E2EEAccountId.same(address.name, ownUserId) { return nil }
+        guard previous == nil else { return .keyReplaced }
+        return try E2EEPeerIdentityRecords.devicesAreKnown(of: address.name, in: records) ? .deviceAdded : nil
     }
 
     /// TOFU avec alerte pour un contact, dans les deux sens : un changement
-    /// d'identité ne bloque ni l'envoi ni la réception, il est signalé par
-    /// `saveIdentity`. Le mode strict (numéro de sécurité vérifié) se branchera
-    /// ici (spec § 4.1).
+    /// d'identité ne bloque ni l'envoi ni la réception, `saveIdentity` en laisse
+    /// la trace. Le mode strict (numéro de sécurité vérifié, #12520) se
+    /// branchera ici (spec § 4.1).
     ///
     /// Un ENVOI vers un de MES appareils n'est permis que sous la clé épinglée à
     /// son approbation, vérifiée dans la transaction même de libsignal

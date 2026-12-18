@@ -75,7 +75,8 @@ nonisolated final class LibsignalDeviceProvisioning: EndToEndDeviceProvisioning,
             linking: E2EEOwnDeviceLinking(local: enrolled, cipher: cipher, directory: directory, approvals: approvals),
             ownDeviceDetails: { try await directory.ownDevices() },
             signalSealer: sealer,
-            signalInbox: inbox
+            signalInbox: inbox,
+            peerSecurity: E2EEPeerSecurityAlerts(vault: vault, owner: enrolled.device.userId)
         )
     }
 
