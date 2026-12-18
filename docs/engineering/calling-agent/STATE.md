@@ -4843,6 +4843,10 @@ socket jusqu'au client.
     - R3 : il reste d'autres `str(e)` servis. `operation_handlers.py` est couvert par #18668, `voice_profile_handler.py` par #18692, et le reste par la nouvelle issue **#24668**.
 - **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
 
+- **Intégration** : PR #24669, fusionnée dans `dev` (`96260f0cc`). #19473 est fermée avec sa preuve.
+  - La CI a d'abord sauté les jobs du traducteur : ils dépendent de `quality`, qui était rouge à cause du doublon de `call-screen.test.tsx` hérité de `dev`. Le doublon est retiré dans la PR (`b99fae0bd` : `tsc` web à 0, `call-screen.test.tsx` 95/95), et `dev` en est guéri.
+  - Run 50388605659 : traducteur (tests Python, API vocale, TTS et STT, pipeline audio) **vert**. Le seul rouge, Playwright tranche 1 (`textarea` à 320 px), est aussi sur `dev` et hors appels.
+
 ### Cycle suivant : par où reprendre
 
 0. Vérifier la fusion de la PR du cycle 147 et la fermeture de #19473. Vérifier aussi que `dev` a perdu le doublon de `call-screen.test.tsx` : sinon, le corriger (9 lignes à retirer, `tsc` web vert, vérifié dans ce cycle).

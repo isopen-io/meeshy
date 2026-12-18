@@ -55,4 +55,26 @@ class CallMosTest {
             assertThat(it).isAtMost(CallMos.CEILING)
         }
     }
+
+    /**
+     * Jeu FIXE de parité (#11932) : mêmes entrées et mêmes sorties que la référence iOS
+     * (`CallMOSTests.test_estimate_aFixedSet_matchesTheKotlinAndTypeScriptTwins`) et que le
+     * témoin web de `packages/shared/utils/call-mos.test.ts`. Un écart de formule rougit ici.
+     */
+    @Test
+    fun `le MOS egale la reference TypeScript sur un jeu fixe`() {
+        val fixed = listOf(
+            Triple(0.0, 0.0, 0.0) to 4.404394368375001,
+            Triple(200.0, 20.0, 2.0) to 3.7617124204120373,
+            Triple(600.0, 50.0, 10.0) to 1.1628545590000001,
+            Triple(100.0, 10.0, 1.0) to 4.117107063278738,
+            Triple(50.0, 10.0, 0.5) to 4.267408414405742,
+            Triple(400.0, 30.0, 5.0) to 2.394132875851852,
+            Triple(800.0, 10.0, 1.0) to 2.762663079477085,
+            Triple(100.0, 10.0, 20.0) to 1.523191341037037,
+        )
+        fixed.forEach { (input, expected) ->
+            assertThat(CallMos.estimate(input.first, input.second, input.third)).isWithin(1e-9).of(expected)
+        }
+    }
 }

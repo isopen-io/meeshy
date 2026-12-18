@@ -42,4 +42,24 @@ final class CallMOSTests: XCTestCase {
             XCTAssertLessThanOrEqual($0, 4.5)
         }
     }
+
+    /// Jeu FIXE de parité (#11932) : la référence que `CallMosTest.kt` (Android)
+    /// et `call-mos.test.ts` (`@meeshy/shared`, web) recopient à l'identique.
+    /// Un écart de formule sur l'un des trois clients rougit son témoin.
+    func test_estimate_aFixedSet_matchesTheKotlinAndTypeScriptTwins() {
+        let fixed: [(rtt: Double, jitter: Double, loss: Double, expected: Double)] = [
+            (0, 0, 0, 4.404394368375001),
+            (200, 20, 2, 3.7617124204120373),
+            (600, 50, 10, 1.1628545590000001),
+            (100, 10, 1, 4.117107063278738),
+            (50, 10, 0.5, 4.267408414405742),
+            (400, 30, 5, 2.394132875851852),
+            (800, 10, 1, 2.762663079477085),
+            (100, 10, 20, 1.523191341037037),
+        ]
+        fixed.forEach { entry in
+            let mos = CallMOS.estimate(roundTripTimeMs: entry.rtt, jitterMs: entry.jitter, packetLossPercent: entry.loss)
+            XCTAssertEqual(mos, entry.expected, accuracy: 1e-9, "rtt \(entry.rtt), gigue \(entry.jitter), perte \(entry.loss)")
+        }
+    }
 }
