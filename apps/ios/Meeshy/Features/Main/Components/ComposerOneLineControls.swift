@@ -110,7 +110,7 @@ struct ComposerWandButton: View {
         ComposerHoldButton(label: ComposerWandCopy.button, holdName: ComposerWandCopy.reapply,
                            onTap: onTap, onHold: onReapply) {
             ZStack(alignment: .topTrailing) {
-                ComposerGlassDoorGlyph(symbol: ComposerWandMenu.wandSymbol, tint: tint)
+                ComposerGlassDoorGlyph(symbol: ComposerWandMenu.wandSymbol, tint: tint, width: ComposerBarMetrics.fieldDoorWidth)
                 if count > 0 {
                     Text("\(count)")
                         .font(.caption2.weight(.bold))
