@@ -27,6 +27,36 @@ public enum E2EERecordKind: String, CaseIterable, Sendable {
     /// Un SIGNAL reçu (#13142), par identifiant de signal : rangé avec le
     /// déchiffrement, appliqué puis réglé par l'app (`E2EESignalInbox`).
     case signal
+    /// Un changement chez un contact que l'utilisateur n'a pas encore lu
+    /// (#13196, #24342), par adresse d'appareil : sa clé remplacée, ou un
+    /// appareil ajouté (`E2EEPeerIdentityChange`).
+    case remoteIdentityChange
+    /// Les appareils d'un contact sont CONNUS À L'ENVOI depuis ma première
+    /// remise acceptée (#24342), par compte : un numéro jamais vu que l'annuaire
+    /// sert ensuite est un ajout.
+    case peerDevicesKnown
+    /// Les appareils d'un contact sont CONNUS EN RÉCEPTION (#24342), par compte,
+    /// depuis sa première enveloppe ouverte ou ma première remise acceptée : un
+    /// numéro jamais vu qui m'ÉCRIT ensuite est un ajout.
+    case peerReceivingDevicesKnown
+    /// La clé d'identité d'un appareil de contact dont le numéro de sécurité a
+    /// été COMPARÉ par QR sur cet appareil (#12520), par adresse d'appareil. Ne
+    /// vaut que pour cette clé : remplacée, la marque part avec elle.
+    case verifiedPeerIdentity
+}
+
+/// La transaction d'une OUVERTURE : le chiffreur la passe à libsignal comme
+/// contexte pour que `saveIdentity`, que libsignal appelle sans dire le sens,
+/// sache qu'une clé arrive par RÉCEPTION. Elle lit et écrit dans la transaction
+/// qu'elle enveloppe, et dans elle seule.
+struct E2EEReceivingTransaction: E2EERecordTransaction {
+    let base: any E2EERecordTransaction
+
+    func load(_ kind: E2EERecordKind, _ key: String) throws -> Data? { try base.load(kind, key) }
+    func save(_ data: Data, as kind: E2EERecordKind, _ key: String) throws { try base.save(data, as: kind, key) }
+    func remove(_ kind: E2EERecordKind, _ key: String) throws { try base.remove(kind, key) }
+    func keys(of kind: E2EERecordKind) throws -> [String] { try base.keys(of: kind) }
+    func removeAll() throws { try base.removeAll() }
 }
 
 /// Une transaction sur les enregistrements : c'est elle que libsignal reçoit

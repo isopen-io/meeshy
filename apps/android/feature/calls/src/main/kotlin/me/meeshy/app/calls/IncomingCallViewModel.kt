@@ -2,7 +2,9 @@ package me.meeshy.app.calls
 
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.onEach
+import me.meeshy.sdk.call.RingIceServers
 import me.meeshy.sdk.model.call.WaitingCall
 import me.meeshy.sdk.socket.CallSignalManager
 import javax.inject.Inject
@@ -24,7 +26,12 @@ import javax.inject.Inject
 @HiltViewModel
 class IncomingCallViewModel @Inject constructor(
     signalManager: CallSignalManager,
+    ringIceServers: RingIceServers = RingIceServers(),
 ) : ViewModel() {
-    /** Hot, no-replay — mirrors [CallSignalManager.incomingOffers]. */
-    val incomingOffers: SharedFlow<WaitingCall> = signalManager.incomingOffers
+    /**
+     * Hot, no-replay (le flot source) — mirrors [CallSignalManager.incomingOffers]. Chaque sonnerie met d'abord ses relais de côté
+     * (#13815) : la route d'appel ne les porte pas, l'écran les reprend de [RingIceServers] pour l'aperçu.
+     */
+    val incomingOffers: Flow<WaitingCall> = signalManager.incomingOffers
+        .onEach { ringIceServers.remember(it.callId, it.iceServers) }
 }

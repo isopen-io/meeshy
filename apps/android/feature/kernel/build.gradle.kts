@@ -34,6 +34,20 @@ android {
     }
 }
 
+// KernelNoDiskTest lit des SOURCES : celles du cœur, de l'écran et du transport. Elles sont des entrées de la tâche de
+// test, sinon un lot qui ne touche que l'une d'elles trouverait la tâche à jour (cache de construction) et le témoin
+// resterait vert sans les avoir relues — une suite sautée est verte (#21126, relecture de la PR #24478).
+val kernelSourcesReadByTests = mapOf(
+    "kernelCoreSources" to "core/kernel/src/main/kotlin",
+    "kernelScreenSources" to "feature/kernel/src/main/kotlin",
+    "kernelTransportSources" to "sdk-core/src/main/kotlin/me/meeshy/sdk/kernel",
+)
+tasks.withType<Test>().configureEach {
+    kernelSourcesReadByTests.forEach { (name, path) ->
+        inputs.dir(rootDir.resolve(path)).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName(name)
+    }
+}
+
 dependencies {
     implementation(project(":sdk-core"))
     implementation(project(":sdk-ui"))

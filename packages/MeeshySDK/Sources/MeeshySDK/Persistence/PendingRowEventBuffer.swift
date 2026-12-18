@@ -36,6 +36,9 @@ struct PendingRowEvents: Sendable {
     let rememberedAt: Date
     var edit: PendingEdit?
     var reactions: [PendingReactionChange] = []
+    /// Réactions que la passerelle annonce en clair : rejouées sous `ServedSignalAdmission` (#24408), sur la ligne
+    /// arrivée, qui dit alors si elle est scellée.
+    var announcedReactions: [PendingReactionChange] = []
     var attachmentRemovals: [PendingAttachmentRemoval] = []
     var tombstone: PendingTombstone?
     var translations: [TranslationRecord] = []
@@ -44,7 +47,11 @@ struct PendingRowEvents: Sendable {
     /// traduisaient l'ancien texte, et rejouées elles doubleraient le nouveau
     /// d'un faux (audit #19352).
     var holdsOnlyTranslations: Bool {
-        edit == nil && reactions.isEmpty && attachmentRemovals.isEmpty && tombstone == nil
+        edit == nil && reactions.isEmpty && announcedReactions.isEmpty && attachmentRemovals.isEmpty && tombstone == nil
+    }
+
+    mutating func keep(_ change: @escaping PendingReactionChange, announced: Bool) {
+        if announced { announcedReactions.append(change) } else { reactions.append(change) }
     }
 
     mutating func keep(_ edit: PendingEdit) {
@@ -64,6 +71,9 @@ extension PendingRowEvents {
                                             authorship: edit.authorship)
         }
         attempt("reactions", id) { for change in reactions { try persistence.mutateReactions(localId: id, change: change) } }
+        attempt("announcedReactions", id) {
+            for change in announcedReactions { try persistence.mutateReactions(localId: id, announced: true, change: change) }
+        }
         attempt("attachmentRemovals", id) {
             for removal in attachmentRemovals { try MessageAttachmentRemovalStore.apply(removal, toMessage: id, on: persistence) }
         }
@@ -106,6 +116,9 @@ struct PendingRowEventBuffer: Sendable {
         update(&current)
         if current.reactions.count > Self.reactionCapPerRow {
             current.reactions.removeFirst(current.reactions.count - Self.reactionCapPerRow)
+        }
+        if current.announcedReactions.count > Self.reactionCapPerRow {
+            current.announcedReactions.removeFirst(current.announcedReactions.count - Self.reactionCapPerRow)
         }
         events[id] = current
         while order.count > Self.cap { evictOne(sparing: id) }

@@ -116,7 +116,8 @@ final class EndToEndSessionBridge: EndToEndSessionBridging {
             .sink { [weak self] messageId in Task { @MainActor in self?.enqueue { await janitor.reconsider(messageId) } } }
             .store(in: &subscriptions)
         // #13142 — chaque signal reçu s'applique ; une rafale (rattrapage) se juge d'un seul passage.
-        Self.signalArrivals(runtime.opened)
+        // #13196 — un changement LU chez un contact rejuge ses suppressions retenues.
+        Self.signalDrainTriggers(arrivals: runtime.opened, acknowledgements: runtime.securityAcknowledgements)
             .sink { [weak self] _ in Task { @MainActor in self?.enqueue { await signals.drain(as: userId) } } }
             .store(in: &subscriptions)
         storeChanges
@@ -136,6 +137,17 @@ final class EndToEndSessionBridge: EndToEndSessionBridging {
             .filter { if case .signal = $0 { true } else { false } }
             .map { _ in () }
             .debounce(for: .milliseconds(150), scheduler: DispatchQueue.main)
+            .eraseToAnyPublisher()
+    }
+
+    /// Ce qui fait rejuger la boîte des signaux : un signal qui arrive, ou un
+    /// changement chez un contact que l'utilisateur vient de lire (#13196) — la
+    /// suppression retenue de ce contact vide alors le coffre.
+    nonisolated static func signalDrainTriggers(
+        arrivals: AnyPublisher<E2EEOpenOutcome, Never>, acknowledgements: AnyPublisher<Void, Never>
+    ) -> AnyPublisher<Void, Never> {
+        signalArrivals(arrivals)
+            .merge(with: acknowledgements.receive(on: DispatchQueue.main))
             .eraseToAnyPublisher()
     }
 

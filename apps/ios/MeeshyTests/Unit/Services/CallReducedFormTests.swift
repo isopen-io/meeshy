@@ -275,4 +275,120 @@ final class CallReducedFormTests: XCTestCase {
         XCTAssertEqual(CallReducedEnding.title(for: .ended(reason: .failed("ice"))), CallEndedCopy.text(.remote))
         XCTAssertNil(CallReducedEnding.title(for: .connected))
     }
+
+    // MARK: - #24388 Décrocher par le bouton vert : la bannière DEVIENT la vignette
+
+    private let bannerCard = CGRect(x: 8, y: 54, width: 386, height: 150)
+    private let screen = CGSize(width: 402, height: 874)
+
+    /// Décroché en vidéo, la bannière laisse son cadre et son rayon à la vignette qui va paraître, pour cet appel-là.
+    func test_bannerAnswer_handsTheCardFormToTheVignette_forThisCall() throws {
+        let arrival = try XCTUnwrap(CallBannerAnswerMorph.arrival(
+            callId: "c1", bannerFrame: bannerCard, cornerRadius: CallInAppBannerMetrics.cornerRadius,
+            container: screen, answersInVideo: true, reduceMotion: false
+        ))
+        XCTAssertEqual(arrival.callId, "c1")
+        XCTAssertEqual(arrival.form, CallForm(rect: bannerCard, cornerRadius: CallInAppBannerMetrics.cornerRadius, container: screen))
+    }
+
+    /// Rien à relayer : un décroché audio (le bandeau suit), un cadre jamais mesuré, ou « Réduire les animations »,
+    /// où la bannière s'efface et la vignette paraît en fondu.
+    func test_bannerAnswer_handsNothing_inAudio_withoutAMeasure_orWhenMotionIsReduced() {
+        XCTAssertNil(CallBannerAnswerMorph.arrival(callId: "c1", bannerFrame: bannerCard, cornerRadius: 28, container: screen,
+                                                   answersInVideo: false, reduceMotion: false))
+        XCTAssertNil(CallBannerAnswerMorph.arrival(callId: "c1", bannerFrame: .zero, cornerRadius: 28, container: screen,
+                                                   answersInVideo: true, reduceMotion: false))
+        XCTAssertNil(CallBannerAnswerMorph.arrival(callId: "c1", bannerFrame: bannerCard, cornerRadius: 28, container: screen,
+                                                   answersInVideo: true, reduceMotion: true))
+    }
+
+    /// Un relais laissé par un décroché qui n'a pas abouti ne fait pas partir la vignette d'un AUTRE appel de là.
+    func test_bannerArrival_servesOnlyTheCallItWasPostedFor() {
+        let arrival = CallBannerArrival(callId: "c1", form: CallForm(rect: bannerCard, cornerRadius: 28, container: screen))
+        XCTAssertEqual(CallBannerAnswerMorph.accepts(arrival, currentCallId: "c1"), arrival)
+        XCTAssertNil(CallBannerAnswerMorph.accepts(arrival, currentCallId: "c2"))
+        XCTAssertNil(CallBannerAnswerMorph.accepts(nil, currentCallId: "c1"))
+    }
+
+    /// 1 = le cadre de la bannière, 0 = la vignette : la même forme passe de l'une à l'autre, sans saut aux bouts.
+    func test_bannerMorph_frame_isTheBannerAtOne_theVignetteAtZero_andBetweenInTheMiddle() {
+        XCTAssertEqual(CallBannerAnswerMorph.frame(vignette: vignette, banner: bannerCard, progress: 1), bannerCard)
+        XCTAssertEqual(CallBannerAnswerMorph.frame(vignette: vignette, banner: bannerCard, progress: 0), vignette)
+        let middle = CallBannerAnswerMorph.frame(vignette: vignette, banner: bannerCard, progress: 0.5)
+        XCTAssertEqual(middle.width, (vignette.width + bannerCard.width) / 2, accuracy: 0.001)
+        XCTAssertEqual(middle.minY, (vignette.minY + bannerCard.minY) / 2, accuracy: 0.001)
+        XCTAssertEqual(CallBannerAnswerMorph.frame(vignette: vignette, banner: bannerCard, progress: 1.4), bannerCard, "jamais au-delà")
+    }
+
+    func test_bannerMorph_cornerRadius_goesFromTheCardToTheVignette() {
+        XCTAssertEqual(CallBannerAnswerMorph.cornerRadius(vignette: 18, banner: 28, progress: 1), 28)
+        XCTAssertEqual(CallBannerAnswerMorph.cornerRadius(vignette: 18, banner: 28, progress: 0), 18)
+        XCTAssertEqual(CallBannerAnswerMorph.cornerRadius(vignette: 18, banner: 28, progress: 0.5), 23, accuracy: 0.001)
+    }
+
+    /// Le verre de la bannière se fond à mesure que la forme devient la vignette : plein au départ, nul à l'arrivée.
+    func test_bannerMorph_glassFadesAsTheFormBecomesTheVignette() {
+        XCTAssertEqual(CallBannerAnswerMorph.veilOpacity(progress: 1), 1)
+        XCTAssertEqual(CallBannerAnswerMorph.veilOpacity(progress: 0.25), 0.25, accuracy: 0.001)
+        XCTAssertEqual(CallBannerAnswerMorph.veilOpacity(progress: 0), 0)
+        XCTAssertEqual(CallBannerAnswerMorph.veilOpacity(progress: -1), 0)
+    }
+
+    /// La bannière qui relaie ne glisse ni ne s'efface : la vignette prend sa place dans la même image. Sans relais,
+    /// elle remonte ; sous « Réduire les animations », elle s'efface.
+    func test_bannerExit_isInstant_whenTheVignetteTakesOver() {
+        XCTAssertEqual(CallBannerAnswerMorph.bannerExit(handingOff: true, reduceMotion: false), .handOff)
+        XCTAssertEqual(CallBannerAnswerMorph.bannerExit(handingOff: false, reduceMotion: false), .slide)
+        XCTAssertEqual(CallBannerAnswerMorph.bannerExit(handingOff: false, reduceMotion: true), .fade)
+        XCTAssertEqual(CallBannerAnswerMorph.bannerExit(handingOff: true, reduceMotion: true), .fade)
+    }
+
+    /// Le morphe est porté par le jeton `.morph` du kit, animé et bref ; réduit, un fondu.
+    func test_bannerMorph_usesTheKitMorphToken() {
+        XCTAssertEqual(CallBannerAnswerMorph.motion, .morph)
+        XCTAssertGreaterThan(CallBannerAnswerMorph.seconds(reduce: false), 0)
+        XCTAssertLessThan(CallBannerAnswerMorph.seconds(reduce: false), 1, "sans attente")
+    }
+
+    /// Le relais se pose au décroché et se retire quand la vignette l'a joué.
+    func test_bannerAnswerHandoff_postsThenClears() {
+        let handoff = CallBannerAnswerHandoff()
+        let arrival = CallBannerArrival(callId: "c1", form: CallForm(rect: bannerCard, cornerRadius: 28, container: screen))
+        handoff.post(arrival)
+        XCTAssertEqual(handoff.arrival, arrival)
+        handoff.clear()
+        XCTAssertNil(handoff.arrival)
+    }
+
+    /// Sous la vidéo de l'autre, son avatar : tant que la première image n'est pas arrivée, la vignette montre quelqu'un,
+    /// jamais un cadre vide où seule ma caméra flotte.
+    func test_participantVisual_keepsTheAvatarUnderTheVideo_untilItsFirstImage() {
+        XCTAssertEqual(CallParticipantLayers.resolve(showsRemoteVideo: true), [.avatar, .video])
+        XCTAssertEqual(CallParticipantLayers.resolve(showsRemoteVideo: false), [.avatar])
+    }
+
+    /// Mesuré le 2026-12-18 : une transition de retrait `.identity` laissait la carte deux images PAR-DESSUS la forme
+    /// qui en part, puis la faisait remonter en s'effaçant. La carte qui relaie reste montée, mais ne se voit plus dès
+    /// l'image où la vignette paraît ; elle se démonte ensuite, déjà invisible.
+    func test_bannerCard_staysMountedButInvisible_theFrameTheVignetteTakesOver() {
+        XCTAssertTrue(CallBannerAnswerMorph.keepsCard(isShowing: true, handingOff: false))
+        XCTAssertTrue(CallBannerAnswerMorph.keepsCard(isShowing: false, handingOff: true), "montée pendant le relais")
+        XCTAssertFalse(CallBannerAnswerMorph.keepsCard(isShowing: false, handingOff: false))
+        XCTAssertEqual(CallBannerAnswerMorph.cardOpacity(isShowing: true), 1)
+        XCTAssertEqual(CallBannerAnswerMorph.cardOpacity(isShowing: false), 0, "invisible dès que la vignette paraît")
+    }
+
+    func test_bannerAnswer_wiresTheMorph_bannerSide_andVignetteSide() throws {
+        let banner = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallInAppBannerView.swift"))
+        XCTAssertTrue(banner.contains("CallBannerAnswerMorph.arrival("), "le bouton vert remet le cadre de la carte")
+        XCTAssertTrue(banner.contains("CallBannerAnswerMorph.bannerExit("))
+        XCTAssertTrue(banner.contains("CallBannerAnswerMorph.keepsCard(isShowing: isShowing, handingOff: isHandingToVignette)"))
+        XCTAssertTrue(banner.contains(".opacity(CallBannerAnswerMorph.cardOpacity(isShowing: isShowing))\n                    .animation(nil, value: isShowing)"),
+                      "la carte disparaît dans l'image même, sans fondu")
+        let bubble = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallBubbleView.swift"))
+        XCTAssertTrue(bubble.contains("CallBannerAnswerMorph.frame("), "la vignette part du cadre de la bannière")
+        XCTAssertTrue(bubble.contains("CallBannerAnswerMorph.accepts("))
+        let visual = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallParticipantVisual.swift"))
+        XCTAssertTrue(visual.contains("CallParticipantLayers.resolve("))
+    }
 }

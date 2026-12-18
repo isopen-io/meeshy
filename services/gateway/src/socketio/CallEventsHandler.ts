@@ -2150,6 +2150,7 @@ export class CallEventsHandler {
           callId: data.callId,
           userId,
           participantId: joinParticipantId,
+          onRing: data.onRing,
           settings: data.settings
         });
 

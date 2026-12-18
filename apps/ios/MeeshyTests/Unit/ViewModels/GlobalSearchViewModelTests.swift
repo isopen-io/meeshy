@@ -38,7 +38,9 @@ final class GlobalSearchViewModelTests: XCTestCase {
         searchService: MessageSearchService? = nil,
         messageSocket: MockMessageSocket? = nil,
         socialSocket: MockSocialSocket? = nil,
-        socialEvents: MockSocialEventsV2Reporter? = nil
+        socialEvents: MockSocialEventsV2Reporter? = nil,
+        communityService: MockCommunityService = MockCommunityService(),
+        myCommunities: [MeeshyCommunity] = []
     ) throws -> (
         sut: GlobalSearchViewModel,
         mockAPI: MockAPIClientForApp,
@@ -56,7 +58,8 @@ final class GlobalSearchViewModelTests: XCTestCase {
             searchService: service,
             messageSocket: messageSocket ?? MockMessageSocket(),
             socialSocket: socialSocket ?? MockSocialSocket(),
-            socialEvents: socialEvents ?? MockSocialEventsV2Reporter()
+            socialEvents: socialEvents ?? MockSocialEventsV2Reporter(),
+            communities: GlobalSearchCommunitySource(service: communityService, mine: { myCommunities })
         )
         return (sut, mockAPI, mockUserService, mockAuthManager)
     }
@@ -629,6 +632,72 @@ final class GlobalSearchViewModelTests: XCTestCase {
             secondCallCount - firstCallCount, firstCallCount,
             "After conversation:deleted the message-query cache must be cleared, so the same query replays the full network leg (no cache savings)"
         )
+    }
+
+    // MARK: - #24500 : la recherche globale trouve les communautés
+
+    private func mine(_ id: String, _ name: String, isPrivate: Bool = true) -> MeeshyCommunity {
+        MeeshyCommunity(id: id, identifier: "mshy_\(id)", name: name, isPrivate: isPrivate, memberCount: 12)
+    }
+
+    func test_searchTabs_offerCommunities() {
+        XCTAssertTrue(SearchTab.allCases.contains(.communities))
+    }
+
+    func test_performSearch_communities_mineFirst_thenPublic_withoutDuplicates() async throws {
+        let service = MockCommunityService()
+        service.searchResult = .success(CommunityStubs.page([
+            CommunityStubs.searchResult(id: "pub", name: "Jardins partagés"),
+            CommunityStubs.searchResult(id: "c-mine", name: "Jardiniers du quartier", memberCount: 40)
+        ]))
+        let (sut, _, _, _) = try makeSUT(
+            communityService: service,
+            myCommunities: [mine("c-mine", "Jardiniers du quartier"), mine("c-other", "Échecs du soir")]
+        )
+
+        await sut.performSearch(query: "jardin")
+
+        XCTAssertEqual(sut.communityResults.map(\.id), ["c-mine", "pub"])
+        XCTAssertEqual(sut.communityResults.map(\.isMember), [true, false])
+        XCTAssertEqual(sut.communityCount, 2)
+        XCTAssertEqual(service.searchQueries, ["jardin"])
+    }
+
+    func test_performSearch_communities_localMatch_ignoresCaseAndAccents() async throws {
+        let (sut, _, _, _) = try makeSUT(myCommunities: [mine("c1", "École des Parents"), mine("c2", "Cuisine")])
+
+        await sut.performSearch(query: "ecole")
+
+        XCTAssertEqual(sut.communityResults.map(\.id), ["c1"])
+    }
+
+    func test_performSearch_communities_matchesTheIdentifierToo() async throws {
+        let (sut, _, _, _) = try makeSUT(myCommunities: [mine("velo", "Cyclistes")])
+
+        await sut.performSearch(query: "mshy_vel")
+
+        XCTAssertEqual(sut.communityResults.map(\.id), ["velo"])
+    }
+
+    func test_performSearch_communities_privateOneIKnow_staysMine_evenIfServerOmitsIt() async throws {
+        let (sut, _, _, _) = try makeSUT(myCommunities: [mine("secret", "Cercle privé", isPrivate: true)])
+
+        await sut.performSearch(query: "cercle")
+
+        XCTAssertEqual(sut.communityResults.first?.isPrivate, true)
+        XCTAssertEqual(sut.communityResults.first?.isMember, true)
+    }
+
+    func test_performSearch_communities_remoteFails_keepsMine_andSaysTheFailure() async throws {
+        let service = MockCommunityService()
+        service.searchResult = .failure(MeeshyError.server(statusCode: 503, message: "down"))
+        let (sut, _, _, _) = try makeSUT(communityService: service, myCommunities: [mine("c1", "Randonnée")])
+
+        await sut.performSearch(query: "rando")
+
+        XCTAssertEqual(sut.communityResults.map(\.id), ["c1"], "le local reste servi")
+        XCTAssertNotNil(sut.remoteFailure, "la panne du volet se dit")
+        XCTAssertNotEqual(sut.loadState, .loading)
     }
 
     // MARK: - Helpers

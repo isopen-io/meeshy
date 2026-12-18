@@ -138,17 +138,19 @@ extension ConversationSocketHandler {
     }
 
     /// Masquage PERSONNEL : CE lecteur a retiré des messages de SA vue depuis
-    /// un autre appareil. Pas `markDeleted` : le message reste VIVANT pour les
-    /// autres, et une pierre tombale resterait affichée à vie puisque le
-    /// serveur ne le renverra plus à ce lecteur — il disparaît sans trace.
+    /// un autre appareil. Pas `markDeleted` pour une ligne en clair : le message
+    /// reste VIVANT pour les autres, et une pierre tombale resterait affichée à
+    /// vie puisque le serveur ne le renverra plus à ce lecteur. L'annonce n'est
+    /// signée par personne : une ligne chiffrée de bout en bout se masque, sa
+    /// ligne et son clair restent (`ServedSignalStore.hideForMe`, #24493).
     /// Un message retiré de la vue ne reste pas dans les favoris.
     func applyHiddenForMe(ids hiddenIds: [String]) async {
         hiddenIds.forEach { StarredMessagesStore.shared.remove(messageId: $0) }
         guard let persistence else { return }
         do {
-            try await persistence.purgeMessages(ids: hiddenIds)
+            try await ServedSignalStore(persistence: persistence).hideForMe(ids: hiddenIds)
         } catch {
-            Logger.messages.warning("[ConversationSocket] purgeMessages failed \(hiddenIds.count, privacy: .public) id(s): \(error.localizedDescription, privacy: .public)")
+            Logger.messages.warning("[ConversationSocket] hideForMe failed \(hiddenIds.count, privacy: .public) id(s): \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -159,11 +161,15 @@ extension ConversationSocketHandler {
         await delegate?.restoreMessagesForMe(ids: restoredIds)
     }
 
+    /// Épingle, désépingle et réactions ANNONCÉES EN CLAIR par la passerelle
+    /// s'écrivent par `ServedSignalStore` (#24408) : rien n'en atteint un
+    /// message chiffré de bout en bout ni une conversation apprise chiffrée.
+    /// Les signaux chiffrés authentifiés écrivent ailleurs (`EndToEndSignalApplier`).
     func applyPinned(_ event: MessagePinnedEvent) async {
         guard let persistence else { return }
         let msgId = event.messageId
         do {
-            try await persistence.updatePinned(localId: msgId, pinnedAt: Date(), pinnedBy: event.pinnedBy)
+            try await ServedSignalStore(persistence: persistence).updatePinned(localId: msgId, pinnedAt: Date(), pinnedBy: event.pinnedBy)
         } catch {
             Logger.messages.warning("[ConversationSocket] updatePinned failed \(msgId, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }
@@ -173,7 +179,7 @@ extension ConversationSocketHandler {
         guard let persistence else { return }
         let msgId = event.messageId
         do {
-            try await persistence.updatePinned(localId: msgId, pinnedAt: nil, pinnedBy: nil)
+            try await ServedSignalStore(persistence: persistence).updatePinned(localId: msgId, pinnedAt: nil, pinnedBy: nil)
         } catch {
             Logger.messages.warning("[ConversationSocket] updateUnpinned failed \(msgId, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }
@@ -187,12 +193,14 @@ extension ConversationSocketHandler {
     /// optimiste (clé `currentUserId`), ce qui affichait « 2 » pour un tap.
     func applyReactionAdded(_ event: ReactionUpdateEvent) async {
         guard let persistence else { return }
+        let served = ServedSignalStore(persistence: persistence)
+        let msgId = event.messageId
+        guard (try? await served.admits(messageKey: msgId)) != false else { return }
         if (event.userId ?? event.participantId) != currentUserId {
             ReactionAnimationGate.markAdded(messageId: event.messageId, emoji: event.emoji)
         }
-        let msgId = event.messageId
         do {
-            try await persistence.appendReaction(
+            try await served.appendReaction(
                 localId: msgId,
                 reactionId: UUID().uuidString,
                 messageId: msgId,
@@ -209,7 +217,7 @@ extension ConversationSocketHandler {
     func applyReactionRemoved(_ event: ReactionUpdateEvent) async {
         guard let persistence else { return }
         do {
-            try await persistence.removeReaction(
+            try await ServedSignalStore(persistence: persistence).removeReaction(
                 localId: event.messageId,
                 emoji: event.emoji,
                 participantId: event.participantId,

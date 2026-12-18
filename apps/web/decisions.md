@@ -6401,3 +6401,44 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 **Ce qui reste.** Contre la passerelle, le titre n'existe que là où une publication d'origine nomme sa ville : une route de géocodage inverse est à ouvrir côté passerelle. Le geste qui estompe est le glisser ; le clavier et les boutons de zoom n'estompent rien. Le budget de verbosité de `positions` passe de 12 à 13 (le titre de lieu), `positions-person` de 37 à 32, `positions-search` de 12 à 8.
 
 **Preuve.** `src/lib/map/place-title.test.ts`, `place-titler.test.ts`, `unified-map-chrome-law.test.ts`, `src/lib/api/place-names.test.ts`, `src/lib/bring/bring-remaining-badge.test.ts`, `src/lib/talkie/talkie-spectrum-field.test.ts`, `src/components/unified-map-place-title.test.tsx`, `unified-map-chrome-situation.test.tsx`, `unified-map-person-card-dense.test.tsx`, `map-self-card-dense.test.tsx`, `shared-locations-map-search.test.tsx`, `shared-locations-map-trace.test.tsx`, `thread-header-bring.test.tsx`, `src/routes/user-profile-talkie.test.tsx`, `user-profile-bring.test.tsx` ; gate de verbosité, vues `positions`, `positions-person`, `positions-search`.
+
+## D-257 — Sur une ligne chiffrée de bout en bout, le web ne tient pour vrai aucun geste que la passerelle annonce en clair ; son pont libsignal calcule le numéro de sécurité, sans écran tant qu'il n'a pas de coffre (2026-12-18, #24452 ; #24341, #12520)
+
+**Le contexte.** iOS et Android refusent désormais la parole en clair de la passerelle sur un message e2ee (#24341) et vérifient un numéro de sécurité par QR (#12520). État du web mesuré le 2026-12-18 : il a le pont WASM de libsignal (D-236) mais n'enrôle aucun appareil (`lib/api/e2ee-devices.ts`), n'a ni coffre (#17293) ni magasin d'identités, et n'ouvre ni ne scelle d'enveloppe (ouvreur W6 bloqué par #19146). Il montre donc « scellé ». Il appliquait pourtant `reaction:added|removed` et `message:pinned|unpinned` à ces lignes, gardait leur résumé de réactions et leur épingle dans la forme scellée (`STATE_KEEPS`), et listait dans les détails les épinglés servis sans les sceller.
+
+**La décision.**
+- **Modèle de menace : serveur compromis.** En bout en bout, réagir et épingler voyagent en signaux chiffrés (#13142), et les routes en clair répondent `409 E2EE_SIGNAL_CHANNEL_REQUIRED`, jugées sur le régime de la conversation. Une réaction ou une épingle annoncée en clair sur une telle ligne ne vient d'aucun membre.
+- **Une loi, dans `@meeshy/shared`** (`utils/end-to-end-row.ts`) : `endToEndSealsRow` (mode e2ee, ou `isEncrypted` sans mode lisible par le serveur, ou littéral scellé) et `servedSignalApplies` (jamais sur une ligne scellée, ni sur aucune ligne d'une conversation apprise chiffrée). Miroirs Android : `EndToEndRegime.sealsRow`, `ServedSignalAdmission`.
+- **Quatre sites la lisent**, par `lib/api/served-signal-admission.ts` : les puits temps réel des réactions et des épingles (rien n'entre au cache, « ma réaction » comprise), l'amorce de « ma réaction » depuis la page servie, la forme montrée d'une rangée (`sealForgedPlaintext` retire réactions et épingle servies), et la liste des épinglés des détails. Une ligne `server` ou `hybrid` d'une conversation en clair garde tout.
+- **Le numéro de sécurité v1** (`lib/e2ee/safety-number.ts`) : le pont v3 expose `Fingerprint::new` et `ScannableFingerprint::compare` de la crate `libsignal-protocol` (`packages/libsignal-wasm`), le module ne porte que les paramètres de Meeshy et le texte du QR. Il rejoue le vecteur partagé `packages/shared/fixtures/e2ee-safety-number/` : vecteur officiel de libsignal, six paires dans les deux sens, propriétés, dix-sept scans, ordre des verdicts. Aucune primitive recomposée dans le navigateur.
+
+**Écarts à iOS.** Aucun écran de numéro de sécurité, aucune bannière « clé remplacée » ni « appareil ajouté » : le numéro se calcule sur la clé que l'appareil UTILISE, celle de son coffre, et le web n'a pas de coffre. Les afficher depuis une clé relue à l'annuaire laisserait le serveur choisir ce qui se compare. Dans une conversation chiffrée, le web ne montre aucune réaction : il ne reçoit pas les signaux chiffrés.
+
+**Alternatives rejetées.**
+- **Garder le résumé réduit aux emoji** (l'état d'avant) : un emoji fabriqué sous le nom du correspondant reste une parole qu'il n'a pas dite.
+- **Calculer l'empreinte en TypeScript avec WebCrypto** : une primitive recomposée, hors de la règle de D-236.
+- **Un coffre d'identités minimal dans ce lot** : le coffre est #17293, avec son verrou et sa version ; un magasin à part divergerait.
+
+**Ce qui reste.** Le chunk `libsignal_bridge` passe de 232,53 à 236,62 Ko gzip, plafond 234 → 238, à confirmer par le porteur. Le web OFFRE encore réagir et épingler sur une ligne chiffrée, que la passerelle refuse en 409. La trace de clé remplacée, celle d'appareil ajouté et l'écran du numéro attendent l'enrôlement et le coffre. La composition (une identité par appareil, un numéro par paire) reste dans le périmètre de la revue cryptographique externe (#3710) : « vérifié » n'est pas « prouvé ».
+
+**Preuve.** `packages/shared/__tests__/end-to-end-row.test.ts`, `src/lib/api/realtime-sealed-row-signals.test.ts`, `src/lib/view/end-to-end-served-gestures.test.ts`, `src/components/conversation-pinned-section.test.tsx`, `src/lib/e2ee/safety-number-vectors.test.ts`, `bash packages/libsignal-wasm/build.sh --check`.
+
+## D-258 — Le web n'offre ni de réagir ni d'épingler là où le geste voyage en signal chiffré ; la loi partagée ne change pas (2026-12-18, #24483 ; solde le reste de D-257)
+
+**Le contexte.** En bout en bout, réagir et épingler voyagent en signaux chiffrés (#13142) et la passerelle refuse les routes en clair (`409 E2EE_SIGNAL_CHANNEL_REQUIRED`), jugées sur le régime de la conversation. Le web n'envoie pas de signal chiffré : il offrait le geste, l'appliquait en optimiste, puis l'annulait. `canReact` et `pin` de `messageActionsFor` (`@meeshy/shared`) ne lisent pas le régime, à raison : iOS et Android envoient le signal, et la passerelle lit la même politique (`messagePinAdmission.ts`, témoins de parité).
+
+**La décision.**
+- **Le retrait est à la porte du web, pas dans la loi.** `messageActionsOf` (`lib/view/message-action-scope.ts`), par où passent le menu, le rail, le double toucher, la capsule, la visionneuse, le menu d'une pièce et l'épingle, rend `canReact: false`, `pin: null` et un groupe `organize` vide sur une ligne scellée (`endToEndSealsRow`, la loi de #24341) et sur toute ligne d'une conversation chiffrée de bout en bout. Une ligne ou une conversation `server` / `hybrid` garde ses gestes.
+- **Absent, jamais grisé**, et la mention existante du menu (`message.menu.e2eeAbsent`) nomme les deux gestes, dans les sept langues.
+- **La conversation apprise compte.** `useActionScope` (`lib/view/use-action-scope.ts`) remet à la loi le régime que le registre du compte a appris (`endToEndRegimeLedger`, #12949) : servie sans mode après avoir été vue chiffrée, elle reste `e2ee` pour tous les verdicts du menu.
+
+**Écart à iOS.** iOS et Android réagissent et épinglent en bout en bout. Le web les rejoindra quand il scellera des signaux (enrôlement, coffre #17293).
+
+**Alternatives rejetées.**
+- **Une capacité de plateforme dans le contexte de la loi partagée** : un champ de plus que la passerelle, iOS et Android devraient poser juste, pour un retrait qui ne concerne qu'un client.
+- **Lire `webSendsHere`** (`serverFeatureAbsence`) : il ferme aussi sur un régime INCONNU, donc retirerait les réactions d'une conversation en clair tant que son détail n'est pas lu.
+- **Une seconde mention dans le menu** : deux lignes pour un même fait.
+
+**Ce qui reste.** Régime inconnu (détail pas encore lu) : le geste s'offre encore et peut revenir en 409. La mention s'allonge : sa hauteur dans le menu n'a pas été vue à l'écran.
+
+**Preuve.** `src/lib/view/end-to-end-gesture-offers.test.ts`, `src/components/message-menu.test.tsx`.

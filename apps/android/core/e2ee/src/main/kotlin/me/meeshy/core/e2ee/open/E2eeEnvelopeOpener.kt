@@ -9,20 +9,19 @@ import me.meeshy.core.e2ee.content.E2eeEnvelopeOrigin
 import me.meeshy.core.e2ee.content.E2eeOpening
 import me.meeshy.core.e2ee.content.E2eePayloadKind
 import me.meeshy.core.e2ee.content.E2eePlaintextReader
-import me.meeshy.core.e2ee.content.E2eeSignal
-import me.meeshy.core.e2ee.content.E2eeSignalAction
 import me.meeshy.core.e2ee.content.withoutTrailingWhitespace
 import me.meeshy.core.e2ee.device.E2eeDirectoryClient
 import me.meeshy.core.e2ee.session.E2eeCipherFormatException
 import me.meeshy.core.e2ee.session.E2eeCiphertext
 import me.meeshy.core.e2ee.session.E2eeSessionCipher
 import me.meeshy.core.e2ee.store.E2eeDeviceAddress
+import me.meeshy.core.e2ee.store.E2eeIdentityChanges
+import me.meeshy.core.e2ee.store.E2eeIdentityLearning
 import me.meeshy.core.e2ee.store.E2eeLocalDevice
 import me.meeshy.core.e2ee.store.E2eeOwnDeviceApprovals
 import me.meeshy.core.e2ee.store.E2eePlaintextEntry
 import me.meeshy.core.e2ee.store.E2eePlaintextRecords
 import me.meeshy.core.e2ee.store.E2eeReceivedSignals
-import me.meeshy.core.e2ee.store.isSameAccount
 import me.meeshy.core.e2ee.store.unbase64
 import me.meeshy.core.e2ee.vault.RecordKind
 import me.meeshy.core.e2ee.vault.RecordReader
@@ -78,8 +77,8 @@ public sealed interface E2eeOpenOutcome {
     public data class Deleted(val messageId: String, val conversationId: String) : E2eeOpenOutcome
 
     /**
-     * Un SIGNAL authentifié (#13142 : réaction, frappe, accusé…), rangé au coffre avec son déchiffrement. Seule la
-     * suppression pour tous s'applique sur Android (#18981) ; les autres signaux sont gardés, pas perdus (#13202).
+     * Un SIGNAL authentifié (#13142 : réaction, frappe, accusé…), rangé au coffre avec son déchiffrement. L'ouverture ne
+     * l'applique jamais : l'app le juge, le retient ou l'applique depuis la boîte (`E2eeSignalInbox`, #24493).
      */
     public data class Signal(val signalId: String, val conversationId: String) : E2eeOpenOutcome
 
@@ -167,7 +166,10 @@ public class E2eeEnvelopeOpener(
         val origin = E2eeEnvelopeOrigin(envelope.conversationId, envelope.senderUserId, envelope.senderDeviceId)
         return cipher.decrypt(E2eeCiphertext(envelope.type, body), sender) { plaintext, transaction ->
             // L'épingle se relit DANS la transaction : une clé qui n'est pas l'épinglée annule tout (le ratchet n'avance pas).
+            // Une enveloppe d'un CONTACT s'ouvre : sa liste d'appareils est arrêtée EN RÉCEPTION, après le `saveIdentity` de
+            // cette ouverture (son premier appareil ne se dit pas), et avec elle ou pas du tout (#24342).
             if (local.isMe(sender.userId)) requirePinned(sender, transaction)
+            else E2eeIdentityChanges.settle(sender.userId, E2eeIdentityLearning.RECEIVING, transaction)
             when (val opening = E2eePlaintextReader.open(plaintext, origin)) {
                 is E2eeOpening.Message -> {
                     val entry = E2eePlaintextEntry.Readable(opening.content, envelope.senderUserId)
@@ -176,7 +178,6 @@ public class E2eeEnvelopeOpener(
                 }
                 is E2eeOpening.Signal -> {
                     E2eeReceivedSignals.save(envelope.messageId, origin, plaintext.unpadded(), transaction, nowMillis())
-                    applyDeletion(opening.signal, envelope, transaction)
                     E2eeOpenOutcome.Signal(envelope.messageId, envelope.conversationId)
                 }
                 is E2eeOpening.FutureVersion -> keepFuture(opening, envelope, origin, transaction)
@@ -205,18 +206,6 @@ public class E2eeEnvelopeOpener(
         val entry = E2eePlaintextEntry.FutureVersion(opening.version, opening.json, origin)
         E2eePlaintextRecords.save(entry, envelope.messageId, transaction, nowMillis())
         return E2eeOpenOutcome.FutureVersion(envelope.messageId, envelope.conversationId)
-    }
-
-    /**
-     * Le minimum de #13202 porté sur Android (#18981) : une suppression pour tous s'applique quand l'auteur que libsignal
-     * vient d'authentifier pour ce signal est l'auteur AUTHENTIFIÉ du message visé, et que ce message est rangé dans la
-     * MÊME conversation. Son clair quitte le coffre et une pierre tombale le dit. Tout autre signal est gardé, jamais appliqué.
-     */
-    private fun applyDeletion(signal: E2eeSignal, envelope: E2eeServedEnvelope, transaction: RecordTransaction) {
-        val action = signal.action as? E2eeSignalAction.DeleteForEveryone ?: return
-        val target = E2eePlaintextRecords.load(action.target, transaction) as? E2eePlaintextEntry.Readable ?: return
-        if (!isSameAccount(target.senderUserId, envelope.senderUserId) || !target.content.belongsTo(envelope.conversationId)) return
-        E2eePlaintextRecords.save(E2eePlaintextEntry.DeletedForEveryone(envelope.conversationId), action.target, transaction, nowMillis())
     }
 
     private fun requirePinned(sender: E2eeDeviceAddress, transaction: RecordTransaction) {

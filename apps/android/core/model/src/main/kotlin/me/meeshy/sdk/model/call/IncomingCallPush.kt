@@ -113,8 +113,9 @@ object IncomingCallPushParser {
 
     private fun parseIceServers(raw: String?): List<SocketIceServer> {
         val body = raw?.takeIf { it.isNotBlank() } ?: return emptyList()
-        return runCatching { json.decodeFromString<List<SocketIceServer>>(body) }
-            .getOrElse { emptyList() }
+        return CallTurnCredentialsLaw.usable(
+            runCatching { json.decodeFromString<List<SocketIceServer>>(body) }.getOrElse { emptyList() },
+        )
     }
 }
 

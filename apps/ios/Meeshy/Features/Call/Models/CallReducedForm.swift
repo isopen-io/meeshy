@@ -225,3 +225,79 @@ enum CallReducedEnding {
         CallReducedExit(scale: reduce ? 1 : exitScale, opacity: 0, anchor: edge == .trailing ? .trailing : .leading)
     }
 }
+
+// MARK: - #24388 Décrocher par le bouton vert : la bannière DEVIENT la vignette
+
+/// Le relais que la bannière laisse au décroché : l'appel qu'il sert et le cadre de la carte.
+struct CallBannerArrival: Equatable, Sendable {
+    let callId: String?
+    let form: CallForm
+}
+
+/// Comment la bannière d'appel entrant se retire.
+enum CallInAppBannerExit: Equatable, Sendable {
+    case slide
+    case fade
+    case handOff
+}
+
+/// **#24388 — décroché par le bouton vert, la bannière devient la vignette, en morphe et fondu.**
+///
+/// Elle remontait en s'effaçant pendant que la vignette paraissait à son bord, vide jusqu'à la première image de
+/// l'autre. La carte laisse désormais son cadre et son rayon à la vignette, qui en part dans la même image et se
+/// pose à sa place au ressort `morph` du kit ; le verre de la carte se fond en chemin. « Réduire les animations » :
+/// la bannière s'efface et la vignette paraît, un fondu seul.
+enum CallBannerAnswerMorph {
+    static let motion: MeeshyMotionToken = .morph
+
+    static func arrival(
+        callId: String?,
+        bannerFrame: CGRect,
+        cornerRadius: CGFloat,
+        container: CGSize,
+        answersInVideo: Bool,
+        reduceMotion: Bool
+    ) -> CallBannerArrival? {
+        guard answersInVideo, !reduceMotion, bannerFrame.width > 0, bannerFrame.height > 0 else { return nil }
+        return CallBannerArrival(callId: callId, form: CallForm(rect: bannerFrame, cornerRadius: cornerRadius, container: container))
+    }
+
+    /// Le relais ne sert que l'appel pour lequel il a été posé.
+    static func accepts(_ arrival: CallBannerArrival?, currentCallId: String?) -> CallBannerArrival? {
+        guard let arrival, arrival.callId == currentCallId else { return nil }
+        return arrival
+    }
+
+    /// 1 = la carte de la bannière, 0 = la vignette.
+    static func frame(vignette: CGRect, banner: CGRect, progress: CGFloat) -> CGRect {
+        CallDockMorph.frame(from: vignette, to: banner, progress: progress)
+    }
+
+    static func cornerRadius(vignette: CGFloat, banner: CGFloat, progress: CGFloat) -> CGFloat {
+        CallDockMorph.cornerRadius(from: vignette, to: banner, progress: progress)
+    }
+
+    /// Le verre de la carte : plein au départ, fondu à l'arrivée.
+    static func veilOpacity(progress: CGFloat) -> Double {
+        Double(min(max(progress, 0), 1))
+    }
+
+    static func bannerExit(handingOff: Bool, reduceMotion: Bool) -> CallInAppBannerExit {
+        guard CallInAppBannerMotion.slides(reduceMotion: reduceMotion) else { return .fade }
+        return handingOff ? .handOff : .slide
+    }
+
+    static func seconds(reduce: Bool) -> TimeInterval {
+        Double(MeeshyMotionRecipe.resolve(token: motion, reduce: reduce).effectiveDurationMilliseconds) / 1000
+    }
+
+    /// La carte qui relaie reste montée : retirée sous une animation, elle restait par-dessus la forme qui en part.
+    static func keepsCard(isShowing: Bool, handingOff: Bool) -> Bool {
+        isShowing || handingOff
+    }
+
+    /// Invisible dès l'image où la vignette paraît.
+    static func cardOpacity(isShowing: Bool) -> Double {
+        isShowing ? 1 : 0
+    }
+}
