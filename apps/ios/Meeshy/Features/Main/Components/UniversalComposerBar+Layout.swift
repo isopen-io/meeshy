@@ -72,7 +72,7 @@ extension UniversalComposerBar {
             // Gras, italique, souligné, barré (#7849, iOS 18+) : la colonne
             // pose la barre de format AU-DESSUS de la rangée.
             VStack(spacing: 0) {
-                // Une prise y pose son onde (I1, I2) ; dans la zone de maintien, elle s'efface devant la capsule (#24624).
+                // Une prise y pose son onde (I1, I2), au-dessus de la capsule du maintien (#24624).
                 if effectiveIsRecording { voiceBand }
                 if showsFormatBar {
                     ComposerFormatBar(accent: servedAccent, onFormat: applyEmphasis)
@@ -125,8 +125,7 @@ extension UniversalComposerBar {
 
     /// Le doigt tient le micro : la rangée devient une longue capsule de verre (#24624).
     private var holdCapsuleMorph: ComposerHoldCapsuleMorph {
-        ComposerHoldCapsuleMorph(duration: effectiveDuration, limit: recordingLimit, levels: externalAudioLevels,
-                                 accent: style == .dark ? Color.white : servedAccent, textColor: textColor,
+        ComposerHoldCapsuleMorph(accent: style == .dark ? Color.white : servedAccent, textColor: textColor,
                                  mutedColor: mutedColor, reduceMotion: reduceMotion)
     }
 

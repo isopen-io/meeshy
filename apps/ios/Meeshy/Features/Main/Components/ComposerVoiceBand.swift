@@ -89,17 +89,8 @@ struct ComposerVoiceBand: View {
         ComposerVoiceBandLaw.mirrored(ComposerVoiceBandLaw.levels(levels?.map { Double($0) }, reduceMotion: reduceMotion))
     }
 
-    /// Tant que le doigt tient le micro, la capsule de la rangée porte l'onde et le compteur : la bande s'efface (#24624).
-    private var yieldsToTheCapsule: Bool { ComposerHoldCapsuleLaw.morphs(hold) }
-
+    /// La bande reste au-dessus de la capsule pendant le maintien : son onde et le point rouge, sans ■ (#24624).
     var body: some View {
-        Group {
-            if !yieldsToTheCapsule { band }
-        }
-        .meeshyMotion(.morph, value: yieldsToTheCapsule)
-    }
-
-    private var band: some View {
         let wave = wave
         return HStack(spacing: MeeshySpacing.sm) {
             waveHalf(wave.leading)
