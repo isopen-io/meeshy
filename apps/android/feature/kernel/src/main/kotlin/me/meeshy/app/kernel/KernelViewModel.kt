@@ -78,8 +78,9 @@ class KernelViewModel @Inject constructor(
         viewModelScope.launch { vault?.refresh() }
     }
 
-    suspend fun refresh() {
-        vault?.refresh()
+    /** N4 : l'échéance de la pause est passée ; le pavé revient, même hors ligne. */
+    suspend fun pauseElapsed() {
+        vault?.pauseElapsed()
     }
 
     /**

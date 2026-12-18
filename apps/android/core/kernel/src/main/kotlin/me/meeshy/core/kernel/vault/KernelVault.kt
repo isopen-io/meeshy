@@ -105,6 +105,18 @@ public class KernelVault(
         }
     }
 
+    /**
+     * N4 : l'échéance de la pause est passée. La phase se recalcule d'abord sur l'horloge de l'appareil, puis l'état se
+     * relit : hors ligne, le pavé revient quand même ; en ligne, la passerelle a le dernier mot (pause prolongée).
+     */
+    public suspend fun pauseElapsed() {
+        mutable.update { s ->
+            val status = s.status
+            if (s.phase !is KernelPhase.PausedUntil || status == null) s else s.copy(phase = KernelPhases.phase(status, ring.isOpen(), clock()))
+        }
+        refresh()
+    }
+
     // Création (N1)
 
     public suspend fun create(code: String): KernelCreateOutcome {

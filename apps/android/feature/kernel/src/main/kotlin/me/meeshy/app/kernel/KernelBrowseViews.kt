@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.screen.KernelDuration
+import me.meeshy.core.kernel.screen.KernelThumbnailLaw
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelEntry
 import me.meeshy.core.kernel.vault.KernelSelection
@@ -100,10 +101,13 @@ internal class KernelThumbnails {
         return bitmap.asImageBitmap()
     }
 
-    /** Un dossier refermé (sa minute de grâce passée) emporte ses vignettes : seules restent celles d'un dossier lisible. */
-    fun retain(readable: Set<KernelCategory>) {
-        val closed = synchronized(categories) { categories.filterValues { it !in readable }.keys.toList() }
-        closed.forEach(::erase)
+    /**
+     * N'y restent que les vignettes qu'on peut encore montrer ([KernelThumbnailLaw]) : un dossier refermé (sa minute de
+     * grâce passée) emporte les siennes, un élément retiré la sienne seulement.
+     */
+    fun retain(readable: Set<KernelCategory>, listed: KernelThumbnailLaw.Listing) {
+        val gone = synchronized(categories) { KernelThumbnailLaw.evicted(categories.toMap(), readable, listed) }
+        gone.forEach(::erase)
     }
 
     fun clear() {

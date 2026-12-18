@@ -1,6 +1,7 @@
 package me.meeshy.app.kernel
 
 import java.security.MessageDigest
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -42,6 +43,10 @@ internal class HostGateway : KernelServiceProviding {
     @Volatile var hasVault = false
     @Volatile var destroyedAt: String? = null
     @Volatile var statusHeld = false
+    @Volatile var failures = 0
+    @Volatile var nextFailureDestroys = false
+    /** Les sessions que l'écran a révoquées en sortant. */
+    val revoked = CopyOnWriteArrayList<String>()
     @Volatile private var held: CompletableDeferred<Unit>? = null
     private var wrappedMasterKey: String? = null
     private var record: String? = null
@@ -64,7 +69,8 @@ internal class HostGateway : KernelServiceProviding {
         }
         return when {
             hasVault -> KernelStatus(
-                state = KernelStatus.State.ACTIVE, ready = true, epoch = 1, consecutiveFailures = 0, attemptsBeforeNextConsequence = 3,
+                state = KernelStatus.State.ACTIVE, ready = true, epoch = 1, consecutiveFailures = failures,
+                attemptsBeforeNextConsequence = if (nextFailureDestroys) 1 else 3, nextFailureDestroys = nextFailureDestroys,
                 categories = KernelCategory.entries.map { KernelStatus.Category(it, KernelCategoryMode.INHERITED, 0) },
             )
             destroyedAt != null -> KernelStatus(state = KernelStatus.State.DESTROYED, destroyedAt = destroyedAt, reason = "REQUEST")
@@ -94,7 +100,9 @@ internal class HostGateway : KernelServiceProviding {
 
     override suspend fun unlockAbort(loginId: String): KernelServiceError = KernelServiceError.SessionRequired
 
-    override suspend fun lock(session: String) = Unit
+    override suspend fun lock(session: String) {
+        revoked += session
+    }
 
     override suspend fun codeStart(target: String, registrationRequest: String, session: String) = "code-response"
 

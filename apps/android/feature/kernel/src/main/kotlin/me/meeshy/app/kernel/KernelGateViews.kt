@@ -213,7 +213,7 @@ internal fun KernelFinalWarning(onContinue: () -> Unit, onCancel: () -> Unit) {
     }
 }
 
-/** N4 — la pause imposée : un compte à rebours, puis l'hôte relit l'état. */
+/** N4 — la pause imposée : un compte à rebours, puis le pavé revient, même hors ligne (#24443). */
 @Composable
 internal fun KernelLockout(untilEpochMs: Long, failures: Int, onElapsed: () -> Unit, onDestroyRequest: () -> Unit) {
     var left by remember(untilEpochMs) { mutableLongStateOf(KernelUnlockLaw.pauseLeftMs(untilEpochMs, System.currentTimeMillis())) }
@@ -227,7 +227,7 @@ internal fun KernelLockout(untilEpochMs: Long, failures: Int, onElapsed: () -> U
     val until = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(untilEpochMs))
     val untilLabel = stringResource(R.string.kernel_pause_until) + " " + until
     GateColumn {
-        Icon(MeeshyIcons.Lock, contentDescription = null, tint = MeeshyTheme.tokens.textSecondary, modifier = Modifier.size(GATE_GLYPH))
+        Icon(MeeshyIcons.Hourglass, contentDescription = null, tint = MeeshyTheme.tokens.textSecondary, modifier = Modifier.size(GATE_GLYPH))
         GateTitle(stringResource(R.string.kernel_pause_title))
         GateBody(stringResource(R.string.kernel_pause_body, failures))
         Text(

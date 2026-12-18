@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.screen.KernelRootLaw
 import me.meeshy.core.kernel.screen.KernelSettingsPage
+import me.meeshy.core.kernel.screen.KernelThumbnailLaw
 import me.meeshy.core.kernel.screen.KernelUnlockLaw
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
@@ -103,7 +104,9 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
     val homeState = rememberSaveableStateHolder()
     val thumbnails = remember(state.epoch) { KernelThumbnails() }
     DisposableEffect(thumbnails) { onDispose { thumbnails.clear() } }
-    LaunchedEffect(thumbnails, state.openedCategories) { thumbnails.retain(state.openedCategories) }
+    LaunchedEffect(thumbnails, state.openedCategories, library) {
+        thumbnails.retain(state.openedCategories, KernelThumbnailLaw.Listing.of(library))
+    }
     LaunchedEffect(state.phase) {
         if (state.phase != KernelPhase.Open) {
             settings = null
@@ -147,7 +150,7 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
         is KernelPhase.PausedUntil -> KernelLockout(
             untilEpochMs = phase.untilEpochMs,
             failures = phase.failures,
-            onElapsed = { scope.launch { viewModel.refresh() } },
+            onElapsed = { scope.launch { viewModel.pauseElapsed() } },
             onDestroyRequest = { destroying = true },
         )
         is KernelPhase.Destroyed -> KernelDestroyed(phase.atEpochMs, phase.byFailures, onRecreate = { settingUp = true })
