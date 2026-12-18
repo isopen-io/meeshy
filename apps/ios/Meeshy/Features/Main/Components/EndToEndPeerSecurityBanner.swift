@@ -4,10 +4,9 @@ import MeeshyUI
 
 /// Au-dessus du compositeur d'un tête-à-tête chiffré de bout en bout dont le
 /// pair a changé de clé de sécurité ou ajouté un appareil (#13196, #24342) : la
-/// phrase qui le dit, ce qu'il faut en faire, et « Compris » qui la marque lue.
+/// phrase qui le dit, et « Compris » qui la marque lue.
 struct EndToEndPeerSecurityBanner: View {
     let title: String
-    let detail: String
     let accentColor: String
     let onRead: () -> Void
 
@@ -16,15 +15,10 @@ struct EndToEndPeerSecurityBanner: View {
             Image(systemName: "exclamationmark.shield")
                 .foregroundStyle(MeeshyColors.warning)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.primary)
-                Text(detail)
-                    .font(.footnote)
-                    .foregroundStyle(Color.secondary)
-            }
-            .fixedSize(horizontal: false, vertical: true)
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.primary)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: MeeshySpacing.xs)
             Button(action: onRead) {
                 Text(String(localized: "conversation.e2ee.securityChange.read",
@@ -68,7 +62,6 @@ struct EndToEndPeerSecurityBannerHost: ViewModifier {
             if let notice {
                 EndToEndPeerSecurityBanner(
                     title: EndToEndPeerSecurityBannerRule.title(notice, peerName: peerName),
-                    detail: EndToEndPeerSecurityBannerRule.detail,
                     accentColor: accentColor,
                     onRead: { Task { await model.markShownRead() } }
                 )

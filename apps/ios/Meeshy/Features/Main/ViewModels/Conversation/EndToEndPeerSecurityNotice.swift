@@ -28,12 +28,6 @@ enum EndToEndPeerSecurityBannerRule {
         }
     }
 
-    static var detail: String {
-        String(localized: "conversation.e2ee.securityChange.detail",
-               defaultValue: "Vérifiez-le avec votre correspondant par un autre moyen.",
-               bundle: .main)
-    }
-
     private static func keyChangedTitle(_ name: String) -> String {
         guard !name.isEmpty else {
             return String(localized: "conversation.e2ee.securityKeyChanged.titleAnonymous",

@@ -36,8 +36,8 @@ final class EndToEndPeerSecurityNoticeTests: XCTestCase {
             }
         }
 
-        func hasUnsettledSecurityChange(of peerUserId: String, as account: String) async -> Bool {
-            lock.withLock { !(changes[peerUserId] ?? []).isEmpty }
+        func securityStanding(of peerUserId: String, as account: String) async -> EndToEndPeerStanding {
+            lock.withLock { EndToEndPeerStanding(devicesKnown: true, hasUnreadChange: !(changes[peerUserId] ?? []).isEmpty) }
         }
 
         var securityRevisions: AnyPublisher<Void, Never> { subject.eraseToAnyPublisher() }

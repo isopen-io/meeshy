@@ -29001,53 +29001,6 @@
         }
       }
     },
-    "conversation.e2ee.securityChange.detail": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تحقّق من ذلك مع مراسلك بوسيلة أخرى."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prüfe das mit deinem Kontakt auf einem anderen Weg."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check it with your contact through another channel."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compruébalo con tu contacto por otro medio."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vérifiez-le avec votre correspondant par un autre moyen."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verificalo con il tuo contatto tramite un altro canale."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Confirme com seu contato por outro meio."
-          }
-        }
-      }
-    },
     "conversation.e2ee.securityChange.read": {
       "extractionState": "manual",
       "localizations": {

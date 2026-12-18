@@ -277,6 +277,27 @@ final class EndToEndSessionBridgeSignalArrivalTests: XCTestCase {
         XCTAssertEqual(deliveredOnMain, [true])
         subscription.cancel()
     }
+
+    /// « Compris » sur l'alerte d'un contact rejuge la boîte des signaux : sa
+    /// suppression retenue vide alors le coffre (#13196).
+    func test_signalDrainTriggers_securityChangeRead_triggersADrainOnTheMainThread() {
+        let outcomes = PassthroughSubject<E2EEOpenOutcome, Never>()
+        let acknowledgements = PassthroughSubject<Void, Never>()
+        let triggered = expectation(description: "boîte rejugée")
+        var deliveredOnMain: [Bool] = []
+        let subscription = EndToEndSessionBridge
+            .signalDrainTriggers(arrivals: outcomes.eraseToAnyPublisher(), acknowledgements: acknowledgements.eraseToAnyPublisher())
+            .sink {
+                deliveredOnMain.append(Thread.isMainThread)
+                triggered.fulfill()
+            }
+
+        DispatchQueue.global().async { acknowledgements.send(()) }
+
+        wait(for: [triggered], timeout: 2)
+        XCTAssertEqual(deliveredOnMain, [true])
+        subscription.cancel()
+    }
 }
 
 /// L'écran de retrait d'un appareil quand le compte est plein.

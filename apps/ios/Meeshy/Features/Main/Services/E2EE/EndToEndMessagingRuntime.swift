@@ -170,6 +170,12 @@ actor EndToEndMessagingRuntime: EndToEndMessagingProviding, EndToEndDeviceManagi
 
     func noteSecurityRevision() { relay.noteSecurityRevision() }
 
+    /// Bat quand l'utilisateur a LU un changement chez un contact : les gestes
+    /// retenus de ce contact se rejugent (`EndToEndSignalApplier`, #13196).
+    nonisolated var securityAcknowledgements: AnyPublisher<Void, Never> { relay.securityAcknowledgements }
+
+    func noteSecurityAcknowledgement() { relay.noteSecurityAcknowledgement() }
+
     /// L'installation de ce compte, enrôlée une fois ; une préparation en cours
     /// pour CE compte est partagée. Celle d'un autre compte est annulée et
     /// remplacée, et un appareil n'est rendu, ni gardé, que s'il est celui du
@@ -374,4 +380,8 @@ nonisolated final class OutcomeRelay: @unchecked Sendable {
     private let securitySubject = PassthroughSubject<Void, Never>()
     var securityRevisions: AnyPublisher<Void, Never> { securitySubject.eraseToAnyPublisher() }
     func noteSecurityRevision() { securitySubject.send(()) }
+
+    private let acknowledgementSubject = PassthroughSubject<Void, Never>()
+    var securityAcknowledgements: AnyPublisher<Void, Never> { acknowledgementSubject.eraseToAnyPublisher() }
+    func noteSecurityAcknowledgement() { acknowledgementSubject.send(()) }
 }

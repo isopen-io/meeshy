@@ -19,12 +19,26 @@ nonisolated protocol EndToEndPeerSecurityProviding: Sendable {
     /// Marque lus ces changements-là, et eux seuls : un changement survenu
     /// depuis l'affichage reste à lire.
     func markSecurityChangesRead(_ ids: Set<String>, of peerUserId: String, as account: String) async
-    /// Un changement de `peerUserId` n'est PAS encore lu — ou le coffre n'a pas
-    /// pu le dire : dans le doute, il ne l'est pas. C'est ce que demande la
-    /// garde d'un geste destructeur (`EndToEndSignalApplier`).
-    func hasUnsettledSecurityChange(of peerUserId: String, as account: String) async -> Bool
+    /// Ce que le coffre sait de `peerUserId`, pour la garde d'un geste
+    /// destructeur (`EndToEndSignalApplier`). Un coffre qui ne répond pas rend
+    /// `.unknown` : dans le doute, rien n'est tenu pour acquis.
+    func securityStanding(of peerUserId: String, as account: String) async -> EndToEndPeerStanding
     /// Bat quand une lecture pourrait rendre autre chose qu'avant.
     var securityRevisions: AnyPublisher<Void, Never> { get }
+}
+
+/// Ce que cet appareil sait d'un contact au moment de juger un geste destructeur.
+nonisolated struct EndToEndPeerStanding: Equatable, Sendable {
+    /// Ses appareils sont connus : un appareil de plus chez lui laisserait une trace.
+    let devicesKnown: Bool
+    /// Une clé remplacée ou un appareil ajouté n'est pas encore lu.
+    let hasUnreadChange: Bool
+
+    static let unknown = EndToEndPeerStanding(devicesKnown: false, hasUnreadChange: true)
+    static let settled = EndToEndPeerStanding(devicesKnown: true, hasUnreadChange: false)
+
+    /// Rien ne retient un geste de ce contact : appareils connus, rien à lire.
+    var isSettled: Bool { devicesKnown && !hasUnreadChange }
 }
 
 extension EndToEndMessagingRuntime: EndToEndPeerSecurityProviding {
@@ -42,15 +56,19 @@ extension EndToEndMessagingRuntime: EndToEndPeerSecurityProviding {
         guard !ids.isEmpty, let alerts = await peerSecurity(as: account) else { return }
         do {
             try alerts.acknowledge(ids, of: peerUserId)
+            noteSecurityAcknowledgement()
         } catch {
             Logger.e2ee.warning("e2ee peer security not acknowledged count=\(ids.count, privacy: .public): \(String(describing: type(of: error)), privacy: .public)")
         }
         noteSecurityRevision()
     }
 
-    func hasUnsettledSecurityChange(of peerUserId: String, as account: String) async -> Bool {
-        guard let alerts = await peerSecurity(as: account), let unread = try? alerts.unread(of: peerUserId) else { return true }
-        return !unread.isEmpty
+    func securityStanding(of peerUserId: String, as account: String) async -> EndToEndPeerStanding {
+        guard let alerts = await peerSecurity(as: account),
+              let unread = try? alerts.unread(of: peerUserId),
+              let known = try? alerts.devicesAreKnown(of: peerUserId)
+        else { return .unknown }
+        return EndToEndPeerStanding(devicesKnown: known, hasUnreadChange: !unread.isEmpty)
     }
 
     /// Les traces du compte de la session ouverte, et de lui seul.
