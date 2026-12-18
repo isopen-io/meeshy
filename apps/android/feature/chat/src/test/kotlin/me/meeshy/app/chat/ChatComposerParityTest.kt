@@ -13,7 +13,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertHeightIsAtMost
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -391,7 +390,7 @@ class ChatComposerParityTest {
     fun `#24429 on a short screen the wand menu stays under its ceiling and scrolls, the field stays on screen`() {
         compose.setContent { Composer(effects = MessageEffects(flags = MessageEffectFlags.BLURRED)) }
         compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).performClick()
-        compose.onNodeWithTag(COMPOSER_WAND_MENU_TAG).assertHeightIsAtMost(ComposerPanelHeightLaw.BAND_MIN_DP.dp)
+        assertThat(compose.onNodeWithTag(COMPOSER_WAND_MENU_TAG).getBoundsInRoot().height).isAtMost(ComposerPanelHeightLaw.BAND_MIN_DP.dp)
         compose.onNodeWithText(string(R.string.chat_effects_panel_clear_all)).performScrollTo().assertIsDisplayed()
         compose.onNode(hasSetTextAction()).assertIsDisplayed()
     }

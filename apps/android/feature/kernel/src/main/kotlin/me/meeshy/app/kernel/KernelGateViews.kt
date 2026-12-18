@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -213,21 +214,25 @@ internal fun KernelFinalWarning(onContinue: () -> Unit, onCancel: () -> Unit) {
     }
 }
 
-/** N4 — la pause imposée : un compte à rebours, puis l'hôte relit l'état. */
+/**
+ * N4 — la pause imposée : un compte à rebours, puis le pavé revient, même hors ligne (#24443). L'échéance se juge sur
+ * [now], l'horloge du coffre, celle-là même qui rejuge la phase quand [onElapsed] part.
+ */
 @Composable
-internal fun KernelLockout(untilEpochMs: Long, failures: Int, onElapsed: () -> Unit, onDestroyRequest: () -> Unit) {
-    var left by remember(untilEpochMs) { mutableLongStateOf(KernelUnlockLaw.pauseLeftMs(untilEpochMs, System.currentTimeMillis())) }
+internal fun KernelLockout(untilEpochMs: Long, failures: Int, now: () -> Long, onElapsed: () -> Unit, onDestroyRequest: () -> Unit) {
+    val clock by rememberUpdatedState(now)
+    var left by remember(untilEpochMs) { mutableLongStateOf(KernelUnlockLaw.pauseLeftMs(untilEpochMs, clock())) }
     LaunchedEffect(untilEpochMs) {
         while (left > 0) {
             delay(TICK_MS)
-            left = KernelUnlockLaw.pauseLeftMs(untilEpochMs, System.currentTimeMillis())
+            left = KernelUnlockLaw.pauseLeftMs(untilEpochMs, clock())
         }
         onElapsed()
     }
     val until = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(untilEpochMs))
     val untilLabel = stringResource(R.string.kernel_pause_until) + " " + until
     GateColumn {
-        Icon(MeeshyIcons.Lock, contentDescription = null, tint = MeeshyTheme.tokens.textSecondary, modifier = Modifier.size(GATE_GLYPH))
+        Icon(MeeshyIcons.Hourglass, contentDescription = null, tint = MeeshyTheme.tokens.textSecondary, modifier = Modifier.size(GATE_GLYPH))
         GateTitle(stringResource(R.string.kernel_pause_title))
         GateBody(stringResource(R.string.kernel_pause_body, failures))
         Text(

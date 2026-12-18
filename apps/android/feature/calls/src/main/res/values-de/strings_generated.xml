@@ -207,7 +207,6 @@
     <string name="call_mode_montage_title">Anrufcollage</string>
     <string name="call_mode_photo">Foto aufnehmen</string>
     <string name="call_mode_quit">Beenden</string>
-    <string name="call_mode_quit_montage_hint">Kehrt zum Anruf zurück</string>
     <string name="call_mode_record">Video aufnehmen</string>
     <string name="call_mode_record_stop">Aufnahme beenden</string>
     <string name="call_mode_recording">Aufnahme läuft</string>
