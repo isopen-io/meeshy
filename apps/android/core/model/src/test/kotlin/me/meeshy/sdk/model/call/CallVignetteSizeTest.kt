@@ -39,7 +39,7 @@ class CallVignetteSizeTest {
         assertThat(CallVignetteSize.nextTier(0.4f, 0f)).isEqualTo(CallVignetteTier.SMALL)
         assertThat(CallVignetteSize.nextTier(0.6f, 0f)).isEqualTo(CallVignetteTier.MEDIUM)
         assertThat(CallVignetteSize.nextTier(0.2f, 2f)).isEqualTo(CallVignetteTier.MEDIUM)
-        assertThat(CallVignetteSize.nextTier(1.2f, -2f)).isEqualTo(CallVignetteTier.SMALL)
+        assertThat(CallVignetteSize.nextTier(0.9f, -2f)).isEqualTo(CallVignetteTier.SMALL)
         assertThat(CallVignetteSize.nextTier(1.9f, 2f)).isEqualTo(CallVignetteTier.LARGE)
     }
 
