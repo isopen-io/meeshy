@@ -39,6 +39,8 @@ export type StoryActionRailPlan = {
   readonly showsSound: boolean;
   readonly showsReact: boolean;
   readonly showsReply: boolean;
+  /** Le marque-page (#22636), comme au fil et aux réels — pour tout lecteur, l'auteur compris (iOS `showsBookmark`). */
+  readonly showsBookmark: boolean;
   readonly showsForward: boolean;
   readonly showsRepost: boolean;
   readonly showsViews: boolean;
@@ -77,6 +79,7 @@ export function resolveStoryActionRailPlan(inputs: StoryActionRailInputs): Story
     showsSound: inputs.hasAudibleSound,
     showsReact: !inputs.isOwnStory,
     showsReply: !inputs.isOwnStory && inputs.canReply,
+    showsBookmark: true,
     showsForward: true,
     showsRepost: !inputs.isOwnStory,
     showsViews: inputs.isOwnStory,
@@ -146,6 +149,9 @@ export function reconcileStoryActionRailComments(
  * `share` et `save` sont les DEUX faces de `showsExport` (`StoryExportRailButtons`,
  * `:88-108`) : elles apparaissent et disparaissent toujours ensemble.
  *
+ * `bookmark` (#22636) — le MARQUE-PAGE, à la place d'iOS : après Répondre,
+ * avant Envoyer. Il n'est pas `save` (l'export sur l'appareil, auteur seul).
+ *
  * `imager` (#16333) — la BAGUETTE, à la fente de « Composer » d'iOS (après Vues
  * ou Repartager) : elle fait de la story une carte image, pour TOUT lecteur.
  * La loi l'admet toujours ; c'est le gestionnaire (une story à composer, une
@@ -155,6 +161,7 @@ export const STORY_ACTION_RAIL_ORDER = [
   'sound',
   'react',
   'reply',
+  'bookmark',
   'forward',
   'repost',
   'compose',
@@ -172,6 +179,7 @@ const GATE: Readonly<Record<StoryActionRailButton, (plan: StoryActionRailPlan) =
   sound: (p) => p.showsSound,
   react: (p) => p.showsReact,
   reply: (p) => p.showsReply,
+  bookmark: (p) => p.showsBookmark,
   forward: (p) => p.showsForward,
   repost: (p) => p.showsRepost,
   views: (p) => p.showsViews,

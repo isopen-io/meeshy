@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 
 import { togglePost } from '@/lib/feed/interactions';
+import { withStoryBookmarkCount, withStoryBookmarked } from '@/lib/stories/bookmark';
 import { STORY_DEFAULT_REACTION, withStoryLiked } from '@/lib/stories/reaction';
 
 import { updateCardPost, writeCardCache } from './card-caches';
@@ -42,17 +43,45 @@ export function storyFromCard(card: FeedPost): StoryFeedPost {
   return { ...asStory, currentUserReactions: reactions, reactionCount: card.likeCount ?? served.reactionCount ?? 0 };
 }
 
-/** Le cœur de la CARTE, posé ou retiré, atteint le corpus et la fiche du lecteur. */
-export function writeStoryLiked(queryClient: QueryClient, change: { readonly storyId: string; readonly on: boolean }): void {
+/**
+ * **LES DEUX CACHES DU LECTEUR, UN SEUL PARCOURS** — le corpus et la fiche.
+ * Une liste dont aucune story ne change reste la MÊME liste (le lecteur ne se
+ * re-rend pas pour une story qu'il ne regarde pas), et un cache absent ne se
+ * fabrique pas. Site unique : le pont ci-dessous ET le temps réel
+ * (`reaction-realtime.ts`) y passent.
+ */
+export function writeReaderStories(queryClient: QueryClient, storyId: string, apply: (story: StoryFeedPost) => StoryFeedPost): void {
   writeCardCache<readonly StoryFeedPost[]>(queryClient, STORY_FEED_QUERY_KEY, (stories) => {
     if (stories === undefined) return stories;
-    const next = stories.map((story) => withStoryLiked(story, change));
+    const next = stories.map(apply);
     return next.some((story, at) => story !== stories[at]) ? next : stories;
   });
-  writeCardCache<StoryFeedPost>(queryClient, storyPostQueryKey(change.storyId), (story) => (story === undefined ? story : withStoryLiked(story, change)));
+  writeCardCache<StoryFeedPost>(queryClient, storyPostQueryKey(storyId), (story) => (story === undefined ? story : apply(story)));
+}
+
+/** Le cœur de la CARTE, posé ou retiré, atteint le corpus et la fiche du lecteur. */
+export function writeStoryLiked(queryClient: QueryClient, change: { readonly storyId: string; readonly on: boolean }): void {
+  writeReaderStories(queryClient, change.storyId, (story) => withStoryLiked(story, change));
 }
 
 /** Le cœur du LECTEUR, posé ou retiré, atteint toute carte qui peint la story. */
 export function writeCardLiked(queryClient: QueryClient, change: { readonly storyId: string; readonly on: boolean }): void {
   updateCardPost(queryClient, change.storyId, (post) => togglePost(post, { postId: change.storyId, kind: 'like', on: change.on }));
+}
+
+/**
+ * **LE MARQUE-PAGE, MÊME PONT** (#22636). La carte lit `isBookmarkedByMe` /
+ * `bookmarkCount` dans les caisses de cartes ; le lecteur lit les MÊMES champs
+ * dans son corpus et sa fiche. Le geste du fil (`performPostGesture`) bascule
+ * les premières ; ces deux écritures portent la bascule — puis le compte servi
+ * — jusqu'au lecteur. Une story déjà dans l'état demandé garde son identité :
+ * un second écho ne recompte pas.
+ */
+export function writeStoryBookmarked(queryClient: QueryClient, change: { readonly storyId: string; readonly on: boolean }): void {
+  writeReaderStories(queryClient, change.storyId, (story) => withStoryBookmarked(story, change));
+}
+
+/** Le compte ABSOLU que la passerelle rend (`bookmarks.ts`) remplace l'optimiste chez le lecteur. */
+export function writeStoryBookmarkCount(queryClient: QueryClient, served: { readonly storyId: string; readonly count: number }): void {
+  writeReaderStories(queryClient, served.storyId, (story) => withStoryBookmarkCount(story, served));
 }

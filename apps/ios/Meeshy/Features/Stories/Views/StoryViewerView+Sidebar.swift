@@ -105,6 +105,8 @@ struct StoryActionSidebarView: View {
     /// Les gestes du lecteur que la passerelle ne sert pas sur une story (commentaire,
     /// envoi, republication) — mémoire de session, `StoryViewerParticipation.swift`.
     @ObservedObject var participationStore: StoryViewerParticipationStore
+    /// Le marque-page servi de la story et l'intention locale par-dessus (#22636).
+    @ObservedObject var bookmarkStore: StoryBookmarkStore
 
     /// Transient scale of the heart button — driven only by `bounceHeart()`.
     @State private var heartScale: CGFloat = 1.0
@@ -408,6 +410,33 @@ struct StoryActionSidebarView: View {
         }
     }
 
+    /// **Le marque-page** (#22636) — même glyphe, même teinte et même place
+    /// relative qu'aux réels : après la réponse, avant ce qui fait circuler la
+    /// story. Le compteur est celui servi, mis à jour à l'instant du toucher.
+    @ViewBuilder
+    private var bookmarkButton: some View {
+        if railPlan.showsBookmark, let story = currentStory {
+            let bookmark = bookmarkStore.state(for: story)
+            let label = String(localized: "reels.action.bookmark", defaultValue: "Enregistrer", bundle: .main)
+            FullscreenActionButton(
+                systemImage: bookmark.isBookmarked ? "bookmark.fill" : "bookmark",
+                label: label,
+                hint: StoryActionButton.hint(label: label, isActive: bookmark.isBookmarked),
+                style: .floating,
+                caption: ReelRailCaption.text(count: bookmark.count, label: label),
+                accessibilityValue: bookmark.count > 0 ? LocalizedNumber.exact(bookmark.count) : nil,
+                isActive: bookmark.isBookmarked,
+                activeTint: MeeshyColors.warning
+            ) {
+                HapticFeedback.light()
+                bookmarkStore.toggle(story)
+            }
+            .mediaChromeGlyph()
+            .accessibilityIdentifier("story.viewer.action.bookmark")
+            .task { await bookmarkStore.absorbPendingBookmarks() }
+        }
+    }
+
     /// « Imager » (#16332) : la baguette fait de la story affichée une carte image.
     @ViewBuilder
     private var imagerButton: some View {
@@ -436,6 +465,7 @@ struct StoryActionSidebarView: View {
             soundButton
             reactButton
             replyButton
+            bookmarkButton
             forwardButton
             repostOrViewsButton
             composeButton

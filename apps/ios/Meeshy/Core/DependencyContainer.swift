@@ -547,6 +547,7 @@ final class DependencyContainer {
     private static func resetInMemoryAccountState() {
         PresenceManager.shared.resetForLogout()
         StoryViewerParticipationStore.shared.resetForLogout()
+        StoryBookmarkStore.shared.resetForLogout()
         MentionContactsStore.shared.resetForLogout()
         CommentQuotationStore.shared.clearAll()
         StreakReminderScheduler.shared.annulerTout()

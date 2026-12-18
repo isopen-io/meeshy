@@ -43,7 +43,7 @@ final class ConversationStoryReplyDoorTests: StoryViewModelTestCase {
         var unavailable = false
         let relay = StoryViewerRelay { overlay.openStory($0, in: self.sut.storyGroups) }
 
-        await StoryDoor(tray: sut, viewer: relay, stories: mockStoryService, likeIsPending: { _ in false })
+        await StoryDoor(tray: sut, viewer: relay, stories: mockStoryService, pendingLike: { _ in nil })
             .open(postId: "b2") { unavailable = true }
 
         XCTAssertFalse(unavailable)
