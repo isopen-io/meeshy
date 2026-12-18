@@ -10,7 +10,5 @@
     <string name="chat_effects_panel_pulse">Pulsação</string>
     <string name="chat_effects_panel_rainbow">Arco-íris</string>
     <string name="chat_effects_panel_sparkle">Cintilante</string>
-    <string name="chat_effects_panel_section_entry">Animação de entrada</string>
-    <string name="chat_effects_panel_section_permanent">Efeito permanente</string>
     <string name="chat_effects_panel_clear_all">Limpar tudo</string>
 </resources>

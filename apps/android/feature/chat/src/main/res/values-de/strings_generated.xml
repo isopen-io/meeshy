@@ -88,15 +88,11 @@
     <string name="chat_effect_duration_1m">1 Min.</string>
     <string name="chat_effect_duration_5m">5 Min.</string>
     <string name="chat_effect_view_once">Einmal ansehen</string>
-    <string name="chat_effects_active">aktiv</string>
-    <string name="chat_effects_inactive">inaktiv</string>
     <string name="chat_engagement_a11y_streak">%1$s · Funken: %2$d · Heute: %3$d</string>
     <string name="chat_engagement_a11y_streak_days_one">%1$d Tag</string>
     <string name="chat_engagement_a11y_streak_days_other">%1$d Tage</string>
     <string name="chat_engagement_a11y_total_one">%1$s Funke in dieser Unterhaltung gesammelt</string>
     <string name="chat_engagement_a11y_total_other">%1$s Funken in dieser Unterhaltung gesammelt</string>
-    <string name="chat_ephemeral_activate">Selbstlöschend aktivieren</string>
-    <string name="chat_ephemeral_active">Ephemerer Modus aktiv: %1$s</string>
     <string name="chat_ephemeral_after_read">Nach dem Lesen</string>
     <string name="chat_ephemeral_after_read_a11y">Nach dem Lesen, sobald der Leser die Unterhaltung verlässt</string>
     <string name="chat_ephemeral_off">Aus</string>
@@ -179,6 +175,9 @@
     <string name="composer_attach_sticker">Sticker</string>
     <string name="composer_chip_kind_location">ORT</string>
     <string name="composer_drop_unnamedItem">unbenanntes Element</string>
+    <string name="composer_emoji_door">Emojis</string>
+    <string name="composer_emoji_large">Emojis groß öffnen</string>
+    <string name="composer_mention_door">Erwähnen</string>
     <string name="composer_recent_accessDenied">Zugriff auf Fotos verweigert</string>
     <string name="composer_recent_accessDenied_hint">Zum Öffnen der Einstellungen tippen</string>
     <string name="composer_recent_add">Hinzufügen</string>
@@ -189,6 +188,11 @@
     <string name="composer_recent_grantAccess">Zugriff auf Fotos erlauben</string>
     <string name="composer_recent_grantAccess_hint">Damit deine neuesten Medien hier erscheinen</string>
     <string name="composer_recent_select">Auswählen</string>
+    <string name="composer_reduce">Verkleinern</string>
+    <string name="composer_save_edit">Änderungen speichern</string>
+    <string name="composer_wand_appearance">Erscheinen</string>
+    <string name="composer_wand_continuous">Dauerhaft</string>
+    <string name="composer_wand_protection">Schutz</string>
     <string name="contact_card_a11y_label">Geteilter Kontakt: %1$s</string>
     <string name="contact_card_a11y_on_meeshy">Auf Meeshy: %1$s</string>
     <string name="contact_card_action_connect">Verbinden</string>

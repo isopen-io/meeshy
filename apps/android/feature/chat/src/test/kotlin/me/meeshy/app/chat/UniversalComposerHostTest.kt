@@ -2,6 +2,8 @@ package me.meeshy.app.chat
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.onRoot
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.feature.chat.R
 import me.meeshy.ui.R as UiR
+import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.composer.ComposerConfiguration
 import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.ui.component.composer.ComposerStickerPick
@@ -113,14 +116,16 @@ class UniversalComposerHostTest {
         compose.onNodeWithContentDescription(string(R.string.chat_record_voice)).assertIsDisplayed()
     }
 
-    @Test fun `#14385 en commentaire qui applique les effets, le flou et les effets sont là, ni éphémère ni vue unique`() {
+    @Test fun `#14385 en commentaire qui applique les effets, la baguette offre le flou et les effets en continu, ni éphémère ni vue unique`() {
         val toggled = mutableListOf<Long>()
         show(spec(ComposerConfiguration.COMMENT).served().copy(onToggleEffect = { toggled += it }))
-        compose.onNodeWithContentDescription(string(R.string.chat_effect_blurred)).assertIsDisplayed().performClick()
-        compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(string(R.string.chat_ephemeral_activate)).assertDoesNotExist()
-        compose.onNodeWithContentDescription(string(R.string.chat_effect_view_once)).assertDoesNotExist()
-        assertThat(toggled).isNotEmpty()
+        compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).assertIsDisplayed().performClick()
+        compose.onNodeWithText(string(R.string.chat_effect_ephemeral)).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.chat_effect_view_once)).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.composer_wand_appearance)).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.composer_wand_continuous)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.chat_effect_blurred)).assertIsDisplayed().performClick()
+        assertThat(toggled).containsExactly(MessageEffectFlags.BLURRED)
     }
 
     @Test fun `#14387 le lieu en attente se pose en pastille au-dessus de la saisie et se retire`() {
@@ -132,11 +137,8 @@ class UniversalComposerHostTest {
         assertThat(removed).isEqualTo(1)
     }
 
-    @Test fun `en commentaire qui n'applique pas d'effet, ni éphémère, ni flou, ni vue unique, ni effets`() {
+    @Test fun `en commentaire qui n'applique pas d'effet, aucune baguette`() {
         show(spec(ComposerConfiguration.COMMENT).served())
-        compose.onNodeWithContentDescription(string(R.string.chat_ephemeral_activate)).assertDoesNotExist()
-        compose.onNodeWithContentDescription(string(R.string.chat_effect_blurred)).assertDoesNotExist()
-        compose.onNodeWithContentDescription(string(R.string.chat_effect_view_once)).assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).assertDoesNotExist()
     }
 
@@ -148,49 +150,63 @@ class UniversalComposerHostTest {
         compose.onNodeWithContentDescription(string(R.string.chat_record_voice)).assertDoesNotExist()
     }
 
-    @Test fun `en conversation, toutes les bascules restent`() {
+    @Test fun `en conversation, la baguette offre les trois protections et les deux sous-menus`() {
         show(spec(ComposerConfiguration.CONVERSATION).copy(onToggleEffect = {}))
-        compose.onNodeWithContentDescription(string(R.string.chat_ephemeral_activate)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(string(R.string.chat_effect_blurred)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(string(R.string.chat_effect_view_once)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).performClick()
+        listOf(
+            R.string.chat_effect_ephemeral,
+            R.string.chat_effect_blurred,
+            R.string.chat_effect_view_once,
+            R.string.composer_wand_appearance,
+            R.string.composer_wand_continuous,
+        ).forEach { compose.onNodeWithText(string(it)).assertIsDisplayed() }
     }
 
     private fun UniversalComposerSpec.served(picked: MutableList<String> = mutableListOf(), quick: MutableList<String> = mutableListOf()) =
         copy(onPickLanguage = { picked += it }, onQuickEmoji = { quick += it }, foldable = true, languageCode = "es")
 
-    @Test fun `#14384 en commentaire servi, la pastille de langue, les emojis rapides et le chevron sont là, comme pour un message`() {
+    private fun customActionLabels(description: String): List<String> =
+        compose.onNodeWithContentDescription(description).fetchSemanticsNode().config
+            .getOrElse(SemanticsActions.CustomActions) { emptyList() }
+            .map { it.label }
+
+    @Test fun `#14384 en commentaire servi, la langue prend la place de la photo au focus et (+) sait réduire`() {
         show(spec(ComposerConfiguration.COMMENT).served())
-        compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(string(R.string.composer_fold)).assertIsDisplayed()
-        compose.onNodeWithText("❤️").assertIsDisplayed()
-    }
-
-    @Test fun `#14384 sans choix de langue ni envoi d'emoji servis, ni pastille ni emojis rapides`() {
-        show(spec(ComposerConfiguration.COMMENT))
         compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).assertDoesNotExist()
-        compose.onNodeWithText("❤️").assertDoesNotExist()
-        compose.onNodeWithContentDescription(string(R.string.composer_fold)).assertDoesNotExist()
-    }
-
-    @Test fun `#14384 un emoji rapide touché part par l'hôte`() {
-        val quick = mutableListOf<String>()
-        show(spec(ComposerConfiguration.COMMENT).served(quick = quick))
+        compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).requestFocus()
         compose.waitForIdle()
-        Thread.sleep(QUICK_EMOJI_ARRIVAL_WAIT_MS)
-        compose.onNodeWithText("❤️").performClick()
-        assertThat(quick).containsExactly("❤️")
+        compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertDoesNotExist()
+        assertThat(customActionLabels(string(R.string.chat_attach_open))).contains(string(R.string.composer_reduce))
     }
 
-    @Test fun `#14384 caméra et chevron tiennent l'angle droit de la rangée d'outils, comme la barre de message`() {
+    @Test fun `#14384 sans choix de langue servi ni repli, ni pastille au focus ni réduction`() {
+        show(spec(ComposerConfiguration.COMMENT))
+        compose.onNode(hasSetTextAction()).requestFocus()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).assertDoesNotExist()
+        assertThat(customActionLabels(string(R.string.chat_attach_open))).doesNotContain(string(R.string.composer_reduce))
+    }
+
+    @Test fun `#14384 un emoji de la rangée s'insère dans le commentaire, il ne part pas seul`() {
+        val quick = mutableListOf<String>()
+        val drafts = mutableListOf<String>()
+        show(spec(ComposerConfiguration.COMMENT).served(quick = quick).copy(onDraftChange = { drafts += it }))
+        compose.onNodeWithText("❤️").assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(R.string.composer_emoji_door)).performClick()
+        compose.onNodeWithText("❤️").performClick()
+        assertThat(drafts.last()).isEqualTo("❤️")
+        assertThat(quick).isEmpty()
+    }
+
+    @Test fun `#14384 au repos, (+) tient l'angle gauche et la photo ferme le champ`() {
         show(spec(ComposerConfiguration.COMMENT).served())
         val root = compose.onRoot().getBoundsInRoot()
+        val plus = compose.onNodeWithContentDescription(string(R.string.chat_attach_open)).getBoundsInRoot()
         val camera = compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).getBoundsInRoot()
-        val fold = compose.onNodeWithContentDescription(string(R.string.composer_fold)).getBoundsInRoot()
-        val pill = compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).getBoundsInRoot()
-        assertThat(fold.right.value).isGreaterThan(root.right.value - 64f)
-        assertThat(camera.right.value).isAtMost(fold.left.value)
-        assertThat(pill.right.value).isLessThan(camera.left.value)
+        assertThat(plus.left.value).isLessThan(root.left.value + 64f)
+        assertThat(camera.left.value).isGreaterThan(plus.right.value)
     }
 
     @Test fun `#14661 ouvrir le plateau des pièces le dit à l'hôte, le refermer aussi — la story se fige dessous`() {
@@ -219,6 +235,3 @@ class UniversalComposerHostTest {
         assertThat(sent).isEqualTo(1)
     }
 }
-
-/** La bande d'emojis rapides ignore un toucher dans la demi-seconde qui suit son arrivée (horloge réelle). */
-private const val QUICK_EMOJI_ARRIVAL_WAIT_MS = 600L
