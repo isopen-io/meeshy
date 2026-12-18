@@ -20,6 +20,13 @@ extension CallView {
     }
 
     func endReasonText(_ reason: CallEndReason) -> String {
+        CallEndedCopy.text(reason)
+    }
+}
+
+/// #24389 — le motif de fin, UNE source pour la carte du plein écran et pour la vignette réduite.
+extension CallEndedCopy {
+    static func text(_ reason: CallEndReason) -> String {
         switch reason {
         case .local: return String(localized: "call.ended.local")
         case .remote: return String(localized: "call.ended.remote")

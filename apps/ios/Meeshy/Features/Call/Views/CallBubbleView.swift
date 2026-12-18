@@ -49,6 +49,10 @@ struct CallBubbleView: View {
     /// tant qu'elle est vignette, arrachement du bord une fois pilule).
     @State private var isOnEdge = false
     @State private var edgeTravel: CGFloat = 0
+    /// #24389 — la vignette telle qu'on la voyait pendant l'appel : à la fin, elle dit « Appel terminé » à cette place.
+    @State private var lastLive: CallReducedSnapshot?
+    @State private var isLeaving = false
+    @State private var hasLeft = false
 
     private let shareStopGap: CGFloat = 8
 
@@ -56,16 +60,42 @@ struct CallBubbleView: View {
         callManager.isVideoEnabled || callManager.isRemoteVideoEnabled
     }
 
+    private var showsLiveBubble: Bool {
+        CallReturnPoint.showsBubble(
+            displayMode: callManager.displayMode,
+            callState: callManager.callState,
+            isSystemPiPActive: callManager.isSystemPiPActive,
+            isMainScreenCovered: isMainScreenCovered,
+            isInCallConversation: isInCallConversation,
+            isVideo: isVideo
+        )
+    }
+
+    private var liveSnapshot: CallReducedSnapshot {
+        CallReducedSnapshot(callId: callManager.currentCallId, isShowing: showsLiveBubble,
+                            edge: callManager.bubbleEdge, verticalFraction: callManager.bubbleVerticalFraction)
+    }
+
+    /// #24389 — la vignette qu'on voyait quand l'appel s'est terminé, tant qu'elle n'est pas partie.
+    private var ending: CallReducedSnapshot? {
+        lastLive.flatMap { CallReducedEnding.farewell(from: $0, to: liveSnapshot, callState: callManager.callState) }
+    }
+
+    private var farewell: CallReducedSnapshot? {
+        hasLeft ? nil : ending
+    }
+
+    /// La vignette de l'appel en cours, ou celle qui dit sa fin (#24389).
+    private func isBubbleOrFarewellShown() -> Bool {
+        showsLiveBubble || farewell != nil
+    }
+
+    private var placementEdge: BubbleHorizontalEdge { farewell?.edge ?? callManager.bubbleEdge }
+    private var placementFraction: CGFloat { farewell?.verticalFraction ?? callManager.bubbleVerticalFraction }
+
     var body: some View {
-        Group {
-            if CallReturnPoint.showsBubble(
-                displayMode: callManager.displayMode,
-                callState: callManager.callState,
-                isSystemPiPActive: callManager.isSystemPiPActive,
-                isMainScreenCovered: isMainScreenCovered,
-                isInCallConversation: isInCallConversation,
-                isVideo: isVideo
-            ) || isHandingOff {
+        ZStack {
+            if isBubbleOrFarewellShown() || isHandingOff {
                 GeometryReader { geometry in
                     bubbleCluster(in: geometry)
                         .position(bubbleCenter(in: geometry, size: CallBubbleGestureResolver.interpolatedSize(progress: currentProgress)))
@@ -75,11 +105,14 @@ struct CallBubbleView: View {
                 .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.75), value: callManager.displayMode)
             }
         }
-        .adaptiveOnChange(of: callManager.callState.isActive) { _, isActive in
-            guard !isActive else { return }
+        .onAppear { recordLive(liveSnapshot) }
+        .adaptiveOnChange(of: liveSnapshot) { _, snapshot in
+            recordLive(snapshot)
+            guard !callManager.callState.isActive, ending == nil else { return }
             isOnEdge = false
             edgeTravel = 0
         }
+        .task(id: ending) { await playFarewell() }
         // #24322 — rouverte, la vignette reste sous l'écran d'appel le temps qu'il se pose sur elle.
         .onReceive(CallFormHandoff.shared.$holder) { holder in
             guard holder != .vignette else { return }
@@ -144,17 +177,24 @@ struct CallBubbleView: View {
             } pill: { corners in
                 CallEdgePillView(callManager: callManager, corners: corners)
             }
+            .overlay { farewellFace(corners: pose.corners) }
         }
+        .scaleEffect(isLeaving ? leavingExit.scale : 1, anchor: leavingExit.anchor)
+        .opacity(isLeaving ? leavingExit.opacity : 1)
         // Le cadre touchable de la fenêtre passe-plat, mesuré AVANT les
         // décalages pour les suivre : élargi aux icônes et à « Arrêter le partage ».
+        // #24389 — pendant la fin, aucun : les touches descendent à l'app.
         .background {
-            GeometryReader { proxy in
-                Color.clear.preference(
-                    key: CallReturnPointFrameKey.self,
-                    value: proxy.frame(in: .global).insetBy(dx: -(touchReach + shareStopReachX), dy: -touchReach)
-                )
+            if farewell == nil {
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: CallReturnPointFrameKey.self,
+                        value: proxy.frame(in: .global).insetBy(dx: -(touchReach + shareStopReachX), dy: -touchReach)
+                    )
+                }
             }
         }
+        .allowsHitTesting(farewell == nil)
         .offset(dockMorphOffset(pose.frame, in: geometry, size: size))
         .simultaneousGesture(dragGesture(in: geometry))
         .simultaneousGesture(pinchGesture)
@@ -163,7 +203,7 @@ struct CallBubbleView: View {
             if !isSharing { isProposingShareStop = false }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(shown.accessibilityLabel(
+        .accessibilityLabel(farewellTitle.map { farewellSpoken(title: $0) } ?? shown.accessibilityLabel(
             callState: String(localized: "call.bubble.ongoing", defaultValue: "Appel en cours"),
             peerName: callManager.remoteUsername
         ))
@@ -203,6 +243,62 @@ struct CallBubbleView: View {
                     .offset(x: -12, y: -12)
                 }
             }
+    }
+
+    // MARK: - #24389 La fin : « Appel terminé · durée », puis la vignette se résorbe vers son bord
+
+    private var farewellTitle: String? {
+        farewell == nil ? nil : CallReducedEnding.title(for: callManager.callState)
+    }
+
+    private var farewellDuration: String? {
+        callManager.callDuration > 0 ? callManager.formattedDuration : nil
+    }
+
+    private var leavingExit: CallReducedExit {
+        CallReducedEnding.exit(edge: placementEdge, reduce: reduceMotion)
+    }
+
+    private func farewellSpoken(title: String) -> String {
+        guard callManager.callDuration > 0 else { return title }
+        return "\(title), \(callManager.spokenDuration)"
+    }
+
+    @ViewBuilder
+    private func farewellFace(corners: CallEdgeCorners) -> some View {
+        ZStack {
+            if let title = farewellTitle {
+                CallReducedFarewellFace(title: title, duration: farewellDuration, corners: corners)
+                    .transition(.opacity)
+            }
+        }
+        .animation(MeeshyMotion.animation(CallReducedEnding.motion, reduce: reduceMotion), value: farewellTitle != nil)
+    }
+
+    /// L'appel en cours tient sa vignette à jour ; terminé, il la fige : c'est elle qui dit la fin.
+    private func recordLive(_ snapshot: CallReducedSnapshot) {
+        guard callManager.callState.isActive else { return }
+        lastLive = snapshot
+    }
+
+    private func playFarewell() async {
+        guard ending != nil else {
+            isLeaving = false
+            hasLeft = false
+            return
+        }
+        guard await cancellableSleep(for: .seconds(CallReducedEnding.holdSeconds)) else { return }
+        withAnimation(MeeshyMotion.animation(CallReducedEnding.motion, reduce: reduceMotion)) { isLeaving = true }
+        guard await cancellableSleep(for: .seconds(CallReducedEnding.exitSeconds(reduce: reduceMotion))) else { return }
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) {
+            hasLeft = true
+            isOnEdge = false
+            edgeTravel = 0
+            dragTranslation = .zero
+            dockProgress = 0
+        }
     }
 
     private func adjustTier(_ direction: AccessibilityAdjustmentDirection) {
@@ -309,7 +405,7 @@ struct CallBubbleView: View {
     }
 
     private func pillEdge(in geometry: GeometryProxy, docked: CGRect) -> BubbleHorizontalEdge {
-        isOnEdge ? callManager.bubbleEdge : CallEdgePill.overshoot(of: docked, containerWidth: geometry.size.width).edge
+        isOnEdge ? placementEdge : CallEdgePill.overshoot(of: docked, containerWidth: geometry.size.width).edge
     }
 
     private func dockMorphOffset(_ morph: CGRect, in geometry: GeometryProxy, size: CGSize) -> CGSize {
@@ -320,7 +416,7 @@ struct CallBubbleView: View {
     private func bubbleCenter(in geometry: GeometryProxy, size: CGSize) -> CGPoint {
         CallBubbleGestureResolver.center(
             container: geometry.size, safeTop: windowInsets.top, safeBottom: windowInsets.bottom,
-            edge: callManager.bubbleEdge, verticalFraction: callManager.bubbleVerticalFraction, size: size
+            edge: placementEdge, verticalFraction: placementFraction, size: size
         )
     }
 
