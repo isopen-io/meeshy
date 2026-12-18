@@ -25,4 +25,20 @@ class IncomingCallViewModelTest {
             org.junit.Assert.assertEquals(offer, awaitItem())
         }
     }
+
+    @Test
+    fun `an incoming offer's relays are kept for the call screen before it is surfaced`() = runTest {
+        val offers = MutableSharedFlow<WaitingCall>(extraBufferCapacity = 4)
+        val signals = mockk<CallSignalManager> { every { incomingOffers } returns offers }
+        val ring = me.meeshy.sdk.call.RingIceServers()
+        val viewModel = IncomingCallViewModel(signals, ring)
+        val relay = me.meeshy.sdk.model.call.SocketIceServer(urls = listOf("turn:r"), username = "u", credential = "p")
+        val offer = WaitingCall(callId = "c1", callerId = "u1", callerName = "Alice", isVideo = true, iceServers = listOf(relay))
+
+        viewModel.incomingOffers.test {
+            offers.emit(offer)
+            awaitItem()
+            org.junit.Assert.assertEquals(listOf(relay), ring.servers("c1"))
+        }
+    }
 }

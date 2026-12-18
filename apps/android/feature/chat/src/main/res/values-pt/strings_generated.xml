@@ -671,7 +671,6 @@
     <string name="security_verify_standing_partial">Falta verificar um aparelho</string>
     <string name="security_verify_standing_unverified">Não verificado</string>
     <string name="security_verify_standing_verified">Verificado</string>
-    <string name="security_verify_title">Criptografia de ponta a ponta</string>
     <string name="security_verify_unavailable_description">A verificação do número de segurança ficará disponível quando ambos os participantes trocarem suas chaves de criptografia.</string>
     <string name="security_verify_unavailable_title">Verificação indisponível</string>
     <string name="sentiment_very_negative">Muito negativo</string>

@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.call
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 /**
  * Kotlin payload types for the inbound `call:*` Socket.IO events, at parity with
@@ -44,6 +45,12 @@ data class CallInitiatedPayload(
     val isGroup: Boolean? = null,
     /** Le titre du groupe — `null` pour un tête-à-tête ou un groupe sans titre, absent d'une passerelle antérieure (#23709). */
     val conversationTitle: String? = null,
+    /**
+     * Les serveurs ICE (STUN/TURN) de l'APPELÉ, joints par la passerelle à la sonnerie (`call-ring.ts`) : lus tels quels,
+     * sans typer, pour qu'une forme inattendue ne fasse jamais perdre la sonnerie ([CallTurnCredentialsLaw.fromRing]).
+     * Absent d'une passerelle antérieure : l'appelé les obtient à l'ACK de `call:join`, comme avant.
+     */
+    val iceServers: JsonElement? = null,
 )
 
 @Serializable
