@@ -71,13 +71,17 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
     ///
     /// **Toute la galerie (#24358)** : quand la barre sert la grille des médias, une quatrième
     /// hauteur couvre la fenêtre sous sa zone sûre du haut, la barre retirée.
+    ///
+    /// **Jusqu'à l'en-tête (#24592)** : un hôte qui déclare son en-tête (`hostZone`, la place entre le
+    /// bas de la barre et le bas de l'en-tête MESURÉ) remplace les 90 % : la grande hauteur amène la
+    /// zone exactement sous l'en-tête.
     static func forComposer(lastKeyboardHeight: CGFloat, contentFloor: CGFloat, windowHeight: CGFloat,
                             safeAreaTop: CGFloat, safeAreaBottom: CGFloat, measuredChrome: CGFloat,
-                            offersGallery: Bool = false) -> Self {
+                            offersGallery: Bool = false, hostZone: CGFloat? = nil) -> Self {
         let resting = ComposerPanelHeightLaw.restingHeight(
             lastKeyboardHeight: max(lastKeyboardHeight, 260), contentFloor: contentFloor,
             windowHeight: windowHeight, safeAreaTop: safeAreaTop, safeAreaBottom: safeAreaBottom)
-        let zone = (windowHeight * largeZoneRatio).rounded(.down) - measuredChrome
+        let zone = (hostZone ?? (windowHeight * largeZoneRatio).rounded(.down)) - measuredChrome
         let large = min(zone, windowHeight - safeAreaTop - measuredChrome)
         var detents = Self(compact: resting, windowHeight: windowHeight, safeAreaTop: 0, safeAreaBottom: 0,
                            chromeReserve: windowHeight - large)

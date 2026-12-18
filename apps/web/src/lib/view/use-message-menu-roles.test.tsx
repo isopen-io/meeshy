@@ -94,6 +94,7 @@ function mount(
       reply: { setReplyTarget: (id) => replied.push(id), setReplyToMedia: () => {}, beginEdit: () => {} },
       send: { retry: (id) => retried.push(id), failed: (id) => id === 'cid_failed' },
       announce: (text) => announced.push(text),
+      deviceCapability: 'available',
       queryClient,
       transport: { request: async () => ({ ok: true, data: null as never }) },
       ...(options.deviceTranslation === undefined ? {} : { deviceTranslation: options.deviceTranslation }),

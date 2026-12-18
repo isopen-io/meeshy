@@ -1801,3 +1801,12 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Mise en œuvre : `CommunityStringsContractTest` lit `community.json` ET ses fragments `community.d/` (105 clés adoptées, 45 propres à Android). Chaque clé adoptée est générée dans les sept langues, aucune n'est redéfinie à la main, chaque libellé écrit à la main est déclaré `android-only`, aucun libellé n'existe dans une langue sans sa référence anglaise, et les arguments gardent la même forme partout.
 - Preuve : l'état actuel tient le contrat (relevé par un miroir Python des mêmes expressions) ; retirer `community_members_remove_confirm_title` de `values-fr` le fait rougir (mutation vérifiée puis annulée). Le compilateur Android n'est joignable que par `android.yml`.
 - Reste de #13251 : temps réel (communauté mise à jour par socket) et recette sur appareil.
+
+## 2026-12-18 — réveil 17:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#24564 fusionnée à 16:06). `node scripts/ci/lot-libre.mjs 24377` : libre, aucune branche vivante sur les chemins de mention.
+- Lot : #24377 (décision porteur du 2026-12-17 : une communauté non privée est un contexte public pour les mentions), loi partagée + passerelle.
+- Mise en œuvre : `mentionableScope(type, { openCommunity })` élargit la seule portée `members` à `directory` ; vecteurs `openCommunity`. Passerelle : `conversationMentionScope` + `SALON_COMMUNITY_SELECT`, lus par la recherche, la validation à l'envoi et `canMentionUser`. Ouverte = non privée, `isActive` ET `deletedAt` nul. La portée entre dans la clé du cache de suggestions.
+- Revue `auditeur-adversarial` : **B1 bloquant** — l'étranger désormais accepté reçoit `mention:created` avec le texte intégral d'un salon qu'il ne peut pas lire (le push est retenu, le socket non). Décision demandée au porteur : (a, recommandée) retenir le texte pour qui ne lit pas le salon, ou (b) l'assumer. A1 → #24602, clients → #24603 (web), #24604 (iOS), #24605 (Android).
+- PR #24601 ouverte en BROUILLON, non fusionnable avant la décision B1. Gates : shared 25/25, suites mention passerelle 227/227, `tsc` vert, transverses passerelle partiels (rouges hors binaires = `route-auth-coverage`, `caller-keyed-door-sweep`, identiques sur `dev` nu).
+- Prochain run : selon la décision, le garde de `emitMentionCreated` (lecture du type de la conversation, doubles de ses ~15 suites à adapter), puis fusion de #24601.

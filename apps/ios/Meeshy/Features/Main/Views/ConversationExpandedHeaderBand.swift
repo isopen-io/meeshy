@@ -481,6 +481,14 @@ struct ConversationHeaderState {
     /// La flamme du jour touchée par le lecteur (#9031) — elle revient au
     /// prochain dépliement ; retenue par `ConversationHeaderMemory`.
     var flameDismissed = false
+    /// Ce que l'en-tête cède au panneau d'ajout de la barre quand il prend tout l'écran (#24592).
+    let panelCover = ComposerPanelHostCover()
+
+    /// L'en-tête déclaré à la barre : son bas dans la fenêtre, une fois la bande mesurée ; l'aperçu n'en déclare pas.
+    func composerHost(safeAreaTop: CGFloat, isPreview: Bool) -> ComposerHostHeader? {
+        guard bandHeight > 0, !isPreview else { return nil }
+        return ComposerHostHeader(bottom: safeAreaTop + bandHeight, cover: panelCover)
+    }
 }
 
 /// **L'en-tête d'un direct ouvert suit son pair** (#9359).

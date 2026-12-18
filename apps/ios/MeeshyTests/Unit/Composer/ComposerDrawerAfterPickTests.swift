@@ -261,7 +261,7 @@ final class ComposerToolbarRowLawTests: XCTestCase {
         let field = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift")
         XCTAssertTrue(field.contains("let micShown = placement.mic"), "le micro suit le palier du texte")
         XCTAssertTrue(field.contains("if placement.wand == .field { wandButton"), "la baguette vit dans le champ au palier court")
-        XCTAssertTrue(field.contains("if placement.emoji { emojiDoor"), "l'emoji vit dans le champ au palier court")
+        XCTAssertFalse(field.contains("emojiDoor"), "#24592 : plus de porte emoji dans le champ")
         XCTAssertFalse(field.contains("resolvedShowVoice && !isFocused"), "plus de micro décidé par le seul focus")
     }
 

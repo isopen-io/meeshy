@@ -37,7 +37,7 @@ import type { CacheStore } from '../CacheStore';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { jetonRecherche } from '../../utils/search-tokens';
-import { mentionableScope, scopeIsClosed, type MentionableScope } from './mentionableScope';
+import { conversationMentionScope, SALON_COMMUNITY_SELECT, scopeIsClosed, type MentionableScope } from './mentionableScope';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
 import { readerAdmittedToConversation } from '../conversations/conversationReaderAdmission';
 import { keepDiscoverable } from '../profile-discoverability';
@@ -240,8 +240,13 @@ export class MentionSuggestionFinder {
     private readonly cache: CacheStore
   ) {}
 
-  private cacheKey(conversationId: string, currentUserId: string, query: string): string {
-    return `${CACHE_PREFIX}:${conversationId}:${currentUserId}:${query.toLowerCase().trim()}`;
+  /**
+   * La PORTÉE est dans la clé (#24377) : un salon dont la communauté devient
+   * privée change de portée sans que rien n'invalide son cache, et ses
+   * suggestions d'annuaire ne doivent pas lui survivre.
+   */
+  private cacheKey(conversationId: string, currentUserId: string, query: string, scope: MentionableScope): string {
+    return `${CACHE_PREFIX}:${conversationId}:${currentUserId}:${scope}:${query.toLowerCase().trim()}`;
   }
 
   private postCacheKey(postId: string, currentUserId: string, query: string): string {
@@ -295,7 +300,7 @@ export class MentionSuggestionFinder {
     const [conversation, admitted] = await Promise.all([
       this.prisma.conversation.findUnique({
         where: { id: conversationId },
-        select: { id: true, type: true }
+        select: { id: true, type: true, ...SALON_COMMUNITY_SELECT }
       }),
       // #21037 — la porte des LIENS, que cette lecture n'interrogeait pas. La
       // clause épelait bien la loi (le bannissement était jugé), mais un
@@ -309,7 +314,7 @@ export class MentionSuggestionFinder {
       // la PORTÉE — qu'un paramètre requis rend impossible à oublier.
       readerAdmittedToConversation(this.prisma, { conversationId, userId: currentUserId })
     ]);
-    const scope = conversation ? mentionableScope(conversation.type) : null;
+    const scope = conversation ? conversationMentionScope(conversation) : null;
     if (!scope || !admitted) throw new Error(ACCESS_DENIED);
     return scope;
   }
@@ -509,7 +514,7 @@ export class MentionSuggestionFinder {
     // annuaire : personne en relation de blocage avec l'appelant n'y figure, cache
     // compris (relu à chaque appel, le blocage prend effet sans attendre son expiration).
     const blocked = scope === 'directory' ? await getBlockRelatedUserIds(this.prisma, currentUserId) : NO_BLOCKS;
-    const key = this.cacheKey(conversationId, currentUserId, query);
+    const key = this.cacheKey(conversationId, currentUserId, query, scope);
     const cached = await this.readCache(key);
     if (cached) return cached.filter(s => !blocked.has(s.id));
 

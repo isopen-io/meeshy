@@ -108,8 +108,53 @@ nonisolated struct DeviceTranslationShare: Sendable {
 
 // MARK: - Le coordinateur
 
+/// Ce que l'hôte du menu sait demander au coordinateur de la conversation.
 @MainActor
-final class DeviceTranslationCoordinator: ObservableObject {
+protocol DeviceTranslationOnDemandRequesting: AnyObject {
+    func translateOnDemand(messageId: String, to language: String?) async -> String?
+    /// Ce message se traduirait-il vraiment ici ? Sinon le geste n'est pas offert.
+    func offersOnDemand(messageId: String) -> Bool
+}
+
+/// Le coordinateur ENGAGÉ de chaque conversation ouverte, posé par la couche de
+/// la conversation tant qu'elle est montée (#12628) : le menu y lit si « Traduire »
+/// aurait un effet, et l'action y demande la traduction — jamais à la passerelle.
+@MainActor
+final class DeviceTranslationRequesters {
+    static let shared = DeviceTranslationRequesters()
+
+    private final class WeakRequester {
+        weak var value: (any DeviceTranslationOnDemandRequesting)?
+        init(_ value: any DeviceTranslationOnDemandRequesting) { self.value = value }
+    }
+
+    private var byConversation: [String: WeakRequester] = [:]
+
+    func engage(_ requester: any DeviceTranslationOnDemandRequesting, for conversationId: String) {
+        byConversation[conversationId] = WeakRequester(requester)
+    }
+
+    func release(_ requester: any DeviceTranslationOnDemandRequesting, for conversationId: String) {
+        guard byConversation[conversationId]?.value === requester else { return }
+        byConversation[conversationId] = nil
+    }
+
+    func requester(for conversationId: String) -> (any DeviceTranslationOnDemandRequesting)? {
+        byConversation[conversationId]?.value
+    }
+
+    /// « Traduire » choisi : l'appareil traduit CE message, puis la bulle passe dans
+    /// la langue obtenue.
+    func request(messageId: String, in viewModel: ConversationViewModel) async {
+        guard let requester = requester(for: viewModel.conversationId),
+              let language = await requester.translateOnDemand(messageId: messageId, to: nil)
+        else { return }
+        viewModel.setBubbleActiveDisplayLanguage(language, for: messageId)
+    }
+}
+
+@MainActor
+final class DeviceTranslationCoordinator: ObservableObject, DeviceTranslationOnDemandRequesting {
     nonisolated deinit {}
 
     /// Le moteur de CETTE conversation : l'hôte qui le sert (`AppleTranslationHost`)
@@ -605,6 +650,62 @@ final class DeviceTranslationCoordinator: ObservableObject {
             ),
             persisting: persisting
         )
+    }
+
+    // MARK: - 2 bis. La demande d'un message (« Traduire », #12628)
+
+    /// Traduit CE message sur l'appareil, à la demande du lecteur, vers le rang le
+    /// plus haut du Prisme que le moteur sait faire (ou vers `language`). C'est le
+    /// même chemin que le passage automatique (`translate` → `deliver`) : la
+    /// disposition décide de tout, et une conversation chiffrée de bout en bout
+    /// reste EN MÉMOIRE (`persisting: false`), sans partage ni requête à la
+    /// passerelle. Rend la langue à afficher, ou `nil` si rien ne se montre.
+    @discardableResult
+    func translateOnDemand(messageId: String, to language: String? = nil) async -> String? {
+        guard let request = onDemandRequest(messageId: messageId, to: language) else { return nil }
+        let version = MessageVersion(request.message)
+        ledger[request.message.id] = LedgerEntry(version: version)
+        await translate(
+            [Plan(message: request.message, version: version, disposition: request.disposition)],
+            readers: request.readers,
+            generation: workerGeneration
+        )
+        return servedReaderLanguage(of: request.message, readers: request.readers)
+    }
+
+    /// Le menu ne montre « Traduire » que si la demande aboutirait : coordinateur
+    /// lancé, message éligible (pas le mien, déchiffré ICI, sans protection), et
+    /// une paire de langues que le moteur sait faire.
+    func offersOnDemand(messageId: String) -> Bool {
+        onDemandRequest(messageId: messageId, to: nil) != nil
+    }
+
+    private struct OnDemandRequest {
+        let message: Message
+        let readers: [String]
+        let disposition: DeviceTranslationDisposition
+    }
+
+    private func onDemandRequest(messageId: String, to language: String?) -> OnDemandRequest? {
+        guard isRunning, let source,
+              let message = source.deviceTranslationMessages.first(where: { $0.id == messageId })
+        else { return nil }
+        let readers = language.map { [$0] } ?? source.deviceTranslationReaderLanguages
+        let disposition = DeviceTranslationEligibility.disposition(
+            of: message, conversationEncryptionMode: encryptionMode
+        )
+        guard readers.contains(where: { !isBlank($0) }),
+              disposition != .skip,
+              message.content.utf16.count <= DeviceTranslationPolicy.maxSourceLength,
+              candidates(of: message, readers: readers) != nil
+        else { return nil }
+        return OnDemandRequest(message: message, readers: readers, disposition: disposition)
+    }
+
+    /// Le premier rang du lecteur que ce message sert maintenant en traduction.
+    private func servedReaderLanguage(of message: Message, readers: [String]) -> String? {
+        let served = Set(servedLanguages(of: message).map(MeeshyUser.normalizeLanguageForDedup))
+        return readers.first { served.contains(MeeshyUser.normalizeLanguageForDedup($0)) }
     }
 
     // MARK: - 3. Le partage

@@ -1,6 +1,7 @@
 import { END_TO_END_MODE, endToEndSealsRow } from '@meeshy/shared/utils/end-to-end-row';
 import {
   messageActionsFor,
+  type DeviceTranslationCapability,
   viewerIsRegistered,
   type ActionConversation,
   type ActionViewer,
@@ -45,7 +46,12 @@ export type MenuViewer = {
   readonly isDeclaredMinor: boolean;
 };
 
-export type ActionScope = { readonly viewer: MenuViewer; readonly conversation: ActionConversation };
+export type ActionScope = {
+  readonly viewer: MenuViewer;
+  readonly conversation: ActionConversation;
+  /** Ce que CET appareil sait traduire (#24612) ; absent ⇒ `unavailable` : en bout en bout, « Traduire » ne s'offre pas. */
+  readonly deviceTranslation?: DeviceTranslationCapability | undefined;
+};
 
 type ScopeParticipant = {
   readonly id: string;
@@ -209,6 +215,7 @@ export function messageActionsOf(message: ActionMessage, scope: ActionScope, inp
     conversation: scope.conversation,
     viewer: actionViewerOf(scope.viewer),
     now: input.now,
+    ...(scope.deviceTranslation === undefined ? {} : { deviceTranslation: scope.deviceTranslation }),
   });
   return signalsTravelSealed(message, scope.conversation) ? withoutSealedSignals(actions) : actions;
 }

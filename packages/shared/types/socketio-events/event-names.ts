@@ -343,6 +343,10 @@ export const SERVER_EVENTS = {
   CALL_MUTED_BY_MODERATOR: 'call:muted-by-moderator',
   /** #8439 — une réaction d'un participant, relayée aux autres participants connectés. */
   CALL_REACTION_RECEIVED: 'call:reaction-received',
+  /** #24471 — un pair de l'appel tente de se reconnecter : relayé aux AUTRES participants, identité estampillée par le serveur. Additif, un ancien client l'ignore. */
+  CALL_PEER_RECONNECTING: 'call:peer-reconnecting',
+  /** #24471 — la fin du précédent : le pair a retrouvé sa connexion (`call:reconnected` reçu du pair). */
+  CALL_PEER_RECONNECTED: 'call:peer-reconnected',
   /** #9214 — le cadre en direct d'un appel à deux, relayé à l'AUTRE participant seulement. */
   CALL_FRAME_SELECTED: 'call:frame-selected',
   /** #8480 — à l'initiateur d'un appel qui sonne : l'appelé demande l'aperçu avant de décrocher. */

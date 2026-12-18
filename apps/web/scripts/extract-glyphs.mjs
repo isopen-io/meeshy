@@ -439,6 +439,54 @@ emit({
 });
 
 /**
+ * LE JEU DE LA BARRE SUR UNE LIGNE (#24424) — les portes du champ que la ligne montre au repos : la baguette, le (@),
+ * la photo et le sticker de droite. Charge avec le composeur, jamais dans le socle. Les icones des EFFETS vivent dans
+ * le jeu de la baguette ci-dessous, charge avec son menu.
+ */
+const COMPOSER_LINE = ['magic-wand', 'at', 'camera', 'sticker'];
+
+emit({
+  ids: COMPOSER_LINE,
+  output: join(HERE, '../src/components/glyphs-composer-line.ts'),
+  constant: 'COMPOSER_LINE_GLYPHS',
+  type: 'ComposerLineGlyphName',
+  role: 'LE JEU de la barre sur une ligne (#24424) : les portes du champ, charge avec le composeur.',
+});
+
+/**
+ * LE JEU DU MENU DE LA BAGUETTE (#24424, § E2) — une icone par effet, le chevron des sous-menus, et la baguette
+ * elle-meme pour une combinaison recente sans effet nomme. Charge avec le MENU (`lazy()`), jamais avec le fil :
+ * quatorze icones que la ligne au repos ne montre pas. `timer`, `eye-slash` et `number-circle-one` sont aussi au
+ * socle ; la loi de la baguette nomme ses icones dans CE jeu seul, et leurs quelques centaines d'octets valent une
+ * seule table de noms.
+ */
+const COMPOSER_WAND = [
+  'magic-wand',
+  'timer',
+  'eye-slash',
+  'number-circle-one',
+  'vibrate',
+  'arrows-out-simple',
+  'lightning',
+  'confetti',
+  'shooting-star',
+  'star',
+  'sun',
+  'heartbeat',
+  'rainbow',
+  'sparkle',
+  'caret-right',
+];
+
+emit({
+  ids: COMPOSER_WAND,
+  output: join(HERE, '../src/components/glyphs-composer-wand.ts'),
+  constant: 'COMPOSER_WAND_GLYPHS',
+  type: 'ComposerWandGlyphName',
+  role: 'LE JEU du menu de la baguette (#24424) : une icone par effet, charge avec le menu.',
+});
+
+/**
  * LE JEU D'ECRAN DES PIECES JOINTES DU FIL (#5805) — `pause` (le widget
  * vocal bascule `fillPlay` (socle) ⇄ `pause` selon `AudioPlaybackStatus`,
  * `fill/pause-fill.svg`, meme dispositif que `fill-play`). Charge avec

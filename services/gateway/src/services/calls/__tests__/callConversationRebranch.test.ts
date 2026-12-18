@@ -274,4 +274,21 @@ describe('rebranchCall — l’appel en tête-à-tête rejoint le groupe des pr�
 
     expect(h.emitted[0].payload.conversationTitle).toBeNull();
   });
+
+  it('rend dans son issue le titre qu’elle a SERVI, le même que call:conversation-changed (#23986)', async () => {
+    const longTitle = `${'a'.repeat(79)}😀${'b'.repeat(40)}`;
+    const h = harness({ found: ['g-long'], groupTitle: longTitle });
+    const outcome = await h.run();
+
+    expect(outcome).toMatchObject({ kind: 'rebranched', title: `${'a'.repeat(79)}😀…` });
+    expect(outcome.kind === 'rebranched' && outcome.title).toBe(h.emitted[0].payload.conversationTitle);
+  });
+
+  it('un titre de groupe blanc revient null dans l’issue, comme sur call:conversation-changed (#23986)', async () => {
+    const h = harness({ found: ['g-blank'], groupTitle: '   ' });
+    const outcome = await h.run();
+
+    expect(outcome).toMatchObject({ kind: 'rebranched', title: null });
+    expect(h.emitted[0].payload.conversationTitle).toBeNull();
+  });
 });

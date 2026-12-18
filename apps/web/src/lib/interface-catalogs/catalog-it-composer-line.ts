@@ -1,0 +1,43 @@
+import type { ComposerLineCatalogSlice } from './catalog-fr-composer-line';
+
+/** La barre de saisie sur une ligne (#24424) — voir `catalog-fr-composer-line.ts`. */
+const itComposerLine = {
+  'composer.wand.label': 'Effetti e protezioni',
+  'composer.wand.armed.one': '{count} effetto attivo',
+  'composer.wand.armed.other': '{count} effetti attivi',
+  'composer.wand.reapply': 'Pressione prolungata o Maiusc+F10: riapplica l’ultima combinazione',
+  'composer.wand.protection': 'Protezione',
+  'composer.wand.appearance': 'Comparsa',
+  'composer.wand.continuous': 'Continuo',
+  'composer.wand.recent': 'Recenti qui',
+  'composer.wand.back': 'Indietro',
+  'composer.wand.imposed': 'Imposto dal messaggio citato',
+  'composer.wand.effect.ephemeral': 'Effimero',
+  'composer.wand.effect.blurred': 'Sfocatura',
+  'composer.wand.effect.viewOnce': 'Visualizza una volta',
+  'composer.wand.effect.shake': 'Scossa',
+  'composer.wand.effect.zoom': 'Zoom',
+  'composer.wand.effect.explode': 'Esplosione',
+  'composer.wand.effect.confetti': 'Coriandoli',
+  'composer.wand.effect.fireworks': 'Fuochi d’artificio',
+  'composer.wand.effect.waoo': 'Wow',
+  'composer.wand.effect.glow': 'Bagliore',
+  'composer.wand.effect.pulse': 'Pulsazione',
+  'composer.wand.effect.rainbow': 'Arcobaleno',
+  'composer.wand.effect.sparkle': 'Scintillio',
+  'composer.line.emoji': 'Emoji',
+  'composer.line.emoji.hold': 'Pressione prolungata o Maiusc+F10: emoji a schermo intero',
+  'composer.line.emojiRail': 'Emoji da inserire',
+  'composer.line.mention': 'Menziona qualcuno',
+  'composer.line.photo': 'Scatta una foto',
+  'composer.line.photo.hold': 'Pressione prolungata o Maiusc+F10: scegli dalla libreria',
+  'composer.line.library': 'Aggiungi un’immagine',
+  'composer.line.plus.hold': 'Pressione prolungata o Maiusc+F10: la fotocamera',
+  'composer.line.sticker': 'Emoji e sticker',
+  'composer.line.sticker.hold': 'Pressione prolungata o Maiusc+F10: emoji a schermo intero',
+  'composer.line.mic.hold': 'Tieni premuto per registrare, rilascia per inviare, scorri via per annullare; tocca per registrare senza tenere',
+  'composer.line.recording.placeholder': 'Scrivi…',
+  'composer.line.pending': 'Un messaggio in attesa',
+} satisfies ComposerLineCatalogSlice;
+
+export default itComposerLine;

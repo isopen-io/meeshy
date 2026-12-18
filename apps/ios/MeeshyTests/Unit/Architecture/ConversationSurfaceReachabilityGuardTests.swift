@@ -648,7 +648,7 @@ final class ReadingModeProtectionChromeGuardTests: XCTestCase {
     /// la teinte de la protection dominante, sans pictogramme écrit à la main.
     func test_lesSurfacesDeChoix_lisentLaTableEtNePeignentAucunLittéral() throws {
         let choiceSurfaces = ["Features/Main/Components/ComposerWandMenu.swift",
-                              "Features/Main/Components/UniversalComposerBar+Protections.swift"]
+                              "Features/Main/Components/ComposerEphemeralDurationRail.swift"]
         let surfaces = choiceSurfaces + ["Features/Main/Components/ComposerOneLineControls.swift"]
         let bannedLiterals = ["\"flame\"", "\"flame.fill\"", "\"1.circle\"", "\"1.circle.fill\"",
                               "\"eye.slash\"", "\"eye.slash.fill\"", "\"hourglass\"", "\"timer.circle\""]

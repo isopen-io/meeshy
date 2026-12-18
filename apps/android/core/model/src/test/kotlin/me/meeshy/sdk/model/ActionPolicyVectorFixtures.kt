@@ -106,6 +106,8 @@ internal object ActionPolicyVectorFixtures {
         conversation = conversation(input.getValue("conversation").jsonObject),
         viewer = viewer(input.getValue("viewer").jsonObject),
         nowMillis = input.long("now") ?: 0L,
+        deviceTranslation = DeviceTranslationCapability.entries.firstOrNull { it.wire == input.str("deviceTranslation") }
+            ?: DeviceTranslationCapability.UNAVAILABLE,
     )
 
     fun conversationInput(input: JsonObject): ConversationActionPolicy.Input = ConversationActionPolicy.Input(
