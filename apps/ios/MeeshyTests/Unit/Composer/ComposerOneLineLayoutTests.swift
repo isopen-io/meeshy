@@ -187,6 +187,24 @@ final class ComposerOneLineLayoutTests: XCTestCase {
         XCTAssertTrue(controls.contains("\"composer.reduce\""), "D4 : VoiceOver garde « Réduire »")
     }
 
+    // MARK: - Le point violet (D3)
+
+    func test_pending_anyWaitingContent_lightsTheDot() {
+        XCTAssertFalse(Law.pending(hasContent: false, recording: false, replying: false))
+        XCTAssertTrue(Law.pending(hasContent: true, recording: false, replying: false), "texte ou pièce jointe")
+        XCTAssertTrue(Law.pending(hasContent: false, recording: true, replying: false), "vocal")
+        XCTAssertTrue(Law.pending(hasContent: false, recording: false, replying: true), "réponse")
+    }
+
+    func test_pendingDot_risesFromTheBar_toTheReducedButton() throws {
+        let field = try source("UniversalComposerBar+Recording.swift")
+        XCTAssertTrue(field.contains(".preference(key: ComposerPendingContentKey.self"), "la barre dit qu'un contenu attend")
+        let fold = try source("CommentComposerFold.swift")
+        XCTAssertTrue(fold.contains(".onPreferenceChange(ComposerPendingContentKey.self)"), "le repli l'écoute")
+        XCTAssertTrue(fold.contains("if pending { ComposerPendingDot() }"), "le bouton réduit porte le point")
+        XCTAssertTrue(fold.contains(".fill(MeeshyColors.indigo500)"), "violet, la couleur de la marque")
+    }
+
     // MARK: - Le sticker de droite (C1, C3)
 
     func test_stickerOnTheRight_givesWayToSend_withoutKeyboard() {

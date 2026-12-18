@@ -303,3 +303,13 @@ struct ComposerOneLineMotion: ViewModifier {
             .meeshyMotion(.rise, value: state.stage)
     }
 }
+
+/// Ce que la barre dit à son repli : un contenu attend (D3). Remonte par préférence, la barre restant montée
+/// quand elle est réduite.
+nonisolated struct ComposerPendingContentKey: PreferenceKey {
+    static var defaultValue: Bool { false }
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}

@@ -165,4 +165,9 @@ nonisolated enum ComposerOneLineLayout {
     }
 
     static func counterSpot(_ budget: ComposerCharacterBudget) -> CounterSpot { budget.isVisible ? .aboveTrailing : .hidden }
+
+    /// D3 : la barre réduite porte un point violet dès qu'un contenu attend — réponse, texte, vocal, pièce jointe.
+    static func pending(hasContent: Bool, recording: Bool, replying: Bool) -> Bool {
+        hasContent || recording || replying
+    }
 }

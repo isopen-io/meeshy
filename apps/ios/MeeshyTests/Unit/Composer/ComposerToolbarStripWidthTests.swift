@@ -409,15 +409,17 @@ final class ComposerLanguagePillLabelTests: XCTestCase {
 final class ConversationComposerFoldTests: XCTestCase {
 
     func test_fold_isOfferedOnTheExpandedBar_atRest() {
-        XCTAssertTrue(ConversationComposerFold.offersFoldButton(presentation: .expanded, isComposing: false))
+        XCTAssertTrue(ConversationComposerFold.offersFoldButton(presentation: .expanded))
     }
 
-    func test_fold_disappearsWhileComposing() {
-        XCTAssertFalse(ConversationComposerFold.offersFoldButton(presentation: .expanded, isComposing: true))
+    /// #24354, D1 : le glissé réduit aussi la barre focalisée — plus de ⌄ visible à masquer pendant la frappe.
+    func test_fold_staysOfferedWhileComposing_soTheSwipeReducesAFocusedBar() throws {
+        let fold = try source("Meeshy/Features/Main/Components/CommentComposerFold.swift")
+        XCTAssertTrue(fold.contains("guard ConversationComposerFold.offersFoldButton(presentation: isFolded ? .folded : .expanded) else"))
     }
 
     func test_fold_isNotOfferedOnAFoldedBar() {
-        XCTAssertFalse(ConversationComposerFold.offersFoldButton(presentation: .folded, isComposing: false))
+        XCTAssertFalse(ConversationComposerFold.offersFoldButton(presentation: .folded))
     }
 
     func test_composing_isTypingOrRecording() {

@@ -53,6 +53,8 @@ extension UniversalComposerBar {
                                        onMention: { text = ComposerMentionTrigger.opening(text); focusTextField() }) { fieldEnd }
         }
         .meeshyMotion(.rise, value: placement)
+        .preference(key: ComposerPendingContentKey.self,
+                    value: ComposerOneLineLayout.pending(hasContent: hasContent, recording: effectiveIsRecording, replying: replyBanner != nil))
         .frame(minHeight: ComposerBarMetrics.fieldMinHeight)
         .adaptiveLiquidGlass(in: Self.fieldShape, tint: fieldTint)
         .accessibilityElement(children: .contain)

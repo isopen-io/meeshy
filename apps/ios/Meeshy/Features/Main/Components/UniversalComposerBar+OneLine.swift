@@ -79,10 +79,7 @@ extension UniversalComposerBar {
         pendingEffects.wrappedValue.flags = ComposerWandMenu.messageFlags(applying: combo, over: pendingEffects.wrappedValue.flags)
     }
 
-    func recordWandCombo() {
-        guard let wandScope else { return }
-        ComposerWandRecentsStore().record(wandCombo, scope: wandScope)
-    }
+    func recordWandCombo() { if let wandScope { ComposerWandRecentsStore().record(wandCombo, scope: wandScope) } }
 
     /// La fin du champ : la photo sans focus, la langue avec le focus (A2, A3), rien au-delà (A4, B3).
     @ViewBuilder

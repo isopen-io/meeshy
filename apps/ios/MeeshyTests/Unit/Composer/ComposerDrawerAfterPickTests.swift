@@ -207,13 +207,13 @@ final class ComposerToolbarRowLawTests: XCTestCase {
     private func conversationSurvivors(hasCounter: Bool) -> [ComposerToolbarRowLaw.Survivor] {
         ComposerToolbarRowLaw.survivors(
             recording: false, panelOpen: true, hasCounter: hasCounter,
-            offersFold: ConversationComposerFold.offersFoldButton(presentation: .expanded, isComposing: false),
+            offersFold: ConversationComposerFold.offersFoldButton(presentation: .expanded),
             foldSurvivesRecording: false, foldSurvivesPanel: ConversationComposerFold.foldSurvivesPanel)
     }
 
     /// Le panneau retire toujours le focus : le ⌄ de la conversation EST offert à cet instant.
     func test_conversationFold_panelOpen_isOffered_soTheLawMustDecide() {
-        XCTAssertTrue(ConversationComposerFold.offersFoldButton(presentation: .expanded, isComposing: false))
+        XCTAssertTrue(ConversationComposerFold.offersFoldButton(presentation: .expanded))
     }
 
     /// Conversation : texte à −12, panneau ouvert ⇒ le compteur reste rendu, raison de l'envoi
