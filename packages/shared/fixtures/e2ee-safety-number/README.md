@@ -68,7 +68,7 @@ rendus par `ScannableFingerprint.compare` de libsignal et par les règles 1 à 3
 |---|---|---|
 | SDK iOS | `MeeshySDKTests/E2EE/E2EESafetyNumberVectorTests` | livré avec #12520 |
 | Android | `:core:e2ee` | à écrire |
-| Web | `apps/web/src/lib/e2ee` | à écrire |
+| Web | `apps/web/src/lib/e2ee/safety-number-vectors.test.ts` (pont WASM) | livré avec #24452 : calcul et verdicts, sans écran tant que le web n'a pas de coffre |
 
 Clés de TEST seulement. « Vérifié » n'est jamais « prouvé » : la composition (une identité par appareil, un numéro par
 paire) reste dans le périmètre de la revue cryptographique externe (#3710).
