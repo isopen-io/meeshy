@@ -28,7 +28,8 @@ import org.robolectric.annotation.Config
 
 /**
  * La barre Android reproduit la vue cible d'iOS (#21965) : le (+) ouvre DIRECTEMENT le tiroir à onglets, une
- * feature n'a qu'une porte, le tiroir reste ouvert pendant qu'on choisit et le (+) porte le nombre de pièces.
+ * feature n'a qu'une porte (sauf la caméra, qui en garde trois — G5), le tiroir reste ouvert pendant qu'on choisit et
+ * le (+) porte le nombre de pièces.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -76,17 +77,17 @@ class ComposerDrawerComposeTest {
     }
 
     @Test
-    fun `l'onglet Plus n'a ni caméra, ni vocal, ni emoji, ni sticker — chacun a déjà sa porte`() {
+    fun `l'onglet Plus sert la caméra (G5), ni vocal ni emoji — chacun a sa porte — ni sticker sans feuille servie`() {
         compose.setContent { Composer() }
         openDrawer()
         compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).performClick()
         compose.waitForIdle()
 
+        compose.onNodeWithText(string(UiR.string.composer_attach_camera_tile)).assertIsDisplayed()
         compose.onNodeWithText(string(UiR.string.composer_attach_file_tile)).assertIsDisplayed()
         compose.onNodeWithText(string(UiR.string.poll_tile)).assertIsDisplayed()
         compose.onAllNodesWithText(string(UiR.string.composer_drawer_tab_emoji)).assertCountEquals(1)
-        compose.onNodeWithText(string(R.string.composer_attach_sticker)).assertDoesNotExist()
-        compose.onNodeWithText(string(R.string.composer_attach_camera)).assertDoesNotExist()
+        compose.onNodeWithText(string(UiR.string.composer_attach_sticker_tile)).assertDoesNotExist()
     }
 
     @Test
@@ -111,6 +112,7 @@ class ComposerDrawerComposeTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h891dp")
     fun `la rangée n'a plus de porte photothèque, la caméra l'ouvre par appui long, et VoiceOver par une action nommée (#22113)`() {
         compose.setContent { Composer() }
 

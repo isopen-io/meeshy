@@ -7,13 +7,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -31,6 +32,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.feature.chat.R
@@ -38,6 +41,7 @@ import me.meeshy.sdk.model.EphemeralDuration
 import me.meeshy.sdk.model.MessageEffectOption
 import me.meeshy.sdk.model.composer.ComposerWandMenu
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshyControlSize
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -45,22 +49,27 @@ import me.meeshy.ui.theme.MeeshyTheme
 /**
  * **Le menu de la baguette**, posé dans la bande au-dessus du champ (iOS `ComposerWandMenuPanel`, E1, E2). Il ne décide
  * rien : il rend [ComposerWandMenu.rows] et rend chaque toucher à la barre. Chaque rangée porte son icône ; une case se
- * coche (TalkBack la dit cochée), un sous-menu dit combien d'effets il arme.
+ * coche (TalkBack la dit cochée), un sous-menu dit combien d'effets il arme. Il ne dépasse jamais [maxHeight]
+ * (`ComposerPanelHeightLaw.bandCeiling`) et défile au-delà : clavier levé sur un petit téléphone, la rangée de saisie
+ * reste à l'écran.
  */
 @Composable
 internal fun ComposerWandMenuPanel(
     rows: List<ComposerWandMenu.Row>,
     accentColor: Color,
     onRow: (ComposerWandMenu.Row) -> Unit,
+    maxHeight: Dp,
 ) {
     val shape = RoundedCornerShape(MeeshyRadius.lg)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = MeeshySpacing.sm, end = MeeshySpacing.sm, top = MeeshySpacing.sm)
+            .heightIn(max = maxHeight)
             .clip(shape)
             .composerInnerGlass(shape)
             .testTag(COMPOSER_WAND_MENU_TAG)
+            .verticalScroll(rememberScrollState())
             .padding(vertical = MeeshySpacing.xs),
     ) {
         rows.forEach { row -> WandRow(row, accentColor, onRow) }
@@ -103,8 +112,9 @@ private fun WandRow(row: ComposerWandMenu.Row, accentColor: Color, onRow: (Compo
             color = if (row == ComposerWandMenu.Row.ClearAll) error else MeeshyTheme.tokens.textPrimary,
             fontSize = 15.sp,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
-        Spacer(Modifier.weight(1f))
         WandRowTrailing(row, accentColor, muted)
     }
 }
@@ -175,7 +185,7 @@ internal fun panelEffectLabel(option: MessageEffectOption): Int = when (option) 
     MessageEffectOption.PULSE -> R.string.chat_effects_panel_pulse
     MessageEffectOption.RAINBOW -> R.string.chat_effects_panel_rainbow
     MessageEffectOption.SPARKLE -> R.string.chat_effects_panel_sparkle
-    MessageEffectOption.EPHEMERAL -> R.string.chat_effect_ephemeral
+    MessageEffectOption.EPHEMERAL -> R.string.composer_wand_ephemeral
     MessageEffectOption.BLURRED -> R.string.chat_effect_blurred
     MessageEffectOption.VIEW_ONCE -> R.string.chat_effect_view_once
 }
@@ -226,5 +236,5 @@ internal fun ephemeralDurationLabel(duration: EphemeralDuration): Int = when (du
 
 internal const val COMPOSER_WAND_MENU_TAG: String = "composer-wand-menu"
 
-private val ROW_MIN_HEIGHT = 44.dp
+private val ROW_MIN_HEIGHT = MeeshyControlSize.minTouchTarget
 private val ICON_COLUMN = 24.dp

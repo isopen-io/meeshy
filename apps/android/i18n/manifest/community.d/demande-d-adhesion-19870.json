@@ -8,31 +8,31 @@
           "catalog": "ui",
           "iosKey": "community.join.request",
           "androidName": "community_join_request",
-          "status": "candidate"
+          "status": "adopted"
         },
         {
           "catalog": "ui",
           "iosKey": "community.join.requested",
           "androidName": "community_join_requested",
-          "status": "candidate"
+          "status": "adopted"
         },
         {
           "catalog": "ui",
           "iosKey": "community.join.requested.waiting",
           "androidName": "community_join_requested_waiting",
-          "status": "candidate"
+          "status": "adopted"
         },
         {
           "catalog": "ui",
           "iosKey": "community.join.declined",
           "androidName": "community_join_declined",
-          "status": "candidate"
+          "status": "adopted"
         },
         {
           "catalog": "ui",
           "iosKey": "community.join.declined.until",
           "androidName": "community_join_declined_until",
-          "status": "candidate"
+          "status": "adopted"
         }
       ]
     }

@@ -183,10 +183,15 @@ describe('l’indicateur de qualité (#8047), dans la capsule de l’en-tête (#
     expect(cellular).toMatch(/24\s?kbit\/s/);
     expect(cellular).toContain('Plafond vidéo');
     expect(cellular).toMatch(/600\s?kbit\/s/);
-    const poor = renderToStaticMarkup(<CallQualityDetail quality={quality({ level: 'poor' })} profile="wifi" language="en" onClose={() => undefined} />);
+    const poor = renderToStaticMarkup(<CallQualityDetail quality={quality({ level: 'poor', rtt: 900 })} profile="wifi" language="en" onClose={() => undefined} />);
     expect(poor).toContain('Wi-Fi');
-    expect(poor).toMatch(/16\s?kb(it)?\/s/);
-    expect(poor).toMatch(/2,500\s?kb(it)?\/s/);
+    expect(poor).toMatch(/24\s?kb(it)?\/s/);
+    expect(poor).toMatch(/1,500\s?kb(it)?\/s/);
+    const degraded = renderToStaticMarkup(<CallQualityDetail quality={quality({ level: 'poor', profile: 'degraded', audioBitrate: 16_000 })} language="en" onClose={() => undefined} />);
+    expect(degraded).toContain('Weak network');
+    expect(degraded).toContain('data-call-quality-profile="degraded"');
+    expect(degraded).toMatch(/16\s?kb(it)?\/s/);
+    expect(degraded).toMatch(/150\s?kb(it)?\/s/);
     const economy = renderToStaticMarkup(<CallQualityDetail quality={quality()} profile="economy" language="fr" onClose={() => undefined} />);
     expect(economy).toContain('Économie de données');
     expect(economy).toContain('data-call-quality-profile="economy"');

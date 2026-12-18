@@ -33,7 +33,6 @@ missing-key :feature:chat ar chat_effects_open
 missing-key :feature:chat ar chat_attach_open
 missing-key :feature:chat ar chat_composer_read_only
 missing-key :feature:chat ar chat_slow_mode_wait
-missing-key :feature:chat ar chat_effect_ephemeral
 missing-key :feature:chat ar chat_effect_duration_30s
 missing-key :feature:chat ar chat_effect_duration_1h
 missing-key :feature:chat ar chat_effect_duration_24h
@@ -100,7 +99,6 @@ missing-key :feature:chat de chat_effects_open
 missing-key :feature:chat de chat_attach_open
 missing-key :feature:chat de chat_composer_read_only
 missing-key :feature:chat de chat_slow_mode_wait
-missing-key :feature:chat de chat_effect_ephemeral
 missing-key :feature:chat de chat_effect_duration_30s
 missing-key :feature:chat de chat_effect_duration_1h
 missing-key :feature:chat de chat_effect_duration_24h
@@ -167,7 +165,6 @@ missing-key :feature:chat it chat_effects_open
 missing-key :feature:chat it chat_attach_open
 missing-key :feature:chat it chat_composer_read_only
 missing-key :feature:chat it chat_slow_mode_wait
-missing-key :feature:chat it chat_effect_ephemeral
 missing-key :feature:chat it chat_effect_duration_30s
 missing-key :feature:chat it chat_effect_duration_1h
 missing-key :feature:chat it chat_effect_duration_24h

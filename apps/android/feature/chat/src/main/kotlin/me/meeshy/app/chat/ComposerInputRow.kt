@@ -12,6 +12,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.composer.ComposerCounterState
+import me.meeshy.sdk.model.composer.ComposerOneLineGeometry
 import me.meeshy.sdk.model.composer.ComposerOneLineLayout
 import me.meeshy.sdk.model.composer.ComposerTrailingSlot
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -72,14 +74,15 @@ internal class ComposerLineActions(
     val onSend: () -> Unit,
     val onCamera: (() -> Unit)? = null,
     val onLibrary: (() -> Unit)? = null,
-    val onSticker: (() -> Unit)? = null,
     val reduce: ComposerReduce? = null,
 )
 
 /**
  * **La ligne de saisie** (iOS `composerRow`, planche du 2026-12-17, A1–C2) : [ ce qui monte au-dessus de (+) · (+) ]
  * [ champ : micro · baguette · texte · emoji · @ · photo ou langue ] [ compteur au-dessus · sticker, Envoyer ou coche ].
- * Elle ne décide rien : [placement] et [trailing] viennent des lois ([ComposerOneLineLayout], [ComposerTrailingSlot]).
+ * Elle ne décide rien : [placement] et [trailing] viennent des lois ([ComposerOneLineLayout], [ComposerTrailingSlot]) ;
+ * elle MESURE sa largeur et la remet à [ComposerOneLineLayout.fit], pour que le texte garde de quoi s'écrire sur le
+ * téléphone le plus étroit.
  */
 @Composable
 internal fun ComposerInputRow(
@@ -108,68 +111,86 @@ internal fun ComposerInputRow(
 ) {
     val wand: @Composable () -> Unit = { ComposerWandButton(wandCount, iconTint, wandOpen, actions.onWand) }
     val mention: @Composable () -> Unit = { ComposerMentionDoor(accentColor, actions.onMention) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.smPlus),
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
-    ) {
-        if (showsPlus || placement.aboveAdd.isNotEmpty()) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                placement.aboveAdd.forEach { item ->
-                    when (item) {
-                        ComposerOneLineLayout.AboveAdd.MENTION -> mention()
-                        ComposerOneLineLayout.AboveAdd.WAND -> wand()
+    val hasCamera = actions.onCamera != null
+    val languagePillDp = rememberComposerLanguagePillWidthDp(languageCode)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val room = ComposerOneLineLayout.Room(
+            rowWidthDp = if (constraints.hasBoundedWidth) maxWidth.value else 0f,
+            plus = showsPlus,
+            trailing = trailing.isNotEmpty() || counter is ComposerCounterState.Visible,
+            languagePillDp = languagePillDp,
+        )
+        val drawn = remember(placement, room, hasCamera) {
+            val offered = if (placement.fieldEnd == ComposerOneLineLayout.FieldEnd.PHOTO && !hasCamera) {
+                placement.copy(fieldEnd = ComposerOneLineLayout.FieldEnd.NONE)
+            } else {
+                placement
+            }
+            ComposerOneLineLayout.fit(offered, room)
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = ComposerOneLineGeometry.ROW_INSET_DP.dp, vertical = MeeshySpacing.smPlus),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(ComposerOneLineGeometry.GAP_DP.dp),
+        ) {
+            if (showsPlus || drawn.aboveAdd.isNotEmpty()) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    drawn.aboveAdd.forEach { item ->
+                        when (item) {
+                            ComposerOneLineLayout.AboveAdd.MENTION -> mention()
+                            ComposerOneLineLayout.AboveAdd.WAND -> wand()
+                        }
+                    }
+                    if (showsPlus) {
+                        ComposerAttachButton(
+                            trayOpen = attachmentTrayOpen,
+                            tint = iconTint,
+                            count = attachmentCount,
+                            accentColor = accentColor,
+                            onClick = actions.onToggleTray,
+                            onCamera = actions.onCamera,
+                            reduce = actions.reduce,
+                        )
                     }
                 }
-                if (showsPlus) {
-                    ComposerAttachButton(
-                        trayOpen = attachmentTrayOpen,
-                        tint = iconTint,
-                        count = attachmentCount,
-                        accentColor = accentColor,
-                        onClick = actions.onToggleTray,
-                        onCamera = actions.onCamera,
-                        reduce = actions.reduce,
+            }
+            ComposerInputCapsule(
+                value = fieldValue,
+                onValueChange = onFieldChange,
+                accentColor = accentColor,
+                onSend = { if (hasSomethingToSend && sendEnabled) actions.onSend() },
+                modifier = Modifier.weight(1f),
+                showMic = drawn.mic,
+                fieldWand = if (drawn.wand == ComposerOneLineLayout.Spot.FIELD) wand else null,
+                fieldTrailing = fieldTrailing(drawn, iconTint, accentColor, languageCode, actions, mention),
+                iconTint = iconTint,
+                protectionTint = protectionTint,
+                onRequestVoice = actions.onRequestVoice,
+                focusRequester = focusRequester,
+                onFocusChange = onFocusChange,
+                placeholder = placeholder,
+                fieldModifier = fieldModifier,
+            )
+            if (trailing.isNotEmpty() || counter is ComposerCounterState.Visible) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    ComposerCharacterCounter(counter)
+                    ComposerTrailingAction(
+                        item = trailing.firstOrNull(),
+                        sendEnabled = sendEnabled,
+                        accentColor = protectionTint ?: accentColor,
+                        secondaryColor = if (protectionTint != null) protectionTint.copy(alpha = 0.75f) else secondaryColor,
+                        iconTint = iconTint,
+                        actions = actions,
                     )
                 }
-            }
-        }
-        ComposerInputCapsule(
-            value = fieldValue,
-            onValueChange = onFieldChange,
-            accentColor = accentColor,
-            onSend = { if (hasSomethingToSend && sendEnabled) actions.onSend() },
-            modifier = Modifier.weight(1f),
-            showMic = placement.mic,
-            fieldWand = if (placement.wand == ComposerOneLineLayout.Spot.FIELD) wand else null,
-            fieldTrailing = fieldTrailing(placement, iconTint, accentColor, languageCode, actions, mention),
-            iconTint = iconTint,
-            protectionTint = protectionTint,
-            onRequestVoice = actions.onRequestVoice,
-            focusRequester = focusRequester,
-            onFocusChange = onFocusChange,
-            placeholder = placeholder,
-            fieldModifier = fieldModifier,
-        )
-        if (trailing.isNotEmpty() || counter is ComposerCounterState.Visible) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                ComposerCharacterCounter(counter)
-                ComposerTrailingAction(
-                    item = trailing.firstOrNull(),
-                    sendEnabled = sendEnabled,
-                    accentColor = protectionTint ?: accentColor,
-                    secondaryColor = if (protectionTint != null) protectionTint.copy(alpha = 0.75f) else secondaryColor,
-                    iconTint = iconTint,
-                    actions = actions,
-                )
             }
         }
     }
@@ -205,7 +226,7 @@ private fun fieldTrailing(
             if (placement.mention == ComposerOneLineLayout.Spot.FIELD) mention()
             when (end) {
                 ComposerOneLineLayout.FieldEnd.PHOTO -> camera?.let { ComposerCameraDoor(iconTint, it, actions.onLibrary) }
-                ComposerOneLineLayout.FieldEnd.LANGUAGE -> Box(Modifier.padding(end = MeeshySpacing.sm)) {
+                ComposerOneLineLayout.FieldEnd.LANGUAGE -> Box(Modifier.padding(end = LANGUAGE_PILL_END_MARGIN)) {
                     ComposerLanguagePill(
                         languageCode = languageCode,
                         tint = iconTint,
@@ -221,7 +242,9 @@ private fun fieldTrailing(
 
 /**
  * Le bouton de droite (C1, C2, décision 21) : le sticker, Envoyer ou la coche d'édition, un seul à la fois, qui se
- * remplacent en « tourbillon » (échelle 0,6 + fondu). Chacun sait réduire la barre (D1).
+ * remplacent en « tourbillon » (échelle 0,6 + fondu). Chacun sait réduire la barre (D1). Le sticker est l'emoji du champ
+ * monté à droite au palier long : toucher pose la rangée d'emojis, l'appui long ouvre le panneau en grand (C3) ; la
+ * feuille de stickers a sa tuile dans le panneau de (+), à tout palier.
  */
 @Composable
 private fun ComposerTrailingAction(
@@ -251,7 +274,7 @@ private fun ComposerTrailingAction(
                 icon = MeeshyIcons.Sticker,
                 label = stringResource(R.string.composer_attach_sticker),
                 tint = iconTint,
-                onTap = actions.onSticker ?: actions.onEmojiRail,
+                onTap = actions.onEmojiRail,
                 holdLabel = stringResource(R.string.composer_emoji_large),
                 onHold = actions.onLargeEmojis,
                 reduce = actions.reduce,
@@ -327,7 +350,7 @@ private fun ComposerAttachButton(
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(ComposerOneLineGeometry.SIDE_DOOR_DP.dp)
                 .composerInnerGlass(CircleShape)
                 .composerReduceDrag(reduce)
                 .combinedClickable(

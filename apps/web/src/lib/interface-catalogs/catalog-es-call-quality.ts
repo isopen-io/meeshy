@@ -21,6 +21,7 @@ const esCallQuality = {
   'call.quality.profile.wifi': 'Wi-Fi',
   'call.quality.profile.cellular': 'Datos móviles',
   'call.quality.profile.economy': 'Ahorro de datos',
+  'call.quality.profile.degraded': 'Red débil',
   'call.quality.audioCap': 'Límite de audio',
   'call.quality.videoCap': 'Límite de vídeo',
   'callJournal.title': 'Calidad y red',

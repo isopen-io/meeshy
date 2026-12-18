@@ -12,6 +12,10 @@
     <string name="call_actions_label">Actions de l\'appel</string>
     <string name="call_actions_my_image">Mon image</string>
     <string name="call_actions_the_call">L\'appel</string>
+    <string name="call_banner_answer_label">Répondre à l\'appel</string>
+    <string name="call_banner_decline_label">Refuser l\'appel</string>
+    <string name="call_banner_stow">Ranger l\'appel</string>
+    <string name="call_banner_stow_hint">Glissez en bas pour décrocher en plein écran, en haut pour ranger l\'appel</string>
     <string name="call_captions_journal">Journal</string>
     <string name="call_capture_alert_recording">%1$s enregistre l’écran</string>
     <string name="call_capture_alert_screenshot">%1$s a fait une capture d’écran</string>

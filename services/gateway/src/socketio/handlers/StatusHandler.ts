@@ -22,7 +22,6 @@ import { validateSocketEvent } from '../../middleware/validation.js';
 import { SocketTypingSchema } from '../../validation/socket-event-schemas.js';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
-import { BoundedTtlCache } from '../../utils/bounded-cache.js';
 import { getBlockedUserIdsAmong } from '../../utils/blocking';
 import { pairAccessAmong } from '../../services/relations/pairAccess';
 import { scanActiveParticipants } from '../conversationAudienceRooms';
@@ -45,6 +44,8 @@ import { guardedInterval } from '../../utils/guarded-timer.js';
 import { createEndToEndRegimeReader } from '../../services/e2ee/e2ee-signal-channel';
 import { TypingAnnounceThrottle } from './typingAnnounceThrottle';
 import { TypingVerbQueue } from './typingVerbQueue';
+import { TypingIdentityCache } from './typingIdentityCache';
+import { socketStillAlive } from '../utils/socketStillAlive';
 
 /**
  * #20990 — ce que la lecture de l'audience de frappe REND, y compris quand elle
@@ -168,12 +169,18 @@ export interface StatusHandlerDependencies {
   socketToUser: Map<string, string>;
   /** userId → connected socket ids (multi-device). Optional for back-compat; defaults to empty. */
   userSockets?: Map<string, Set<string>>;
+  /**
+   * Le cache d'identité (#24542). Facultatif — le handler en construit un sur
+   * son `prisma` — et injectable pour UNE raison écrite : la minuterie de ménage
+   * reste chez le handler parce qu'elle sert AUSSI l'étranglement (#23991), donc
+   * c'est ici, et nulle part ailleurs, que se prouve qu'elle balaie bien les
+   * deux. Sans cette couture, aucun témoin ne distingue une éviction PÉRIODIQUE
+   * d'une expiration constatée à la lecture : le cache borné périme de lui-même
+   * sur un `get`, si bien qu'une minuterie débranchée rendrait exactement les
+   * mêmes réponses — et la rétention ne se verrait nulle part.
+   */
+  identityCache?: TypingIdentityCache;
 }
-
-const IDENTITY_CACHE_TTL_MS = 60_000;
-const IDENTITY_CACHE_MAX_SIZE = 5_000;
-
-type CachedIdentity = { username: string; displayName: string };
 
 type ActiveTyper = { conversationId: string; userId: string; username: string; displayName: string };
 
@@ -194,10 +201,8 @@ export class StatusHandler {
   private connectedUsers: Map<string, SocketUser>;
   private socketToUser: Map<string, string>;
   private userSockets: Map<string, Set<string>>;
-  private identityCache = new BoundedTtlCache<string, CachedIdentity>({
-    maxSize: IDENTITY_CACHE_MAX_SIZE,
-    ttlMs: IDENTITY_CACHE_TTL_MS
-  });
+  /** Le nom sous lequel s'affiche un frappeur (#24542) — doctrine : `typingIdentityCache.ts`. */
+  private readonly identityCache: TypingIdentityCache;
   /** L'ordre d'application des verbes de frappe (#23990) — doctrine : `typingVerbQueue.ts`. */
   private readonly verbQueue = new TypingVerbQueue();
   /** L'étranglement de l'annonce (#23991) — doctrine et clé : `typingAnnounceThrottle.ts`. */
@@ -252,6 +257,7 @@ export class StatusHandler {
     this.socketToUser = deps.socketToUser;
     this.userSockets = deps.userSockets ?? new Map();
     this.isEndToEnd = createEndToEndRegimeReader(this.prisma);
+    this.identityCache = deps.identityCache ?? new TypingIdentityCache(this.prisma);
     this.typingThrottleCleanupTimer = guardedInterval({ name: 'typing-throttle-eviction', everyMs: 30_000, logger, run: () => this._evictStale() });
     if (this.typingThrottleCleanupTimer.unref) this.typingThrottleCleanupTimer.unref();
   }
@@ -269,8 +275,7 @@ export class StatusHandler {
   }
 
   invalidateIdentityCache(userId: string): void {
-    this.identityCache.delete(`user:${userId}`);
-    this.identityCache.delete(`anon:${userId}`);
+    this.identityCache.invalidate(userId);
   }
 
   clearTypingThrottle(userId: string): void {
@@ -731,8 +736,26 @@ export class StatusHandler {
         return;
       }
 
-      const identity = await this._resolveTypingIdentity(userId, connectedUser.isAnonymous);
+      const identity = await this.identityCache.resolve(userId, connectedUser.isAnonymous);
       if (!identity) return;
+
+      // #24541 — LA SOCKET EST-ELLE ENCORE AU BOUT DU FIL ? Voir
+      // {@link socketStillAlive}. Cinq lectures asynchrones se sont écoulées, et
+      // `handleSocketDisconnecting` n'est PAS enfilé derrière elles (#23990,
+      // décision juste : enfilé, il diffuserait après la sortie des rooms, donc
+      // vers personne). Son balayeur est donc déjà passé, et ce que
+      // `_trackTyping` écrirait maintenant n'a plus aucun effaceur : ni un
+      // `typing:stop` — la socket est morte — ni une déconnexion suivante, le
+      // `socket.id` étant unique à la connexion. `activeTypers` n'ayant ni borne
+      // ni balayeur (`_evictStale` ne touche que l'étranglement et le cache
+      // d'identité), l'entrée reste pour la VIE DU PROCESSUS.
+      //
+      // Sa PLACE est prouvée par mutation : AVANT l'écriture ET avant la
+      // diffusion. Posée après `_trackTyping`, elle laisse la rétention qu'elle
+      // existe pour fermer ; posée après l'émission, elle laisse une pastille
+      // « écrit… » dans une room que la socket a quittée, que les pairs ne
+      // périment qu'à leur filet de sécurité de 15 s.
+      if (!socketStillAlive(socket)) return;
 
       // Track THIS socket as typing before the emit-throttle gate below. The
       // throttle is keyed per (user, conversation) — shared across all of the
@@ -918,73 +941,6 @@ export class StatusHandler {
       const exceptRooms = verdict.exceptRooms;
       const emitter = exceptRooms.length > 0 ? socket.to(room).except([...exceptRooms]) : socket.to(room);
       emitter.emit(SERVER_EVENTS.TYPING_STOP, typingEvent);
-    }
-  }
-
-  /**
-   * Résout l'identité de frappe d'un utilisateur : son `username` (handle) et son
-   * `displayName` (nom à afficher).
-   *
-   * `displayName` suit l'ordre : displayName explicite > « Prénom Nom » > username.
-   *
-   * For anonymous users, resolve from Participant table — un participant anonyme n'a
-   * pas de handle, donc `username` retombe sur le nom d'affichage.
-   * For registered users, resolve from User table.
-   */
-  private async _resolveTypingIdentity(
-    userId: string,
-    isAnonymous: boolean
-  ): Promise<{ username: string; displayName: string } | null> {
-    const cacheKey = `${isAnonymous ? 'anon' : 'user'}:${userId}`;
-    const cached = this.identityCache.get(cacheKey);
-    if (cached) {
-      return { username: cached.username, displayName: cached.displayName };
-    }
-
-    if (isAnonymous) {
-      // userId is actually a participantId for anonymous users
-      const participant = await this.prisma.participant.findUnique({
-        where: { id: userId },
-        select: {
-          id: true,
-          displayName: true,
-          nickname: true
-        }
-      });
-
-      if (!participant) {
-        logger.warn('typing — anonymous participant not found', { participantId: userId });
-        return null;
-      }
-
-      const displayName = participant.nickname || participant.displayName;
-      const identity = { username: displayName, displayName };
-      this.identityCache.set(cacheKey, identity);
-      return identity;
-    } else {
-      const dbUser = await this.prisma.user.findUnique({
-        where: { id: userId },
-        select: {
-          id: true,
-          username: true,
-          firstName: true,
-          lastName: true,
-          displayName: true
-        }
-      });
-
-      if (!dbUser) {
-        logger.warn('typing — registered user not found', { userId });
-        return null;
-      }
-
-      const displayName =
-        dbUser.displayName ||
-        `${dbUser.firstName || ''} ${dbUser.lastName || ''}`.trim() ||
-        dbUser.username;
-      const identity = { username: dbUser.username, displayName };
-      this.identityCache.set(cacheKey, identity);
-      return identity;
     }
   }
 }

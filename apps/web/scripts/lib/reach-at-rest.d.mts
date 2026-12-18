@@ -57,6 +57,21 @@ export type Mesure = {
 
 export declare function classerAtteinte(fait: FaitAtteinte): Ecarte | Mesure;
 
+/**
+ * Le sélecteur de CE QUI ENTRE — `dialog` et toute couche qui se déclare en
+ * mouvement (`data-layer-motion`). Exporté pour être sous témoin : une règle
+ * écrite pour un sélecteur ne couvre pas la propriété, et c'est ce qui a laissé
+ * la seconde famille dehors (#24558).
+ */
+export declare const EN_MOUVEMENT: string;
+
+/**
+ * Attend que plus rien n'ENTRE — aucune animation en cours sur un `dialog` ou
+ * une couche déclarée, et aucun fantôme de modale. Borné à 3 s : une animation
+ * infinie ne doit pas faire pendre un gate.
+ */
+export declare function auRepos(page: Page): Promise<void>;
+
 /** Ce qu'un gate LIT des mesures — la forme qu'il lisait déjà, plus `raison`. */
 export type Atteinte = Omit<Mesure, 'exclu'>;
 

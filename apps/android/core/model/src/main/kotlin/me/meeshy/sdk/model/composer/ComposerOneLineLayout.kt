@@ -134,6 +134,61 @@ public object ComposerOneLineLayout {
     /** Envoyer paraît sans clavier logiciel, ou avec le panneau d'emojis, où Retour n'envoie pas (A5, C2). */
     public fun sendVisible(hasContent: Boolean, softwareKeyboardShown: Boolean, emojiKeyboard: Boolean): Boolean =
         hasContent && (!softwareKeyboardShown || emojiKeyboard)
+
+    /** Le texte garde au moins cette largeur : en deçà, le champ n'a plus de place où toucher pour écrire (A1, J2). */
+    public const val MIN_TEXT_DP: Float = 64f
+
+    /**
+     * Ce que la ligne MESURE (jamais une estimation) : sa largeur, ce qui borde le champ hors de lui — (+) à gauche,
+     * le bouton de droite (sticker, Envoyer, coche) ou le compteur — et la pastille de langue, dimensionnée en sp, donc
+     * plus large aux grandes tailles de police. Une largeur inconnue (`<= 0`) ne fait rien céder.
+     */
+    public data class Room(
+        val rowWidthDp: Float,
+        val plus: Boolean = true,
+        val trailing: Boolean = false,
+        val languagePillDp: Float = ComposerOneLineGeometry.LANGUAGE_PILL_DP,
+    )
+
+    /**
+     * **Le texte garde toujours de quoi s'écrire**, sur le téléphone le plus étroit : tant que [textWidthDp] passe sous
+     * [MIN_TEXT_DP], une porte cède, la plus redondante d'abord. La photo part — la caméra garde un chemin VISIBLE, sa
+     * tuile dans le panneau de (+), et l'appui long de (+) (G5) —, puis la baguette et @ montent au-dessus de (+), là où
+     * le palier long les pose déjà (B2, B3). Le micro, l'emoji et la langue ne cèdent jamais : ce sont leurs seules
+     * portes dans la ligne. **Une cession ne vaut que si elle rend de la place** : quand aucune ne suffit, la ligne garde
+     * celle qui laisse le plus de texte, jamais une colonne au-dessus de (+) qui coûte plus qu'elle ne libère.
+     */
+    public fun fit(placement: Placement, room: Room): Placement {
+        if (room.rowWidthDp <= 0f) return placement
+        val steps = YIELDS.runningFold(placement) { kept, yieldOne -> yieldOne(kept) }
+        return steps.firstOrNull { textWidthDp(it, room) >= MIN_TEXT_DP } ?: steps.maxBy { textWidthDp(it, room) }
+    }
+
+    /** La largeur que le texte reçoit dans le champ, une fois la ligne, ses bords et les portes du champ servis. */
+    public fun textWidthDp(placement: Placement, room: Room): Float {
+        val side = ComposerOneLineGeometry.SIDE_DOOR_DP + ComposerOneLineGeometry.GAP_DP
+        val column = if (room.plus || placement.aboveAdd.isNotEmpty()) side else 0f
+        val trailing = if (room.trailing) side else 0f
+        return room.rowWidthDp - 2 * ComposerOneLineGeometry.ROW_INSET_DP - column - trailing - fieldChromeDp(placement, room)
+    }
+
+    private fun fieldChromeDp(placement: Placement, room: Room): Float {
+        val door = ComposerOneLineGeometry.FIELD_DOOR_DP
+        val inset = ComposerOneLineGeometry.DOOR_TEXT_INSET_DP
+        val bare = ComposerOneLineGeometry.BARE_TEXT_INSET_DP
+        val leadingDoors = listOf(placement.mic, placement.wand == Spot.FIELD).count { it }
+        val trailingDoors = listOf(placement.emoji, placement.mention == Spot.FIELD, placement.fieldEnd == FieldEnd.PHOTO).count { it }
+        val language = if (placement.fieldEnd == FieldEnd.LANGUAGE) room.languagePillDp else 0f
+        val leading = if (leadingDoors > 0) leadingDoors * door + inset else bare
+        val trailing = if (trailingDoors > 0 || language > 0f) trailingDoors * door + language + inset else bare
+        return leading + trailing
+    }
+
+    private val YIELDS: List<(Placement) -> Placement> = listOf(
+        { it.copy(fieldEnd = if (it.fieldEnd == FieldEnd.PHOTO) FieldEnd.NONE else it.fieldEnd) },
+        { it.copy(wand = if (it.wand == Spot.FIELD) Spot.ABOVE_ADD else it.wand) },
+        { it.copy(mention = if (it.mention == Spot.FIELD) Spot.ABOVE_ADD else it.mention) },
+    )
 }
 
 /**

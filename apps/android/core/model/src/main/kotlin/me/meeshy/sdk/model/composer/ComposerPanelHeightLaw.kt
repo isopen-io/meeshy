@@ -34,6 +34,12 @@ object ComposerPanelHeightLaw {
     /** Largeur de fenêtre à partir de laquelle la classe de taille est « large » (medium/expanded). */
     const val LARGE_WIDTH_DP: Float = 600f
 
+    /** La part de ce que le clavier et le chrome laissent libre qu'une bande au-dessus du champ peut prendre : le fil garde l'autre. */
+    const val BAND_FREE_SHARE: Float = 0.5f
+
+    /** Une bande garde au moins de quoi montrer deux rangées et le début d'une troisième, qui dit qu'elle défile. */
+    const val BAND_MIN_DP: Float = 96f
+
     /** Hauteur du panneau emoji inline, fixe comme sur iOS. */
     const val EMOJI_PANEL_HEIGHT_DP: Float = 260f
 
@@ -52,6 +58,14 @@ object ComposerPanelHeightLaw {
         if (endFrame.bottom < windowHeightDp - 1f) return null
         return min(endFrame.height, windowHeightDp - endFrame.top)
     }
+
+    /**
+     * Le plafond d'une bande posée au-dessus du champ (le menu de la baguette, E1) : la moitié de ce que le clavier et le
+     * chrome du composeur laissent libre, jamais sous [BAND_MIN_DP]. Au-delà, la bande défile : la rangée de saisie ne
+     * sort jamais de l'écran, et le fil reste en vue.
+     */
+    fun bandCeiling(windowHeightDp: Float, safeTopDp: Float, keyboardHeightDp: Float): Float =
+        max(BAND_MIN_DP, (windowHeightDp - safeTopDp - keyboardHeightDp - COMPOSER_CHROME_RESERVE_DP) * BAND_FREE_SHARE)
 
     /** Plafond du panneau pour une fenêtre donnée. */
     fun ceiling(windowHeightDp: Float, safeTopDp: Float, safeBottomDp: Float): Float {

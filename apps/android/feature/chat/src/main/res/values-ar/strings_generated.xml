@@ -195,6 +195,14 @@
     <string name="composer_attach_sticker">ملصق</string>
     <string name="composer_chip_kind_location">موقع</string>
     <string name="composer_drop_unnamedItem">عنصر بلا اسم</string>
+    <plurals name="composer_effects_active">
+        <item quantity="zero">%1$d تأثيرات نشطة</item>
+        <item quantity="one">%1$d تأثير نشط</item>
+        <item quantity="two">%1$d تأثيران نشطان</item>
+        <item quantity="few">%1$d تأثيرات نشطة</item>
+        <item quantity="many">%1$d تأثيرات نشطة</item>
+        <item quantity="other">%1$d تأثيرات نشطة</item>
+    </plurals>
     <string name="composer_emoji_door">الرموز التعبيرية</string>
     <string name="composer_emoji_large">فتح الرموز التعبيرية بالحجم الكبير</string>
     <string name="composer_mention_door">إشارة</string>
@@ -212,6 +220,7 @@
     <string name="composer_save_edit">حفظ التعديلات</string>
     <string name="composer_wand_appearance">الظهور</string>
     <string name="composer_wand_continuous">مستمر</string>
+    <string name="composer_wand_ephemeral">مؤقت</string>
     <string name="composer_wand_protection">الحماية</string>
     <string name="contact_card_a11y_label">جهة اتصال مشتركة: %1$s</string>
     <string name="contact_card_a11y_on_meeshy">على Meeshy: %1$s</string>

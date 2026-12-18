@@ -4766,3 +4766,24 @@ socket jusqu'au client.
 3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`). Passerelle : #23583, #23558, #23569.
 4. #23746 et #16615 attendent le porteur.
 5. Rappel : la CI des PR est gelée ; la preuve passe par `workflow_dispatch` sur la branche.
+
+## Cycle 145 — 2026-12-18 (#23979 : le rattrapage de sonnerie construit `call:initiated` par `buildCallInitiatedEvent`)
+
+- **Base** : `origin/dev` @ `a8643c5e8`, puis `dev` refusionnée sur `bd7cf932c` (aucun fichier d'appel de la passerelle touché par cette fusion). **Branche** : `claude/determined-volta-yes5ez`. `lot-libre.mjs 23979` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 144 est fusionnée et #23980 est fermée. Entre le 14 et le 18 décembre, d'autres sessions ont livré des lots d'appel Android (repli STUN, coupure débouncée, SDP acquittées) et web (moteur sous budget) ; aucun ne touche ce lot.
+- **Livré** : dans `CallEventsHandler.ts`, le handler `call:check-active` émet `{ ...buildCallInitiatedEvent(full, full.conversationId), iceServers }`. La copie champ par champ (29 lignes) et les imports devenus inutiles (`servedCallTitle`, type `CallInitiatedEvent`) sont retirés. Le fichier passe de 4074 à 4043 lignes. Forme sur le fil inchangée : les trois clients ne voient aucune différence.
+- **Tests** : nouveau témoin `CallEventsHandler-check-active-replay-builder.test.ts` (vrai `CallEventsHandler`, appel vidéo `sfu`, titre de 125 points de code avec emoji et espaces, invité sans compte, avatar porté par le compte). Il compare l'objet entier émis au constructeur (`toEqual`).
+  - C'est un refactor sans effet, donc le témoin est vert sur l'ancien code (`8bd067605`), ce qui prouve l'équivalence. Sa valeur se prouve par mutation : avant le refactor, un champ ajouté au constructeur le fait rougir (la copie divergeait en silence) ; après, une mutation du site de rattrapage (titre nul, autre `conversationId`) le fait rougir.
+  - Refactor : `c6fa459b2`. Suites ciblées 9/9 et 277/277 ; `tsc --noEmit` 0 ; `gateway-file-size-budget` 5/5 et `tsc-never-loaded-tests-ratchet` 2/2, lancés seuls.
+- **QA** (`qa-regression`) : **favorable**. Équivalence relue champ par champ ; témoin rejoué contre l'ancien handler (vert) ; deux contre-mutations rouges ; 58/58 suites et 758/758 témoins d'appel ; `gates-transverses gateway` : exit 3, les seuls rouges venant de la famille des binaires absents (`ExifStrip`, `avif-variants`). Plus aucune copie de `call:initiated` construite à la main dans `services/gateway/src`.
+  - Observation non vérifiée : pour un appel basculé vers un groupe, l'invitation sert `home.conversationId` avec un type `group` forcé, alors que le rattrapage sert le `conversationId` et le type de la session. Ce comportement existait déjà avant le lot. À instruire avec #23986 avant d'ouvrir quoi que ce soit.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR du cycle 145 et la fermeture de #23979 (à fermer à la main avec la preuve si `Closes` ne joue pas).
+1. #23986 (titre de bascule borné en un seul endroit), en instruisant l'observation QA ci-dessus.
+2. #23558 (un appelé qui a décroché ne lit pas « manqué »), #23569 (raison du verbe QUITTER).
+3. #23943, #23800, #23769, #23770 (Android : d'autres sessions y sont actives, relever les branches avant).
+4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+5. #23746 et #16615 attendent le porteur.

@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,13 +21,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.ComposerLanguage
@@ -63,16 +68,15 @@ internal fun ComposerLanguagePill(
                     stateDescription = languageName
                     onClick(label = hint, action = null)
                 }
-                .padding(horizontal = MeeshySpacing.sm, vertical = MeeshySpacing.xs),
+                .padding(horizontal = PILL_PADDING, vertical = MeeshySpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
+            horizontalArrangement = Arrangement.spacedBy(PILL_SPACING),
         ) {
-            Text(text = ComposerLanguage.flag(languageCode), fontSize = 12.sp)
+            Text(text = ComposerLanguage.flag(languageCode), style = LocalTextStyle.current.merge(PILL_FLAG_STYLE))
             if (!collapsed) {
                 Text(
-                    text = languageCode.substringBefore('-').uppercase(),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    text = pillCode(languageCode),
+                    style = LocalTextStyle.current.merge(PILL_CODE_STYLE),
                     color = tint,
                     maxLines = 1,
                 )
@@ -103,3 +107,30 @@ internal fun ComposerLanguagePill(
         }
     }
 }
+
+/** La marge qui sépare la pastille du bord du champ (A3) ; elle compte dans ce que la ligne lui réserve. */
+internal val LANGUAGE_PILL_END_MARGIN: Dp = MeeshySpacing.sm
+
+/**
+ * **La largeur que la pastille occupe au bout du champ, marge comprise, MESURÉE** avec la police courante, la même
+ * que celle du rendu : la loi de la ligne la reçoit ([me.meeshy.sdk.model.composer.ComposerOneLineLayout.Room]) au lieu
+ * d'une estimation, qui ne tenait plus aux grandes tailles de police ni avec un code de trois lettres.
+ */
+@Composable
+internal fun rememberComposerLanguagePillWidthDp(languageCode: String): Float {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val base = LocalTextStyle.current
+    return remember(languageCode, measurer, density, base) {
+        val flag = measurer.measure(ComposerLanguage.flag(languageCode), base.merge(PILL_FLAG_STYLE), maxLines = 1).size.width
+        val code = measurer.measure(pillCode(languageCode), base.merge(PILL_CODE_STYLE), maxLines = 1).size.width
+        with(density) { (flag + code).toDp() + PILL_SPACING + PILL_PADDING * 2 + LANGUAGE_PILL_END_MARGIN }.value
+    }
+}
+
+private fun pillCode(languageCode: String): String = languageCode.substringBefore('-').uppercase()
+
+private val PILL_FLAG_STYLE = TextStyle(fontSize = 12.sp)
+private val PILL_CODE_STYLE = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+private val PILL_PADDING: Dp = MeeshySpacing.sm
+private val PILL_SPACING: Dp = MeeshySpacing.xxs
