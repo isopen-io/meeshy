@@ -299,6 +299,9 @@ public struct CachedAvatarImage: View {
 
     @State private var image: UIImage?
     @State private var thumbHashImage: UIImage?
+    /// L'adresse que la vue sert MAINTENANT, lue dans l'état partagé et non dans la copie figée
+    /// de la vue : une cellule recyclée change d'auteur pendant qu'un portrait est en route.
+    @State private var servedURL: String?
 
     public init(urlString: String?, thumbHash: String? = nil, name: String, size: CGFloat, accentColor: String, secondaryColor: String? = nil, imageLoader: any MediaImageLoading = CoordinatorImageLoader.images) {
         self.urlString = urlString; self.thumbHash = thumbHash; self.name = name; self.size = size; self.accentColor = accentColor
@@ -358,6 +361,7 @@ public struct CachedAvatarImage: View {
     }
 
     private func loadAvatar(for currentUrlString: String?) async {
+        servedURL = currentUrlString
         guard let currentUrlString, !currentUrlString.isEmpty else { return }
         let resolved = AvatarImageWarmup.cacheKey(for: currentUrlString)
         let maxPixel = AvatarImageWarmup.maxPixelSize(forAvatarOf: size)
@@ -432,12 +436,10 @@ public struct CachedBannerImage: View {
         let resolved = MeeshyConfig.resolveMediaURL(currentUrlString)?.absoluteString ?? currentUrlString
         if image != nil && DiskCacheStore.cachedImage(for: resolved) != nil { return }
         let maxPixel = DecodeBudget.maxPixelWidth(for: .fullBleed(height: height))
-        if let loaded = await imageLoader.image(for: resolved, maxPixelSize: maxPixel) {
-            if self.urlString == currentUrlString {
-                withAnimation(.easeIn(duration: 0.15)) {
-                    self.image = loaded
-                }
-            }
+        guard let loaded = await imageLoader.image(for: resolved, maxPixelSize: maxPixel),
+              !Task.isCancelled else { return }
+        withAnimation(.easeIn(duration: 0.15)) {
+            self.image = loaded
         }
     }
 }
