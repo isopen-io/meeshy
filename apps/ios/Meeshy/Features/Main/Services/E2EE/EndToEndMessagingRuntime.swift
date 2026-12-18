@@ -64,6 +64,8 @@ nonisolated struct EndToEndReadyDevice: Sendable {
     let signalInbox: (any E2EESignalInboxProviding)?
     /// Ce qui a changé chez un contact et reste à lire (#13196, #24342).
     let peerSecurity: (any E2EEPeerSecurityAlertProviding)?
+    /// Les numéros de sécurité des contacts et leur vérification (#12520).
+    let safetyNumbers: (any E2EESafetyNumberProviding)?
 
     init(
         device: E2EELocalDevice,
@@ -73,7 +75,8 @@ nonisolated struct EndToEndReadyDevice: Sendable {
         ownDeviceDetails: @escaping @concurrent @Sendable () async throws -> [E2EEOwnDeviceDetails] = { [] },
         signalSealer: (any E2EESignalSealing)? = nil,
         signalInbox: (any E2EESignalInboxProviding)? = nil,
-        peerSecurity: (any E2EEPeerSecurityAlertProviding)? = nil
+        peerSecurity: (any E2EEPeerSecurityAlertProviding)? = nil,
+        safetyNumbers: (any E2EESafetyNumberProviding)? = nil
     ) {
         self.device = device
         self.sealer = sealer
@@ -83,6 +86,7 @@ nonisolated struct EndToEndReadyDevice: Sendable {
         self.signalSealer = signalSealer
         self.signalInbox = signalInbox
         self.peerSecurity = peerSecurity
+        self.safetyNumbers = safetyNumbers
     }
 }
 

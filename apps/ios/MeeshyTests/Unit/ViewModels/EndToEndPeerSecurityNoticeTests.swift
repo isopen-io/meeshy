@@ -76,6 +76,22 @@ final class EndToEndPeerSecurityNoticeTests: XCTestCase {
         XCTAssertNil(EndToEndPeerSecurityBannerRule.notice(sealsEndToEnd: true, isDirect: false, unread: unread))
     }
 
+    // MARK: - Le contact dont le bandeau ouvre le numéro de sécurité (#12520)
+
+    func test_verificationTarget_endToEndDirectWithAPeer_isThatPeerForThatAccount() {
+        let target = EndToEndPeerVerificationTarget.of(sealsEndToEnd: true, isDirect: true, peerUserId: "bob", account: "alice")
+
+        XCTAssertEqual(target, EndToEndPeerVerificationTarget(peerUserId: "bob", account: "alice"))
+    }
+
+    func test_verificationTarget_anythingElse_isNone() {
+        XCTAssertNil(EndToEndPeerVerificationTarget.of(sealsEndToEnd: false, isDirect: true, peerUserId: "bob", account: "alice"))
+        XCTAssertNil(EndToEndPeerVerificationTarget.of(sealsEndToEnd: true, isDirect: false, peerUserId: "bob", account: "alice"))
+        XCTAssertNil(EndToEndPeerVerificationTarget.of(sealsEndToEnd: true, isDirect: true, peerUserId: nil, account: "alice"))
+        XCTAssertNil(EndToEndPeerVerificationTarget.of(sealsEndToEnd: true, isDirect: true, peerUserId: "", account: "alice"))
+        XCTAssertNil(EndToEndPeerVerificationTarget.of(sealsEndToEnd: true, isDirect: true, peerUserId: "bob", account: ""))
+    }
+
     func test_title_namedPeer_usesTheFirstNameOnly() {
         for notice in [EndToEndPeerSecurityNotice.keyChanged, .deviceAdded] {
             let title = EndToEndPeerSecurityBannerRule.title(notice, peerName: "Mama Ngono")

@@ -164,8 +164,9 @@ struct ConversationInfoSheet: View {
         }
         .sheet(isPresented: $showSecurityVerification) {
             SecurityVerificationView(
-                conversationName: conversation.name,
-                safetyNumber: nil
+                accentColor: accentColor,
+                peerUserId: otherUserId ?? "",
+                account: AuthManager.shared.currentUser?.id ?? ""
             )
         }
         .sheet(isPresented: $showAllPinnedMessages) {

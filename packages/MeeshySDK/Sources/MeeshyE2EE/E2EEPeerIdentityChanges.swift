@@ -7,7 +7,7 @@ import Foundation
 /// les clés d'identité par un autre canal, rien ne distingue le contact d'un
 /// serveur qui présente sa propre paire. Signal répond par le numéro de sécurité
 /// et par la ligne « le numéro de sécurité a changé » (politique par défaut :
-/// accepter et alerter). Le numéro comparable arrive avec #12520 ; ceci est la
+/// accepter et alerter). Le numéro comparable est `E2EESafetyNumbers` (#12520) ; ceci est la
 /// ligne.
 ///
 /// Modèle de menace : serveur compromis ACTIF. Il présente une autre clé sous
@@ -65,7 +65,7 @@ enum E2EEPeerIdentityRecords {
     private static func key(_ userId: String, _ deviceId: UInt32) -> String { "\(userId).\(deviceId)" }
 
     /// Le compte et le numéro d'appareil d'une clé `compte.numéro`.
-    private static func parts(of key: String) -> (userId: String, device: Substring)? {
+    static func parts(of key: String) -> (userId: String, device: Substring)? {
         guard let dot = key.lastIndex(of: ".") else { return nil }
         return (String(key[..<dot]), key[key.index(after: dot)...])
     }

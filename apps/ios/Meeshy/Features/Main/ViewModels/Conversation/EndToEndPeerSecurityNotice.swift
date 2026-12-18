@@ -10,6 +10,19 @@ nonisolated enum EndToEndPeerSecurityNotice: Equatable, Sendable {
     case deviceAdded
 }
 
+/// Le contact dont le fil suit les changements, et dont le bandeau ouvre le
+/// numéro de sécurité (#12520) : celui d'un tête-à-tête chiffré de bout en
+/// bout, pour le compte qui y écrit. Rien hors de là.
+nonisolated struct EndToEndPeerVerificationTarget: Equatable, Sendable {
+    let peerUserId: String
+    let account: String
+
+    static func of(sealsEndToEnd: Bool, isDirect: Bool, peerUserId: String?, account: String) -> EndToEndPeerVerificationTarget? {
+        guard sealsEndToEnd, isDirect, let peerUserId, !peerUserId.isEmpty, !account.isEmpty else { return nil }
+        return EndToEndPeerVerificationTarget(peerUserId: peerUserId, account: account)
+    }
+}
+
 /// Le bandeau de sécurité se montre dans un tête-à-tête chiffré de bout en
 /// bout dont le pair a un changement NON LU, et seulement là. Une clé remplacée
 /// l'emporte sur un appareil ajouté : c'est elle qu'un imposteur produit sous

@@ -39,6 +39,10 @@ public enum E2EERecordKind: String, CaseIterable, Sendable {
     /// depuis sa première enveloppe ouverte ou ma première remise acceptée : un
     /// numéro jamais vu qui m'ÉCRIT ensuite est un ajout.
     case peerReceivingDevicesKnown
+    /// La clé d'identité d'un appareil de contact dont le numéro de sécurité a
+    /// été COMPARÉ par QR sur cet appareil (#12520), par adresse d'appareil. Ne
+    /// vaut que pour cette clé : remplacée, la marque part avec elle.
+    case verifiedPeerIdentity
 }
 
 /// La transaction d'une OUVERTURE : le chiffreur la passe à libsignal comme
