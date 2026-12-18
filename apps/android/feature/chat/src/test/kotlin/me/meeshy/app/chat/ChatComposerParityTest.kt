@@ -490,6 +490,16 @@ class ChatComposerParityTest {
     }
 
     @Test
+    fun `#24432 the counter reads the field as it is typed, not the host's echo`() {
+        compose.setContent { Composer(draft = "", configuration = ComposerConfiguration.COMMENT) }
+        compose.onNode(hasSetTextAction()).requestFocus()
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextInput("a".repeat(2_012))
+        compose.waitForIdle()
+        compose.onNodeWithText("\u221212").assertExists()
+    }
+
+    @Test
     fun `#24432 a comment past the limit keeps its text, and Send is visible but off`() {
         var sent = 0
         compose.setContent { Composer(draft = "a".repeat(2_012), configuration = ComposerConfiguration.COMMENT, onSend = { sent += 1 }) }

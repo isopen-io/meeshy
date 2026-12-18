@@ -382,7 +382,9 @@ internal fun ChatComposer(
         }
         reportLaunchConsumed()
     }
-    val overLimit = configuration.exceeds(draft)
+    // Le compteur et la porte lisent le CHAMP, comme la bande (décision 14) et iOS (`text` local) : une seule lecture
+    // par frappe, jamais l'écho de l'hôte, qui arrive une frame plus tard ou transformé (collage capturé).
+    val overLimit = configuration.exceeds(fieldValue.text)
     // La porte d'envoi unique (iOS `handleSend`, #24432) : au-delà de la limite rien ne part, l'appareil vibre, et la
     // frappe continue. Bouton, Retour, touche d'action du clavier, pastille du vocal et sticker la consultent tous.
     fun refusedOverLimit(): Boolean {
@@ -653,7 +655,7 @@ internal fun ChatComposer(
                             languageCode = languageCode,
                             wandCount = ComposerWandMenu.count(effects),
                             wandOpen = wandPage != null,
-                            counter = configuration.counter(draft),
+                            counter = configuration.counter(fieldValue.text),
                             actions = ComposerLineActions(
                                 onToggleTray = {
                                     interact()
