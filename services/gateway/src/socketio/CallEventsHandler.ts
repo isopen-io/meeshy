@@ -44,6 +44,7 @@ import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyA
 import { forceLeaveSparesLiveCall } from './call-force-leave-scope';
 import { departedMemberParticipantWhere, participantKeyWhere } from './departed-member-participant-where';
 import { registerCallControlEvents } from './call-controls';
+import { relayPeerReconnected, relayPeerReconnecting } from './call-peer-reconnection';
 import type { ReactionMutationManager } from './broadcastReactionMutation';
 import { CallRecordingService } from '../services/calls/callRecording';
 import { notifyMissedCallAfterEnd, notifyMissedCallAfterEndDetached } from '../services/calls/missedCallAfterEnd';
@@ -3640,6 +3641,8 @@ export class CallEventsHandler {
 
         await this.callService.updateCallStatus(data.callId, CallStatus.reconnecting).catch((err) => logger.warn('call:status update failed (reconnecting)', { callId: data.callId, err }));
 
+        relayPeerReconnecting(socket, { callId: data.callId, participantId: membership, userId }, data.attempt);
+
         logger.info('Call reconnecting', {
           callId: data.callId,
           participantId: data.participantId,
@@ -3690,6 +3693,8 @@ export class CallEventsHandler {
         }
 
         await this.callService.updateCallStatus(data.callId, CallStatus.active).catch((err) => logger.warn('call:status update failed (active on reconnect)', { callId: data.callId, err }));
+
+        relayPeerReconnected(socket, { callId: data.callId, participantId: membership, userId });
 
         logger.info('Call reconnected', {
           callId: data.callId,
