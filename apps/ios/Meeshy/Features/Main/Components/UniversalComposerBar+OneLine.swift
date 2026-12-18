@@ -94,17 +94,6 @@ extension UniversalComposerBar {
         }
     }
 
-    /// L'emoji du champ : toucher pose la rangée d'emojis, l'appui long ouvre le panneau en grand (F1, F2).
-    var emojiDoor: some View {
-        ComposerHoldButton(label: String(localized: "composer.emoji.door", defaultValue: "Emojis", bundle: .main),
-                           holdName: String(localized: "composer.emoji.large", defaultValue: "Ouvrir les emojis en grand", bundle: .main),
-                           onTap: { meeshyWithMotion(.rise, reduceMotion: reduceMotion) { oneLine.emojiRail.toggle() } },
-                           onHold: openLargeEmojis) {
-            ComposerGlassDoorGlyph(symbol: "face.smiling", tint: iconTint, width: ComposerBarMetrics.fieldDoorWidth)
-        }
-        .padding(.vertical, -7)
-    }
-
     /// Le panneau d'emojis en grand ; sans onglet emoji, la feuille de stickers de l'hôte (loi 1, #22113).
     func openLargeEmojis() {
         onAnyInteraction?()

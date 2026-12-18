@@ -8,8 +8,27 @@ import MeeshySDK
 @MainActor
 final class ComposerProtectionNoticeTests: XCTestCase {
 
-    private func armed(_ ephemeral: EphemeralChoice? = nil, blurred: Bool = false, viewOnce: Bool = false) -> ComposerArmedProtections {
-        ComposerArmedProtections(ephemeral: ephemeral, blurred: blurred, viewOnce: viewOnce)
+    private func armed(_ ephemeral: EphemeralChoice? = nil, blurred: Bool = false, viewOnce: Bool = false,
+                       effects: MessageEffectFlags = []) -> ComposerArmedProtections {
+        ComposerArmedProtections(ephemeral: ephemeral, blurred: blurred, viewOnce: viewOnce, effects: effects)
+    }
+
+    /// Retour porteur (#24592) : un effet d'apparition ou en continu s'annonce comme une protection, puis part seul.
+    func test_armerUnEffet_annonceSonNom_sansProtection() {
+        let notice = ComposerProtectionNotice.announcing(from: armed(), to: armed(effects: [.shake]))
+        XCTAssertNotNil(notice)
+        XCTAssertNil(notice?.protection, "un effet prend l'accent, pas une teinte de protection")
+        XCTAssertTrue(notice?.text.contains(ComposerWandCopy.label(.flag(.shake, symbol: "waveform"))) == true)
+        XCTAssertEqual(notice?.symbol, "waveform")
+    }
+
+    func test_ajouterUnEffet_annonceLeNouveau_pasCeluiDejaArme() {
+        let notice = ComposerProtectionNotice.announcing(from: armed(effects: [.shake]), to: armed(effects: [.shake, .glow]))
+        XCTAssertEqual(notice?.symbol, "sun.max")
+    }
+
+    func test_retirerUnEffet_nAnnonceRien() {
+        XCTAssertNil(ComposerProtectionNotice.announcing(from: armed(effects: [.shake, .glow]), to: armed(effects: [.glow])))
     }
 
     func test_armerLEphemere_annonceSonDetail() {

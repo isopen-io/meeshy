@@ -427,6 +427,7 @@ struct UniversalComposerBar: View {
     /// que de pousser la zone d'aperçu sous l'en-tête (`ComposerPanelFrame`).
     @Environment(\.composerPanelYieldsToHost) var panelYieldsToHost
     @Environment(\.composerKeyboardMargin) var keyboardMargin // qui lève la barre au-dessus du clavier
+    @Environment(\.composerHostHeader) var hostHeader // l'en-tête sous lequel la poignée monte la zone (#24592)
 
     /// La dernière hauteur du clavier, pour que le panneau des pièces reprenne
     /// exactement sa place. L'observateur de l'hôte s'il en publie un, sinon
@@ -451,7 +452,8 @@ struct UniversalComposerBar: View {
             lastKeyboardHeight: restingKeyboardHeight,
             contentFloor: onRecentMediaSelected != nil ? ComposerPanelHeightLaw.recentMediaFloor(horizontalSizeClass: horizontalSizeClass) : 150,
             windowHeight: hostWindowHeight, safeAreaTop: hostInsets.top, safeAreaBottom: hostInsets.bottom,
-            measuredChrome: composerChromeHeight, offersGallery: ComposerWholeGallery.isOffered(drawerOffer))
+            measuredChrome: composerChromeHeight, offersGallery: ComposerWholeGallery.isOffered(drawerOffer),
+            hostZone: hostHeader?.zoneHeight(windowHeight: hostWindowHeight))
     }
 
     /// La hauteur étirée du relais vers la photothèque, `nil` hors relais.
