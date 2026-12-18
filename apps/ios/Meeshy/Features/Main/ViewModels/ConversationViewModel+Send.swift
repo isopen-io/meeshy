@@ -449,6 +449,12 @@ extension ConversationViewModel {
     /// ne porte que les ids LOCAUX d'avant l'upload). La ligne locale ne passe
     /// `.queued` que si la réinitialisation a réussi — sinon rien ne partira,
     /// et la bulle doit rester visiblement en échec.
+    ///
+    /// Le réveil du flusher appartient à la file qu'on vient de réarmer : une
+    /// ligne réarmée émet `mutationEnqueued` (#5830), que l'app écoute dès le
+    /// lancement. Un appel direct à `OutboxFlushTrigger` contournait la file
+    /// INJECTÉE et vidait la vraie base de l'app, réseau compris : en test, la
+    /// relance d'un média restait 3 min sur les lignes d'autres suites (#24199).
     private func resetOutboxRowForRetry(messageId: String) async {
         do {
             try await offlineQueue.retryByClientMessageId(messageId)
@@ -456,7 +462,6 @@ extension ConversationViewModel {
         } catch OfflineQueueError.itemInFlight { await sendCoordinator.markRetrying(localId: messageId) } catch { // #16749
             Logger.messages.error("retryMessage outbox reset failed: \(error.localizedDescription)")
         }
-        await OutboxFlushTrigger.flushNow()
     }
 
     func removeFailedMessage(messageId: String) {
