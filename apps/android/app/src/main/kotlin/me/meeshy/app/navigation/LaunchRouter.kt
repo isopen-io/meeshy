@@ -1,5 +1,7 @@
 package me.meeshy.app.navigation
 
+import me.meeshy.app.calls.CallConfig
+import me.meeshy.app.calls.CallStatus
 import me.meeshy.sdk.model.call.WaitingCall
 import me.meeshy.sdk.model.composer.ComposerOrigin
 import me.meeshy.sdk.model.link.EmailLinkSecret
@@ -160,6 +162,28 @@ object LaunchRouter {
                     isGroupConversation = offer.isGroupConversation,
                     groupTitle = offer.groupTitle,
                 ),
+            )
+        }
+
+    /**
+     * **Au premier plan, l'offre d'appel entrant sonne dans la grande bannière, pas en plein écran** (#23185, iOS
+     * `CallInAppBannerRule.incomingRingingMode`) : l'écran d'en dessous reste utilisable. Rend la configuration
+     * d'appel à sonner, ou `null` quand l'offre garde son chemin d'avant ([routeIncomingSocketOffer]) — l'écran
+     * d'appel est déjà là, ou un appel vit encore (l'attente d'appel reste à `CallViewModel`).
+     */
+    fun incomingBannerConfig(offer: WaitingCall, currentRoute: String?, status: CallStatus): CallConfig? =
+        if (currentRoute == CallRoute.PATTERN || status !in setOf(CallStatus.IDLE, CallStatus.ENDED)) {
+            null
+        } else {
+            CallRoute.config(
+                conversationId = offer.conversationId,
+                peerName = offer.callerName,
+                isVideo = offer.isVideo,
+                callId = offer.callId,
+                incoming = true,
+                peerId = offer.callerId,
+                isGroupConversation = offer.isGroupConversation,
+                groupTitle = offer.groupTitle,
             )
         }
 

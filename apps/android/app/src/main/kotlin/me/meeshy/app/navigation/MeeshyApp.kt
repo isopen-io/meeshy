@@ -31,7 +31,10 @@ import me.meeshy.app.auth.AuthViewModel
 import me.meeshy.app.auth.LoggingOutVeil
 import me.meeshy.app.auth.guest.GuestSessionEndViewModel
 import me.meeshy.app.auth.guest.GuestSessionEndedScreen
+import me.meeshy.app.calls.CallBannerReduceStep
+import me.meeshy.app.calls.CallBannerReduction
 import me.meeshy.app.calls.CallHeaderNamesViewModel
+import me.meeshy.app.calls.CallInAppBannerRule
 import me.meeshy.app.calls.CallKeepScreenOn
 import me.meeshy.app.calls.CallPill
 import me.meeshy.app.calls.CallScreenShareViewModel
@@ -194,20 +197,44 @@ fun MeeshyApp(
     // yields no route (call-waiting stays with CallViewModel's banner).
     // Une session fermée par le serveur (révoquée, expirée) se ferme dans le SDK (`SessionRevocationCenter`) ;
     // SessionRevocationOverlay aligne la racine et explique pourquoi.
+    // #23185 — la bannière rangée (geste vers le haut) laisse l'appel sonner dans le bandeau ; « Décrocher » réduit ensuite.
+    var bannerStowed by rememberSaveable { mutableStateOf(false) }
+    var reduceAfterAnswer by remember { mutableStateOf<CallBannerReduction?>(null) }
     LaunchedEffect(Unit) {
         incomingCallViewModel.incomingOffers.collect { offer ->
-            LaunchRouter.routeIncomingSocketOffer(offer, navController.currentDestination?.route)
-                ?.let { navController.navigateSingleTop(it) }
+            // #23185 — au premier plan l'appel sonne dans la grande bannière (iOS) : l'écran d'en dessous reste utilisable.
+            val ringing = LaunchRouter.incomingBannerConfig(offer, navController.currentDestination?.route, callViewModel.state.value.status)
+            if (ringing != null) {
+                bannerStowed = false
+                callViewModel.start(ringing)
+            } else {
+                LaunchRouter.routeIncomingSocketOffer(offer, navController.currentDestination?.route)
+                    ?.let { navController.navigateSingleTop(it) }
+            }
         }
     }
+    LaunchedEffect(callStatus) { if (callStatus != CallStatus.INCOMING) bannerStowed = false }
 
     CompositionLocalProvider(LocalAppNavigator provides navigator, floatingRestingHeadProvision()) {
     UpgradeGateHost(requirement = upgradeRequirement) {
     ShareLaunchHost(navController) {
     // #19701 — l'appel réduit a deux pas, la capsule puis la vignette ; rouvrir l'appel rend la capsule.
     var callVignette by rememberSaveable { mutableStateOf(false) }
-    val callReduced = CallPillPresenter.shouldShow(callStatus, onCallScreen)
+    val callReduced = CallPillPresenter.shouldShow(callStatus, onCallScreen) ||
+        CallInAppBannerRule.showsStowedPill(callStatus, onCallScreen, bannerStowed)
     LaunchedEffect(callReduced) { if (!callReduced) callVignette = false }
+    LaunchedEffect(reduceAfterAnswer, callStatus, onCallScreen) {
+        val reduction = reduceAfterAnswer ?: return@LaunchedEffect
+        when (CallInAppBannerRule.reduceStep(callStatus, onCallScreen)) {
+            CallBannerReduceStep.Wait -> Unit
+            CallBannerReduceStep.GiveUp -> reduceAfterAnswer = null
+            CallBannerReduceStep.Reduce -> {
+                callVignette = reduction == CallBannerReduction.Vignette
+                reduceAfterAnswer = null
+                navController.popBackStack(CallRoute.PATTERN, inclusive = true)
+            }
+        }
+    }
     ProvideViewerCallPill(callViewModel, navController, shown = callReduced && !callVignette) {
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -231,7 +258,8 @@ fun MeeshyApp(
                         visible = showsCallPill,
                         callViewModel = callViewModel,
                         navController = navController,
-                        onCollapse = { callVignette = true },
+                        onCollapse = { if (callStatus != CallStatus.INCOMING) callVignette = true },
+                        onRingingTap = { bannerStowed = false },
                     )
                     // Le mini-lecteur audio (iOS `MiniAudioPlayerBar`) se range SOUS la pastille d'appel et pousse la destination.
                     MediaTopBarSlot(navController, navigator, callPillShown = showsCallPill, screenCoversChrome = onCallScreen)
@@ -322,6 +350,19 @@ fun MeeshyApp(
 
         ArrivalCelebrationHost()
 
+        // #23185 — la grande bannière de l'appel qui sonne : verre, refuser / répondre, glissé (bas = décrocher plein écran, haut = ranger).
+        IncomingCallBannerHost(
+            callViewModel = callViewModel,
+            shown = CallInAppBannerRule.showsBanner(callStatus, onCallScreen, bannerStowed),
+            onAnswer = {
+                reduceAfterAnswer = CallInAppBannerRule.reductionAfterAnswer(callViewModel.activeConfig.isVideo)
+                navController.navigateSingleTop(CallRoute.answer(callViewModel.activeConfig))
+            },
+            onOpen = { navController.navigateSingleTop(CallRoute.answer(callViewModel.activeConfig)) },
+            onStow = { bannerStowed = true },
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+
         // #19701 — la vignette de l'appel réduit, au-dessus de la navigation, des bannières et des calques de l'app.
         if (callReduced && callVignette) MinimizedCallVignette(callViewModel, navController)
 
@@ -371,6 +412,7 @@ internal fun MinimizedCallPill(
     navController: NavHostController,
     modifier: Modifier = Modifier,
     onCollapse: (() -> Unit)? = null,
+    onRingingTap: () -> Unit = {},
     screenShare: CallScreenShareViewModel = hiltViewModel(),
     namesSource: CallHeaderNamesViewModel = hiltViewModel(),
 ) {
@@ -384,13 +426,18 @@ internal fun MinimizedCallPill(
         peerUserId = callViewModel.activeConfig.peerId,
         names = headerNames,
         onClick = {
-            navController.navigate(CallRoute.reopen(callViewModel.activeConfig)) {
-                launchSingleTop = true
+            // #23185 — un appel rangé qui sonne rend sa bannière ; un appel vivant rouvre l'écran plein.
+            if (callState.status == CallStatus.INCOMING) {
+                onRingingTap()
+            } else {
+                navController.navigate(CallRoute.reopen(callViewModel.activeConfig)) {
+                    launchSingleTop = true
+                }
             }
         },
         onToggleMute = callViewModel::toggleMute,
         onToggleSpeaker = callViewModel::toggleSpeaker,
-        onHangUp = callViewModel::hangUp,
+        onHangUp = if (callState.status == CallStatus.INCOMING) callViewModel::decline else callViewModel::hangUp,
         modifier = modifier,
         isScreenSharing = share.phase == CallScreenSharePhase.Sharing,
         onStopScreenShare = screenShare::stop,

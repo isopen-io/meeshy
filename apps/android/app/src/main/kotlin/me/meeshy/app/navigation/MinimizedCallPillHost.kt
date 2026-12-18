@@ -52,6 +52,7 @@ internal fun AnimatedMinimizedCallPill(
     callViewModel: CallViewModel,
     navController: NavHostController,
     onCollapse: () -> Unit = {},
+    onRingingTap: () -> Unit = {},
 ) {
     val reduceMotion = FeedOverlayTransition.reduceMotion
     val capsuleLive by remember(callViewModel) {
@@ -67,6 +68,7 @@ internal fun AnimatedMinimizedCallPill(
             callViewModel = callViewModel,
             navController = navController,
             onCollapse = onCollapse,
+            onRingingTap = onRingingTap,
             modifier = Modifier
                 .statusBarsPadding()
                 .padding(vertical = MeeshySpacing.xs)
