@@ -22,6 +22,7 @@ import me.meeshy.ui.component.audio.AUDIO_PROGRESS_RING_LABEL_TAG
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
 import me.meeshy.ui.component.viewer.ImageViewerActions
 import me.meeshy.ui.component.viewer.ImageViewerExit
+import me.meeshy.ui.component.viewer.WatchOnlyViewerActions
 import me.meeshy.ui.component.viewer.VIEWER_EXIT_NOTICE_TAG
 import me.meeshy.ui.component.viewer.ViewerExitNotice
 import org.junit.Rule
@@ -250,17 +251,6 @@ class MeeshyVideoViewerComposeTest {
         compose.onNodeWithContentDescription("Reply").assertDoesNotExist()
     }
 
-    private class KeepingHost(private val request: KernelKeepRequest?) : ImageViewerActions {
-        override fun offer(page: Int) = AudioFullscreenOffer.None
-        override fun quickReactions() = emptyList<String>()
-        override fun ownReactions(page: Int) = emptySet<String>()
-        override fun react(page: Int, emoji: String) = Unit
-        override fun reply(page: Int) = Unit
-        override fun forward(page: Int) = Unit
-        override fun imager(page: Int) = Unit
-        override fun kernelKeepRequest(page: Int) = request
-    }
-
     private class RecordingKeep(available: Boolean) : KernelKeeping {
         override val isAvailable: StateFlow<Boolean> = MutableStateFlow(available).asStateFlow()
         override val isPreparing: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
@@ -270,14 +260,20 @@ class MeeshyVideoViewerComposeTest {
 
     private val clip = KernelKeepRequest("https://cdn.meeshy.me/clip.mp4", KernelKeepSource.CONVERSATION, mimeType = "video/mp4")
 
-    private fun showKeeping(keep: KernelKeeping, request: KernelKeepRequest? = clip, secure: Boolean = false) {
+    private fun showKeeping(
+        keep: KernelKeeping,
+        request: KernelKeepRequest? = clip,
+        secure: Boolean = false,
+        exits: List<ImageViewerExit> = emptyList(),
+    ) {
         compose.setContent {
             CompositionLocalProvider(LocalKernelKeep provides keep) {
                 MeeshyVideoViewer(
                     mediaUrl = "file:///sdcard/clip.mp4",
                     onDismiss = { closed++ },
                     secure = secure,
-                    actions = KeepingHost(request),
+                    exits = exits,
+                    actions = WatchOnlyViewerActions { request },
                 )
             }
         }
@@ -314,6 +310,17 @@ class MeeshyVideoViewerComposeTest {
         showKeeping(RecordingKeep(available = true), request = null)
 
         assertNoKernelVerb()
+    }
+
+    @Test
+    fun `#24445 a watch-only video (media hub) keeps Save and Share and adds the Kernel after Save, without react or reply`() {
+        showKeeping(RecordingKeep(available = true), exits = listOf(ImageViewerExit.Save, ImageViewerExit.Share))
+
+        compose.onNodeWithContentDescription("React").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Reply").assertDoesNotExist()
+        compose.onNodeWithContentDescription("More").performClick()
+        compose.onNodeWithText("Save").assertExists()
+        compose.onNodeWithText("Add to Kernel").assertExists()
     }
 
     @Test
