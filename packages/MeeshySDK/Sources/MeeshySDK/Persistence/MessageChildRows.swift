@@ -17,4 +17,13 @@ enum MessageChildRows {
             try db.execute(sql: "DELETE FROM \(table) WHERE localId IN (\(placeholders))", arguments: arguments)
         }
     }
+
+    /// Toutes les lignes d'une conversation, tables enfants comprises (grdb-09 : aucun orphelin).
+    static func deleteConversation(_ conversationId: String, in db: Database) throws {
+        let ids = try String.fetchAll(
+            db, sql: "SELECT localId FROM messages WHERE conversationId = ?", arguments: [conversationId]
+        )
+        try delete(ofLocalIds: ids, in: db)
+        _ = try MessageRecord.filter(Column("conversationId") == conversationId).deleteAll(db)
+    }
 }
