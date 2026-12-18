@@ -132,7 +132,6 @@ struct FocalFocusChrome {
     private func focusReactionChip(_ reaction: MeeshyReactionSummary) -> some View {
         let mine = reaction.includesMe
         return Button {
-            HapticFeedback.light()
             actions.onToggleReaction?(reaction.emoji)
         } label: {
             focusChip(filled: mine) {

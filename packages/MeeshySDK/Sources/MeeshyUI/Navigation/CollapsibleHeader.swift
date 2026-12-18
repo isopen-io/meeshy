@@ -404,7 +404,6 @@ public struct CollapsibleHeader<LeadingContent: View, TitleContent: View, Traili
     /// bords d'une même barre ne se ressemblaient pas. La cible reste de 44 pt.
     private var backButton: some View {
         Button {
-            HapticFeedback.light()
             onBack?()
         } label: {
             Image(systemName: leadingGlyph.systemImage)

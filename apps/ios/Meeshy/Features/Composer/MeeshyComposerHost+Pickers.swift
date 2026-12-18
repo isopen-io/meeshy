@@ -67,7 +67,6 @@ extension MeeshyComposerHost {
     var documentLanguageCapsule: some View {
         Button {
             presentedPortal = .language
-            HapticFeedback.light()
         } label: {
             Text(ComposerLanguageFlag.writingLabel(for: documentLanguage))
                 .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
@@ -196,7 +195,6 @@ extension MeeshyComposerHost {
         guard sceneIntakeAllowsAnother else { return }
         if let id = SceneStickerPose.pose(choice, on: viewModel) {
             if !sceneSelectionRelay.replaceModifiedSticker(ancien, with: id) { sceneSelectionRelay.selectSceneItem(id) }
-            HapticFeedback.light()
             return
         }
         guard let poseLater = SceneStickerPose.deferredPose(of: choice),
@@ -208,7 +206,6 @@ extension MeeshyComposerHost {
             guard let id else { return failSceneIntake(ajout) }
             finishSceneIntake(ajout)
             if !sceneSelectionRelay.replaceModifiedSticker(ancien, with: id) { sceneSelectionRelay.selectSceneItem(id) }
-            HapticFeedback.light()
         }
     }
 

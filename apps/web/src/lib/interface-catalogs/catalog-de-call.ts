@@ -23,6 +23,7 @@ const deCall = {
   'call.mic.unmute': 'Mikrofon aktivieren',
   'call.mic.muted': 'Mikrofon aus',
   'call.peer.muted': 'Kontakt stumm',
+  'call.status.signaling': 'Server getrennt',
   'call.camera.on': 'Kamera einschalten',
   'call.camera.off': 'Kamera ausschalten',
   'call.camera.switch': 'Kamera wechseln',

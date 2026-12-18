@@ -269,7 +269,6 @@ extension CallView {
             withAnimation(disclosureAnimation) {
                 layer = layer.togglingMenu()
             }
-            HapticFeedback.light()
         } label: {
             CallPillButtonLabel(
                 symbol: "ellipsis",
@@ -352,7 +351,6 @@ extension CallView {
                 diameter: diameter
             ) {
                 callManager.cameraActuator.switchCamera()
-                HapticFeedback.light()
             }
         case .cameraPicker:
             cameraPickerActionButton(captioned: captioned, diameter: diameter)
@@ -411,7 +409,6 @@ extension CallView {
             toggleState: isEnabled,
             diameter: diameter
         ) {
-            HapticFeedback.light()
             callManager.cameraActuator.toggleVideo()
         }
         // Le partage d'écran remplace la piste caméra : la bascule attend.

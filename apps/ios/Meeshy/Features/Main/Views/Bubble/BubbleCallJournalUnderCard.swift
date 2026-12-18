@@ -198,7 +198,6 @@ struct BubbleCallJournalUnderCard: View, Equatable {
 
     private var toggle: some View {
         Button {
-            HapticFeedback.light()
             isOpen.toggle()
             memory.remember(callId, isOpen: isOpen)
         } label: {
@@ -246,7 +245,6 @@ struct BubbleCallJournalUnderCard: View, Equatable {
                 .font(MeeshyFont.relative(MeeshyFont.subheadSize))
                 .foregroundStyle(theme.textMuted)
             Button {
-                HapticFeedback.light()
                 attempt += 1
             } label: {
                 Text(BubbleCallJournalCopy.retry)

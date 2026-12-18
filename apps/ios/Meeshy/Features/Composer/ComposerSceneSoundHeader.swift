@@ -112,7 +112,6 @@ struct ComposerSceneSoundHeader: View {
         if let onEdit {
             Button {
                 onEdit()
-                HapticFeedback.light()
             } label: { contenu }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .ignore)

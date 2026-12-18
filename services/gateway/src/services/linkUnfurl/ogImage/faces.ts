@@ -22,7 +22,7 @@
 import { fnv1a32, publicationVisualSeed, PUBLICATION_VISUAL_TILT_DEGREES } from '@meeshy/shared/utils/publication-visual-seed';
 import { PUBLICATION_VISUAL_PALETTE_COLORS, type PublicationVisualPaletteColors } from '@meeshy/shared/utils/publication-visual-palettes';
 import { formatClock } from '@meeshy/shared/utils/duration-format';
-import { RING_AVATAR_RADIUS, type AvatarRingDesign } from '@meeshy/shared/types/avatar-ring-design';
+import { RING_AVATAR_RADIUS, ringDecorFit, type AvatarRingDesign } from '@meeshy/shared/types/avatar-ring-design';
 
 export type OgFormat = 'wide' | 'square';
 
@@ -178,6 +178,23 @@ export function ogAuthorGeometry(frame: OgFrame): OgAuthorGeometry {
     nameSize: Math.round(3.7 * u),
     bottom: Math.max(discTop - inset + ringBox, moodCenterY + Math.ceil(mood / 2))
   };
+}
+
+/**
+ * Où se pose le film d'un cadre illustré (#22637) : la loi des clients (`ringDecorFit`), la place
+ * libre `room` étant celle qui sépare la boîte du contour du bord de l'image et du nom. Quand le
+ * film demande plus, l'avatar et son contour se réduisent ENSEMBLE de `scale`, centrés.
+ */
+export type OgRingDecorPlacement = { readonly left: number; readonly top: number; readonly side: number; readonly scale: number };
+
+export function ogRingDecorPlacement(frame: OgFrame, reach: number): OgRingDecorPlacement {
+  const g = ogAuthorGeometry(frame);
+  const room = Math.max(0, Math.min(g.ringTop, g.ringLeft, g.nameLeft - g.ringLeft - g.ringBox));
+  const fit = ringDecorFit({ box: g.ringBox, reach, room });
+  const side = 2 * Math.round(fit.side / 2);
+  const centerX = g.discLeft + g.disc / 2;
+  const centerY = g.discTop + g.disc / 2;
+  return { left: Math.round(centerX - side / 2), top: Math.round(centerY - side / 2), side, scale: fit.scale };
 }
 
 /** La hauteur que le texte de l'Imager peut prendre, centré : jamais jusque dans la zone auteur. */

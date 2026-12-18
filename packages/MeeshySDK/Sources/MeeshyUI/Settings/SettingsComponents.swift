@@ -265,7 +265,6 @@ public struct SettingsInfoButton: View {
 
     public var body: some View {
         Button {
-            HapticFeedback.light()
             action(info)
         } label: {
             Image(systemName: "info.circle")
@@ -379,7 +378,6 @@ private struct SettingsInfoOverlay: ViewModifier {
     }
 
     private func dismiss() {
-        HapticFeedback.light()
         info = nil
     }
 }

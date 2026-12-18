@@ -153,7 +153,6 @@ struct ComposerLookTuningPanel: View {
 
     private var reset: some View {
         Button {
-            HapticFeedback.light()
             onChange(.neutral)
         } label: {
             Image(systemName: "arrow.counterclockwise")

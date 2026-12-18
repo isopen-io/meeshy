@@ -56,7 +56,6 @@ struct LiveLocationShareBannerHost: ViewModifier {
         VStack(spacing: 0) {
             if let share {
                 LiveLocationShareBanner(expiresAt: share.expiresAt, accentColor: accentColor) {
-                    HapticFeedback.light()
                     sharer.stop(conversationId: conversationId)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))

@@ -260,7 +260,6 @@ extension StoryViewerView {
 
     func deleteCurrentStory(reason: String? = nil) {
         guard let story = currentStory else { return }
-        HapticFeedback.light()
         Task {
             let success = PendingStoryMarker.isPending(storyId: story.id)
                 ? await StoryWaitingCancellation.cancelQueued(storyId: story.id, on: viewModel)

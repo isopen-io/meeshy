@@ -77,7 +77,6 @@ struct CommentLibraryDoor: ViewModifier {
             of: identifiers, excluding: Set(attachedAssetIds)
         ).map { picked[$0] }
         guard !fresh.isEmpty else { return }
-        HapticFeedback.light()
         CommentAttachmentIntake.stage(fresh, into: $attachments) { assetId, attachmentId in
             library.link(assetId, to: attachmentId, liveAttachmentIds: attachments.map(\.id))
         }

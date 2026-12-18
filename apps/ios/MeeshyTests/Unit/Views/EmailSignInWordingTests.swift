@@ -221,7 +221,7 @@ final class EmailSignInWordingTests: XCTestCase {
     func test_infoHint_isOneSharedComponent_theSignupDoesNotMountAnymore() throws {
         let hint = try code(Self.infoHint)
         XCTAssertTrue(hint.contains("\"info.circle\""))
-        XCTAssertTrue(hint.contains("HapticFeedback.light()"), "déplier un (i) se sent")
+        XCTAssertFalse(hint.contains("HapticFeedback."), "déplier un (i) ne vibre pas : le texte qui paraît est le retour")
         XCTAssertTrue(hint.contains("meeshyTapTarget()"), "le (i) est un glyphe : sa cible ne peut pas être son dessin")
         XCTAssertTrue(hint.contains("accessibilityLabel(hint.buttonLabel)"),
                       "plusieurs (i) sur un écran ne se distinguent que par ce qu'ils annoncent")

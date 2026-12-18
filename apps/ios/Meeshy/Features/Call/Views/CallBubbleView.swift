@@ -247,7 +247,6 @@ struct CallBubbleView: View {
                 if shown.showsShareBadge {
                     CallReducedShareBadge(isProposingStop: isProposingShareStop) {
                         isProposingShareStop.toggle()
-                        HapticFeedback.light()
                     }
                     .offset(x: -12, y: -12)
                 }
@@ -361,7 +360,6 @@ struct CallBubbleView: View {
         withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8)) {
             callManager.bubbleSizeTier = newTier
         }
-        HapticFeedback.light()
     }
 
     private var touchReach: CGFloat {
@@ -417,7 +415,6 @@ struct CallBubbleView: View {
 
     /// #24303 — l'écran part de la vignette elle-même, cadre et rayon : elle s'agrandit jusqu'au plein écran.
     private func expandToFullScreen(in geometry: GeometryProxy) {
-        HapticFeedback.medium()
         let size = CallBubbleGestureResolver.interpolatedSize(progress: currentProgress)
         let docked = dockMorphFrame(in: geometry, size: size)
         let origin = geometry.frame(in: .global).origin

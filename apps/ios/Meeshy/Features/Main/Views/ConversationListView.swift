@@ -409,7 +409,6 @@ struct ConversationListView: View {
                 expandedSections.insert(sectionId)
             }
         }
-        HapticFeedback.light()
         let isUserCategory = conversationViewModel.userCategories.contains(where: { $0.id == sectionId })
         if isUserCategory {
             conversationViewModel.persistCategoryExpansion(id: sectionId, isExpanded: expandedSections.contains(sectionId))

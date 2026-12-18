@@ -149,6 +149,5 @@ enum MediaStageSeekAction {
                                                 duration: manager.duration) else { return }
 
         manager.seek(to: jump.to)
-        HapticFeedback.light()
     }
 }

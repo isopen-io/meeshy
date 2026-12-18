@@ -49,7 +49,6 @@ public struct StoryNotificationOfflineContent: View {
                 .padding(.horizontal, MeeshySpacing.xxxl)
 
                 Button {
-                    HapticFeedback.light()
                     onRetry()
                 } label: {
                     Text(String(localized: "story.viewer.retry", defaultValue: "Réessayer", bundle: .main))

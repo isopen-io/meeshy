@@ -81,15 +81,12 @@ struct CommunityDetailView: View {
             showsReport = false
             switch outcome {
             case .sent:
-                HapticFeedback.success()
                 FeedbackToastManager.shared.showSuccess(
                     String(localized: "report.user.success", defaultValue: "Signalement envoyé", bundle: .main))
             case .unreachable:
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(
                     String(localized: "community.report.notFound", defaultValue: "Cette communauté est introuvable.", bundle: .main))
             case .failed:
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(
                     String(localized: "report.user.error", defaultValue: "Impossible d'envoyer le signalement", bundle: .main))
             case .ignored:

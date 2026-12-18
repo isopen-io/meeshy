@@ -14,7 +14,6 @@ struct StickerPackCell: View {
 
     var body: some View {
         Button {
-            HapticFeedback.medium()
             onPick()
         } label: {
             StickerPackCellArtwork(item: item, side: side)

@@ -128,7 +128,6 @@ extension MeeshyComposerHost {
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { formatState = format }
         reelAutoSwitch = etat
         guard decision == .armReel else { return }
-        HapticFeedback.medium()
         UIAccessibility.post(notification: .announcement, argument: ComposerReelAutoSwitchCopy.announcement)
     }
 

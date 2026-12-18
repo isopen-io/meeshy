@@ -74,6 +74,7 @@ final class ContentCardStore: ContentCardStoreProviding {
     private let languages: LanguageProviding
     private let viewerId: @MainActor () -> String?
     private let now: @Sendable () -> Date
+    private let pendingLike: @MainActor (String) async -> StoryQueuedLike?
     private var entries: [String: Entry] = [:]
     private var tokens: [String: TokenVerdict] = [:]
     private var engagements: [String: ContentLinkCardEngagement] = [:]
@@ -85,7 +86,8 @@ final class ContentCardStore: ContentCardStoreProviding {
         links: TrackedLinkResolving = TrackedLinkService.shared,
         languages: LanguageProviding = AuthManagerLanguageProvider(),
         viewerId: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id },
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        pendingLike: @escaping @MainActor (String) async -> StoryQueuedLike? = StoryPendingLike.inOutbox
     ) {
         self.posts = posts
         self.stories = stories
@@ -94,6 +96,7 @@ final class ContentCardStore: ContentCardStoreProviding {
         self.languages = languages
         self.viewerId = viewerId
         self.now = now
+        self.pendingLike = pendingLike
     }
 
     // MARK: - Cache
@@ -153,12 +156,20 @@ final class ContentCardStore: ContentCardStoreProviding {
         do {
             let post = try await posts.getPost(postId: path.postId)
             let served = card(of: post, announced: path.type)
-            if served.kind == .story { stories.cache(post: post) }
+            if served.kind == .story { await feedStoriesCache(with: post) }
             return store(.card(served), at: postKey)
         } catch {
             guard ContentFetchFailure.classify(error).isAbsence else { return .failed }
             return store(.unavailable(path.type), at: postKey)
         }
+    }
+
+    /// La story lue nourrit le cache des stories (#22630) — sauf quand un j'aime
+    /// y est encore en file (#22635) : la version servie ne l'a pas reçu, et le
+    /// tray qui se relit depuis ce cache éteindrait le cœur que le geste a posé.
+    private func feedStoriesCache(with post: APIPost) async {
+        guard await pendingLike(post.id) == nil else { return }
+        stories.cache(post: post)
     }
 
     /// `nil` : la résolution n'a rien appris (réseau). Un jeton inconnu du

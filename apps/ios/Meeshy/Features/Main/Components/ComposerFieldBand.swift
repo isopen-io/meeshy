@@ -5,13 +5,14 @@ import MeeshyUI
 /// **Qui occupe la bande unique au-dessus de la barre** (lois 9, 10 et 12 de
 /// `docs/product/barre-de-saisie-vue-finale.md`, #22692). Elle vit à l'emplacement où l'éphémère montrait ses
 /// options, au-dessus de la rangée d'outils, et UNE chose l'occupe à la fois :
-/// les options ouvertes d'un outil, puis les mentions, puis le détail d'une
-/// protection qui vient d'être armée, puis les emojis tirés du texte. Le
+/// les mentions, puis le détail d'une protection qui vient d'être armée, puis
+/// les emojis tirés du texte. La baguette n'y ouvre plus son menu : c'est le
+/// menu système, comme la langue (#24546). Le
 /// panneau du (+) ouvert la ferme, et une prise vocale aussi : la bande du
 /// vocal prend alors sa place (`ComposerVoiceBand`, #24360).
 nonisolated enum ComposerFieldBandOccupant: Equatable {
-    case toolOptions
     case mentions
+    case toolOptions
     case protectionNotice
     case textEmojis([String])
     case empty
@@ -25,14 +26,14 @@ nonisolated enum ComposerFieldBandOccupant: Equatable {
     /// 18) ; un hôte posé PAR-DESSUS un média (story, réponse à un média) ne
     /// la montre que la barre engagée (`engaged` : champ au focus ou texte
     /// tapé) — au repos, 44 pt d'emojis couvriraient l'image qu'on regarde.
-    static func resolve(recording: Bool, panelOpen: Bool, optionsOpen: Bool, mentionsOpen: Bool,
+    static func resolve(recording: Bool, panelOpen: Bool, optionsOpen: Bool = false, mentionsOpen: Bool,
                         mentionTyped: Bool = false,
                         noticeShowing: Bool, textEmojis: [String],
                         emojisAtRest: Bool = true, engaged: Bool = true) -> ComposerFieldBandOccupant {
         if recording || panelOpen { return .empty }
-        if optionsOpen { return .toolOptions }
         if mentionsOpen { return .mentions }
         if mentionTyped { return .empty }
+        if optionsOpen { return .toolOptions }
         if noticeShowing { return .protectionNotice }
         guard emojisAtRest || engaged else { return .empty }
         if !textEmojis.isEmpty { return .textEmojis(textEmojis) }
@@ -72,7 +73,7 @@ enum ComposerCaretInsertion {
 
 /// La bande elle-même. Un hôte qui offre les mentions (`mentions`) la fait
 /// observer son contrôleur ; les options d'outil sont celles que la barre lui
-/// confie (durée de l'éphémère, effets).
+/// confie (la durée de l'éphémère).
 struct ComposerFieldBand<Options: View>: View {
     let text: String
     /// Le texte déjà lu par la barre : la bande ne le relit pas.
@@ -82,10 +83,12 @@ struct ComposerFieldBand<Options: View>: View {
     let reduceMotion: Bool
     let recording: Bool
     let panelOpen: Bool
-    let optionsOpen: Bool
+    var optionsOpen = false
     let mentions: ComposerMentionSource?
     var emojisAtRest = true
     var engaged = true
+    /// L'icône emoji a été touchée : la rangée paraît même sans mot qui appelle un emoji.
+    var railOpen = false
     /// Le (+) fixe au bout de la rangée d'emojis, qui ouvre le panneau d'emojis (#24356, F1) ; `nil` : aucun.
     var onMoreEmojis: (() -> Void)? = nil
     let onInsertEmoji: (String) -> Void
@@ -109,7 +112,8 @@ struct ComposerFieldBand<Options: View>: View {
     }
 
     private func content(mentionsOpen: Bool, memberIds: Set<String>) -> ComposerFieldBandContent<Options> {
-        let emojis = ComposerTextEmojis.suggestions(reading: reading, recents: fallbackEmojis, defaults: ComposerTextEmojis.everyday)
+        let emojis = ComposerTextEmojis.band(reading: reading, railOpen: railOpen, recents: fallbackEmojis,
+                                             defaults: ComposerTextEmojis.everyday)
         return ComposerFieldBandContent(
             occupant: .resolve(recording: recording, panelOpen: panelOpen, optionsOpen: optionsOpen, mentionsOpen: mentionsOpen,
                                mentionTyped: ComposerMentionQuery.trailingHandle(in: text) != nil,
@@ -139,8 +143,6 @@ struct ComposerFieldBandContent<Options: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             switch occupant {
-            case .toolOptions:
-                options.transition(transition)
             case .mentions:
                 if let mentions {
                     ComposerMentionChips(controller: mentions.controller,
@@ -148,6 +150,8 @@ struct ComposerFieldBandContent<Options: View>: View {
                         .padding(.top, MeeshySpacing.xs)
                         .transition(transition)
                 }
+            case .toolOptions:
+                options.transition(transition)
             case .protectionNotice:
                 if let notice { ComposerProtectionNoticeChip(notice: notice).id(notice).transition(transition) }
             case .textEmojis(let emojis):
@@ -207,6 +211,8 @@ struct ComposerFieldBandContent<Options: View>: View {
 enum ComposerFieldBandEmojiRow {
     nonisolated static let edgeInset: CGFloat = MeeshySpacing.xxl + MeeshySpacing.xs
 
+    /// **Toute rangée qui défile dans la bande se fond à ses bords** (retour porteur) :
+    /// emojis et mentions — un seul fondu, celui-ci.
     static var edgeFade: some View {
         LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.07),
                                .init(color: .black, location: 0.93), .init(color: .clear, location: 1)],

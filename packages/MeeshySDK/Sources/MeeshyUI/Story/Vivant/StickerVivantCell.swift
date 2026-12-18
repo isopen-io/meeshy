@@ -19,7 +19,6 @@ struct StickerVivantCell: View {
         let slots = vivant.slots(shown: vivant.shown(over: values), live: live,
                                  timeZoneID: TimeZone.current.identifier)
         Button {
-            HapticFeedback.medium()
             pick?(vivant, slots)
         } label: {
             StickerVivantView(vivant: vivant, slots: slots, side: side)

@@ -140,7 +140,6 @@ public struct MeeshyMoodBadge: View {
                 .overlay {
                     if let onTap {
                         Button {
-                            HapticFeedback.light()
                             let frame = geo.frame(in: .global)
                             onTap(CGPoint(x: frame.midX, y: frame.midY))
                         } label: {

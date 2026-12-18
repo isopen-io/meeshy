@@ -258,7 +258,6 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
             }
         case .report:
             Button(role: .destructive) {
-                HapticFeedback.light()
                 onReport?()
             } label: {
                 Label(String(localized: "community.report.menu", defaultValue: "Signaler la communauté", bundle: .module), systemImage: "flag")

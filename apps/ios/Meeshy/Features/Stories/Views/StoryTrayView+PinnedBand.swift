@@ -238,7 +238,6 @@ struct PinnedStoryTrailBand: View {
                 case .manageStories: showMyStories = true
                 case .createStory:   viewModel.showStoryComposer = true
                 }
-                HapticFeedback.medium()
             },
             contextMenuItems: StoryCameraFirstRule.createItems { viewModel.showStoryComposer = true }
         )

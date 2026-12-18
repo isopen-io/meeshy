@@ -36,7 +36,6 @@ struct StoryCommentThread: View {
 
         if comment.replies > 2 {
             Button {
-                HapticFeedback.light()
                 onToggleThread()
             } label: {
                 HStack(spacing: MeeshySpacing.xs) {
@@ -72,7 +71,6 @@ struct StoryCommentThread: View {
 
             if hasMoreReplies, let onLoadMoreReplies {
                 Button {
-                    HapticFeedback.light()
                     Task { await onLoadMoreReplies() }
                 } label: {
                     HStack(spacing: MeeshySpacing.xs) {

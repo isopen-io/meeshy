@@ -548,7 +548,6 @@ nonisolated struct ComposerSeveralFormats: Equatable {
     @MainActor
     static func sayRefused(_ formats: [ComposerFormat]) {
         guard !formats.isEmpty else { return }
-        HapticFeedback.error()
         FeedbackToastManager.shared.showError(ComposerPublishMenuCopy.partialFailure(formats))
     }
 }

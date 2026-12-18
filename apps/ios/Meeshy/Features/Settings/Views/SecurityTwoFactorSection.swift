@@ -86,7 +86,6 @@ struct SecurityTwoFactorSection: View {
 
     private var backupCodesButton: some View {
         Button {
-            HapticFeedback.light()
             onShowBackupCodes()
         } label: {
             HStack(spacing: MeeshySpacing.xsPlus) {
@@ -104,7 +103,6 @@ struct SecurityTwoFactorSection: View {
 
     private var disableButton: some View {
         Button {
-            HapticFeedback.medium()
             onDisable()
         } label: {
             HStack(spacing: MeeshySpacing.xsPlus) {
@@ -122,7 +120,6 @@ struct SecurityTwoFactorSection: View {
 
     private var enableButton: some View {
         Button {
-            HapticFeedback.medium()
             onEnable()
         } label: {
             HStack(spacing: MeeshySpacing.xsPlus) {

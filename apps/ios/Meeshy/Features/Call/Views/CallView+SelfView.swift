@@ -152,7 +152,6 @@ extension CallView {
 
     private func swapPictureInPicture() {
         withAnimation(CallSelfTileMotion.spring(response: 0.4, dampingFraction: 0.8, reduceMotion: reduceMotion)) { swapStreams.toggle() }
-        HapticFeedback.light()
     }
 
     /// True when the survival layer has auto-dropped our outbound video while the

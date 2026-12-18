@@ -257,7 +257,6 @@ struct SettingsView: View {
 
     private var profileCard: some View {
         Button {
-            HapticFeedback.light()
             router.push(.profile)
         } label: {
             HStack(spacing: MeeshySpacing.md + 2) {
@@ -325,7 +324,6 @@ struct SettingsView: View {
     /// (`MeeshyLaunch.main()`). Écrire `AppleLanguages` maintenant basculerait
     /// les dates et les vues système sans le reste de l'écran (#10804).
     private func selectInterfaceLanguage(_ code: String?) {
-        HapticFeedback.light()
         UILanguageOverride.explicitChoice = code
         UILanguageOverride.refreshNotificationLanguage()
         interfaceLanguageChoice = code
@@ -337,7 +335,6 @@ struct SettingsView: View {
     private var shopRow: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                HapticFeedback.light()
                 open(.shop)
             } label: {
                 settingsRow(icon: "shippingbox.fill", title: String(localized: "settings.packs.shop", defaultValue: "Boutique", bundle: .main), color: MeeshyColors.warningHex) {

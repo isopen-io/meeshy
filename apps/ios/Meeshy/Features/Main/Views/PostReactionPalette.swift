@@ -58,7 +58,6 @@ struct PostReactionPalette: View {
     }
 
     private func choisir(_ emoji: String) {
-        HapticFeedback.light()
         onPick(emoji)
         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
             isPresented = false

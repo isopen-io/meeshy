@@ -34,7 +34,6 @@ struct MessageReactionsDetailView: View {
                     onReact: { emoji in
                         EmojiUsageTracker.recordUsage(emoji: emoji)
                         onReact(emoji)
-                        HapticFeedback.light()
                     },
                     onExpandFullPicker: { showFullEmojiPicker = true }
                 )
@@ -119,7 +118,6 @@ struct MessageReactionsDetailView: View {
     private func reactionFilterCapsule(label: String, count: Int, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button {
             withAnimation(.easeInOut(duration: 0.2)) { action() }
-            HapticFeedback.light()
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
                 Text(label)

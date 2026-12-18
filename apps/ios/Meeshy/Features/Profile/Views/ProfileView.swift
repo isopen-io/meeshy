@@ -790,7 +790,6 @@ struct ProfileView: View {
 
     private func openFullscreen(_ url: String?) {
         guard opensFullscreen(url), let url else { return }
-        HapticFeedback.light()
         fullscreenImage = IdentifiedString(url)
     }
 }

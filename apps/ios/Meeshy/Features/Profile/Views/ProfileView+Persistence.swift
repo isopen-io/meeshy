@@ -181,7 +181,6 @@ extension ProfileView {
             do {
                 let updatedUser = try await ProfileImageUploader().upload(image, as: slot)
                 authManager.currentUser = Self.mergingServerUser(updatedUser, onto: authManager.currentUser)
-                HapticFeedback.success()
                 FeedbackToastManager.shared.showSuccess(slot == .avatar
                     ? String(localized: "profile.avatar.updated", bundle: .main)
                     : String(localized: "profile.banner.updated", bundle: .main))
@@ -189,7 +188,6 @@ extension ProfileView {
                 let failure = slot == .avatar
                     ? String(localized: "profile.avatar.error", bundle: .main)
                     : String(localized: "profile.banner.error", bundle: .main)
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(failure)
                 showError(failure)
             }

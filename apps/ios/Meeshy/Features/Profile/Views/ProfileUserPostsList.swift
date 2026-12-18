@@ -132,7 +132,6 @@ private struct ProfilePostsStatsBand: View {
         if let action {
             Button {
                 action()
-                HapticFeedback.light()
             } label: {
                 chipFace(icon: icon, display: display, label: label, isSelected: isSelected)
             }
@@ -342,7 +341,6 @@ struct ProfileUserPostsList: View {
                 // Feuille de commentaires DIRECTE (parité FeedView) — avant, le
                 // bouton commentaire ouvrait le viewer immersif en FERMANT la
                 // feuille de profil : perçu comme « la barre d'action ne marche pas ».
-                HapticFeedback.medium()
                 commentingPost = post
             },
             onRepost: { id in Task { await viewModel.toggleRepost(id) } },
@@ -444,7 +442,6 @@ struct ProfileUserPostsList: View {
 
     private func openReelAfterLeaving(_ reel: FeedPost, in reels: [FeedPost]) {
         departure.leave(dismissing: dismissHost) {
-            HapticFeedback.medium()
             ReelsPresenter.shared.present(posts: reels, startId: reel.id)
         }
     }

@@ -43,7 +43,6 @@ extension CallView {
     var reactionPanelRows: some View {
         let chips = CallReactionEmoji.allCases.map { emoji in
             AsyncRenderRow(id: emoji, content: CallPillChip(art: .emoji(emoji.rawValue), caption: nil, label: emoji.rawValue) {
-                HapticFeedback.light()
                 _ = callControls.react(emoji)
             })
         }

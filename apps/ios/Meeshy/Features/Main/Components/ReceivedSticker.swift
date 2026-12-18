@@ -114,7 +114,6 @@ final class ReceivedStickerLedger {
     /// (le menu ne l'offre pas).
     func addSticker(of message: MeeshyMessage) {
         guard let savable = ReceivedSticker.deposit(from: message) else { return }
-        HapticFeedback.light()
         Task { @MainActor in await self.add(savable) }
     }
 }

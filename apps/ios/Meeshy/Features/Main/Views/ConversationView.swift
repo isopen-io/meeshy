@@ -668,7 +668,7 @@ struct ConversationView: View {
                     secondaryColor: secondaryColor,
                     compactMode: composerState.showOptions,
                     unreadCount: viewModel.otherConversationsUnread
-                ) { HapticFeedback.light(); router.pop() }
+                ) { router.pop() }
             },
             midContent: { expandedHeaderMidContent },
             avatar: { headerAvatarView },

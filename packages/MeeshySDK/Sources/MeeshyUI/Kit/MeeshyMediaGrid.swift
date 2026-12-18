@@ -140,7 +140,7 @@ public struct MeeshyMediaTile<Content: View>: View {
     public var body: some View {
         let rest = recipe(isPressed: false)
         if rest.isOpenable, let onOpen {
-            Button(action: { HapticFeedback.light(); onOpen() }) { EmptyView() }
+            Button(action: { onOpen() }) { EmptyView() }
                 .buttonStyle(MeeshyMediaTileStyle { pressed in face(recipe: recipe(isPressed: pressed)) })
                 .accessibilityLabel(item.label)
                 .accessibilityAddTraits(.isButton)

@@ -63,7 +63,7 @@ struct BubbleFooter: View, Equatable {
             }
             if model.delivery != nil {
                 if model.isFailed, let onRetry = actions.onRetry {
-                    Button(action: { onRetry(); HapticFeedback.light() }) {
+                    Button(action: { onRetry() }) {
                         HStack(spacing: MeeshySpacing.xxs) {
                             deliveryView(tint: compactMetaColor, readTint: readColor)
                             Image(systemName: "arrow.clockwise")
@@ -183,7 +183,7 @@ struct BubbleFooter: View, Equatable {
         // AUCUN drapeau ne dit déjà la traduction. La règle est celle du
         // MODÈLE : la vue ne la redécide pas à partir du seul rappel.
         if model.showsTranslateGlyph, let onTranslate = actions.onTranslate {
-            Button(action: { onTranslate(); HapticFeedback.light() }) {
+            Button(action: { onTranslate() }) {
                 Image(systemName: "translate")
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(MeeshyColors.indigo400)
@@ -213,7 +213,7 @@ struct BubbleFooter: View, Equatable {
         }
         if model.delivery != nil {
             if model.isFailed, let onRetry = actions.onRetry {
-                Button(action: { onRetry(); HapticFeedback.light() }) {
+                Button(action: { onRetry() }) {
                     HStack(spacing: MeeshySpacing.xxs) {
                         deliveryView(tint: metaColor, readTint: readColor)
                         Image(systemName: "arrow.clockwise")
@@ -276,7 +276,6 @@ struct BubbleFooter: View, Equatable {
                 // englobe une hit-area 22pt pour rester confortable au
                 // pouce sans elargir visuellement la coche.
                 Button(action: {
-                    HapticFeedback.light()
                     onShowReadStatus()
                 }) {
                     check

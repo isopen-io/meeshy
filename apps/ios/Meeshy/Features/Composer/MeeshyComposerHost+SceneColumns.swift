@@ -154,7 +154,6 @@ extension MeeshyComposerHost {
             // La MÊME édition que la porte TEXTE (#8680) : la frappe, barre
             // collée au clavier (L4).
             beginSceneTextEditing(id)
-            HapticFeedback.medium()
         case .audio:
             // « Création audio » SUR ce son (#4671).
             editSceneSound(id)
@@ -183,6 +182,5 @@ extension MeeshyComposerHost {
         if let ancien { retractMedia(objectIds: [ancien]) }
         selectedSceneItemId = nil
         selectedSceneItemKind = nil
-        HapticFeedback.medium()
     }
 }

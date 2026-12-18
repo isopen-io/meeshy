@@ -58,7 +58,6 @@ struct FocalProtectedContent<Content: View>: View {
                     revealAffordance
                 } else if reveal.isRevealed, case .openFullscreen(let media) = tapAfterReveal, let onMediaTap {
                     Button {
-                        HapticFeedback.light()
                         onMediaTap(media)
                     } label: {
                         Color.clear.contentShape(Rectangle())
@@ -78,7 +77,6 @@ struct FocalProtectedContent<Content: View>: View {
         // dupliquée ici avec ses propres clés i18n, et ni l'une ni l'autre ne
         // disait qu'une vue unique se CONSOMME au toucher.
         ProtectedVeilAffordance(isViewOnce: isViewOnce, isDark: isDark, hint: tap.accessibilityHint) {
-            HapticFeedback.medium()
             reveal.requestReveal(
                 request: BubbleBlurRevealLifecycle.RevealRequest(
                     messageId: messageId,

@@ -41,13 +41,6 @@ final class ComposerGestureTipTests: XCTestCase {
         XCTAssertTrue(core.contains(".modifier(ComposerGestureTipHost("), "G6 : l'astuce paraît à l'ouverture d'une conversation")
     }
 
-    func test_card_leavesAlone_afterAFewSeconds_exceptUnderVoiceOver() {
-        XCTAssertTrue(ComposerGestureTip.leavesAlone(voiceOver: false), "la carte ne reste pas : elle part seule")
-        XCTAssertFalse(ComposerGestureTip.leavesAlone(voiceOver: true), "VoiceOver lit à son rythme, la carte attend")
-        XCTAssertGreaterThanOrEqual(ComposerGestureTip.displayDuration, .seconds(8), "le temps de lire six lignes")
-        XCTAssertLessThanOrEqual(ComposerGestureTip.displayDuration, .seconds(15), "et pas davantage")
-    }
-
     func test_swipeDown_beyondTheThreshold_dismisses_shortOfIt_comesBack() {
         XCTAssertTrue(ComposerGestureTip.swipeDismisses(translation: 80, predicted: 80))
         XCTAssertTrue(ComposerGestureTip.swipeDismisses(translation: 20, predicted: 200), "un geste lancé la renvoie")
@@ -73,7 +66,9 @@ final class ComposerGestureTipTests: XCTestCase {
                       "« Compris » est en tête, visible quelle que soit la taille du texte")
         XCTAssertTrue(tip.contains(".onTapGesture(perform: onDismiss)"), "un toucher sur la carte la ferme")
         XCTAssertTrue(tip.contains(".accessibilityAction(.escape, onDismiss)"), "le geste d'échappement de VoiceOver la ferme")
-        XCTAssertTrue(tip.contains("try await Task.sleep(for: ComposerGestureTip.displayDuration)"), "elle part seule")
-        XCTAssertTrue(tip.contains("memory.markSeen()\n            meeshyWithMotion"), "vue une fois, elle ne revient plus")
+        XCTAssertFalse(tip.contains("Task.sleep"), "elle ne part jamais seule : seul un geste de l'utilisateur la ferme")
+        let dismiss = try XCTUnwrap(tip.range(of: "private func dismiss()"))
+        XCTAssertTrue(tip[dismiss.upperBound...].prefix(160).contains("memory.markSeen()"),
+                      "fermée par l'utilisateur, elle ne revient plus ; ignorée, elle revient")
     }
 }

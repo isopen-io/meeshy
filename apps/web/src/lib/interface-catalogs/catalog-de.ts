@@ -885,6 +885,7 @@ const de = {
   'story.action.views': 'Aufrufe',
   'story.action.share': 'Senden',
   'story.action.save': 'Speichern',
+  'story.action.bookmark': 'Lesezeichen',
   'story.viewer.fullscreen.enter': 'Vollbild',
   'story.viewer.fullscreen.exit': 'Vollbild beenden',
   'story.action.comments': 'Kommentare',

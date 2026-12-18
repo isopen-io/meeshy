@@ -48,7 +48,6 @@ extension MeeshyComposerHost {
         guard !medias.isEmpty else { return failSceneIntake(ajout) }
         finishSceneIntake(ajout)
         routePickedMedia(medias)
-        HapticFeedback.light()
     }
 
     /// La caméra (T2.3) — le mime est celui que CE SITE choisit en écrivant
@@ -86,7 +85,6 @@ extension MeeshyComposerHost {
                 Task { await ingestCameraCapture(.video(url)) }
             }
         }
-        HapticFeedback.light()
     }
 
     func ingestCameraCapture(_ result: CameraResult) async {
@@ -116,7 +114,6 @@ extension MeeshyComposerHost {
                 durationMs: duration
             )])
         }
-        HapticFeedback.light()
     }
 
     /// L'importateur de documents (T2.3) — le mime passe par
@@ -197,7 +194,6 @@ extension MeeshyComposerHost {
         guard !medias.isEmpty else { return failSceneIntake(ajout) }
         finishSceneIntake(ajout)
         ingestIntoDocument(medias)
-        HapticFeedback.light()
     }
 }
 

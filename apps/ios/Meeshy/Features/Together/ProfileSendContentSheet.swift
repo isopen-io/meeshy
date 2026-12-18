@@ -128,7 +128,6 @@ struct ProfileSendContentSheet: View {
             ProfileSendContentGrid(posts: choices, kind: model.kind, selectedId: model.selectedId, tint: tint,
                                    width: gridWidth, autoplay: autoplay,
                                    onSelect: { id in
-                                       HapticFeedback.soft()
                                        model.selectedId = id
                                    })
             if posts.hasMore && posts.paginationState != .exhausted {

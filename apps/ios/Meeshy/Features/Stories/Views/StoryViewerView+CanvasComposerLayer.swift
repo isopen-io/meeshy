@@ -234,7 +234,6 @@ extension StoryCardView {
 
     private func applyComposerTap(_ tap: StoryComposerFold.Tap) {
         if tap.resignsKeyboard { dismissComposer() }
-        HapticFeedback.light()
         withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
             isComposerFolded = tap.userFolded
         }

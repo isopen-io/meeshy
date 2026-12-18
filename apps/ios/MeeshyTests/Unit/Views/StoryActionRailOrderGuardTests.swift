@@ -28,6 +28,7 @@ final class StoryActionRailOrderGuardTests: XCTestCase {
         ("soundButton", "railPlan.showsSound"),
         ("reactButton", "railPlan.showsReact"),
         ("replyButton", "railPlan.showsReply"),
+        ("bookmarkButton", "railPlan.showsBookmark"),
         ("forwardButton", "railPlan.showsForward"),
         ("repostOrViewsButton", "railPlan.showsRepost"),
         ("composeButton", "railPlan.showsCompose"),
@@ -66,7 +67,7 @@ final class StoryActionRailOrderGuardTests: XCTestCase {
                       "Le bouton du son se monte sous `railPlan.showsSound` (une vidéo muette ne montre rien).")
     }
 
-    /// Les huit boutons que le plan gouverne sont montés, dans l'ordre du rail,
+    /// Les neuf boutons que le plan gouverne sont montés, dans l'ordre du rail,
     /// chacun sous son drapeau.
     func test_chaqueBoutonDuRail_estMonteDansLOrdre_sousSonDrapeau() throws {
         let source = try sidebarSource()

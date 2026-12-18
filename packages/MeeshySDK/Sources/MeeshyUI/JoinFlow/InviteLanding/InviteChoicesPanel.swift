@@ -59,7 +59,6 @@ struct InviteChoicesPanel: View {
 
     private func primaryButton(_ choice: InviteLandingChoice) -> some View {
         Button {
-            HapticFeedback.medium()
             onChoice(choice)
         } label: {
             HStack(spacing: MeeshySpacing.smPlus) {
@@ -93,7 +92,6 @@ struct InviteChoicesPanel: View {
 
     private func secondaryButton(_ choice: InviteLandingChoice) -> some View {
         Button {
-            HapticFeedback.light()
             onChoice(choice)
         } label: {
             Text(title(choice))

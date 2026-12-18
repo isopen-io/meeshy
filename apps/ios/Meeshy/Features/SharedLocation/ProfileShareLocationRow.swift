@@ -71,7 +71,6 @@ struct ProfileShareLocationRow: View {
     private func row(_ line: ProfileShareLocationLine) -> some View {
         MeeshyToggleRow(line.title, systemImage: MeeshySymbol.pin, subtitle: line.subtitle, accessory: .chevron,
                         tint: accent, haptic: .none, action: {
-                            HapticFeedback.medium()
                             choosing = true
                         })
             .disabled(center.isBusy)
@@ -83,7 +82,6 @@ struct ProfileShareLocationRow: View {
     private func stopButton(_ line: ProfileShareLocationLine) -> some View {
         if line.offersStop {
             MeeshyButton(ShareLocationWording.stop, kind: .danger, size: .s44, action: {
-                HapticFeedback.medium()
                 Task { await stop() }
             })
             .disabled(center.isBusy)
@@ -118,7 +116,6 @@ struct ProfileShareLocationRow: View {
     private var askButton: some View {
         MeeshyButton(LocationAskWording.action, systemImage: "location.magnifyingglass", kind: .tinted, size: .s44,
                      tint: accent, isPending: asking, action: {
-                         HapticFeedback.medium()
                          Task { await ask() }
                      })
             .accessibilityHint(LocationAskWording.hint(name: displayName))

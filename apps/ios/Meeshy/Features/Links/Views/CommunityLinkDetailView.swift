@@ -209,10 +209,8 @@ struct CommunityLinkDetailView: View {
     }
 
     private func setClosed(_ closed: Bool) {
-        HapticFeedback.light()
         Task {
             guard await viewModel.setEntriesClosed(closed) else {
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(ShareLinkDetailCopy.actionFailed)
                 return
             }
@@ -220,10 +218,8 @@ struct CommunityLinkDetailView: View {
     }
 
     private func setJoinLinkActive(_ active: Bool) {
-        HapticFeedback.light()
         Task {
             guard await viewModel.setJoinLinkPaused(!active) else {
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(ShareLinkDetailCopy.actionFailed)
                 return
             }

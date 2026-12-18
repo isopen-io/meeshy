@@ -25,7 +25,6 @@ struct ProgressionMeeshEntry: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             onOpen()
         } label: {
             // `N` puis la PIÈCE — UNE seule pièce de verre (#6466).
@@ -190,7 +189,6 @@ struct ProgressionMeeshDetail: View {
                 // se voyait pas. L'indicateur d'activité tourne à côté du mot, et
                 // l'identifiant change avec l'état pour que le témoin le lise.
                 Button {
-                    HapticFeedback.light()
                     onMint()
                 } label: {
                     HStack(spacing: MeeshySpacing.sm) {

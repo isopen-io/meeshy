@@ -330,6 +330,5 @@ extension PostDetailView {
         guard media.type == .image || media.type == .video else { return }
         fullscreenMediaId = media.id
         showFullscreenGallery = true
-        HapticFeedback.light()
     }
 }

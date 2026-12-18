@@ -51,71 +51,97 @@ final class ComposerStickerShelfTests: XCTestCase {
         XCTAssertEqual(chips, [.suggested, .favorites, .recents, .normal, .duo], "Instant a quitté les puces (#23220)")
     }
 
-    // MARK: - L'appui long ouvre la vue des Instants (#23220)
+    // MARK: - Les Instants ont quitté le panneau pour la feuille de l'appui long (#24574)
 
-    func test_drawerSelection_appuiLong_ouvreLesInstants() {
-        let selection = ComposerDrawerSelection.instants(keeping: ComposerDrawerSelection())
-        XCTAssertEqual(selection.stickerFilter, .instant)
-        XCTAssertNil(selection.instantTab, "le premier onglet servi s'ouvre")
+    func test_drawerState_uneChoixInstantRetombeSurLesPucesDuPanneau_sansOngletDInstant() {
+        for chosen in [StickerFlatChip.instant, .vivant] {
+            let state = ComposerStickerDrawerState(reading: ComposerTextReading(text: ""), pick: nil, chosen: chosen) { _ in }
+            XCTAssertTrue(state.chips.contains(state.chip), "le panneau ne sert plus la vue des Instants")
+            XCTAssertNil(state.host(accent: .red).instantTab)
+            XCTAssertEqual(state.filters.chips.map(\.id), state.chips.map(\.rawValue))
+        }
     }
 
-    func test_drawerState_instants_servirLesOngletsParDonnee() {
+    func test_drawerState_rangeeDesStickers_sansOnglet() {
+        let state = ComposerStickerDrawerState(reading: ComposerTextReading(text: ""), pick: nil, chosen: nil) { _ in }
+        XCTAssertNil(state.host(accent: .red).instantTab)
+        XCTAssertEqual(state.filters.chips.map(\.id), state.chips.map(\.rawValue))
+    }
+
+    // MARK: - La feuille de l'appui long sur le sticker : les stickers vivants (#24574)
+
+    func test_liveStickers_servirLesOngletsParDonnee_laPuceVivantEnTete() {
         var tab: StickerInstantTab?
-        let state = ComposerStickerDrawerState(reading: ComposerTextReading(text: ""), pick: nil, chosen: .instant,
-                                               chooseInstantTab: { tab = $0 }) { _ in }
-        XCTAssertTrue(state.showsInstants)
-        XCTAssertFalse(state.chips.contains(.instant))
-        XCTAssertEqual(state.instantTabs.first, .heure)
-        XCTAssertTrue(Set(state.instantTabs).isSuperset(of: [.heure, .lieu, .meteo, .texte]),
+        let live = ComposerLiveStickers(catalogue: nil, vivant: false, tab: nil, onTab: { tab = $0 })
+        XCTAssertEqual(live.chip, .instant)
+        XCTAssertEqual(live.instantTabs.first, .heure)
+        XCTAssertTrue(Set(live.instantTabs).isSuperset(of: [.heure, .lieu, .meteo, .texte]),
                       "les Instants de Mee et les familles vivantes sont servis")
-        XCTAssertEqual(state.instantTab, state.instantTabs.first)
-        XCTAssertEqual(state.filters.chips.map(\.id), [StickerFlatChip.vivant.rawValue] + state.instantTabs.map(\.rawValue),
+        XCTAssertTrue(Set(live.instantTabs).isSuperset(of: [.date, .distance, .niveau]),
+                      "les vivants remplissent la date, la distance et le niveau (#23669)")
+        XCTAssertEqual(live.instantTab, live.instantTabs.first, "le premier onglet servi s'ouvre")
+        XCTAssertEqual(live.filters.chips.map(\.id), [StickerFlatChip.vivant.rawValue] + live.instantTabs.map(\.rawValue),
                        "la puce Vivant ouvre la rangée des onglets (#23669)")
-        XCTAssertEqual(state.host(accent: .red).instantTab, state.instantTab)
-        state.filters.onChange([], StickerInstantTab.meteo.rawValue)
+        XCTAssertEqual(live.filters.mode, .multiple)
+        live.filters.onChange([], StickerInstantTab.meteo.rawValue)
         XCTAssertEqual(tab, .meteo)
     }
 
-    func test_drawerState_instants_serventTousLesInstants_vivantsEtCatalogueCompris() {
-        let state = ComposerStickerDrawerState(reading: ComposerTextReading(text: ""), pick: nil, chosen: .instant) { _ in }
-        XCTAssertTrue(Set(state.instantTabs).isSuperset(of: [.date, .distance, .niveau]),
-                      "les vivants remplissent la date, la distance et le niveau : leurs onglets sont servis (#23669)")
+    func test_liveStickers_laVueDuSDKRecoitLaPuceLOngletEtLeMessage() {
+        let live = ComposerLiveStickers(catalogue: nil, vivant: false, tab: .meteo)
+        let host = live.host(draft: "On se voit à 18 h", accent: .red)
+        XCTAssertEqual(host.chip, .instant, "la feuille tient la rangée : la vue n'en dessine aucune")
+        XCTAssertEqual(host.instantTab, .meteo)
+        XCTAssertEqual(host.draft, "On se voit à 18 h", "le champ Message des Instants suit le brouillon (#23188)")
     }
 
-    func test_drawerState_instantsFiges_laPuceVivantSAllume() {
-        var chosen: [StickerFlatChip?] = []
-        let state = ComposerStickerDrawerState(reading: ComposerTextReading(text: ""), pick: nil, chosen: .instant) { chosen.append($0) }
-        XCTAssertTrue(state.offersVivant)
-        XCTAssertEqual(state.filters.chips.first?.id, StickerFlatChip.vivant.rawValue)
-        XCTAssertFalse(state.filters.selection.contains(StickerFlatChip.vivant.rawValue))
-        XCTAssertEqual(state.filters.mode, .multiple)
-        state.filters.onChange([], StickerFlatChip.vivant.rawValue)
-        XCTAssertEqual(chosen, [.vivant])
+    func test_liveStickers_figes_laPuceVivantLesFaitVivre() {
+        var vivant: [Bool] = []
+        let live = ComposerLiveStickers(catalogue: nil, vivant: false, tab: nil, onVivant: { vivant.append($0) })
+        XCTAssertTrue(live.offersVivant)
+        XCTAssertFalse(live.filters.selection.contains(StickerFlatChip.vivant.rawValue))
+        live.filters.onChange([], StickerFlatChip.vivant.rawValue)
+        XCTAssertEqual(vivant, [true])
     }
 
-    func test_drawerState_vivant_lesMemesOngletsEnDirect_etLaPuceLesRefige() throws {
-        var chosen: [StickerFlatChip?] = []
+    func test_liveStickers_vivant_lesMemesOngletsEnDirect_etLaPuceLesRefige() throws {
+        var vivant: [Bool] = []
         var tab: StickerInstantTab?
-        let state = ComposerStickerDrawerState(reading: ComposerTextReading(text: ""), pick: nil, chosen: .vivant,
-                                               chooseInstantTab: { tab = $0 }) { chosen.append($0) }
-        XCTAssertEqual(state.chip, .vivant)
-        XCTAssertTrue(state.showsInstants)
-        XCTAssertEqual(state.host(accent: .red).chip, .vivant)
-        XCTAssertTrue(state.instantTabs.contains(.heure), "l'heure est la donnée qui vit")
-        XCTAssertTrue(state.instantTabs.contains(.niveau), "la pile part en direct par la batterie (#23815)")
-        XCTAssertTrue(state.instantTabs.contains(.distance), "la route part en direct par la distance (#23813)")
-        let shown = try XCTUnwrap(state.instantTab)
-        XCTAssertEqual(state.filters.selection, [StickerFlatChip.vivant.rawValue, shown.rawValue])
-        state.filters.onChange([], StickerFlatChip.vivant.rawValue)
-        XCTAssertEqual(chosen, [.instant])
+        let live = ComposerLiveStickers(catalogue: nil, vivant: true, tab: nil,
+                                        onVivant: { vivant.append($0) }, onTab: { tab = $0 })
+        XCTAssertEqual(live.chip, .vivant)
+        XCTAssertEqual(live.host(draft: "", accent: .red).chip, .vivant)
+        XCTAssertTrue(live.instantTabs.contains(.heure), "l'heure est la donnée qui vit")
+        XCTAssertTrue(live.instantTabs.contains(.niveau), "la pile part en direct par la batterie (#23815)")
+        XCTAssertTrue(live.instantTabs.contains(.distance), "la route part en direct par la distance (#23813)")
+        let shown = try XCTUnwrap(live.instantTab)
+        XCTAssertEqual(live.filters.selection, [StickerFlatChip.vivant.rawValue, shown.rawValue])
+        live.filters.onChange([], StickerFlatChip.vivant.rawValue)
+        XCTAssertEqual(vivant, [false])
         XCTAssertNil(tab, "la puce Vivant ne choisit pas d'onglet")
     }
 
-    func test_drawerState_horsInstants_rangeeDesStickers_sansOnglet() {
-        let state = ComposerStickerDrawerState(reading: ComposerTextReading(text: ""), pick: nil, chosen: nil) { _ in }
-        XCTAssertFalse(state.showsInstants)
-        XCTAssertNil(state.host(accent: .red).instantTab)
-        XCTAssertEqual(state.filters.chips.map(\.id), state.chips.map(\.rawValue))
+    func test_liveStickerSheet_lesCadresAMots_seulementAvecDesMotsEtUnHoteQuiLesEnvoie() {
+        XCTAssertEqual(ComposerLiveStickerRequest.frameWords(text: "  Bravo  ", offersFrames: true), "Bravo")
+        XCTAssertNil(ComposerLiveStickerRequest.frameWords(text: "   ", offersFrames: true), "sans mots, aucun cadre")
+        XCTAssertNil(ComposerLiveStickerRequest.frameWords(text: "Bravo", offersFrames: false),
+                     "un hôte qui ne sait pas envoyer un cadre n'en montre pas (loi 4)")
+    }
+
+    func test_liveStickerSheet_seMonteAvecLesFeuillesDeLaBarre_etMeneATousLesStickers() throws {
+        let sheets = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerBarSheets.swift"))
+        XCTAssertTrue(sheets.contains("ComposerLiveStickerSheet("), "la feuille est montée avec les autres feuilles de la barre")
+        let sheet = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerLiveStickerSheet.swift"))
+        XCTAssertTrue(sheet.contains(".presentationDetents([.medium, .large])"))
+        XCTAssertTrue(sheet.contains(".presentationDragIndicator(.visible)"))
+        XCTAssertTrue(sheet.contains("ComposerDrawerStickerPage("), "la même vue du SDK que le panneau, pas une seconde")
+        XCTAssertTrue(sheet.contains("ComposerTextStickerFrames("), "les cadres à mots restent atteignables")
+        XCTAssertTrue(sheet.contains("onAllStickers()"), "le raccourci « Tous les stickers »")
+        XCTAssertTrue(sheets.contains("onDismiss: { afterDismiss?()"),
+                      "le panneau ne s'ouvre qu'une fois la feuille partie : le champ qui reprend le focus ne le replie pas")
+        let attachments = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Attachments.swift"))
+        XCTAssertTrue(attachments.contains("onAllStickers: { openStickerDrawer() }"),
+                      "« Tous les stickers » ouvre le panneau d'ajout sur Stickers")
     }
 
     // MARK: - La puce active à l'ouverture
@@ -244,14 +270,15 @@ final class ComposerTrailingSlotTests: XCTestCase {
         XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, isEditing: true, canSend: true), [.send])
     }
 
-    /// L'ancien bouton (#23151) : le disque à l'accent, l'avion en papier, et
-    /// l'appui long qui ouvre les cadres à mots avec le texte du champ.
-    func test_sendButton_isTheFormerButton_withTheTextStickersLongPress() throws {
+    /// L'ancien bouton (#23151) : le disque à l'accent, l'avion en papier. Son appui long est réservé à la
+    /// programmation des messages (#24574) : il n'ouvre plus rien.
+    func test_sendButton_isTheFormerButton_itsLongPressOpensNothing() throws {
         let button = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerSendButton.swift"))
         XCTAssertTrue(button.contains("paperplane.fill"), "l'avion en papier de l'ancien bouton")
         XCTAssertTrue(button.contains("LinearGradient("), "le disque dégradé à l'accent de la conversation")
-        XCTAssertTrue(button.contains("LongPressGesture("), "l'appui long ouvre les cadres à mots")
-        XCTAssertTrue(button.contains("onTextStickers: onTextStickers"), "Envoyer reçoit l'appui long des cadres à mots")
+        XCTAssertFalse(button.contains("LongPressGesture("), "l'appui long d'Envoyer n'ouvre rien (#24574)")
+        XCTAssertFalse(button.contains("onTextStickers"), "les cadres à mots ont quitté Envoyer pour le sticker")
+        XCTAssertTrue(button.contains("ComposerSendScaleActions("), "les paliers de taille restent au lecteur d'écran")
     }
 
     func test_barSends_keyboardHiddenWithContent_theBarCarriesTheSend() {

@@ -99,7 +99,6 @@ struct StickerCatalogueCell: View {
     private func pick() {
         guard !isPreparing else { return }
         isPreparing = true
-        HapticFeedback.light()
         Task {
             let image = await stills.image(of: entry)
             isPreparing = false
@@ -144,7 +143,6 @@ struct StickerCatalogueInstantShelfCell: View {
     private func pick() {
         guard !isPreparing else { return }
         isPreparing = true
-        HapticFeedback.light()
         Task {
             let image = await stills.image(templateId: cell.entry.templateId, slots: cell.slots)
             isPreparing = false

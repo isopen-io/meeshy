@@ -28,8 +28,10 @@ final class ComposerGlassDoorsTests: XCTestCase {
     /// Un appui long qui a ouvert la photothèque n'ouvre pas AUSSI la caméra
     /// au relâcher (relevé en recette : 1,2 s ouvrait la caméra).
     func test_cameraPress_releaseAfterLongPress_doesNotOpenTheCamera() {
-        XCTAssertFalse(ComposerCameraPress.tapOpensCamera(longPressFired: true))
-        XCTAssertTrue(ComposerCameraPress.tapOpensCamera(longPressFired: false))
+        var hold = ComposerHoldLatch()
+        hold.fire()
+        XCTAssertTrue(hold.consumesTap(), "le relâcher de l'appui long n'ouvre pas la caméra")
+        XCTAssertFalse(hold.consumesTap(), "le toucher suivant l'ouvre")
     }
 
     /// La loi ne protège que si le toucher la CONSULTE : sans ce garde, la
@@ -48,9 +50,9 @@ final class ComposerGlassDoorsTests: XCTestCase {
             return XCTFail("ComposerCameraDoorButton.tap() introuvable")
         }
         let body = String(toolbar[start.upperBound..<end.lowerBound])
-        guard let law = body.range(of: "guard ComposerCameraPress.tapOpensCamera(longPressFired: longPressFired) else {"),
+        guard let law = body.range(of: "guard !hold.consumesTap() else { return }"),
               let open = body.range(of: "onCamera()") else {
-            return XCTFail("tap() doit garder l'ouverture de la caméra par ComposerCameraPress.tapOpensCamera — corps : \(body)")
+            return XCTFail("tap() doit garder l'ouverture de la caméra par le loquet ComposerHoldLatch — corps : \(body)")
         }
         XCTAssertLessThan(law.lowerBound, open.lowerBound, "La loi se consulte AVANT d'ouvrir la caméra.")
     }
@@ -99,7 +101,7 @@ final class ComposerGlassDoorsTests: XCTestCase {
         let panel = try source("ComposerAddPanelView.swift")
         let attachments = bar + panel
         let toolbar = try source("UniversalComposerBar+Toolbar.swift")
-        XCTAssertTrue(panel.contains("ComposerDrawerTabs.tabs(offer: seed.offer.served(by: wired))"),
+        XCTAssertTrue(panel.contains("ComposerDrawerTabs.tabs(offer: seed.offer.served(by: wired), asking: asking)"),
                       "Le (+) lit la loi des onglets, croisée avec la graine de l'hôte (#22700).")
         XCTAssertTrue(panel.contains("MeeshyAddPanel("), "Le (+) déplie le panneau d'ajout du kit (K56, #22444).")
         XCTAssertTrue(bar.contains("ComposerAddPanelView("), "La barre monte le composant unique (#22700).")

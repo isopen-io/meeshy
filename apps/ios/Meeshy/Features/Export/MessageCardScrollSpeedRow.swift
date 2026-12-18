@@ -25,7 +25,6 @@ struct MessageCardScrollSpeedRow: View {
                     ForEach(MessageCardScrollSpeed.allCases, id: \.self) { item in
                         let selected = item == speed
                         Button {
-                            HapticFeedback.light()
                             speed = item
                         } label: {
                             Text(verbatim: item.label())
