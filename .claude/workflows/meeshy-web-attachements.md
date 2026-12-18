@@ -21,6 +21,7 @@ Un tour prend au plus `lotsMax` lots. Pour reprendre, on relance : les issues fe
 | `seulement` / `sauter` | tous / aucun | des listes de clés de lots |
 | `lotsMax` | 6 | le nombre de lots par tour |
 | `toursMax` | 4 | le nombre de tours enchaînés sans arrêt |
+| `dejaPublies` | `[]` | clés des lots dont la PR existe déjà : ils ne reçoivent pas la règle « PR en brouillon dès le premier push » (ce qui garde leur cache à la reprise) |
 | `toursRevue` | 3 | le nombre de cycles revue Fable → correction pour un lot |
 | `fusionner` | `true` | `false` laisse la PR ouverte une fois sa revue soldée |
 | `revueFinale` | `true` | la revue Fable d'ensemble en fin de tour |

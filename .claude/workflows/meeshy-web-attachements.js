@@ -66,8 +66,9 @@ const DOMAINE_TXT = {
 
 const COMMUN = `Chantier WEB « zone de saisie, pièces jointes, My Kernel et stickers ». La RÉFÉRENCE est \`apps/ios\` + \`packages/MeeshySDK\` (disposition, hiérarchie, états, gestes, libellés) ; la sémantique vient des planches (\`docs/product/panneau-d-ajout-vue-finale.md\`, \`docs/product/kernel-attachements/\`) et, pour les stickers, des issues de leurs milestones. Si le jumeau iOS d'un lot n'est pas encore livré, le web suit la planche et le code iOS actuel, et le dit dans la PR — il n'attend pas. ` +
   `NE RÉIMPLÉMENTE RIEN : avant la première ligne, inventorie dans ${BASE} ce qui fait déjà tout ou partie du lot (comportement → fichier:ligne → réutilisé, étendu, extrait ou absent) ; seul l'absent s'écrit. Le web CONSOMME \`@meeshy/shared\` (types, résolveurs du Prisme, présence) au lieu de les recopier. ` +
-  `Règles qui tiennent pour chaque lot : Cache-First et Stale-While-Revalidate (aucun spinner sur un cache non vide), mise à jour optimiste avec retour arrière, lecture hors ligne, rétrocompatibilité serveur ↔ client, conversation chiffrée de bout en bout = rien en clair vers le serveur (fail-closed), contenu protégé jamais exposé à côté de ce qui est gardé (vignette, nom, URL, transcription), les sept langues du catalogue, accessibilité (clavier, lecteur d'écran, cibles 44 px, RTL), budget de taille des fichiers (1 000–1 200 lignes) et cohésion. ` +
-  `PUBLIER AU PLUS TÔT : pousse chaque commit sur le remote dès qu'il est fait (jamais de travail local non poussé), et ouvre la PR vers ${BASE} EN BROUILLON dès le premier push du lot (titre = résultat attendu, « Refs #n ») ; les étapes suivantes poussent sur cette même PR et la passent prête à la fin.`
+  `Règles qui tiennent pour chaque lot : Cache-First et Stale-While-Revalidate (aucun spinner sur un cache non vide), mise à jour optimiste avec retour arrière, lecture hors ligne, rétrocompatibilité serveur ↔ client, conversation chiffrée de bout en bout = rien en clair vers le serveur (fail-closed), contenu protégé jamais exposé à côté de ce qui est gardé (vignette, nom, URL, transcription), les sept langues du catalogue, accessibilité (clavier, lecteur d'écran, cibles 44 px, RTL), budget de taille des fichiers (1 000–1 200 lignes) et cohésion.`
+const PUBLIER = `PUBLIER AU PLUS TÔT : pousse chaque commit sur le remote dès qu'il est fait (jamais de travail local non poussé), et ouvre la PR vers ${BASE} EN BROUILLON dès le premier push du lot (titre = résultat attendu, « Refs #n ») ; les étapes suivantes poussent sur cette même PR et la passent prête à la fin.`
+const DEJA_PUBLIES = args.dejaPublies || []
 
 const regleChemins = p => `CHEMINS : tu n'écris QUE sous ${CHEMINS[p].map(c => `\`${c}\``).join(' et ')}. Un besoin hors de ces chemins (un type partagé, une route, une clé) devient une issue « Serveur : … » sous le parapluie, et le lot reste rétrocompatible (champ absent ⇒ ancien comportement) — sauf si le lot est lui-même de plateforme « serveur ».`
 
@@ -307,7 +308,7 @@ for (let tour = 0; tour < TOURS_MAX; tour++) {
 
     phase('Développer')
     log(`Lot ${l.cle} (#${l.n}, ${l.domaine}, ${l.complexite}${l.sensible ? ', sensible' : ''}) : régime « ${modeleDev(l)} » (${modeleDev(l) === 'extra' ? 'opus' : 'sonnet, relecture opus'}), guichet ${nomModele(modeleGuichet(l))}`)
-    const notes = `${COMMUN}\n\n${SANS_CI}\n\n${consigneCi(ciAvant)}\n\n${l.notes}\n\n${regleChemins(l.plateforme)}\n${l.plateforme === 'serveur' ? PREUVE_SERVEUR : PREUVE_WEB}${l.sensible ? '\n\nLOT SENSIBLE : audit par l\'agent auditeur-adversarial avant toute fusion.' : ''}`
+    const notes = `${COMMUN}${DEJA_PUBLIES.includes(l.cle) ? '' : `\n\n${PUBLIER}`}\n\n${SANS_CI}\n\n${consigneCi(ciAvant)}\n\n${l.notes}\n\n${regleChemins(l.plateforme)}\n${l.plateforme === 'serveur' ? PREUVE_SERVEUR : PREUVE_WEB}${l.sensible ? '\n\nLOT SENSIBLE : audit par l\'agent auditeur-adversarial avant toute fusion.' : ''}`
     let dev = null
     try {
       dev = await workflow({ scriptPath: `${REPO}/.claude/workflows/meeshy-issues-dev.js` }, {
