@@ -12,7 +12,7 @@ import { parseMentions, MENTION_HANDLE_CHARS, NAME_BOUNDARY_LEFT, type MentionPa
 import type { MentionedUser } from '@meeshy/shared/types';
 import { MAX_MENTIONS_PER_MESSAGE } from '../validation/mention-list.js';
 import { MentionSuggestionFinder, type MentionSuggestion } from './mentions/mentionSuggestions';
-import { mentionableScope } from './mentions/mentionableScope';
+import { conversationMentionScope, SALON_COMMUNITY_SELECT } from './mentions/mentionableScope';
 // Importé de son module DÉFINISSANT, pas du barrel `messages-list-query` qui le
 // ré-exporte : ce dernier tire `attachmentIncludes`, donc `Prisma.validator`, ce
 // qui casse au CHARGEMENT toute suite dont le double de `@meeshy/shared/prisma/client`
@@ -277,6 +277,7 @@ export class MentionService {
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: conversationId },
       include: {
+        ...SALON_COMMUNITY_SELECT,
         participants: {
           // #14066 — une participation VIVANTE (active ET non bannie) : un banni
           // ne cite personne et ne se cite pas.
@@ -314,9 +315,9 @@ export class MentionService {
     const invalidUserIds: string[] = [];
     const errors: string[] = [];
 
-    // Même portée que la recherche (`mentionableScope`) : une suggestion n'est
+    // Même portée que la recherche (`conversationMentionScope`, #24377) : une suggestion n'est
     // jamais refusée à l'envoi (#7852).
-    switch (mentionableScope(conversation.type)) {
+    switch (conversationMentionScope(conversation)) {
       case 'interlocutor':
         for (const userId of mentionedUserIds) {
           if (memberIds.includes(userId) && userId !== senderId) {
@@ -613,12 +614,12 @@ export class MentionService {
   async canMentionUser(conversationId: string, userId: string): Promise<boolean> {
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: conversationId },
-      select: { type: true }
+      select: { type: true, ...SALON_COMMUNITY_SELECT }
     });
 
     if (!conversation) return false;
 
-    if (mentionableScope(conversation.type) === 'directory') {
+    if (conversationMentionScope(conversation) === 'directory') {
       // Un compte VIVANT seulement, et par la loi NOMMÉE : composé à la main
       // (`deletedAt: null`), ce filtre n'appariait AUCUN compte, la colonne
       // n'étant écrite par aucune création (#19799). La loi y ajoute en plus
