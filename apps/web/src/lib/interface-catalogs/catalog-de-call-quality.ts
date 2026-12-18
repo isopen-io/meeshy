@@ -21,6 +21,7 @@ const deCallQuality = {
   'call.quality.profile.wifi': 'WLAN',
   'call.quality.profile.cellular': 'Mobile Daten',
   'call.quality.profile.economy': 'Datensparmodus',
+  'call.quality.profile.degraded': 'Schwaches Netz',
   'call.quality.audioCap': 'Audio-Obergrenze',
   'call.quality.videoCap': 'Video-Obergrenze',
   'callJournal.title': 'Qualität und Netzwerk',

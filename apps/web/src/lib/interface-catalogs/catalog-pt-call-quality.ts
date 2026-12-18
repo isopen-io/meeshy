@@ -21,6 +21,7 @@ const ptCallQuality = {
   'call.quality.profile.wifi': 'Wi-Fi',
   'call.quality.profile.cellular': 'Dados móveis',
   'call.quality.profile.economy': 'Economia de dados',
+  'call.quality.profile.degraded': 'Rede fraca',
   'call.quality.audioCap': 'Limite de áudio',
   'call.quality.videoCap': 'Limite de vídeo',
   'callJournal.title': 'Qualidade e rede',

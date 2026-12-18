@@ -14,7 +14,7 @@ const call = (overrides: Partial<ActiveCall> = {}): ActiveCall => ({
 const member = (overrides: Partial<CallMember> = {}): CallMember => ({ userId: 'u-2', name: 'Nadia', avatar: null, micMuted: false, cameraOn: true, screenSharing: false, weakNetwork: false, capturing: false, link: 'connecting', ...overrides });
 
 const tick = (overrides: Partial<QualityTick> = {}, total: Partial<QualityTick['total']> = {}): QualityTick => ({
-  total: { level: 'good', packetLoss: 0.5, rtt: 120.4, jitter: 8.2, audioKbps: 30.6, videoKbps: 540.2, bytesSent: 1, bytesReceived: 2, ...total },
+  total: { level: 'good', ladder: 'good', packetLoss: 0.5, rtt: 120.4, jitter: 8.2, audioKbps: 30.6, videoKbps: 540.2, bytesSent: 1, bytesReceived: 2, ...total },
   stage: 'sending',
   codec: 'VP8',
   profile: 'wifi',
