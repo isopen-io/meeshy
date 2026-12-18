@@ -6,9 +6,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.composer.ComposerCounterState
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -22,6 +26,7 @@ internal fun ComposerCharacterCounter(state: ComposerCounterState, modifier: Mod
     val visible = state as? ComposerCounterState.Visible
     AnimatedVisibility(visible = visible != null, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
         if (visible != null) {
+            val spoken = spokenCounter(visible.spoken)
             Text(
                 text = visible.label,
                 color = if (visible.overLimit) MeeshyTheme.tokens.error else MeeshyTheme.tokens.textSecondary,
@@ -29,7 +34,15 @@ internal fun ComposerCharacterCounter(state: ComposerCounterState, modifier: Mod
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
+                modifier = Modifier.semantics { contentDescription = spoken },
             )
         }
     }
+}
+
+/** Ce que TalkBack dit du compteur (iOS `ComposerCharacterBudget.spoken`) : le reste, ou le dépassement et l'envoi éteint. */
+@Composable
+private fun spokenCounter(spoken: ComposerCounterState.Spoken): String = when (spoken) {
+    is ComposerCounterState.Spoken.Remaining -> stringResource(R.string.composer_counter_remaining_spoken, spoken.count)
+    is ComposerCounterState.Spoken.Exceeded -> stringResource(R.string.composer_counter_exceeded_spoken, spoken.count)
 }

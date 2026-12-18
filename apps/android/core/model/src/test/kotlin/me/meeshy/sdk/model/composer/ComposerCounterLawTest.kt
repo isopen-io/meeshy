@@ -13,6 +13,7 @@ class ComposerCounterLawTest {
         val near = ComposerCounterLaw.state(length = 453, maxLength = 500) as ComposerCounterState.Visible
         assertThat(near.label).isEqualTo("47")
         assertThat(near.overLimit).isFalse()
+        assertThat(near.spoken).isEqualTo(ComposerCounterState.Spoken.Remaining(47))
     }
 
     @Test fun `a la limite exacte il reste zero et rien n est depasse`() {
@@ -25,6 +26,11 @@ class ComposerCounterLawTest {
         val over = ComposerCounterLaw.state(length = 512, maxLength = 500) as ComposerCounterState.Visible
         assertThat(over.label).isEqualTo("\u221212")
         assertThat(over.overLimit).isTrue()
+    }
+
+    @Test fun `TalkBack dit le depassement en valeur absolue, jamais un nombre seul`() {
+        val over = ComposerCounterLaw.state(length = 512, maxLength = 500) as ComposerCounterState.Visible
+        assertThat(over.spoken).isEqualTo(ComposerCounterState.Spoken.Exceeded(12))
     }
 
     @Test fun `le compteur negatif disparait quand le texte repasse sous la limite moins cinquante`() {

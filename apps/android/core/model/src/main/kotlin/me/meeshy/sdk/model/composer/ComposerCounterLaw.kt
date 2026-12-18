@@ -10,6 +10,15 @@ public sealed interface ComposerCounterState {
 
         /** Le reste, ou le dépassement précédé du signe moins typographique (U+2212), jamais du trait d'union. */
         public val label: String get() = if (overLimit) "$MINUS${-remaining}" else remaining.toString()
+
+        /** Ce que TalkBack dit (iOS `ComposerCharacterBudget.spoken`) : un nombre seul ne dit ni « reste » ni « trop ». */
+        public val spoken: Spoken get() = if (overLimit) Spoken.Exceeded(-remaining) else Spoken.Remaining(remaining)
+    }
+
+    /** La phrase parlée, résolue en ressource par la couche UI : le dépassement se dit en valeur absolue. */
+    public sealed interface Spoken {
+        public data class Remaining(val count: Int) : Spoken
+        public data class Exceeded(val count: Int) : Spoken
     }
 }
 

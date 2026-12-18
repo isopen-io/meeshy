@@ -548,6 +548,18 @@ class ChatComposerParityTest {
     }
 
     @Test
+    fun `#24432 TalkBack says how many characters are left, not a bare number`() {
+        compose.setContent { Composer(draft = "a".repeat(1_953)) }
+        compose.onNodeWithContentDescription(string(R.string.composer_counter_remaining_spoken, 47)).assertExists()
+    }
+
+    @Test
+    fun `#24432 past the limit TalkBack says how many characters are too many and that sending is off`() {
+        compose.setContent { Composer(draft = "a".repeat(2_012)) }
+        compose.onNodeWithContentDescription(string(R.string.composer_counter_exceeded_spoken, 12)).assertExists()
+    }
+
+    @Test
     fun `#24432 far from the limit the counter stays hidden`() {
         compose.setContent {
             Composer(draft = "a".repeat(1_000), configuration = ComposerConfiguration.COMMENT)
