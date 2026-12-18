@@ -59,6 +59,12 @@ export type PeerLinkDeps = {
   readonly onChannel?: (channel: RTCDataChannel) => void;
   /** Le lien d'aperçu de l'appelé (#8480) : il ne fait que RECEVOIR, aucune piste ne s'y attache jamais. */
   readonly receiveOnly?: boolean;
+  /**
+   * Le lien naît RETENU (sonnerie, #24457) : l'offre reçue est appliquée et gardée, mais ni
+   * réponse ni candidat local ne partent avant `answer()` — décrocher reste le seul geste
+   * qui parle à l'appelant.
+   */
+  readonly holdAnswer?: boolean;
   /** Le réglage de la description ENVOYÉE (#8697, `call-opus-sdp.ts`) ; la description locale reste celle du navigateur. */
   readonly shapeSdp?: (sdp: string) => string;
   /** Les codecs que l'appareil encode en matériel (#19777) ; la sonde de la page par défaut, jamais attendue. */
@@ -72,6 +78,8 @@ export type PeerLinkDeps = {
 export type PeerLink = {
   /** L'offre initiale — le membre DÉJÀ dans l'appel l'envoie au nouveau venu. */
   readonly offer: () => Promise<void>;
+  /** Lève la retenue : les pistes locales sont attachées et la réponse à l'offre gardée part aussitôt. */
+  readonly answer: () => Promise<void>;
   readonly receiveDescription: (description: { readonly type: 'offer' | 'answer'; readonly sdp: string }, epoch: number) => Promise<void>;
   readonly receiveCandidate: (candidate: RTCIceCandidateInit, epoch: number) => Promise<void>;
   /** `null` coupe la caméra sans renégocier ; une piste l'active (renégocie si la ligne vidéo ne sortait pas). */
@@ -230,6 +238,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
   let restartTimer: unknown = null;
   let watchdogTimer: unknown = null;
   let relayForced = false;
+  let held = deps.holdAnswer === true;
   let servers: readonly RTCIceServer[] = deps.iceServers;
   let pendingCandidates: readonly RTCIceCandidateInit[] = [];
   let audioTransceiver: RTCRtpTransceiver | null = null;
@@ -412,7 +421,31 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
     }
   };
 
+  /** Les pistes locales, acquises après la sonnerie, prennent les lignes que l'offre gardée a liées sans elles. */
+  const attachLocalTracks = async (): Promise<void> => {
+    const audio = audioTrack();
+    if (audioTransceiver !== null && audio !== null) {
+      await audioTransceiver.sender.replaceTrack(audio);
+      audioTransceiver.direction = 'sendrecv';
+    }
+    const video = videoTrack();
+    if (videoTransceiver !== null && video !== null) {
+      await videoTransceiver.sender.replaceTrack(video);
+      videoTransceiver.direction = 'sendrecv';
+    }
+  };
+
   return {
+    answer: async () => {
+      if (closed || !held) return;
+      held = false;
+      if (pc.signalingState !== 'have-remote-offer') return;
+      await attachLocalTracks();
+      if (!everConnected) deps.onState('connecting');
+      await pc.setLocalDescription();
+      sendDescription();
+    },
+
     offer: async () => {
       if (relayMissing()) return;
       const audio = audioTrack();
@@ -429,7 +462,8 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
     receiveDescription: async (description, incomingEpoch) => {
       if (closed || isStaleEpoch(incomingEpoch, epoch) || relayMissing()) return;
       epoch = Math.max(epoch, incomingEpoch);
-      const collision = description.type === 'offer' && (makingOffer || pc.signalingState !== 'stable');
+      const replacesHeldOffer = held && pc.signalingState === 'have-remote-offer';
+      const collision = description.type === 'offer' && !replacesHeldOffer && (makingOffer || pc.signalingState !== 'stable');
       ignoreOffer = !polite && collision;
       if (ignoreOffer) return;
       await pc.setRemoteDescription(description);
@@ -438,6 +472,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
       if (audioTransceiver === null || videoTransceiver === null) await bindAnswererTracks();
       if (audioTransceiver !== null) preferOpusRed(audioTransceiver);
       if (videoTransceiver !== null) preferVideoCodecs(videoTransceiver, codecEfficiency());
+      if (held) return;
       if (!everConnected) deps.onState('connecting');
       await pc.setLocalDescription();
       sendDescription();

@@ -1,0 +1,131 @@
+import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
+
+import { decodeIceServers, type DecodedInitiated, type decodeAck } from './call-decode';
+import type { ActiveCall } from './call-store';
+import type { AcceptOptions } from './engine';
+import type { Session } from './engine-session';
+import type { EffetDuRefus, JoinSettings } from './join-flights';
+
+/**
+ * **LA SALLE REJOINTE ET L'OFFRE REÇUE PENDANT LA SONNERIE** (#24457, iso iOS :
+ * `CallIncomingRing.startRingingPipeline`, `CallManager+IncomingSignal`).
+ *
+ * Avant : le seul `call:join` de l'appelé partait au décroché, APRÈS
+ * `getUserMedia` ; l'appelant n'offrait donc qu'à ce moment-là, et le décroché
+ * payait salle + offre + réponse en série. Désormais, à la sonnerie d'un appel
+ * direct :
+ *
+ * - `call:join` part avec le marqueur additif `onRing` (la passerelle ne le
+ *   prend pas pour un décroché) : l'appelant voit arriver l'appelé et offre ;
+ * - l'offre est APPLIQUÉE et GARDÉE par un lien retenu (`holdAnswer`) : aucune
+ *   réponse, aucun candidat ne part avant le décroché ;
+ * - le micro (et la caméra d'un appel vidéo) ne s'ouvrent que si le navigateur
+ *   les a DÉJÀ accordés — jamais d'invite avant le geste.
+ *
+ * Au décroché : pistes attachées, réponse gardée envoyée, `call:join` SANS
+ * marqueur (la passerelle y lit le décroché). Un échec ici n'est jamais une
+ * fin d'appel : le chemin d'avant (média puis jointure) reprend, seul. Le lien
+ * d'aperçu (`engine-preview.ts`) reste distinct.
+ */
+
+type Ack = ReturnType<typeof decodeAck>;
+
+export type RingWarmDeps = {
+  readonly enabled: boolean;
+  readonly read: () => ActiveCall | null;
+  readonly update: (fn: (call: ActiveCall) => ActiveCall) => void;
+  readonly session: () => Session;
+  readonly generation: () => number;
+  readonly emit: (event: string, payload: unknown) => void;
+  readonly requestJoin: (callId: string, settings: JoinSettings, effetDuRefus: EffetDuRefus, options?: { readonly onRing?: boolean }) => Promise<Ack | null>;
+  /** Ouvre le média SANS jamais rien dire à l'écran en cas d'échec (une sonnerie ne finit pas sur un refus de micro). */
+  readonly acquireQuietly: (video: boolean) => Promise<MediaStream | null>;
+  /** Le micro et la caméra sont-ils DÉJÀ accordés ? Ne demande jamais rien ; absent = non. */
+  readonly mediaGranted?: (video: boolean) => Promise<boolean>;
+  /** Le lien retenu de l'appelant, créé à la réception de son offre. */
+  readonly heldLink: () => { readonly stream: MediaStream; readonly answer: () => Promise<void> } | null;
+  readonly createStream: (tracks: readonly MediaStreamTrack[]) => MediaStream;
+  /** Rend un média ouvert pour une sonnerie qui n'est plus : pistes arrêtées, caméra relâchée. */
+  readonly discard: (stream: MediaStream) => void;
+  readonly setIceServers: (servers: readonly RTCIceServer[]) => void;
+};
+
+export type RingWarm = {
+  readonly start: (event: DecodedInitiated) => void;
+  /** Un `call:signal` de l'appelant en sonnerie : à garder ? */
+  readonly holds: (call: ActiveCall, from: string) => boolean;
+  /** Le média ouvert pendant la sonnerie, s'il y en a un ; `null` : le décroché l'ouvre lui-même. */
+  readonly media: (video: boolean) => Promise<MediaStream | null>;
+  /** Décroché : pistes sur le lien retenu, réponse partie, flux distants montrés. */
+  readonly pickUp: (stream: MediaStream, options: AcceptOptions | undefined) => void;
+  /** Ce que le décroché doit corriger auprès de la ligne que la sonnerie a déjà annoncée. */
+  readonly corrections: (callId: string, stream: MediaStream, micMuted: boolean) => void;
+};
+
+export function createRingWarm(deps: RingWarmDeps): RingWarm {
+  let warmCallId: string | null = null;
+  let joined = false;
+  let pending: Promise<MediaStream | null> | null = null;
+
+  const openMedia = async (callId: string, token: number, video: boolean): Promise<MediaStream | null> => {
+    const granted = await deps.mediaGranted?.(video).catch(() => false);
+    if (granted !== true || token !== deps.generation() || deps.read()?.callId !== callId) return null;
+    const stream = await deps.acquireQuietly(video);
+    if (stream === null) return null;
+    if (token === deps.generation() && deps.read()?.callId === callId) return stream;
+    deps.discard(stream);
+    return null;
+  };
+
+  const joinRoom = async (callId: string, token: number, video: boolean): Promise<void> => {
+    const ack = await deps.requestJoin(callId, { audioEnabled: true, videoEnabled: video }, 'laisse-l-appel-vivant', { onRing: true });
+    if (ack === null || !ack.ok || token !== deps.generation() || warmCallId !== callId) return;
+    joined = true;
+    const servers = decodeIceServers(ack.data.iceServers);
+    if (servers !== null) deps.setIceServers(servers);
+  };
+
+  return {
+    start: (event) => {
+      if (!deps.enabled || event.isGroup) return;
+      warmCallId = event.callId;
+      joined = false;
+      const token = deps.generation();
+      const video = event.media === 'video';
+      void joinRoom(event.callId, token, video);
+      pending = openMedia(event.callId, token, video);
+    },
+
+    holds: (call, from) => deps.enabled && call.callId !== null && call.callId === warmCallId && !call.isGroup && from === call.initiatorId,
+
+    media: async (video) => {
+      const opened = await pending;
+      pending = null;
+      if (opened === null) return null;
+      if (video || opened.getVideoTracks().length === 0) return opened;
+      for (const camera of opened.getVideoTracks()) {
+        opened.removeTrack(camera);
+        camera.stop();
+      }
+      return opened;
+    },
+
+    pickUp: (stream, options) => {
+      const held = deps.heldLink();
+      const wanted = options?.audioOnly === true ? stream.getAudioTracks() : stream.getTracks();
+      if (held !== null) for (const track of wanted) held.stream.addTrack(track);
+      for (const [userId, remote] of deps.session().heldRemote) {
+        deps.update((call) => ({ ...call, remoteStreams: { ...call.remoteStreams, [userId]: deps.createStream(remote.getTracks()) } }));
+      }
+      deps.session().heldRemote.clear();
+      if (held !== null) void held.answer().catch(() => undefined);
+    },
+
+    corrections: (callId, stream, micMuted) => {
+      if (!joined || warmCallId !== callId) return;
+      const call = deps.read();
+      if (micMuted) deps.emit(CLIENT_EVENTS.CALL_TOGGLE_AUDIO, { callId, enabled: false });
+      if (call?.media === 'video' && stream.getVideoTracks().length === 0) deps.emit(CLIENT_EVENTS.CALL_TOGGLE_VIDEO, { callId, enabled: false });
+    },
+  };
+}

@@ -117,6 +117,10 @@ export type CallEngineDeps = {
   readonly viewerId: () => string;
   readonly fetchActiveCallId: (conversationId: string) => Promise<string | null>;
   readonly acquireMedia: (options: { readonly video: boolean; readonly facing: Facing; readonly onCameraFailed?: (failure: MediaFailure) => void }) => Promise<MediaStream>;
+  /** Le micro (et la caméra d'un appel vidéo) sont-ils DÉJÀ accordés ? Ne demande jamais rien (#24457) ; absent = non. */
+  /** La sonnerie rejoint la salle et garde l'offre (#24457) ; `false` rend le chemin d'avant (tout au décroché). */
+  readonly ringWarmup?: boolean;
+  readonly mediaGranted?: (video: boolean) => Promise<boolean>;
   readonly acquireCamera: (facing: Facing) => Promise<MediaStreamTrack>;
   /** Une caméra EXIGÉE par son identifiant (#9094, `acquireChosenInput`). */
   readonly acquireCameraDevice: (deviceId: string) => Promise<MediaStreamTrack>;
@@ -197,6 +201,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const { store } = deps;
   let session = emptySession();
   let localStream: MediaStream | null = null;
+  let ringStream: MediaStream | null = null;
   let endedTimer: unknown = null;
   let generation = 0;
   const joinFlights = createJoinFlights();
@@ -253,6 +258,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     extras.releaseShareCamera();
     stopStream(localStream);
     localStream = null;
+    ringStream = null;
   };
 
   /** Le micro obtenu par un appel déjà raccroché : rendu aussitôt, jamais adopté (#3575). */
@@ -419,7 +425,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const existing = session.links.get(userId);
     if (existing !== undefined) return existing;
     const call = read();
-    const stream = localStream;
+    const held = call?.phase.kind === 'incoming';
+    const stream = held ? (ringStream ??= deps.createStream([])) : localStream;
     if (call === null || call.callId === null || stream === null) return null;
     const callId = call.callId;
     const token = generation;
@@ -428,12 +435,17 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       remoteUserId: userId,
       iceServers: session.iceServers,
       localStream: stream,
+      ...(held ? { holdAnswer: true } : {}),
       send: (signal: OutgoingSignal) => {
         if (token !== generation) return;
         emit(CLIENT_EVENTS.CALL_SIGNAL, { callId, signal: { ...signal, from: deps.viewerId(), to: userId } });
       },
       onRemoteStream: (remote) => {
         if (token !== generation) return;
+        if (held && read()?.phase.kind === 'incoming') {
+          session.heldRemote.set(userId, remote);
+          return;
+        }
         update((current) => ({ ...current, remoteStreams: { ...current.remoteStreams, [userId]: deps.createStream(remote.getTracks()) } }));
       },
       onState: (state) => {
@@ -494,16 +506,16 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const mediaSettings = (stream: MediaStream): JoinSettings => ({ audioEnabled: !micMuted(), videoEnabled: stream.getVideoTracks().length > 0 });
 
   /** Le flux d'un appel abandonné pendant l'attente n'est jamais adopté ni son échec rendu : l'appelant le rend (#3575). */
-  const acquire = async (video: boolean, facing: Facing): Promise<MediaStream | null> => {
+  const acquire = async (video: boolean, facing: Facing, quiet = false): Promise<MediaStream | null> => {
     const token = generation;
     try {
-      const stream = await deps.acquireMedia({ video, facing, onCameraFailed: (failure) => showNotice(controlState.notices, { kind: 'camera-failed', failure }) });
+      const stream = await deps.acquireMedia({ video, facing, ...(quiet ? {} : { onCameraFailed: (failure: MediaFailure) => showNotice(controlState.notices, { kind: 'camera-failed', failure }) }) });
       for (const track of stream.getAudioTracks()) track.enabled = !micMuted();
       for (const camera of stream.getVideoTracks()) swapTrack(stream, camera, await withEffects(camera));
       if (token === generation) localStream = stream;
       return stream;
     } catch (error) {
-      if (token === generation) finish(mediaFailureOf(error) === 'permission' ? 'permission' : 'failed', 'media');
+      if (!quiet && token === generation) finish(mediaFailureOf(error) === 'permission' ? 'permission' : 'failed', 'media');
       return null;
     }
   };
@@ -541,9 +553,9 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
    * dû part alors UNE fois, après l'accusé, si la passerelle a pu admettre la jointure — jamais avant,
    * où il croiserait la participation qu'elle crée, ni sur une nouvelle jointure du même appel.
    */
-  const requestJoin = async (callId: string, settings: JoinSettings, effetDuRefus: EffetDuRefus): Promise<ReturnType<typeof decodeAck> | null> => {
+  const requestJoin = async (callId: string, settings: JoinSettings, effetDuRefus: EffetDuRefus, options?: { readonly onRing?: boolean }): Promise<ReturnType<typeof decodeAck> | null> => {
     const ticket = joinFlights.begin(callId, effetDuRefus);
-    const ack = decodeAck(await request(CLIENT_EVENTS.CALL_JOIN, { callId, settings }));
+    const ack = decodeAck(await request(CLIENT_EVENTS.CALL_JOIN, { callId, ...(options?.onRing === true ? { onRing: true } : {}), settings }));
     const current = read();
     const settled = joinFlights.settle(ticket, ack, current !== null && isCallLive(current) ? current.callId : null);
     if (settled.depart !== null) void departures.pay(callId, settled.depart);
@@ -659,7 +671,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const onSignal = async (payload: unknown): Promise<void> => {
     const signal = decodeSignal(payload);
     const call = read();
-    if (signal === null || call === null || call.callId !== signal.callId || call.phase.kind === 'ended' || call.phase.kind === 'incoming') return;
+    if (signal === null || call === null || call.callId !== signal.callId || call.phase.kind === 'ended') return;
+    if (call.phase.kind === 'incoming' && !ring.holds(call, signal.from)) return;
     if (signal.to !== deps.viewerId() || signal.from === deps.viewerId()) return;
     if (call.members[signal.from] === undefined) remember({ userId: signal.from, name: '', avatar: null }, null);
     if (isFreshLinkOffer(signal, call.members[signal.from]?.link)) dropLink(signal.from);
@@ -904,6 +917,23 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     mediaSettings,
     remember,
     ringing: preview.ringing,
+    warm: {
+      enabled: deps.ringWarmup !== false,
+      emit,
+      acquireQuietly: (video) => acquire(video, 'user', true),
+      ...(deps.mediaGranted === undefined ? {} : { mediaGranted: deps.mediaGranted }),
+      heldLink: () => {
+        const stream = ringStream;
+        const link = session.links.get(read()?.initiatorId ?? '');
+        return stream === null || link === undefined ? null : { stream, answer: link.answer };
+      },
+      createStream: deps.createStream,
+      discard: releaseStale,
+      setIceServers: (servers) => {
+        session.iceServers = servers;
+        for (const link of session.links.values()) link.setIceServers(servers);
+      },
+    },
   });
   const { incoming, accept, decline, answerWaiting, declineWaiting } = ring;
 
