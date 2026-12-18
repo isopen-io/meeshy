@@ -196,6 +196,7 @@
     <string name="composer_attach_sticker">ملصق</string>
     <string name="composer_chip_kind_location">موقع</string>
     <string name="composer_drop_unnamedItem">عنصر بلا اسم</string>
+    <string name="composer_effect_notice">تأثير مفعّل · %1$s</string>
     <plurals name="composer_effects_active">
         <item quantity="zero">%1$d تأثيرات نشطة</item>
         <item quantity="one">%1$d تأثير نشط</item>
@@ -206,6 +207,9 @@
     </plurals>
     <string name="composer_emoji_large">فتح الرموز التعبيرية بالحجم الكبير</string>
     <string name="composer_mention_door">إشارة</string>
+    <string name="composer_protection_notice_blurred">التمويه مفعّل</string>
+    <string name="composer_protection_notice_ephemeral">الوضع المؤقت مفعّل · %1$s</string>
+    <string name="composer_protection_notice_view_once">العرض لمرة واحدة مفعّل</string>
     <string name="composer_recent_accessDenied">تم رفض الوصول إلى الصور</string>
     <string name="composer_recent_accessDenied_hint">اضغط لفتح الإعدادات</string>
     <string name="composer_recent_add">إضافة</string>
@@ -218,6 +222,8 @@
     <string name="composer_recent_select">تحديد</string>
     <string name="composer_reduce">تصغير</string>
     <string name="composer_save_edit">حفظ التعديلات</string>
+    <string name="composer_text_emojis_insert">إدراج %1$s</string>
+    <string name="composer_text_emojis_row">رموز تعبيرية مقترحة</string>
     <string name="composer_wand_appearance">الظهور</string>
     <string name="composer_wand_continuous">مستمر</string>
     <string name="composer_wand_ephemeral">مؤقت</string>

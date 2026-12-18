@@ -98,9 +98,13 @@ class KernelLeaveAndCountHostTest {
 
     private fun shows(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 
-    /** Le dernier point se remplit sous les yeux avant que le code parte : l'horloge passe ce battement, comme N12. */
+    /**
+     * Le dernier point se remplit sous les yeux avant que le code parte : l'horloge passe ce battement, comme N12. Sous
+     * l'en-tête et la rangée des dossiers, les dernières rangées du pavé passent sous le bas de l'écran de Robolectric :
+     * un appui hors de la fenêtre ne touche rien, donc chaque touche est d'abord amenée à l'écran (run 50380446671).
+     */
     private fun type(code: String) {
-        code.forEach { compose.onNodeWithContentDescription(it.toString()).performClick() }
+        code.forEach { compose.onNodeWithContentDescription(it.toString()).performScrollTo().performClick() }
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
     }

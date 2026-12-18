@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "composer.protection.notice.view_once", "androidName": "composer_protection_notice_view_once", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.protection.notice.blurred", "androidName": "composer_protection_notice_blurred", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.protection.notice.ephemeral", "androidName": "composer_protection_notice_ephemeral", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.effect.notice", "androidName": "composer_effect_notice", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.textEmojis.insert", "androidName": "composer_text_emojis_insert", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.textEmojis.row", "androidName": "composer_text_emojis_row", "status": "adopted" }
+      ]
+    }
+  }
+}

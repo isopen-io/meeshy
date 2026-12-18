@@ -181,6 +181,7 @@
     <string name="composer_attach_sticker">Sticker</string>
     <string name="composer_chip_kind_location">LIEU</string>
     <string name="composer_drop_unnamedItem">élément sans nom</string>
+    <string name="composer_effect_notice">Effet armé · %1$s</string>
     <plurals name="composer_effects_active">
         <item quantity="one">%1$d effet actif</item>
         <item quantity="many">%1$d effets actifs</item>
@@ -188,6 +189,9 @@
     </plurals>
     <string name="composer_emoji_large">Ouvrir les emojis en grand</string>
     <string name="composer_mention_door">Mentionner</string>
+    <string name="composer_protection_notice_blurred">Flou armé</string>
+    <string name="composer_protection_notice_ephemeral">Éphémère armé · %1$s</string>
+    <string name="composer_protection_notice_view_once">Vue unique armée</string>
     <string name="composer_recent_accessDenied">Accès aux photos refusé</string>
     <string name="composer_recent_accessDenied_hint">Toucher pour ouvrir les Réglages</string>
     <string name="composer_recent_add">Ajouter</string>
@@ -200,6 +204,8 @@
     <string name="composer_recent_select">Sélectionner</string>
     <string name="composer_reduce">Réduire</string>
     <string name="composer_save_edit">Enregistrer les modifications</string>
+    <string name="composer_text_emojis_insert">Insérer %1$s</string>
+    <string name="composer_text_emojis_row">Emojis suggérés</string>
     <string name="composer_wand_appearance">Apparition</string>
     <string name="composer_wand_continuous">En continu</string>
     <string name="composer_wand_ephemeral">Éphémère</string>
