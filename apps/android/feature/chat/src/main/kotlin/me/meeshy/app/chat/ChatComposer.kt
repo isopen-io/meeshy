@@ -215,14 +215,26 @@ internal fun ChatComposer(
     var cameraChooserOpen by remember { mutableStateOf(false) }
     me.meeshy.app.chat.camera.ComposerCameraPrewarm(offered = configuration.offers(ComposerCapability.CAMERA))
     val stickerSheet = LocalComposerStickerSheet.current
-    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, onPollRequest != null) {
+    // La feuille de stickers a UNE porte, à tout palier : sa tuile dans le panneau de (+) (iOS : l'onglet Stickers du tiroir).
+    val offersStickers = stickerSheet != null && affordances.canSendImages && configuration.offers(ComposerCapability.STICKER)
+    val canCapture = affordances.canSendImages || affordances.canSendVideos
+    // Une modification n'enregistre que son texte (`ChatComposerController.send`) : rien ne s'y joint, donc ni (+), ni
+    // caméra, ni photothèque tant qu'elle dure — une pièce ajoutée partirait en silence avec le message suivant.
+    val joinsPieces = !isEditing
+    val offersCamera = joinsPieces && canCapture && configuration.offers(ComposerCapability.CAMERA)
+    val offersLibrary = joinsPieces && canCapture && configuration.offers(ComposerCapability.PHOTO_LIBRARY)
+    // La caméra garde un chemin VISIBLE (G5, loi 1) : sa tuile dans le panneau, quand l'icône photo du champ a cédé sa
+    // place au texte d'une ligne étroite ou à la langue du champ en focus.
+    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, onPollRequest != null, offersStickers, offersCamera) {
         ComposerAttachmentLadder.tiles(
             affordances,
             hasRecentMediaStrip = true,
             showContact = guestAllowance.offersContactsAndPlaces,
             showLocation = onLocationRequest != null,
             showPoll = onPollRequest != null,
+            showSticker = offersStickers,
             configuration = configuration,
+            showCamera = offersCamera,
         )
     }
     val drawerTabs = remember(ladderTiles, affordances, configuration) {
@@ -338,10 +350,17 @@ internal fun ChatComposer(
             },
         )
     }
-    val showMic = !isEditing && draft.isBlank() && clipboardContent == null && !hasPendingAttachments && affordances.canSendAudios &&
+    // Le texte ne retire pas le micro : c'est la loi de la ligne qui le fait partir, au palier long (B1, B2). Le retirer
+    // au premier caractère déplaçait la baguette et changeait la hauteur de la barre sur un téléphone étroit (#24556).
+    val showMic = !isEditing && clipboardContent == null && !hasPendingAttachments && affordances.canSendAudios &&
         configuration.offers(ComposerCapability.VOICE)
-    val canCapture = affordances.canSendImages || affordances.canSendVideos
+    LaunchedEffect(joinsPieces) { if (!joinsPieces && dock.attachmentPanelOpen) dock.closePanels() }
     val interact = hostCallbacks.onAnyInteraction
+    val openCamera: (() -> Unit)? = if (offersCamera) {
+        { interact(); cameraChooserOpen = true }
+    } else {
+        null
+    }
     val reportLaunchConsumed by rememberUpdatedState(onAutoLaunchConsumed)
     LaunchedEffect(autoLaunch) {
         when (autoLaunch ?: return@LaunchedEffect) {
@@ -365,7 +384,7 @@ internal fun ChatComposer(
         onSend()
     }
     var stickerSheetOpen by rememberSaveable { mutableStateOf(false) }
-    val openStickers: (() -> Unit)? = if (stickerSheet != null && affordances.canSendImages && configuration.offers(ComposerCapability.STICKER)) {
+    val openStickers: (() -> Unit)? = if (offersStickers) {
         { interact(); haptics.light(); stickerSheetOpen = true }
     } else {
         null
@@ -404,7 +423,7 @@ internal fun ChatComposer(
             effects = !isEditing && wandOffer(configuration).offersAnything,
             emoji = affordances.canSendText && configuration.offers(ComposerCapability.EMOJI),
             mentions = offersMentions,
-            camera = canCapture && configuration.offers(ComposerCapability.CAMERA),
+            camera = offersCamera,
             language = configuration.offers(ComposerCapability.LANGUAGE),
         ),
         editing = isEditing,
@@ -484,6 +503,7 @@ internal fun ChatComposer(
                     }
                     ComposerWandMenuPanel(
                         rows = ComposerWandMenu.rows(page, effects, wandOffer(configuration)),
+                        maxHeight = composerBandCeiling(),
                         accentColor = accentColor,
                         onRow = { row ->
                             interact()
@@ -553,8 +573,8 @@ internal fun ChatComposer(
                                 modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
                             )
                         }
-                        val stickerDoor = if (line.placement.stickerOnRight) toggleEmojiRail else openStickers
-                        val hasSticker = stickerDoor != null
+                        // C1 : le sticker ne paraît à droite qu'au palier long, où l'emoji du champ y est monté.
+                        val hasSticker = line.placement.stickerOnRight
                         ComposerInputRow(
                             fieldValue = fieldValue,
                             placement = line.placement,
@@ -569,7 +589,7 @@ internal fun ChatComposer(
                                 hasSticker = hasSticker,
                                 emojiKeyboard = emojiPickerOpen,
                             ),
-                            showsPlus = drawerTabs.isNotEmpty(),
+                            showsPlus = joinsPieces && drawerTabs.isNotEmpty(),
                             attachmentCount = ComposerPlusBadge.count(pendingAttachmentCount),
                             attachmentTrayOpen = attachmentTrayOpen,
                             hasSomethingToSend = hasContent || isEditing,
@@ -620,17 +640,12 @@ internal fun ChatComposer(
                                     awaitingHostEmpty = true
                                     onSend()
                                 },
-                                onCamera = if (canCapture && configuration.offers(ComposerCapability.CAMERA)) {
-                                    { interact(); cameraChooserOpen = true }
-                                } else {
-                                    null
-                                },
-                                onLibrary = if (canCapture && configuration.offers(ComposerCapability.PHOTO_LIBRARY)) {
+                                onCamera = openCamera,
+                                onLibrary = if (offersLibrary) {
                                     { interact(); openPhotos() }
                                 } else {
                                     null
                                 },
-                                onSticker = stickerDoor,
                                 reduce = reduce,
                             ),
                             focusRequester = focusRequester,
@@ -657,7 +672,7 @@ internal fun ChatComposer(
                         )
                     }
                 }
-                if (attachmentTrayOpen && drawerTabs.isNotEmpty() && !voice.isRecording && !affordances.isReadOnly) {
+                if (attachmentTrayOpen && joinsPieces && drawerTabs.isNotEmpty() && !voice.isRecording && !affordances.isReadOnly) {
                     val recentStrip: @Composable () -> Unit = {
                         ComposerRecentMedia(
                             canCapture = canCapture,
@@ -702,7 +717,8 @@ internal fun ChatComposer(
                                 AttachmentTileKind.Location -> onLocationRequest?.invoke()
                                 AttachmentTileKind.Contact -> pickContactCard()
                                 AttachmentTileKind.Poll -> onPollRequest?.invoke()
-                                AttachmentTileKind.Camera, AttachmentTileKind.Sticker -> Unit
+                                AttachmentTileKind.Sticker -> openStickers?.invoke()
+                                AttachmentTileKind.Camera -> openCamera?.invoke()
                             }
                         },
                     )

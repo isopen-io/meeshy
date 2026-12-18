@@ -34,18 +34,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.composer.ComposerMinimizeLaw
 import me.meeshy.sdk.model.composer.ComposerMinimizeOutcome
+import me.meeshy.sdk.model.composer.ComposerOneLineGeometry
 import me.meeshy.ui.component.kit.MeeshyBadge
 import me.meeshy.ui.component.kit.MeeshyBadgeAnchor
 import me.meeshy.ui.component.kit.MeeshyBadgeContent
@@ -54,6 +58,7 @@ import me.meeshy.ui.component.kit.MeeshyBadgeSize
 import me.meeshy.ui.component.kit.MeeshyBadgeSurface
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshyControlSize
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -148,23 +153,28 @@ internal fun ComposerHoldDoor(
 
 /**
  * **La baguette** (E1, E5) : toucher ouvre le menu des effets ; elle porte la couleur de ce qui est armé et le compte
- * des effets (pastille du kit). Ouverte, elle se dit sélectionnée.
+ * des effets (pastille du kit). Ouverte, elle se dit sélectionnée ; armée, elle DIT combien d'effets partent avec le
+ * message (iOS `accessibilityValue(ComposerWandCopy.armed)`) — la teinte seule n'est qu'une couleur, et la pastille,
+ * qui la redoublerait en nombre nu, sort de l'arbre d'accessibilité.
  */
 @Composable
 internal fun ComposerWandButton(count: Int, tint: Color, isOpen: Boolean, onTap: () -> Unit) {
     val label = stringResource(R.string.chat_effects_open)
+    val armed = if (count > 0) pluralStringResource(R.plurals.composer_effects_active, count, count) else null
     val haptics = rememberMeeshyHaptics()
     MeeshyBadgeAnchor(
         cutout = Color.Transparent,
         badge = {
             if (count > 0) {
-                MeeshyBadge(
-                    MeeshyBadgeContent.Count(count),
-                    surface = MeeshyBadgeSurface.Solid,
-                    kind = MeeshyBadgeKind.Accent,
-                    tint = tint,
-                    size = MeeshyBadgeSize.S18,
-                )
+                Box(Modifier.clearAndSetSemantics { }) {
+                    MeeshyBadge(
+                        MeeshyBadgeContent.Count(count),
+                        surface = MeeshyBadgeSurface.Solid,
+                        kind = MeeshyBadgeKind.Accent,
+                        tint = tint,
+                        size = MeeshyBadgeSize.S18,
+                    )
+                }
             }
         },
     ) {
@@ -176,6 +186,7 @@ internal fun ComposerWandButton(count: Int, tint: Color, isOpen: Boolean, onTap:
                 .semantics {
                     contentDescription = label
                     selected = isOpen
+                    if (armed != null) stateDescription = armed
                 }
                 .testTag(COMPOSER_WAND_TAG),
             contentAlignment = Alignment.Center,
@@ -238,7 +249,7 @@ internal fun ComposerSaveEditButton(accentColor: Color, enabled: Boolean, onSave
 
 /**
  * **La rangée d'emojis** (F1) : posée dans la bande au-dessus du champ par l'icône emoji ; toucher un emoji l'insère au
- * curseur, le (+) fixe à droite ouvre le panneau d'emojis en grand.
+ * curseur, le (+) fixe à droite ouvre le panneau d'emojis en grand. Chaque cellule tient le plancher tactile d'Android.
  */
 @Composable
 internal fun ComposerEmojiRail(emojis: List<String>, onInsert: (String) -> Unit, onMore: () -> Unit) {
@@ -249,7 +260,7 @@ internal fun ComposerEmojiRail(emojis: List<String>, onInsert: (String) -> Unit,
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = MeeshySpacing.sm, end = MeeshySpacing.sm, top = MeeshySpacing.sm)
-            .height(DOOR_SIZE)
+            .height(RAIL_CELL)
             .composerInnerGlass(shape)
             .testTag(COMPOSER_EMOJI_RAIL_TAG),
         verticalAlignment = Alignment.CenterVertically,
@@ -263,7 +274,7 @@ internal fun ComposerEmojiRail(emojis: List<String>, onInsert: (String) -> Unit,
             items(shown, key = { it }) { emoji ->
                 Box(
                     modifier = Modifier
-                        .size(DOOR_SIZE)
+                        .size(RAIL_CELL)
                         .clip(CircleShape)
                         .clickable(role = Role.Button) { onInsert(emoji) },
                     contentAlignment = Alignment.Center,
@@ -274,7 +285,7 @@ internal fun ComposerEmojiRail(emojis: List<String>, onInsert: (String) -> Unit,
         }
         Box(
             modifier = Modifier
-                .size(DOOR_SIZE)
+                .size(RAIL_CELL)
                 .clip(CircleShape)
                 .clickable(role = Role.Button, onClick = onMore)
                 .semantics { contentDescription = moreLabel },
@@ -288,7 +299,8 @@ internal fun ComposerEmojiRail(emojis: List<String>, onInsert: (String) -> Unit,
 internal const val COMPOSER_WAND_TAG: String = "composer-wand"
 internal const val COMPOSER_EMOJI_RAIL_TAG: String = "composer-emoji-rail"
 
-private val DOOR_SIZE = 44.dp
+private val DOOR_SIZE = ComposerOneLineGeometry.FIELD_DOOR_DP.dp
+private val RAIL_CELL = MeeshyControlSize.minTouchTarget
 private val GLYPH_SIZE = 19.dp
 private val SAVE_GLYPH_SIZE = 30.dp
 private const val MENTION_INK_ALPHA = 0.28f
