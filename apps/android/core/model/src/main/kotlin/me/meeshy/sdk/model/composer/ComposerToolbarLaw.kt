@@ -13,13 +13,9 @@ public sealed interface ComposerIconTint {
 }
 
 /**
- * Les lois pures de la barre d'outils du composeur, portées d'iOS (`ComposerProtection`,
- * `ComposerIconTint`, `ComposerActionSlot.textStickerWordLimit`).
+ * Les lois pures des outils du composeur, portées d'iOS (`ComposerProtection`, `ComposerIconTint`).
  */
 public object ComposerToolbarLaw {
-    /** Au-delà de ce nombre de mots, la touche Retour redevient « retour à la ligne ». */
-    public const val RETURN_SENDS_WORD_LIMIT: Int = 7
-
     /** La protection dominante d'un jeu de drapeaux : éphémère > vue unique > flou. */
     public fun dominant(flags: Long): ComposerProtection? = when {
         MessageEffectFlags.has(flags, MessageEffectFlags.EPHEMERAL) -> ComposerProtection.EPHEMERAL
@@ -54,9 +50,6 @@ public object ComposerToolbarLaw {
 
     /** Le nombre de mots d'un texte (séparés par des blancs). */
     public fun wordCount(text: String): Int = text.split(Regex("\\s+")).count { it.isNotEmpty() }
-
-    /** La touche Retour envoie tant que le texte tient en [RETURN_SENDS_WORD_LIMIT] mots. */
-    public fun returnSends(text: String): Boolean = wordCount(text) <= RETURN_SENDS_WORD_LIMIT
 
     /** Les emojis par défaut de la bande rapide, après les plus utilisés. */
     public val QUICK_EMOJI_DEFAULTS: List<String> = listOf("😂", "❤️", "👍", "😮", "😢", "🔥")

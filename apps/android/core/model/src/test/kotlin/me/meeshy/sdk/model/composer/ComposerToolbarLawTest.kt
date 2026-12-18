@@ -33,11 +33,9 @@ class ComposerToolbarLawTest {
         assertThat(ComposerToolbarLaw.veilToggles(blur, ComposerProtection.EPHEMERAL)).containsExactly(eph)
     }
 
-    @Test fun `la touche retour envoie jusqu'a sept mots`() {
-        assertThat(ComposerToolbarLaw.returnSends("un deux trois quatre cinq six sept")).isTrue()
-        assertThat(ComposerToolbarLaw.returnSends("un deux trois quatre cinq six sept huit")).isFalse()
-        assertThat(ComposerToolbarLaw.returnSends("")).isTrue()
+    @Test fun `les mots se comptent entre les blancs`() {
         assertThat(ComposerToolbarLaw.wordCount("  a \n b  ")).isEqualTo(2)
+        assertThat(ComposerToolbarLaw.wordCount("")).isEqualTo(0)
     }
 
     @Test fun `la bande rapide sert les recents puis les defauts sans doublon`() {

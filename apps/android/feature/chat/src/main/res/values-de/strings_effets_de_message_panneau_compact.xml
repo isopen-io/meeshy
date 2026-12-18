@@ -10,7 +10,5 @@
     <string name="chat_effects_panel_pulse">Puls</string>
     <string name="chat_effects_panel_rainbow">Regenbogen</string>
     <string name="chat_effects_panel_sparkle">Funkeln</string>
-    <string name="chat_effects_panel_section_entry">Eingangsanimation</string>
-    <string name="chat_effects_panel_section_permanent">Dauerhafter Effekt</string>
     <string name="chat_effects_panel_clear_all">Alles löschen</string>
 </resources>
