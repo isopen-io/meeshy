@@ -671,7 +671,6 @@
     <string name="security_verify_standing_partial">Queda un dispositivo por verificar</string>
     <string name="security_verify_standing_unverified">No verificado</string>
     <string name="security_verify_standing_verified">Verificado</string>
-    <string name="security_verify_title">Cifrado de extremo a extremo</string>
     <string name="security_verify_unavailable_description">La verificación del número de seguridad estará disponible cuando ambos participantes hayan intercambiado sus claves de cifrado.</string>
     <string name="security_verify_unavailable_title">Verificación no disponible</string>
     <string name="sentiment_very_negative">Muy negativo</string>

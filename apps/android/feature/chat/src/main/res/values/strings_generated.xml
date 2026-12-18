@@ -664,7 +664,6 @@
     <string name="security_verify_standing_partial">One device is still unverified</string>
     <string name="security_verify_standing_unverified">Not verified</string>
     <string name="security_verify_standing_verified">Verified</string>
-    <string name="security_verify_title">End-to-end encryption</string>
     <string name="security_verify_unavailable_description">Safety number verification will be available once both participants have exchanged their encryption keys.</string>
     <string name="security_verify_unavailable_title">Verification unavailable</string>
     <string name="sentiment_very_negative">Very negative</string>
