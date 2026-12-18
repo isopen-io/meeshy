@@ -46,12 +46,11 @@ loi des 44 pt est une dimension 5.
 
 **Mesuré dans un Chromium réel, avant et après, aux quatre largeurs :**
 
-| largeur | champ AVANT | portes | champ APRÈS | portes |
-|---|---|---|---|---|
-| **320 px** | **14 px** ✗ | 5 | **102 px** ✓ | 2 |
-| 375 px | 69 px ✓ | 5 | **69 px** ✓ | 5 |
-| 390 px | 84 px ✓ | 5 | **84 px** ✓ | 5 |
-| 430 px | 124 px ✓ | 5 | **124 px** ✓ | 5 |
+| largeur | champ AVANT | champ APRÈS | portes | rangée | verdict |
+|---|---|---|---|---|---|
+| **320 px** | **14 px** ✗ | **58 px** | 5 → 4 | 68 px | ✓ |
+| 375 px | 69 px | **69 px** | 5 → 5 | 68 px | inchangé |
+| 390 px | 84 px | **84 px** | 5 → 5 | 68 px | inchangé |
 
 **Rien ne change sur aucun appareil courant** — les iPhone sont tous ≥ 375 px, et
 le jumeau `ComposerOneLineLayout.swift`, qui n'a pas non plus de dimension de
@@ -59,23 +58,38 @@ largeur, ne rend donc le défaut sur aucun d'eux. Le web, à 320 px, le payait
 seul : c'est pourquoi le correctif reste au web et ne crée pas de divergence de
 miroir.
 
-### Ce que le correctif NE fait pas
+### Le premier correctif était faux, et c'est la CI qui l'a dit
 
-Il ne dessine aucune disposition nouvelle. La loi savait déjà se délester — à
-`long` le micro part, la baguette monte au-dessus de `(+)`, l'emoji devient le
-sticker de droite ; à `veryLong` le `@` monte à son tour. Il ne manquait qu'une
-seconde RAISON de déclencher cet ordre. Le palier retenu est donc le plus haut
-des deux, celui du texte et celui de la place
-(`RANK[byWidth] > RANK[context.stage] ? byWidth : context.stage`) : la largeur
-déleste, elle ne recharge jamais une ligne que le texte a dépouillée.
+La loi sait se délester — à `long` le micro part, **la baguette monte au-dessus
+de `(+)`**, l'emoji devient le sticker de droite. Faire de la largeur une
+seconde raison de monter d'un palier paraissait donc gratuit : aucun arrangement
+nouveau, aucun vocabulaire nouveau. Les 29 témoins étaient verts, et le champ
+passait de 14 à 102 px dans un navigateur réel.
 
-Et **le besoin se compte sur les portes OFFERTES**, jamais sur un littéral
-« cinq portes » : la loi interroge le placement qu'elle POSERAIT à ce palier et
-compte ses portes, se servant d'elle-même comme oracle. Une conversation sans
-caméra ni mention tient au repos à 320 px — sous témoin.
+**`check-thread-chrome` a rendu 110 px là où il en autorise 72.** Promouvoir la
+baguette lui donne une COLONNE, et une colonne est une seconde rangée : la barre
+ne tenait plus sur une ligne au repos (§ A). Le correctif réparait une loi en
+cassant l'autre, en réutilisant un état parfaitement dessiné — simplement
+dessiné pour une AUTRE cause.
 
-Une largeur de `0` (pas encore mesurée) ne déleste rien : un délestage à tort
-coûte une porte que la planche met au repos.
+> **Un ordre de délestage encode la raison pour laquelle il a été écrit.** Celui
+> du texte peut monter une porte en colonne, parce qu'un texte long a déjà
+> libéré la hauteur en faisant grandir le champ. La PLACE n'a pas cette
+> contrepartie : elle doit soulager à hauteur CONSTANTE.
+
+### Ce que le correctif retenu fait
+
+Il soulage à hauteur constante, par des crans qui ne montent RIEN et que la
+planche dessine déjà : **le micro quitte la barre** (ce que `long` fait), puis
+**la fin du champ se vide** (ce que `veryLong` fait). À 320 px, un seul cran
+suffit au repos — le micro part, et la porte emoji, le `@` et la photo restent
+exactement où ils sont.
+
+La place SOULAGE après que le texte a placé ; elle ne recharge jamais une ligne
+que le texte a dépouillée. Et **le besoin se compte sur les portes réellement
+POSÉES**, donc sur le jeu OFFERT : une conversation sans caméra ni mention garde
+son micro à 320 px — sous témoin. Une largeur de `0` (pas encore mesurée) ne
+soulage rien.
 
 ### La constante qui n'était gardée qu'à moitié
 
@@ -101,13 +115,15 @@ la loi suppose, lu dans la source de la loi.
 | `npx tsc --noEmit -p .` (`apps/web`), après | **0** |
 | `node scripts/check-test-singleton-restoration.mjs` | **0** — 45 fuites toutes au cliquet, 0 sur `ZERO_ABSOLU` |
 | `bun test src/components/call-screen.test.tsx` | **95 verts** |
-| `bun test src/lib/send/composer-one-line.test.ts` | **28 verts** (était 20 ; 8 témoins ajoutés) |
-| mutation « la largeur ne déleste plus » | **3 rouges** |
+| `bun test src/lib/send/composer-one-line.test.ts` | **29 verts** (était 20 ; 9 témoins ajoutés) |
+| mutation « la place ne soulage plus » | **3 rouges** |
+| mutation « un soulagement monte la baguette » | **3 rouges** |
 | mutation « le plancher du texte passe à 0 » | **2 rouges** |
-| mutation « la largeur fait DESCENDRE le palier » | **4 rouges** |
+| mutation « la place recharge la ligne » | **4 rouges** |
+| `node scripts/check-thread-chrome.mjs` | **VERT** — le gate qui avait attrapé le premier correctif |
 | `bun test src/components/composer*` | **308 verts**, 41 fichiers |
 | `node scripts/ci/gates-transverses.mjs web` | **VERT** — 75 cliquets, 1 033 témoins |
-| navigateur réel, 320 / 375 / 390 / 430 px | champ **102 / 69 / 84 / 124 px**, tous ≥ 44 |
+| navigateur réel, 320 / 375 / 390 px, 2 adresses | champ **58 / 69 / 84 px** (≥ 44), rangée **68 px** (≤ 72), aucune colonne, porte emoji présente |
 
 **Dimensions.** **5** (facilité d'accès — un champ de 14 px n'est pas une cible),
 **7** (facilité d'usage — écrire un message est LE chemin nominal), **9**

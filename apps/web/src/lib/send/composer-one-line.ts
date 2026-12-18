@@ -47,9 +47,6 @@ export const LINE_RIGHT_SLOT_WIDTH = 44;
 /** Le trait de la capsule, pris sur le texte des deux côtés (1,5 px chacun). */
 export const LINE_FIELD_BORDER = 3;
 
-/** Les paliers, du plus chargé au plus dépouillé : l'ordre de délestage de la planche (B1–B3). */
-const STAGES: readonly LineStage[] = ['short', 'long', 'veryLong'];
-
 /** Ce que la loi compte : des graphèmes, comme `String.count`. */
 export const lineCharacterCount = graphemeCount;
 
@@ -139,31 +136,43 @@ function fieldDoorsOf(placement: LinePlacement): number {
   return [placement.mic, placement.wand === 'field', placement.emoji, placement.mention === 'field', placement.fieldEnd !== 'none'].filter(Boolean).length;
 }
 
-/** Ce qui reste au TEXTE dans la capsule, au palier que le contexte porte et à la largeur qu'il mesure. */
-export function lineFieldWidth(context: LineContext): number {
-  const placement = placeAt({ context, stage: context.stage });
+/** Ce qui reste au TEXTE dans la capsule, pour ce placement-ci et la largeur que le contexte mesure. */
+export function lineFieldWidth({ context, placement }: { readonly context: LineContext; readonly placement: LinePlacement }): number {
   const right = placement.stickerOnRight || context.hasText ? LINE_RIGHT_SLOT_WIDTH : 0;
   return context.rowWidth - LINE_ROW_CHROME - right - fieldDoorsOf(placement) * LINE_DOOR_WIDTH - LINE_FIELD_BORDER;
 }
 
 /**
- * LE PALIER QUE LA PLACE IMPOSE (#24670) — le plus BAS dont les portes laissent au texte son plancher.
+ * CE QU'UN CHAMP TROP ÉTROIT ABANDONNE, DANS L'ORDRE (#24670).
  *
- * Le besoin se compte sur les portes que le palier POSERAIT, donc sur le jeu réellement OFFERT : une conversation
- * sans caméra ni mention tient au repos là où une conversation complète se déleste. Aucun littéral « cinq portes ».
+ * **Aucun cran ne monte quoi que ce soit au-dessus de `(+)`**, et c'est la contrainte qui décide de cette liste : la
+ * barre tient sur UNE ligne au repos (§ A), or une porte promue en colonne y ajoute une seconde rangée — mesuré,
+ * 110 px au lieu des 72 que `check-thread-chrome` autorise. Le palier `long` du TEXTE y monte la baguette ; la place,
+ * elle, ne peut pas se le permettre. Les deux délestages ne se confondent donc pas.
+ *
+ * Chaque cran reste un état que la planche DESSINE — celui que le texte produit en grandissant : le micro quitte la
+ * barre à `long` (B2), la fin du champ se vide à `veryLong` (B3). On ne retire que ce qui est déjà retirable.
  */
-export function lineStageForWidth(context: LineContext): LineStage {
-  if (!(context.rowWidth > 0)) return 'short';
-  return STAGES.find((stage) => lineFieldWidth({ ...context, stage }) >= LINE_FIELD_TEXT_FLOOR) ?? 'veryLong';
-}
+const SOULAGEMENTS: readonly ((placement: LinePlacement) => LinePlacement)[] = [
+  (placement) => ({ ...placement, mic: false }),
+  (placement) => ({ ...placement, fieldEnd: 'none' }),
+];
 
 /**
- * OÙ CHAQUE PORTE SE POSE. Le palier retenu est le plus haut des deux — celui que le TEXTE a monté (B1–B3) et celui
- * que la PLACE impose (#24670) : la largeur déleste, elle ne recharge jamais une ligne que le texte a dépouillée.
+ * OÙ CHAQUE PORTE SE POSE. Le palier du TEXTE place (B1–B3), puis la PLACE soulage le champ tant que le texte n'a pas
+ * son plancher — jamais l'inverse : une ligne que le texte a dépouillée ne se recharge pas. Une largeur de `0` (pas
+ * encore mesurée) ne soulage rien.
+ *
+ * Le besoin se compte sur les portes réellement POSÉES, donc sur le jeu OFFERT : une conversation sans caméra ni
+ * mention garde son micro là où une conversation complète le perd. Aucun littéral « cinq portes ».
  */
 export function linePlacement(context: LineContext): LinePlacement {
-  const byWidth = lineStageForWidth(context);
-  return placeAt({ context, stage: RANK[byWidth] > RANK[context.stage] ? byWidth : context.stage });
+  const base = placeAt({ context, stage: context.stage });
+  if (!(context.rowWidth > 0)) return base;
+  return SOULAGEMENTS.reduce(
+    (placement, soulager) => (lineFieldWidth({ context, placement }) >= LINE_FIELD_TEXT_FLOOR ? placement : soulager(placement)),
+    base,
+  );
 }
 
 /** La colonne au-dessus de (+), dans l'ordre où elle se lit du haut vers le bas (B3). */

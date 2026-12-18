@@ -13,7 +13,6 @@ import {
   lineCharacterCount,
   lineFieldWidth,
   linePlacement,
-  lineStageForWidth,
   lineStageOf,
   nextLineStage,
   offersSticker,
@@ -180,50 +179,62 @@ describe('le compte de mots est celui du détecteur de langue (H1)', () => {
 });
 
 /**
- * LA LIGNE SE DÉLESTE AUSSI PAR MANQUE DE PLACE (#24670) — à 320 px, les cinq
- * portes du palier `short` laissaient 14 px au texte, soit moins qu'un doigt.
- * Le palier de LARGEUR se compose avec celui du TEXTE : le rang retenu est le
- * plus haut des deux, et l'ordre de délestage reste celui de la planche.
+ * LA PLACE SOULAGE LE CHAMP (#24670) — à 320 px, les cinq portes du repos laissaient 14 px au texte, soit moins
+ * qu'un doigt. La place déleste à son tour, mais JAMAIS en montant une porte au-dessus de `(+)` : la barre tient sur
+ * une ligne au repos (§ A), et une porte promue en colonne coûte une seconde rangée — 110 px mesurés contre 72.
  */
-describe('le palier de largeur (#24670)', () => {
-  const large = (rowWidth: number, overrides: Partial<LineContext> = {}) => context({ rowWidth, ...overrides });
+describe('la place soulage le champ (#24670)', () => {
+  const a = (rowWidth: number, overrides: Partial<LineContext> = {}) => context({ rowWidth, ...overrides });
+  const champ = (c: LineContext) => lineFieldWidth({ context: c, placement: linePlacement(c) });
 
-  test('une largeur inconnue ne déleste rien : le palier du texte vaut seul', () => {
-    expect(lineStageForWidth(large(0))).toBe('short');
-    expect(linePlacement(large(0)).mic).toBe(true);
+  test('une largeur inconnue ne soulage rien : le palier du texte vaut seul', () => {
+    expect(linePlacement(a(0)).mic).toBe(true);
+    expect(linePlacement(a(0)).fieldEnd).toBe('photo');
   });
 
-  test('à 390 et 375 px, les cinq portes du repos tiennent avec un champ d’au moins 44 px', () => {
-    expect(lineStageForWidth(large(390))).toBe('short');
-    expect(lineStageForWidth(large(375))).toBe('short');
+  test('à 375 et 390 px de contenu, les cinq portes du repos tiennent : rien n’est retiré', () => {
+    for (const largeur of [375 - 24, 390 - 24, 430 - 24]) {
+      expect(linePlacement(a(largeur)).mic).toBe(true);
+      expect(champ(a(largeur))).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
+    }
   });
 
-  test('à 320 px, le palier du repos ne tient pas : la ligne se déleste d’un cran', () => {
-    expect(lineStageForWidth(large(320))).toBe('long');
-  });
-
-  test('le délestage suit l’ordre de la planche : le micro part, la baguette monte, l’emoji passe à droite', () => {
-    const placement = linePlacement(large(320));
+  test('à 320 px, le micro quitte la barre — et RIEN d’autre ne bouge', () => {
+    const placement = linePlacement(a(320 - 24));
     expect(placement.mic).toBe(false);
-    expect(placement.wand).toBe('aboveAdd');
-    expect(placement.stickerOnRight).toBe(true);
+    expect(placement.emoji).toBe(true);
     expect(placement.mention).toBe('field');
+    expect(placement.fieldEnd).toBe('photo');
   });
 
-  test('à 320 px, le champ délesté garde au moins son plancher', () => {
-    expect(lineFieldWidth({ ...large(320), stage: lineStageForWidth(large(320)) })).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
+  test('aucun soulagement ne monte une porte au-dessus de (+) : la ligne reste UNE ligne', () => {
+    for (const largeur of [320 - 24, 280, 200, 120]) {
+      expect(aboveAddOf(linePlacement(a(largeur)))).toEqual([]);
+      expect(linePlacement(a(largeur)).wand).toBe('field');
+    }
   });
 
-  test('le besoin se compte sur les portes OFFERTES, jamais sur un littéral : sans caméra ni mention, le repos tient à 320 px', () => {
-    expect(lineStageForWidth(large(320, { offer: { ...LINE_OFFER_EVERYTHING, camera: false, mentions: false } }))).toBe('short');
+  test('à 320 px, le champ soulagé garde au moins son plancher', () => {
+    expect(champ(a(320 - 24))).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
   });
 
-  test('la largeur ne fait jamais DESCENDRE le palier que le texte a monté', () => {
-    expect(linePlacement(large(430, { stage: 'veryLong' })).mention).toBe('aboveAdd');
-    expect(linePlacement(large(430, { stage: 'long' })).mic).toBe(false);
+  test('un texte court occupe le bouton de droite : la fin du champ se vide à son tour', () => {
+    const placement = linePlacement(a(320 - 24, { hasText: true }));
+    expect(placement.mic).toBe(false);
+    expect(placement.fieldEnd).toBe('none');
+    expect(champ(a(320 - 24, { hasText: true }))).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
   });
 
-  test('le palier de largeur n’entre pas dans l’hystérésis du texte', () => {
+  test('le besoin se compte sur les portes OFFERTES : sans caméra ni mention, le micro reste à 320 px', () => {
+    expect(linePlacement(a(320 - 24, { offer: { ...LINE_OFFER_EVERYTHING, camera: false, mentions: false } })).mic).toBe(true);
+  });
+
+  test('la place ne RECHARGE jamais une ligne que le texte a dépouillée', () => {
+    expect(linePlacement(a(430 - 24, { stage: 'veryLong' })).mention).toBe('aboveAdd');
+    expect(linePlacement(a(430 - 24, { stage: 'long' })).mic).toBe(false);
+  });
+
+  test('la place n’entre pas dans l’hystérésis du texte', () => {
     expect(nextLineStage({ characterCount: 0, previous: 'short' })).toBe('short');
   });
 });
