@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
@@ -23,6 +24,7 @@ import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.MessageEffectsEditor
 import me.meeshy.sdk.model.composer.ComposerProtectionNotice
+import me.meeshy.ui.accessibility.AccessibilityAnnouncer
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -172,15 +174,17 @@ class ComposerFieldBandTest {
      * La barre telle qu'un hôte la tient : chaque rangée de la baguette change les effets servis. C'est le geste réel —
      * sur Android, une protection s'arme DEPUIS le menu de la baguette, qui occupe la bande et reste ouvert après le choix.
      */
-    private fun composeArmingFromTheWand(): MutableState<MessageEffects> {
+    private fun composeArmingFromTheWand(announcer: AccessibilityAnnouncer? = null): MutableState<MessageEffects> {
         val effects = mutableStateOf(MessageEffects())
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            Composer(
-                effects = effects.value,
-                onToggleEffect = { flag -> effects.value = MessageEffectsEditor.toggle(effects.value, flag) },
-                onSelectEphemeralChoice = { choice -> effects.value = MessageEffectsEditor.withEphemeralChoice(effects.value, choice) },
-            )
+            CompositionLocalProvider(LocalComposerAnnouncer provides announcer) {
+                Composer(
+                    effects = effects.value,
+                    onToggleEffect = { flag -> effects.value = MessageEffectsEditor.toggle(effects.value, flag) },
+                    onSelectEphemeralChoice = { choice -> effects.value = MessageEffectsEditor.withEphemeralChoice(effects.value, choice) },
+                )
+            }
         }
         compose.mainClock.advanceTimeBy(FRAME_SETTLE_MILLIS)
         return effects
@@ -230,6 +234,23 @@ class ComposerFieldBandTest {
 
         compose.mainClock.advanceTimeBy(ComposerProtectionNotice.DISPLAY_MILLIS + ANIMATION_SETTLE_MILLIS)
         compose.onNodeWithText(detail).assertDoesNotExist()
+    }
+
+    @Test
+    fun `TalkBack hears the armed detail once, at arming, even while the wand's menu holds the band`() {
+        val heard = mutableListOf<String>()
+        composeArmingFromTheWand(AccessibilityAnnouncer(isScreenReaderActive = { true }, sink = { text, _ -> heard += text }))
+        val detail = string(R.string.composer_protection_notice_view_once)
+
+        tapWand()
+        compose.onNodeWithText(string(R.string.chat_effect_view_once)).performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(ANIMATION_SETTLE_MILLIS)
+        assertThat(heard).containsExactly(detail)
+
+        tapWand()
+        compose.onNodeWithText(detail).assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(ComposerProtectionNotice.DISPLAY_MILLIS + ANIMATION_SETTLE_MILLIS)
+        assertThat(heard).containsExactly(detail)
     }
 
     private companion object {

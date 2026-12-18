@@ -131,9 +131,12 @@ internal fun ephemeralChoiceChipTag(choice: EphemeralChoice): String = when (cho
 
 /** Le libellé court d'un choix : « Après lecture » ou « 15 s » (iOS `EphemeralChoiceCopy.chipLabel`). */
 @Composable
-internal fun ephemeralChoiceLabel(choice: EphemeralChoice): String = when (choice) {
-    EphemeralChoice.AfterRead -> stringResource(R.string.chat_ephemeral_after_read)
-    is EphemeralChoice.Duration -> stringResource(ephemeralDurationLabel(choice.duration))
+internal fun ephemeralChoiceLabel(choice: EphemeralChoice): String = stringResource(ephemeralChoiceLabelRes(choice))
+
+/** La ressource de [ephemeralChoiceLabel], pour qui la lit hors composition (l'annonce du détail armé). */
+internal fun ephemeralChoiceLabelRes(choice: EphemeralChoice): Int = when (choice) {
+    EphemeralChoice.AfterRead -> R.string.chat_ephemeral_after_read
+    is EphemeralChoice.Duration -> ephemeralDurationLabel(choice.duration)
 }
 
 /** Le libellé dit au lecteur d'écran (iOS `EphemeralChoiceCopy.displayLabel`). */

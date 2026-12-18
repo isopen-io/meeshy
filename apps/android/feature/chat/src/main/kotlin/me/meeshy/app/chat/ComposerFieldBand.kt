@@ -1,5 +1,6 @@
 package me.meeshy.app.chat
 
+import android.content.res.Resources
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
@@ -26,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,9 +37,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -127,12 +129,26 @@ internal class ComposerProtectionNoticeState(private var previous: MessageEffect
     }
 }
 
+/**
+ * Le détail se DIT à TalkBack au moment où l'on arme, quel que soit l'occupant de la bande (iOS
+ * `ComposerProtectionNoticeTimer.show`) : armé depuis le menu de la baguette, il s'entend tout de suite, une fois, et
+ * ne se répète pas quand il paraît ensuite.
+ */
 @Composable
 internal fun rememberComposerProtectionNotice(effects: MessageEffects): ComposerProtectionNoticeState {
     val state = remember { ComposerProtectionNoticeState(effects) }
-    LaunchedEffect(effects) { state.served(effects) }
+    val resources = LocalContext.current.resources
+    val view = LocalView.current
+    val viewAnnouncer = remember(view) { AccessibilityAnnouncer.forView(view) }
+    val announcer = LocalComposerAnnouncer.current ?: viewAnnouncer
+    LaunchedEffect(effects) {
+        state.served(effects)?.let { armed -> announcer.announce(composerProtectionNoticeText(resources, armed)) }
+    }
     return state
 }
+
+/** Qui dit le détail à TalkBack ; `null` : la vue de la barre. Un témoin y pose son oreille. */
+internal val LocalComposerAnnouncer = staticCompositionLocalOf<AccessibilityAnnouncer?> { null }
 
 /** Ce que la bande montre, et ce qui en fait un AUTRE occupant : une nouvelle annonce rejoue l'entrée, une frappe non. */
 private data class BandFrame(val occupant: ComposerFieldBandOccupant, val notice: ComposerProtectionNotice?) {
@@ -157,14 +173,12 @@ private fun <T> rise(): SpringSpec<T> = MeeshyMotionRecipe.resolve(MeeshyMotionT
 
 /**
  * Le détail lui-même, dans la teinte de sa protection (l'accent de la conversation pour un effet) — miroir d'iOS
- * `ComposerProtectionNoticeChip`. Il s'annonce à TalkBack une fois, à son arrivée.
+ * `ComposerProtectionNoticeChip`. Il ne s'annonce pas : TalkBack l'a entendu à l'armement ([rememberComposerProtectionNotice]).
  */
 @Composable
 private fun ComposerProtectionNoticeChip(notice: ComposerProtectionNotice, accentColor: Color) {
     val tint = notice.protection?.let { composerProtectionColor(it, forIcon = true) } ?: accentColor
-    val text = composerProtectionNoticeText(notice)
-    val view = LocalView.current
-    LaunchedEffect(notice) { AccessibilityAnnouncer.forView(view).announce(text) }
+    val text = composerProtectionNoticeText(LocalContext.current.resources, notice)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -209,13 +223,19 @@ private fun ComposerProtectionNoticeGlyph(notice: ComposerProtectionNotice, tint
     }
 }
 
-/** Le texte du détail (iOS `ComposerProtectionNotice.text`) : « Vue unique armée », « Éphémère armé · 1 h », « Effet armé · Secousse ». */
-@Composable
-private fun composerProtectionNoticeText(notice: ComposerProtectionNotice): String = when (notice) {
-    is ComposerProtectionNotice.Ephemeral -> stringResource(R.string.composer_protection_notice_ephemeral, ephemeralChoiceLabel(notice.choice))
-    ComposerProtectionNotice.ViewOnce -> stringResource(R.string.composer_protection_notice_view_once)
-    ComposerProtectionNotice.Blurred -> stringResource(R.string.composer_protection_notice_blurred)
-    is ComposerProtectionNotice.Effect -> stringResource(R.string.composer_effect_notice, stringResource(panelEffectLabel(notice.option)))
+/**
+ * Le texte du détail (iOS `ComposerProtectionNotice.text`) : « Vue unique armée », « Éphémère armé · 1 h », « Effet armé ·
+ * Secousse ». Une seule source pour ce que la puce montre et ce que TalkBack entend.
+ */
+internal fun composerProtectionNoticeText(resources: Resources, notice: ComposerProtectionNotice): String = when (notice) {
+    is ComposerProtectionNotice.Ephemeral -> resources.getString(
+        R.string.composer_protection_notice_ephemeral,
+        resources.getString(ephemeralChoiceLabelRes(notice.choice)),
+    )
+    ComposerProtectionNotice.ViewOnce -> resources.getString(R.string.composer_protection_notice_view_once)
+    ComposerProtectionNotice.Blurred -> resources.getString(R.string.composer_protection_notice_blurred)
+    is ComposerProtectionNotice.Effect ->
+        resources.getString(R.string.composer_effect_notice, resources.getString(panelEffectLabel(notice.option)))
 }
 
 /**
