@@ -362,9 +362,10 @@ public class EndToEndMessagingRuntime @Inject internal constructor(
             .onFailure { Timber.w("e2ee signals not settled: %s", it.javaClass.simpleName) }
     }
 
-    override suspend fun eraseDeleted(userId: String, signal: E2eeReceivedSignal) {
-        withContext(Dispatchers.IO) { E2eeSignalInbox(vault, owner = userId).eraseDeleted(signal, System.currentTimeMillis()) }
+    override suspend fun eraseDeleted(userId: String, signal: E2eeReceivedSignal): Boolean {
+        val erased = withContext(Dispatchers.IO) { E2eeSignalInbox(vault, owner = userId).eraseDeleted(signal, System.currentTimeMillis()) }
         _plaintextVersion.update { it + 1 }
+        return erased
     }
 
     override suspend fun rememberDeleted(userId: String, conversationId: String, messageId: String) {

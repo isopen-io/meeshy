@@ -91,6 +91,21 @@ public struct ServedSignalStore: Sendable {
         try await persistence.updatePinned(localId: localId, pinnedAt: pinnedAt, pinnedBy: pinnedBy)
     }
 
+    /// `message:hidden-for-me` : la passerelle annonce que ce compte a retiré
+    /// ces messages de sa vue depuis un autre appareil, et aucun appareil ne le
+    /// signe (#24493). Une ligne en clair part sans trace, la passerelle ne la
+    /// resservira plus. Une ligne scellée (`ServedSignalAdmission.sealsRow`) est
+    /// la seule adresse de son clair au coffre : elle se MASQUE, comme pour une
+    /// suppression annoncée (#13060), et ni elle ni son clair ne sont supprimés.
+    public func hideForMe(ids: [String], at date: Date = Date()) async throws {
+        let sealed = try await persistence.purgeMessages(ids: ids, origin: .announced) { record in
+            ServedSignalAdmission.sealsRow(record)
+        }
+        for localId in sealed {
+            try await persistence.markDeleted(localId: localId, deletedAt: date, origin: .announced)
+        }
+    }
+
     /// Ce qui est annoncé en clair s'applique-t-il à ce message ?
     public func admits(messageKey: String) async throws -> Bool {
         let remembered = persistence.conversationSeals

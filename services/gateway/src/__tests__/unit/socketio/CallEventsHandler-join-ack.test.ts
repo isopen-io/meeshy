@@ -358,3 +358,27 @@ describe('CallEventsHandler — call:join acks every failure branch', () => {
     });
   });
 });
+
+describe('CallEventsHandler — call:join remet le marqueur de sonnerie au service (#24453)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockValidateSocketEvent.mockReturnValue({ success: true });
+    mockCheckSocketRateLimit.mockResolvedValue(true);
+    mockJoinCall.mockRejectedValue(new Error('CALL_NOT_FOUND: gone'));
+  });
+
+  const joinedAs = async (data: Record<string, unknown>) => {
+    const prisma = makePrisma();
+    (prisma.participant.findFirst as any).mockResolvedValue({ id: 'participant-abc' });
+    await setupAndJoin({ prisma, data });
+    return mockJoinCall.mock.calls[0]?.[0] as Record<string, unknown> | undefined;
+  };
+
+  it('une jointure de sonnerie déclarée arrive au service avec `onRing: true`', async () => {
+    expect(await joinedAs({ callId: CALL_ID, onRing: true })).toMatchObject({ callId: CALL_ID, onRing: true });
+  });
+
+  it('un client sans marqueur arrive sans marqueur : sens d’avant (#9223)', async () => {
+    expect((await joinedAs({ callId: CALL_ID }))?.onRing).toBeUndefined();
+  });
+});
