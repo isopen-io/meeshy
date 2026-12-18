@@ -4,12 +4,11 @@ import type { Message } from './types';
  * **LE PSEUDO DE L'EXPÉDITEUR, SOUS LA FORME QUE LE FIL LIT** (#7991).
  *
  * Le fil lit le pseudo sous `sender.user.username` (`Participant`,
- * `packages/shared/types/participant.ts`) — c'est la forme du socket
- * (`MessagingService`, `user` imbriqué). La LISTE REST ne la sert pas :
- * `messageSchema.sender` est `userMinimalSchema`, où `username` voyage à la
- * RACINE, et le `user` imbriqué, non déclaré, est retiré par la sérialisation.
- * Sans ce repli, aucun nom ni avatar de l'historique ne menait au profil —
- * seuls les messages arrivés en direct restaient tapables.
+ * `packages/shared/types/participant.ts`). AUCUN transport ne le sert ainsi :
+ * la LISTE REST (`messageSchema.sender` est `userMinimalSchema`) et
+ * `message:new` (`buildSenderPayload`, `SocketIOMessageSender`, #24665)
+ * portent `username` à la RACINE. Sans ce repli, ni l'historique ni le
+ * premier message d'un nouveau venu ne menaient au profil.
  *
  * **Jamais pour un anonyme** : son `username` à plat est le pseudo `ano_…` de
  * sa session, pas l'adresse d'un profil (`resolveAnonymousSenderIdentity`,
@@ -17,7 +16,7 @@ import type { Message } from './types';
  */
 type WireSender = NonNullable<Message['sender']> & { readonly username?: string | null };
 
-export function withSenderAccount(message: Message): Message {
+export function withSenderAccount<T extends Message>(message: T): T {
   /* La charge REST est PLUS LARGE que le type déclaré : `username` à la racine
      n'existe que sur le fil, jamais dans `Participant`. */
   const sender = message.sender as WireSender | undefined;

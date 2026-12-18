@@ -101,6 +101,30 @@ struct ComposerGlassDoorGlyph: View {
     }
 }
 
+/// **Le micro et la caméra : deux disques de verre du kit** (#24651), à la hauteur de la pastille de langue :
+/// le micro avant la baguette, la caméra au bout du champ. Le verre est l'entrée du kit (`meeshyGlass`, Liquid
+/// Glass sur iOS 26, dessiné avant), teinté comme la pastille ; le glyphe lit la loi de la barre (`iconTint`).
+/// Sa cible de 44 pt de haut déborde du champ sans le grandir.
+struct ComposerFieldGlassDisc: View {
+    let symbol: String
+    let tint: Color
+
+    /// La hauteur de la pastille de langue : une ligne `caption2` et ses deux marges `xs`, qui suit Dynamic Type.
+    @ScaledMetric(relativeTo: .caption2) private var side: CGFloat = ComposerFieldGlassDisc.pillSide
+    static let pillSide: CGFloat = ComposerBarMetrics.fieldDiscSide
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.caption.weight(.semibold))
+            .foregroundColor(tint)
+            .frame(width: side, height: side)
+            .meeshyGlass(in: Circle(), tone: .theme, tint: tint.opacity(0.18))
+            .frame(width: max(side, ComposerBarMetrics.fieldDoorWidth), height: MeeshyControlSize.tapTarget)
+            .contentShape(Rectangle())
+            .padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.controlSide) / 2)
+    }
+}
+
 /// **La caméra de l'angle, deux gestes** (#22113) : le toucher ouvre la
 /// caméra ; l'appui long, la photothèque. Le relâcher d'un appui long n'ouvre
 /// pas AUSSI la caméra (`ComposerHoldLatch`).
@@ -123,10 +147,9 @@ struct ComposerCameraDoorButton: View {
 
     var body: some View {
         Button(action: tap) {
-            ComposerGlassDoorGlyph(symbol: symbol, tint: tint, width: ComposerBarMetrics.fieldDoorWidth)
+            ComposerFieldGlassDisc(symbol: symbol, tint: tint)
         }
-        .buttonStyle(.plain)
-        .padding(.vertical, -7)
+        .buttonStyle(MeeshyGlassPressStyle())
         .modifier(ComposerCameraLongPress(perform: onLongPress.map { open in { fireLongPress(open) } },
                                           onPressBegan: { hold.pressBegan() }))
         .accessibilityLabel(label ?? String(localized: "composer.attach.camera", defaultValue: "Caméra", bundle: .main))

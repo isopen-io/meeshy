@@ -30,6 +30,7 @@ import { messageReceiptsPeopleQueryKey } from './receipts';
 import type { Attachment, Message, Participant } from './types';
 import { applyEncryptionAnnounced, encryptionAnnounced } from './realtime-encryption-regime';
 import { purgeViewOnceIn, sealViewOnceIn } from './view-once-seal';
+import { withSenderAccount } from './sender-account';
 
 /* Le puits de `conversation:updated` vit chez lui (#7547, budget de taille) ;
    ses importeurs historiques le lisent toujours ici. */
@@ -103,6 +104,11 @@ function encryptionModeOf(mode: string | undefined): { readonly encryptionMode?:
 }
 
 export function rawMessageFromSocket(raw: SocketIOMessage): Message & { readonly clientMessageId?: string } {
+  /* L'AUTEUR À PLAT DU SOCKET, REPLIÉ COMME CELUI DE LA LISTE (#24665) : sans lui, l'avatar d'un nouveau venu restait muet. */
+  return withSenderAccount(socketRow(raw));
+}
+
+function socketRow(raw: SocketIOMessage): Message & { readonly clientMessageId?: string } {
   const sender = raw.sender;
   /* `postReplyTo` n'est pas déclaré sur `SocketIOMessage` alors que la
      passerelle le sert hissé — même écart que `Message.location` côté

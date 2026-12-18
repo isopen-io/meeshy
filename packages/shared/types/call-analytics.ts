@@ -50,6 +50,12 @@ export interface CallAnalyticsEvent {
    * sonnerie. Optionnel : absent des builds iOS antérieurs au 2026-07-03.
    */
   readonly negotiationTimeMs?: number;
+  /**
+   * Décroché → premier paquet média reçu d'un pair (#12236) : le geste chez
+   * l'appelé, la réponse SDP chez l'appelant. `-1` = aucun média reçu ;
+   * optionnel : absent des clients d'avant.
+   */
+  readonly firstMediaTimeMs?: number;
   readonly durationSeconds: number;
   readonly reconnectionCount: number;
   readonly networkTransitions: number;

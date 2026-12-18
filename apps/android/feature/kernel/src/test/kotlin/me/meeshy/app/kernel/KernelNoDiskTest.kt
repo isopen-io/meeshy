@@ -39,6 +39,7 @@ class KernelNoDiskTest {
         "KernelScreen.kt" to "settingUp",
         "KernelScreen.kt" to "homeState",
         "KernelHomeView.kt" to "shown",
+        "KernelKeepSheet.kt" to "settingUp",
     )
 
     /** Importer l'état sauvegardé ne garde rien : seuls ses USAGES sont lus, un par un. */

@@ -23,7 +23,8 @@ struct ComposerLiveStickerRequest: Identifiable {
 
 /// **La feuille de l'appui long sur le sticker de la barre** (#24574) : les cadres à mots en tête quand le champ a
 /// des mots, puis les stickers vivants — les Instants, leurs onglets et la puce Vivant, rendus par la même vue du SDK
-/// que le panneau d'ajout. « Tous les stickers » referme la feuille et ouvre le panneau sur Stickers.
+/// que le panneau d'ajout. L'onglet « Plus », en tête de la rangée, referme la feuille et ouvre le panneau sur
+/// Stickers ; un ✕ seul la ferme (#24651).
 ///
 /// Un sticker choisi part par le chemin du panneau (sa destination), puis la feuille se referme.
 struct ComposerLiveStickerSheet: View {
@@ -31,7 +32,7 @@ struct ComposerLiveStickerSheet: View {
     let text: String
     let accentColor: String
     let onSendTextSticker: (StickerTemplate) -> Void
-    /// « Tous les stickers » : l'hôte ouvre le panneau une fois la feuille partie.
+    /// « Plus » : l'hôte ouvre le panneau sur tous les stickers une fois la feuille partie.
     let onAllStickers: () -> Void
     @ObservedObject var catalogue: ComposerStickerCatalogue
 
@@ -52,7 +53,8 @@ struct ComposerLiveStickerSheet: View {
 
     var body: some View {
         let live = ComposerLiveStickers(catalogue: catalogue.source, vivant: vivant, tab: tab,
-                                        onVivant: { vivant = $0 }, onTab: { tab = $0 })
+                                        onVivant: { vivant = $0 }, onTab: { tab = $0 },
+                                        onMore: { onAllStickers(); dismiss() })
         NavigationStack {
             VStack(spacing: 0) {
                 if let words = ComposerLiveStickerRequest.frameWords(text: text, offersFrames: request.offersFrames) {
@@ -91,13 +93,10 @@ struct ComposerLiveStickerSheet: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main)) { dismiss() }
-        }
-        ToolbarItem(placement: .primaryAction) {
-            Button(String(localized: "composer.liveStickers.all", defaultValue: "Tous les stickers", bundle: .main)) {
-                onAllStickers()
-                dismiss()
+            Button { dismiss() } label: {
+                Image(systemName: "xmark")
             }
+            .accessibilityLabel(String(localized: "common.close", defaultValue: "Fermer", bundle: .main))
         }
     }
 }
