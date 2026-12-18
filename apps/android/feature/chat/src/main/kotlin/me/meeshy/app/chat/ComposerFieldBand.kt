@@ -4,6 +4,7 @@ import android.content.res.Resources
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -53,8 +55,7 @@ import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.appearance.rememberPowerSaver
 import me.meeshy.ui.component.protection.FlameEyeGlyph
 import me.meeshy.ui.icons.MeeshyIcons
-import me.meeshy.ui.motion.meeshyReducedFadeIn
-import me.meeshy.ui.motion.meeshyReducedFadeOut
+import me.meeshy.ui.motion.meeshyContentTransform
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyMotionRecipe
 import me.meeshy.ui.theme.MeeshyMotionToken
@@ -163,14 +164,22 @@ private object TextEmojisSlot
  * L'entrée et la sortie de ce qui occupe la bande : le rebond Meeshy, hauteur de la plaque comprise ; sous réduction, le
  * fondu court, et la hauteur suit ce même fondu minuté — aucun ressort (loi 9).
  */
-internal fun composerBandTransform(still: Boolean): ContentTransform =
-    if (still) {
-        meeshyReducedFadeIn() togetherWith meeshyReducedFadeOut() using
-            SizeTransform(clip = false) { _, _ -> tween(MotionSpecs.REDUCED_FADE_MILLIS) }
-    } else {
-        (fadeIn(rise()) + slideInVertically(rise()) { it / 2 }) togetherWith (fadeOut(rise()) + slideOutVertically(rise()) { it / 2 }) using
-            SizeTransform(clip = false) { _, _ -> rise() }
-    }
+internal fun composerBandTransform(still: Boolean): ContentTransform {
+    val transform = meeshyContentTransform(
+        reduce = still,
+        full = (fadeIn(rise()) + slideInVertically(rise()) { it / 2 }) togetherWith
+            (fadeOut(rise()) + slideOutVertically(rise()) { it / 2 }),
+    )
+    return ContentTransform(
+        targetContentEnter = transform.targetContentEnter,
+        initialContentExit = transform.initialContentExit,
+        sizeTransform = SizeTransform(clip = false) { _, _ -> composerBandSizeSpec(still) },
+    )
+}
+
+/** La hauteur de la plaque suit le MÊME régime que le fondu : minuté sous réduction, sur le rebond sinon. */
+private fun composerBandSizeSpec(still: Boolean): FiniteAnimationSpec<IntSize> =
+    if (still) tween(MotionSpecs.REDUCED_FADE_MILLIS) else rise()
 
 private fun <T> rise(): SpringSpec<T> = MeeshyMotionRecipe.resolve(MeeshyMotionToken.Rise, reduce = false).let { values ->
     MeeshyMotion.springFor(requireNotNull(values.response), requireNotNull(values.damping))
