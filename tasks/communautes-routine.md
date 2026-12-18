@@ -1765,3 +1765,11 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 
 - Le run `ios.yml` 49325126694 de #23968 a rendu trois rouges, aucun sur les écrans du lot : `test_appSources_neverReformulateRelativeTime` (partage en direct, suivi #23970), `test_send_announcesThePieceAtOnce_thenDeliversIt` (envoi de pièce jointe, hors communautés) et `test_join_unDoubleToucher_nEnvoieQuUneAdhesion`, témoin de cette routine (#18290 N4). Le SDK n'a pas eu de runner macOS.
 - #23976 : la garde du ViewModel est juste, le témoin ne l'était pas — le double de `join` ne se suspendait jamais, donc la première adhésion pouvait finir avant le second toucher. Le double tient désormais la première adhésion en vol (`onJoin`, `JoinInFlight`) : verdict déterministe, et une garde cassée rougit au lieu de bloquer.
+
+## 2026-12-18 — réveil 13:01 UTC
+
+- Début du run : aucune PR de la routine ouverte ; le backlog web prioritaire (#6375–#6379, #10622) est fermé, #6381 attend le staging connecté. `node scripts/ci/lot-libre.mjs 18318` : libre.
+- Lot : #18318, M1 « Création d'une communauté » (web). Les pastilles des personnes choisies et la liste des candidats paraissaient et disparaissaient d'un coup : cocher ou retirer quelqu'un faisait sauter le formulaire.
+- Mise en œuvre : une pastille retirée se replie à sa place (`ExitPresence` + `useExitMotion`) ; la rangée des pastilles et la liste des candidats entrent et sortent en fondu (`useLayerPresence`, `INFORM_FADE`). Vidée, la liste garde les candidats qu'elle montrait le temps de sa sortie, jamais « Aucune personne trouvée » pendant le fondu. Sous « Réduire les animations », tout part tout de suite. La feuille « Inviter » monte les mêmes pastilles et en profite.
+- Témoins : `community-new-members-motion.test.tsx` (6, dont 4 poussés rouges) ; `community-new-members.test.tsx` ajusté (la pastille retirée n'est plus offerte : partie, ou inerte pendant sa sortie). Gates locaux : `tsc --noEmit` 0, suites communautés 225/225, cliquets transverses web 1 033/1 033, `check-animated-properties` vert.
+- Reste de #18318 : N5 (invitation en route, ou décision D-n), le passage « Rejoindre » → « Quitter » sans fondu, et les fondus de `Sheet` / `ConfirmDialog` (écarts sans fiche).
