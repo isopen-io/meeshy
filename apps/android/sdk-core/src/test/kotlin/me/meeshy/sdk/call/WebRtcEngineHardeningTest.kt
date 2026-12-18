@@ -4,6 +4,7 @@ import android.content.Context
 import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.call.SocketIceServer
@@ -20,6 +21,7 @@ import org.webrtc.RtpSender
 import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
+import org.webrtc.initialDirection
 
 class WebRtcEngineHardeningTest {
 
@@ -55,13 +57,26 @@ class WebRtcEngineHardeningTest {
     }
 
     @Test
-    fun `l'offre d'un appel audio reserve une ligne video sans piste ni camera`() = runTest {
+    fun `l'offre d'un appel audio reserve une ligne video en reception, sans piste ni camera`() = runTest {
         val rig = Rig()
         rig.engine.createConnection(emptyList())
+        val init = slot<RtpTransceiver.RtpTransceiverInit>()
 
         rig.engine.createOffer()
 
-        verify(exactly = 1) {
+        verify(exactly = 1) { rig.peer.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, capture(init)) }
+        assertThat(init.captured.initialDirection()).isEqualTo(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY)
+    }
+
+    @Test
+    fun `le repondeur qui renegocie n'ajoute aucune ligne video a l'appel audio qu'on lui a offert`() = runTest {
+        val rig = Rig()
+        rig.engine.createConnection(emptyList())
+        rig.engine.setRemoteDescription(SessionDescription(SessionDescription.Type.OFFER, validSdp))
+
+        rig.engine.createOffer()
+
+        verify(exactly = 0) {
             rig.peer.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, any<RtpTransceiver.RtpTransceiverInit>())
         }
     }

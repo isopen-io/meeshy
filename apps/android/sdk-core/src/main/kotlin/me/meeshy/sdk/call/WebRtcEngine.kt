@@ -204,9 +204,10 @@ class WebRtcEngine internal constructor(
         private set
 
     /**
-     * Audio vers vidéo en plein appel : la caméra est acquise, sa piste prend l'émetteur vidéo du pair et une offre
-     * est demandée au négociateur ([renegotiationRequests]). `null` : c'est fait (ou rien à faire pendant un partage
-     * d'écran, qui tient l'émetteur) ; sinon la raison pour laquelle l'appel reste en audio.
+     * Audio vers vidéo en plein appel : la caméra est acquise, sa piste prend l'émetteur vidéo du pair et, quand la
+     * ligne ne portait pas déjà notre envoi, une offre est demandée au négociateur ([renegotiationRequests]). `null` :
+     * c'est fait (ou rien à faire pendant un partage d'écran, qui tient l'émetteur) ; sinon la raison pour laquelle
+     * l'appel reste en audio.
      */
     fun upgradeToVideo(): CallVideoFallback? {
         val peer = peerConnection ?: return CallVideoFallback.NoCamera

@@ -10,7 +10,7 @@ import org.webrtc.VideoTrack
 internal sealed interface VideoUpgrade {
     data object Attached : VideoUpgrade
 
-    /** La piste a pris l'émetteur vidéo déjà négocié en envoi (ligne réservée à l'offre) : aucune offre à émettre. */
+    /** La piste a pris un émetteur vidéo déjà négocié en envoi (iOS `enableLocalVideo`, `wasSending`) : aucune offre à émettre. */
     data object Replaced : VideoUpgrade
     data object AlreadyAttached : VideoUpgrade
     data class Failed(val reason: CallVideoFallback) : VideoUpgrade
@@ -26,9 +26,12 @@ internal object LocalVideoRoute {
     enum class Placement { Failed, Replaced, NeedsOffer }
 
     /**
-     * Ligne vidéo réservée à l'offre d'un appel AUDIO (iOS `addOffererTransceiversIfNeeded` §5.1) : une section m= vidéo
-     * en `sendrecv` sans piste, que la caméra viendra remplir par remplacement, sans renégociation. Sans effet quand
-     * le pair porte déjà une ligne vidéo vivante (offre répétée, caméra déjà posée). `true` quand la ligne existe.
+     * Ligne vidéo réservée à l'offre d'un appel AUDIO (iOS `addOffererTransceiversIfNeeded` §5.1, web `peer-link`) :
+     * une section m= vidéo en `recvonly` sans piste. Jamais `sendrecv` : le pair y verrait une piste vidéo distante dès
+     * le décroché, et un client Android déjà publié ouvrirait sa scène vidéo, noire, sur un appel audio
+     * (`CallDuoStageHold` : `videoStage = isVideoCall || hasRemoteVideo`). La caméra la reprend ([attach]) : bascule de
+     * direction, donc une offre, mais la disposition des sections ne bouge plus. Sans effet quand le pair porte déjà
+     * une ligne vidéo vivante. `true` quand la ligne existe.
      */
     fun reserve(peer: PeerConnection, streamId: String): Boolean {
         val alreadyThere = peer.transceivers.any { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO && !it.isStopped }
@@ -36,7 +39,7 @@ internal object LocalVideoRoute {
         return runCatching {
             peer.addTransceiver(
                 MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO,
-                RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_RECV, listOf(streamId)),
+                RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY, listOf(streamId)),
             )
         }.getOrNull() != null
     }
@@ -53,7 +56,7 @@ internal object LocalVideoRoute {
     }
 
     /**
-     * Le pair a répondu à la ligne en l'acceptant à l'envoi (`sendrecv`, ou `sendonly` d'un répondeur sans caméra).
+     * La ligne est négociée pour NOTRE envoi : `sendrecv`, ou `sendonly` vu de chez nous (le pair a répondu `recvonly`).
      * Un `inactive`, un `recvonly` ou une ligne jamais négociée (`null`) ne porte pas l'envoi : repli sur l'offre.
      */
     private fun RtpTransceiver.negotiatedForSending(): Boolean = when (runCatching { currentDirection }.getOrNull()) {

@@ -96,7 +96,7 @@ class CallMediaSourcesUpgradeTest {
         assertThat(LocalVideoRoute.detach(peer(other), camera("cam"))).isFalse()
     }
 
-    private fun reservedLine(negotiated: RtpTransceiverDirection?, sender: RtpSender): RtpTransceiver =
+    private fun sendingLine(negotiated: RtpTransceiverDirection?, sender: RtpSender): RtpTransceiver =
         transceiver(
             MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO,
             sender = sender,
@@ -105,14 +105,29 @@ class CallMediaSourcesUpgradeTest {
         )
 
     @Test
-    fun `an audio offer reserves one sendrecv video line`() {
+    fun `an audio offer reserves one recvonly video line, as iOS and the web do`() {
         val peer = peer(transceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO))
         val init = slot<RtpTransceiver.RtpTransceiverInit>()
         every { peer.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, capture(init)) } returns mockk(relaxed = true)
 
         assertThat(LocalVideoRoute.reserve(peer, "stream")).isTrue()
 
-        assertThat(init.captured.initialDirection()).isEqualTo(RtpTransceiverDirection.SEND_RECV)
+        assertThat(init.captured.initialDirection()).isEqualTo(RtpTransceiverDirection.RECV_ONLY)
+    }
+
+    @Test
+    fun `the camera on the reserved recvonly line asks for an offer, as iOS enableLocalVideo`() {
+        val sender = mockk<RtpSender>(relaxed = true)
+        every { sender.setTrack(any(), false) } returns true
+        val reserved = transceiver(
+            MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO,
+            sender = sender,
+            direction = RtpTransceiverDirection.RECV_ONLY,
+            negotiated = RtpTransceiverDirection.INACTIVE,
+        )
+
+        assertThat(LocalVideoRoute.attach(peer(reserved), camera(), "stream")).isEqualTo(LocalVideoRoute.Placement.NeedsOffer)
+        verify { reserved.setDirection(RtpTransceiverDirection.SEND_RECV) }
     }
 
     @Test
@@ -128,16 +143,16 @@ class CallMediaSourcesUpgradeTest {
     fun `the camera replaces the track on a line the peer accepted for sending, without an offer`() {
         val sender = mockk<RtpSender>(relaxed = true)
         every { sender.setTrack(any(), false) } returns true
-        val line = reservedLine(RtpTransceiverDirection.SEND_RECV, sender)
+        val line = sendingLine(RtpTransceiverDirection.SEND_RECV, sender)
 
         assertThat(LocalVideoRoute.attach(peer(line), camera(), "stream")).isEqualTo(LocalVideoRoute.Placement.Replaced)
     }
 
     @Test
-    fun `a sendonly answer from a peer without camera still carries our video, without an offer`() {
+    fun `a line we already send on (the peer answered recvonly) takes the camera without an offer`() {
         val sender = mockk<RtpSender>(relaxed = true)
         every { sender.setTrack(any(), false) } returns true
-        val line = reservedLine(RtpTransceiverDirection.SEND_ONLY, sender)
+        val line = sendingLine(RtpTransceiverDirection.SEND_ONLY, sender)
 
         assertThat(LocalVideoRoute.attach(peer(line), camera(), "stream")).isEqualTo(LocalVideoRoute.Placement.Replaced)
     }
@@ -146,17 +161,17 @@ class CallMediaSourcesUpgradeTest {
     fun `a peer answering inactive falls back to the offer`() {
         val sender = mockk<RtpSender>(relaxed = true)
         every { sender.setTrack(any(), false) } returns true
-        val line = reservedLine(RtpTransceiverDirection.INACTIVE, sender)
+        val line = sendingLine(RtpTransceiverDirection.INACTIVE, sender)
 
         assertThat(LocalVideoRoute.attach(peer(line), camera(), "stream")).isEqualTo(LocalVideoRoute.Placement.NeedsOffer)
     }
 
     @Test
-    fun `a peer answering recvonly or a line never negotiated falls back to the offer`() {
+    fun `a line negotiated recvonly on our side, or never negotiated, falls back to the offer`() {
         listOf(RtpTransceiverDirection.RECV_ONLY, null).forEach { negotiated ->
             val sender = mockk<RtpSender>(relaxed = true)
             every { sender.setTrack(any(), false) } returns true
-            val line = reservedLine(negotiated, sender)
+            val line = sendingLine(negotiated, sender)
 
             assertThat(LocalVideoRoute.attach(peer(line), camera(), "stream")).isEqualTo(LocalVideoRoute.Placement.NeedsOffer)
         }
