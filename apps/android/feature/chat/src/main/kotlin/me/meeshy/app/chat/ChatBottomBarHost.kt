@@ -178,10 +178,7 @@ private fun ChatComposerDock(host: ChatHostContext) {
             onSelectEphemeralDuration = actions.selectEphemeralDuration,
             onSelectEphemeralChoice = actions.selectEphemeralChoice,
             quickEmojis = ComposerToolbarLaw.quickEmojis(state.quickReactions),
-            onQuickEmoji = { emoji ->
-                actions.onDraftChange(emoji)
-                actions.send()
-            },
+            offersMentions = true,
             pendingSlot = if (pending.items.isEmpty() && host.pendingPlace == null) null else {
                 {
                     ComposerAttachmentTrayView(
@@ -196,7 +193,6 @@ private fun ChatComposerDock(host: ChatHostContext) {
                     )
                 }
             },
-            canMinimize = false,
             foldable = true,
             pendingAttachmentCount = pending.items.size,
             clipboardContent = state.clipboardContent,
