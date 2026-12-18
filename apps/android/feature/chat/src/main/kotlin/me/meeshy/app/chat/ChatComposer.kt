@@ -208,16 +208,6 @@ internal fun ChatComposer(
     // plateau, puis part dès que sa préparation est finie ; le stop, lui, la laisse au plateau.
     var sendVoiceWhenStaged by remember { mutableStateOf(false) }
     var pendingCountAtVoiceSend by remember { mutableStateOf(0) }
-    LaunchedEffect(sendVoiceWhenStaged, pendingAttachmentCount, canSend) {
-        if (!sendVoiceWhenStaged) return@LaunchedEffect
-        if (pendingAttachmentCount > pendingCountAtVoiceSend && canSend) {
-            sendVoiceWhenStaged = false
-            onSend()
-        } else {
-            kotlinx.coroutines.delay(VOICE_SEND_TIMEOUT_MS)
-            sendVoiceWhenStaged = false
-        }
-    }
     var cameraChooserOpen by remember { mutableStateOf(false) }
     me.meeshy.app.chat.camera.ComposerCameraPrewarm(offered = configuration.offers(ComposerCapability.CAMERA))
     val stickerSheet = LocalComposerStickerSheet.current
@@ -411,9 +401,35 @@ internal fun ChatComposer(
         if (!(hasContent || isEditing) || !(canSend && (isEditing || slowMode.canSend))) return
         sendNow()
     }
+    // La pastille du vocal passe par la porte AVANT de clore la prise : refusée, la prise continue (iOS `handleSend`).
+    fun sendVoice() {
+        if (refusedOverLimit()) return
+        pendingCountAtVoiceSend = pendingAttachmentCount
+        voice.finish()
+        sendVoiceWhenStaged = true
+    }
+    LaunchedEffect(sendVoiceWhenStaged, pendingAttachmentCount, canSend) {
+        if (!sendVoiceWhenStaged) return@LaunchedEffect
+        if (pendingAttachmentCount > pendingCountAtVoiceSend && canSend) {
+            sendVoiceWhenStaged = false
+            if (!refusedOverLimit()) onSend()
+        } else {
+            kotlinx.coroutines.delay(VOICE_SEND_TIMEOUT_MS)
+            sendVoiceWhenStaged = false
+        }
+    }
     var stickerSheetOpen by rememberSaveable { mutableStateOf(false) }
+    // Un sticker qu'un hôte ENVOIE d'un geste est un envoi : au-delà de la limite, sa porte vibre et la feuille ne s'ouvre
+    // pas (iOS : le sticker éteint, `isEnabled: !blocksSend`) ; un sticker qui rejoint les pièces, lui, ne part pas.
+    fun stickerRefused(): Boolean = onSendSticker != null && refusedOverLimit()
     val openStickers: (() -> Unit)? = if (offersStickers) {
-        { interact(); haptics.light(); stickerSheetOpen = true }
+        {
+            interact()
+            if (!stickerRefused()) {
+                haptics.light()
+                stickerSheetOpen = true
+            }
+        }
     } else {
         null
     }
@@ -421,7 +437,12 @@ internal fun ChatComposer(
         stickerSheet(
             { pick ->
                 stickerSheetOpen = false
-                onSendSticker?.invoke(pick) ?: onPickFile(pick.file, pick.file.name, pick.mimeType)
+                val send = onSendSticker
+                when {
+                    send == null -> onPickFile(pick.file, pick.file.name, pick.mimeType)
+                    stickerRefused() -> pick.file.delete()
+                    else -> send(pick)
+                }
             },
             { stickerSheetOpen = false },
         )
@@ -572,11 +593,7 @@ internal fun ChatComposer(
                         secondaryColor = secondaryColor,
                         onCancel = voice.cancel,
                         onKeep = voice.finish,
-                        onSend = {
-                            pendingCountAtVoiceSend = pendingAttachmentCount
-                            voice.finish()
-                            sendVoiceWhenStaged = true
-                        },
+                        onSend = { sendVoice() },
                         modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.smPlus),
                         limitSeconds = voice.limitSeconds,
                     )

@@ -1,5 +1,6 @@
 package me.meeshy.app.chat
 
+import android.Manifest
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -50,6 +51,9 @@ import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.composer.ComposerConfiguration
 import me.meeshy.sdk.model.composer.ComposerOneLineLayout
 import me.meeshy.sdk.model.composer.ComposerPanelHeightLaw
+import me.meeshy.sdk.model.waveform.VoiceRecordingSession
+import me.meeshy.sdk.recording.AudioRecordingProviding
+import me.meeshy.sdk.recording.AudioRecordingResult
 import me.meeshy.ui.haptics.LocalMeeshyHapticSink
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
@@ -57,6 +61,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -94,6 +99,7 @@ class ChatComposerParityTest {
         onPanelOpenChange: (Boolean) -> Unit = {},
         configuration: ComposerConfiguration = ComposerConfiguration.CONVERSATION,
         haptics: HapticSink? = null,
+        voiceAutoStart: Boolean = false,
     ) {
         MeeshyTheme(darkTheme = false) {
             CompositionLocalProvider(LocalMeeshyHapticSink provides haptics) { ChatComposer(
@@ -108,8 +114,37 @@ class ChatComposerParityTest {
                 offersMentions = offersMentions,
                 onPanelOpenChange = onPanelOpenChange,
                 configuration = configuration,
+                voiceAutoStart = voiceAutoStart,
             ) }
         }
+    }
+
+    /** Une prise déjà assez longue pour partir dès qu'elle commence : la pastille d'envoi est armée. */
+    private class SendableTake : AudioRecordingProviding {
+        override var session: VoiceRecordingSession = VoiceRecordingSession.idle()
+        override var onInterrupted: ((AudioRecordingResult?) -> Unit)? = null
+        var finished = 0
+
+        override fun start(onStarted: (Boolean) -> Unit) {
+            session = session.start().tick(VoiceRecordingSession.MINIMUM_SENDABLE_SECONDS + 1.0)
+            onStarted(true)
+        }
+
+        override fun tick(deltaSeconds: Double) {
+            session = session.tick(deltaSeconds)
+        }
+
+        override fun finish(onResult: (AudioRecordingResult?) -> Unit) {
+            finished += 1
+            session = session.stop().session
+            onResult(null)
+        }
+
+        override fun cancel() {
+            session = session.cancel()
+        }
+
+        override fun abandon(onResult: (AudioRecordingResult?) -> Unit) = onResult(null)
     }
 
     /** Ce que la barre a fait vibrer : le témoin d'une vibration d'erreur. */
@@ -484,6 +519,32 @@ class ChatComposerParityTest {
         compose.waitForIdle()
         assertThat(sent).isEqualTo(1)
         assertThat(haptics.vibratedError).isFalse()
+    }
+
+    @Test
+    fun `#24432 past the limit the voice send keeps the take running and sends nothing`() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        var sent = 0
+        val haptics = HapticLog()
+        val take = SendableTake()
+        compose.setContent {
+            CompositionLocalProvider(LocalComposerVoiceRecorder provides { take }) {
+                Composer(
+                    draft = "a".repeat(2_012),
+                    configuration = ComposerConfiguration.COMMENT,
+                    onSend = { sent += 1 },
+                    haptics = haptics,
+                    voiceAutoStart = true,
+                )
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) { take.session.isRecording }
+        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_send)).performClick()
+        compose.waitForIdle()
+        assertThat(take.finished).isEqualTo(0)
+        assertThat(take.session.isRecording).isTrue()
+        assertThat(sent).isEqualTo(0)
+        assertThat(haptics.vibratedError).isTrue()
     }
 
     @Test
