@@ -437,6 +437,11 @@ services:
       - AGENT_INTERNAL_TOKEN=${AGENT_INTERNAL_TOKEN:-}
       - TURN_SECRET=${TURN_SECRET}
       - TURN_SERVERS=${TURN_SERVERS:-meeshy.me:3478}
+      # #11910 — le relais TURN-TLS sur 443 pour un appelant derrière un pare-feu
+      # qui n'ouvre que le web. VIDE par défaut : la liste servie ne change pas.
+      # L'activer (turn.<domaine>:443) est un geste du porteur (#19792), après
+      # `--profile turn-443` (service turn-tls) — voir envs/.env.example.
+      - TURN_TLS_SERVERS=${TURN_TLS_SERVERS:-}
       - TURN_CREDENTIAL_TTL=${TURN_CREDENTIAL_TTL:-86400}
       # QUEUED IMPROVEMENT — session config + branding (deploy via surgical patch when sessions feature lands)
       - SESSION_EXPIRY_MOBILE_DAYS=${SESSION_EXPIRY_MOBILE_DAYS:-365}
@@ -772,6 +777,44 @@ services:
     depends_on:
       certs-dumper:
         condition: service_started
+
+  # ===========================================================================
+  # TURN TLS 443 - TURN chiffre sur 443 derriere Traefik (#11910, #11278)
+  # ===========================================================================
+  # Traefik termine le TLS de turn.<domaine> SEULEMENT (SNI) et relaie le flux
+  # TURN en clair ici, qui le porte au 3478 du coturn de production (reseau
+  # hote). Aucun port publie : le 443 reste celui de Traefik. INERTE tant que le
+  # profil `turn-443` n'est pas demande : `docker compose --profile turn-443 up -d
+  # turn-tls`, puis TURN_TLS_SERVERS=turn.<domaine>:443 dans le .env et
+  # `up -d gateway`. Activation = feu vert du porteur (#19792).
+  # Retour arriere : TURN_TLS_SERVERS vide + `up -d gateway`, puis
+  # `docker compose rm -sf turn-tls` ; Traefik oublie le routeur a chaud.
+  # -T 600 ferme une connexion muette depuis dix minutes, max-children borne
+  # les connexions simultanees (coturn voit l'adresse de ce relais).
+  turn-tls:
+    image: alpine/socat:1.8.0.3
+    container_name: meeshy-turn-tls
+    restart: unless-stopped
+    profiles:
+      - turn-443
+    logging: *journald-logging
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        exec socat -d -T 600 TCP-LISTEN:3478,fork,reuseaddr,max-children=100 TCP:host.docker.internal:3478
+    networks:
+      - meeshy-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.tcp.routers.turn-tls.rule=HostSNI(`turn.${DOMAIN:-meeshy.me}`)"
+      - "traefik.tcp.routers.turn-tls.entrypoints=websecure"
+      - "traefik.tcp.routers.turn-tls.tls=true"
+      - "traefik.tcp.routers.turn-tls.tls.certresolver=letsencrypt"
+      - "traefik.tcp.routers.turn-tls.service=turn-tls"
+      - "traefik.tcp.services.turn-tls.loadbalancer.server.port=3478"
 
   # ===========================================================================
   # TURN CERT STUB - Router Traefik factice pour declencher l emission ACME
