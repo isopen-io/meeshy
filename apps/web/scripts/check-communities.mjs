@@ -52,7 +52,7 @@ import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { chipContrastOf, contrastOf } from './lib/contrast.mjs';
 import { syncPillOverlap } from './lib/sync-pill-clearance.mjs';
-import { reachAtRest, resumeExclusions } from './lib/reach-at-rest.mjs';
+import { auRepos, reachAtRest, resumeExclusions } from './lib/reach-at-rest.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
 /* Le serveur vit dans `lib/` depuis #6988 : celui qui était écrit ici
@@ -638,6 +638,14 @@ try {
         (await page.getAttribute('[data-community-new-members-chosen="u-bruno"]', 'aria-label')) === 'Retirer Bruno Laurent',
         `${label} : et sa pastille dit comment la retirer`,
       );
+      // #24558 — LA CIBLE SE MESURE AU REPOS. La pastille qui vient de naître du
+      // clic ci-dessus entre en `pop` (`--layer-scale: 0.85`, #18318), et
+      // `getBoundingClientRect()` rend la boîte TRANSFORMÉE : 44 × 0,85 = 37.
+      // La règle « ce qui entre n'est pas au repos » existait déjà pour le
+      // `<dialog>` (#18362) ; elle couvre désormais toute couche qui se déclare
+      // en mouvement (`lib/reach-at-rest.mjs`, site unique). Ce n'est pas un
+      // assouplissement : une cible DURABLEMENT sous 44 rougit toujours.
+      await auRepos(page);
       const memberTargets = await page.$$eval('[data-community-new-members] button', (els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
       check(memberTargets.every((h) => h >= 44), `${label} : chaque cible d'« Ajouter des membres » fait au moins 44 — ${JSON.stringify(memberTargets)}`);
       await capture(page, `communaute-creation-membres-${slug}`);
