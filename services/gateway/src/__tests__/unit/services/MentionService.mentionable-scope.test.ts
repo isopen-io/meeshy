@@ -128,7 +128,9 @@ type ParticipantRow = {
   shareLinkId?: string | null;
 };
 type LinkRow = { id: string; expiresAt: Date | null };
-type ConversationRow = { id: string; type: string };
+type CommunityRow = { isPrivate: boolean; isActive: boolean };
+/** `community` : la communauté du salon (#24377) — rendue SEULEMENT si la lecture la demande. */
+type ConversationRow = { id: string; type: string; community?: CommunityRow };
 type FriendRow = { senderId: string; receiverId: string; status: string };
 
 type World = {
@@ -155,9 +157,12 @@ function fakePrisma(world: World) {
   const userById = (id: string | null) => world.users.find(u => u.id === id);
   return {
     conversation: {
-      findUnique: jest.fn(async ({ where, include }: { where: { id: string }; include?: Row }) => {
-        const conversation = world.conversations.find(c => c.id === where.id);
-        if (!conversation) return null;
+      findUnique: jest.fn(async ({ where, include, select }: { where: { id: string }; include?: Row; select?: Row }) => {
+        const row = world.conversations.find(c => c.id === where.id);
+        if (!row) return null;
+        const { community, ...bare } = row;
+        const asked = Boolean((select ?? include)?.community);
+        const conversation = asked ? { ...bare, community: community ?? null } : bare;
         if (!include) return conversation;
         return {
           ...conversation,
@@ -516,5 +521,89 @@ describe('resolveScope — la mort du lien d\'entrée (#21037)', () => {
       anonymousSession: { select: { shareLinkId: true } },
     });
     expect(lecture!.where).toMatchObject({ conversationId: GROUP, userId: ME.id });
+  });
+});
+
+/**
+ * #24377 — décision porteur du 2026-12-17 : une communauté NON PRIVÉE est un
+ * contexte public. Le salon (un groupe) d'une communauté ouverte propose et
+ * accepte toute la plateforme ; celui d'une communauté privée ou désactivée
+ * reste fermé à ses membres. La recherche et l'envoi gardent UNE portée.
+ */
+describe('salon d’une communauté — la portée suit l’ouverture de la communauté (#24377)', () => {
+  const OPEN_SALON = 'aaaaaaaaaaaaaaaaaaaaaab1';
+  const PRIVATE_SALON = 'aaaaaaaaaaaaaaaaaaaaaab2';
+  const DEAD_SALON = 'aaaaaaaaaaaaaaaaaaaaaab3';
+
+  function communityWorld(): World {
+    const base = world();
+    const salons: ConversationRow[] = [
+      { id: OPEN_SALON, type: 'group', community: { isPrivate: false, isActive: true } },
+      { id: PRIVATE_SALON, type: 'group', community: { isPrivate: true, isActive: true } },
+      { id: DEAD_SALON, type: 'group', community: { isPrivate: false, isActive: false } },
+    ];
+    return {
+      ...base,
+      conversations: [...base.conversations, ...salons],
+      participants: [
+        ...base.participants,
+        ...salons.flatMap(salon => [
+          { conversationId: salon.id, userId: ME.id, isActive: true },
+          { conversationId: salon.id, userId: MEMBER_SILENT.id, isActive: true },
+        ]),
+      ],
+    };
+  }
+
+  beforeEach(() => {
+    cacheModule.__store.clear();
+  });
+
+  it('communauté ouverte : un non-membre de la plateforme est proposé, après les membres', async () => {
+    const { service } = serviceFor(communityWorld());
+
+    const result = await service.getUserSuggestionsForConversation(OPEN_SALON, ME.id, 'me');
+
+    expect(usernames(result)[0]).toBe('melanie');
+    expect(usernames(result)).toEqual(expect.arrayContaining(['meeshy', 'memefriend']));
+  });
+
+  it('communauté ouverte : ce que la recherche propose, l’envoi l’accepte', async () => {
+    const { service } = serviceFor(communityWorld());
+
+    const suggestions = await service.getUserSuggestionsForConversation(OPEN_SALON, ME.id, 'me');
+    const validation = await service.validateMentionPermissions(OPEN_SALON, [STRANGER.id], ME.id);
+
+    expect(suggestions.map(s => s.id)).toContain(STRANGER.id);
+    expect(validation.validUserIds).toEqual([STRANGER.id]);
+    expect(validation.errors).toEqual([]);
+  });
+
+  it.each([
+    ['privée', PRIVATE_SALON],
+    ['désactivée', DEAD_SALON],
+  ])('communauté %s : ni proposé ni accepté hors des membres', async (_label, salon) => {
+    const { service } = serviceFor(communityWorld());
+
+    const suggestions = await service.getUserSuggestionsForConversation(salon, ME.id, 'me');
+    const validation = await service.validateMentionPermissions(salon, [STRANGER.id], ME.id);
+
+    expect(usernames(suggestions)).toEqual(['melanie']);
+    expect(validation.validUserIds).toEqual([]);
+  });
+
+  it('un non-membre du salon d’une communauté ouverte ne cite toujours personne', async () => {
+    const { service } = serviceFor(communityWorld());
+
+    await expect(service.getUserSuggestionsForConversation(OPEN_SALON, MEMBER_OTHER.id, 'me')).rejects.toThrow();
+    const validation = await service.validateMentionPermissions(OPEN_SALON, [STRANGER.id], MEMBER_OTHER.id);
+    expect(validation.validUserIds).toEqual([]);
+  });
+
+  it('canMentionUser suit la même portée', async () => {
+    const { service } = serviceFor(communityWorld());
+
+    await expect(service.canMentionUser(OPEN_SALON, STRANGER.id)).resolves.toBe(true);
+    await expect(service.canMentionUser(PRIVATE_SALON, STRANGER.id)).resolves.toBe(false);
   });
 });

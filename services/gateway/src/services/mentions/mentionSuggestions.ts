@@ -37,7 +37,7 @@ import type { CacheStore } from '../CacheStore';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { jetonRecherche } from '../../utils/search-tokens';
-import { mentionableScope, scopeIsClosed, type MentionableScope } from './mentionableScope';
+import { conversationMentionScope, SALON_COMMUNITY_SELECT, scopeIsClosed, type MentionableScope } from './mentionableScope';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
 import { readerAdmittedToConversation } from '../conversations/conversationReaderAdmission';
 import { keepDiscoverable } from '../profile-discoverability';
@@ -295,7 +295,7 @@ export class MentionSuggestionFinder {
     const [conversation, admitted] = await Promise.all([
       this.prisma.conversation.findUnique({
         where: { id: conversationId },
-        select: { id: true, type: true }
+        select: { id: true, type: true, ...SALON_COMMUNITY_SELECT }
       }),
       // #21037 — la porte des LIENS, que cette lecture n'interrogeait pas. La
       // clause épelait bien la loi (le bannissement était jugé), mais un
@@ -309,7 +309,7 @@ export class MentionSuggestionFinder {
       // la PORTÉE — qu'un paramètre requis rend impossible à oublier.
       readerAdmittedToConversation(this.prisma, { conversationId, userId: currentUserId })
     ]);
-    const scope = conversation ? mentionableScope(conversation.type) : null;
+    const scope = conversation ? conversationMentionScope(conversation) : null;
     if (!scope || !admitted) throw new Error(ACCESS_DENIED);
     return scope;
   }
