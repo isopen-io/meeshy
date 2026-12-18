@@ -1,5 +1,6 @@
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import type { ParticipantPermissions } from '@meeshy/shared/types/participant';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -263,6 +264,54 @@ describe('le repli de la barre d’une conversation (#16341)', () => {
     const root = createRoot(container);
     act(() => root.render(<ThreadComposerChrome><p>verrou</p></ThreadComposerChrome>));
     expect(container.querySelector('[data-composer-fold]')).toBeNull();
+    act(() => root.unmount());
+    container.remove();
+  });
+});
+
+/**
+ * LE REPLI NE TRAVERSE PAS LE `memo` DU COMPOSEUR (revue de #24570, constat `optimisation-composer-fold-contexte-rerend`)
+ * — `thread.tsx` se redessine à chaque image de défilement ; `Composer` est `memo` pour ne pas repasser par son corps
+ * (#6175). Il lit le contexte du repli (`useComposerFold`, le glissé du (+)) : une valeur de contexte NEUVE à chaque
+ * rendu de l'hôte forçait ce corps à chaque image. On compte les lectures d'un droit que le corps lit à chaque passage
+ * (`canSendImages`, la caméra de la ligne) : zéro tant que les props sont égales.
+ */
+describe('le contexte du repli garde le composeur `memo` au repos', () => {
+  test('N rendus de l’hôte à props égales : le corps du composeur ne s’exécute pas', () => {
+    const reads = { count: 0 };
+    const rights: ParticipantPermissions = {
+      canSendMessages: true,
+      canSendFiles: true,
+      get canSendImages() {
+        reads.count += 1;
+        return true;
+      },
+      canSendVideos: true,
+      canSendAudios: true,
+      canSendLocations: true,
+      canSendLinks: true,
+    };
+    const memory = composerFoldMemory(disk());
+    const preferred = ['fr'];
+    const onSend = () => {};
+    const redraw: { current: () => void } = { current: () => {} };
+    function Host() {
+      const [, setFrame] = useState(0);
+      redraw.current = () => setFrame((n) => n + 1);
+      return (
+        <ThreadComposerChrome fold={{ conversationId: 'c-1', memory }}>
+          <Composer onSend={onSend} preferred={preferred} rights={rights} />
+        </ThreadComposerChrome>
+      );
+    }
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => root.render(<Host />));
+    expect(reads.count > 0).toBe(true);
+    const before = reads.count;
+    for (let frame = 0; frame < 20; frame += 1) act(() => redraw.current());
+    expect(reads.count - before).toBe(0);
     act(() => root.unmount());
     container.remove();
   });

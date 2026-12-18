@@ -893,7 +893,7 @@ for (const scheme of ['light', 'dark']) {
    * LA BARRE TIENT SUR UNE LIGNE (#24424, § A, B, F, J2) — à 390 et à 320 px : aucune rangée d'outils au-dessus,
    * une ligne d'au plus 72 px (44 + marges + bord), chaque porte ENTIÈRE dans le champ et cible de 44 px, aucun débord horizontal ; au
    * focus la pastille de langue se lit entière, et elle seule (#24546) ; hors focus, un texte long fait monter la
-   * baguette au-dessus du (+) ; la porte emoji ouvre un rail dont l'emoji s'écrit au curseur ; un double clic sur
+   * baguette au-dessus du (+) ; la ligne n'a aucune porte emoji (iOS #24592) ; un double clic sur
    * « Envoyer » fait UNE bulle et n'ouvre rien sous le doigt (la place d'Envoyer est tenue un instant après l'envoi).
    * Fixtures seules : aucun envoi ne quitte le navigateur.
    */
@@ -942,6 +942,7 @@ for (const scheme of ['light', 'dark']) {
           overflow: line.scrollWidth > line.clientWidth + 1 || document.documentElement.scrollWidth > window.innerWidth + 1,
           pill: field.querySelector('[data-composer-language]') !== null,
           raised: document.querySelector('[data-composer-above-add] [data-composer-door="wand"]') !== null,
+          emojiDoor: line.querySelector('[data-composer-door="emoji"]') !== null,
         };
       });
 
@@ -955,6 +956,7 @@ for (const scheme of ['light', 'dark']) {
       expect(m.outside.length === 0, `${tag} · chaque porte du champ y tient ENTIÈRE et reçoit le doigt (${m.outside.join(', ') || 'toutes'})`);
       expect(!m.overflow, `${tag} · aucun débord horizontal`);
       expect(m.pill === (state === 'focus'), `${tag} · la pastille de langue ${state === 'focus' ? 'paraît au focus' : 'n’est pas là au repos'}`);
+      expect(!m.emojiDoor, `${tag} · la ligne n'a aucune porte emoji, comme iOS (#24592)`);
       await page.screenshot({ path: join(CAPTURES, `thread-composer-line.${width}.${state}.${scheme}.png`) });
     }
 
@@ -966,14 +968,6 @@ for (const scheme of ['light', 'dark']) {
     expect(long.small.length === 0 && !long.overflow, `${scheme} · ${width} px · la ligne libérée garde ses cibles et sa largeur`);
     await writer.fill('');
     await writer.blur();
-
-    await page.locator('[data-composer-door="emoji"]').click();
-    await page.waitForSelector('[data-composer-emoji-rail]');
-    const emoji = page.locator('[data-composer-emoji-rail] [data-emoji]').first();
-    const picked = await emoji.getAttribute('data-emoji');
-    await emoji.click();
-    const written = await page.locator('[aria-label="Écrire un message"]').inputValue();
-    expect(written === picked, `${scheme} · ${width} px · l'emoji du rail s'écrit au curseur (« ${written} »)`);
 
     /* Le second clic tombe sur le logement tenu après l'envoi : on attend la bulle, puis on laisse au plus une seconde
        à une seconde bulle ou à un dialogue pour paraître — une absence ne s'attend pas autrement. */

@@ -85,9 +85,9 @@ describe('le palier ne redescend pas d’un seul caractère au seuil (B5)', () =
 });
 
 describe('au repos, tout tient dans le champ (A1, A2, B1)', () => {
-  test('court et sans focus : micro, baguette, emoji, @ dans le champ, la photo au bout', () => {
+  test('court et sans focus : micro, baguette, @ dans le champ, la photo au bout — aucune porte emoji (iOS #24592)', () => {
     const placement = linePlacement(context());
-    expect(placement).toEqual({ mic: true, wand: 'field', emoji: true, mention: 'field', fieldEnd: 'photo', stickerOnRight: false });
+    expect(placement).toEqual({ mic: true, wand: 'field', mention: 'field', fieldEnd: 'photo', stickerOnRight: false });
     expect(aboveAddOf(placement)).toEqual([]);
   });
 
@@ -105,16 +105,15 @@ describe('au repos, tout tient dans le champ (A1, A2, B1)', () => {
     const placement = linePlacement(
       context({ offer: { voice: false, effects: false, emoji: false, mentions: false, camera: false, language: false } }),
     );
-    expect(placement).toEqual({ mic: false, wand: 'absent', emoji: false, mention: 'absent', fieldEnd: 'none', stickerOnRight: false });
+    expect(placement).toEqual({ mic: false, wand: 'absent', mention: 'absent', fieldEnd: 'none', stickerOnRight: false });
   });
 });
 
 describe('la ligne se libère quand le texte grandit (B2, B3)', () => {
-  test('long : le micro part, la baguette monte au-dessus de (+), l’emoji devient le sticker à droite', () => {
+  test('long : le micro part, la baguette monte au-dessus de (+), le sticker paraît à droite', () => {
     const placement = linePlacement(context({ stage: 'long', wordCount: 3, hasText: true }));
     expect(placement.mic).toBe(false);
     expect(placement.wand).toBe('aboveAdd');
-    expect(placement.emoji).toBe(false);
     expect(placement.stickerOnRight).toBe(true);
     expect(placement.mention).toBe('field');
     expect(placement.fieldEnd).toBe('photo');
@@ -130,13 +129,12 @@ describe('la ligne se libère quand le texte grandit (B2, B3)', () => {
 });
 
 describe('au focus, le champ ne porte que la langue (retour porteur #24546, iOS `ComposerOneLineLayout`)', () => {
-  test('ni micro, ni emoji, ni baguette, ni @ : la langue seule, quel que soit le palier', () => {
+  test('ni micro, ni baguette, ni @ : la langue seule, quel que soit le palier', () => {
     for (const stage of ['short', 'long'] as const) {
       const placement = linePlacement(context({ stage, fieldFocused: true, wordCount: 2, hasText: true }));
-      expect({ stage, mic: placement.mic, emoji: placement.emoji, wand: placement.wand, mention: placement.mention, fieldEnd: placement.fieldEnd }).toEqual({
+      expect({ stage, mic: placement.mic, wand: placement.wand, mention: placement.mention, fieldEnd: placement.fieldEnd }).toEqual({
         stage,
         mic: false,
-        emoji: false,
         wand: 'absent',
         mention: 'absent',
         fieldEnd: 'language',

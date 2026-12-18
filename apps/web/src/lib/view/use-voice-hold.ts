@@ -7,7 +7,8 @@ import { voiceSlideCancels } from '@/lib/send/composer-voice-band';
  *
  * Le micro quitte le champ dès que la prise commence (la loi de la ligne le retire) : le doigt, lui, reste posé. Le
  * geste se suit donc sur la FENÊTRE, jamais sur le bouton, et finit au relâcher, à l'annulation du navigateur ou au
- * glissé hors de portée — une seule fois. La décision (envoyer, mains libres, annuler) appartient à l'appelant, qui
+ * glissé hors de portée — une seule fois, et par le SEUL doigt qui l'a commencé (`pointerId`) : le lever ou le glissé
+ * d'un second doigt (une paume, l'autre pouce) ne décide rien, comme `reduce-swipe.ts`. La décision (envoyer, mains libres, annuler) appartient à l'appelant, qui
  * lit la loi pure `voiceRelease`.
  *
  * Un clic sans pointeur (Entrée, Espace, lecteur d'écran) démarre une prise mains libres : le geste caché n'est jamais
@@ -46,6 +47,8 @@ export function useVoiceHold(params: {
       event.preventDefault();
       const clock = clockOf();
       const target = event.currentTarget;
+      const finger = event.pointerId;
+      const ofTheFinger = (other: PointerEvent) => other.pointerId === finger;
       const from = { x: event.clientX, y: event.clientY, at: clock() };
       gesture.current = { target, releasedAt: null };
       let moved = 0;
@@ -56,11 +59,16 @@ export function useVoiceHold(params: {
         latest.current.release({ heldMs: releasedAt - from.at, movedPx: moved, interrupted });
       };
       const onMove = (move: PointerEvent) => {
+        if (!ofTheFinger(move)) return;
         moved = Math.hypot(move.clientX - from.x, move.clientY - from.y);
         if (voiceSlideCancels(moved)) finish(false);
       };
-      const onUp = () => finish(false);
-      const onCancel = () => finish(true);
+      const onUp = (up: PointerEvent) => {
+        if (ofTheFinger(up)) finish(false);
+      };
+      const onCancel = (cancel: PointerEvent) => {
+        if (ofTheFinger(cancel)) finish(true);
+      };
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
       window.addEventListener('pointercancel', onCancel);

@@ -4,13 +4,16 @@ import { COMPOSE_LOCK_WORDS, graphemeCount } from './compose-language';
  * LA BARRE TIENT SUR UNE LIGNE, ET LA LIGNE SE LIBÈRE QUAND LE TEXTE GRANDIT (#24424, planche du porteur
  * `docs/product/barre-de-saisie-une-ligne/README.md` § A, B, C, H) — jumelle de `ComposerOneLineLayout.swift`.
  *
- * Au repos : `(+)` · champ [micro · baguette · texte · emoji · @ · photo ou langue] · bouton de droite. Trois paliers
+ * Au repos : `(+)` · champ [micro · baguette · texte · @ · photo ou langue] · bouton de droite. Trois paliers
  * comptés sur le texte du champ décident où chaque icône se pose : court, tout est dans le champ ; long, le micro
- * part, la baguette monte au-dessus de (+), l'emoji devient le sticker à droite ; très long, @ monte à son tour et le
- * champ ne porte plus que du texte.
+ * part, la baguette monte au-dessus de (+), le sticker paraît à droite ; très long, @ monte à son tour et le champ ne
+ * porte plus que du texte.
  *
- * AU FOCUS, LE CHAMP NE PORTE QUE LA LANGUE (retour porteur du 2026-12-18, iOS #24546) : micro, baguette, emoji et @
- * le quittent ; la baguette puis @ reviennent au-dessus de (+) dès que le champ, en grandissant, leur fait la place
+ * LA LIGNE N'A PAS DE PORTE EMOJI (retour porteur du 2026-12-18, iOS #24592) : six portes de 44 px ne laissaient au
+ * texte que 14 px à 320 px de large. La rangée d'emojis s'ouvre du sticker à droite, la feuille du panneau (+).
+ *
+ * AU FOCUS, LE CHAMP NE PORTE QUE LA LANGUE (retour porteur du 2026-12-18, iOS #24546) : micro, baguette et @ le
+ * quittent ; la baguette puis @ reviennent au-dessus de (+) dès que le champ, en grandissant, leur fait la place
  * (`lineAboveAddRoom`), et le sticker à droite au palier long.
  *
  * La loi décide, les vues lisent (J3) : aucune vue ne recompte le texte ni ne compare un seuil.
@@ -20,7 +23,7 @@ export type LineStage = 'short' | 'long' | 'veryLong';
 
 const RANK: Readonly<Record<LineStage, number>> = { short: 0, long: 1, veryLong: 2 };
 
-/** Au-delà, le micro part, la baguette monte et l'emoji devient le sticker (B2). */
+/** Au-delà, le micro part, la baguette monte et le sticker paraît à droite (B2). */
 export const LINE_LONG_THRESHOLD = 12;
 /** Au-delà, @ monte à son tour et le champ n'a plus d'icône (B3). */
 export const LINE_VERY_LONG_THRESHOLD = 60;
@@ -96,10 +99,9 @@ export type LineAboveAdd = 'mention' | 'wand';
 export type LinePlacement = {
   readonly mic: boolean;
   readonly wand: LineSpot;
-  readonly emoji: boolean;
   readonly mention: LineSpot;
   readonly fieldEnd: LineFieldEnd;
-  /** L'emoji du champ est devenu le sticker à droite du champ (B2, C1). */
+  /** Le sticker paraît à droite du champ, qui ouvre la rangée d'emojis (B2, C1). */
   readonly stickerOnRight: boolean;
 };
 
@@ -129,7 +131,6 @@ export function linePlacement(context: LineContext): LinePlacement {
   return {
     mic: offer.voice && short && !focused && !context.recording && !(context.audioAttached && context.hasText),
     wand: offer.effects ? spotOf('wand', focused, risen, short ? 'field' : 'aboveAdd') : 'absent',
-    emoji: offer.emoji && short && !focused,
     mention: offer.mentions ? spotOf('mention', focused, risen, veryLong ? 'aboveAdd' : 'field') : 'absent',
     fieldEnd: veryLong ? 'none' : fieldEndOf(context),
     stickerOnRight: offer.emoji && !short,
@@ -143,10 +144,10 @@ export function aboveAddOf(placement: LinePlacement): readonly LineAboveAdd[] {
 
 /** Le champ ne porte plus que du texte (B3). */
 export function fieldHasNoIcon(placement: LinePlacement): boolean {
-  return !placement.mic && placement.wand !== 'field' && !placement.emoji && placement.mention !== 'field' && placement.fieldEnd === 'none';
+  return !placement.mic && placement.wand !== 'field' && placement.mention !== 'field' && placement.fieldEnd === 'none';
 }
 
-/** Le sticker paraît quand un mot appelle un emoji, ou quand l'emoji du champ y est monté (C1). */
+/** Le sticker paraît quand un mot appelle un emoji, ou au palier long (C1). */
 export function offersSticker({ suggested, placement }: { readonly suggested: boolean; readonly placement: LinePlacement }): boolean {
   return suggested || placement.stickerOnRight;
 }

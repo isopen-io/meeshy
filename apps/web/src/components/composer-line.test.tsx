@@ -10,7 +10,7 @@ import { Composer } from './composer';
 
 /**
  * LA BARRE TIENT SUR UNE LIGNE (#24424, planche `docs/product/barre-de-saisie-une-ligne/README.md` § A–J, iOS
- * `UniversalComposerBar+OneLine.swift`). Au repos : `(+)` puis le champ, qui porte micro, baguette, emoji, @ et photo ;
+ * `UniversalComposerBar+OneLine.swift`). Au repos : `(+)` puis le champ, qui porte micro, baguette, @ et photo ;
  * aucune rangée d'outils au-dessus. Le texte qui s'allonge libère le champ par paliers (12 puis 60 caractères, avec
  * hystérésis), la baguette ouvre un menu, le micro garde la ligne et ouvre une bande au-dessus.
  */
@@ -74,6 +74,57 @@ const type = (el: ParentNode, value: string) =>
 const focus = (el: ParentNode) => act(() => field(el).focus());
 const press = (button: HTMLElement | null) => act(() => button?.click());
 
+/** La vue visible et le pointeur d'origine, rendus après chaque témoin qui simule un appareil. */
+const savedDevice: { viewport?: PropertyDescriptor | undefined; matchMedia?: PropertyDescriptor | undefined } = {};
+beforeAll(() => {
+  savedDevice.viewport = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+  savedDevice.matchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+});
+afterEach(() => {
+  if (savedDevice.viewport === undefined) Reflect.deleteProperty(window, 'visualViewport');
+  else Object.defineProperty(window, 'visualViewport', savedDevice.viewport);
+  if (savedDevice.matchMedia === undefined) Reflect.deleteProperty(window, 'matchMedia');
+  else Object.defineProperty(window, 'matchMedia', savedDevice.matchMedia);
+});
+/** Un appareil (tactile ou non) dont la vue visible rétrécit de 384 px quand le champ prend le focus. */
+const device = ({ touch }: { readonly touch: boolean }) => {
+  const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0, width: window.innerWidth });
+  Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: (query: string) => ({ matches: touch && query.includes('pointer: coarse'), media: query, addEventListener() {}, removeEventListener() {} }),
+  });
+  return {
+    shrink: () =>
+      act(() => {
+        viewport.height = window.innerHeight - 384;
+        viewport.dispatchEvent(new Event('resize'));
+      }),
+  };
+};
+/**
+ * La rangée d'emojis, sans porte emoji dans la ligne (iOS #24592) : au téléphone, clavier ouvert, un texte long pose le
+ * sticker à droite, qui l'ouvre.
+ */
+const LONG_TEXT = 'Bonjour à tous';
+/** La rangée se charge à la demande (`lazy()`, préchargée au repos) : on attend qu'elle paraisse, comme l'œil. */
+const railShown = async (el: ParentNode) => {
+  for (let tries = 0; tries < 50 && el.querySelector('[data-composer-emoji-rail]') === null; tries += 1) {
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+  }
+};
+const mountPhoneWithEmojiRail = async (onSend: (payload: Sent) => void = () => undefined): Promise<HTMLDivElement> => {
+  const phone = device({ touch: true });
+  const el = mount(onSend);
+  tallField(el, 120);
+  focus(el);
+  phone.shrink();
+  type(el, LONG_TEXT);
+  press(door(el, 'sticker'));
+  await railShown(el);
+  return el;
+};
+
 describe('A — la ligne au repos', () => {
   test('aucune rangée d’outils ni ⌄ au-dessus : la ligne seule', () => {
     const el = mount();
@@ -82,10 +133,10 @@ describe('A — la ligne au repos', () => {
     expect(door(el, 'send')).toBeNull();
   });
 
-  test('le champ porte baguette, emoji, @ et photo, dans cet ordre', () => {
+  test('le champ porte baguette, @ et photo, dans cet ordre — aucune porte emoji, comme iOS (#24592)', () => {
     const el = mount();
     const names = Array.from(capsule(el).querySelectorAll<HTMLElement>('[data-composer-door]')).map((node) => node.dataset.composerDoor);
-    expect(names).toEqual(['wand', 'emoji', 'mention', 'photo']);
+    expect(names).toEqual(['wand', 'mention', 'photo']);
   });
 
   test('le focus remplace la photo par la langue d’écriture', () => {
@@ -116,7 +167,7 @@ describe('A — la ligne au repos', () => {
   test('chaque porte du champ est une cible de 44 px nommée', () => {
     const el = mount();
     const doors = Array.from(capsule(el).querySelectorAll<HTMLButtonElement>('[data-composer-door]'));
-    expect(doors.length).toBe(4);
+    expect(doors.length).toBe(3);
     for (const node of doors) {
       expect({ door: node.dataset.composerDoor, label: (node.getAttribute('aria-label') ?? '').length > 0 }).toEqual({ door: node.dataset.composerDoor, label: true });
       expect(node.className).toContain('size-11');
@@ -125,11 +176,10 @@ describe('A — la ligne au repos', () => {
 });
 
 describe('B — le texte libère le champ par paliers', () => {
-  test('au-delà de 12 caractères, la baguette monte au-dessus du (+) et l’emoji s’efface', () => {
+  test('au-delà de 12 caractères, la baguette monte au-dessus du (+)', () => {
     const el = mount();
-    type(el, 'Bonjour à tous');
+    type(el, LONG_TEXT);
     expect(raised(el, 'wand')).toBe(true);
-    expect(capsule(el).querySelector('[data-composer-door="emoji"]')).toBeNull();
   });
 
   test('au-delà de 60, @ rejoint la baguette et le champ ne porte plus aucune icône', () => {
@@ -167,34 +217,6 @@ describe('C — le bouton de droite', () => {
   });
 
   describe('clavier logiciel ouvert (A5, C2)', () => {
-    const saved: { viewport?: PropertyDescriptor | undefined; matchMedia?: PropertyDescriptor | undefined } = {};
-    beforeAll(() => {
-      saved.viewport = Object.getOwnPropertyDescriptor(window, 'visualViewport');
-      saved.matchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
-    });
-    afterEach(() => {
-      if (saved.viewport === undefined) Reflect.deleteProperty(window, 'visualViewport');
-      else Object.defineProperty(window, 'visualViewport', saved.viewport);
-      if (saved.matchMedia === undefined) Reflect.deleteProperty(window, 'matchMedia');
-      else Object.defineProperty(window, 'matchMedia', saved.matchMedia);
-    });
-    /** Un appareil (tactile ou non) dont la vue visible rétrécit de 384 px quand le champ prend le focus. */
-    const device = ({ touch }: { readonly touch: boolean }) => {
-      const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0, width: window.innerWidth });
-      Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
-      Object.defineProperty(window, 'matchMedia', {
-        configurable: true,
-        value: (query: string) => ({ matches: touch && query.includes('pointer: coarse'), media: query, addEventListener() {}, removeEventListener() {} }),
-      });
-      return {
-        shrink: () =>
-          act(() => {
-            viewport.height = window.innerHeight - 384;
-            viewport.dispatchEvent(new Event('resize'));
-          }),
-      };
-    };
-
     test('au téléphone, la touche Retour envoie : Envoyer laisse sa place', () => {
       const phone = device({ touch: true });
       const el = mount();
@@ -395,6 +417,23 @@ describe('E — la baguette', () => {
     expect(sent[0]?.protection).toEqual({});
   });
 
+  test('« Tout effacer » au clavier referme le menu et rend le focus à la baguette — jamais à la page (revue de #24570)', async () => {
+    const el = mount();
+    const wand = () => el.querySelector<HTMLButtonElement>('[data-composer-door="wand"]');
+    press(wand());
+    await frame();
+    press(el.querySelector('[data-composer-blur]'));
+    await frame();
+    key(document.activeElement, { key: 'End' });
+    const clear = el.querySelector<HTMLButtonElement>('[data-wand-clear-all]');
+    expect(document.activeElement).toBe(clear);
+    press(clear);
+    await frame();
+    expect(el.querySelector('[data-composer-wand-menu]')).toBeNull();
+    expect(wand()?.getAttribute('data-composer-wand')).toBe('0');
+    expect(document.activeElement).toBe(wand());
+  });
+
   test('la préférence de la conversation ARME le composeur à l’ouverture, et chaque envoi la porte (#8306)', () => {
     const sent: Sent[] = [];
     const el = mount((payload) => sent.push(payload), { stickyProtection: { blurred: true } });
@@ -425,6 +464,7 @@ describe('E — la baguette', () => {
     test('une combinaison envoyée revient dans « Récemment ici », et la toucher la réapplique', () => {
       const el = mount(() => undefined, { scope });
       sendArmed(el);
+      press(el.querySelector('[data-composer-door="wand"]'));
       press(el.querySelector('[data-wand-page="recent"]'));
       const recent = el.querySelector<HTMLButtonElement>('[data-wand-recent]');
       expect(recent?.textContent).toContain('Flou');
@@ -436,7 +476,6 @@ describe('E — la baguette', () => {
     test('l’appui long de la baguette (Maj+F10) réapplique la dernière combinaison, sans ouvrir le menu', () => {
       const el = mount(() => undefined, { scope });
       sendArmed(el);
-      press(el.querySelector('[data-composer-door="wand"]'));
       expect(el.querySelector('[data-composer-wand-menu]')).toBeNull();
       key(el.querySelector('[data-composer-door="wand"]'), { key: 'F10', shiftKey: true });
       expect(el.querySelector('[data-composer-wand-menu]')).toBeNull();
@@ -464,44 +503,35 @@ describe('E — la baguette', () => {
 });
 
 describe('F — emojis et mentions dans la bande', () => {
-  test('la porte emoji ouvre un rail dont un emoji s’écrit au curseur, sans partir', () => {
+  test('au téléphone, le sticker de droite ouvre un rail dont un emoji s’écrit au curseur, sans partir', async () => {
     const sent: Sent[] = [];
-    const el = mount((payload) => sent.push(payload));
-    press(el.querySelector('[data-composer-door="emoji"]'));
+    const el = await mountPhoneWithEmojiRail((payload) => sent.push(payload));
     const rail = el.querySelector('[data-composer-emoji-rail]');
     expect(rail).not.toBeNull();
     const first = rail?.querySelector<HTMLButtonElement>('[data-emoji]');
     press(first ?? null);
-    expect(field(el).value).toBe(first?.dataset.emoji ?? 'absent');
+    expect(field(el).value).toBe(`${LONG_TEXT}${first?.dataset.emoji ?? 'absent'}`);
     expect(sent).toEqual([]);
   });
 
-  test('le (+) du rail est fixe à sa droite : il suit les emojis, qui défilent sans lui (F1)', () => {
-    const el = mount();
-    press(el.querySelector('[data-composer-door="emoji"]'));
+  test('le (+) du rail est fixe à sa droite : il suit les emojis, qui défilent sans lui (F1)', async () => {
+    const el = await mountPhoneWithEmojiRail();
     const buttons = Array.from(el.querySelectorAll<HTMLButtonElement>('[data-composer-emoji-rail] button'));
     expect(buttons.length > 1).toBe(true);
     expect(buttons.at(-1)?.hasAttribute('data-composer-emoji-more')).toBe(true);
     expect(buttons.at(-1)?.closest('.overflow-x-auto')).toBeNull();
   });
 
-  test('la bande n’a qu’un occupant : ouvrir le rail d’emojis referme le menu de la baguette, et l’inverse', () => {
-    const el = mount();
-    press(el.querySelector('[data-composer-door="wand"]'));
-    press(el.querySelector('[data-composer-ephemeral]'));
-    expect(el.querySelector('[data-composer-ephemeral-picker]')).not.toBeNull();
-    press(el.querySelector('[data-composer-door="emoji"]'));
+  test('la bande n’a qu’un occupant : ouvrir le menu de la baguette referme le rail d’emojis', async () => {
+    const el = await mountPhoneWithEmojiRail();
     expect(el.querySelector('[data-composer-emoji-rail]')).not.toBeNull();
-    expect(el.querySelector('[data-composer-wand-menu]')).toBeNull();
-    expect(el.querySelector('[data-composer-ephemeral-picker]')).toBeNull();
     press(el.querySelector('[data-composer-door="wand"]'));
     expect(el.querySelector('[data-composer-wand-menu]')).not.toBeNull();
     expect(el.querySelector('[data-composer-emoji-rail]')).toBeNull();
   });
 
-  test('le panneau (+) ouvert vide la bande', () => {
-    const el = mount();
-    press(el.querySelector('[data-composer-door="emoji"]'));
+  test('le panneau (+) ouvert vide la bande', async () => {
+    const el = await mountPhoneWithEmojiRail();
     expect(el.querySelector('[data-composer-emoji-rail]')).not.toBeNull();
     press(el.querySelector('[data-composer-attach-glyph]')?.closest('button') ?? null);
     expect(el.querySelector('[data-composer-emoji-rail]')).toBeNull();
@@ -618,9 +648,9 @@ describe('I — le vocal garde la ligne', () => {
     act(() => {
       field(el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     });
-  const pointer = (kind: string, target: EventTarget) =>
+  const pointer = (kind: string, target: EventTarget, init: PointerEventInit = {}) =>
     act(() => {
-      target.dispatchEvent(new PointerEvent(kind, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: 10, clientY: 10 }));
+      target.dispatchEvent(new PointerEvent(kind, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: 10, clientY: 10, ...init }));
     });
   const shapeOf = (payload: Sent) => ({ text: payload.text, audio: payload.attachments.filter((piece) => piece.file.type.startsWith('audio/')).length });
 
@@ -681,6 +711,45 @@ describe('I — le vocal garde la ligne', () => {
     expect(sent.map(shapeOf)).toEqual([{ text: '', audio: 1 }]);
   });
 
+  describe('seul le doigt qui tient le micro décide de la prise (revue de #24570)', () => {
+    const holding = (el: ParentNode) => el.querySelector('[data-composer-plus-cancel]') !== null;
+    const holdMic = async (el: ParentNode) => {
+      pointer('pointerdown', el.querySelector('[data-composer-mic]')!);
+      await settle();
+      elapse(1200);
+      await wait(400);
+    };
+
+    test('un autre doigt qui se lève ailleurs n’envoie rien ; le relâcher du doigt qui tient envoie', async () => {
+      fakeClock();
+      microphone();
+      const sent: Sent[] = [];
+      const el = mount((payload) => sent.push(payload));
+      await holdMic(el);
+      expect(holding(el)).toBe(true);
+      pointer('pointerup', document.body, { pointerId: 2, clientX: 200, clientY: 300 });
+      await wait(50);
+      expect(sent).toEqual([]);
+      expect(holding(el)).toBe(true);
+      pointer('pointerup', window);
+      await until(() => sent.length > 0);
+      expect(sent.map(shapeOf)).toEqual([{ text: '', audio: 1 }]);
+    });
+
+    test('un autre doigt qui bouge loin du micro n’annule pas la prise', async () => {
+      fakeClock();
+      microphone();
+      const sent: Sent[] = [];
+      const el = mount((payload) => sent.push(payload));
+      await holdMic(el);
+      pointer('pointermove', document.body, { pointerId: 2, clientX: 200, clientY: 300 });
+      pointer('pointercancel', document.body, { pointerId: 2 });
+      await wait(50);
+      expect(holding(el)).toBe(true);
+      expect(sent).toEqual([]);
+    });
+  });
+
   test('sous la durée minimale, relâcher n’envoie rien et rend la ligne (I11)', async () => {
     fakeClock();
     microphone();
@@ -711,6 +780,90 @@ describe('I — le vocal garde la ligne', () => {
     expect(el.querySelector('[data-composer-voice-band]')).toBeNull();
     press(door(el, 'send'));
     expect(sent.map(shapeOf)).toEqual([{ text: '', audio: 1 }]);
+  });
+
+  describe('un seul arrêt en vol : la dernière intention décide de la prise (revue de #24570)', () => {
+    const stopReady = (el: ParentNode) => until(() => el.querySelector('[data-composer-voice-stop]:not([aria-disabled])') !== null);
+    const recording = (el: ParentNode) => el.querySelector('[data-composer-plus-cancel]') !== null;
+
+    test('Envoyer puis ■ pendant l’arrêt : le vocal rejoint le tiroir, rien ne part ; la prise suivante part', async () => {
+      fakeClock();
+      microphone({ stopDelayMs: 80 });
+      const sent: Sent[] = [];
+      const el = mount((payload) => sent.push(payload));
+      await handsFree(el);
+      elapse(1200);
+      await stopReady(el);
+      type(el, 'Bonjour');
+      press(door(el, 'send'));
+      press(el.querySelector('[data-composer-voice-stop]'));
+      await until(() => el.querySelector('[data-composer-plus-count="1"]') !== null);
+      await wait(150);
+      expect(sent).toEqual([]);
+      expect(field(el).value).toBe('Bonjour');
+      expect(recording(el)).toBe(false);
+      press(door(el, 'send'));
+      expect(sent.map(shapeOf)).toEqual([{ text: 'Bonjour', audio: 1 }]);
+
+      await handsFree(el);
+      elapse(1200);
+      type(el, 'Encore');
+      press(door(el, 'send'));
+      await until(() => sent.length > 1);
+      expect(sent.map(shapeOf)).toEqual([
+        { text: 'Bonjour', audio: 1 },
+        { text: 'Encore', audio: 1 },
+      ]);
+      expect(recording(el)).toBe(false);
+    });
+
+    test('Envoyer puis × pendant l’arrêt : la prise est annulée, rien ne part ; la prise suivante part', async () => {
+      fakeClock();
+      microphone({ stopDelayMs: 80 });
+      const sent: Sent[] = [];
+      const el = mount((payload) => sent.push(payload));
+      await handsFree(el);
+      elapse(1200);
+      type(el, 'Bonjour');
+      press(door(el, 'send'));
+      press(el.querySelector('[data-composer-plus-cancel]'));
+      await wait(200);
+      expect(sent).toEqual([]);
+      expect(field(el).value).toBe('Bonjour');
+      expect(recording(el)).toBe(false);
+
+      await handsFree(el);
+      elapse(1200);
+      type(el, 'Encore');
+      press(door(el, 'send'));
+      await until(() => sent.length > 0);
+      expect(sent.map(shapeOf)).toEqual([{ text: 'Encore', audio: 1 }]);
+      expect(recording(el)).toBe(false);
+    });
+
+    test('relâcher le micro tenu puis × pendant l’arrêt : rien ne part ; la prise tenue suivante part au relâcher', async () => {
+      fakeClock();
+      microphone({ stopDelayMs: 80 });
+      const sent: Sent[] = [];
+      const el = mount((payload) => sent.push(payload));
+      const holdAndRelease = async () => {
+        pointer('pointerdown', el.querySelector('[data-composer-mic]')!);
+        await settle();
+        elapse(1200);
+        await wait(400);
+        pointer('pointerup', window);
+      };
+      await holdAndRelease();
+      press(el.querySelector('[data-composer-plus-cancel]'));
+      await wait(200);
+      expect(sent).toEqual([]);
+      expect(recording(el)).toBe(false);
+
+      await holdAndRelease();
+      await until(() => sent.length > 0);
+      expect(sent.map(shapeOf)).toEqual([{ text: '', audio: 1 }]);
+      expect(recording(el)).toBe(false);
+    });
   });
 
   test('un clic au clavier lance un vocal mains libres : bande au-dessus, ■, (+) devient ×, le champ reste libre', async () => {

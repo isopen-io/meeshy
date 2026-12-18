@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef } from 'react';
 
 import {
   WAND_APPEARANCES,
@@ -16,6 +16,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { findFocusableIndex, useRovingMenu } from '@/lib/view/roving-menu';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
+import { ComposerEphemeralRail } from './composer-ephemeral-rail';
 import { COMPOSER_WAND_GLYPHS } from './glyphs-composer-wand';
 import { Glyph, GlyphSvg } from './glyph';
 import { MeeshyGlass } from './kit/meeshy-glass-tone';
@@ -170,7 +171,7 @@ export function ComposerWandMenu({
   onClose,
   trigger,
   returnFocusTo,
-  companion = null,
+  ephemeral = null,
 }: {
   readonly id: string;
   readonly page: WandPage;
@@ -183,9 +184,10 @@ export function ComposerWandMenu({
   readonly returnFocusTo: () => HTMLElement | null;
   /**
    * La barre d'options de l'éphémère, posée sous le menu : un appui sur une durée est un appui DANS le menu, il ne le
-   * referme pas. Elle garde son propre clavier — les flèches du menu ne la parcourent pas.
+   * referme pas. Elle garde son propre clavier — les flèches du menu ne la parcourent pas. Elle ne paraît que menu
+   * ouvert (§ E3) : elle voyage dans le chunk du menu, jamais dans celui du fil (revue de #24570, budget de `thread`).
    */
-  readonly companion?: ReactNode;
+  readonly ephemeral?: { readonly seconds: number | null; readonly onSelect: (seconds: number | null) => void } | null;
 }) {
   const headerId = useId();
   const sections = sectionsOf(rows);
@@ -248,7 +250,12 @@ export function ComposerWandMenu({
           })}
         </MeeshyGlass>
       </div>
-      {companion}
+      {ephemeral === null ? null : (
+        <ComposerEphemeralRail
+          {...(ephemeral.seconds === null ? {} : { ephemeralSeconds: ephemeral.seconds })}
+          onSelectEphemeral={(seconds) => ephemeral.onSelect(seconds ?? null)}
+        />
+      )}
     </div>
   );
 }

@@ -4,8 +4,6 @@ import { createPortal } from 'react-dom';
 import { VOICE_RECORDING_MAX_MS } from '@meeshy/shared/types/capture-limits';
 import type { ParticipantPermissions } from '@meeshy/shared/types/participant';
 
-import { ComposerEphemeralRail } from './composer-ephemeral-rail';
-import { ComposerEmojiRail } from './composer-emoji-rail';
 import { ComposerLanguagePill } from './composer-language-pill';
 import { ComposerLine, type ComposerLineRight } from './composer-line';
 import { ComposerWandButton } from './composer-wand-button';
@@ -88,7 +86,7 @@ const LanguageSheet = lazy(() => import('./language-sheet').then((m) => ({ defau
  *
  * LA BARRE TIENT SUR UNE LIGNE (#24424, planche `docs/product/barre-de-saisie-une-ligne/README.md`) :
  *
- * 1. `(+)` puis le champ, qui porte micro, baguette, emoji, @ et photo — aucune
+ * 1. `(+)` puis le champ, qui porte micro, baguette, @ et photo — aucune
  *    rangée d'outils au-dessus. Le texte qui s'allonge libère le champ par
  *    paliers (`composer-one-line.ts`) ; `composer-line.tsx` RENDS la ligne.
  * 2. Le bouton de droite est ENVOYER quand il y a quelque chose à envoyer et
@@ -109,6 +107,9 @@ const ComposerTray = lazy(() => import('./composer-tray'));
 /** Le menu de la baguette (#24424, § E) et les icônes de ses effets : chargé à la demande, préchargé au repos. */
 const loadWandMenu = () => import('./composer-wand-menu');
 const ComposerWandMenu = lazy(() => loadWandMenu().then((m) => ({ default: m.ComposerWandMenu })));
+/** La rangée d'emojis ne paraît qu'à la demande (sticker de droite) : chargée à la demande, préchargée au repos. */
+const loadEmojiRail = () => import('./composer-emoji-rail');
+const ComposerEmojiRail = lazy(() => loadEmojiRail().then((m) => ({ default: m.ComposerEmojiRail })));
 /** La caméra de la barre (#9123) — le studio viseur armé, chargé à la demande. */
 const ComposerCapture = lazy(() => import('./composer-retouch').then((m) => ({ default: m.ComposerCapture })));
 
@@ -324,7 +325,14 @@ export const Composer = memo(function Composer({
   /* La bande n'a qu'un occupant, et un menu ouvert depuis le champ garde la ligne au focus (#24424, #24546). */
   const band = useComposerBand({ wand, panelOpen, setPanelOpen, recording: isRecording, field, root: rootRef });
   const wandMenuId = useId();
-  useEffect(() => browserIdle(() => void loadWandMenu()), []);
+  useEffect(
+    () =>
+      browserIdle(() => {
+        void loadWandMenu();
+        void loadEmojiRail();
+      }),
+    [],
+  );
 
   /**
    * LE RAPPORT DE BROUILLON (#6175) — à CHAQUE changement de texte, de
@@ -755,18 +763,15 @@ export const Composer = memo(function Composer({
             onClose={wand.close}
             trigger={band.wandDoor}
             returnFocusTo={band.returnFocusTo}
-            companion={
-              wand.optionsBar ? (
-                <ComposerEphemeralRail
-                  {...(shield.shown.ephemeralSeconds === null ? {} : { ephemeralSeconds: shield.shown.ephemeralSeconds })}
-                  onSelectEphemeral={(seconds) => wand.setEphemeralSeconds(seconds ?? null)}
-                />
-              ) : null
-            }
+            ephemeral={wand.optionsBar ? { seconds: shield.shown.ephemeralSeconds, onSelect: wand.setEphemeralSeconds } : null}
           />
         </Suspense>
       ) : null}
-      {band.occupant === 'emojiRail' ? <ComposerEmojiRail language={uiLanguage} onPick={insertEmoji} onMore={() => setEmojiSheetOpen(true)} /> : null}
+      {band.occupant === 'emojiRail' ? (
+        <Suspense fallback={null}>
+          <ComposerEmojiRail language={uiLanguage} onPick={insertEmoji} onMore={() => setEmojiSheetOpen(true)} />
+        </Suspense>
+      ) : null}
 
       {languageSheetOpen ? (
         <Suspense fallback={null}>
@@ -838,12 +843,11 @@ export const Composer = memo(function Composer({
           count: pending.length,
           onPress: band.togglePanel,
           onCamera: canPhoto ? openCamera : null,
-          onCancelRecording: recorder.cancel,
+          onCancelRecording: voice.cancel,
         }}
         reduce={reduce}
         wand={<ComposerWandButton count={wand.count} open={wand.open} menuId={wandMenuId} language={uiLanguage} onToggle={band.toggleWand} onReapply={wand.reapply} />}
         mic={canRecord ? { ...voice.hold, busy: recorder.state.status === 'requesting' } : null}
-        emoji={{ open: band.emojiRailOpen, onTap: band.toggleEmojiRail, onHold: () => setEmojiSheetOpen(true) }}
         onMention={insertMention}
         photo={{ onCamera: openCamera, onLibrary: () => library.current?.click() }}
         languagePill={<ComposerLanguagePill code={compose.language} onOpen={() => setLanguageSheetOpen(true)} buttonRef={languagePillRef} inField />}
@@ -909,7 +913,7 @@ export const Composer = memo(function Composer({
             className="min-w-0 flex-1 resize-none bg-transparent py-3 text-input leading-[22px] outline-none placeholder:text-ios-ink-3"
             style={{
               paddingInlineStart: placement.mic || placement.wand === 'field' ? 2 : 16,
-              paddingInlineEnd: placement.emoji || placement.mention === 'field' || placement.fieldEnd !== 'none' ? 2 : 16,
+              paddingInlineEnd: placement.mention === 'field' || placement.fieldEnd !== 'none' ? 2 : 16,
             }}
           />
         }

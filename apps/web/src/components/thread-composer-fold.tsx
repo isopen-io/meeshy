@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
@@ -96,6 +96,15 @@ export function ThreadComposerFold({ spec, children }: { readonly spec: Composer
     requestAnimationFrame(() => (next ? unfoldRef : foldRef).current?.focus());
   };
 
+  /* UNE VALEUR DE CONTEXTE STABLE (revue de #24570) : le composeur, `memo`, la lit (`useComposerFold`) ; une valeur
+     neuve à chaque rendu de l'hôte forçait son corps à chaque image de défilement du fil. Elle ne change qu'au repli. */
+  const chooseLatest = useRef(choose);
+  chooseLatest.current = choose;
+  const offer = useMemo<ComposerFoldOffer | null>(
+    () => (folded ? null : { bodyId, foldRef, onFold: () => chooseLatest.current(true) }),
+    [folded, bodyId],
+  );
+
   const reopenOnTyping = () => {
     if (!folded) return;
     setFolded(false);
@@ -132,7 +141,7 @@ export function ThreadComposerFold({ spec, children }: { readonly spec: Composer
         style={folded ? { height: 0, overflow: 'hidden', opacity: 0, flex: '0 0 0px' } : undefined}
       >
         <ComposerPendingContext.Provider value={setWaiting}>
-          <ComposerFoldContext.Provider value={folded ? null : { bodyId, foldRef, onFold: () => choose(true) }}>{children}</ComposerFoldContext.Provider>
+          <ComposerFoldContext.Provider value={offer}>{children}</ComposerFoldContext.Provider>
         </ComposerPendingContext.Provider>
       </div>
     </div>

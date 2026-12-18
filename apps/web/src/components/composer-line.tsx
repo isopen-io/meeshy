@@ -36,7 +36,6 @@ export type ComposerLineProps = {
     readonly onClick: (event: ReactMouseEvent<HTMLElement>) => void;
     readonly busy: boolean;
   } | null;
-  readonly emoji: { readonly open: boolean; readonly onTap: () => void; readonly onHold: () => void };
   readonly onMention: () => void;
   readonly photo: { readonly onCamera: () => void; readonly onLibrary: () => void };
   readonly languagePill: ReactNode;
@@ -176,7 +175,8 @@ function RightSlot({
 
 /**
  * LA LIGNE (#24424, planche `docs/product/barre-de-saisie-une-ligne/README.md` § A, iOS `UniversalComposerBar+OneLine`) —
- * `(+)` puis le champ : micro et baguette avant le texte, emoji, @ et photo (ou langue au focus) après. Ce composant ne
+ * `(+)` puis le champ : micro et baguette avant le texte, @ et photo (ou langue au focus) après — aucune porte emoji
+ * (iOS #24592) : le sticker de droite ouvre la rangée d'emojis. Ce composant ne
  * DÉCIDE rien : `linePlacement` dit où va chaque porte, le composeur dit ce qu'elle fait.
  *
  * Ce qui quitte le champ quand le texte s'allonge monte AU-DESSUS du (+), dans l'ordre @ puis baguette (§ B) : la main
@@ -230,18 +230,6 @@ export function ComposerLine(props: ComposerLineProps) {
         ) : null}
         {placement.wand === 'field' ? props.wand : null}
         {props.field}
-        {placement.emoji ? (
-          <ComposerHoldDoor
-            label={translate(language, 'composer.line.emoji')}
-            holdHint={translate(language, 'composer.line.emoji.hold')}
-            onTap={props.emoji.onTap}
-            onHold={props.emoji.onHold}
-            expanded={props.emoji.open}
-            data={{ 'data-composer-door': 'emoji', 'data-composer-emoji': '' }}
-          >
-            <Glyph name="smiley" size={20} />
-          </ComposerHoldDoor>
-        ) : null}
         {placement.mention === 'field' ? <MentionDoor language={language} onMention={props.onMention} /> : null}
         {placement.fieldEnd === 'photo' ? (
           photoDoor(recording) === 'library' ? (
