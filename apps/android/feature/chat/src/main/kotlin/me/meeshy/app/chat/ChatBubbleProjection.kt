@@ -5,6 +5,7 @@ import me.meeshy.sdk.chat.LocallyHiddenMessages
 import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.MessageReactionRows
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.ui.component.bubble.BubbleContent
 
@@ -177,7 +178,7 @@ private fun List<LocalMessage>.toBubbles(
             currentUser = currentUser,
             // iOS : l'identité de l'auteur ferme la suite (pied de la DERNIÈRE bulle).
             showSenderName = inputs.isLastInGroup,
-            ownReactions = ownReactions[local.message.id] ?: emptySet(),
+            ownReactions = ownReactions[local.message.id] ?: MessageReactionRows.mine(local.message, currentUser?.id),
             recipientCount = recipientCount,
             showOriginal = local.message.id in showingOriginal,
             activeLanguageCode = activeLanguageOverride[local.message.id],

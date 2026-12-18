@@ -534,6 +534,23 @@ class EndToEndOutboxAdmissionTest {
         assertThat(report.exhausted).isEqualTo(2)
     }
 
+    /** #14618 — l'ouverture d'une vue unique scellée se dit en signal chiffré ; celle d'un message en clair, à la passerelle. */
+    @Test
+    fun `consommer une vue unique se juge sur sa ligne, une inconnue d'une conversation e2ee ne part pas`() = runTest {
+        cache("c-e2ee", "e2ee")
+        cacheRow("msg-plain", "c-e2ee", isEncrypted = null, mode = null)
+        cacheRow("msg-sealed", "c-e2ee", isEncrypted = true, mode = "e2ee")
+        val payload = MeeshyApi.json.encodeToString(ConsumeViewOncePayload("c-e2ee"))
+        listOf("msg-plain", "msg-sealed", "msg-absent").forEach { id ->
+            outbox.enqueue(OutboxMutation(OutboxKind.CONSUME_VIEW_ONCE, OutboxLanes.CONSUMPTION, targetId = id, payload = payload, cmid = id))
+        }
+        val sent = mutableListOf<String>()
+
+        drainer(sent).drainLane(OutboxLanes.CONSUMPTION)
+
+        assertThat(sent).containsExactly("msg-plain")
+    }
+
     @Test
     fun `reagir ou epingler un message ecrit en clair avant l'activation reste retenu, seul l'effacement se juge sur la ligne`() = runTest {
         cache("c-e2ee", "e2ee")

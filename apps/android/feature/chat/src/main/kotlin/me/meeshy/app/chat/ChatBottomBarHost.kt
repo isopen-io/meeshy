@@ -140,6 +140,7 @@ private fun ChatComposerDock(host: ChatHostContext) {
     val pollOffered by (polls?.offered ?: NO_POLL_OFFER).collectAsStateWithLifecycle()
     var composerLaunch by remember { mutableStateOf(actions.takeComposerLaunch()) }
     Column {
+        PeerSecurityKeyBannerHost(host.peerSecurityKey, accentColor)
         EndToEndPeerWithoutDeviceBannerHost(host.peerWithoutDevice, accentColor)
         MentionSuggestionStrip(
             mention = state.mention,

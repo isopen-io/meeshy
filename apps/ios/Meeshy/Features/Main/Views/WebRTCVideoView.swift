@@ -113,22 +113,35 @@ final class CallPooledVideoRenderer {
 /// et retour : grille et une sont deux branches, leurs hôtes se recréent, mais le rendu (vue Metal
 /// déjà alimentée) passe de l'un à l'autre au lieu de renaître noir. Le dernier hôte qui part le rend
 /// au tour suivant de la boucle, s'il n'a pas été repris entre-temps.
+///
+/// #24336 — `takesOver` : l'hôte qui monte prend le rendu à celui qui le montre (l'écran d'appel qui se
+/// déploie) ; sans lui, il attend que l'hôte qui le tient parte, et le reçoit à cet instant (la vignette
+/// qui naît sous l'écran d'appel qui se contracte).
 struct PooledWebRTCVideoView: UIViewRepresentable {
     let key: String
     let track: RTCVideoTrack?
     var mirror: Bool = false
     var contentMode: UIView.ContentMode = .scaleAspectFill
+    var takesOver = true
 
     func makeUIView(context: Context) -> UIView {
         let host = UIView(frame: .zero)
         host.clipsToBounds = true
-        adopt(CallPooledVideoRenderer.pool.lend(key) { CallPooledVideoRenderer() }, into: host)
+        let pool = CallPooledVideoRenderer.pool
+        let renderer = pool.lend(key) { CallPooledVideoRenderer() }
+        guard takesOver || pool.isOrphaned(key, leaving: host) else {
+            pool.wait(key, in: host)
+            return host
+        }
+        adopt(renderer, into: host)
         return host
     }
 
     func updateUIView(_ host: UIView, context: Context) {
         let renderer = CallPooledVideoRenderer.pool.lend(key) { CallPooledVideoRenderer() }
-        if renderer.view.superview == nil { adopt(renderer, into: host) }
+        if renderer.view.superview == nil || (renderer.view.window == nil && host.window != nil) {
+            adopt(renderer, into: host)
+        }
         host.transform = mirror ? CGAffineTransform(scaleX: -1, y: 1) : .identity
         guard renderer.view.superview === host else { return }
         renderer.view.videoContentMode = contentMode
@@ -160,7 +173,8 @@ struct PooledWebRTCVideoView: UIViewRepresentable {
         func leave(_ host: UIView) {
             let pool = CallPooledVideoRenderer.pool
             let key = key
-            guard pool.isOrphaned(key, leaving: host) else { return }
+            pool.stopWaiting(key, in: host)
+            guard pool.isOrphaned(key, leaving: host), !pool.handOff(key, leaving: host) else { return }
             host.subviews.forEach { $0.removeFromSuperview() }
             Task { @MainActor in
                 guard pool.isOrphaned(key, leaving: host) else { return }
@@ -178,10 +192,12 @@ struct CallVideoView: View {
     var contentMode: UIView.ContentMode = .scaleAspectFill
     /// U1.11 — la personne dont le rendu se garde d'une disposition à l'autre ; `nil` : un rendu à soi.
     var rendererKey: String? = nil
+    /// #24336 — avec une clé : prendre le rendu à son hôte (vrai), ou attendre qu'il parte (faux).
+    var takesOver = true
 
     var body: some View {
         if let rtcTrack = track as? RTCVideoTrack, let rendererKey {
-            PooledWebRTCVideoView(key: rendererKey, track: rtcTrack, mirror: mirror, contentMode: contentMode)
+            PooledWebRTCVideoView(key: rendererKey, track: rtcTrack, mirror: mirror, contentMode: contentMode, takesOver: takesOver)
                 .accessibilityLabel(String(localized: "call.video.active", defaultValue: "Vidéo en direct", bundle: .main))
         } else if let rtcTrack = track as? RTCVideoTrack {
             WebRTCVideoView(track: rtcTrack, mirror: mirror, contentMode: contentMode)
@@ -210,6 +226,7 @@ struct CallVideoView: View {
     var mirror: Bool = false
     var contentMode: UIView.ContentMode = .scaleAspectFill
     var rendererKey: String? = nil
+    var takesOver = true
 
     var body: some View {
         Color.black
@@ -231,6 +248,7 @@ final class CallVideoRendererPool<Renderer: AnyObject> {
     nonisolated deinit {}
 
     private var renderers: [String: Renderer] = [:]
+    private var waiting: [String: [CallVideoRendererWaitingHost]] = [:]
     private let view: (Renderer) -> UIView
 
     init(view: @escaping (Renderer) -> UIView) {
@@ -254,6 +272,35 @@ final class CallVideoRendererPool<Renderer: AnyObject> {
     func evict(_ key: String) -> Renderer? {
         renderers.removeValue(forKey: key)
     }
+
+    /// #24336 — `host` attend le rendu de `key`, que tient un autre hôte encore à l'écran.
+    func wait(_ key: String, in host: UIView) {
+        waiting[key, default: []].append(CallVideoRendererWaitingHost(host: host))
+    }
+
+    func stopWaiting(_ key: String, in host: UIView) {
+        waiting[key] = waiting[key]?.filter { $0.host != nil && $0.host !== host }
+    }
+
+    /// L'hôte qui tient le rendu part : le premier qui l'attend le reçoit sur-le-champ, déjà alimenté.
+    func handOff(_ key: String, leaving host: UIView) -> Bool {
+        guard let renderer = renderers[key] else { return false }
+        let alive = (waiting[key] ?? []).filter { $0.host != nil && $0.host !== host }
+        guard let next = alive.first?.host else {
+            waiting[key] = nil
+            return false
+        }
+        waiting[key] = Array(alive.dropFirst())
+        let moved = view(renderer)
+        moved.frame = next.bounds
+        next.addSubview(moved)
+        return true
+    }
+}
+
+/// Un hôte en attente d'un rendu, tenu faiblement : un hôte retiré ne retient rien.
+struct CallVideoRendererWaitingHost {
+    weak var host: UIView?
 }
 
 extension CallVideoRendererPool where Renderer == UIView {

@@ -26,6 +26,9 @@ public enum class RecordKind(public val tag: String) {
 
     /** Un lot de clés publiques écrit au coffre avec ses clés privées, que la passerelle n'a pas encore accepté (#18974). */
     PENDING_PUBLICATION("pendingPublication"),
+
+    /** La clé d'identité d'un contact a été REMPLACÉE, et l'utilisateur ne l'a pas encore lu (#18982). */
+    REMOTE_IDENTITY_CHANGE("remoteIdentityChange"),
 }
 
 /** Une lecture cohérente du coffre. */

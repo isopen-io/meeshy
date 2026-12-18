@@ -118,7 +118,8 @@ final class CallShareCapsuleTests: XCTestCase {
         let pill = try source("Meeshy/Features/Call/Views/FloatingCallPillView.swift")
         XCTAssertTrue(pill.contains("CallPipMorph.expand(callManager, from: CallShareCapsuleMotion.window(reduceMotion: reduceMotion, from: band), reduceMotion: reduceMotion)"))
         let bubble = try source("Meeshy/Features/Call/Views/CallBubbleView.swift")
-        XCTAssertTrue(bubble.contains("cornerRadius: CallBubbleGestureResolver.rectangleCornerRadius"), "#24303 — la vignette elle-même s'agrandit, rayon compris")
+        XCTAssertTrue(bubble.contains("CallDockMorph.cornerRadius(from: CallBubbleGestureResolver.rectangleCornerRadius, to: CallEdgePill.cornerRadius, progress: edgeMorph)"),
+                      "#24303 — la vignette elle-même s'agrandit, rayon compris ; #24310 — la pilule de bord aussi, depuis sa forme")
         XCTAssertTrue(bubble.contains("CallPipMorph.expand(callManager, from: CallShareCapsuleMotion.window(reduceMotion: reduceMotion, from: form), reduceMotion: reduceMotion)"))
         XCTAssertFalse(bubble.contains("callManager.displayMode = .fullScreen"), "plus de bascule sans déploiement, toucher comme VoiceOver")
         let morph = try source("Meeshy/Features/Call/Models/CallPipMorph.swift")

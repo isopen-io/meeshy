@@ -294,6 +294,14 @@ class MessageSocketManager @Inject constructor(
     private val activitySignals = ActivitySignalsSocket(socketManager)
 
     /** Fire-and-forget, et gardé par l'état connecté : un signal de frappe hors connexion ne part pas. */
+    /**
+     * Une frappe chiffrée reçue (#14618) passe par les MÊMES sujets que `typing:start` et `typing:stop` : le fil, la liste et
+     * la présence l'affichent sans savoir d'où elle vient.
+     */
+    internal fun deliverEndToEndTyping(event: TypingEvent, active: Boolean) {
+        (if (active) _typingStarted else _typingStopped).emitArrived(event)
+    }
+
     fun emitTypingStart(conversationId: String) = activitySignals.emitTypingStart(conversationId)
 
     fun emitTypingStop(conversationId: String) = activitySignals.emitTypingStop(conversationId)

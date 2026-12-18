@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_pairing_explanation">Nur genehmigte Geräte lesen deine verschlüsselten Nachrichten. Lies ihren Code hier.</string>
+    <string name="device_pairing_scan">Code eines Geräts scannen</string>
+    <string name="device_pairing_status_approved">Genehmigt</string>
+    <string name="device_pairing_status_pending">Wartet auf Genehmigung</string>
+    <string name="device_pairing_step_a11y">Schritt %1$d: %2$s</string>
+    <string name="device_pairing_read_title">„%1$s“ auf diesem Gerät genehmigen</string>
+    <string name="device_pairing_read_text">Öffne auf „%1$s“ Meine verschlüsselten Geräte › Meinen Code zeigen und lies ihn.</string>
+    <string name="device_pairing_read_done">Erledigt: Dieses Gerät schreibt ihm und liest es.</string>
+    <string name="device_pairing_read_action">Seinen Code scannen</string>
+    <string name="device_pairing_show_title">Von „%1$s“ genehmigen lassen</string>
+    <string name="device_pairing_show_text">Tippe auf „%1$s“ auf „Seinen Code scannen“ und scanne den Code unten.</string>
+    <string name="device_pairing_show_action">Meinen Code zeigen</string>
+    <string name="device_pairing_code_qr_a11y">Kopplungscode dieses Geräts, mit deinem anderen Gerät zu scannen</string>
+    <string name="device_pairing_code_digits_a11y">Ziffern des Codes: %1$s</string>
+    <string name="device_pairing_code_digits_note">Zur Info: Nur das Lesen des Codes genehmigt ein Gerät.</string>
+    <string name="device_pairing_revoke">Nicht mehr genehmigen</string>
+    <string name="device_pairing_revoke_confirm">„%1$s“ nicht mehr genehmigen?</string>
+    <string name="device_pairing_revoke_message">Dieses Gerät sendet ihm keine verschlüsselten Nachrichten mehr und liest seine nicht.</string>
+    <string name="device_pairing_approve">Genehmigen</string>
+    <string name="device_pairing_approve_title">„%1$s“ (Nr. %2$d) genehmigen?</string>
+    <string name="device_pairing_approve_enrolled">Registriert am %1$s.</string>
+    <string name="device_pairing_approve_message">Genehmige nur ein Gerät, das dir gehört und vor dir liegt – nie einen gesendeten Code.</string>
+    <string name="device_pairing_numbered">Gerät Nr. %1$d</string>
+    <string name="device_pairing_scanner_instruction">Richte die Kamera auf den Code deines anderen Geräts.</string>
+    <string name="device_pairing_scanner_camera_a11y">Kamera, wartet auf einen Code</string>
+    <string name="device_pairing_scanner_denied">Meeshy hat keinen Zugriff auf die Kamera. Erlaube ihn in den Einstellungen, um den Code zu scannen.</string>
+    <string name="device_pairing_scanner_no_camera">Keine Kamera: Lies den Code dieses Geräts vom anderen aus.</string>
+    <string name="device_pairing_scanner_emulator">Code (Simulator)</string>
+    <string name="device_pairing_scanner_emulator_submit">Lesen</string>
+    <string name="device_pairing_no_match_title">Code nicht erkannt</string>
+    <string name="device_pairing_no_match_message">Dieser Code gehört keinem deiner Geräte. Es wurde nichts genehmigt.</string>
+    <string name="device_pairing_other_device_title">Das ist nicht dieses Gerät</string>
+    <string name="device_pairing_other_device_message">Das ist der Code eines anderen deiner Geräte. Es wurde nichts genehmigt.</string>
+    <string name="device_pairing_approved_title">„%1$s“ ist genehmigt</string>
+    <string name="device_pairing_approved_message">Scanne auch den Code dieses Geräts mit dem anderen, um auf beiden zu lesen.</string>
+    <string name="device_pairing_failed_title">Aktion nicht möglich</string>
+    <string name="device_pairing_failed_message">Nichts wurde geändert. Prüfe deine Verbindung und versuche es erneut.</string>
+</resources>

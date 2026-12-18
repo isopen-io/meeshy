@@ -7,6 +7,9 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
+import me.meeshy.sdk.e2ee.libsignal.EndToEndGesture
+import me.meeshy.sdk.e2ee.libsignal.EndToEndThreadAccess
+import me.meeshy.sdk.model.PlainSignalAdmission
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.conversation.MessageConsumption
 import me.meeshy.sdk.model.AfterReadVisit
@@ -20,6 +23,7 @@ import me.meeshy.sdk.model.AfterReadVisit
 class AfterReadController @Inject constructor(
     private val consumption: MessageConsumption,
     private val sessionRepository: SessionRepository,
+    private val endToEnd: EndToEndThreadAccess,
 ) : ChatController {
 
     private var host: ChatControllerHost? = null
@@ -45,9 +49,20 @@ class AfterReadController @Inject constructor(
         consumption.consumeAfterRead(host.conversationId, ids)
     }
 
-    /** La vue unique lue puis refermée consomme son compteur serveur (iOS `consumeViewOnce`). */
+    /**
+     * La vue unique lue puis refermée consomme son compteur serveur (iOS `consumeViewOnce`) ; scellée de bout en bout, elle
+     * part en signal chiffré vers mes autres appareils et le correspondant (#14618). Dans un fil chiffré, un message inconnu
+     * ou un appareil qui ne peut pas sceller efface ici sans rien dire en clair à la passerelle.
+     */
     fun consumeViewOnce(messageId: String) {
         val host = host ?: return
+        val state = host.uiState.value
+        val readByServer = host.messages.value.firstOrNull { it.message.id == messageId }?.let { PlainSignalAdmission.rowReadByServer(it.message) }
+        if (state.isEndToEnd && readByServer != true) {
+            consumption.forgetViewOnce(messageId)
+            state.directPeerUserId?.let { endToEnd.perform(host.conversationId, it, EndToEndGesture.ViewOnceOpened(messageId)) }
+            return
+        }
         consumption.consumeViewOnce(host.conversationId, messageId)
     }
 

@@ -109,6 +109,8 @@ struct FloatingCallPillView: View {
     /// L'écran visible est la conversation de l'appel : sa puce d'en-tête dit
     /// déjà l'appel, le bandeau se tait (#18457).
     var isInCallConversation: Bool = false
+    /// #24309 — le visage du bandeau, sans geste ni mesure, que dessine la forme entre la vignette et lui.
+    var isFace: Bool = false
     // Audit P2-iOS-9 — respect the user's Reduce Motion preference. The
     // slide-in/-out spring animation is the primary animation concern here;
     // when reduce motion is on, collapse it to a simple cross-fade.
@@ -161,7 +163,14 @@ struct FloatingCallPillView: View {
     }
 
     var body: some View {
-        if Self.isShowingPill(
+        if isFace {
+            bandFace
+                .environment(\.colorScheme, .dark)
+                .allowsHitTesting(false)
+                .task(id: callManager.conversationId) {
+                    names = await CallReducedCaption.names(conversationId: callManager.conversationId)
+                }
+        } else if Self.isShowingPill(
             displayMode: callManager.displayMode,
             callState: callManager.callState,
             isSystemPiPActive: callManager.isSystemPiPActive,
@@ -185,6 +194,45 @@ struct FloatingCallPillView: View {
     // MARK: - Pill Content
 
     private var pillContent: some View {
+        bandFace
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { CallBandGeometry.shared.frame = proxy.frame(in: .global) }
+                    .adaptiveOnChange(of: proxy.frame(in: .global)) { _, frame in CallBandGeometry.shared.frame = frame }
+            }
+        }
+        .offset(x: pillDragOffset)
+        .opacity(pullProgress > 0 ? 0 : 1)
+        .background(alignment: .topLeading) {
+            if pullProgress > 0 { pullMorphFace }
+        }
+        .opacity(pillDragOpacity)
+        .simultaneousGesture(collapseDragGesture, including: mayCollapseToBubble ? .all : .subviews)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            expandToFullScreen()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(
+            String(localized: "call.pill.ongoing", defaultValue: "Appel en cours")
+            + (reducedTitle.map { " — \($0)" } ?? "")
+        )
+        .accessibilityHint(String(localized: "call.pill.tapToReturn", defaultValue: "Touchez pour revenir à l'appel en plein écran"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityActions {
+            if mayCollapseToBubble {
+                Button(String(localized: "a11y.call.pill.collapse", defaultValue: "Réduire en bulle", bundle: .main)) {
+                    collapseToBubble(exitTranslation: 1)
+                }
+            }
+        }
+        .task(id: callManager.conversationId) {
+            names = await CallReducedCaption.names(conversationId: callManager.conversationId)
+        }
+    }
+
+    private var bandFace: some View {
         HStack(spacing: MeeshySpacing.md) {
             identitySection
             Spacer(minLength: 8)
@@ -232,34 +280,6 @@ struct FloatingCallPillView: View {
             if callManager.screenShare.isSharing {
                 Color.clear.meeshyGlass(in: Rectangle(), tint: MeeshyColors.error)
             }
-        }
-        .offset(x: pillDragOffset, y: pillPullOffset)
-        .opacity(CallDockMorph.bandFaceOpacity(progress: 1 - pullProgress))
-        .background(alignment: .topLeading) {
-            if pullProgress > 0 { pullMorphFace }
-        }
-        .opacity(pillDragOpacity)
-        .simultaneousGesture(collapseDragGesture, including: mayCollapseToBubble ? .all : .subviews)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            expandToFullScreen()
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(
-            String(localized: "call.pill.ongoing", defaultValue: "Appel en cours")
-            + (reducedTitle.map { " — \($0)" } ?? "")
-        )
-        .accessibilityHint(String(localized: "call.pill.tapToReturn", defaultValue: "Touchez pour revenir à l'appel en plein écran"))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityActions {
-            if mayCollapseToBubble {
-                Button(String(localized: "a11y.call.pill.collapse", defaultValue: "Réduire en bulle", bundle: .main)) {
-                    collapseToBubble(exitTranslation: 1)
-                }
-            }
-        }
-        .task(id: callManager.conversationId) {
-            names = await CallReducedCaption.names(conversationId: callManager.conversationId)
         }
     }
 
@@ -484,7 +504,10 @@ struct FloatingCallPillView: View {
     private var pullMorphFace: some View {
         let insets = WindowInsets(published: sceneSafeAreaInsets)
         let container = DeviceLayout.windowSize
-        let band = CallFormMorph.pillForm(container: container, top: topInset, height: pillHeight).rect
+        let band = CallDockMorph.band(
+            measured: CallBandGeometry.shared.frame,
+            fallback: CallFormMorph.pillForm(container: container, top: topInset, height: pillHeight).rect
+        )
         let vignette = CallFormMorph.bubbleForm(
             container: container, safeTop: insets.top, safeBottom: insets.bottom, edge: callManager.bubbleEdge,
             verticalFraction: CallReducedForm.undockedVerticalFraction,

@@ -175,7 +175,7 @@ public class E2eeEnvelopeOpener(
                     opened(envelope, opening.content, envelope.senderUserId)
                 }
                 is E2eeOpening.Signal -> {
-                    E2eeReceivedSignals.save(envelope.messageId, envelope.conversationId, plaintext.unpadded(), transaction, nowMillis())
+                    E2eeReceivedSignals.save(envelope.messageId, origin, plaintext.unpadded(), transaction, nowMillis())
                     applyDeletion(opening.signal, envelope, transaction)
                     E2eeOpenOutcome.Signal(envelope.messageId, envelope.conversationId)
                 }
@@ -199,7 +199,7 @@ public class E2eeEnvelopeOpener(
         transaction: RecordTransaction,
     ): E2eeOpenOutcome {
         if (opening.payload == E2eePayloadKind.SIGNAL) {
-            E2eeReceivedSignals.save(envelope.messageId, envelope.conversationId, opening.json, transaction, nowMillis())
+            E2eeReceivedSignals.save(envelope.messageId, origin, opening.json, transaction, nowMillis())
             return E2eeOpenOutcome.Signal(envelope.messageId, envelope.conversationId)
         }
         val entry = E2eePlaintextEntry.FutureVersion(opening.version, opening.json, origin)

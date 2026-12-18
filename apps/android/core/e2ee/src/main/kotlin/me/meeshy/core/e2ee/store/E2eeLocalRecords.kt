@@ -87,10 +87,15 @@ public class E2eePlaintextVault(
         save(E2eePlaintextEntry.Readable(content, account), messageIds)
     }
 
+    /**
+     * Retire le CLAIR de ces messages. « Supprimé pour tous » n'en contient aucun et reste : la passerelle, qui ne sait rien de
+     * la suppression, ressert l'enveloppe, et sans cette pierre tombale la bulle attendrait son texte pour toujours.
+     */
     public fun remove(messageIds: Collection<String>) {
         vault.write { transaction ->
             if (!serves(transaction) && E2eeEnrollmentRecords.load(transaction) != null) throw E2eeForeignVaultException()
-            messageIds.forEach { transaction.remove(RecordKind.PLAINTEXT, it) }
+            messageIds.filterNot { loaded(it, transaction) is E2eePlaintextEntry.DeletedForEveryone }
+                .forEach { transaction.remove(RecordKind.PLAINTEXT, it) }
         }
     }
 
@@ -131,8 +136,8 @@ public data class E2eeOwnDeviceApproval(val identityKey: String, val registratio
 /**
  * Mes autres appareils que J'AI approuvés. Un appareil que le serveur annonce sur mon compte sans approbation locale ne
  * reçoit RIEN : sans cela, un serveur compromis ajouterait un « appareil » pour recevoir une copie de mes messages.
- * L'appairage par QR (`E2EEOwnDeviceLinking` iOS) n'est pas encore porté (#14591, suivi) : sans lui, aucun de mes
- * autres appareils n'est approuvé, et tous partent en `unapprovedOwnDevices`.
+ * L'approbation se fait par la lecture du QR de l'appareil (`E2eeOwnDeviceLinking`, #14617) ; d'ici là, il part en
+ * `unapprovedOwnDevices`.
  */
 public object E2eeOwnDeviceApprovals {
     public fun approval(deviceId: Int, reader: RecordReader): E2eeOwnDeviceApproval? =

@@ -67,6 +67,27 @@ final class CallReducedFormTests: XCTestCase {
         XCTAssertEqual(CallDockMorph.pullProgress(offset: undocking * 3), 1)
     }
 
+    /// #24309 — à 1, la face A le cadre du vrai bandeau, mesuré : le lâcher n'a plus rien à changer.
+    func test_dockMorph_atOne_isTheMeasuredBand_notAGuess() {
+        let measured = CGRect(x: 0, y: 62, width: 402, height: 71)
+        let guess = CGRect(x: 0, y: 59, width: 402, height: 64)
+        let target = CallDockMorph.band(measured: measured, fallback: guess)
+        XCTAssertEqual(CallDockMorph.frame(from: vignette, to: target, progress: 1), measured)
+        XCTAssertEqual(CallDockMorph.band(measured: nil, fallback: guess), guess, "avant toute mesure, la forme attendue")
+        XCTAssertEqual(CallDockMorph.band(measured: .zero, fallback: guess), guess, "une mesure vide ne compte pas")
+    }
+
+    func test_dockMorph_face_carriesTheRealBandContent_andTheBandItsMeasure() throws {
+        let face = try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallDockMorphFace.swift")
+        XCTAssertTrue(face.contains("FloatingCallPillView(callManager: callManager, isFace: true)"), "avatar, nom · durée, micro, haut-parleur, raccrocher : le vrai contenu")
+        let pill = try AppSourceGuard.unit("Meeshy/Features/Call/Views/FloatingCallPillView.swift")
+        XCTAssertTrue(pill.contains("CallBandGeometry.shared.frame ="), "le bandeau publie son cadre réel")
+        XCTAssertTrue(pill.contains(".offset(x: pillDragOffset)"), "tiré, le bandeau ne glisse plus lui-même : la face porte le mouvement depuis son cadre")
+        XCTAssertFalse(pill.contains("y: pillPullOffset)"))
+        let bubble = try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallBubbleView.swift")
+        XCTAssertTrue(bubble.contains("CallDockMorph.band(measured: CallBandGeometry.shared.frame"))
+    }
+
     func test_dockMorph_isDrawnOnTheForms_notByAScale() throws {
         let bubble = try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallBubbleView.swift")
         XCTAssertFalse(bubble.contains("0.35 * dockProgress"), "plus d'étirement par scaleEffect")

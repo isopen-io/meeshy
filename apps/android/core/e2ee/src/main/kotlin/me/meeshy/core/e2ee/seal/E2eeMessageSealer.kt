@@ -2,6 +2,7 @@ package me.meeshy.core.e2ee.seal
 
 import me.meeshy.core.e2ee.content.E2eeContent
 import me.meeshy.core.e2ee.content.E2eePadding
+import me.meeshy.core.e2ee.content.E2eeSignal
 import me.meeshy.core.e2ee.device.E2eeDirectoryClient
 import me.meeshy.core.e2ee.session.E2eeSessionCipher
 import me.meeshy.core.e2ee.store.E2eeDeviceAddress
@@ -65,6 +66,10 @@ public class E2eeMessageSealer(
     /** Scelle, remet par [deliver], et résout jusqu'à [MAX_ATTEMPTS] refus Sesame. Tout autre refus remonte tel quel. */
     public suspend fun <T> sealAndDeliver(content: E2eeContent, peerUserId: String, deliver: suspend (E2eeSealedMessage) -> T): T =
         sealAndDeliverRaw(content.authoredBy(local.userId, local.deviceId).encoded(), peerUserId, deliver)
+
+    /** Un SIGNAL de cet appareil (#13142, #14618), signé de son auteur avant d'être chiffré : la passerelle n'en voit ni le type ni la cible. */
+    public suspend fun <T> sealAndDeliver(signal: E2eeSignal, peerUserId: String, deliver: suspend (E2eeSealedMessage) -> T): T =
+        sealAndDeliverRaw(signal.copy(authorUserId = local.userId, authorDeviceId = local.deviceId.toLong()).encoded(), peerUserId, deliver)
 
     /** Le même chemin pour un clair déjà composé et signé de son auteur (un SIGNAL, #13142) : même remplissage, même Sesame. */
     public suspend fun <T> sealAndDeliverRaw(plaintext: ByteArray, peerUserId: String, deliver: suspend (E2eeSealedMessage) -> T): T {

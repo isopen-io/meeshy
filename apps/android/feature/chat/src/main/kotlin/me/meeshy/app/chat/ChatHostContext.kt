@@ -174,6 +174,8 @@ internal class ChatHostContext(
     val expandedLongMessages: MutableSet<String> = mutableSetOf(),
     /** #20076 — le bandeau « ne peut pas recevoir de messages chiffrés » au-dessus du compositeur ; `null` sans contrôleur. */
     val peerWithoutDevice: EndToEndPeerWithoutDeviceController? = null,
+    /** #18982 — le bandeau « la clé de sécurité a changé » ; `null` sans contrôleur. */
+    val peerSecurityKey: PeerSecurityKeyController? = null,
 )
 
 /** Ce que l'en-tête lit du [ChatEngagementController], sans connaître le contrôleur. */
@@ -228,6 +230,7 @@ internal fun rememberChatHostContext(
     viewerRole: String? = null,
     unreadAtOpening: Int? = null,
     peerWithoutDevice: EndToEndPeerWithoutDeviceController? = null,
+    peerSecurityKey: PeerSecurityKeyController? = null,
 ): ChatHostContext {
     val sheets = remember { ChatSheetVisibility() }
     // A plain map, not snapshot state: written from onGloballyPositioned without forcing
@@ -235,7 +238,7 @@ internal fun rememberChatHostContext(
     val bubbleFrames = remember { mutableMapOf<String, Rect>() }
     val chrome = remember(listGate) { ChatChromeState(listGate) }
     val expandedLongMessages = remember { mutableSetOf<String>() }
-    return ChatHostContext(state, composerText, pending, accentColor, actions, navigation, sheets, bubbleFrames, header, chrome, readingMode, pendingPlace, selection, engagement, downloadedFileIds, takeLandingMessageId, landing, composerClosure, capabilities, viewerRole, unreadAtOpening, expandedLongMessages, peerWithoutDevice)
+    return ChatHostContext(state, composerText, pending, accentColor, actions, navigation, sheets, bubbleFrames, header, chrome, readingMode, pendingPlace, selection, engagement, downloadedFileIds, takeLandingMessageId, landing, composerClosure, capabilities, viewerRole, unreadAtOpening, expandedLongMessages, peerWithoutDevice, peerSecurityKey)
 }
 
 /** The ViewModel's user-intent entry points, as plain callbacks. */

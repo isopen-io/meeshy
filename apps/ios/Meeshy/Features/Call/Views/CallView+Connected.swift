@@ -480,7 +480,7 @@ extension CallView {
             ZStack {
                 switch remoteVideoSurface {
                 case .live:
-                    CallVideoView(track: callManager.remoteVideoTrack, contentMode: contentMode)
+                    CallVideoView(track: callManager.remoteVideoTrack, contentMode: contentMode, rendererKey: CallReopenRenderer.key)
                         .transition(.opacity)
                 case .cameraOff:
                     // Peer turned its camera off (or sends no image at
