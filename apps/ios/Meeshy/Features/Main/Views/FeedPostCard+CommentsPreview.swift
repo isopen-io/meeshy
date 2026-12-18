@@ -18,7 +18,6 @@ extension FeedPostCard {
     var commentsPreview: some View {
         Button {
             showCommentsSheet = true
-            HapticFeedback.light()
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 // Divider

@@ -400,7 +400,6 @@ struct HeaderFlameDecoration: ViewModifier {
 
     private func flameButton(_ shown: ConversationEngagementSnapshot) -> some View {
         Button {
-            HapticFeedback.light()
             isCardOpen.toggle()
         } label: {
             HStack(alignment: .center, spacing: 2) {

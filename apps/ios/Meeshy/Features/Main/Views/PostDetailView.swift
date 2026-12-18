@@ -496,13 +496,11 @@ struct PostDetailView: View {
                 if displayPost?.authorId == AuthManager.shared.currentUser?.id {
                     Button {
                         Task { await viewModel.pinPost(postId) }
-                        HapticFeedback.light()
                     } label: {
                         Label(String(localized: "feed.post.pin", defaultValue: "Épingler", bundle: .main), systemImage: "pin")
                     }
                     Button {
                         isEditing = true
-                        HapticFeedback.light()
                     } label: {
                         Label(String(localized: "feed.post.edit", defaultValue: "Modifier", bundle: .main), systemImage: "pencil")
                     }
@@ -517,7 +515,6 @@ struct PostDetailView: View {
                     }
                     Divider()
                     Button(role: .destructive) {
-                        HapticFeedback.light()
                         Task { await viewModel.reportPost(postId) }
                     } label: {
                         Label(String(localized: "feed.post.detail.report", defaultValue: "Signaler", bundle: .main), systemImage: "exclamationmark.triangle")

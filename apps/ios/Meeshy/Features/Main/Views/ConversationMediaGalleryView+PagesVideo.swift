@@ -439,7 +439,6 @@ struct GalleryVideoPage: View, Equatable {
             case .downloading where isReadyForAutoplay, .ready:
                 // #12027 : un téléchargement lisible se joue dès sa tête.
                 loadAndPlay()
-                HapticFeedback.light()
             case .needsDownload:
                 downloader.start(attachment: attachment, origin: .manual, onShare: nil)
             case .downloading:

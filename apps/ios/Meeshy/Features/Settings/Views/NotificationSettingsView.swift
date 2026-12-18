@@ -269,7 +269,6 @@ struct NotificationSettingsView: View {
             ForEach(DndDay.allCases, id: \.self) { day in
                 let isSelected = prefs.notification.dndDays.contains(day)
                 Button {
-                    HapticFeedback.light()
                     prefs.updateNotification { notif in
                         if isSelected {
                             notif.dndDays.removeAll { $0 == day }

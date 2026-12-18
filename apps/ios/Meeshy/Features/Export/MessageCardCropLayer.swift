@@ -184,7 +184,6 @@ struct MessageCardCropLayer: View {
     }
 
     private func recenter(_ target: MessageCardCropTarget) {
-        HapticFeedback.light()
         lastEdited = target.media.mediaID
         commit(target.media.mediaID, .centered)
     }
@@ -205,7 +204,7 @@ struct MessageCardCropLayer: View {
         case let .reveal(side):
             move = MessageCardCropRule.revealed(side, from: current, media: target.media, pixelWidth: pixels.width, pixelHeight: pixels.height)
         }
-        move.hitEdge ? HapticFeedback.soft() : HapticFeedback.light()
+        if move.hitEdge { HapticFeedback.soft() }
         lastEdited = id
         commit(id, move.framing)
     }
@@ -271,7 +270,6 @@ extension MessageCardExportSheet {
     }
 
     func endCrop() {
-        HapticFeedback.light()
         withAnimation(MeeshyAnimation.springDefault) { cropping = false }
     }
 
@@ -288,7 +286,6 @@ extension MessageCardExportSheet {
     }
 
     func beginCrop() {
-        HapticFeedback.light()
         withAnimation(MeeshyAnimation.springDefault) {
             touched = true
             cropping = true

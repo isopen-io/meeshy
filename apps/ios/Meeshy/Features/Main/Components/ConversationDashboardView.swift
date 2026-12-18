@@ -410,7 +410,6 @@ struct ConversationDashboardView: View {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                         chartPeriod = period
                     }
-                    HapticFeedback.light()
                 } label: {
                     Text(period.shortLabel)
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: isSelected ? .bold : .medium))

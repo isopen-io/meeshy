@@ -17,7 +17,6 @@ struct ComposerFormatBar: View {
         HStack(spacing: MeeshySpacing.xsPlus) {
             ForEach(ComposerTextFormat.Style.allCases, id: \.self) { style in
                 Button {
-                    HapticFeedback.light()
                     onFormat(style)
                 } label: {
                     letter(style)

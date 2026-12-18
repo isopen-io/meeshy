@@ -33,7 +33,6 @@ enum PreparationTracking {
                                                   in: attachments.wrappedValue, selectedBefore: selectedBefore)
                 HapticFeedback.success()
             case .failure(.preparationFailed(let message)):
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(message)
             }
             preparing.wrappedValue.removeAll { $0.id == prep.id }

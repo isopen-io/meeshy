@@ -405,7 +405,6 @@ final class ComposerCaptureSession: ObservableObject {
             FileManager.default.removeItemLogging(
                 at: orphelin, context: "segment de prise retiré par l'auteur", logger: .media)
         }
-        HapticFeedback.light()
     }
 
     /// **`✓` assemble les segments et ouvre la retouche** (spec § 3.2) : rien ne part avant « Terminé ».

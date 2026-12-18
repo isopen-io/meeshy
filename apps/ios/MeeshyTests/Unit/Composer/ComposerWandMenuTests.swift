@@ -47,10 +47,10 @@ final class ComposerWandMenuTests: XCTestCase {
         XCTAssertTrue(rows(recents: [combo([.glow])]).contains(.submenu(.recent, armed: 0)))
     }
 
-    func test_rows_submenus_startWithBackThenTheirEffects() {
-        XCTAssertEqual(rows(.appearance).first, .back)
-        XCTAssertEqual(rows(.appearance).count, 1 + Menu.appearances.count)
-        XCTAssertEqual(rows(.continuous).count, 1 + Menu.continuous.count)
+    /// Le menu système a son propre retour : un sous-menu ne porte que ses effets.
+    func test_rows_submenus_listOnlyTheirEffects() {
+        XCTAssertEqual(rows(.appearance).count, Menu.appearances.count)
+        XCTAssertEqual(rows(.continuous).count, Menu.continuous.count)
     }
 
     func test_rows_submenu_countsWhatIsArmedInIt() {
@@ -59,7 +59,7 @@ final class ComposerWandMenuTests: XCTestCase {
 
     func test_rows_recent_listsAtMostThreeCombos() {
         let recents = [combo([.glow]), combo([.shake]), combo([.zoom]), combo([.pulse])]
-        XCTAssertEqual(rows(.recent, recents: recents), [.back] + recents.prefix(3).map(Menu.Row.recent))
+        XCTAssertEqual(rows(.recent, recents: recents), recents.prefix(3).map(Menu.Row.recent))
     }
 
     func test_rows_hostWithoutProtections_dropsTheProtectionSection() {
@@ -81,10 +81,26 @@ final class ComposerWandMenuTests: XCTestCase {
 
     // MARK: - E3. Seul l'éphémère a des options
 
-    func test_optionsBar_onlyForEphemeralWhileTheMenuIsOpen() {
-        XCTAssertTrue(Menu.showsOptionsBar(menuOpen: true, current: combo(ephemeral: Menu.defaultEphemeral)))
-        XCTAssertFalse(Menu.showsOptionsBar(menuOpen: false, current: combo(ephemeral: Menu.defaultEphemeral)))
-        XCTAssertFalse(Menu.showsOptionsBar(menuOpen: true, current: combo([.blurred, .confetti])))
+    /// L'éphémère se choisit DANS le menu : « Désactivé », puis chaque durée.
+    func test_ephemeralChoices_offOnTopThenEveryDuration() {
+        XCTAssertEqual(Menu.ephemeralChoices.count, EphemeralChoice.menu.count + 1)
+        XCTAssertNil(Menu.ephemeralChoices[0], "Désactivé en tête")
+        XCTAssertEqual(Array(Menu.ephemeralChoices.dropFirst()), EphemeralChoice.menu.map(Optional.some))
+    }
+
+    /// Retour porteur du 2026-12-18 : la baguette ouvre le MENU SYSTÈME, comme la langue, et le dit à la barre.
+    func test_wand_opensTheSystemMenu_likeTheLanguage() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let controls = AppSourceGuard.stripComments(try String(contentsOf: root.appendingPathComponent(
+            "Meeshy/Features/Main/Components/ComposerOneLineControls.swift"), encoding: .utf8))
+        XCTAssertTrue(controls.contains("struct ComposerWandMenuButton: View"))
+        XCTAssertFalse(controls.contains("ComposerWandMenuPanel"), "plus de menu dessiné dans la bande")
+        XCTAssertTrue(controls.contains("rows.onAppear { onPresentationChange(true) }.onDisappear { onPresentationChange(false) }"), "la barre sait que le menu est ouvert")
+        XCTAssertEqual(controls.components(separatedBy: "reported(").count - 1, 3, "le menu, ses sous-menus et ses durées le disent")
+        let language = AppSourceGuard.stripComments(try String(contentsOf: root.appendingPathComponent(
+            "Meeshy/Features/Main/Components/ComposerLanguageMenu.swift"), encoding: .utf8))
+        XCTAssertTrue(language.contains(".onAppear { onPresentationChange?(true) }"), "la langue aussi")
     }
 
     func test_toggling_ephemeral_armsTheDefaultDurationThenDisarms() {

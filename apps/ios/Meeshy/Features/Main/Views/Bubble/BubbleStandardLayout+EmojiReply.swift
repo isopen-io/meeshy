@@ -30,7 +30,6 @@ extension BubbleStandardLayout {
     /// réponse : une cible qui n'ouvre rien ne vibre pas (loi 4).
     func openQuotedTarget(_ reply: BubbleContent.Reply) {
         guard reply.reference.opensQuotedTarget else { return }
-        HapticFeedback.light()
         if reply.isStory {
             onStoryReplyTap?(reply.reference.messageId)
         } else {

@@ -15,7 +15,6 @@ struct KernelSettingsEntry: View {
             SecuritySectionHeader(title: String(localized: "kernel.title", defaultValue: "My Kernel", bundle: .main), icon: "lock.square.stack.fill", color: MeeshyColors.indigo400Hex)
             SettingsSentence(text: String(localized: "kernel.entry.summary", defaultValue: "Un coffre chiffré de bout en bout, ouvert par votre code. Personne d'autre, pas même Meeshy, ne voit son contenu.", bundle: .main))
             Button {
-                HapticFeedback.light()
                 isPresented = true
             } label: {
                 HStack(spacing: MeeshySpacing.md) {

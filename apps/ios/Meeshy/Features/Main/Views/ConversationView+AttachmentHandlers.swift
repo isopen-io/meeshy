@@ -163,7 +163,6 @@ extension ConversationView {
         ReplyContextCleaner(conversationId: viewModel.conversationId)
             .clear(pendingReplyReference: &composerState.pendingReplyReference)
         viewModel.stopTypingEmission()
-        HapticFeedback.light()
     }
 
     /// Chaque bulle est posée dans le MÊME tour MainActor que sa transcription locale, sans
@@ -289,7 +288,6 @@ extension ConversationView {
             excluding: Set(composerState.attachedLibraryAssetIds)
         )
         guard !fresh.isEmpty else { return }
-        HapticFeedback.light()
         for item in fresh.map({ items[$0] }) {
             let prep = AttachmentPreparationService.shared.preparePhotosPickerItem(
                 item,
@@ -324,7 +322,6 @@ extension ConversationView {
     /// Le rapport d'un import terminé, remis par `ConversationFileImportPipeline`.
     func admitFileImportReport(_ report: FileImportReport) {
         report.copies.forEach { composerState.appendFilePiece($0) }
-        if !report.copies.isEmpty { HapticFeedback.light() }
         if let issue = report.issues.first { composerState.fileImportIssue = issue }
     }
 
@@ -433,7 +430,6 @@ extension ConversationView {
         withAnimation {
             composerState.pendingPlace = place
         }
-        HapticFeedback.light()
     }
 
     /// L'onglet Position du panneau EN LIGNE : la position part aussitôt (retour porteur 27), avec ce que la zone porte.

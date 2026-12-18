@@ -144,7 +144,6 @@ struct NewConversationView: View {
                 // d'accent). Éteinte, elle dit pourquoi à VoiceOver, sans texte qui déborderait la barre.
                 MeeshyButton(String(localized: "common.create", defaultValue: "Créer"), kind: .accent, size: .s36,
                              isPending: viewModel.isCreating) {
-                    HapticFeedback.medium()
                     Task {
                         await viewModel.createConversation(
                             selectedUsers: selectedUsers, groupTitle: groupTitle, groupRequested: groupRequested
@@ -208,7 +207,6 @@ struct NewConversationView: View {
     /// audit ou une récolte d'avis — et son titre devient alors obligatoire.
     private var groupToggleRow: some View {
         Button {
-            HapticFeedback.light()
             if groupRequested { selectedUsers.removeAll() }
             groupRequested.toggle()
         } label: {
@@ -287,7 +285,6 @@ struct NewConversationView: View {
                 .lineLimit(1)
 
             Button {
-                HapticFeedback.light()
                 meeshyWithMotion(.rise, reduceMotion: reduceMotion) { selectedUsers.removeAll { $0.id == user.id } }
             } label: {
                 // La zone de toucher grandit DANS la puce (son retrait), jamais sur la voisine.
@@ -391,7 +388,6 @@ struct NewConversationView: View {
     private var encryptionSection: some View {
         let selectedMode = viewModel.encryptionMode(isGroup: isGroupMode)
         Button {
-            HapticFeedback.light()
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showsEncryptionOptions.toggle() }
         } label: {
             HStack(spacing: MeeshySpacing.sm) {
@@ -556,7 +552,6 @@ struct NewConversationView: View {
         let isOpening = viewModel.openingUserId == user.id
 
         return Button {
-            HapticFeedback.light()
             guard isGroupMode else {
                 Task { await viewModel.openDirect(with: user) }
                 return

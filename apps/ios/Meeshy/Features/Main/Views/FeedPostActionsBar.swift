@@ -139,7 +139,6 @@ struct FeedPostActionsBar: View, Equatable {
                     likeAnimating = false
                 }
                 onLike?(postId)
-                HapticFeedback.light()
             } label: {
                 HStack(spacing: MeeshySpacing.xsPlus) {
                     ZStack {
@@ -187,7 +186,6 @@ struct FeedPostActionsBar: View, Equatable {
             // Comment
             Button {
                 onOpenCommentsTap()
-                HapticFeedback.light()
             } label: {
                 HStack(spacing: MeeshySpacing.xsPlus) {
                     Image(systemName: "bubble.right")
@@ -217,7 +215,6 @@ struct FeedPostActionsBar: View, Equatable {
             // Bookmark
             Button {
                 onBookmark?(postId)
-                HapticFeedback.light()
             } label: {
                 HStack(spacing: MeeshySpacing.xsPlus) {
                     ZStack {
@@ -255,7 +252,6 @@ struct FeedPostActionsBar: View, Equatable {
             // Envoyer dans Meeshy (#14310) — « Partager » hors Meeshy vit dans ⋯.
             Button {
                 sent = SharedContentWrapper(subject: sendSubject)
-                HapticFeedback.light()
             } label: {
                 HStack(spacing: MeeshySpacing.xsPlus) {
                     ZStack {
@@ -316,7 +312,6 @@ struct FeedPostActionsBar: View, Equatable {
     private var repostButton: some View {
         Button {
             showRepostOptions = true
-            HapticFeedback.light()
         } label: {
             HStack(spacing: MeeshySpacing.xsPlus) {
                 // Les flèches nues dans les deux états, comme le réel : la famille `.circle` du repost n'existe pas

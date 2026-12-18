@@ -181,7 +181,6 @@ enum CallMicrophoneMode: Equatable {
     var symbolName: String { isolatesVoice ? "checkmark" : "waveform" }
 
     static func presentSystemModes() {
-        HapticFeedback.light()
         AVCaptureDevice.showSystemUserInterface(.microphoneModes)
     }
 }

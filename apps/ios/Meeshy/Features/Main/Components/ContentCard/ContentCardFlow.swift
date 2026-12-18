@@ -54,7 +54,6 @@ enum FeedFocusLoader {
 extension ContentLinkCardViewModel {
     func openFlow(using router: RouterCommands) {
         guard let flow else { return }
-        HapticFeedback.light()
         if let token = trackedToken {
             Task { await TrackedLinkService.shared.recordClick(token: token) }
         }

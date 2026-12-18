@@ -343,7 +343,6 @@ extension MessageCardExportTray {
     /// Une pastille carrée compacte — une police parmi d'autres, sans légende (VoiceOver la nomme).
     func chip<Content: View>(_ label: String, selected: Bool, action: @escaping () -> Void, @ViewBuilder content: () -> Content) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             content()

@@ -79,7 +79,6 @@ struct SecurityPhoneSection: View {
     private var idleActions: some View {
         HStack(spacing: 0) {
             Button {
-                HapticFeedback.light()
                 phoneFlow.beginEditing()
             } label: {
                 HStack(spacing: MeeshySpacing.sm) {
@@ -95,7 +94,6 @@ struct SecurityPhoneSection: View {
 
             if let phone = user?.phoneNumber, !phone.isEmpty, user?.phoneVerifiedAt == nil {
                 Button {
-                    HapticFeedback.light()
                     Task { await phoneFlow.requestCode(for: phone) }
                 } label: {
                     HStack(spacing: MeeshySpacing.sm) {
@@ -118,7 +116,6 @@ struct SecurityPhoneSection: View {
 
     private var cancelButton: some View {
         Button {
-            HapticFeedback.light()
             phoneFlow.cancel()
         } label: {
             Text(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main))
@@ -148,7 +145,6 @@ struct SecurityPhoneSection: View {
                 cancelButton
 
                 Button {
-                    HapticFeedback.medium()
                     Task { await phoneFlow.sendCode() }
                 } label: {
                     HStack(spacing: MeeshySpacing.xsPlus) {
@@ -203,7 +199,6 @@ struct SecurityPhoneSection: View {
                 cancelButton
 
                 Button {
-                    HapticFeedback.medium()
                     Task { await phoneFlow.verifyCode() }
                 } label: {
                     HStack(spacing: MeeshySpacing.xsPlus) {

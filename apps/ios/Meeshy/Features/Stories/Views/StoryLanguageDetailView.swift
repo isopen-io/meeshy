@@ -242,7 +242,6 @@ struct StoryLanguageDetailView: View {
         let accent = theme.textMuted
 
         return Button {
-            HapticFeedback.light()
             onSelectLanguage(StoryViewerView.originalLanguageOverride)
             onDismiss()
         } label: {
@@ -292,7 +291,6 @@ struct StoryLanguageDetailView: View {
         let isActive = StoryLanguageQuickBar.isActive(lang.code, active: activeLanguageCode)
 
         return Button {
-            HapticFeedback.light()
             onSelectLanguage(lang.code)
             if hasTranslation {
                 onDismiss()
@@ -353,7 +351,6 @@ struct StoryLanguageDetailView: View {
         isRetranslating: Bool
     ) -> some View {
         Button {
-            HapticFeedback.light()
             retranslateBaseline[lang.code] = translated
             onTranslate(lang.code, true)
             let code = lang.code

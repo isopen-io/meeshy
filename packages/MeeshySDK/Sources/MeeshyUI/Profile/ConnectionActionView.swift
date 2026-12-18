@@ -266,7 +266,6 @@ public struct ConnectionActionView: View {
         defer { isBusy = false }
         friendshipCache.didRejectRequest(from: userId)
         await friendshipCache.invalidatePersistedFriendCaches()
-        HapticFeedback.medium()
         do {
             _ = try await friendService.respond(requestId: requestId, accepted: false)
             onSuccess?(String(localized: "connection.toast.requestDeclined", defaultValue: "Demande refusée", bundle: .module))
@@ -284,7 +283,6 @@ public struct ConnectionActionView: View {
         defer { isBusy = false }
         friendshipCache.didCancelRequest(to: userId)
         await friendshipCache.invalidatePersistedFriendCaches()
-        HapticFeedback.medium()
         do {
             try await friendService.deleteRequest(requestId: requestId)
             onSuccess?(String(localized: "connection.toast.requestCancelled", defaultValue: "Demande annulée", bundle: .module))

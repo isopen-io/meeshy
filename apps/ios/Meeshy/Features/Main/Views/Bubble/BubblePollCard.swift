@@ -218,7 +218,6 @@ struct PollOptionRowView: View {
         Group {
             if let onVote {
                 Button {
-                    HapticFeedback.light()
                     onVote()
                 } label: {
                     face

@@ -211,7 +211,6 @@ struct SceneSourceView: View {
             KernelKeepMenuButton {
                 guard let keep = PublicationKernelKeep.scene(section, shown: media,
                                                              authorUsername: AuthManager.shared.currentUser?.username) else { return }
-                HapticFeedback.light()
                 kernelKeep.keepOrAsk(keep)
             }
         }
@@ -221,7 +220,6 @@ struct SceneSourceView: View {
     private func touch(_ media: KernelService.SceneMedia, key: String) async {
         switch SourcesTileTap.resolve(key: key, attached: attached, isBusy: join.isBusy) {
         case .remove:
-            HapticFeedback.light()
             pieces?.remove(key)
         case .busy:
             return

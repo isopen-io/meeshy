@@ -245,7 +245,6 @@ struct MemberManagementSection: View {
 
     private var addMemberButton: some View {
         Button {
-            HapticFeedback.light()
             showAddParticipant = true
         } label: {
             HStack(spacing: MeeshySpacing.sm) {

@@ -49,7 +49,6 @@ struct VideoEmbedContainer: View {
             providerLabel: "YouTube",
             accent: accent
         ) {
-            HapticFeedback.light()
             openURL(destinationURL)
         }
     }

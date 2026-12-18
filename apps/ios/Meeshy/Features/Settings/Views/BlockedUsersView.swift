@@ -150,7 +150,6 @@ struct BlockedUsersView: View {
                     .listRowSeparator(.hidden)
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button {
-                            HapticFeedback.medium()
                             userToUnblock = user
                         } label: {
                             Label(String(localized: "blocked.users.unblock.action", defaultValue: "Débloquer", bundle: .main), systemImage: "person.crop.circle.badge.checkmark")
@@ -192,7 +191,6 @@ struct BlockedUsersView: View {
             Spacer()
 
             Button {
-                HapticFeedback.light()
                 userToUnblock = user
             } label: {
                 Text(String(localized: "blocked.users.unblock.action", defaultValue: "Débloquer", bundle: .main))

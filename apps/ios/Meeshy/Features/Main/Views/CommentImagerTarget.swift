@@ -74,7 +74,6 @@ struct CommentImagerButton: View {
     }
 
     private static func present(_ request: MessageCardExportRequest) {
-        HapticFeedback.light()
         MessageCardExportPresenter.present(request)
     }
 }

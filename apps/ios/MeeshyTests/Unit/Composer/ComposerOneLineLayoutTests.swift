@@ -10,9 +10,9 @@ final class ComposerOneLineLayoutTests: XCTestCase {
 
     private func place(stage: Law.Stage = .short, focused: Bool = false, words: Int = 0,
                        recording: Bool = false, audioAttached: Bool = false, hasText: Bool = false,
-                       editing: Bool = false, offer: Law.Offer = .everything) -> Law.Placement {
+                       editing: Bool = false, room: Int = 0, offer: Law.Offer = .everything) -> Law.Placement {
         Law.placement(Law.Context(stage: stage, fieldFocused: focused, wordCount: words, recording: recording,
-                                  audioAttached: audioAttached, hasText: hasText, editing: editing, offer: offer))
+                                  audioAttached: audioAttached, hasText: hasText, editing: editing, aboveAddRoom: room, offer: offer))
     }
 
     // MARK: - A. La ligne au repos
@@ -83,23 +83,63 @@ final class ComposerOneLineLayoutTests: XCTestCase {
     }
 
     func test_placement_long_micLeavesWandRisesEmojiBecomesSticker() {
-        let long = place(stage: .long, focused: true, words: 4)
+        let long = place(stage: .long, words: 4)
         XCTAssertFalse(long.mic, "B2 : le micro part.")
         XCTAssertEqual(long.wand, .aboveAdd, "B2 : la baguette monte au-dessus de (+).")
         XCTAssertFalse(long.emoji)
         XCTAssertTrue(long.stickerOnRight, "B2 : l'emoji devient le sticker à droite.")
         XCTAssertEqual(long.mention, .field, "B2 : @ reste dans le champ.")
-        XCTAssertEqual(long.fieldEnd, .language, "B2 : la langue reste dans le champ.")
         XCTAssertEqual(long.aboveAdd, [.wand])
     }
 
     func test_placement_veryLong_mentionRisesAboveTheWandAndFieldHoldsOnlyText() {
-        for focused in [true, false] {
-            let veryLong = place(stage: .veryLong, focused: focused, words: 14)
+        for (focused, room) in [(false, 0), (true, 2)] {
+            let veryLong = place(stage: .veryLong, focused: focused, words: 14, room: room)
             XCTAssertEqual(veryLong.mention, .aboveAdd, "B3")
             XCTAssertEqual(veryLong.aboveAdd, [.mention, .wand], "B3 : @ au-dessus de la baguette.")
             XCTAssertTrue(veryLong.fieldHasNoIcon, "B3 : plus aucune icône dans le champ.")
         }
+    }
+
+    // MARK: - Le focus simplifie la ligne (retour porteur du 2026-12-18)
+
+    /// Au focus, le champ ne porte plus que FR/EN : ni micro, ni baguette, ni emoji, ni @.
+    func test_placement_focused_fieldHoldsOnlyTheLanguage() {
+        let typing = place(focused: true, words: 2, hasText: true)
+        XCTAssertFalse(typing.mic)
+        XCTAssertFalse(typing.emoji)
+        XCTAssertEqual(typing.wand, .absent, "une ligne, aucune place au-dessus de (+)")
+        XCTAssertEqual(typing.mention, .absent)
+        XCTAssertEqual(typing.fieldEnd, .language)
+        XCTAssertTrue(typing.aboveAdd.isEmpty)
+    }
+
+    /// Les autres portes reviennent AUTOUR du champ, selon la place que le texte leur fait au-dessus de (+) :
+    /// la baguette d'abord, la plus proche de (+), puis @.
+    func test_placement_focused_iconsRiseAboveAddAsTheFieldGrows() {
+        XCTAssertEqual(place(stage: .long, focused: true, words: 4, room: 0).aboveAdd, [])
+        XCTAssertEqual(place(stage: .long, focused: true, words: 4, room: 1).aboveAdd, [.wand])
+        XCTAssertEqual(place(stage: .long, focused: true, words: 4, room: 2).aboveAdd, [.mention, .wand])
+        XCTAssertEqual(place(stage: .long, focused: true, words: 4, room: 5).aboveAdd, [.mention, .wand])
+        XCTAssertEqual(place(stage: .long, focused: true, words: 4, room: 1).mention, .absent, "jamais dans le champ au focus")
+        XCTAssertTrue(place(stage: .long, focused: true, words: 4).stickerOnRight, "le texte long rend le sticker à droite")
+    }
+
+    func test_placement_focused_withoutEffects_mentionTakesTheOnlyPlace() {
+        var offer = Law.Offer.everything
+        offer.effects = false
+        XCTAssertEqual(place(stage: .long, focused: true, words: 4, room: 1, offer: offer).aboveAdd, [.mention])
+    }
+
+    /// Une porte de 30 pt et son écart de 4 pt tiennent au-dessus de (+) quand le champ les dépasse.
+    func test_aboveAddRoom_countsTheDoorsThatFitBesideTheField() {
+        let side = ComposerBarMetrics.controlSide
+        let slot = ComposerBarMetrics.aboveAddDoorHeight + ComposerBarMetrics.aboveAddSpacing
+        XCTAssertEqual(Law.aboveAddRoom(fieldHeight: side), 0, "une ligne")
+        XCTAssertEqual(Law.aboveAddRoom(fieldHeight: side + slot - 1), 0)
+        XCTAssertEqual(Law.aboveAddRoom(fieldHeight: side + slot), 1)
+        XCTAssertEqual(Law.aboveAddRoom(fieldHeight: side + 2 * slot), 2)
+        XCTAssertEqual(Law.aboveAddRoom(fieldHeight: 0), 0)
     }
 
     func test_counterSpot_sitsAboveTheTrailingButtonOnlyWhenShown() {
@@ -191,11 +231,11 @@ final class ComposerOneLineLayoutTests: XCTestCase {
         XCTAssertTrue(ComposerReduceSwipe.commits(translation: ComposerReduceSwipe.course * 0.9))
     }
 
-    func test_reduceSwipe_isPosedOnAddSendAndSticker_neverOnTheText() throws {
+    /// Retour porteur du 2026-12-18 : le glissé vers le bas ne part plus du sticker ni d'Envoyer — (+) seul.
+    func test_reduceSwipe_isPosedOnAddOnly_neverOnTheStickerNorTheText() throws {
         let layout = try source("UniversalComposerBar+Layout.swift")
         XCTAssertTrue(layout.contains("attachButton.modifier(plusHold).modifier(reduceSwipe)"), "D1 : depuis (+)")
-        XCTAssertTrue(layout.replacingOccurrences(of: " ", with: "").contains("onSend:sendFromTrailingSlot)\n.modifier(reduceSwipe)"),
-                      "D1 : depuis Envoyer et le sticker")
+        XCTAssertEqual(layout.components(separatedBy: ".modifier(reduceSwipe)").count - 1, 1, "(+) seul réduit la barre")
         let field = try source("UniversalComposerBar+Recording.swift")
         XCTAssertFalse(field.contains("reduceSwipe"), "D1 : jamais depuis le texte")
         let controls = try source("ComposerOneLineControls.swift")
@@ -206,13 +246,106 @@ final class ComposerOneLineLayoutTests: XCTestCase {
 
     func test_plusHold_opensTheCamera_andItsReleaseDoesNotOpenThePanel() throws {
         let line = try source("UniversalComposerBar+OneLine.swift")
-        XCTAssertTrue(line.contains("onHold: resolvedOnCamera.map { open in { oneLine.plusHeld = true"), "G5 : la caméra directement")
+        XCTAssertTrue(line.contains("onHold: resolvedOnCamera.map { open in { oneLine.plusHold.fire(); onAnyInteraction?(); open() } }"),
+                      "G5 : la caméra directement")
         let attachments = try source("UniversalComposerBar+Attachments.swift")
-        guard let tap = attachments.range(of: "ComposerCameraPress.tapOpensCamera(longPressFired: oneLine.plusHeld)"),
+        guard let tap = attachments.range(of: "guard !oneLine.plusHold.consumesTap() else { return }"),
               let open = attachments.range(of: "showAttachmentCarousel(true)") else { return XCTFail("le toucher de (+) ne consulte pas la garde") }
         XCTAssertLessThan(tap.lowerBound, open.lowerBound, "le relâcher d'un appui long n'ouvre pas aussi le panneau")
         let controls = try source("ComposerOneLineControls.swift")
         XCTAssertTrue(controls.contains(".accessibilityAction(named: Text(name), onHold)"), "J1 : VoiceOver a l'action nommée")
+    }
+
+    // MARK: - Un menu de la ligne garde le focus (#24546)
+
+    /// Le champ perd le focus quand le menu de langue s'ouvre : la ligne reste au focus, sans quoi la
+    /// photo reviendrait et la porte de langue — donc son menu — partirait sous le doigt.
+    func test_menuFocus_focusLostAsTheMenuOpens_lineStaysEngaged() {
+        var focus = ComposerLineMenuFocus()
+        focus.focusChanged(true)
+        focus.focusChanged(false)
+        XCTAssertTrue(focus.engaged(fieldFocused: false), "l'écho du focus perdu")
+        focus.rowAppeared(fieldFocused: false)
+        focus.rowAppeared(fieldFocused: false)
+        focus.echoEnded()
+        XCTAssertTrue(focus.engaged(fieldFocused: false), "le menu ouvert retient la ligne")
+        XCTAssertFalse(focus.handsFocusBack, "pas tant qu'une rangée se montre")
+    }
+
+    func test_menuFocus_menuOpenedWhileFocused_handsTheFocusBackOnlyOnceEveryRowIsGone() {
+        var focus = ComposerLineMenuFocus()
+        focus.rowAppeared(fieldFocused: true)
+        focus.rowAppeared(fieldFocused: true)
+        focus.focusChanged(false)
+        focus.echoEnded()
+        focus.rowDisappeared()
+        XCTAssertFalse(focus.handsFocusBack, "un sous-menu remplace encore son parent")
+        focus.rowDisappeared()
+        XCTAssertTrue(focus.handsFocusBack)
+        focus.focusChanged(true)
+        XCTAssertFalse(focus.handsFocusBack, "le champ a retrouvé le focus")
+    }
+
+    /// Le champ ne retrouve pas le focus : la ligne repasse au repos.
+    func test_menuFocus_release_returnsTheLineToRest() {
+        var focus = ComposerLineMenuFocus()
+        focus.rowAppeared(fieldFocused: true)
+        focus.focusChanged(false)
+        focus.echoEnded()
+        focus.rowDisappeared()
+        focus.release()
+        XCTAssertFalse(focus.engaged(fieldFocused: false))
+    }
+
+    /// Un menu ouvert au repos (sans focus) ne met pas la ligne au focus.
+    func test_menuFocus_menuOpenedAtRest_neverEngagesTheLine() {
+        var focus = ComposerLineMenuFocus()
+        focus.rowAppeared(fieldFocused: false)
+        XCTAssertFalse(focus.engaged(fieldFocused: false))
+        focus.rowDisappeared()
+        XCTAssertFalse(focus.handsFocusBack)
+    }
+
+    // MARK: - Un appui long n'est jamais AUSSI un toucher (retour porteur du 2026-12-18)
+
+    func test_holdLatch_releaseAfterAHold_isNotATap_howeverLongTheFingerStays() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        var latch = ComposerHoldLatch()
+        latch.pressBegan(now: start)
+        XCTAssertFalse(latch.consumesTap(), "sans appui long, le toucher passe")
+        latch.pressBegan(now: start)
+        latch.fire(now: start.addingTimeInterval(0.5))
+        XCTAssertTrue(latch.consumesTap(), "le relâcher de l'appui long est mangé, même dix secondes plus tard")
+        XCTAssertFalse(latch.consumesTap(), "une seule fois : le toucher suivant passe")
+    }
+
+    /// Le bouton n'a pas reçu le relâcher (l'appui long a ouvert une feuille) : le prochain appui réarme le toucher.
+    func test_holdLatch_aNewPress_clearsAStaleHold() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        var latch = ComposerHoldLatch()
+        latch.fire(now: start)
+        latch.pressBegan(now: start.addingTimeInterval(2))
+        XCTAssertFalse(latch.consumesTap())
+    }
+
+    /// Un signal de début d'appui qui arrive avec la fin de l'appui long ne réarme pas le toucher.
+    func test_holdLatch_aBeganSignalRightAfterTheHold_keepsTheLatch() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        var latch = ComposerHoldLatch()
+        latch.fire(now: start)
+        latch.pressBegan(now: start.addingTimeInterval(0.05))
+        XCTAssertTrue(latch.consumesTap())
+    }
+
+    /// Les boutons à deux gestes de la barre passent tous par le loquet — le sticker suggéré n'en avait aucun.
+    func test_everyHoldButtonOfTheBar_readsTheLatch() throws {
+        let sticker = try source("ComposerSuggestedStickerButton.swift")
+        XCTAssertTrue(sticker.contains("guard !hold.consumesTap() else { return }"), "le sticker suggéré")
+        let controls = try source("ComposerOneLineControls.swift")
+        XCTAssertTrue(controls.contains("guard !hold.consumesTap() else { return }"), "ComposerHoldButton")
+        let toolbar = try source("UniversalComposerBar+Toolbar.swift")
+        XCTAssertTrue(toolbar.contains("guard !hold.consumesTap() else { return }"), "la porte caméra")
+        XCTAssertFalse(controls.contains("held = false"), "le début d'un appui passe par le loquet")
     }
 
     // MARK: - Le point violet (D3)

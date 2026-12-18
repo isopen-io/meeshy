@@ -11,7 +11,6 @@ struct CallShareStopButton: View {
     var body: some View {
         Button {
             stop()
-            HapticFeedback.light()
         } label: {
             Label(CallScreenShareCopy.stopCaption, systemImage: "rectangle.on.rectangle.slash")
                 .font(.subheadline.weight(.semibold))

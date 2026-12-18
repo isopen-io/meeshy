@@ -572,7 +572,6 @@ struct MessageOverlayMenu: View {
             chrome: .none,
             onReact: { reagirDepuisLaBande($0) },
             onExpandFullPicker: {
-                HapticFeedback.light()
                 onExpandFullPicker?()
                 dismiss()
             },
@@ -675,7 +674,6 @@ struct MessageOverlayMenu: View {
 
     func dismiss() {
         guard isVisible else { return }
-        HapticFeedback.light()
         // Sortie : l'overlay se retracte vers le coin natif de la bulle ;
         // un fondu sous « Réduire les animations ». La cascade d'entree des
         // emojis n'a pas de symetrique a la sortie (le composant partage gere

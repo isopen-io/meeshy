@@ -46,7 +46,6 @@ struct StoryExportRailControl: View {
             // stories » : un export lancé depuis l'une des deux
             // surfaces progresse sur les deux.
             Button {
-                HapticFeedback.light()
                 guard let story else { return }
                 saveService.cancel(storyId: story.id)
             } label: {
@@ -76,7 +75,6 @@ struct StoryExportRailControl: View {
                 icon: "square.and.arrow.down.fill",
                 label: String(localized: "story.viewer.action.save", defaultValue: "Enregistrer", bundle: .main)
             ) {
-                HapticFeedback.light()
                 guard let story else { return }
                 saveService.save(story: story)
             }

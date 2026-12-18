@@ -74,7 +74,6 @@ extension AudioPostComposerView {
         let isSelected = loc.identifier == selectedLocale.identifier
         return Button {
             selectedLocale = loc
-            HapticFeedback.light()
         } label: {
             Text(Self.shortDisplayName(for: loc))
                 .font(.footnote.weight(.semibold))
@@ -103,7 +102,6 @@ extension AudioPostComposerView {
     var moreLanguagesButton: some View {
         Button {
             showLanguagePicker = true
-            HapticFeedback.light()
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
                 Image(systemName: "line.3.horizontal.decrease.circle.fill")
@@ -438,7 +436,6 @@ extension AudioPostComposerView {
         guard let texte = UIPasteboard.general.string,
               !texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         adopterTranscriptionManuelle(texte)
-        HapticFeedback.light()
     }
 
     /// **Une transcription écrite à la main EST une transcription.**

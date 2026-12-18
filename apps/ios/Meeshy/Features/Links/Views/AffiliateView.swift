@@ -114,7 +114,6 @@ struct AffiliateView: View {
                 .foregroundStyle(theme.textPrimary)
 
             Button {
-                HapticFeedback.light()
                 showCreateSheet = true
             } label: {
                 Text(String(localized: "affiliate.action.create", defaultValue: "Créer un lien de parrainage", bundle: .main))
@@ -195,7 +194,6 @@ struct AffiliateView: View {
     private func deleteToken(_ token: AffiliateToken) {
         Task {
             guard await viewModel.deleteToken(token) else {
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(ShareLinkDetailCopy.actionFailed)
                 return
             }

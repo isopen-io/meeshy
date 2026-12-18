@@ -23,7 +23,6 @@ struct MoodQuickReactionRow: View {
         let isPlaced = placed.contains(emoji)
         return Button {
             guard !isPlaced else { return }
-            HapticFeedback.light()
             onReact(emoji)
         } label: {
             Text(verbatim: emoji)

@@ -27,7 +27,6 @@ struct AttachmentLoadingTile: View {
 
                 if let onCancel {
                     Button {
-                        HapticFeedback.light()
                         onCancel()
                     } label: {
                         Image(systemName: "xmark")
@@ -66,7 +65,6 @@ struct AttachmentLoadingTile: View {
         .accessibilityActions {
             if let onCancel {
                 Button(String(localized: "attachment.loading.cancel-a11y", defaultValue: "Annuler le chargement", bundle: .main)) {
-                    HapticFeedback.light()
                     onCancel()
                 }
             }

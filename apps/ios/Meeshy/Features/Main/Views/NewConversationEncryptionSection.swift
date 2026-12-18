@@ -47,7 +47,6 @@ struct NewConversationEncryptionSection: View {
         let reason = choice.available ? nil : choice.unavailability?.reason
 
         return Button {
-            HapticFeedback.light()
             onSelect(choice.mode)
         } label: {
             HStack(spacing: MeeshySpacing.md) {

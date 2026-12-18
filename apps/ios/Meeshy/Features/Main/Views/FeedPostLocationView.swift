@@ -23,7 +23,6 @@ struct FeedPostLocationSticker: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             onTap()
         } label: {
             HStack(spacing: MeeshySpacing.xsPlus) {
@@ -89,7 +88,6 @@ struct FeedPostLocationMapCard: View {
             }
             .contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous))
             .onTapGesture {
-                HapticFeedback.light()
                 onOpen()
             }
             .accessibilityElement(children: .combine)

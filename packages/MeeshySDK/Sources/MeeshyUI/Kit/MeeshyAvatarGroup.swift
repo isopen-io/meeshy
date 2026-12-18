@@ -208,7 +208,6 @@ public struct MeeshyAvatarGroup<Cell: View, Trailing: View>: View {
         } else {
             Button {
                 guard enabled else { return }
-                HapticFeedback.light()
                 onSelectionChange?(MeeshyAvatarGroupSelectionLaw.apply(selection, tapped: index, isEnabled: isEnabled))
             } label: { marked }
                 .buttonStyle(.plain)

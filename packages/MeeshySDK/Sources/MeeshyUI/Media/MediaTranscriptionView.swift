@@ -130,7 +130,6 @@ public struct MediaTranscriptionView: View {
 
         return Button {
             onSeek?(segment.startTime)
-            HapticFeedback.light()
         } label: {
             Text(segment.text + " ")
                 .font(.system(size: fontSize, weight: isActive ? .bold : .regular))

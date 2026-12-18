@@ -22,7 +22,6 @@ struct MeeInstantCell: View {
             typed.merging([$0: StickerVivantTick.text(at: Date(), timeZoneID: nil)]) { _, now in now }
         } ?? typed
         Button {
-            HapticFeedback.medium()
             pick?(instant, instant.sentSlots(shown), direct)
         } label: {
             MeeInstantView(instant: instant, slots: shown, side: side, pixelCap: pixelCap, live: direct)

@@ -48,7 +48,6 @@ extension ProfileBringAction {
     private static let symbol = "bell.and.waves.left.and.right"
 
     private func ask() {
-        HapticFeedback.medium()
         confirming = true
     }
 
@@ -113,7 +112,6 @@ struct ProfileBringRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.updatesFrequently)
             Button(ProfileBringWording.cancel) {
-                HapticFeedback.medium()
                 viewModel.cancel()
             }
             .font(.footnote.weight(.semibold))

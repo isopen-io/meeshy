@@ -25,7 +25,6 @@ extension SignupView {
 
             HStack(spacing: MeeshySpacing.sm) {
                 Button {
-                    HapticFeedback.light()
                     isShowingCountryPicker = true
                 } label: {
                     HStack(spacing: MeeshySpacing.xs) {

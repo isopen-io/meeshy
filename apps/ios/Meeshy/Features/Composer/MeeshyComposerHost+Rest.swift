@@ -107,9 +107,7 @@ struct ComposerSceneRestRelay {
         switch ComposerSceneAddition.outcome(canAddSlide: host.viewModel.canAddSlide) {
         case .added:
             host.viewModel.addSlide()
-            HapticFeedback.light()
         case .refusedAtCap:
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(ComposerSlideRailCopy.capReached)
         }
     }

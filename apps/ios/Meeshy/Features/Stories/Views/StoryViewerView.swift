@@ -514,7 +514,6 @@ struct StoryViewerView: View {
         withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
             isCaptionExpanded.toggle()
         }
-        HapticFeedback.light()
     }
 
     /// its ~10-layer `ZStack` is its own type-metadata unit.

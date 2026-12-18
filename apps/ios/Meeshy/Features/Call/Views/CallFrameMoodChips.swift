@@ -116,7 +116,6 @@ struct CallFrameMoodChips: View {
                         ForEach(chips, id: \.self) { chip in
                             CallFrameMoodChip(title: CallFrameCopy.chipName(chip), isSelected: chip == selected) {
                                 guard chip != selected else { return }
-                                HapticFeedback.light()
                                 onSelect(chip)
                             }
                             .id(chip)
@@ -154,7 +153,6 @@ private struct CallFrameScopeChip: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             toggle.toggle()
         } label: {
             CallFrameMoodChipLabel(title: CallFrameCopy.scopeToggle(showsAll: toggle.showsAll), isSelected: false,
@@ -192,7 +190,6 @@ struct CallFrameHoldChip: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             CallFrameMoodChipLabel(title: CallLiveFrameCopy.caption, isSelected: isOn, symbol: "photo.artframe")

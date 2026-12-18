@@ -150,7 +150,6 @@ extension PacksSettingsView {
     fileprivate func domainChip(_ entry: PackDomain) -> some View {
         let isSelected = entry == domain
         return Button {
-            HapticFeedback.light()
             domain = entry
         } label: {
             Text(UnifiedShopView.title(of: entry))

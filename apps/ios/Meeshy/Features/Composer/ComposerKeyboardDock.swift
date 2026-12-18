@@ -80,7 +80,6 @@ final class ComposerKeyboardDock: ObservableObject {
             state.input = entree
             applyInput()
         }
-        HapticFeedback.light()
     }
 
     private func cycle(_ tool: TextEditTool) {

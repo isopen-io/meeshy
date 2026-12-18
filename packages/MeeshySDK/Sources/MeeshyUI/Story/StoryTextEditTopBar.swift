@@ -39,7 +39,6 @@ struct StoryTextEditTopBar: View {
     /// l'action fait : elle referme l'éditeur, elle ne supprime rien.
     private var finishButton: some View {
         Button {
-            HapticFeedback.medium()
             onFinish()
         } label: {
             Text(String(localized: "story.textEdit.finish.short",

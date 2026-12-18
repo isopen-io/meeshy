@@ -84,7 +84,6 @@ extension MeeshyComposerHost {
             guard railLongPressServesCamera else { return }
             armSceneCamera()
         case .files:
-            HapticFeedback.light()
             fileImportIntent = .media
             railPosesNextMedia = true
             presentMediaIntake(.files)

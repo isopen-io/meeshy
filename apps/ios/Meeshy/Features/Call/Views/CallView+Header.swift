@@ -144,7 +144,6 @@ extension CallView {
 
     /// #24156 — une VIDÉO se contracte vers sa vignette, un AUDIO vers le bandeau. Voir `CallPipMorph.contract`.
     func collapseIntoPip() {
-        HapticFeedback.medium()
         let mode = CallReducedForm.reducedMode(isVideo: callManager.isVideoUIActive)
         pipMorphTarget = CallShareCapsuleMotion.window(reduceMotion: reduceMotion, reducingTo: mode, bubbleEdge: callManager.bubbleEdge, verticalFraction: callManager.bubbleVerticalFraction, tier: callManager.bubbleSizeTier)
         CallPipMorph.contract(into: callManager, mode: mode, reduceMotion: reduceMotion, progress: $pipMorphProgress)
@@ -156,7 +155,6 @@ extension CallView {
     /// n'est pas possible : passé le délai, le geste retombe sur la pastille
     /// plutôt que de rester sans effet.
     func enterSystemPiP() {
-        HapticFeedback.medium()
         callManager.startSystemPiP()
         Task { @MainActor in
             _ = await cancellableSleep(for: .milliseconds(600))

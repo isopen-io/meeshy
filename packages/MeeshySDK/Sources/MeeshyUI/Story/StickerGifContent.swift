@@ -71,7 +71,6 @@ struct StickerGifContent: View {
         LazyVGrid(columns: columns, spacing: MeeshySpacing.sm) {
             ForEach(feed.items) { media in
                 Button {
-                    HapticFeedback.light()
                     Task { await feed.pick(media, query: wanted) }
                 } label: {
                     KlipyPreviewCell(media: media)
