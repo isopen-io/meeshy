@@ -27,6 +27,8 @@ public object ComposerTextEmojis {
     public val EVERYDAY: List<String> = listOf("👍", "❤️", "😂", "😮", "😢", "🙏", "🔥", "🎉", "😍", "👀", "✨", "💯")
 
     private val COMBINING_MARKS = Regex("\\p{Mn}+")
+    private val WORD_SEPARATORS = Regex("[^\\p{L}]+")
+    private const val MIN_WORD = 2
 
     /** La bande, depuis une lecture déjà faite : les emojis du texte EN TÊTE, puis la rangée habituelle. */
     public fun suggestions(reading: ComposerTextReading, recents: List<String>, defaults: List<String>): List<String> {
@@ -42,10 +44,19 @@ public object ComposerTextEmojis {
         if (railOpen || reading.emojis.isNotEmpty()) suggestions(reading, recents, defaults) else emptyList()
 
     /** Chaque mot du texte qui appelle des emojis, le dernier d'abord, tel qu'il est écrit. */
-    public fun cues(text: String): List<ComposerTextCue> =
-        splitWords(text)
-            .reversed()
-            .mapNotNull { word -> matches(fold(word)).takeIf { it.isNotEmpty() }?.let { ComposerTextCue(word, it) } }
+    public fun cues(text: String): List<ComposerTextCue> = cuesFromEnd(text).toList()
+
+    /**
+     * Les mots qui appellent des emojis, le dernier d'abord, jusqu'à ce que [LIMIT] emojis distincts soient trouvés :
+     * seuls ceux-là servent, la suite du texte n'est pas cherchée. Une frappe dans un long texte ne relit que sa fin.
+     */
+    public fun leadingCues(text: String): List<ComposerTextCue> {
+        val found = LinkedHashSet<String>()
+        return cuesFromEnd(text).takeWhile { found.size < LIMIT }.onEach { found += it.emojis }.toList()
+    }
+
+    private fun cuesFromEnd(text: String): Sequence<ComposerTextCue> =
+        wordsFromEnd(text).mapNotNull { word -> matches(fold(word)).takeIf { it.isNotEmpty() }?.let { ComposerTextCue(word, it) } }
 
     public fun unique(emojis: List<String>): List<String> = emojis.distinct()
 
@@ -62,8 +73,30 @@ public object ComposerTextEmojis {
     public fun singular(word: String): String =
         if (word.length > 3 && (word.last() == 's' || word.last() == 'x')) word.dropLast(1) else word
 
-    private fun splitWords(text: String): List<String> =
-        text.split(Regex("[^\\p{L}]+")).filter { it.length >= 2 }
+    private fun splitWords(text: String): List<String> = text.split(WORD_SEPARATORS).filter { it.length >= MIN_WORD }
+
+    /** Les mots de [text], du dernier au premier, découpés à la demande : on s'arrête quand on veut. */
+    private fun wordsFromEnd(text: String): Sequence<String> = sequence {
+        var end = text.length
+        while (end > 0) {
+            end = skipBackward(text, end) { !isWordCodePoint(it) }
+            val start = skipBackward(text, end, ::isWordCodePoint)
+            if (end - start >= MIN_WORD) yield(text.substring(start, end))
+            end = start
+        }
+    }
+
+    private inline fun skipBackward(text: String, from: Int, keep: (Int) -> Boolean): Int {
+        var index = from
+        while (index > 0) {
+            val codePoint = text.codePointBefore(index)
+            if (!keep(codePoint)) break
+            index -= Character.charCount(codePoint)
+        }
+        return index
+    }
+
+    private fun isWordCodePoint(codePoint: Int): Boolean = Character.isLetter(codePoint)
 
     private fun fold(text: String): String =
         COMBINING_MARKS.replace(Normalizer.normalize(text, Normalizer.Form.NFD), "").lowercase(Locale.ROOT)
@@ -108,8 +141,9 @@ public object UnicodeEmojiNames {
 public data class ComposerTextCue(val word: String, val emojis: List<String>)
 
 /**
- * Le texte lu UNE fois (décision 14 du 2026-12-07) : les mots qui appellent des emojis, et la dizaine d'emojis qui en
- * sort. La bande et le sticker suggéré lisent la même lecture ; la barre la garde tant que le texte ne change pas.
+ * Le texte lu UNE fois (décision 14 du 2026-12-07) : les mots qui appellent des emojis, depuis la fin et jusqu'à la
+ * dizaine qui sert ([ComposerTextEmojis.leadingCues]), et cette dizaine d'emojis. La bande et le sticker suggéré lisent
+ * la même lecture ; la barre la garde tant que le texte ne change pas.
  */
 public data class ComposerTextReading(
     val text: String,
@@ -120,7 +154,7 @@ public data class ComposerTextReading(
     public companion object {
         public fun of(text: String): ComposerTextReading {
             val blank = text.isBlank()
-            val cues = if (blank) emptyList() else ComposerTextEmojis.cues(text)
+            val cues = if (blank) emptyList() else ComposerTextEmojis.leadingCues(text)
             return ComposerTextReading(text, blank, cues, ComposerTextEmojis.unique(cues.flatMap { it.emojis }).take(ComposerTextEmojis.LIMIT))
         }
     }

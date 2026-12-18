@@ -98,6 +98,19 @@ class ComposerTextEmojisTest {
         assertThat(emojis.toSet()).hasSize(emojis.size)
     }
 
+    /** Seuls les dix premiers emojis distincts, depuis la fin, servent : la lecture s'arrête là, au lieu de tout chercher à chaque frappe. */
+    @Test
+    fun `a long text is read from its end only until ten emojis are found, its first words are never looked up`() {
+        val text = "gâteau fête bravo anniversaire amour bisou merci photo plage soleil musique café pizza"
+        val reading = ComposerTextReading.of(text)
+
+        assertThat(reading.emojis).hasSize(ComposerTextEmojis.LIMIT)
+        assertThat(reading.emojis)
+            .containsExactlyElementsIn(ComposerTextEmojis.unique(ComposerTextEmojis.cues(text).flatMap { it.emojis }).take(ComposerTextEmojis.LIMIT))
+            .inOrder()
+        assertThat(reading.cues.map { it.word }).doesNotContain("gâteau")
+    }
+
     @Test
     fun `the emojis of the text come first, then the usual row, never replaced`() {
         val emojis = suggestions("joyeux anniversaire", defaults = ComposerTextEmojis.EVERYDAY)
