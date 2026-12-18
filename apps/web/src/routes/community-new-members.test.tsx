@@ -7,7 +7,9 @@ import type { HttpTransport } from '@/lib/api/http';
 import { handInviteStatus, inviteStatusOf, takeInviteStatus } from '@/lib/communities/invite-status';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-catalog';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { createActMounter, typeInto } from '@/test-support/act-mount';
+import { tick } from '@/test-support/community-screen-harness';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { CommunityNewMembers } from './community-new-members';
@@ -78,6 +80,8 @@ describe('ajouter des membres à la création', () => {
     expect(chip('u-bruno')?.getAttribute('aria-label')).toBe('Retirer Bruno Laurent');
     await mounter.click(chip('u-bruno'));
     expect(chosen.current).toEqual([]);
+    expect(chip('u-bruno')?.closest('li')?.hasAttribute('data-leaving')).toBe(true);
+    await tick(LAYER_MOTION_MS + 50);
     expect(chip('u-bruno')).toBeNull();
   });
 

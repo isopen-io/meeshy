@@ -1,4 +1,4 @@
-import { createContext, isValidElement, useContext, useLayoutEffect, useReducer, useRef, type ReactElement, type ReactNode, type RefObject } from 'react';
+import { createContext, isValidElement, useContext, useEffect, useLayoutEffect, useReducer, useRef, type ReactElement, type ReactNode, type RefObject } from 'react';
 
 import { REORDER_FLIP_DURATION_MS, REORDER_FLIP_EASING } from './list-reorder-flip';
 import { prefersReducedMotion } from './reduced-motion';
@@ -199,5 +199,21 @@ export function useExitMotion(ref: RefObject<HTMLElement | null>): boolean {
     }
     return leave(element, presence.onExited);
   }, [presence, ref]);
+  return presence.leaving;
+}
+
+/**
+ * La moitié NŒUD d'une sortie qui NE SE REPLIE PAS : une pastille dans une
+ * rangée qui passe à la ligne n'a pas de bord haut d'où s'écraser, elle fond à
+ * sa place (`layerMotion(leaving)`), puis part au bout de `ms`. Revenue dans
+ * les enfants avant, elle n'est plus sortante et son départ s'annule.
+ */
+export function useExitFade(ms: number): boolean {
+  const presence = useContext(PresenceContext);
+  useEffect(() => {
+    if (!presence.leaving) return undefined;
+    const timer = setTimeout(presence.onExited, ms);
+    return () => clearTimeout(timer);
+  }, [presence, ms]);
   return presence.leaving;
 }
