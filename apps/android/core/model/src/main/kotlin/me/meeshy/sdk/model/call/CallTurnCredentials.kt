@@ -54,9 +54,14 @@ object CallTurnCredentialsLaw {
 
     private val lenientJson = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    /** iOS `VoIPPushManager.parseIceServers` : tout serveur dont `username` ou `credential` dépasse [MAX_CREDENTIAL_LENGTH] est écarté. */
+    /**
+     * iOS `VoIPPushManager.parseIceServers` : tout serveur dont `username` ou `credential` dépasse [MAX_CREDENTIAL_LENGTH]
+     * est écarté. Un serveur sans aucune adresse l'est aussi : `PeerConnection.IceServer.builder` le refuse en levant,
+     * et il ferait tomber l'aperçu puis le lien réel au lieu de les laisser partir sur les autres.
+     */
     fun usable(servers: List<SocketIceServer>): List<SocketIceServer> = servers.filter {
-        (it.username?.length ?: 0) <= MAX_CREDENTIAL_LENGTH && (it.credential?.length ?: 0) <= MAX_CREDENTIAL_LENGTH
+        it.urls.isNotEmpty() &&
+            (it.username?.length ?: 0) <= MAX_CREDENTIAL_LENGTH && (it.credential?.length ?: 0) <= MAX_CREDENTIAL_LENGTH
     }
 
     /** Les serveurs que la sonnerie (`call:initiated`) sert : absent, de forme inconnue ou illisible ⇒ jeu vide, jamais une sonnerie perdue. */

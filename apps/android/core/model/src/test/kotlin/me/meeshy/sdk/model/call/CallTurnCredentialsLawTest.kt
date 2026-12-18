@@ -101,6 +101,14 @@ class CallTurnCredentialsLawTest {
     }
 
     @Test
+    fun `a relay without a single url is dropped, WebRTC refusing to build it`() {
+        val servers = ring("""[{"urls":{"a":"turn:x"},"username":"u","credential":"p"},{"urls":[]},{"urls":["turn:ok"]}]""")
+
+        assertThat(servers.map { it.urls.single() }).containsExactly("turn:ok")
+        assertThat(CallTurnCredentialsLaw.usable(listOf(SocketIceServer(urls = emptyList()), relay))).containsExactly(relay)
+    }
+
+    @Test
     fun `usable keeps every relay without credentials`() {
         val stun = SocketIceServer(urls = listOf("stun:s"))
         assertThat(CallTurnCredentialsLaw.usable(listOf(stun, relay))).containsExactly(stun, relay).inOrder()
