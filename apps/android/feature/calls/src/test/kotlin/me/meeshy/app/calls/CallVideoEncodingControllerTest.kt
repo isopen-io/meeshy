@@ -39,6 +39,11 @@ class CallVideoEncodingControllerTest {
             now = atSeconds
             ticks.tryEmit(CallQualityTick((atSeconds * 1000).toLong(), rttMs, lossPercent, 0.0, 0L, 0L, availableOutgoingBitrateBps = bweBps))
         }
+
+        fun mediaConnected(atSeconds: Double) {
+            now = atSeconds
+            controller.mediaConnected()
+        }
     }
 
     @Test
@@ -96,6 +101,7 @@ class CallVideoEncodingControllerTest {
     fun `a bandwidth estimate of 900 kbps after warm-up drops the encoder to the 480p tier`() = runTest(UnconfinedTestDispatcher()) {
         val rig = Rig()
         rig.controller.begin(backgroundScope, wantsVideo = true)
+        rig.mediaConnected(0.0)
 
         rig.tick(35.0, rttMs = 40.0, bweBps = 900_000)
 
@@ -107,6 +113,7 @@ class CallVideoEncodingControllerTest {
     fun `the bandwidth estimate is ignored during the first 30 seconds`() = runTest(UnconfinedTestDispatcher()) {
         val rig = Rig()
         rig.controller.begin(backgroundScope, wantsVideo = true)
+        rig.mediaConnected(0.0)
 
         rig.tick(25.0, rttMs = 40.0, bweBps = 900_000)
 
@@ -118,6 +125,7 @@ class CallVideoEncodingControllerTest {
     fun `the bandwidth estimate is ignored while the camera is not sending`() = runTest(UnconfinedTestDispatcher()) {
         val rig = Rig()
         rig.controller.begin(backgroundScope, wantsVideo = false)
+        rig.mediaConnected(0.0)
 
         rig.tick(35.0, rttMs = 40.0, bweBps = 900_000)
 
@@ -129,6 +137,7 @@ class CallVideoEncodingControllerTest {
     fun `the lower of the two sources wins, and a level changes at most once per 5 seconds`() = runTest(UnconfinedTestDispatcher()) {
         val rig = Rig()
         rig.controller.begin(backgroundScope, wantsVideo = true)
+        rig.mediaConnected(0.0)
 
         rig.tick(35.0, rttMs = 40.0, bweBps = 900_000)
         rig.tick(37.0, rttMs = 40.0, bweBps = 3_000_000)
@@ -137,6 +146,61 @@ class CallVideoEncodingControllerTest {
         rig.tick(41.0, rttMs = 40.0, bweBps = 3_000_000)
         assertThat(rig.applied).hasSize(2)
         assertThat(rig.applied.last().first).isEqualTo(CallVideoEncodingLadder.forLevel(VideoQualityLevel.EXCELLENT, ThermalState.NOMINAL))
+        rig.controller.end()
+    }
+
+    @Test
+    fun `the warm-up counts from the media connection, never from the ringing`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig()
+        rig.controller.begin(backgroundScope, wantsVideo = true)
+        rig.mediaConnected(20.0)
+
+        rig.tick(35.0, rttMs = 40.0, bweBps = 900_000)
+        assertThat(rig.applied).isEmpty()
+
+        rig.tick(51.0, rttMs = 40.0, bweBps = 900_000)
+        assertThat(rig.applied.single().first).isEqualTo(CallVideoEncodingLadder.forLevel(VideoQualityLevel.FAIR, ThermalState.NOMINAL))
+        rig.controller.end()
+    }
+
+    @Test
+    fun `the bandwidth estimate is ignored until the media has connected`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig()
+        rig.controller.begin(backgroundScope, wantsVideo = true)
+
+        rig.tick(60.0, rttMs = 40.0, bweBps = 900_000)
+
+        assertThat(rig.applied).isEmpty()
+        rig.controller.end()
+    }
+
+    @Test
+    fun `a reconnection re-arms the warm-up, as iOS restarts its quality monitor`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig()
+        rig.controller.begin(backgroundScope, wantsVideo = true)
+        rig.mediaConnected(0.0)
+        rig.tick(35.0, rttMs = 40.0, bweBps = 900_000)
+        assertThat(rig.applied).hasSize(1)
+
+        rig.mediaConnected(40.0)
+        rig.tick(46.0, rttMs = 40.0, bweBps = 900_000)
+
+        assertThat(rig.applied).hasSize(2)
+        assertThat(rig.applied.last().first).isEqualTo(CallVideoEncodingLadder.forLevel(VideoQualityLevel.EXCELLENT, ThermalState.NOMINAL))
+        rig.controller.end()
+    }
+
+    @Test
+    fun `a bandwidth-starved but healthy link never freezes over five minutes, and the tier stays bounded (#21044)`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig()
+        rig.controller.begin(backgroundScope, wantsVideo = true)
+        rig.mediaConnected(0.0)
+
+        (1..60).forEach { rig.tick(it * 5.0, rttMs = 40.0, bweBps = 200_000) }
+
+        assertThat(rig.survival).isEmpty()
+        assertThat(rig.applied.map { it.second }).doesNotContain(true)
+        assertThat(rig.applied.last().first).isEqualTo(CallVideoEncodingLadder.forLevel(VideoQualityLevel.from(200_000), ThermalState.NOMINAL))
         rig.controller.end()
     }
 }

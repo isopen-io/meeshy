@@ -21,6 +21,10 @@ import me.meeshy.sdk.model.call.VideoSurvivalState
  * vidéo de `CallManager` : chaque tick de qualité passe par [CallVideoEncodingLadder] ; l'encodeur de la caméra n'est
  * réécrit que quand l'échelle le dit, et la survie (gel au plancher, dégel au palier courant) est propagée au
  * maillage. Couper la caméra dégèle tout de suite (iOS `reset` → `unfreezeVideoAfterSurvival`).
+ *
+ * L'estimation de bande passante borne le PALIER (iOS `CallReliabilityPolicy.effectiveQualityLevel`), jamais la
+ * survie (#21044) : sa chauffe de 30 s part de la connexion du média et repart à chaque reconnexion
+ * ([mediaConnected], iOS `startQualityMonitor`) ; avant toute connexion, elle est ignorée.
  */
 internal class CallVideoEncodingController(
     private val ticks: Flow<CallQualityTick>,
@@ -32,13 +36,17 @@ internal class CallVideoEncodingController(
     private var ladder = CallVideoEncodingLadder()
     private var userWantsVideo = false
     private var job: Job? = null
-    private var monitorStartSeconds = 0.0
+    private var mediaConnectedAtSeconds: Double? = null
 
     fun begin(scope: CoroutineScope, wantsVideo: Boolean) {
         end()
         userWantsVideo = wantsVideo
-        monitorStartSeconds = nowSeconds()
         job = ticks.onEach(::onTick).launchIn(scope)
+    }
+
+    /** Le média vient de se connecter, ou de se reconnecter : la chauffe de l'estimation de bande passante repart. */
+    fun mediaConnected() {
+        mediaConnectedAtSeconds = nowSeconds()
     }
 
     fun setUserWantsVideo(enabled: Boolean) {
@@ -57,6 +65,7 @@ internal class CallVideoEncodingController(
         job = null
         ladder = CallVideoEncodingLadder()
         userWantsVideo = false
+        mediaConnectedAtSeconds = null
     }
 
     private fun onTick(tick: CallQualityTick) {
@@ -66,9 +75,9 @@ internal class CallVideoEncodingController(
             heuristic = heuristic,
             availableOutgoingBitrateBps = tick.availableOutgoingBitrateBps,
             isSendingVideo = userWantsVideo,
-            secondsSinceMonitorStart = now - monitorStartSeconds,
+            secondsSinceMonitorStart = mediaConnectedAtSeconds?.let { now - it } ?: 0.0,
         )
-        val step = ladder.recording(sample, thermal(), now, userWantsVideo)
+        val step = ladder.recording(sample, thermal(), now, userWantsVideo, survivalSample = heuristic)
         ladder = step.ladder
         if (step.reapply) apply(ladder.budget, ladder.isFrozen)
         if (step.frozenChanged) onSurvivalFloor(ladder.isFrozen)
