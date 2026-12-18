@@ -83,7 +83,6 @@ public struct OpeningEffectChips: View {
             : (isDark ? Color.white.opacity(MeeshyOpacity.light) : MeeshyColors.indigo950.opacity(MeeshyOpacity.light))
         return Button {
             onSelect(effect)
-            HapticFeedback.light()
         } label: {
             Text(title)
                 .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: isSelected ? .bold : .medium))

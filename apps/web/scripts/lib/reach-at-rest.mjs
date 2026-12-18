@@ -231,22 +231,51 @@ const relever = (page, { controls, texts, porteeTextes }) =>
   );
 
 /**
- * UNE MODALE QUI ENTRE N'EST PAS AU REPOS (#18362) : la feuille monte du bas en 280 ms, la fenêtre
- * centrée entre en fondu, et le fantôme d'une modale fermée s'efface par-dessus l'écran. Relever
- * pendant ce temps rendrait « hors viewport » un contrôle qui est en chemin. On attend donc que plus
- * aucune animation ne joue sur un `<dialog>` et qu'aucun fantôme ne reste ; passé le délai, on relève
- * quand même, et le verdict dira ce qu'il voit.
+ * CE QUI ENTRE N'EST PAS AU REPOS — et « ce qui entre » est plus large qu'une
+ * modale (#18362, élargi par #24558).
+ *
+ * #18362 a posé la règle pour le `<dialog>` : la feuille monte du bas en 280 ms,
+ * la fenêtre centrée entre en fondu, et le fantôme d'une modale fermée s'efface
+ * par-dessus l'écran. Relever pendant ce temps rendrait « hors viewport » un
+ * contrôle qui est en chemin.
+ *
+ * **Le `<dialog>` n'est pas la seule chose qui entre.** `useLayerPresence` /
+ * `layerMotion` (#18327) montent en mouvement un menu ancré, un bandeau, un
+ * toast, une liste flottante — et une PASTILLE — en posant `data-layer-motion`
+ * sur l'élément animé. Ces couches ne sont pas des `<dialog>` : le sélecteur de
+ * #18362 ne les voyait pas.
+ *
+ * Ce que cela a coûté, et c'est MESURÉ (#24558) : `--layer-scale: 0.85` sur la
+ * pastille d'« Ajouter des membres » (#18318) fait rendre **37** à
+ * `getBoundingClientRect().height` d'un bouton qui déclare `minHeight: 44` et
+ * qui l'EST au repos — la boîte rendue est la boîte TRANSFORMÉE. Quatre
+ * invariants rompus sur `dev`, et le garde avait raison de mesurer : c'est le
+ * MOMENT de sa mesure qui était faux.
+ *
+ * > **Une règle écrite pour un sélecteur ne couvre pas la propriété.** « Ce qui
+ * > entre n'est pas au repos » est vrai de tout élément qui se déclare en
+ * > mouvement ; l'avoir écrit pour `dialog` l'a laissée fausse pour la seconde
+ * > famille d'éléments animés que le dépôt a introduite ensuite. C'est la leçon
+ * > 261 appliquée à un sélecteur de garde : il ferme la classe dans la langue où
+ * > on l'a énoncée.
+ *
+ * Passé le délai, on relève quand même, et le verdict dira ce qu'il voit : une
+ * animation INFINIE (pulsation, indicateur d'attente) ne doit pas faire pendre
+ * un garde, et le délai est la seule borne qui ne dépende pas de deviner
+ * lesquelles le sont.
  */
-const modalesAuRepos = (page) =>
+export const EN_MOUVEMENT = 'dialog, [data-layer-motion]';
+
+export const auRepos = (page) =>
   page
     .waitForFunction(
-      () =>
+      (selecteur) =>
         document.querySelector('[data-dialog-ghost]') === null &&
         document.getAnimations().every((animation) => {
           const cible = animation.effect?.target;
-          return animation.playState !== 'running' || !(cible instanceof Element) || !cible.matches('dialog');
+          return animation.playState !== 'running' || !(cible instanceof Element) || cible.closest(selecteur) === null;
         }),
-      null,
+      EN_MOUVEMENT,
       { timeout: 3000 },
     )
     .catch(() => undefined);
@@ -260,7 +289,7 @@ const modalesAuRepos = (page) =>
  * `exclus` porte ce qui a été écarté, et POURQUOI.
  */
 export const reachAtRest = async (page, { controls, texts, porteeTextes } = {}) => {
-  await modalesAuRepos(page);
+  await auRepos(page);
   const faits = await relever(page, { controls, texts, porteeTextes });
   const out = { controls: [], texts: [], exclus: [] };
   for (const [quoi, cle] of [

@@ -204,7 +204,6 @@ struct ChangePasswordView: View {
             }
 
             Button {
-                HapticFeedback.medium()
                 changePassword()
             } label: {
                 HStack(spacing: MeeshySpacing.sm) {

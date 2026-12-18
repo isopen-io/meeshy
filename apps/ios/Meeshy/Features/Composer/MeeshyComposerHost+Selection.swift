@@ -105,7 +105,6 @@ struct ComposerSceneSelectionRelay {
         host.selectedSceneItemId = id
         host.selectedSceneItemKind = famille.map { MeeshyComposerHost.canvasKind($0.sceneKind) } ?? kind
         guard nouvelle, let famille else { return }
-        HapticFeedback.light()
         UIAccessibility.post(notification: .announcement, argument: ComposerSelectionCopy.selected(famille))
     }
 
@@ -121,13 +120,11 @@ struct ComposerSceneSelectionRelay {
             closeProperties()
         case .popLevel where !ComposerBackgroundModify.levels(backgroundModifyPath).isEmpty:
             popBackgroundModifyLevel()
-            HapticFeedback.light()
             UIAccessibility.post(notification: .announcement, argument: ComposerSelectionCopy.label(.modify))
         case .popLevel:
             host.inlineEdit = nil
             host.backgroundSourcesAreOpen = false
             host.comparingLookObjectId = nil
-            HapticFeedback.light()
             UIAccessibility.post(notification: .announcement, argument: ComposerSelectionCopy.bar)
         case .leaveEditing:
             deselectSceneItem()
@@ -160,7 +157,6 @@ struct ComposerSceneSelectionRelay {
             goBack(rail: true)
         case .section(let section) where host.activeInlineEdit == nil:
             host.beginInlineEdit(id, section: section)
-            HapticFeedback.light()
         case .section(let section):
             host.tapInlineSection(section)
         case .extra(let extra):
@@ -175,7 +171,6 @@ struct ComposerSceneSelectionRelay {
             performBackgroundVolume(on: id)
         case .mute:
             toggleRailMute(id)
-            HapticFeedback.light()
         }
     }
 
@@ -193,10 +188,9 @@ struct ComposerSceneSelectionRelay {
         switch action {
         case .modify:    modifySceneItem(id)
         case .duplicate: duplicateSceneItem(id)
-        case .time:      host.beginInlineEdit(id, purpose: .time); HapticFeedback.light()
+        case .time:      host.beginInlineEdit(id, purpose: .time)
         case .remove:
             host.handleTrailingRailAction(.delete)
-            HapticFeedback.medium()
             deselectSceneItem()
         }
     }
@@ -263,7 +257,6 @@ struct ComposerSceneSelectionRelay {
             host.placeRepointId = id
             host.presentedPortal = .location
         }
-        HapticFeedback.medium()
     }
 
     // MARK: - Les compléments de la feuille Modifier d'un média
@@ -294,7 +287,6 @@ struct ComposerSceneSelectionRelay {
                 host.poseStickerChoice(.library(item))
             }
         }
-        HapticFeedback.medium()
     }
 
     /// **L'en-tête de la feuille basse** : le réglage ouvert, et OK qui
@@ -346,7 +338,6 @@ struct ComposerSceneSelectionRelay {
     func closeProperties() {
         if host.backgroundSourcesAreOpen {
             host.backgroundSourcesAreOpen = false
-            HapticFeedback.light()
             return
         }
         guard !closeBackgroundModifyProperties() else { return }
@@ -354,7 +345,6 @@ struct ComposerSceneSelectionRelay {
         host.inlineEdit = ComposerInlineEdit(objectId: edition.objectId, family: edition.family,
                                              openSection: nil, purpose: edition.purpose)
         host.comparingLookObjectId = nil
-        HapticFeedback.light()
     }
 
     // MARK: - Ce que les feuilles Sticker et Lieu écrivent

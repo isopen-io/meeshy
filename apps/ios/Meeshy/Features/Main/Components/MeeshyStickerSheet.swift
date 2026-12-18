@@ -329,7 +329,6 @@ struct StickerPackShopScreen: View {
 
     private var vitrineLink: some View {
         Button {
-            HapticFeedback.light()
             if let closeHost { closeHost() } else { dismiss() }
             DeepLinkRouter.shared.pendingDeepLink = Self.vitrine
         } label: {
@@ -389,7 +388,6 @@ struct StickerComplementPackNotice: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             onOpen()
         } label: {
             HStack(spacing: MeeshySpacing.sm) {

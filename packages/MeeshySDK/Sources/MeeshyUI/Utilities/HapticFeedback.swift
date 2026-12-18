@@ -3,6 +3,26 @@ import SwiftUI
 import UIKit
 #endif
 
+/// **Doctrine : une haptique dit ce que l'œil ne voit pas, ou ce que le doigt
+/// doit savoir.** Utilisée partout, elle ne dit plus rien (HIG, « Playing
+/// haptics »). Elle accompagne :
+/// - l'ISSUE d'un acte asynchrone, irréversible ou invisible : envoi, appel
+///   reçu ou terminé, enregistrement, sauvegarde, succès ou échec (`success`,
+///   `error`, `warning`) — une seule fois : `FeedbackToastManager.showSuccess`,
+///   `showError` et `showNotice` vibrent déjà, leur appelant ne vibre pas ;
+/// - un appui long qui SE DÉCLENCHE : le seuil franchi dit au doigt que le
+///   geste a pris ;
+/// - un glisser qui franchit un SEUIL de décision : balayer pour répondre ou
+///   fermer, une détente qui engage, une cible de dépôt atteinte, un
+///   aimantage, un bord ;
+/// - le cran d'un vrai sélecteur (index alphabétique, cadran, frise).
+///
+/// Elle n'accompagne PAS : le toucher d'un bouton, l'ouverture ou la fermeture
+/// d'un menu, d'une feuille, d'un panneau, d'un onglet, une bascule, le
+/// défilement d'une page, une apparition ou un changement programmatique, ni
+/// une seconde haptique pour le même acte. Le cliquet
+/// `HapticDoctrineRatchetTests` garde le compte des impacts.
+///
 /// Lightweight wrapper around `UIFeedbackGenerator` so call sites stay
 /// short (`HapticFeedback.success()`) and platform-isolated. The real
 /// generators only exist on iOS — on other Apple platforms (visionOS

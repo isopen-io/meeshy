@@ -68,14 +68,12 @@ final class FriendSuggestionsViewModel: ObservableObject {
         let removed = suggestions[index]
         suggestions = suggestions.filter { $0.id != userId }
         dismissedIds.insert(userId)
-        HapticFeedback.light()
         do {
             try await service.dismiss(userId: userId)
             await persist()
         } catch {
             dismissedIds.remove(userId)
             suggestions = OptimisticRollback.restoring(removed, at: index, into: suggestions)
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(
                 String(localized: "friends.suggestion.dismiss.error", defaultValue: "Impossible d'écarter cette suggestion", bundle: .main)
             )

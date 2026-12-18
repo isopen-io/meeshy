@@ -86,7 +86,6 @@ public struct EmojiGridPage: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: MeeshySpacing.xxs), count: 8), spacing: MeeshySpacing.sm) {
                 ForEach(emojis, id: \.self) { emoji in
                     Button {
-                        HapticFeedback.light()
                         meeshyWithMotion(.morph, reduceMotion: reduceMotion) { tappedEmoji = emoji }
                         onSelect(emoji)
                     } label: {

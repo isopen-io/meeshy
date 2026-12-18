@@ -191,7 +191,6 @@ struct GroupCallStageView: View {
     }
 
     private func choose(_ newChoice: GroupCallSpotlightChoice) {
-        HapticFeedback.light()
         withAnimation(stageAnimation) {
             choice = newChoice
         }

@@ -97,9 +97,6 @@ struct QuickReactionDoubleTap: ViewModifier {
     func body(content: Content) -> some View {
         content.onTapGesture(count: 2) {
             guard isEnabled else { return }
-            // La même vibration que la capsule « + » : c'est le MÊME acte,
-            // atteint par un chemin plus court.
-            HapticFeedback.light()
             onOpen()
         }
         .accessibilityActions {
@@ -639,7 +636,6 @@ extension ThemedMessageBubble: @MainActor Equatable {
             ),
             hint: content.protectedTap().accessibilityHint,
             onOpen: { [messageId = content.messageId, onConsumeViewOnce] in
-                HapticFeedback.medium()
                 onConsumeViewOnce?(messageId) { _ in }
             }
         )

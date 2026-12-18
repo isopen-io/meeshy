@@ -517,7 +517,6 @@ struct LiveCallJoinHitTarget: View {
                     .frame(width: rect.width, height: rect.height)
                     .position(x: rect.midX, y: rect.midY)
                     .onTapGesture {
-                        HapticFeedback.light()
                         join()
                     }
                     .accessibilityHidden(true)

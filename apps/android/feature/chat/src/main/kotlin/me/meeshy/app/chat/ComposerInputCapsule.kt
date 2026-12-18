@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.chat.R
+import me.meeshy.sdk.model.composer.ComposerOneLineGeometry
 import me.meeshy.ui.component.message.MessageComposerCapsule
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyTheme
@@ -65,7 +66,7 @@ internal fun ComposerInputCapsule(
                     if (showMic) {
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(ComposerOneLineGeometry.FIELD_DOOR_DP.dp)
                                 .clip(CircleShape)
                                 .clickable(role = Role.Button, onClick = onRequestVoice)
                                 .semantics { contentDescription = micLabel },

@@ -113,7 +113,6 @@ public struct FullscreenChromeButton: View {
 
     public var body: some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             FullscreenChromeDisc(systemImage: systemImage,

@@ -439,9 +439,13 @@ describe('StatusHandler', () => {
       // invalidateIdentityCache removes the prefixed entry
       handler.invalidateIdentityCache(USER_ID);
 
-      const identityCache = (handler as any).identityCache as Map<string, unknown>;
-      expect(identityCache.has(`user:${USER_ID}`)).toBe(false);
-      expect(identityCache.has(`anon:${USER_ID}`)).toBe(false);
+      // #24542 — l'EFFET, par la porte : la frappe suivante relit la base. Que
+      // les DEUX espaces de noms (`user:` / `anon:`) partent ensemble est une
+      // propriété de l'unité, prouvée chez elle
+      // (`typingIdentityCache-24542.test.ts`) ; ici on ne lit plus un champ
+      // privé par un cast, qui attestait un agencement et non un comportement.
+      await handler.handleTypingStart(socket, { conversationId: CONV_ID });
+      expect(findUnique).toHaveBeenCalledTimes(2);
     });
 
     it('refreshes cache when TTL has expired', async () => {

@@ -205,7 +205,6 @@ struct ComposerRecentsPage: View {
     /// « Tout » : la première tuile de chaque section, vers l'onglet du type entier.
     private func allTile(_ sector: ComposerRecentsSector) -> some View {
         Button {
-            HapticFeedback.light()
             onOpenType(sector)
         } label: {
             Text(sector.allLabel)
@@ -227,7 +226,6 @@ struct ComposerRecentsPage: View {
     private func pick(_ asset: PHAsset) {
         guard busy == nil, let media = sources.media, let plain = sources.plain else { return }
         guard !sources.attachedAssetIds.contains(asset.localIdentifier) else { return HapticFeedback.warning() }
-        HapticFeedback.light()
         sources.onInteraction()
         let linked = sources.linked
         run(asset.localIdentifier) {
@@ -248,7 +246,6 @@ struct ComposerRecentsPage: View {
 
     private func pick(_ row: ComposerContactRow) {
         guard busy == nil, let onContact = sources.onContact else { return }
-        HapticFeedback.light()
         sources.onInteraction()
         run(row.id) {
             guard await ComposerRecentContact.join(row, with: onContact) == .gone else { return }

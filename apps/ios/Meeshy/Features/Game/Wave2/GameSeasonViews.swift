@@ -264,7 +264,6 @@ private struct GameSeasonStepButton: View {
     var body: some View {
         Button {
             guard responds else { return }
-            HapticFeedback.light()
             if state == .ready { onClaim() } else { openDetail?(detail) }
         } label: {
             VStack(spacing: 0) {

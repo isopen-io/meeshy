@@ -137,6 +137,14 @@ export const OPS_ONLY_ROUTES: readonly OpsOnlyRoute[] = [
   },
   {
     method: 'GET',
+    path: '/api/v1/posts/:postId/og.audio',
+    reason:
+      "`services/gateway/src/routes/links/unfurl.ts` (#24427) — le SON que la page d'aperçu ci-dessus " +
+      "annonce en `og:audio`, servi aux ROBOTS d'aperçu sous la loi de lecture anonyme : aucun écran " +
+      "d'app ne l'appelle, chaque client lit le média d'une publication par `GET /posts/:postId`.",
+  },
+  {
+    method: 'GET',
     path: '/api/v1/@:username',
     reason:
       "`services/gateway/src/routes/users/profile-short-address.ts` (#18862) — l'adresse courte " +

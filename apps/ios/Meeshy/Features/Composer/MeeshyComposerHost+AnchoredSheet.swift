@@ -118,7 +118,6 @@ extension MeeshyComposerHost {
                 BackgroundColorPalette(colors: StoryBackgroundPalette.colors) { hex in
                     documentBackground = hex
                     viewModel.applyBackground(hex: hex)
-                    HapticFeedback.light()
                 }
                 OpeningEffectChips(selection: sceneTransitions.opening,
                                    onDarkSurface: true,
@@ -146,7 +145,6 @@ extension MeeshyComposerHost {
     private func durationChip(_ secondes: TimeInterval, selected: Bool) -> some View {
         Button {
             viewModel.currentSlideDuration = Float(secondes)
-            HapticFeedback.light()
         } label: {
             Text(ComposerMoreMenuCopy.seconds(secondes))
                 .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))

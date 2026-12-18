@@ -109,7 +109,6 @@ struct ConversationObsoleteConfirmation: ViewModifier {
                 let obsolescence = ConversationObsolescence(list: list)
                 Task {
                     guard case .refused(let refusal) = await obsolescence.perform(conversationId: conversation.id) else { return }
-                    HapticFeedback.error()
                     FeedbackToastManager.shared.showError(refusal.message)
                 }
             }

@@ -341,7 +341,6 @@ struct DeleteAccountView: View {
             .padding(.horizontal, MeeshySpacing.xxl)
 
             Button {
-                HapticFeedback.light()
                 dismiss()
             } label: {
                 Text(String(localized: "account.delete.email.ok", defaultValue: "Compris", bundle: .main))

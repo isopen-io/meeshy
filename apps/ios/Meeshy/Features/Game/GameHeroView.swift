@@ -115,7 +115,6 @@ struct GameHeroView: View {
 
     private func corner(_ line: String) -> some View {
         Button {
-            HapticFeedback.light()
             onOpenGuide()
         } label: {
             HStack(alignment: .center, spacing: MeeshySpacing.sm) {

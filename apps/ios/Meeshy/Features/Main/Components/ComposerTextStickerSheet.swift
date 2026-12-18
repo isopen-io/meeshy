@@ -53,7 +53,6 @@ struct ComposerTextStickerSheet: View {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 0) {
                     ForEach(templates) { gabarit in
                         Button {
-                            HapticFeedback.medium()
                             onPick(gabarit)
                             dismiss()
                         } label: {

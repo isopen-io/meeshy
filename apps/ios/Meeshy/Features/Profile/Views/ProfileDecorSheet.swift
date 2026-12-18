@@ -256,7 +256,6 @@ struct ProfileDecorSheet: View {
     private func ringTile(ref: ProfileDecorRef?, design: AvatarRingDesign?, label: String) -> some View {
         let selected = model.current(.avatarRing) == ref
         return Button {
-            HapticFeedback.light()
             Task { await model.equip(ref, side: .avatarRing) }
         } label: {
             VStack(spacing: MeeshySpacing.xs) {
@@ -321,7 +320,6 @@ struct ProfileDecorSheet: View {
     private func bannerTile(ref: ProfileDecorRef, design: AppearanceDesign, label: String) -> some View {
         let selected = bannerChoice.isSelected(ref)
         return Button {
-            HapticFeedback.light()
             Task { await model.equip(ref, side: .banner) }
         } label: {
             VStack(spacing: MeeshySpacing.xs) {
@@ -364,7 +362,6 @@ struct ProfileDecorSheet: View {
         let paint = currentBannerPaint
         let isDark = theme.mode.isDark
         return Button {
-            HapticFeedback.light()
             Task { await model.equip(ref, side: .bannerFrame) }
         } label: {
             VStack(spacing: MeeshySpacing.xs) {
@@ -413,7 +410,6 @@ struct ProfileDecorSheet: View {
 
     private func shopLink(_ domain: PackDomain) -> some View {
         Button {
-            HapticFeedback.light()
             onOpenShop(domain)
         } label: {
             Label(String(localized: "profile.decor.shop", defaultValue: "Plus dans la boutique", bundle: .main), systemImage: "bag")

@@ -75,7 +75,6 @@ public struct StoryFilterGridView: View {
 
         Button {
             choose(filter?.rawValue)
-            HapticFeedback.light()
         } label: {
             VStack(spacing: 4) {
                 Group {

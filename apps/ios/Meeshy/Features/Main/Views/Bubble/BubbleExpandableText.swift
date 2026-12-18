@@ -187,7 +187,6 @@ struct BubbleExpandableText: View, Equatable {
     /// la cellule ; seul l'état local (hôte muet) s'anime ici — jamais sous
     /// Réduire le mouvement.
     private func expand() {
-        HapticFeedback.light()
         if let resolvedExpansion {
             resolvedExpansion.expand()
             return

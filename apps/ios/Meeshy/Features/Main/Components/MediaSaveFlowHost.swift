@@ -78,14 +78,11 @@ struct MediaSaveFlowModifier: ViewModifier {
             .adaptiveOnChange(of: coordinator.lastOutcome) { _, outcome in
                 switch outcome {
                 case .saved(let destination):
-                    HapticFeedback.success()
                     FeedbackToastManager.shared.showSuccess(savedMessage(for: destination))
                 case .alreadyInPhotoLibrary:
-                    HapticFeedback.light()
                     FeedbackToastManager.shared.showSuccess(
                         NSLocalizedString("media.save.alreadyInPhotos", value: "Déjà dans la photothèque", comment: ""))
                 case .failed(let message):
-                    HapticFeedback.error()
                     FeedbackToastManager.shared.showError(message)
                 case nil:
                     break
@@ -221,7 +218,6 @@ struct SavableMediaFullscreen<Content: View>: View {
     private func requestSave() {
         saveCoordinator.exitGate = exitGate
         guard exitGate.mayLeave(attachment.id) else { return }
-        HapticFeedback.light()
         saveCoordinator.save(MediaSaveRequest(
             kind: attachment.kind,
             origin: .transmitted,

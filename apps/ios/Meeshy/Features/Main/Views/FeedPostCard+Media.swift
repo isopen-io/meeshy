@@ -85,14 +85,12 @@ extension FeedPostCard {
         fullscreenMediaId = nil
         fullscreenSceneIndex = index
         showFullscreenGallery = true
-        HapticFeedback.light()
     }
 
     func openFullscreen(_ media: FeedMedia) {
         guard media.type == .image || media.type == .video else { return }
         fullscreenMediaId = media.id
         showFullscreenGallery = true
-        HapticFeedback.light()
     }
 
     // `mediaIsCompact` vivait ici pour décider si `mediaPreview` devait imposer

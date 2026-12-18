@@ -10,7 +10,7 @@ import { describe, it, expect } from '@jest/globals';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { storageKeyOfMediaUrl, storedMediaImageLoader } from '../../../../../services/linkUnfurl/ogImage/storedImage';
+import { storageKeyOfMediaUrl, storedMediaImageLoader, storedMediaStreamReader } from '../../../../../services/linkUnfurl/ogImage/storedImage';
 
 const KEY = '2026/11/66f0c0ffee0000000000aaaa/plage_1080w.webp';
 
@@ -79,5 +79,36 @@ describe('Le chargeur', () => {
     expect(await load({ key: '../secret', width: null, height: null })).toBeNull();
     const petit = storedMediaImageLoader({ uploadRoot: root, mirror: null, atRest: null }, 4);
     expect(await petit({ key: KEY, width: null, height: null })).toBeNull();
+  });
+});
+
+describe('Le son d’un aperçu se sert EN FLUX, jamais chargé en mémoire (#24427)', () => {
+  const SON = '2026/11/66f0c0ffee0000000000aaaa/voix.m4a';
+  const racine = (octets: Buffer) => {
+    const root = mkdtempSync(path.join(tmpdir(), 'og-audio-'));
+    mkdirSync(path.join(root, path.dirname(SON)), { recursive: true });
+    writeFileSync(path.join(root, SON), octets);
+    return root;
+  };
+  const lireFlux = async (flux: NodeJS.ReadableStream): Promise<Buffer> => {
+    const morceaux: Buffer[] = [];
+    for await (const morceau of flux) morceaux.push(Buffer.from(morceau as Uint8Array));
+    return Buffer.concat(morceaux);
+  };
+
+  it('rend un flux et sa taille, pas un tampon', async () => {
+    const ouvrir = storedMediaStreamReader({ uploadRoot: racine(Buffer.from('octets du son')), mirror: null, atRest: null });
+    const servi = await ouvrir(SON);
+    expect(servi).not.toBeNull();
+    expect(Buffer.isBuffer(servi)).toBe(false);
+    expect(servi?.size).toBe(13);
+    expect((await lireFlux(servi!.stream)).toString()).toBe('octets du son');
+  });
+
+  it('un fichier plus lourd que la borne, absent ou à clé dangereuse : rien', async () => {
+    const root = racine(Buffer.from('octets du son'));
+    expect(await storedMediaStreamReader({ uploadRoot: root, mirror: null, atRest: null }, 4)(SON)).toBeNull();
+    expect(await storedMediaStreamReader({ uploadRoot: root, mirror: null, atRest: null })('2026/11/66f0c0ffee0000000000aaaa/absent.m4a')).toBeNull();
+    expect(await storedMediaStreamReader({ uploadRoot: root, mirror: null, atRest: null })('../secret')).toBeNull();
   });
 });

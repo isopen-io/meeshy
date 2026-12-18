@@ -302,7 +302,6 @@ public struct FreeFloatingButton<Content: View>: View {
     private var tapGesture: some Gesture {
         TapGesture()
             .onEnded {
-                HapticFeedback.light()
                 onTap()
             }
     }
@@ -642,7 +641,6 @@ public struct LegacyFloatingButton<Content: View>: View {
     private var tapGesture: some Gesture {
         TapGesture()
             .onEnded {
-                HapticFeedback.light()
                 onTap()
             }
     }

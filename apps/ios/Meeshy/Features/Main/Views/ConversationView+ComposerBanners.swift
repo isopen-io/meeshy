@@ -531,7 +531,6 @@ extension ConversationView {
                     .foregroundStyle(Color.secondary)
             }
             Button {
-                HapticFeedback.medium()
                 Task {
                     await BlockActionCoordinator.shared.unblock(userId: userId)
                     await MainActor.run { HapticFeedback.success() }

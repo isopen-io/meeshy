@@ -192,7 +192,6 @@ struct NearbyDiscoveryView: View {
                 radiusKm: viewModel.radiusKm,
                 onSelectPost: { selectedPostId = $0 },
                 onSelectCell: { cell in
-                    HapticFeedback.light()
                     Task { await viewModel.focus(on: cell) }
                 },
                 onRecenter: { coordinate in
@@ -215,7 +214,6 @@ struct NearbyDiscoveryView: View {
                             post: post,
                             distanceMeters: viewModel.distanceMeters(for: post.id)
                         ) {
-                            HapticFeedback.light()
                             open(post)
                         }
                         .countsListedImpression(of: post.id, isVideo: post.isReel, in: impressions) {
@@ -265,7 +263,6 @@ struct NearbyDiscoveryView: View {
             // échec de rafraîchissement ne pouvait se lever qu'en quittant
             // l'écran.
             Button {
-                HapticFeedback.light()
                 Task { await viewModel.refresh() }
             } label: {
                 Image(systemName: "arrow.clockwise")
@@ -412,7 +409,6 @@ struct NearbyDiscoveryView: View {
     private func radiusChip(_ km: Double) -> some View {
         let isSelected = viewModel.radiusKm == km
         return Button {
-            HapticFeedback.light()
             Task { await viewModel.setRadius(kilometers: km) }
         } label: {
             Text(String(format: "%.0f km", km))
@@ -436,7 +432,6 @@ struct NearbyDiscoveryView: View {
 
     private func selectedPostCard(_ post: FeedPost) -> some View {
         Button {
-            HapticFeedback.light()
             open(post)
         } label: {
             HStack(spacing: MeeshySpacing.md) {

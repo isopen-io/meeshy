@@ -110,7 +110,6 @@ struct ProfilePrismLanguagesSection: View {
 
     /// Optimiste : les trois brouillons prennent le nouvel ordre tout de suite, l'enregistrement les envoie ensemble.
     private func apply(_ next: ProfilePrismLanguages) {
-        HapticFeedback.light()
         system = next.system
         regional = next.regional
         custom = next.custom

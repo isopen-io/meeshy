@@ -31,16 +31,13 @@ struct ReferralInviteSheet: View {
     private func send() {
         guard canSend, !isSending else { return }
         isSending = true
-        HapticFeedback.light()
         Task {
             let sent = await onSend(email)
             isSending = false
             guard sent else {
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(ReferralCopy.sendFailed)
                 return
             }
-            HapticFeedback.success()
             FeedbackToastManager.shared.showSuccess(ReferralCopy.sent)
             dismiss()
         }

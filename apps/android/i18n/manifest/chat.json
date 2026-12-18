@@ -251,10 +251,6 @@
           "status": "adopted"
         },
         {
-          "androidName": "chat_effect_ephemeral",
-          "status": "android-only"
-        },
-        {
           "catalog": "app",
           "iosKey": "bubble.media.viewOnce",
           "androidName": "chat_effect_view_once",

@@ -544,7 +544,6 @@ struct ProgressionSectionPage: View {
                         // Un succès SE TOUCHE : il rebondit, et sa précision reste la célébration en grand — jamais
                         // deux modales pour un même élément.
                         Button {
-                            HapticFeedback.light()
                             reveal = ProgressionRevealRequest(
                                 reveal: .achievement(achievement.key),
                                 reachedAt: achievement.reachedAt,

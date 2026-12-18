@@ -25,7 +25,6 @@ struct LiveLocationShareOfferRow: View {
             HStack(spacing: MeeshySpacing.sm) {
                 ForEach(LiveLocationShareOffer.durations, id: \.self) { minutes in
                     Button {
-                        HapticFeedback.light()
                         onChoose(minutes)
                     } label: {
                         Text(LiveLocationShareCopy.duration(minutes: minutes))

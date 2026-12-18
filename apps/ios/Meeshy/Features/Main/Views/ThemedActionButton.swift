@@ -32,7 +32,6 @@ struct ThemedActionButton: View {
 
     var body: some View {
         Button(action: {
-            HapticFeedback.light()
             action()
         }) {
             ZStack {

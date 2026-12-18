@@ -61,7 +61,6 @@ struct AudioLanguagePickerView: View {
                     ForEach(filteredLocales, id: \.locale.identifier) { item in
                         Button {
                             selectedLocale = item.locale
-                            HapticFeedback.light()
                             dismiss()
                         } label: {
                             HStack {

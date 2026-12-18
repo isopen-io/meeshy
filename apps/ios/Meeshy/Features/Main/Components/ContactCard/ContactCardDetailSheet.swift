@@ -299,7 +299,6 @@ struct ContactCardFieldRow: View {
 
     private func copy() {
         UIPasteboard.general.string = field.value
-        HapticFeedback.success()
         FeedbackToastManager.shared.showSuccess(
             String(format: String(localized: "contact-card.toast.copied", defaultValue: "%@ copié", bundle: .main), field.label)
         )

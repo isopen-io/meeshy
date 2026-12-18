@@ -187,7 +187,6 @@ struct FeedPostCardCarousel: View {
 
     private func arrow(systemName: String, label: String, action: @escaping () -> Void) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             // Glyphe dans un cercle de dimension FIXE 34 pt : il déborderait

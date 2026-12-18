@@ -168,6 +168,5 @@ nonisolated enum StickerSendRoute: Equatable {
     private static func departs(viewModel: ConversationViewModel, composer: Binding<ConversationComposerState>) {
         ReplyContextCleaner(conversationId: viewModel.conversationId).clear(pendingReplyReference: &composer.wrappedValue.pendingReplyReference)
         viewModel.stopTypingEmission()
-        HapticFeedback.light()
     }
 }

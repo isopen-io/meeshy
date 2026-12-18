@@ -158,7 +158,6 @@ struct CommentRowView: View, Equatable {
                 guard !translationRequested else { return }
                 translationRequested = true
                 onRequestTranslation()
-                HapticFeedback.light()
             } label: {
                 Image(systemName: translationRequested ? "hourglass" : "translate")
                     .font(MeeshyFont.relative(MeeshyIconSize.xxs, weight: .medium))
@@ -203,7 +202,6 @@ struct CommentRowView: View, Equatable {
                         .font(MeeshyFont.relative(authorFont, weight: .semibold))
                         .foregroundColor(Color(hex: comment.authorColor))
                         .onTapGesture {
-                            HapticFeedback.light()
                             selectedProfileUser = .from(feedComment: comment)
                         }
                         .accessibilityAddTraits(.isButton)
@@ -289,7 +287,6 @@ struct CommentRowView: View, Equatable {
                 HStack(spacing: MeeshySpacing.xl) {
                     CommentLikeButton(isLiked: isLiked, likeCount: likeCount, isInFlight: isInFlight, look: likeLook) {
                         onLikeComment?()
-                        HapticFeedback.light()
                     }
 
                     // Réponses plates à 2 niveaux : on peut répondre à un commentaire
@@ -300,7 +297,6 @@ struct CommentRowView: View, Equatable {
                     HStack(spacing: MeeshySpacing.sm) {
                             Button {
                                 onReply()
-                                HapticFeedback.light()
                             } label: {
                                 HStack(spacing: MeeshySpacing.xs) {
                                     Image(systemName: "arrowshape.turn.up.left")
@@ -326,7 +322,6 @@ struct CommentRowView: View, Equatable {
 
                                 Button {
                                     onSeeReplies?()
-                                    HapticFeedback.light()
                                 } label: {
                                     Text(String(localized: "feed.comments.see_replies", defaultValue: "Voir", bundle: .main))
                                         .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))

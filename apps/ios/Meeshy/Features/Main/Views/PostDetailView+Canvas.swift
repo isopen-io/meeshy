@@ -173,7 +173,6 @@ extension PostDetailView {
         detailSceneIndex = index
         fullscreenMediaId = nil
         showFullscreenGallery = true
-        HapticFeedback.light()
     }
 
     /// Shared canvas wrapper for BOTH the native story and the STORY-repost paths

@@ -297,7 +297,6 @@ struct FocalGridCell: View {
         // et seulement quand la pièce offre la réaction : une case seule ou
         // protégée garde un toucher immédiat.
         .modifier(FocalPieceDoubleTap(enabled: canReact) {
-            HapticFeedback.medium()
             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { showReactionPicker = true }
         })
         .onTapGesture(perform: handleTap)
@@ -336,10 +335,8 @@ struct FocalGridCell: View {
     private func handleTap() {
         switch FocalMediaProtection.tap(on: attachment, isRevealed: isRevealed, messageRevealed: messageRevealed) {
         case .reveal:
-            HapticFeedback.medium()
             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { isRevealed = true }
         case .openFullscreen(let reblurs):
-            if protectionState != .none { HapticFeedback.medium() }
             if reblurs { isRevealed = false }
             onTap?(attachment)
         }

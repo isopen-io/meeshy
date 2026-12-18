@@ -45,7 +45,7 @@ public struct DocumentViewerView: View {
 
     // MARK: - Body
     public var body: some View {
-        Button { showFullViewer = true; HapticFeedback.light() } label: {
+        Button { showFullViewer = true } label: {
             if context == .composerAttachment {
                 compactCard
             } else {
@@ -86,7 +86,7 @@ public struct DocumentViewerView: View {
             }
             .overlay(alignment: .topTrailing) {
                 if let onDelete = onDelete {
-                    Button { onDelete(); HapticFeedback.light() } label: {
+                    Button { onDelete() } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: MeeshyIconSize.sm))
                             .foregroundStyle(MeeshyColors.error)
@@ -162,7 +162,7 @@ public struct DocumentViewerView: View {
                 .foregroundColor(isDark ? .white.opacity(0.25) : .black.opacity(0.18))
 
             if context.showsDeleteButton, let onDelete = onDelete {
-                Button { onDelete(); HapticFeedback.light() } label: {
+                Button { onDelete() } label: {
                     Image(systemName: "xmark.circle.fill")
                         .meeshyScaledFont(MeeshyIconSize.sm)
                         .foregroundStyle(MeeshyColors.error)
@@ -291,7 +291,6 @@ public struct DocumentFullSheet: View {
         guard exitGate.mayLeave(attachment.id), !attachment.fileUrl.isEmpty,
               let resolved = MeeshyConfig.resolveMediaURL(attachment.fileUrl) else { return }
         saveState = .saving
-        HapticFeedback.light()
         Task {
             do {
                 let (tempURL, _) = try await URLSession.shared.download(from: resolved)

@@ -116,13 +116,13 @@ final class ConversationHeaderControlResponseTests: XCTestCase {
         XCTAssertFalse(body.contains(".spring("), "le retour s'anime par les jetons de MeeshyMotion")
     }
 
-    func test_search_answersWithTheHeaderHaptic() throws {
+    func test_search_opensWithoutAHaptic() throws {
         let controls = try source(Self.views + "ConversationView+HeaderControls.swift")
         guard let start = controls.range(of: "struct ConversationHeaderSearchButton") else {
             return XCTFail("ConversationHeaderSearchButton introuvable")
         }
-        XCTAssertTrue(controls[start.lowerBound...].contains("HapticFeedback.light()"),
-                      "la loupe ouvre la recherche avec l'haptique légère des autres actions de l'en-tête")
+        XCTAssertFalse(controls[start.lowerBound...].contains("HapticFeedback."),
+                       "la loupe ouvre la recherche sans vibrer : la barre qui paraît est le retour")
     }
 
     // MARK: - L'appui long présente un Menu natif

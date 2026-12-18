@@ -214,7 +214,6 @@ struct MediaDownloadSettingsView: View {
             VStack(spacing: 0) {
                 ForEach(Array(AutoDownloadPolicy.allCases.enumerated()), id: \.element) { index, policy in
                     Button {
-                        HapticFeedback.light()
                         binding.wrappedValue = policy
                     } label: {
                         HStack(spacing: MeeshySpacing.md) {

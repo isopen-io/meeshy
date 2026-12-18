@@ -180,6 +180,11 @@
     <string name="composer_attach_sticker">Figurinha</string>
     <string name="composer_chip_kind_location">LOCAL</string>
     <string name="composer_drop_unnamedItem">item sem nome</string>
+    <plurals name="composer_effects_active">
+        <item quantity="one">%1$d efeito ativo</item>
+        <item quantity="many">%1$d efeitos ativos</item>
+        <item quantity="other">%1$d efeitos ativos</item>
+    </plurals>
     <string name="composer_emoji_door">Emojis</string>
     <string name="composer_emoji_large">Abrir os emojis em tamanho grande</string>
     <string name="composer_mention_door">Mencionar</string>
@@ -197,6 +202,7 @@
     <string name="composer_save_edit">Salvar as alterações</string>
     <string name="composer_wand_appearance">Aparição</string>
     <string name="composer_wand_continuous">Contínuo</string>
+    <string name="composer_wand_ephemeral">Efêmero</string>
     <string name="composer_wand_protection">Proteção</string>
     <string name="contact_card_a11y_label">Contato compartilhado: %1$s</string>
     <string name="contact_card_a11y_on_meeshy">No Meeshy: %1$s</string>
