@@ -64,6 +64,14 @@
         <item quantity="other">Eliminare %1$d elementi dal Kernel?</item>
     </plurals>
     <string name="kernel_selection_empty">Tocca gli elementi da scegliere</string>
+    <string name="kernel_settings">Impostazioni del Kernel</string>
+    <string name="kernel_settings_categoryCode">Codice di %1$s</string>
+    <string name="kernel_settings_changeCode">Cambia il codice del Kernel</string>
+    <string name="kernel_settings_destroy">Distruggi ora</string>
+    <string name="kernel_settings_journal">Registro dei tentativi</string>
+    <string name="kernel_settings_newCode">Nuovo codice</string>
+    <string name="kernel_settings_ownCodes">Codice proprio per categoria</string>
+    <string name="kernel_settings_ownCodesFooter">Una categoria con codice proprio richiede un secondo codice, anche se identico a quello del Kernel. I tentativi falliti contano per tutto il Kernel.</string>
     <string name="kernel_setup_close">Chiudi</string>
     <string name="kernel_setup_code_digitsHint">6 cifre, né una sequenza né una data.</string>
     <string name="kernel_setup_code_title">Crea il tuo codice</string>

@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.screen.KernelRootLaw
+import me.meeshy.core.kernel.screen.KernelSettingsPage
 import me.meeshy.core.kernel.screen.KernelUnlockLaw
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
@@ -45,6 +47,8 @@ import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
+
+private const val HOME_STATE = "kernel-home"
 
 private val NO_FAILURE = KernelLockInfo(
     failures = 0,
@@ -93,9 +97,17 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
     val library by vault.library.state.collectAsStateWithLifecycle()
     var settingUp by rememberSaveable { mutableStateOf(false) }
     var destroying by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf<KernelSettingsPage?>(null) }
+    val homeState = rememberSaveableStateHolder()
     val thumbnails = remember(state.epoch) { KernelThumbnails() }
     DisposableEffect(thumbnails) { onDispose { thumbnails.clear() } }
     LaunchedEffect(thumbnails, state.openedCategories) { thumbnails.retain(state.openedCategories) }
+    LaunchedEffect(state.phase) {
+        if (state.phase != KernelPhase.Open) {
+            settings = null
+            homeState.removeState(HOME_STATE)
+        }
+    }
 
     if (destroying) {
         KernelDestroyConfirm(
@@ -154,10 +166,33 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
                     delete = { viewModel.delete(it) },
                     categoryEntered = viewModel::categoryEntered,
                     categoryLeft = viewModel::categoryLeft,
+                    openSettings = { settings = KernelSettingsPage.Main },
                     exit = leave,
                 )
             }
-            KernelHome(facts, thumbnails, actions)
+            val page = settings
+            if (page == null) {
+                homeState.SaveableStateProvider(HOME_STATE) { KernelHome(facts, thumbnails, actions) }
+            } else {
+                KernelSettings(
+                    page = page,
+                    facts = KernelSettingsFacts(
+                        modes = KernelCategory.entries.associateWith(vault::mode),
+                        isWorking = state.isWorking,
+                        problem = state.lastError,
+                    ),
+                    actions = remember(viewModel) {
+                        KernelSettingsActions(
+                            changeVaultCode = viewModel::changeVaultCode,
+                            setOwnCode = viewModel::setOwnCode,
+                            removeOwnCode = viewModel::removeOwnCode,
+                            attempts = viewModel::attempts,
+                            destroy = viewModel::destroy,
+                        )
+                    },
+                    onPage = { next -> settings = next?.takeIf { vault.isOpen } },
+                )
+            }
         }
     }
 }

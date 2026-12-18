@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
@@ -81,6 +82,14 @@ class KernelViewModel @Inject constructor(
     }
 
     suspend fun destroy(accountPassword: String): Boolean = vault?.destroy(accountPassword) ?: false
+
+    suspend fun changeVaultCode(code: String): Boolean = vault?.changeVaultCode(code) ?: false
+
+    suspend fun setOwnCode(code: String, category: KernelCategory): Boolean = vault?.setOwnCode(code, category) ?: false
+
+    suspend fun removeOwnCode(category: KernelCategory): Boolean = vault?.removeOwnCode(category) ?: false
+
+    suspend fun attempts(): List<KernelAttemptRow> = vault?.attempts().orEmpty()
 
     suspend fun create(code: String): KernelCreateOutcome = vault?.create(code) ?: KernelCreateOutcome.FAILED
 
