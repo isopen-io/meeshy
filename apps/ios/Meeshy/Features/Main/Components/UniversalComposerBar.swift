@@ -350,9 +350,9 @@ struct UniversalComposerBar: View {
     /// Le texte pour lequel cette sélection a été posée — par la frappe, ou
     /// par la mise en forme qui la replace elle-même (#8791).
     @State var selectionText = ""
-    /// La feuille des dix cadres à mots, ouverte par un appui long sur le
-    /// bouton d'envoi (#5326).
-    @State var showTextStickerSheet = false
+    /// La feuille de l'appui long sur le sticker : stickers vivants, et cadres à
+    /// mots du champ (#24574) ; `nil` : fermée.
+    @State var liveStickerRequest: ComposerLiveStickerRequest?
 
     @FocusState var isFocused: Bool
     @State var focusBounce = false

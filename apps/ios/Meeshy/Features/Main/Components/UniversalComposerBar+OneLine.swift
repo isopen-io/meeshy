@@ -17,6 +17,12 @@ extension UniversalComposerBar {
             hasText: hasText, editing: isEditMode, aboveAddRoom: oneLine.aboveAddRoom, offer: lineOffer))
     }
 
+    /// Le rail des durées se montre tant que l'éphémère armé depuis la baguette le reste (#24574) : désarmé
+    /// (« Désactivé » ou la baguette), il se retire, et ne revient qu'au prochain armement par la baguette.
+    var ephemeralRailOpen: Bool {
+        oneLine.ephemeralRail && ephemeralChoice.wrappedValue != nil && !resolvedHideEphemeral
+    }
+
     var wandOffer: ComposerWandMenu.Offer {
         .init(ephemeral: !resolvedHideEphemeral, blur: !hideBlur, viewOnce: !resolvedHideViewOnce,
               appearance: !resolvedHideEffects, continuous: !resolvedHideEffects || resolvedShowPermanentEffects)
@@ -33,9 +39,11 @@ extension UniversalComposerBar {
         return ComposerWandMenuButton(
             count: wand.combo.count, tint: iconTint,
             rows: { ComposerWandMenu.rows(page: $0, current: wand.combo, recents: wand.recents, offer: wandOffer) },
-            ephemeral: wand.ephemeral.wrappedValue,
-            onRow: { row in onAnyInteraction?(); wand.handle(row) },
-            onEphemeral: { choice in onAnyInteraction?(); wand.choose(ephemeral: choice) },
+            onRow: { row in
+                onAnyInteraction?()
+                oneLine.ephemeralRail = ComposerWandMenu.ephemeralRail(after: row, wasOpen: oneLine.ephemeralRail)
+                wand.handle(row)
+            },
             onReapply: wand.recents.first.map { combo in { onAnyInteraction?(); wand.apply(combo) } },
             onPresentationChange: lineMenuPresented)
     }

@@ -32,7 +32,7 @@ final class ComposerEffectsPanelTests: XCTestCase {
     func test_lesRails_gardentUneMargeAvecLeBordDuVerre() throws {
         let layout = try Self.source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
         let marges = layout.components(separatedBy: ".padding(.top, Self.railTopInset)").count - 1
-        XCTAssertEqual(marges, 1, "les bandeaux de réponse/édition (#8417) s'écartent du bord haut du verre")
+        XCTAssertEqual(marges, 2, "les bandeaux de réponse/édition (#8417) et le rail de l'éphémère (#24574) s'écartent du bord haut du verre")
     }
 
     private static func source(_ relative: String) throws -> String {

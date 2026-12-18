@@ -90,6 +90,7 @@ extension UniversalComposerBar {
         onAnyInteraction?()
         RecentEmojiStore.record(RecentEmojiHistory.emojis(in: text))
         wand.record()
+        oneLine.ephemeralRail = false
 
         if let onCustomSend {
             onCustomSend()

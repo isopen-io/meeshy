@@ -97,9 +97,9 @@ extension UniversalComposerBar {
                         ComposerCharacterCounter(budget: characterBudget, mutedColor: mutedColor)
                         ComposerTrailingActions(
                             items: trailingItems, keyboard: ownKeyboard.observer(host: hostKeyboard),
-                            sticker: shownSticker, stickerDoor: linePlacement.stickerOnRight, tint: servedAccent, secondary: servedSecondary, isEnabled: !characterBudget.blocksSend, onOpenSticker: { shownSticker == nil ? openLargeEmojis() : openStickerDrawer() }, onInstants: { openStickerDrawer(instants: true) },
+                            sticker: shownSticker, stickerDoor: linePlacement.stickerOnRight, tint: servedAccent, secondary: servedSecondary, isEnabled: !characterBudget.blocksSend, onOpenSticker: { shownSticker == nil ? openLargeEmojis() : openStickerDrawer() }, onLiveStickers: liveStickerOpener,
                             onEmojiRail: { meeshyWithMotion(.rise, reduceMotion: reduceMotion) { oneLine.emojiRail.toggle() } },
-                            onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil, scalesText: !resolvedHideEffects, textScale: pendingEffects.flags.textScaleStep, onSend: sendFromTrailingSlot)
+                            scalesText: !resolvedHideEffects, textScale: pendingEffects.flags.textScaleStep, onSend: sendFromTrailingSlot)
                     }
                 }
                 .meeshyMotion(.rise, value: shownSticker?.sticker.id)
@@ -132,9 +132,11 @@ extension UniversalComposerBar {
             // du texte (#22483) — une chose à la fois, rien quand (+) s'ouvre ; une prise y pose son onde (I1, I2).
             if effectiveIsRecording { voiceBand }
             ComposerFieldBand(text: text, reading: textReading, fallbackEmojis: quickSendEmojis, armed: armedProtections, reduceMotion: reduceMotion,
-                              recording: effectiveIsRecording, panelOpen: showAttachOptions,
+                              recording: effectiveIsRecording, panelOpen: showAttachOptions, optionsOpen: ephemeralRailOpen,
                               mentions: mentionSource, emojisAtRest: emojiBandAtRest || oneLine.emojiRail, engaged: isFocused || hasText || oneLine.emojiRail, railOpen: oneLine.emojiRail,
-                              onMoreEmojis: openLargeEmojis, onInsertEmoji: insertAtCaret)
+                              onMoreEmojis: openLargeEmojis, onInsertEmoji: insertAtCaret) {
+                ephemeralDurationPicker.padding(.top, Self.railTopInset)
+            }
 
             let survivors = ComposerToolbarRowLaw.survivors( // décision 19, #9893 ; plus de rangée d'outils (A1, #24353)
                 recording: effectiveIsRecording, panelOpen: showAttachOptions, hasCounter: false,
@@ -252,7 +254,7 @@ extension UniversalComposerBar {
             text = newValue
         }
         .modifier(ComposerBarSheets(
-            languagePicker: $textAnalyzer.showLanguagePicker, textStickers: $showTextStickerSheet, isDark: isDark,
+            languagePicker: $textAnalyzer.showLanguagePicker, liveStickers: $liveStickerRequest, isDark: isDark,
             text: text, accentColor: servedAccentHex, onSendTextSticker: sendTextSticker) { detected in
                 textAnalyzer.lockToLanguage(detected)
                 currentLanguage = detected.code
