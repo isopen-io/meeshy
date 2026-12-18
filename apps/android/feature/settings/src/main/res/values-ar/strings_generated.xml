@@ -295,6 +295,10 @@
     <string name="settings_notifications_title">الإشعارات</string>
     <string name="settings_open_source_licenses">تراخيص المصدر المفتوح</string>
     <string name="settings_packs_domain">نوع الحزمة</string>
+    <string name="settings_privacy_calls">المكالمات</string>
+    <string name="settings_privacy_calls_hide_ip">إخفاء عنوان IP الخاص بي</string>
+    <string name="settings_privacy_calls_hide_ip_info">تمرّ مكالماتك عبر خادم ترحيل من Meeshy: لا يرى محاورك عنوان IP الخاص بك. قد يكون الاتصال أبطأ قليلاً. ينطبق هذا الإعداد على هذا الجهاز.</string>
+    <string name="settings_privacy_calls_hide_ip_question">ماذا يفعل «إخفاء عنوان IP الخاص بي»؟</string>
     <string name="settings_privacy_policy">سياسة الخصوصية</string>
     <string name="settings_privacy_title">الخصوصية</string>
     <string name="settings_push_notifications">الإشعارات الفورية</string>

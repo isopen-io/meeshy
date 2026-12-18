@@ -18,10 +18,13 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import me.meeshy.sdk.call.CallAddressPrivacyStoring
+import me.meeshy.sdk.call.InMemoryCallAddressPrivacyStore
 import me.meeshy.sdk.location.InMemoryLocationSharingPreferencesStore
 import me.meeshy.sdk.location.LocationSharingPreferencesStore
 import me.meeshy.sdk.model.LocationPrecision
 import me.meeshy.sdk.model.PrivacyCatalog
+import me.meeshy.sdk.model.call.CallIceTransport
 import me.meeshy.sdk.model.PrivacyPreferenceSyncBody
 import me.meeshy.sdk.model.SharedMapStyle
 import me.meeshy.sdk.model.PrivacyInfoTopic
@@ -78,7 +81,35 @@ class PrivacySettingsViewModelTest {
         workManager: WorkManager = mockk(relaxed = true),
         locationStore: LocationSharingPreferencesStore = InMemoryLocationSharingPreferencesStore(),
         gate: AnalyticsCollectionGate = NoOpAnalyticsCollectionGate,
-    ) = PrivacySettingsViewModel(store, sync, workManager, locationStore, gate)
+        callAddress: CallAddressPrivacyStoring = InMemoryCallAddressPrivacyStore(),
+    ) = PrivacySettingsViewModel(store, sync, workManager, locationStore, gate, callAddress)
+
+    @Test
+    fun hidesCallAddress_isOffByDefault_andFollowsTheDeviceSetting() = runTest {
+        val callAddress = InMemoryCallAddressPrivacyStore()
+        val vm = vm(callAddress = callAddress)
+        advanceUntilIdle()
+        assertThat(vm.state.value.hidesCallAddress).isFalse()
+
+        vm.setHidesCallAddress(true)
+        advanceUntilIdle()
+
+        assertThat(callAddress.hidesAddress.value).isTrue()
+        assertThat(callAddress.transport()).isEqualTo(CallIceTransport.RelayOnly)
+        assertThat(vm.state.value.hidesCallAddress).isTrue()
+    }
+
+    @Test
+    fun hidesCallAddress_isADeviceSetting_neverSyncedToTheAccount() = runTest {
+        val sync: PrivacyPreferencesSyncRepository = mockk(relaxed = true)
+        val vm = vm(sync = sync)
+        advanceUntilIdle()
+
+        vm.setHidesCallAddress(true)
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { sync.enqueueSync(any()) }
+    }
 
     @Test
     fun state_mirrorsThePersistedPreferences() = runTest {

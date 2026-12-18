@@ -5,4 +5,5 @@
     <string name="call_failed_connect_timed_out">La connexion n\'a pas pu être établie</string>
     <string name="call_failed_join_refused">L\'appel n\'a pas pu être rejoint</string>
     <string name="call_failed_media_setup">Micro ou caméra indisponible</string>
+    <string name="call_failed_relay_unavailable">Votre adresse IP est masquée mais aucun relais n\'est disponible : l\'appel n\'a pas pu se connecter</string>
 </resources>

@@ -1,6 +1,8 @@
 package me.meeshy.sdk.call
 
 import kotlinx.coroutines.suspendCancellableCoroutine
+import me.meeshy.sdk.model.call.CallAddressPrivacy
+import me.meeshy.sdk.model.call.CallIceTransport
 import me.meeshy.sdk.model.call.SocketIceServer
 import me.meeshy.sdk.model.call.WebRtcError
 import org.webrtc.MediaConstraints
@@ -40,15 +42,33 @@ internal suspend fun PeerConnection.awaitApply(desc: SessionDescription, local: 
         if (local) setLocalDescription(observer, desc) else setRemoteDescription(observer, desc)
     }
 
-/** La configuration commune des pairs Meeshy : Unified Plan, collecte continue, un seul transport. */
-internal fun rtcConfiguration(iceServers: List<SocketIceServer>, candidatePoolSize: Int): PeerConnection.RTCConfiguration =
-    PeerConnection.RTCConfiguration(iceServers.map { it.toIceServer() }).apply {
+/**
+ * La configuration UNIQUE des pairs Meeshy — appel, maillage de groupe, aperçu : Unified Plan, collecte continue, un
+ * seul transport. Une connexion construite ailleurs échapperait au réglage « masquer mon adresse IP » (#22325, iOS
+ * `WebRTCPeerConfiguration.make`) : [CallIceTransport.RelayOnly] pose `iceTransportsType = RELAY` (aucun candidat hôte
+ * ni réflexif n'est émis) et ne garde que les relais TURN.
+ * @throws WebRtcError.RelayRequired en mode masqué sans aucun relais TURN servi.
+ */
+internal fun rtcConfiguration(
+    iceServers: List<SocketIceServer>,
+    candidatePoolSize: Int,
+    transport: CallIceTransport = CallIceTransport.All,
+): PeerConnection.RTCConfiguration {
+    if (CallAddressPrivacy.isRefused(iceServers, transport)) throw WebRtcError.RelayRequired()
+    val usable = CallAddressPrivacy.usable(iceServers, transport)
+    return PeerConnection.RTCConfiguration(usable.map { it.toIceServer() }).apply {
+        iceTransportsType = if (transport == CallIceTransport.RelayOnly) {
+            PeerConnection.IceTransportsType.RELAY
+        } else {
+            PeerConnection.IceTransportsType.ALL
+        }
         sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
         continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
         bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
         rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
         iceCandidatePoolSize = candidatePoolSize
     }
+}
 
 internal fun SocketIceServer.toIceServer(): PeerConnection.IceServer =
     PeerConnection.IceServer.builder(urls)

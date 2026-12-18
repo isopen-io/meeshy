@@ -1,5 +1,7 @@
 package me.meeshy.sdk.call
 
+import me.meeshy.sdk.model.call.CallAddressPrivacy
+import me.meeshy.sdk.model.call.CallIceTransport
 import me.meeshy.sdk.model.call.CallPreviewControl
 import me.meeshy.sdk.model.call.IceCandidateLine
 import me.meeshy.sdk.model.call.RemoteDescriptionGuard
@@ -72,6 +74,7 @@ public class CallPreviewPeer internal constructor(
     audioSource: AudioSource?,
     videoSource: VideoSource?,
     private val onClosed: (CallPreviewPeer) -> Unit = {},
+    private val transport: CallIceTransport = CallIceTransport.All,
 ) {
     private val remoteDescriptions = RemoteDescriptionGuard()
     private val remoteAudio = CopyOnWriteArrayList<AudioTrack>()
@@ -125,7 +128,12 @@ public class CallPreviewPeer internal constructor(
         override fun onRenegotiationNeeded() = Unit
     }
 
-    private val configuration = rtcConfiguration(config.iceServers, ICE_CANDIDATE_POOL_SIZE)
+    private val configuration = try {
+        rtcConfiguration(config.iceServers, ICE_CANDIDATE_POOL_SIZE, transport)
+    } catch (refused: WebRtcError) {
+        disposeLocalTracks()
+        throw refused
+    }
 
     private val peer: PeerConnection = factory.createPeerConnection(configuration, observer)
         ?: run {
@@ -202,7 +210,8 @@ public class CallPreviewPeer internal constructor(
 
     public fun updateIceServers(servers: List<SocketIceServer>): Boolean {
         if (closed.get()) return false
-        configuration.iceServers = servers.map { it.toIceServer() }
+        if (CallAddressPrivacy.isRefused(servers, transport)) return false
+        configuration.iceServers = CallAddressPrivacy.usable(servers, transport).map { it.toIceServer() }
         return peer.setConfiguration(configuration)
     }
 

@@ -295,6 +295,10 @@
     <string name="settings_notifications_title">Notificações</string>
     <string name="settings_open_source_licenses">Licenças de código aberto</string>
     <string name="settings_packs_domain">Tipo de pacote</string>
+    <string name="settings_privacy_calls">Chamadas</string>
+    <string name="settings_privacy_calls_hide_ip">Ocultar meu endereço IP</string>
+    <string name="settings_privacy_calls_hide_ip_info">Suas chamadas passam por um relé da Meeshy: seu interlocutor não vê seu endereço IP. A conexão pode ser um pouco mais lenta. Esta configuração vale para este aparelho.</string>
+    <string name="settings_privacy_calls_hide_ip_question">O que faz “Ocultar meu endereço IP”?</string>
     <string name="settings_privacy_policy">Política de privacidade</string>
     <string name="settings_privacy_title">Privacidade</string>
     <string name="settings_push_notifications">Notificações push</string>

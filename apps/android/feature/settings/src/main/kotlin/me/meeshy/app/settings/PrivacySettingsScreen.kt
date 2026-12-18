@@ -73,6 +73,9 @@ fun PrivacySettingsScreen(
     locationSection: @Composable (PrivacyUiState) -> Unit = { state ->
         PrivacyLocationSection(state, viewModel)
     },
+    callAddressSection: @Composable (PrivacyUiState) -> Unit = { state ->
+        PrivacyCallAddressSection(state.hidesCallAddress, viewModel::setHidesCallAddress)
+    },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -92,7 +95,10 @@ fun PrivacySettingsScreen(
             ) {
                 PrivacyCategory.entries.forEach { category ->
                     PrivacyCategoryCard(category, state, viewModel)
-                    if (category == PrivacyCategory.CONTACTS_GROUPS) locationSection(state)
+                    if (category == PrivacyCategory.CONTACTS_GROUPS) {
+                        locationSection(state)
+                        callAddressSection(state)
+                    }
                 }
                 PrivacyEncryptionSection(onOpenEncryptedDevices)
                 Spacer(Modifier.height(MeeshySpacing.xl))

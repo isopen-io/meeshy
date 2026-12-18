@@ -5,4 +5,5 @@
     <string name="call_failed_connect_timed_out">Não foi possível estabelecer a ligação</string>
     <string name="call_failed_join_refused">Não foi possível entrar na chamada</string>
     <string name="call_failed_media_setup">Microfone ou câmara indisponível</string>
+    <string name="call_failed_relay_unavailable">Seu endereço IP está oculto, mas nenhum relé está disponível: a chamada não pôde ser conectada</string>
 </resources>

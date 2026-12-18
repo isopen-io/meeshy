@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.call.CallAddressPrivacyStoring
+import me.meeshy.sdk.call.InMemoryCallAddressPrivacyStore
 import me.meeshy.sdk.location.LocationSharingPreferencesStore
 import me.meeshy.sdk.model.LocationPrecision
 import me.meeshy.sdk.model.LocationSharingPreferences
@@ -27,6 +29,8 @@ import javax.inject.Inject
 data class PrivacyUiState(
     val preferences: PrivacyPreferences = PrivacyPreferences(),
     val locationSharing: LocationSharingPreferences = LocationSharingPreferences(),
+    /** « Masquer mon adresse IP » pendant les appels : réglage de l'APPAREIL, coupé par défaut (#22325). */
+    val hidesCallAddress: Boolean = false,
     /** Explanation currently shown in the modal "(i)" overlay; one at a time. */
     val presentedInfo: PrivacyInfoTopic? = null,
 )
@@ -51,6 +55,7 @@ class PrivacySettingsViewModel @Inject constructor(
     private val workManager: WorkManager,
     private val locationStore: LocationSharingPreferencesStore,
     private val analyticsGate: AnalyticsCollectionGate,
+    private val callAddressPrivacy: CallAddressPrivacyStoring = InMemoryCallAddressPrivacyStore(),
 ) : ViewModel() {
 
     private val presentedInfo = MutableStateFlow<PrivacyInfoTopic?>(null)
@@ -58,14 +63,15 @@ class PrivacySettingsViewModel @Inject constructor(
     private val writer = PrivacyToggleWriter(store, syncRepository, workManager, analyticsGate)
 
     val state: StateFlow<PrivacyUiState> =
-        combine(store.preferences, locationStore.preferences, presentedInfo) { privacy, location, info ->
-            PrivacyUiState(preferences = privacy, locationSharing = location, presentedInfo = info)
+        combine(store.preferences, locationStore.preferences, presentedInfo, callAddressPrivacy.hidesAddress) { privacy, location, info, hides ->
+            PrivacyUiState(preferences = privacy, locationSharing = location, presentedInfo = info, hidesCallAddress = hides)
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
             initialValue = PrivacyUiState(
                 preferences = store.preferences.value,
                 locationSharing = locationStore.preferences.value,
+                hidesCallAddress = callAddressPrivacy.hidesAddress.value,
             ),
         )
 
@@ -77,6 +83,9 @@ class PrivacySettingsViewModel @Inject constructor(
     fun setLocationMapStyle(style: SharedMapStyle) {
         viewModelScope.launch { locationStore.setMapStyle(style) }
     }
+
+    /** Le choix vaut pour les appels ouverts à partir de maintenant ; il ne se synchronise pas au compte. */
+    fun setHidesCallAddress(hides: Boolean) = callAddressPrivacy.setHidesAddress(hides)
 
     fun showInfo(topic: PrivacyInfoTopic) {
         presentedInfo.value = topic

@@ -53,5 +53,6 @@ private fun failureLabel(reason: CallEndReason?): String =
         CallFailureReason.ConnectTimedOut -> stringResource(R.string.call_failed_connect_timed_out)
         CallFailureReason.JoinRefused -> stringResource(R.string.call_failed_join_refused)
         CallFailureReason.MediaSetup -> stringResource(R.string.call_failed_media_setup)
+        CallFailureReason.RelayUnavailable -> stringResource(R.string.call_failed_relay_unavailable)
         CallFailureReason.Unknown -> stringResource(R.string.call_ended_failed)
     }

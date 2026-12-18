@@ -295,6 +295,10 @@
     <string name="settings_notifications_title">Notifications</string>
     <string name="settings_open_source_licenses">Open source licenses</string>
     <string name="settings_packs_domain">Pack type</string>
+    <string name="settings_privacy_calls">Calls</string>
+    <string name="settings_privacy_calls_hide_ip">Hide my IP address</string>
+    <string name="settings_privacy_calls_hide_ip_info">Your calls go through a Meeshy relay: the other person does not see your IP address. The connection may be a little slower. This setting applies to this device.</string>
+    <string name="settings_privacy_calls_hide_ip_question">What does “Hide my IP address” do?</string>
     <string name="settings_privacy_policy">Privacy Policy</string>
     <string name="settings_privacy_title">Privacy</string>
     <string name="settings_push_notifications">Push notifications</string>

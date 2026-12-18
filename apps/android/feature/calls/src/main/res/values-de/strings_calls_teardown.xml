@@ -5,4 +5,5 @@
     <string name="call_failed_connect_timed_out">Die Verbindung konnte nicht hergestellt werden</string>
     <string name="call_failed_join_refused">Dem Anruf konnte nicht beigetreten werden</string>
     <string name="call_failed_media_setup">Mikrofon oder Kamera nicht verfügbar</string>
+    <string name="call_failed_relay_unavailable">Deine IP-Adresse ist verborgen, aber es ist kein Relais verfügbar: Der Anruf konnte nicht verbunden werden</string>
 </resources>

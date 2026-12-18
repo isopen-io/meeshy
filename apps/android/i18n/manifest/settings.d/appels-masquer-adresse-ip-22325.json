@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:settings": {
+      "resDir": "feature/settings/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "settings.privacy.calls",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.privacy.calls.hide_ip",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.privacy.calls.hide_ip.question",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.privacy.calls.hide_ip.info",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}
