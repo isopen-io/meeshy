@@ -26,7 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,7 +53,6 @@ import me.meeshy.sdk.model.call.CallHeaderNames
 import me.meeshy.sdk.model.call.CallReducedCaption
 import me.meeshy.sdk.model.call.CallReducedFrame
 import me.meeshy.sdk.model.call.CallStateIcon
-import me.meeshy.sdk.model.call.CallEdgePill
 import me.meeshy.sdk.model.call.CallVignetteGlide
 import me.meeshy.sdk.model.call.CallVignetteSize
 import me.meeshy.sdk.model.call.CallVignetteTier
@@ -73,14 +72,17 @@ private val VIGNETTE_MARGIN = CallVignetteSize.EDGE_MARGIN_DP.dp
  * `CallBubble`). Elle ne porte AUCUN bouton d'appel (#19696) et, depuis #24128, aucun texte : la personne — sa vidéo si
  * sa caméra tourne, sinon son avatar —, ma caméra quand elle tourne, et des icônes ([CallVignette]). Un toucher rouvre l'appel ; le doigt la porte image par image et, au lâcher, l'élan la fait
  * glisser puis la pose au bord le plus proche ([CallVignetteGlide]).
- * #24472 — le pincement la règle sur trois tailles ([CallVignetteSize]), TalkBack propose « Agrandir » / « Réduire », et
- * poussée de 28 dp contre un bord elle devient la pastille de bord ([CallEdgePill]) que 72 dp de traction rendent en
- * vignette. Montée par l'hôte en DERNIER calque de l'app, elle reste au-dessus de tout ce qui se voit.
+ * #24472 — le pincement la règle sur trois tailles ([CallVignetteSize]) et TalkBack propose « Agrandir » / « Réduire ».
+ * La taille choisie appartient à l'hôte ([sizeTier]), qui la garde pendant tout l'appel comme iOS `CallManager.bubbleSizeTier` :
+ * la vignette quitte la composition à chaque réouverture. Montée par l'hôte en DERNIER calque de l'app, elle reste
+ * au-dessus de tout ce qui se voit.
  */
 @Composable
 fun CallVignetteLayer(
     state: CallUiState,
     onClick: () -> Unit,
+    sizeTier: CallVignetteTier,
+    onSizeTierChange: (CallVignetteTier) -> Unit,
     modifier: Modifier = Modifier,
     peerAvatarUrl: String? = null,
     peerUserId: String = "",
@@ -94,11 +96,8 @@ fun CallVignetteLayer(
 ) {
     BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         val density = LocalDensity.current
-        var tierIndex by rememberSaveable { mutableStateOf(0) }
         var pinchProgress by remember { mutableStateOf<Float?>(null) }
-        var pillEdge by remember { mutableStateOf<CallEdgePill.Edge?>(null) }
-        val tier = CallVignetteTier.values()[tierIndex]
-        val dims = CallVignetteSize.interpolated(pinchProgress ?: tierIndex.toFloat())
+        val dims = CallVignetteSize.interpolated(pinchProgress ?: sizeTier.ordinal.toFloat())
         val bounds = with(density) {
             val margin = VIGNETTE_MARGIN.toPx()
             CallVignetteGlide.Bounds(
@@ -111,15 +110,14 @@ fun CallVignetteLayer(
         val maxGlide = with(density) { CallVignetteGlide.MAX_GLIDE_DP.dp.toPx() }
         val position = remember { Animatable(Offset(bounds.maxX, bounds.minY), Offset.VectorConverter) }
         val scope = rememberCoroutineScope()
-        val containerWidthDp = maxWidth.value
-        val containerHeightDp = maxHeight.value
-        fun pillTarget(edge: CallEdgePill.Edge, centerY: Float): Offset {
-            val (x, y) = CallEdgePill.topLeft(edge, centerY / density.density, containerWidthDp, containerHeightDp)
-            return Offset(x * density.density, y * density.density)
+        LaunchedEffect(bounds) {
+            val kept = CallVignetteGlide.landing(position.value.x, position.value.y, 0f, 0f, bounds, maxGlide)
+            position.snapTo(Offset(kept.x, kept.y))
         }
-        fun animateTo(target: Offset, velocity: Offset, from: Offset? = null) {
+        fun settle(velocity: Offset) {
+            val landing = CallVignetteGlide.landing(position.value.x, position.value.y, velocity.x, velocity.y, bounds, maxGlide)
+            val target = Offset(landing.x, landing.y)
             scope.launch {
-                from?.let { position.snapTo(it) }
                 if (reduceMotion) {
                     position.snapTo(target)
                 } else {
@@ -131,97 +129,42 @@ fun CallVignetteLayer(
                 }
             }
         }
-        LaunchedEffect(bounds) {
-            val edge = pillEdge
-            if (edge != null) {
-                position.snapTo(pillTarget(edge, position.value.y + with(density) { (CallEdgePill.HEIGHT_DP / 2).dp.toPx() }))
-            } else {
-                val kept = CallVignetteGlide.landing(position.value.x, position.value.y, 0f, 0f, bounds, maxGlide)
-                position.snapTo(Offset(kept.x, kept.y))
+        val pinchTo by rememberUpdatedState<(Float) -> Unit> { scale ->
+            pinchProgress = CallVignetteSize.progress(sizeTier, scale)
+        }
+        val release by rememberUpdatedState<(Offset, Float, Boolean) -> Unit> { velocity, pinchVelocity, pinched ->
+            if (pinched) {
+                onSizeTierChange(CallVignetteSize.nextTier(pinchProgress ?: sizeTier.ordinal.toFloat(), pinchVelocity))
+                pinchProgress = null
             }
+            settle(velocity)
         }
-        fun settle(velocity: Offset) {
-            val landing = CallVignetteGlide.landing(position.value.x, position.value.y, velocity.x, velocity.y, bounds, maxGlide)
-            animateTo(Offset(landing.x, landing.y), velocity)
-        }
-        fun endPillGesture(edge: CallEdgePill.Edge, velocity: Offset) {
-            val centerY = position.value.y + with(density) { (CallEdgePill.HEIGHT_DP / 2).dp.toPx() }
-            val restX = pillTarget(edge, centerY).x
-            val moved = (position.value.x - restX) / density.density
-            val predicted = moved + velocity.x * CallVignetteGlide.PROJECTION_SECONDS / density.density
-            if (CallEdgePill.leavesEdge(CallEdgePill.away(moved, edge), CallEdgePill.away(predicted, edge))) {
-                pillEdge = null
-                val top = with(density) { centerY - (dims.height / 2).dp.toPx() }
-                val landing = CallVignetteGlide.landing(position.value.x, top, velocity.x, velocity.y, bounds, maxGlide)
-                animateTo(Offset(landing.x, landing.y), velocity, from = Offset(position.value.x, top))
-            } else {
-                animateTo(pillTarget(edge, centerY), Offset.Zero)
-            }
-        }
-        fun endVignetteGesture(velocity: Offset) {
-            val left = position.value.x / density.density
-            val now = CallEdgePill.overshoot(left, dims.width, containerWidthDp)
-            val ahead = left + velocity.x * CallVignetteGlide.PROJECTION_SECONDS / density.density
-            val predicted = CallEdgePill.overshoot(ahead, dims.width, containerWidthDp)
-            if (CallEdgePill.becomesPill(now.amount, if (predicted.edge == now.edge) predicted.amount else 0f)) {
-                pillEdge = now.edge
-                animateTo(pillTarget(now.edge, position.value.y + with(density) { (dims.height / 2).dp.toPx() }), Offset.Zero)
-            } else {
-                settle(velocity)
-            }
-        }
-        val sizeActions = callVignetteSizeActions(tier) { stepped ->
-            tierIndex = stepped.ordinal
-        }
-        val gestureModifier = Modifier
-            .offset { IntOffset(position.value.x.roundToInt(), position.value.y.roundToInt()) }
-            .pointerInput(bounds, maxGlide, reduceMotion, tierIndex) {
-                detectVignetteGestures(
-                    onStart = { scope.launch { position.stop() } },
-                    onPan = { drag -> scope.launch { position.snapTo(position.value + drag) } },
-                    onPinch = { scale -> if (pillEdge == null) pinchProgress = CallVignetteSize.progress(tier, scale) },
-                    onEnd = { velocity, pinchVelocity, pinched ->
-                        val edge = pillEdge
-                        when {
-                            pinched && edge == null -> {
-                                val progress = pinchProgress ?: tierIndex.toFloat()
-                                tierIndex = CallVignetteSize.nextTier(progress, pinchVelocity).ordinal
-                                pinchProgress = null
-                            }
-                            edge != null -> endPillGesture(edge, velocity)
-                            else -> endVignetteGesture(velocity)
-                        }
-                    },
-                )
-            }
-        val edge = pillEdge
-        if (edge != null) {
-            CallEdgePillTab(
-                state = state,
-                edge = edge,
-                onClick = onClick,
-                names = names,
-                modifier = gestureModifier,
-            )
-        } else {
-            CallVignette(
-                state = state,
-                onClick = onClick,
-                peerAvatarUrl = peerAvatarUrl,
-                peerUserId = peerUserId,
-                names = names,
-                video = video,
-                selfVideo = selfVideo,
-                isSharingScreen = isSharingScreen,
-                onStopScreenShare = onStopScreenShare,
-                signalingDegraded = signalingDegraded,
-                width = dims.width.dp,
-                height = dims.height.dp,
-                sizeLabel = stringResource(callVignetteTierLabel(tier)),
-                sizeActions = sizeActions,
-                modifier = gestureModifier,
-            )
-        }
+        CallVignette(
+            state = state,
+            onClick = onClick,
+            peerAvatarUrl = peerAvatarUrl,
+            peerUserId = peerUserId,
+            names = names,
+            video = video,
+            selfVideo = selfVideo,
+            isSharingScreen = isSharingScreen,
+            onStopScreenShare = onStopScreenShare,
+            signalingDegraded = signalingDegraded,
+            width = dims.width.dp,
+            height = dims.height.dp,
+            sizeLabel = stringResource(callVignetteTierLabel(sizeTier)),
+            sizeActions = callVignetteSizeActions(sizeTier, onSizeTierChange),
+            modifier = Modifier
+                .offset { IntOffset(position.value.x.roundToInt(), position.value.y.roundToInt()) }
+                .pointerInput(Unit) {
+                    detectVignetteGestures(
+                        onStart = { scope.launch { position.stop() } },
+                        onPan = { drag -> scope.launch { position.snapTo(position.value + drag) } },
+                        onPinch = { scale -> pinchTo(scale) },
+                        onEnd = { velocity, pinchVelocity, pinched -> release(velocity, pinchVelocity, pinched) },
+                    )
+                },
+        )
     }
 }
 

@@ -51,15 +51,30 @@ class CallVignetteWiringTest {
     }
 
     @Test
-    fun `the vignette is resizable by pinch, by a TalkBack action, and docks as an edge pill (#24472)`() {
+    fun `the vignette is resizable by pinch and by a TalkBack action (#24472)`() {
         val gestures = source("../feature/calls/src/main/kotlin/me/meeshy/app/calls/CallVignetteGestures.kt")
         val sizeUi = source("../feature/calls/src/main/kotlin/me/meeshy/app/calls/CallVignetteSizeUi.kt")
         assertThat(gestures).contains("calculateZoom()")
         assertThat(vignette).contains("CallVignetteSize.nextTier(")
-        assertThat(vignette).contains("CallEdgePill.becomesPill(")
-        assertThat(vignette).contains("CallEdgePill.leavesEdge(")
         assertThat(vignette).contains("customActions = sizeActions")
         assertThat(sizeUi).contains("CustomAccessibilityAction(")
         assertThat(vignette).doesNotContain("VIGNETTE_WIDTH")
+    }
+
+    @Test
+    fun `the pinch is never restarted by the size it changes (#24472)`() {
+        assertWithMessage("le détecteur ne se relance pas à chaque taille interpolée").that(vignette).contains(".pointerInput(Unit)")
+        assertThat(vignette).doesNotContain("pointerInput(bounds")
+    }
+
+    @Test
+    fun `the chosen size holds for the whole call, across a reopen (#24472)`() {
+        val host = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallPillHost.kt")
+        assertThat(app).contains("callVignetteTier by rememberSaveable { mutableStateOf(CallVignetteTier.SMALL) }")
+        assertThat(app).contains("MinimizedCallVignette(callViewModel, navController, callVignetteTier, onTierChange = { callVignetteTier = it })")
+        assertThat(host).contains("sizeTier = sizeTier")
+        assertThat(host).contains("onSizeTierChange = onTierChange")
+        assertWithMessage("la taille ne vit pas dans la vignette, qui quitte la composition à la réouverture")
+            .that(vignette).doesNotContain("var tierIndex")
     }
 }
