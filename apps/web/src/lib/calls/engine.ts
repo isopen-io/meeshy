@@ -118,9 +118,9 @@ export type CallEngineDeps = {
   readonly fetchActiveCallId: (conversationId: string) => Promise<string | null>;
   readonly acquireMedia: (options: { readonly video: boolean; readonly facing: Facing; readonly onCameraFailed?: (failure: MediaFailure) => void }) => Promise<MediaStream>;
   /** Le micro (et la caméra d'un appel vidéo) sont-ils DÉJÀ accordés ? Ne demande jamais rien (#24457) ; absent = non. */
+  readonly mediaGranted?: (video: boolean) => Promise<boolean>;
   /** La sonnerie rejoint la salle et garde l'offre (#24457) ; `false` rend le chemin d'avant (tout au décroché). */
   readonly ringWarmup?: boolean;
-  readonly mediaGranted?: (video: boolean) => Promise<boolean>;
   readonly acquireCamera: (facing: Facing) => Promise<MediaStreamTrack>;
   /** Une caméra EXIGÉE par son identifiant (#9094, `acquireChosenInput`). */
   readonly acquireCameraDevice: (deviceId: string) => Promise<MediaStreamTrack>;

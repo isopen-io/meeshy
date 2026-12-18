@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
+import type { CameraEffectsPort } from '@/lib/calls/camera-effects';
 import { flush, harness, ME, PEER, stream, track, type FakeLink, type FakeTrack } from '@/test-support/call-engine-harness';
 
 import { resetCallTransportForTests } from './call-transport';
@@ -156,6 +157,59 @@ describe('le média de la sonnerie ne pose jamais la question', () => {
     await h.engine.accept();
     expect(attempts).toBe(2);
     expect(h.call()?.phase.kind).toBe('connecting');
+  });
+});
+
+describe('le média de la sonnerie appartient à SA sonnerie', () => {
+  test('« Répondre sans vidéo » rend la caméra TRAITÉE aux effets : la caméra brute ne reste pas allumée', async () => {
+    const released: MediaStreamTrack[] = [];
+    const processed = track('video');
+    const effects: CameraEffectsPort = {
+      wrap: async () => processed as unknown as MediaStreamTrack,
+      refresh: async (sent) => sent,
+      release: (sent) => void released.push(sent),
+      used: () => [],
+      onFailure: () => undefined,
+    };
+    const h = warm({ ...granted, cameraEffects: effects, acquireMedia: async () => stream([track('audio'), track('video')]) });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, INITIATED('video'));
+    await flush();
+    await h.engine.accept({ audioOnly: true });
+    expect(released).toEqual([processed as unknown as MediaStreamTrack]);
+    expect(h.call()?.cameraOn).toBe(false);
+  });
+
+  test('la caméra qui n’a pas pu s’ouvrir à la sonnerie se retente au décroché, et son échec se DIT', async () => {
+    let attempts = 0;
+    const h = warm({
+      ...granted,
+      acquireMedia: async (options) => {
+        attempts += 1;
+        options.onCameraFailed?.('unavailable');
+        return stream([track('audio')]);
+      },
+    });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, INITIATED('video'));
+    await flush();
+    expect(h.notices.getState().notice).toBeNull();
+    await h.engine.accept();
+    expect(attempts).toBe(2);
+    expect(h.notices.getState().notice).toEqual({ kind: 'camera-failed', failure: 'unavailable' });
+  });
+
+  test('le média d’une sonnerie refusée ne sert jamais au décroché d’un appel suivant', async () => {
+    const first = track('audio');
+    const second = track('audio');
+    let attempts = 0;
+    const h = warm({ ...granted, acquireMedia: async () => stream([++attempts === 1 ? first : second]) });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, INITIATED());
+    await flush();
+    h.engine.decline();
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, INITIATED('audio', { callId: 'call-10', isGroup: true, conversationTitle: 'Équipe' }));
+    await flush();
+    await h.engine.accept();
+    expect(first.readyState).toBe('ended');
+    expect(h.call()?.localStream?.getAudioTracks()).toEqual([second as unknown as MediaStreamTrack]);
   });
 });
 

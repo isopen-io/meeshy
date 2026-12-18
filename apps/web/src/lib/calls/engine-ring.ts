@@ -5,7 +5,7 @@ import { markNegotiating, createTelemetry } from './call-analytics';
 import { isCallLive, type ActiveCall, type CallStoreApi, type WaitingCall } from './call-store';
 import type { AcceptOptions, CallEngineDeps, JoinCallRequest } from './engine';
 import { baseCall, type Session } from './engine-session';
-import { createRingWarm, type RingWarm } from './engine-ring-warm';
+import { createRingWarm, type RingWarm, type RingWarmDeps } from './engine-ring-warm';
 import type { EffetDuRefus, JoinSettings } from './join-flights';
 
 /**
@@ -41,7 +41,7 @@ export type EngineRingDeps = {
   readonly remember: (person: DecodedPerson, participantId: string | null, flags?: { readonly micMuted?: boolean; readonly cameraOn?: boolean }) => void;
   readonly ringing: () => void;
   /** La sonnerie rejoint la salle et garde l'offre (#24457) : ce que le moteur prête pour cela. */
-  readonly warm: Pick<Parameters<typeof createRingWarm>[0], 'enabled' | 'emit' | 'acquireQuietly' | 'mediaGranted' | 'heldLink' | 'createStream' | 'discard' | 'setIceServers'>;
+  readonly warm: Pick<RingWarmDeps, 'enabled' | 'emit' | 'acquireQuietly' | 'mediaGranted' | 'heldLink' | 'createStream' | 'discard' | 'setIceServers'>;
 };
 
 export type EngineRing = {

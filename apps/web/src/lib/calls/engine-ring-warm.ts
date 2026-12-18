@@ -54,7 +54,11 @@ export type RingWarm = {
   readonly start: (event: DecodedInitiated) => void;
   /** Un `call:signal` de l'appelant en sonnerie : à garder ? */
   readonly holds: (call: ActiveCall, from: string) => boolean;
-  /** Le média ouvert pendant la sonnerie, s'il y en a un ; `null` : le décroché l'ouvre lui-même. */
+  /**
+   * Le média ouvert pendant CETTE sonnerie, s'il y en a un ; `null` : le décroché l'ouvre lui-même.
+   * Une caméra attendue mais absente (son échec était muet) rend `null` : le décroché la retente et
+   * en dit l'échec. Une caméra refusée par « Répondre sans vidéo » est rendue aux effets.
+   */
   readonly media: (video: boolean) => Promise<MediaStream | null>;
   /** Décroché : pistes sur le lien retenu, réponse partie, flux distants montrés. */
   readonly pickUp: (stream: MediaStream, options: AcceptOptions | undefined) => void;
@@ -87,9 +91,11 @@ export function createRingWarm(deps: RingWarmDeps): RingWarm {
 
   return {
     start: (event) => {
+      warmCallId = null;
+      joined = false;
+      pending = null;
       if (!deps.enabled || event.isGroup) return;
       warmCallId = event.callId;
-      joined = false;
       const token = deps.generation();
       const video = event.media === 'video';
       void joinRoom(event.callId, token, video);
@@ -102,11 +108,14 @@ export function createRingWarm(deps: RingWarmDeps): RingWarm {
       const opened = await pending;
       pending = null;
       if (opened === null) return null;
-      if (video || opened.getVideoTracks().length === 0) return opened;
-      for (const camera of opened.getVideoTracks()) {
-        opened.removeTrack(camera);
-        camera.stop();
+      const cameras = opened.getVideoTracks();
+      if (video && cameras.length === 0) {
+        deps.discard(opened);
+        return null;
       }
+      if (video || cameras.length === 0) return opened;
+      for (const camera of cameras) opened.removeTrack(camera);
+      deps.discard(deps.createStream(cameras));
       return opened;
     },
 
