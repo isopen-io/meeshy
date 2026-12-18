@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.call.CallAddressPrivacyStoring
-import me.meeshy.sdk.call.InMemoryCallAddressPrivacyStore
 import me.meeshy.sdk.location.LocationSharingPreferencesStore
 import me.meeshy.sdk.model.LocationPrecision
 import me.meeshy.sdk.model.LocationSharingPreferences
@@ -55,7 +54,7 @@ class PrivacySettingsViewModel @Inject constructor(
     private val workManager: WorkManager,
     private val locationStore: LocationSharingPreferencesStore,
     private val analyticsGate: AnalyticsCollectionGate,
-    private val callAddressPrivacy: CallAddressPrivacyStoring = InMemoryCallAddressPrivacyStore(),
+    private val callAddressPrivacy: CallAddressPrivacyStoring,
 ) : ViewModel() {
 
     private val presentedInfo = MutableStateFlow<PrivacyInfoTopic?>(null)

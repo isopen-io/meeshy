@@ -26,7 +26,7 @@ import me.meeshy.ui.theme.MeeshySpacing
  */
 @Composable
 internal fun PrivacyCallAddressSection(hidesAddress: Boolean, onChange: (Boolean) -> Unit) {
-    val tint = MeeshyPalette.Info
+    val tint = MeeshyPalette.TileBlue
     val title = stringResource(R.string.settings_privacy_calls_hide_ip)
     val info = SettingsInfo(
         id = "privacy.call_hide_ip",

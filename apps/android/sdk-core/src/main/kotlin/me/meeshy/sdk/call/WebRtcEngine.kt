@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.StateFlow
 import me.meeshy.sdk.call.screen.CallScreenFeeds
 import me.meeshy.sdk.call.screen.CallScreenShareRoute
 import me.meeshy.sdk.call.screen.ScreenFeedFactory
-import me.meeshy.sdk.model.call.CallAddressPrivacy
 import me.meeshy.sdk.model.call.CallIceTransport
 import me.meeshy.sdk.model.call.CallVideoBudget
 import me.meeshy.sdk.model.call.CallVideoFallback
@@ -89,7 +88,6 @@ class WebRtcEngine internal constructor(
     private val previewPeers = CopyOnWriteArraySet<CallPreviewPeer>()
     private val meshPeers = CopyOnWriteArraySet<CallMeshPeer>()
     private var configuration: PeerConnection.RTCConfiguration? = null
-    private var connectionTransport: CallIceTransport = CallIceTransport.All
     private var dataChannel: CallDataChannel? = null
     private var groupVideoCeiling: CallVideoBudget? = null
     private var cameraBudget: CallVideoBudget = CallVideoBudget.CAMERA
@@ -150,16 +148,15 @@ class WebRtcEngine internal constructor(
      * locales naissent ici mais ne sont attachées qu'à [createOffer] (offreur) ou après
      * [setRemoteDescription] (répondeur). Rend `true` quand la vidéo demandée n'a pas pu démarrer ([videoFallback]).
      * @throws WebRtcError.ConfigureFailed si la fabrique ne rend pas de pair.
+     * @throws WebRtcError.RelayRequired adresse masquée et aucun relais TURN servi (#22325) : aucun pair n'est ouvert.
      */
     fun createConnection(iceServers: List<SocketIceServer>, enableVideo: Boolean = false): Boolean {
         close()
-        val transport = iceTransport()
-        val config = rtcConfiguration(iceServers, ICE_CANDIDATE_POOL_SIZE, transport)
+        val config = rtcConfiguration(iceServers, ICE_CANDIDATE_POOL_SIZE, iceTransport())
         val peer = stack.value.factory.createPeerConnection(config, engineEvents.observer)
             ?: throw WebRtcError.ConfigureFailed("PeerConnectionFactory returned no peer connection")
         peerConnection = peer
         configuration = config
-        connectionTransport = transport
         activityGate.setActive(true)
         media.prepareAudio()
         videoFallback = if (enableVideo) media.prepareVideo() else null
@@ -208,9 +205,7 @@ class WebRtcEngine internal constructor(
     fun updateIceServers(iceServers: List<SocketIceServer>): Boolean {
         val peer = peerConnection ?: return false
         val config = configuration ?: return false
-        if (CallAddressPrivacy.isRefused(iceServers, connectionTransport)) return false
-        config.iceServers = CallAddressPrivacy.usable(iceServers, connectionTransport).map { it.toIceServer() }
-        return peer.setConfiguration(config)
+        return peer.refreshIceServers(config, iceServers)
     }
 
     /**
@@ -410,14 +405,13 @@ class WebRtcEngine internal constructor(
      * l'appelant, ses pistes sont tirées des sources de l'appel en cours ; un lien en réception seule
      * n'en tire aucune et survit à [close] (au décroché, il tient jusqu'à la connexion du vrai lien).
      * @throws WebRtcError.ConfigureFailed si la fabrique ne rend pas de pair.
+     * @throws WebRtcError.RelayRequired adresse masquée et aucun relais TURN servi (#22325), avant toute piste.
      */
     fun openPreviewPeer(config: CallPreviewPeerConfig, listener: CallPreviewPeerListener): CallPreviewPeer {
-        val transport = peerTransport()
-        if (CallAddressPrivacy.isRefused(config.iceServers, transport)) throw WebRtcError.RelayRequired()
         val peer = CallPreviewPeer(
             factory = stack.value.factory,
             config = config,
-            transport = transport,
+            transport = peerTransport(),
             listener = listener,
             audioSource = media.sharedAudioSource,
             videoSource = media.sharedVideoSource,
@@ -431,14 +425,13 @@ class WebRtcEngine internal constructor(
      * Ouvre une connexion du maillage d'un appel de groupe (#13740), À CÔTÉ du pair de l'appel : ses pistes
      * sont tirées des sources de l'appel en cours (micro, caméra s'il y en a une, l'écran s'il est partagé —
      * #13755), et [close] la ferme avant elles. @throws WebRtcError.ConfigureFailed si la fabrique ne rend pas de pair.
+     * @throws WebRtcError.RelayRequired adresse masquée et aucun relais TURN servi (#22325), avant toute piste.
      */
     fun openMeshPeer(config: CallMeshPeerConfig, listener: CallMeshPeerListener): CallMeshPeer {
-        val transport = peerTransport()
-        if (CallAddressPrivacy.isRefused(config.iceServers, transport)) throw WebRtcError.RelayRequired()
         val peer = CallMeshPeer(
             factory = stack.value.factory,
             config = config,
-            transport = transport,
+            transport = peerTransport(),
             listener = listener,
             audioSource = media.sharedAudioSource,
             videoSource = media.sharedVideoSource,
@@ -450,7 +443,7 @@ class WebRtcEngine internal constructor(
     }
 
     /** Un lien d'un appel en cours suit le transport de cet appel ; sans appel (aperçu de l'appelé), le réglage du moment. */
-    private fun peerTransport(): CallIceTransport = if (peerConnection != null) connectionTransport else iceTransport()
+    private fun peerTransport(): CallIceTransport = configuration?.callTransport ?: iceTransport()
 
     fun close() {
         // Les liens du maillage tirent leurs pistes des sources de l'appel : ils meurent AVANT elles.

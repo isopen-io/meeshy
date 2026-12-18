@@ -70,6 +70,21 @@ internal fun rtcConfiguration(
     }
 }
 
+/** Le transport qu'une configuration de [rtcConfiguration] porte : il se lit sur elle, il ne se recopie pas. */
+internal val PeerConnection.RTCConfiguration.callTransport: CallIceTransport
+    get() = if (iceTransportsType == PeerConnection.IceTransportsType.RELAY) CallIceTransport.RelayOnly else CallIceTransport.All
+
+/**
+ * Le rafraîchissement TURN d'un pair ouvert, sous la loi de [rtcConfiguration] : en mode masqué, seuls les relais
+ * entrent, et une liste sans relais n'est pas appliquée (`false`) — la connexion garde les relais qu'elle a.
+ */
+internal fun PeerConnection.refreshIceServers(config: PeerConnection.RTCConfiguration, servers: List<SocketIceServer>): Boolean {
+    val transport = config.callTransport
+    if (CallAddressPrivacy.isRefused(servers, transport)) return false
+    config.iceServers = CallAddressPrivacy.usable(servers, transport).map { it.toIceServer() }
+    return setConfiguration(config)
+}
+
 internal fun SocketIceServer.toIceServer(): PeerConnection.IceServer =
     PeerConnection.IceServer.builder(urls)
         .setUsername(username.orEmpty())

@@ -1,6 +1,5 @@
 package me.meeshy.sdk.call
 
-import me.meeshy.sdk.model.call.CallAddressPrivacy
 import me.meeshy.sdk.model.call.CallIceTransport
 import me.meeshy.sdk.model.call.CallPreviewControl
 import me.meeshy.sdk.model.call.IceCandidateLine
@@ -74,7 +73,7 @@ public class CallPreviewPeer internal constructor(
     audioSource: AudioSource?,
     videoSource: VideoSource?,
     private val onClosed: (CallPreviewPeer) -> Unit = {},
-    private val transport: CallIceTransport = CallIceTransport.All,
+    transport: CallIceTransport = CallIceTransport.All,
 ) {
     private val remoteDescriptions = RemoteDescriptionGuard()
     private val remoteAudio = CopyOnWriteArrayList<AudioTrack>()
@@ -85,6 +84,9 @@ public class CallPreviewPeer internal constructor(
 
     @Volatile
     private var controlChannel: DataChannel? = null
+
+    /** Posée AVANT les pistes : un refus du mode masqué (#22325) n'a encore rien créé à libérer. */
+    private val configuration = rtcConfiguration(config.iceServers, ICE_CANDIDATE_POOL_SIZE, transport)
 
     private val localAudio: AudioTrack? =
         if (config.receiveOnly) null else audioSource?.let { factory.createAudioTrack(AUDIO_TRACK_ID, it) }
@@ -126,13 +128,6 @@ public class CallPreviewPeer internal constructor(
         override fun onAddStream(stream: MediaStream?) = Unit
         override fun onRemoveStream(stream: MediaStream?) = Unit
         override fun onRenegotiationNeeded() = Unit
-    }
-
-    private val configuration = try {
-        rtcConfiguration(config.iceServers, ICE_CANDIDATE_POOL_SIZE, transport)
-    } catch (refused: WebRtcError) {
-        disposeLocalTracks()
-        throw refused
     }
 
     private val peer: PeerConnection = factory.createPeerConnection(configuration, observer)
@@ -210,9 +205,7 @@ public class CallPreviewPeer internal constructor(
 
     public fun updateIceServers(servers: List<SocketIceServer>): Boolean {
         if (closed.get()) return false
-        if (CallAddressPrivacy.isRefused(servers, transport)) return false
-        configuration.iceServers = CallAddressPrivacy.usable(servers, transport).map { it.toIceServer() }
-        return peer.setConfiguration(configuration)
+        return peer.refreshIceServers(configuration, servers)
     }
 
     /** Une trame sur le canal de contrôle ; `false` s'il n'est pas ouvert. */

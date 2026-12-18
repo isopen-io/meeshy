@@ -1,6 +1,5 @@
 package me.meeshy.sdk.call
 
-import me.meeshy.sdk.model.call.CallAddressPrivacy
 import me.meeshy.sdk.model.call.CallIceTransport
 import me.meeshy.sdk.model.call.CallVideoBudget
 import me.meeshy.sdk.model.call.SocketIceServer
@@ -62,7 +61,7 @@ public class CallMeshPeer internal constructor(
     videoSource: VideoSource?,
     screenTrack: VideoTrack? = null,
     private val onClosed: (CallMeshPeer) -> Unit = {},
-    private val transport: CallIceTransport = CallIceTransport.All,
+    transport: CallIceTransport = CallIceTransport.All,
 ) {
     private val closed = AtomicBoolean(false)
     private val pendingCandidates = ArrayList<IceCandidate>()
@@ -72,6 +71,9 @@ public class CallMeshPeer internal constructor(
     private var screen: VideoTrack? = screenTrack
     private var directionBeforeScreen: RtpTransceiverDirection? = null
     private var videoBudget: CallVideoBudget? = null
+
+    /** Posée AVANT les pistes : un refus du mode masqué (#22325) n'a encore rien créé à libérer. */
+    private val configuration = rtcConfiguration(config.iceServers, ICE_CANDIDATE_POOL_SIZE, transport)
 
     private val localAudio: AudioTrack? = audioSource?.let { factory.createAudioTrack("$AUDIO_TRACK_ID-${nextId()}", it) }
     private val localVideo: VideoTrack? = videoSource?.let { factory.createVideoTrack("$VIDEO_TRACK_ID-${nextId()}", it) }
@@ -100,13 +102,6 @@ public class CallMeshPeer internal constructor(
         override fun onRemoveStream(stream: MediaStream?) = Unit
         override fun onDataChannel(channel: DataChannel?) = Unit
         override fun onRenegotiationNeeded() = Unit
-    }
-
-    private val configuration = try {
-        rtcConfiguration(config.iceServers, ICE_CANDIDATE_POOL_SIZE, transport)
-    } catch (refused: WebRtcError) {
-        disposeLocalTracks()
-        throw refused
     }
 
     private val peer: PeerConnection = factory.createPeerConnection(configuration, observer)
@@ -238,9 +233,7 @@ public class CallMeshPeer internal constructor(
 
     public fun updateIceServers(servers: List<SocketIceServer>): Boolean {
         if (closed.get()) return false
-        if (CallAddressPrivacy.isRefused(servers, transport)) return false
-        configuration.iceServers = CallAddressPrivacy.usable(servers, transport).map { it.toIceServer() }
-        return peer.setConfiguration(configuration)
+        return peer.refreshIceServers(configuration, servers)
     }
 
     /** Le niveau sonore reçu de ce membre (`inbound-rtp` audio), `null` une fois fermé ou sans mesure. */
