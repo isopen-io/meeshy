@@ -7,9 +7,11 @@ import me.meeshy.sdk.model.composer.ComposerConfiguration
 /**
  * Les tuiles de l'onglet « Plus » du tiroir du (+), dans l'ordre d'iOS (`ComposerAttachmentTileKind`) : photothèque,
  * caméra, fichier, contact, sondage, position, sticker. Dans une conversation, une feature, une porte (#22113, loi 1) : ni
- * caméra, à l'angle de la plaque, ni vocal, au micro du champ, ni emoji, qui a son onglet, ni sticker, à sa porte de la
- * rangée d'outils — [ComposerAttachmentLadder.tiles] ne les rend donc jamais. Sur une scène, le tiroir est la porte
- * « Ajouter » elle-même (#23034) : [ComposerAttachmentLadder.sceneTiles] y sert la caméra et le sticker.
+ * caméra, à la fin du champ et à l'appui long de (+), ni vocal, au micro du champ, ni emoji, qui a son onglet —
+ * [ComposerAttachmentLadder.tiles] ne les rend donc jamais. Le sticker, lui, n'a plus d'autre porte depuis que la barre
+ * tient sur une ligne (#24429) : sa tuile ferme l'échelle quand l'hôte sert la feuille de stickers (iOS : l'onglet
+ * Stickers du tiroir). Sur une scène, le tiroir est la porte « Ajouter » elle-même (#23034) :
+ * [ComposerAttachmentLadder.sceneTiles] y sert la caméra et le sticker.
  */
 public enum class AttachmentTileKind { Photo, Camera, File, Contact, Poll, Location, Sticker }
 
@@ -41,6 +43,7 @@ public object ComposerAttachmentLadder {
         showContact: Boolean = true,
         showLocation: Boolean = true,
         showPoll: Boolean = false,
+        showSticker: Boolean = false,
         configuration: ComposerConfiguration = ComposerConfiguration.CONVERSATION,
     ): List<AttachmentTile> {
         val canCapture = affordances.canSendImages || affordances.canSendVideos
@@ -56,6 +59,8 @@ public object ComposerAttachmentLadder {
                 .takeIf { affordances.canSendText && showPoll },
             AttachmentTile(AttachmentTileKind.Location, COLOR_LOCATION)
                 .takeIf { affordances.canSendLocations && showLocation },
+            AttachmentTile(AttachmentTileKind.Sticker, COLOR_STICKER)
+                .takeIf { affordances.canSendImages && showSticker },
         ).filter { it.kind in offered }
     }
 
@@ -79,6 +84,7 @@ public object ComposerAttachmentLadder {
         AttachmentTileKind.Contact to ComposerCapability.CONTACT,
         AttachmentTileKind.Poll to ComposerCapability.POLL,
         AttachmentTileKind.Location to ComposerCapability.LOCATION,
+        AttachmentTileKind.Sticker to ComposerCapability.STICKER,
     )
 
     private const val COLOR_PHOTO = "9B59B6"
@@ -96,8 +102,7 @@ public enum class ComposerDrawerTab { Recents, Emoji, Plus }
 /**
  * **Les onglets du tiroir du (+)** (iOS `ComposerDrawerTabs`) : Récents · Emoji · Plus, chacun servi seulement si sa
  * porte est câblée. L'onglet Stickers d'iOS n'a pas encore de jumeau : la feuille de stickers d'Android est une feuille
- * modale, donc le sticker garde sa porte dans la rangée d'outils (iOS `offersStickerDoor`, quand le tiroir ne sert pas
- * les stickers).
+ * modale, ouverte par la tuile Sticker de l'onglet Plus ([ComposerAttachmentLadder.tiles]).
  */
 public object ComposerDrawerTabs {
     public fun tabs(recentMedia: Boolean, emoji: Boolean, plusTiles: List<AttachmentTile>): List<ComposerDrawerTab> =

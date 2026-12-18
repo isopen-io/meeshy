@@ -5,7 +5,6 @@
     <string name="chat_attach_open">Añadir adjunto</string>
     <string name="chat_composer_read_only">No puedes enviar mensajes en esta conversación</string>
     <string name="chat_slow_mode_wait">Modo lento · espera %1$ds</string>
-    <string name="chat_effect_ephemeral">Efímero</string>
     <string name="chat_effect_duration_30s">30 s</string>
     <string name="chat_effect_duration_1h">1 h</string>
     <string name="chat_effect_duration_24h">24 h</string>

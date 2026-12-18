@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onRoot
 import com.google.common.truth.Truth.assertThat
@@ -68,7 +69,16 @@ class UniversalComposerHostTest {
         }
     }
 
-    @Test fun `#14320 #14334 en commentaire, la porte sticker ouvre la feuille, et le sticker choisi rejoint les pièces en image`() {
+    /** La feuille de stickers a UNE porte, à tout palier : sa tuile dans l'onglet Plus du panneau de (+) (#24429). */
+    private fun openStickerTile() {
+        compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(string(UiR.string.composer_attach_sticker_tile)).performClick()
+    }
+
+    @Test fun `#14320 #14334 en commentaire, la tuile sticker ouvre la feuille, et le sticker choisi rejoint les pièces en image`() {
         val attached = mutableListOf<String?>()
         val base = spec(ComposerConfiguration.COMMENT)
         var opened = 0
@@ -78,10 +88,20 @@ class UniversalComposerHostTest {
             opened += 1
             androidx.compose.runtime.LaunchedEffect(Unit) { onPick(pick) }
         }
-        compose.onNodeWithContentDescription(string(R.string.composer_attach_sticker)).performClick()
+        compose.onNodeWithContentDescription(string(R.string.composer_attach_sticker)).assertDoesNotExist()
+        openStickerTile()
         compose.waitUntil(timeoutMillis = 5_000) { attached.isNotEmpty() }
         assertThat(opened).isAtLeast(1)
         assertThat(attached).containsExactly("image/png")
+    }
+
+    @Test fun `#24429 un texte long ne retire pas la feuille de stickers, sa tuile l'ouvre toujours`() {
+        var opened = 0
+        val base = spec(ComposerConfiguration.COMMENT, draft = "Un commentaire bien plus long que douze caractères")
+        showWithStickers(base) { _, _ -> opened += 1 }
+        openStickerTile()
+        compose.waitUntil(timeoutMillis = 5_000) { opened > 0 }
+        assertThat(opened).isAtLeast(1)
     }
 
     @Test fun `#22970 un hôte qui envoie les stickers reçoit le sticker choisi avec sa recette, rien ne rejoint les pièces`() {
@@ -91,20 +111,28 @@ class UniversalComposerHostTest {
         val pick = ComposerStickerPick(png, "image/png", MessageSticker(templateId = "mee.mee-coucou", emoji = "👋"), 512, 512)
         val base = spec(ComposerConfiguration.COMMENT).copy(onAttachFile = { file, _, mime -> attached += mime; file.delete() }, onSendSticker = { sent += it })
         showWithStickers(base) { onPick, _ -> androidx.compose.runtime.LaunchedEffect(Unit) { onPick(pick) } }
-        compose.onNodeWithContentDescription(string(R.string.composer_attach_sticker)).performClick()
+        openStickerTile()
         compose.waitUntil(timeoutMillis = 5_000) { sent.isNotEmpty() }
         assertThat(sent.single().sticker).isEqualTo(MessageSticker(templateId = "mee.mee-coucou", emoji = "👋"))
         assertThat(attached).isEmpty()
         png.delete()
     }
 
-    @Test fun `#14320 sans feuille de stickers fournie, ou sans pièces reçues, aucune porte sticker`() {
+    @Test fun `#14320 sans feuille de stickers fournie, aucune tuile sticker dans l'onglet Plus`() {
         show(spec(ComposerConfiguration.COMMENT))
+        compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(string(UiR.string.composer_attach_file_tile)).assertIsDisplayed()
+        compose.onNodeWithText(string(UiR.string.composer_attach_sticker_tile)).assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.composer_attach_sticker)).assertDoesNotExist()
     }
 
     @Test fun `#14320 un hôte qui ne reçoit pas de pièce n'offre pas le sticker`() {
         showWithStickers(spec(ComposerConfiguration.COMMENT, attaches = false)) { _, _ -> }
+        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).assertDoesNotExist()
+        compose.onNodeWithText(string(UiR.string.composer_attach_sticker_tile)).assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.composer_attach_sticker)).assertDoesNotExist()
     }
 
@@ -120,7 +148,7 @@ class UniversalComposerHostTest {
         val toggled = mutableListOf<Long>()
         show(spec(ComposerConfiguration.COMMENT).served().copy(onToggleEffect = { toggled += it }))
         compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).assertIsDisplayed().performClick()
-        compose.onNodeWithText(string(R.string.chat_effect_ephemeral)).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.composer_wand_ephemeral)).assertDoesNotExist()
         compose.onNodeWithText(string(R.string.chat_effect_view_once)).assertDoesNotExist()
         compose.onNodeWithText(string(R.string.composer_wand_appearance)).assertDoesNotExist()
         compose.onNodeWithText(string(R.string.composer_wand_continuous)).assertIsDisplayed()
@@ -154,12 +182,12 @@ class UniversalComposerHostTest {
         show(spec(ComposerConfiguration.CONVERSATION).copy(onToggleEffect = {}))
         compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).performClick()
         listOf(
-            R.string.chat_effect_ephemeral,
+            R.string.composer_wand_ephemeral,
             R.string.chat_effect_blurred,
             R.string.chat_effect_view_once,
             R.string.composer_wand_appearance,
             R.string.composer_wand_continuous,
-        ).forEach { compose.onNodeWithText(string(it)).assertIsDisplayed() }
+        ).forEach { compose.onNodeWithText(string(it)).performScrollTo().assertIsDisplayed() }
     }
 
     private fun UniversalComposerSpec.served(picked: MutableList<String> = mutableListOf(), quick: MutableList<String> = mutableListOf()) =

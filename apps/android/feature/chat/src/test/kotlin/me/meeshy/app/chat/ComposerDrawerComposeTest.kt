@@ -76,7 +76,7 @@ class ComposerDrawerComposeTest {
     }
 
     @Test
-    fun `l'onglet Plus n'a ni caméra, ni vocal, ni emoji, ni sticker — chacun a déjà sa porte`() {
+    fun `l'onglet Plus n'a ni caméra, ni vocal, ni emoji — chacun a déjà sa porte — ni sticker sans feuille servie`() {
         compose.setContent { Composer() }
         openDrawer()
         compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).performClick()
@@ -85,7 +85,7 @@ class ComposerDrawerComposeTest {
         compose.onNodeWithText(string(UiR.string.composer_attach_file_tile)).assertIsDisplayed()
         compose.onNodeWithText(string(UiR.string.poll_tile)).assertIsDisplayed()
         compose.onAllNodesWithText(string(UiR.string.composer_drawer_tab_emoji)).assertCountEquals(1)
-        compose.onNodeWithText(string(R.string.composer_attach_sticker)).assertDoesNotExist()
+        compose.onNodeWithText(string(UiR.string.composer_attach_sticker_tile)).assertDoesNotExist()
         compose.onNodeWithText(string(R.string.composer_attach_camera)).assertDoesNotExist()
     }
 
@@ -111,6 +111,7 @@ class ComposerDrawerComposeTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h891dp")
     fun `la rangée n'a plus de porte photothèque, la caméra l'ouvre par appui long, et VoiceOver par une action nommée (#22113)`() {
         compose.setContent { Composer() }
 

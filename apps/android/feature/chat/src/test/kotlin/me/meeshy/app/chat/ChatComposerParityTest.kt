@@ -1,9 +1,21 @@
 package me.meeshy.app.chat
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtMost
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -22,6 +34,8 @@ import me.meeshy.sdk.model.EphemeralChoice
 import me.meeshy.sdk.model.EphemeralDuration
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.MessageEffects
+import me.meeshy.sdk.model.composer.ComposerOneLineLayout
+import me.meeshy.sdk.model.composer.ComposerPanelHeightLaw
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -61,6 +75,7 @@ class ChatComposerParityTest {
         onSelectEphemeralChoice: (EphemeralChoice?) -> Unit = {},
         onDraftChange: (String) -> Unit = {},
         offersMentions: Boolean = false,
+        onPanelOpenChange: (Boolean) -> Unit = {},
     ) {
         MeeshyTheme(darkTheme = false) {
             ChatComposer(
@@ -73,6 +88,7 @@ class ChatComposerParityTest {
                 editingOriginalText = if (isEditing) "Ancien texte" else null,
                 effects = effects, onToggleEffect = onToggleEffect, onSelectEphemeralChoice = onSelectEphemeralChoice,
                 offersMentions = offersMentions,
+                onPanelOpenChange = onPanelOpenChange,
             )
         }
     }
@@ -180,7 +196,7 @@ class ChatComposerParityTest {
         val chosen = mutableListOf<EphemeralChoice?>()
         compose.setContent { Composer(onSelectEphemeralChoice = { chosen += it }) }
         compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).performClick()
-        compose.onNodeWithText(string(R.string.chat_effect_ephemeral)).performClick()
+        compose.onNodeWithText(string(R.string.composer_wand_ephemeral)).performClick()
         assertThat(chosen).containsExactly(EphemeralChoice.Duration(EphemeralDuration.FIFTEEN_SECONDS))
     }
 
@@ -228,6 +244,7 @@ class ChatComposerParityTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h891dp")
     fun `the camera door keeps a 44 dp target like iOS`() {
         compose.setContent { Composer() }
         listOf(R.string.composer_attach_camera).forEach { door ->
@@ -235,6 +252,75 @@ class ChatComposerParityTest {
                 .assertWidthIsAtLeast(44.dp)
                 .assertHeightIsAtLeast(44.dp)
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun `#24429 while editing nothing joins the message, so neither (+) nor the camera door is offered`() {
+        compose.setContent { Composer(isEditing = true, draft = "Salut") }
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
+        compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(R.string.composer_save_edit)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `#24429 starting an edit closes an open attachment drawer and tells the host`() {
+        var editing by mutableStateOf(false)
+        val reports = mutableListOf<Boolean>()
+        compose.setContent { Composer(isEditing = editing, draft = "Salut", onPanelOpenChange = { reports += it }) }
+        compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
+        compose.waitForIdle()
+        assertThat(reports.last()).isTrue()
+        editing = true
+        compose.waitForIdle()
+        assertThat(reports.last()).isFalse()
+        compose.onNodeWithContentDescription(string(R.string.composer_show_keyboard), substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun `#24429 on a 360 dp phone the text keeps room to type and every door keeps its target, at rest and focused`() {
+        compose.setContent { Composer(offersMentions = true) }
+        assertLineFits()
+        compose.onNode(hasSetTextAction()).requestFocus()
+        compose.waitForIdle()
+        assertLineFits()
+    }
+
+    private fun assertLineFits() {
+        compose.onNode(hasSetTextAction()).assertWidthIsAtLeast(ComposerOneLineLayout.MIN_TEXT_DP.dp)
+        listOf(
+            R.string.chat_record_voice,
+            R.string.chat_effects_open,
+            R.string.composer_emoji_door,
+            R.string.composer_mention_door,
+            R.string.composer_attach_camera,
+        ).forEach { door ->
+            val nodes = compose.onAllNodesWithContentDescription(string(door))
+            nodes.fetchSemanticsNodes().indices.forEach { index ->
+                nodes[index].assertWidthIsAtLeast(44.dp).assertHeightIsAtLeast(44.dp)
+            }
+        }
+    }
+
+    @Test
+    fun `#24429 an armed wand says how many effects leave with the message, and its badge is not read as a bare number`() {
+        compose.setContent { Composer(effects = MessageEffects(flags = MessageEffectFlags.BLURRED)) }
+        val said = RuntimeEnvironment.getApplication().resources.getQuantityString(R.plurals.composer_effects_active, 1, 1)
+        compose.onNodeWithContentDescription(string(R.string.chat_effects_open))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, said))
+        compose.onAllNodesWithText("1", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h360dp")
+    fun `#24429 on a short screen the wand menu stays under its ceiling and scrolls, the field stays on screen`() {
+        compose.setContent { Composer(effects = MessageEffects(flags = MessageEffectFlags.BLURRED)) }
+        compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).performClick()
+        compose.onNodeWithTag(COMPOSER_WAND_MENU_TAG).assertHeightIsAtMost(ComposerPanelHeightLaw.BAND_MIN_DP.dp)
+        compose.onNodeWithText(string(R.string.chat_effects_panel_clear_all)).performScrollTo().assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
     }
 
     @Test

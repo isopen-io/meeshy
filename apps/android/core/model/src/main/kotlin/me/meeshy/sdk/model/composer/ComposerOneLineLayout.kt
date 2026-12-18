@@ -134,6 +134,66 @@ public object ComposerOneLineLayout {
     /** Envoyer paraît sans clavier logiciel, ou avec le panneau d'emojis, où Retour n'envoie pas (A5, C2). */
     public fun sendVisible(hasContent: Boolean, softwareKeyboardShown: Boolean, emojiKeyboard: Boolean): Boolean =
         hasContent && (!softwareKeyboardShown || emojiKeyboard)
+
+    /** Le texte garde au moins cette largeur : en deçà, le champ n'a plus de place où toucher pour écrire (A1, J2). */
+    public const val MIN_TEXT_DP: Float = 64f
+
+    /**
+     * Ce que la ligne MESURE (jamais une estimation) : sa largeur, et ce qui borde le champ hors de lui — (+) à gauche,
+     * le bouton de droite (sticker, Envoyer, coche) ou le compteur. Une largeur inconnue (`<= 0`) ne fait rien céder.
+     */
+    public data class Room(
+        val rowWidthDp: Float,
+        val plus: Boolean = true,
+        val trailing: Boolean = false,
+    )
+
+    /**
+     * **Le texte garde toujours de quoi s'écrire**, sur le téléphone le plus étroit : tant que [textWidthDp] passe sous
+     * [MIN_TEXT_DP], une porte cède, la plus redondante d'abord. La photo part (la caméra reste à l'appui long de (+) et
+     * la photothèque dans le panneau), puis la baguette et @ montent au-dessus de (+), là où le palier long les pose
+     * déjà (B2, B3). Le micro, l'emoji et la langue ne cèdent jamais : ce sont leurs seules portes dans la ligne.
+     */
+    public fun fit(placement: Placement, room: Room): Placement {
+        if (room.rowWidthDp <= 0f) return placement
+        return YIELDS.fold(placement) { kept, yieldOne -> if (textWidthDp(kept, room) >= MIN_TEXT_DP) kept else yieldOne(kept) }
+    }
+
+    /** La largeur que le texte reçoit dans le champ, une fois la ligne, ses bords et les portes du champ servis. */
+    public fun textWidthDp(placement: Placement, room: Room): Float {
+        val column = if (room.plus || placement.aboveAdd.isNotEmpty()) SIDE_DOOR_DP + GAP_DP else 0f
+        val trailing = if (room.trailing) SIDE_DOOR_DP + GAP_DP else 0f
+        return room.rowWidthDp - 2 * ROW_INSET_DP - column - trailing - fieldChromeDp(placement)
+    }
+
+    private fun fieldChromeDp(placement: Placement): Float {
+        val leadingDoors = listOf(placement.mic, placement.wand == Spot.FIELD).count { it }
+        val trailingDoors = listOf(placement.emoji, placement.mention == Spot.FIELD, placement.fieldEnd == FieldEnd.PHOTO).count { it }
+        val language = if (placement.fieldEnd == FieldEnd.LANGUAGE) LANGUAGE_PILL_DP else 0f
+        val leading = if (leadingDoors > 0) leadingDoors * FIELD_DOOR_DP + DOOR_TEXT_INSET_DP else BARE_TEXT_INSET_DP
+        val trailing = if (trailingDoors > 0 || language > 0f) {
+            trailingDoors * FIELD_DOOR_DP + language + DOOR_TEXT_INSET_DP
+        } else {
+            BARE_TEXT_INSET_DP
+        }
+        return leading + trailing
+    }
+
+    private val YIELDS: List<(Placement) -> Placement> = listOf(
+        { it.copy(fieldEnd = if (it.fieldEnd == FieldEnd.PHOTO) FieldEnd.NONE else it.fieldEnd) },
+        { it.copy(wand = if (it.wand == Spot.FIELD) Spot.ABOVE_ADD else it.wand) },
+        { it.copy(mention = if (it.mention == Spot.FIELD) Spot.ABOVE_ADD else it.mention) },
+    )
+
+    // La géométrie de la ligne telle que la vue la pose (ComposerInputRow, MessageComposerCapsule, ComposerLanguagePill) ;
+    // le témoin Robolectric en 360 dp la confronte au rendu.
+    private const val ROW_INSET_DP: Float = 12f
+    private const val GAP_DP: Float = 12f
+    private const val SIDE_DOOR_DP: Float = 44f
+    private const val FIELD_DOOR_DP: Float = 44f
+    private const val LANGUAGE_PILL_DP: Float = 64f
+    private const val DOOR_TEXT_INSET_DP: Float = 2f
+    private const val BARE_TEXT_INSET_DP: Float = 16f
 }
 
 /**
