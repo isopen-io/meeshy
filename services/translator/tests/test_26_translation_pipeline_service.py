@@ -1748,7 +1748,7 @@ class TestTranslationPipelineServiceProcessJob:
         """Test processing job without transcription service"""
         logger.info("Test 26.55: process_job no transcription")
         from services.translation_pipeline_service import (
-            TranslationPipelineService, TranslationJob, JobStatus
+            TranslationPipelineService, TranslationJob, JobStatus, VOICE_JOB_FAILED
         )
 
         service = TranslationPipelineService(
@@ -1777,7 +1777,8 @@ class TestTranslationPipelineServiceProcessJob:
 
         result_job = await service.get_job("no_trans_job")
         assert result_job.status == JobStatus.FAILED
-        assert "Transcription service non disponible" in result_job.error
+        assert result_job.error == VOICE_JOB_FAILED
+        assert result_job.error_code == "ValueError"
 
         await service.close()
         logger.info("process_job no transcription OK")
