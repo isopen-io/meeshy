@@ -6,6 +6,11 @@ export type VirtualKeyboard = { readonly inset: number; readonly open: boolean }
 
 const CLOSED: VirtualKeyboard = { inset: 0, open: false };
 
+/** Le pointeur principal est un doigt (`pointer: coarse`) : seul un tel appareil a un clavier LOGICIEL. */
+export function primaryPointerIsCoarse(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+}
+
 const sameKeyboard = (a: VirtualKeyboard, b: VirtualKeyboard): boolean => a.inset === b.inset && a.open === b.open;
 
 /**

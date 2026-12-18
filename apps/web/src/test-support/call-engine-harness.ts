@@ -30,6 +30,27 @@ export const track = (kind: 'audio' | 'video'): FakeTrack => {
   return self;
 };
 
+/** Une piste DISTANTE telle que le navigateur la remet : muette jusqu'à son premier paquet RTP, `unmute` à son arrivée (#12236). */
+export type SilentTrack = FakeTrack & { muted: boolean; addEventListener: (type: string, listener: () => void) => void; receivePacket: () => void };
+
+export const silentTrack = (kind: 'audio' | 'video'): SilentTrack => {
+  const listeners: Array<() => void> = [];
+  const self: SilentTrack = {
+    kind,
+    enabled: true,
+    readyState: 'live',
+    onended: null,
+    muted: true,
+    stop: () => (self.readyState = 'ended'),
+    addEventListener: (type, listener) => void (type === 'unmute' && listeners.push(listener)),
+    receivePacket: () => {
+      self.muted = false;
+      listeners.splice(0).forEach((listener) => listener());
+    },
+  };
+  return self;
+};
+
 /* Doublure de `MediaStream` : happy-dom n'en fournit pas. */
 export const stream = (tracks: readonly FakeTrack[]): MediaStream => {
   let list = [...tracks];

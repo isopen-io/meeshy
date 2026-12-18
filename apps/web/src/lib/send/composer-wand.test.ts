@@ -21,7 +21,7 @@ import {
   withEphemeralSeconds,
   type WandCombo,
 } from './composer-wand';
-import { createWandRecentsStore } from './wand-recents-store';
+import { WAND_RECENTS_PREFIX, createWandRecentsStore, wandRecentsScopeOf } from './wand-recents-store';
 
 /**
  * LA BAGUETTE : UN MENU D'EFFETS À SOUS-MENUS (#24424, § E de
@@ -176,10 +176,24 @@ describe('les combinaisons récentes, gardées sur l’appareil, par conversatio
     store.record(a, 'conv-1');
     expect(store.recents('conv-1')).toEqual([a]);
     expect(store.recents('conv-2')).toEqual([]);
-    storage.set('composer.wand.recents.conv-3', '{pas du json');
+    storage.set(`${WAND_RECENTS_PREFIX}conv-3`, '{pas du json');
     expect(store.recents('conv-3')).toEqual([]);
-    storage.set('composer.wand.recents.conv-4', JSON.stringify([{ flags: 'x' }, { flags: 2, ephemeralSeconds: null }]));
+    storage.set(`${WAND_RECENTS_PREFIX}conv-4`, JSON.stringify([{ flags: 'x' }, { flags: 2, ephemeralSeconds: null }]));
     expect(store.recents('conv-4')).toEqual([combo({ flags: 2 })]);
+  });
+
+  test('la clé porte le compte du lecteur, sous le préfixe que la déconnexion purge : un autre compte ne lit rien', () => {
+    const storage = new Map<string, string>();
+    const store = createWandRecentsStore({
+      getItem: (key) => storage.get(key) ?? null,
+      setItem: (key, value) => void storage.set(key, value),
+    });
+    const alice = wandRecentsScopeOf({ viewerId: 'a1', conversationId: 'c1' });
+    const bob = wandRecentsScopeOf({ viewerId: 'b2', conversationId: 'c1' });
+    store.record(combo({ flags: MESSAGE_EFFECT_FLAGS.BLURRED }), alice);
+    expect([...storage.keys()]).toEqual(['meeshy.composer-wand.u_a1.c1']);
+    expect(store.recents(bob)).toEqual([]);
+    expect(wandRecentsScopeOf({ viewerId: null, conversationId: 'c1' })).toBe('local.c1');
   });
 });
 

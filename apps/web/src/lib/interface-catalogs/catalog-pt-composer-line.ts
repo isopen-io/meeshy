@@ -25,8 +25,6 @@ const ptComposerLine = {
   'composer.wand.effect.pulse': 'Pulsação',
   'composer.wand.effect.rainbow': 'Arco-íris',
   'composer.wand.effect.sparkle': 'Cintilar',
-  'composer.line.emoji': 'Emojis',
-  'composer.line.emoji.hold': 'Toque longo ou Shift+F10: emojis em tamanho grande',
   'composer.line.emojiRail': 'Emojis para inserir',
   'composer.line.mention': 'Mencionar alguém',
   'composer.line.photo': 'Tirar uma foto',
