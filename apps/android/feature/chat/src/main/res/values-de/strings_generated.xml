@@ -180,7 +180,6 @@
         <item quantity="one">%1$d aktiver Effekt</item>
         <item quantity="other">%1$d aktive Effekte</item>
     </plurals>
-    <string name="composer_emoji_door">Emojis</string>
     <string name="composer_emoji_large">Emojis groß öffnen</string>
     <string name="composer_mention_door">Erwähnen</string>
     <string name="composer_recent_accessDenied">Zugriff auf Fotos verweigert</string>

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Libellés propres à Android : leurs clés iOS ont été retirées du catalogue (#21777). -->
+<!-- Libellés propres à Android : leurs clés iOS ont été retirées du catalogue (#21777, puis 1f54e96b683 pour la porte emoji). -->
 <resources>
     <string name="chat_offline">Hors ligne</string>
+    <string name="composer_emoji_door">Emojis</string>
 </resources>
