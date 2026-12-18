@@ -1,8 +1,11 @@
-Meeshy 1.2.2 — Instants come alive, and stickers travel lighter.
+Meeshy 1.3.0 — a one-line message bar, voice messages in a single gesture and smoother calls.
 
-• Instants write your time, place, weather or words in the style of their artwork: hands that turn, displays that light up, batteries that drain.
-• A live Instant keeps the time up to date for your friends, in your time zone. Long-press the sticker in the message bar to open every Instant, and tap Live to animate them.
-• Stickers, GIFs and emoji send instantly, even in an end-to-end encrypted conversation, and now work in comments too.
-• Your Genmoji, keyboard stickers and pasted images join your library.
-• A friend's profile shows on a mini map where they are, and offers "Where are you?".
-• Communities: report one from its details, reach all of its conversations, and read clearer error messages.
+• Writing: the message bar fits on a single line. The wand brings together Protection, Ephemeral and effects: pick an ephemeral message's duration with one tap, and every effect you turn on is announced, then fades away by itself. The language chip (FR, EN…) stays within reach, and you can correct a message's language by editing it.
+• Emoji and attachments: a row of emoji appears from what you type or from the emoji keyboard. The (+) opens a single panel — Gallery, Stickers, Poll, Location, Contact — that rises all the way to full screen. Create a poll and vote right in the conversation. Mentions suggest members first, then your friends.
+• Voice messages: hold the mic, the bar shimmers under your finger and the waveform shows above it. Slide up to lock, slide right to cancel, release to send. Replay a voice message as many times as you like, back to back, in conversations and in comments, where "Transcribe" now comes to posts, reels and stories.
+• Stickers and Instants: long-press the sticker in the bar to open Live stickers. Instants write your time, place or words in the style of their artwork, and a live Instant stays up to date for your friends. Two sticker halves come together into one animated sticker. Stickers, GIFs and emoji send instantly, even in an encrypted conversation, and work in comments too.
+• Calls: before you answer, the caller's video fills the banner; pull it down to go full screen. A minimized call switches from bar to thumbnail with a gesture. The screen says "Ringing…" when the other phone rings and "Reconnecting…" during a dropout, and the list shows who is "In a video call", with Join. No answer? "Leave a message".
+• Close ones and communities: share your live location from a conversation and stop it with a gesture, or ask "Where are you?" and "Got battery?". The map brings together your friends and the posts around you. The Friends view gains an A–Z index and a long-press preview. Join a community with "Ask to join", post from its Posts tab, and find it in search.
+• Privacy: in an end-to-end encrypted conversation, verify a contact's safety number by QR code, the thread tells you when their key changes or they add a device, and "Translate" works on your iPhone when it is able to. My Kernel, your locked vault, keeps photos, videos and posts: "Add to Kernel" with a long press.
+• Speed: a conversation gets ready as soon as your finger touches it and opens instantly, a post opens up to five times faster, and the (+) no longer freezes. Vibrations are kept for what matters. Several crashes are fixed, including one at launch on iOS 16 and 17.
+• Also: each type of conversation has its signature background, signing in fits on one screen and signing up takes two fields, and a story saves with all its decorations in one tap.
