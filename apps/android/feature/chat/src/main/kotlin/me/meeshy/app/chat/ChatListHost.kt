@@ -405,8 +405,8 @@ internal fun ChatListHost(
     PermissionFlowHost(storageAccess)
     val saveToGallery = rememberSaveToGallery()
     val kernelKeep = LocalKernelKeep.current
-    // #24445 — une pièce d'une conversation chiffrée n'a pas d'adresse en clair : le réseau n'en sert que le chiffré.
-    val kernelOffered = kernelKeepOffered() && !state.isEndToEnd
+    // #24445 — l'adresse en clair de chaque page, le modèle de l'aperçu la tient (PieceClearAddress), comme le menu.
+    val kernelOffered = kernelKeepOffered()
     pieceOverlay?.let { overlay ->
         MessagePieceOverlay(
             model = overlay,
@@ -427,7 +427,7 @@ internal fun ChatListHost(
             },
             kernelOffered = kernelOffered,
             onKeepInKernel = { attachmentId ->
-                overlay.pages.firstOrNull { it.attachmentId == attachmentId }?.kernelKeepRequest?.let { kernelKeep.keep(listOf(it)) }
+                overlay.kernelKeepRequest(attachmentId)?.let { kernelKeep.keep(listOf(it)) }
             },
             onForward = { attachmentId -> actions.openForwardPiece(overlay.messageId, attachmentId) },
             onDelete = { attachmentId -> actions.onPieceDelete(overlay.messageId, attachmentId) },

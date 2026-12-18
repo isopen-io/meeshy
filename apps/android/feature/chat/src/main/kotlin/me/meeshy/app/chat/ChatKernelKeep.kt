@@ -4,6 +4,7 @@ import me.meeshy.app.chat.piece.PiecePage
 import me.meeshy.core.kernel.keep.KernelKeepAddress
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeepSource
+import me.meeshy.sdk.model.piece.PieceClearAddress
 import me.meeshy.ui.component.bubble.BubbleAudio
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.BubbleFile
@@ -13,21 +14,21 @@ import me.meeshy.ui.component.bubble.BubbleImage
  * « Ajouter au Kernel » de la SEULE pièce d'une bulle (#24445, G1 et G8, miroir de `MessageExitTransport.keepInKernel`,
  * iOS) : son adresse EN CLAIR sur le réseau et ce que la bulle en sait. `null` — donc aucun verbe — pour plusieurs pièces,
  * une pièce scellée, protégée ou encore sur l'appareil : la garde ne lit que ce que le lecteur voit déjà. Une pièce
- * CHIFFRÉE n'a pas d'adresse en clair : le réseau n'en sert que le chiffré, que le Kernel garderait illisible.
+ * CHIFFRÉE n'a pas d'adresse en clair, et c'est [PieceClearAddress] qui le dit, pour la bulle comme pour l'aperçu.
  */
-internal val BubbleContent.onlyKernelKeepRequest: KernelKeepRequest?
-    get() {
-        if (menuPieces.size != 1 || isDeleted || isCiphered) return null
-        val request = images.singleOrNull()?.let(::imageRequest)
-            ?: files.singleOrNull()?.let(::fileRequest)
-            ?: audios.singleOrNull()?.let(::audioRequest)
-        return request?.takeIf { KernelKeepAddress.isFetchable(it.url) }
-    }
+internal fun BubbleContent.onlyKernelKeepRequest(conversationIsEndToEnd: Boolean): KernelKeepRequest? {
+    if (menuPieces.size != 1 || isDeleted) return null
+    if (!PieceClearAddress.isReadable(exitOffer, isEndToEndSealed || isEndToEndOpened, conversationIsEndToEnd)) return null
+    val request = images.singleOrNull()?.let(::imageRequest)
+        ?: files.singleOrNull()?.let(::fileRequest)
+        ?: audios.singleOrNull()?.let(::audioRequest)
+    return request?.takeIf { KernelKeepAddress.isFetchable(it.url) }
+}
 
-private val BubbleContent.isCiphered: Boolean
-    get() = isEndToEndSealed || isEndToEndOpened || exitOffer.isEncrypted
-
-/** La requête de la page AFFICHÉE de l'aperçu d'une pièce ; `null` pour une page protégée ou sans adresse en clair. */
+/**
+ * La requête d'une page de l'aperçu d'une pièce, telle que la page la sait ; `null` pour une page protégée ou sans adresse
+ * en clair. L'aperçu la remet derrière [PieceClearAddress] (`PieceOverlayModel.kernelKeepRequest`) : jamais lue seule.
+ */
 internal val PiecePage.kernelKeepRequest: KernelKeepRequest?
     get() {
         if (isProtected) return null

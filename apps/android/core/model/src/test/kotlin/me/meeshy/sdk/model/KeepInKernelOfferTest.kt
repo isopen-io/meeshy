@@ -5,6 +5,7 @@ import me.meeshy.sdk.model.MessageMenuEntries.Entry
 import me.meeshy.sdk.model.MessageMenuEntries.Facts
 import me.meeshy.sdk.model.MessageMenuEntries.Piece
 import me.meeshy.sdk.model.piece.MessagePieceTarget
+import me.meeshy.sdk.model.piece.PieceClearAddress
 import me.meeshy.sdk.model.piece.MessagePieceTarget.Action
 import org.junit.Test
 
@@ -58,9 +59,39 @@ class KeepInKernelOfferTest {
         assertThat(MessageMenuEntries.offers(facts(Piece.IMAGE).copy(isLive = false))).doesNotContain(Entry.KEEP_IN_KERNEL)
     }
 
+    /**
+     * La loi du MENU ne relit pas le régime : « la pièce a-t-elle une adresse en clair ? » arrive par [Facts.offersKernel],
+     * que l'hôte pose avec [PieceClearAddress] (témoins ci-dessous). Ce témoin ne dit PAS qu'une conversation chiffrée de
+     * bout en bout offre le verbe : aujourd'hui aucune pièce d'une telle conversation n'en a, donc aucun hôte ne l'offre.
+     */
     @Test
-    fun `an end-to-end conversation still offers it for a piece this phone reads in clear`() {
+    fun `the menu law leaves the clear address to its host, the conversation regime alone withholds nothing`() {
         assertThat(MessageMenuEntries.offers(facts(Piece.IMAGE).copy(conversationIsEndToEnd = true))).contains(Entry.KEEP_IN_KERNEL)
+    }
+
+    private val plainMessage = ApiMessage(id = "m1", conversationId = "c1", senderId = "u", content = "", attachments = listOf(ApiMessageAttachment(id = "a1", mimeType = "image/jpeg", fileUrl = "/f/a1.jpg")))
+
+    @Test
+    fun `a plain piece of a plain conversation has an address in clear`() {
+        assertThat(PieceClearAddress.isReadable(plainMessage, conversationIsEndToEnd = false)).isTrue()
+        assertThat(PieceClearAddress.isReadable(MessageExitOffer.Unrestricted, messageIsEndToEnd = false, conversationIsEndToEnd = false)).isTrue()
+    }
+
+    @Test
+    fun `no piece of an end-to-end conversation or message has one, sealed or opened`() {
+        assertThat(PieceClearAddress.isReadable(plainMessage, conversationIsEndToEnd = true)).isFalse()
+        assertThat(PieceClearAddress.isReadable(plainMessage.copy(isEncrypted = true, encryptionMode = "e2ee"), conversationIsEndToEnd = false)).isFalse()
+        assertThat(PieceClearAddress.isReadable(MessageExitOffer.Unrestricted, messageIsEndToEnd = true, conversationIsEndToEnd = false)).isFalse()
+    }
+
+    @Test
+    fun `a message or a piece said ciphered has none, even when the server reads it`() {
+        listOf("server", "hybrid", null).forEach { mode ->
+            assertThat(PieceClearAddress.isReadable(plainMessage.copy(isEncrypted = true, encryptionMode = mode), conversationIsEndToEnd = false)).isFalse()
+        }
+        val cipheredPiece = plainMessage.copy(attachments = plainMessage.attachments.map { it.copy(isEncrypted = true) })
+        assertThat(PieceClearAddress.isReadable(cipheredPiece, conversationIsEndToEnd = false)).isFalse()
+        assertThat(PieceClearAddress.isReadable(MessageExitOffer.Unrestricted.copy(isEncrypted = true), messageIsEndToEnd = false, conversationIsEndToEnd = false)).isFalse()
     }
 
     private fun piece(isProtected: Boolean = false, exits: MessageExitOffer = MessageExitOffer.Unrestricted, offersKernel: Boolean = true) =
