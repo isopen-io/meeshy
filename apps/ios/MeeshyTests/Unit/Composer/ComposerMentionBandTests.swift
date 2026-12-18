@@ -68,23 +68,31 @@ final class ComposerMentionBandTests: XCTestCase {
         XCTAssertEqual(occupant(panel: true, options: true, mentions: true, notice: true, emojis: ["🎂"]), .empty)
     }
 
-    // MARK: - Membres d'abord (loi 14)
+    // MARK: - Membres d'abord, sans libellé (F3, #24357)
 
     private func candidate(_ id: String) -> MentionCandidate {
         MentionCandidate(id: id, username: id, displayName: id.capitalized, avatarURL: nil)
     }
 
-    func test_sections_membresDAbord_puisContacts_ordreGarde() {
+    func test_ordered_membresDAbord_puisLesAutres_ordreGarde() {
         let list = ["c1", "m1", "c2", "m2"].map(candidate)
-        let sections = ComposerMentionSections(list, memberIds: ["m1", "m2"])
-        XCTAssertEqual(sections.members.map(\.id), ["m1", "m2"])
-        XCTAssertEqual(sections.contacts.map(\.id), ["c1", "c2"])
+        XCTAssertEqual(ComposerMentionOrder.ordered(list, memberIds: ["m1", "m2"]).map(\.id), ["m1", "m2", "c1", "c2"])
     }
 
-    func test_sections_sansMembreConnu_toutEstContact() {
-        let sections = ComposerMentionSections(["a", "b"].map(candidate), memberIds: [])
-        XCTAssertTrue(sections.members.isEmpty)
-        XCTAssertEqual(sections.contacts.map(\.id), ["a", "b"])
+    func test_ordered_sansMembreConnu_ordreDuServeurIntact() {
+        XCTAssertEqual(ComposerMentionOrder.ordered(["a", "b"].map(candidate), memberIds: []).map(\.id), ["a", "b"])
+    }
+
+    /// F3 : la rangée ne dit pas « Membres » ni « Contacts » — aucune
+    /// rubrique, aucun en-tête, une seule rangée de personnes.
+    func test_rangee_neRendAucunLibelleDeGroupe() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Main/Components/ComposerMentionBand.swift")
+        let source = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+        XCTAssertFalse(source.contains("composer.mention.section."), "la rangée des mentions ne porte aucun libellé de groupe")
+        XCTAssertFalse(source.contains(".isHeader"), "la rangée des mentions n'a pas d'en-tête")
+        XCTAssertTrue(source.contains("ComposerMentionOrder.ordered(controller.suggestions"), "la rangée rend la liste ordonnée d'un seul tenant")
     }
 
     // MARK: - La teinte d'une chip est celle de la PERSONNE (retour porteur du 2026-12-07)
@@ -154,7 +162,9 @@ final class ComposerMentionBandTests: XCTestCase {
     /// Un hôte qui n'offre pas les mentions n'a ni (@) ni chips (loi 8).
     func test_leArobase_nExisteQueSiLHoteOffreLesMentions() throws {
         let field = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift")
-        XCTAssertTrue(field.contains("ComposerFieldTrailingDoors(offersMentions: mentionSource != nil"))
+        XCTAssertTrue(field.contains("ComposerFieldTrailingDoors(offersMentions: placement.mention == .field"))
+        let line = try source("Meeshy/Features/Main/Components/UniversalComposerBar+OneLine.swift")
+        XCTAssertTrue(line.contains("mentions: mentionSource != nil"), "la loi de la ligne ne pose (@) que si l'hôte l'offre")
         let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
         XCTAssertTrue(layout.contains("mentions: mentionSource"))
     }
@@ -225,7 +235,8 @@ final class ComposerMentionBandTests: XCTestCase {
     /// l'hôte), jamais la teinte commune des icônes de la rangée.
     func test_leArobase_prendLAccentServi() throws {
         let field = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift")
-        XCTAssertTrue(field.contains("offersMentions: mentionSource != nil, accent: servedAccent"))
+        XCTAssertTrue(field.contains("offersMentions: placement.mention == .field, accent: servedAccent"),
+                      "le (@) du champ suit la loi de la ligne (#24353) et prend l'accent servi")
     }
 
     /// Le (@) ouvre la même liste que taper « @ », par la règle `opening`.
@@ -234,23 +245,21 @@ final class ComposerMentionBandTests: XCTestCase {
         XCTAssertTrue(field.contains("text = ComposerMentionTrigger.opening(text); focusTextField()"))
     }
 
-    /// La bande unique se monte à l'emplacement des options de l'éphémère,
-    /// AU-DESSUS de la rangée d'outils, et plus dans la rangée du champ.
-    func test_laBandeUnique_seMonteAuDessusDeLaRangeeDOutils() throws {
+    /// La bande unique se monte AU-DESSUS de la ligne (#24353, A1 : plus de
+    /// rangée d'outils), et le menu de la baguette passe par elle.
+    func test_laBandeUnique_seMonteAuDessusDeLaLigne() throws {
         let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
         guard let band = layout.range(of: "ComposerFieldBand("),
-              let toolbar = layout.range(of: "                topToolbar\n") else {
-            return XCTFail("La bande ou la rangée d'outils n'est pas montée.")
+              let line = layout.range(of: "            composerRow\n") else {
+            return XCTFail("La bande ou la ligne n'est pas montée.")
         }
-        XCTAssertTrue(band.lowerBound < toolbar.lowerBound, "La bande se pose AU-DESSUS de la rangée d'outils.")
+        XCTAssertTrue(band.lowerBound < line.lowerBound, "La bande se pose AU-DESSUS de la ligne.")
         XCTAssertEqual(layout.components(separatedBy: "ComposerFieldBand(").count, 2, "Une seule bande.")
         let options = try XCTUnwrap(layout.range(of: "var toolOptions: some View {"), "Les options d'outil sont confiées à la bande.")
-        for (opening, label) in [("if showEphemeralPicker {", "l'éphémère"), ("if showEffectsPanel {", "les effets"),
-                                 ("if showPermanentEffectsPicker {", "les effets permanents")] {
-            let sites = layout.ranges(of: opening)
-            XCTAssertEqual(sites.count, 1, "Les options de \(label) ne se montent qu'une fois.")
-            XCTAssertTrue(sites.allSatisfy { $0.lowerBound > options.lowerBound }, "Les options de \(label) passent par la bande.")
-        }
+        let sites = layout.ranges(of: "wandMenu")
+        XCTAssertEqual(sites.count, 1, "Le menu de la baguette ne se monte qu'une fois.")
+        XCTAssertTrue(sites.allSatisfy { $0.lowerBound > options.lowerBound }, "Le menu de la baguette passe par la bande.")
+        XCTAssertFalse(layout.contains("topToolbar"), "Plus de rangée d'outils (A1).")
     }
 
     /// Plus rien à droite du champ que l'envoi (décision 6 du 2026-12-07).

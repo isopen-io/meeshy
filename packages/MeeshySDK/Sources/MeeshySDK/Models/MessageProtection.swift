@@ -3,7 +3,7 @@ import Foundation
 /// Le vocabulaire VISUEL des protections de message — **un pictogramme par
 /// sens, et c'est celui du COMPOSEUR** (#7452).
 ///
-/// L'utilisateur choisit la protection dans `EffectsPickerView` et dans la
+/// L'utilisateur choisit la protection dans le menu de la baguette (`ComposerWandMenu`) de la
 /// barre du composeur ; c'est là qu'il apprend le mot et l'image. Les faire
 /// diverger à la lecture oblige à réapprendre à chaque écran — dimension 6,
 /// « même mot, même icône ».

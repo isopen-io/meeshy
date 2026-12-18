@@ -37,7 +37,7 @@ extension UniversalComposerBar {
             ComposerAddPanelView(seed: addPanelSeed, wiring: addPanelWiring(gallery: gallery), verb: panelSendVerb,
                                  selection: $drawerSelection.tab,
                                  surface: style == .dark ? .onMedia : .theme, tint: servedAccent,
-                                 accentHex: servedAccentHex, isDark: style == .dark,
+                                 accentHex: servedAccentHex, isDark: style == .dark, wholeGallery: panelDetent == .gallery,
                                  onClosePanel: { closeAttachMenu() }) {
                 mediaPanelGrabHandle
             } recents: {
@@ -177,6 +177,7 @@ extension UniversalComposerBar {
     var attachButton: some View {
         ComposerPlusButton(isOpen: showAttachOptions, count: plusCount, tint: servedAccent, iconColor: iconTint,
                            rotation: attachRotation) {
+            guard ComposerCameraPress.tapOpensCamera(longPressFired: oneLine.plusHeld) else { return oneLine.plusHeld = false }
             onAnyInteraction?()
             HapticFeedback.light()
             guard !showAttachOptions else { return handPanelToKeyboard() }

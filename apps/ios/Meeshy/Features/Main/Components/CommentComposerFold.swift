@@ -50,8 +50,10 @@ nonisolated enum ConversationComposerFold {
     /// (écran 10 de la barre, `vues/Panneau.png` ; décision 19).
     static let foldSurvivesPanel = false
 
-    static func offersFoldButton(presentation: StoryComposerFold.Presentation, isComposing: Bool) -> Bool {
-        StoryComposerFold.offersFoldButton(presentation: presentation) && !isComposing
+    /// En écrivant aussi : le glissé vers le bas réduit la barre focalisée (#24354, D1) — plus aucun ⌄ ne
+    /// s'affiche au repos, le repli ne gêne donc pas la frappe.
+    static func offersFoldButton(presentation: StoryComposerFold.Presentation) -> Bool {
+        StoryComposerFold.offersFoldButton(presentation: presentation)
     }
 
     /// Une saisie qui commence sur une barre repliée la rouvre.
@@ -88,8 +90,8 @@ struct ComposerFoldWording {
 /// l'hôte. La démonter jetterait le brouillon.
 struct CommentComposerFoldModifier: ViewModifier {
     let isReplying: Bool
-    /// On écrit ou on enregistre : le ⌄ s'efface (#9955). Toujours `false`
-    /// dans un espace commentaire, dont le ⌄ reste visible clavier levé.
+    /// On écrit ou on enregistre : une barre repliée se rouvre (#9955). Toujours
+    /// `false` dans un espace commentaire.
     var isComposing: Bool = false
     var wording: ComposerFoldWording = .comment
     /// Un espace commentaire garde son ⌄ panneau ouvert ; la conversation, non.
@@ -98,6 +100,7 @@ struct CommentComposerFoldModifier: ViewModifier {
     var memoryKey: String? = nil
     var memory: ConversationComposerFoldMemoryProviding? = nil
     @State private var userFolded = false
+    @State private var pending = false
 
     func body(content: Content) -> some View {
         let isFolded = StoryComposerFold.presentation(userFolded: userFolded, isReplying: isReplying) == .folded
@@ -120,6 +123,7 @@ struct CommentComposerFoldModifier: ViewModifier {
                 .accessibilityHidden(isFolded)
         }
         .animation(.spring(response: 0.32, dampingFraction: 0.82), value: isFolded)
+        .onPreferenceChange(ComposerPendingContentKey.self) { pending = $0 }
         .adaptiveOnChange(of: isComposing) { _, composing in
             guard ConversationComposerFold.reopens(userFolded: userFolded, isComposing: composing) else { return }
             setFolded(false)
@@ -136,8 +140,7 @@ struct CommentComposerFoldModifier: ViewModifier {
     }
 
     private func foldControl(isFolded: Bool) -> ComposerFoldControl? {
-        guard ConversationComposerFold.offersFoldButton(presentation: isFolded ? .folded : .expanded,
-                                                        isComposing: isComposing) else { return nil }
+        guard ConversationComposerFold.offersFoldButton(presentation: isFolded ? .folded : .expanded) else { return nil }
         return ComposerFoldControl(
             symbol: StoryComposerFold.foldSymbol,
             label: wording.fold,
@@ -164,10 +167,30 @@ struct CommentComposerFoldModifier: ViewModifier {
                 .foregroundStyle(.primary)
                 .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
                 .adaptiveLiquidGlass(in: Circle(), interactive: true)
+                .overlay(alignment: .topTrailing) { if pending { ComposerPendingDot() } }
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
         .accessibilityLabel(wording.unfold)
+        .accessibilityValue(pending ? ComposerPendingDot.label : "")
+    }
+}
+
+/// Le point violet de la barre réduite (D3) : un contenu attend d'être envoyé.
+struct ComposerPendingDot: View {
+    static let side: CGFloat = 10
+
+    static var label: String {
+        String(localized: "composer.pending", defaultValue: "Message en attente", bundle: .main)
+    }
+
+    var body: some View {
+        Circle()
+            .fill(MeeshyColors.indigo500)
+            .frame(width: Self.side, height: Self.side)
+            .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 1.5))
+            .accessibilityHidden(true)
+            .transition(.scale.combined(with: .opacity))
     }
 }

@@ -53,6 +53,7 @@ struct ComposerToolbarSurvivorRow<Fold: View>: View {
 struct ComposerFieldTrailingDoors<Language: View>: View {
     let offersMentions: Bool
     let accent: Color
+    var mostActive: ComposerMostActiveMentions? = nil
     let onMention: () -> Void
     @ViewBuilder let language: Language
 
@@ -60,7 +61,7 @@ struct ComposerFieldTrailingDoors<Language: View>: View {
         HStack(spacing: 0) {
             if offersMentions {
                 // Sa cible de 44 pt déborde du champ sans le grandir : la capsule garde la cote du (+).
-                ComposerMentionDoor(accent: accent, action: onMention)
+                ComposerMentionDoor(accent: accent, mostActive: mostActive, action: onMention)
                     .padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.controlSide) / 2)
             }
             language

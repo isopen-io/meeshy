@@ -111,11 +111,14 @@ struct ComposerTrailingActions: View {
     /// Le clavier que la barre observe déjà : Envoyer ne paraît que sans clavier logiciel (#23181).
     @ObservedObject var keyboard: KeyboardObserver = .idle
     let sticker: ComposerStickerSuggestion.Pick?
+    /// Le sticker générique quand l'emoji a quitté le champ (#24353, C1) : il cède à Envoyer comme le suggéré.
+    var stickerDoor = false
     let tint: Color
     let secondary: Color
     let isEnabled: Bool
     let onOpenSticker: () -> Void
     var onInstants: () -> Void = {}
+    var onEmojiRail: () -> Void = {}
     let onTextStickers: (() -> Void)?
     var scalesText = false
     /// Le palier de taille du texte en attente (#23152) : le glissé le prévisualise, l'envoi le transmet.
@@ -125,7 +128,7 @@ struct ComposerTrailingActions: View {
     var body: some View {
         let shown = ComposerSendVisibility.visible(
             items, softwareKeyboardShown: ComposerSendVisibility.softwareKeyboardShown(keyboardHeight: keyboard.height),
-            hasSticker: sticker != nil)
+            hasSticker: sticker != nil || stickerDoor, emojiKeyboard: keyboard.isEmojiKeyboard)
         Group { actions(shown) }
             .meeshyMotion(.rise, value: shown)
     }
@@ -134,6 +137,14 @@ struct ComposerTrailingActions: View {
     private func actions(_ items: [ComposerTrailingSlot.Item]) -> some View {
         if let sticker, items.contains(.sticker) {
             ComposerSuggestedStickerButton(pick: sticker, onOpen: onOpenSticker, onInstants: onInstants)
+        } else if stickerDoor, items.contains(.sticker) {
+            // C3 : toucher pose la rangée d'emojis, l'appui long ouvre le panneau en grand.
+            ComposerHoldButton(label: String(localized: "composer.attach.sticker", defaultValue: "Sticker", bundle: .main),
+                               holdName: String(localized: "composer.emoji.large", defaultValue: "Ouvrir les emojis en grand", bundle: .main),
+                               onTap: onEmojiRail, onHold: onOpenSticker) {
+                ComposerGlassDoorGlyph(symbol: ComposerDrawerTab.stickers.systemImage, tint: tint)
+            }
+            .meeshyPopTransition()
         }
         if items.contains(.send) {
             ComposerSendButton(tint: tint, secondary: secondary, isEnabled: isEnabled, scalesText: scalesText,

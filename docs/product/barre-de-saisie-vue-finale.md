@@ -2,6 +2,8 @@
 
 > **Proposition du 2026-12-05, révisée par le porteur le 2026-12-06** (lois 9 à 13, loi 4 remplacée), **complétée par ses décisions du 2026-12-06** (section ci-dessous, lois 14 et 15, écrans 3 bis, 13 et 14). Elle porte sur la barre de saisie des messages (`UniversalComposerBar` sur iOS, ses miroirs Android et web). L'ÉTAT des tâches vit dans les issues du jalon [#312](https://github.com/isopen-io/meeshy/milestone/312), jamais ici. La référence est iOS.
 
+> **2026-12-17 — la barre passe sur UNE ligne** : [`barre-de-saisie-une-ligne/`](barre-de-saisie-une-ligne/README.md) supersède les lois 2, 3 et 5 ci-dessous et amende les décisions 15 et 18. Ses critères d'acceptation font foi là où les deux divergent.
+
 - Sources des planches (une par écran) : [`barre-de-saisie-vue-finale/src/`](barre-de-saisie-vue-finale/src/)
 - Captures : [`barre-de-saisie-vue-finale/vues/`](barre-de-saisie-vue-finale/vues/). Elles se régénèrent, aucune n'est posée à la main : `python3 docs/product/barre-de-saisie-vue-finale/build.py` puis `node docs/product/barre-de-saisie-vue-finale/capture.js`.
 - Cadrage du canevas : [`barre-de-saisie-vue-finale/canvas.json`](barre-de-saisie-vue-finale/canvas.json)

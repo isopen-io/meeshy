@@ -255,11 +255,11 @@ final class EndToEndConversationCommands: ConversationCommandProviding {
     }
     func editMessage(
         messageId: String, serverId: String, content: String, originalContent: String?,
-        beforeOptimisticWrite: () -> Void
+        originalLanguage: String?, beforeOptimisticWrite: () -> Void
     ) async -> ConversationCommandFailure? {
         await base.editMessage(
             messageId: messageId, serverId: serverId, content: content, originalContent: originalContent,
-            beforeOptimisticWrite: beforeOptimisticWrite
+            originalLanguage: originalLanguage, beforeOptimisticWrite: beforeOptimisticWrite
         )
     }
     func compensate(_ payload: OfflineRetryExhausted, currentUserId: String, serverId: (String) -> String) async {

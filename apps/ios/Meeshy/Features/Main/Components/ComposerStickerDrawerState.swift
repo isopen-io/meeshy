@@ -169,6 +169,11 @@ struct ComposerDrawerSelection: Equatable {
                                 kernelVerdict: current.kernelVerdict)
     }
 
+    /// L'appui long sur l'emoji ou le sticker de la ligne ouvre le panneau d'emojis en grand (#24353, C3, F2).
+    static func emojis(keeping current: ComposerDrawerSelection) -> ComposerDrawerSelection {
+        ComposerDrawerSelection(tab: .emoji, recents: current.recents, kernelVerdict: current.kernelVerdict)
+    }
+
     /// L'appui long sur le sticker de la barre ouvre Stickers sur la vue des Instants, au premier onglet (#23220).
     static func instants(keeping current: ComposerDrawerSelection) -> ComposerDrawerSelection {
         ComposerDrawerSelection(tab: .stickers, stickerFilter: .instant, recents: current.recents,
