@@ -19,6 +19,16 @@ import MeeshySDK
 
 extension UniversalComposerBar {
 
+    // ========================================================================
+    // MARK: - Ephemeral Duration Picker
+    // ========================================================================
+
+    /// Le rail des durées de l'éphémère, dans la bande (#8303, #24574).
+    var ephemeralDurationPicker: some View {
+        ComposerEphemeralDurationRail(choice: ephemeralChoice, offTint: iconTint, selectedFill: servedAccent,
+                                      dark: style == .dark || isDark)
+    }
+
     /// Le rail qui s'ouvre au-dessus de la barre d'outils garde cette marge
     /// avec le bord HAUT du verre (#7966).
     static let railTopInset: CGFloat = 8

@@ -95,7 +95,7 @@ struct ComposerGlassDoorGlyph: View {
         Image(systemName: symbol)
             .font(.callout.weight(ComposerGlassDoors.glyphWeight))
             .foregroundColor(tint)
-            .frame(width: 30, height: 30)
+            .frame(width: min(width, 30), height: 30)
             .frame(width: width, height: ComposerBottomClearance.doorDiameter)
             .contentShape(Rectangle())
     }
@@ -123,7 +123,7 @@ struct ComposerCameraDoorButton: View {
 
     var body: some View {
         Button(action: tap) {
-            ComposerGlassDoorGlyph(symbol: symbol, tint: tint)
+            ComposerGlassDoorGlyph(symbol: symbol, tint: tint, width: ComposerBarMetrics.fieldDoorWidth)
         }
         .buttonStyle(.plain)
         .padding(.vertical, -7)
