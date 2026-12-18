@@ -85,12 +85,17 @@ struct CallBubbleView: View {
         hasLeft ? nil : ending
     }
 
+    /// La vignette de l'appel en cours, ou celle qui dit sa fin (#24389).
+    private func isBubbleOrFarewellShown() -> Bool {
+        showsLiveBubble || farewell != nil
+    }
+
     private var placementEdge: BubbleHorizontalEdge { farewell?.edge ?? callManager.bubbleEdge }
     private var placementFraction: CGFloat { farewell?.verticalFraction ?? callManager.bubbleVerticalFraction }
 
     var body: some View {
         ZStack {
-            if showsLiveBubble || isHandingOff || farewell != nil {
+            if isBubbleOrFarewellShown() || isHandingOff {
                 GeometryReader { geometry in
                     bubbleCluster(in: geometry)
                         .position(bubbleCenter(in: geometry, size: CallBubbleGestureResolver.interpolatedSize(progress: currentProgress)))
