@@ -35,6 +35,9 @@ public enum class RecordKind(public val tag: String) {
 
     /** Une suppression pour tous demandée ici, dont le signal n'est pas encore accepté : rejouée au lancement (#24343). */
     PENDING_DELETION("pendingDeletion"),
+
+    /** Un appareil d'un contact dont le numéro de sécurité a été comparé par QR, et la clé comparée (#12520, #24451). */
+    VERIFIED_PEER_IDENTITY("verifiedPeerIdentity"),
 }
 
 /** Une lecture cohérente du coffre. */

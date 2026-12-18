@@ -262,7 +262,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
                     onClick = openFrom { sheets.encryption = true },
                 ),
             )
-            if (ConversationSecurityRow.showsSafetyNumber(!state.isGroup, encryptionRegime)) {
+            if (ConversationSecurityRow.safetyNumberPeer(state.isKnownDirect, encryptionRegime, state.directPeerUserId) != null) {
                 add(
                     ConversationInfoEntry(
                         icon = MeeshyIcons.LockFilled,
@@ -341,8 +341,10 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
         )
     }
 
-    if (sheets.securityVerification) {
+    val safetyNumberPeer = state.directPeerUserId?.takeIf { state.isKnownDirect && state.isEndToEnd }
+    if (sheets.securityVerification && safetyNumberPeer != null) {
         SecurityVerificationSheet(
+            peerUserId = safetyNumberPeer,
             conversationName = state.conversationTitle ?: stringResource(R.string.chat_conversation_info_title),
             onDismiss = { sheets.securityVerification = false },
         )
