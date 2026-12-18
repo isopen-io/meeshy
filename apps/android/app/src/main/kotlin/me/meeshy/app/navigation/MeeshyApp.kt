@@ -62,6 +62,7 @@ import me.meeshy.app.upgrade.UpgradeGateHost
 import me.meeshy.app.upgrade.UpgradeRequiredViewModel
 import me.meeshy.sdk.chrome.FloatingButtonPositionStore
 import me.meeshy.sdk.model.call.CallLinkRequest
+import me.meeshy.sdk.model.call.CallVignetteTier
 import me.meeshy.sdk.model.rootnav.RootRoute
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -214,6 +215,8 @@ fun MeeshyApp(
     ShareLaunchHost(navController) {
     // #19701 — l'appel réduit a deux pas, la capsule puis la vignette ; rouvrir l'appel rend la capsule.
     var callVignette by rememberSaveable { mutableStateOf(false) }
+    // #24472 — la taille de la vignette tient d'une réduction à l'autre (iOS `CallManager.bubbleSizeTier`).
+    var callVignetteTier by rememberSaveable { mutableStateOf(CallVignetteTier.SMALL) }
     val callReduced = CallPillPresenter.shouldShow(callStatus, onCallScreen) ||
         CallInAppBannerRule.showsStowedPill(callStatus, onCallScreen, bannerStowed)
     LaunchedEffect(callReduced) { if (!callReduced) callVignette = false }
@@ -344,7 +347,7 @@ fun MeeshyApp(
         )
 
         // #19701 — la vignette de l'appel réduit, au-dessus de la navigation, des bannières et des calques de l'app.
-        if (callReduced && callVignette) MinimizedCallVignette(callViewModel, navController)
+        if (callReduced && callVignette) MinimizedCallVignette(callViewModel, navController, callVignetteTier, onTierChange = { callVignetteTier = it })
 
         // #24265 — la demande d'enregistrement quand l'appel n'est pas en grand : feuille ici, notification en arrière-plan.
         val callParticipantNames by remember(callViewModel) { callViewModel.state.map { it.participantNames }.distinctUntilChanged() }
