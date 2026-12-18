@@ -33,6 +33,16 @@ describe('les onze fonds signature vivent dans le pack Essentiels, que personne 
     });
   });
 
+  it('chaque tracé reste un murmure lisible, entre 0,06 et 0,12 : aucun client ne rend un fond invisible', () => {
+    SIGNATURE_WALLPAPER_KEYS.forEach((key) => {
+      const file = JSON.parse(readFileSync(join(DIR, `wallpapers/signature/${key}.json`), 'utf8')) as { tile?: { paths: readonly { opacity: number }[] } };
+      (file.tile?.paths ?? []).forEach((path) => {
+        expect(path.opacity, key).toBeGreaterThanOrEqual(0.06);
+        expect(path.opacity, key).toBeLessThanOrEqual(0.12);
+      });
+    });
+  });
+
   it('chaque fond passe le contrat d’un fond, et le pack entier passe celui d’un pack de fonds', () => {
     essentiels?.designs.forEach((design) => expect(parseAppearanceDesign(design, 'wallpaper'), design.key).not.toBeNull());
     expect(parseAppearancePackContract({ domain: 'wallpaper', designs: essentiels?.designs })?.designs).toHaveLength(15);

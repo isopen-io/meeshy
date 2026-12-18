@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 from svgelements import Arc, Close, CubicBezier, Line, Matrix, Move, Path, QuadraticBezier, Circle, Ellipse, Polygon, Polyline, SimpleLine
 
 MAX_PATHS, MAX_PATH, MAX_TOTAL, MAX_OPACITY, MAX_TILE = 24, 4000, 24000, 0.12, 512
+MIN_OPACITY = 0.06  # le murmure le plus bas qu'un client rend encore lisible (plancher du rendu Android)
 SVG_NS = '{http://www.w3.org/2000/svg}'
 
 # Les rôles : l'encre de la marque reste l'encre ; les teintes de Facettes suivent l'accent de la conversation.
@@ -160,6 +161,8 @@ def build(name, folder, spec):
         items += [(*shape, layer) for shape in found]
     w, h = size
     k = 0.5 if max(w, h) > MAX_TILE else 1.0  # rangée à demi-taille, rendue à l'échelle 2 : chiffres plus courts, même dessin
+    painted = [it[3] for it in items if not it[4].startswith('url(')]
+    lift = max(1.0, MIN_OPACITY / min(painted)) if painted else 1.0  # un dessin trop pâle se relève en bloc : la hiérarchie des tracés tient
     kept = []
     for geometry, fill, width, opacity, color, dot, layer in items:
         x0, y0, x1, y1 = geometry.bbox()
@@ -174,7 +177,7 @@ def build(name, folder, spec):
         # L'ordre de sacrifice : la couche lointaine d'abord, les motifs ensuite au hasard, la trame jamais.
         tier = 0 if layer == spec.get('first') else 2 if dot and spec.get('keep_dots') else 1
         motif = (tier, round(cx / 4), round(cy / 4))
-        op = round(min(opacity, MAX_OPACITY) / 0.005) * 0.005
+        op = max(MIN_OPACITY, round(min(opacity * lift, MAX_OPACITY) / 0.005) * 0.005)
         wid = None if fill else max(0.3, round(width * k / 0.1) * 0.1)
         kept.append({'d': compact(halved(geometry, k)), 'role': role, 'opacity': round(op, 3), 'width': wid, 'motif': motif})
     return pack(name, kept, (w * k, h * k), 1 / k, spec)
