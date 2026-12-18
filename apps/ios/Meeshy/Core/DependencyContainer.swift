@@ -113,6 +113,8 @@ final class DependencyContainer {
         // d'une conversation apprise chiffrée de bout en bout.
         ConversationSyncEngine.shared.conversationSeals = MessageStoreSession.rememberedConversationSeals
 
+        Self.guardAnnouncedRemovals(router: router)
+
         // Le message précédent qui reprend la ligne de liste après une suppression relit ici ses traductions, sans
         // réseau : le modèle de message du cache n'en porte pas.
         ConversationSyncEngine.shared.messageTranslationsReader = { [router] messageId in
@@ -129,6 +131,21 @@ final class DependencyContainer {
     let storeDirectory: URL
 
     /// La base qui revient au compte ACTIF — utilisateur + environnement.
+    /// #24493 — une conversation annoncée retirée (`conversation:deleted`, `conversation:obsoleted`, synchro) garde
+    /// son fil en cache et ses lignes si elle est chiffrée de bout en bout ; sans base, rien ne s'oublie.
+    private static func guardAnnouncedRemovals(router: MessageStoreRouter) {
+        Task {
+            await CacheCoordinator.shared.guardAnnouncedRemovals(
+                remembered: MessageStoreSession.rememberedConversationSeals,
+                relinquish: { conversationId in
+                    guard let session = router.session(ownedBy: ConversationSyncEngine.currentSyncOwner) else { return nil }
+                    return try? await RevokedAccessStore(persistence: session.messagePersistence)
+                        .relinquish(conversationId: conversationId)
+                }
+            )
+        }
+    }
+
     static func activeAccountStoreKey() -> MessageStoreAccountKey? {
         MessageStoreAccountKey(
             userId: AuthManager.shared.activeAccountId,

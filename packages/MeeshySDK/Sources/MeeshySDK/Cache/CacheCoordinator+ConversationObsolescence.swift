@@ -6,9 +6,11 @@ import Combine
 extension CacheCoordinator {
 
     /// `conversation:obsoleted` : un administrateur a effacé le contenu pour
-    /// tous. La ligne quitte la liste persistée, ses messages et son index de
-    /// médias partent avec elle — rien de ce contenu ne survit sur l'appareil.
-    /// Le store en mémoire est vidé par `ConversationStoreSocketBridge`.
+    /// tous. La ligne quitte la liste persistée ; ses messages et son index de
+    /// médias partent avec elle, sauf ceux d'une conversation chiffrée de bout
+    /// en bout, que l'annonce non signée ne détruit pas (#24493,
+    /// `AnnouncedConversationRemoval`). Le store en mémoire est vidé par
+    /// `ConversationStoreSocketBridge`.
     func subscribeToConversationObsolescence() {
         let lane = OrderedEventLane()
         lane.store(in: &cancellables)
@@ -24,7 +26,6 @@ extension CacheCoordinator {
                 rows.filter { $0.id != conversationId }
             }
         }
-        await messages.invalidate(for: conversationId)
-        await invalidateConversationMedia(conversationId: conversationId)
+        await forgetAnnouncedRemoval(of: conversationId, listed: list)
     }
 }
