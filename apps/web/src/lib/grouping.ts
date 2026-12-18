@@ -1,6 +1,9 @@
 import type { Message } from './api/types';
 import { currentInterfaceLanguage } from './interface-language';
+import { protectionOf } from './reading-mode/protection';
+import { endToEndSealed } from './view/end-to-end-sealed';
 import { isSystemMessage } from './view/message-badges';
+import { translatedLanguagesOf } from './view/message';
 import { voicemailsUnderTheirCall } from './view/voicemail-placement';
 import type { StickerFusionView } from './stickers/sticker-duos';
 
@@ -72,13 +75,48 @@ export type PlacedMessage = {
   readonly opensDay: string | null;
   /** Ce message complète une moitié de sticker : il montre leur FUSION (#22853). */
   readonly fusion?: StickerFusionView;
+  /**
+   * LES DRAPEAUX DE LA SUITE (#24663) — posés par `place()` sur CHAQUE rangée :
+   * les ids de toute la suite sur son DERNIER message TRADUISIBLE, `null`
+   * ailleurs. Absent (rangée composée à la main) ⇒ la queue porte. Lire par
+   * `carriesGroupFlags`, jamais directement.
+   */
+  readonly flagGroup?: readonly string[] | null;
 };
 
 export type PlaceOptions = {
   readonly locale: string;
   readonly labels?: DayLabels;
   readonly timeZone?: string;
+  /** L'horloge de la protection (un éphémère échu ne porte rien) ; `Date.now()` sinon. */
+  readonly now?: number;
 };
+
+/** Cette rangée porte-t-elle la bande de drapeaux de sa suite ? (#24663) */
+export const carriesGroupFlags = (row: PlacedMessage): boolean =>
+  row.flagGroup === undefined ? row.tail : row.flagGroup !== null;
+
+/**
+ * UN MESSAGE QUI MONTE DES DRAPEAUX — traduit (texte ou piste audio) et lu en
+ * clair : la loi du pied (`mountsBottomLine`) vue d'avant le rendu. Un sticker,
+ * un emoji seul, un média sans texte, un message voilé, supprimé ou scellé n'en
+ * montre aucun, et ne peut donc pas porter ceux de sa suite.
+ */
+const offersLanguageFlags = (message: Message, now: number): boolean =>
+  translatedLanguagesOf(message).length > 0 && protectionOf(message, now) === 'standard' && !endToEndSealed(message);
+
+/** Les drapeaux d'une suite, sur son dernier message traduisible (#24663 ; iOS : `isLastInGroup` seul les perdait). */
+function withFlagGroups(rows: readonly PlacedMessage[], now: number): readonly PlacedMessage[] {
+  const runEnds = rows.flatMap((row, i) => (row.tail ? [i] : []));
+  const carrierOf = new Map<number, readonly string[]>();
+  runEnds.forEach((end, k) => {
+    const start = k === 0 ? 0 : (runEnds[k - 1] ?? -1) + 1;
+    const run = rows.slice(start, end + 1);
+    const last = run.map((row) => offersLanguageFlags(row.message, now)).lastIndexOf(true);
+    if (last >= 0) carrierOf.set(start + last, run.map((row) => row.message.id));
+  });
+  return rows.map((row, i) => ({ ...row, flagGroup: carrierOf.get(i) ?? null }));
+}
 
 /**
  * LA FUSION DU FIL (revue-correction #5813, défaut majeur 5) — `place()`,
@@ -107,7 +145,7 @@ export function mergeTimeline(confirmed: readonly Message[], pending: readonly M
 }
 
 export function place(messages: readonly Message[], options: PlaceOptions): readonly PlacedMessage[] {
-  return messages.map((message, i) => {
+  const rows = messages.map((message, i) => {
     const previous = messages[i - 1];
     const next = messages[i + 1];
     return {
@@ -120,6 +158,7 @@ export function place(messages: readonly Message[], options: PlaceOptions): read
           : dayLabel(message.createdAt, options),
     };
   });
+  return withFlagGroups(rows, options.now ?? Date.now());
 }
 
 /**

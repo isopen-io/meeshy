@@ -181,7 +181,7 @@ extension MessageListViewController {
         // selection keys by `message.id`, which IS the local id for a not-yet
         // acked optimistic row. Fall back to the raw key — non-existent items
         // are filtered against the snapshot below anyway.
-        let localIds = serverIds.map { self.serverIdToLocalId[$0] ?? $0 }
+        let localIds = MessageGroupFlagCarrier.redrawLocalIds(serverIds.map { self.serverIdToLocalId[$0] ?? $0 }, in: store)
         guard !localIds.isEmpty else { return }
 
         var snapshot = dataSource.snapshot()

@@ -30,14 +30,14 @@ final class FocalMetaColumnTests: XCTestCase {
     /// La méta partie en colonne, la justification tombe avec elle.
     func test_sansDrapeauNiReaction_aucuneLigneBasse() {
         XCTAssertFalse(FocalMetaColumn.mountsBottomLine(
-            hasTranslation: false, isBlurred: false, isLastInGroup: true, hasReactions: false))
+            hasTranslation: false, isBlurred: false, carriesGroupFlags: true, hasReactions: false))
     }
 
     /// Une traduction sur la FIN d'un groupe porte les drapeaux (#3919) — la
     /// ligne existe alors, et elle a quelque chose à montrer.
     func test_uneTraductionEnFinDeGroupe_monteLaLigne() {
         XCTAssertTrue(FocalMetaColumn.mountsBottomLine(
-            hasTranslation: true, isBlurred: false, isLastInGroup: true, hasReactions: false))
+            hasTranslation: true, isBlurred: false, carriesGroupFlags: true, hasReactions: false))
     }
 
     /// **Jamais de drapeau EN CLAIR sur un message protégé** (revue
@@ -46,25 +46,25 @@ final class FocalMetaColumnTests: XCTestCase {
     /// garde, sans quoi l'extraction l'aurait perdue en route.
     func test_unMessageVOILE_neMontePasSesDrapeaux() {
         XCTAssertFalse(FocalMetaColumn.mountsBottomLine(
-            hasTranslation: true, isBlurred: true, isLastInGroup: true, hasReactions: false))
+            hasTranslation: true, isBlurred: true, carriesGroupFlags: true, hasReactions: false))
     }
 
     /// UN SEUL jeu de drapeaux par groupe, sur son DERNIER message (#3919).
     func test_uneTraductionHorsFinDeGroupe_neMontePas() {
         XCTAssertFalse(FocalMetaColumn.mountsBottomLine(
-            hasTranslation: true, isBlurred: false, isLastInGroup: false, hasReactions: false))
+            hasTranslation: true, isBlurred: false, carriesGroupFlags: false, hasReactions: false))
     }
 
     /// Les réactions restent HORS voile — parité bulle historique : un message
     /// voilé sans drapeau garde quand même sa ligne si on y a réagi.
     func test_desReactionsSurUnMessageVOILE_montentQuandMemeLaLigne() {
         XCTAssertTrue(FocalMetaColumn.mountsBottomLine(
-            hasTranslation: true, isBlurred: true, isLastInGroup: true, hasReactions: true))
+            hasTranslation: true, isBlurred: true, carriesGroupFlags: true, hasReactions: true))
     }
 
     func test_desReactionsSeules_montentLaLigne() {
         XCTAssertTrue(FocalMetaColumn.mountsBottomLine(
-            hasTranslation: false, isBlurred: false, isLastInGroup: false, hasReactions: true))
+            hasTranslation: false, isBlurred: false, carriesGroupFlags: false, hasReactions: true))
     }
 
     // MARK: - La largeur RÉSERVÉE

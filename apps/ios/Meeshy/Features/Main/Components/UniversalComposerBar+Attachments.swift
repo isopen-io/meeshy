@@ -257,7 +257,8 @@ extension UniversalComposerBar {
     }
 
     var stickerOffered: Bool {
-        ComposerStickerSuggestion.isOffered(showsAttachment: resolvedShowAttachment,
+        // (+) caché, la feuille de stickers de l'hôte reste un chemin : la porte Sticker y mène (#24651, F2).
+        ComposerStickerSuggestion.isOffered(showsAttachment: resolvedShowAttachment || resolvedOnStickerPicker != nil,
                                             servesStickers: drawerOffer.sticker, isEditing: isEditMode)
     }
 
@@ -274,6 +275,7 @@ extension UniversalComposerBar {
     /// Le panneau s'ouvre EN LIGNE sur Stickers, au filtre qu'appelle le sticker.
     func openStickerDrawer() {
         onAnyInteraction?()
+        guard resolvedShowAttachment else { resolvedOnStickerPicker?(); return }
         drawerSelection = .stickers(keeping: drawerSelection)
         if !showAttachOptions { showAttachmentCarousel(true) }
     }

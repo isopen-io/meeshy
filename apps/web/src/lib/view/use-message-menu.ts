@@ -69,6 +69,7 @@ import { useMessagePin, type MessagePinEntry } from './use-message-pin';
 import { useMessageReport } from './use-message-report';
 import { useMessageStar, type MessageStarEntry } from './use-message-star';
 import { focusTargetAfterRemoval } from './removal-focus';
+import { pickDisplayLanguage } from './display-language-pick';
 
 /**
  * LE HOOK DU MENU DU MESSAGE (#5814) — porte l'ÉTAT et les EFFETS (menu
@@ -574,18 +575,11 @@ export function useMessageMenu(params: {
   /**
    * BASCULE (revue #5814, défaut majeur 12) — c'est le SEUL geste qui pose
    * `displayLanguage`, qu'il vienne du sous-menu « Traduire » ou du pied
-   * d'une rangée/bulle (`FocalRow`/`Bubble`, prop `onPickLanguage`) : une
-   * loi, deux portes. Cliquer la langue DÉJÀ imposée l'efface (retour à la
-   * résolution ordinaire du Prisme) plutôt que de la reposer sans effet —
-   * même geste qu'un `Flags`/`PrismPastille` local offrait avant l'unification.
+   * d'une rangée/bulle (`FocalRow`/`Bubble`) : une loi, deux portes. Le pied
+   * du porteur passe `members`, sa suite (#24663). Loi : `pickDisplayLanguage`.
    */
-  const onPickLanguage = useCallback((messageId: string, code: string) => {
-    setDisplayLanguages((prev) => {
-      const next = new Map(prev);
-      if (next.get(messageId) === code) next.delete(messageId);
-      else next.set(messageId, code);
-      return next;
-    });
+  const onPickLanguage = useCallback((messageId: string, code: string, members?: readonly string[]) => {
+    setDisplayLanguages((prev) => pickDisplayLanguage(prev, { messageId, code, ...(members === undefined ? {} : { members }) }));
   }, []);
 
   /**
