@@ -103,29 +103,6 @@ export function canShareScreen(mediaDevices: unknown): boolean {
   return typeof mediaDevices === 'object' && mediaDevices !== null && typeof (mediaDevices as { readonly getDisplayMedia?: unknown }).getDisplayMedia === 'function';
 }
 
-export type StatusPill = 'mic-muted' | 'peer-muted' | 'poor-network';
-
-/** Les pastilles de `CallView.swift` que le web sait dire — le partage d'écran n'en est plus une : c'est un bandeau sous l'en-tête (P16.4, `call-top-banners.ts`) ; la survie de ma vidéo non plus : c'est « Vidéo réduite », une pastille de service de la même pile (E4, `call-service-pills.ts`). */
-export function statusPills(call: Pick<ActiveCall, 'micMuted' | 'screenSharing' | 'members' | 'quality' | 'isGroup'>): readonly StatusPill[] {
-  const members = Object.values(call.members);
-  const peerMuted = !call.isGroup && members.length === 1 && members[0]?.micMuted === true;
-  return [
-    ...(call.micMuted ? (['mic-muted'] as const) : []),
-    ...(peerMuted ? (['peer-muted'] as const) : []),
-    ...(call.quality?.level === 'poor' ? (['poor-network'] as const) : []),
-  ];
-}
-
-/**
- * Les pastilles que la disposition MONTRE : « Micro coupé » reste à l'appel
- * audio À DEUX (`audioCallLayout` d'iOS, que la scène de groupe ne monte pas) —
- * en vidéo comme dans la grille, le bouton Micro porte déjà l'état et la planche
- * ne dessine aucune pastille au-dessus de la scène (P7.4).
- */
-export function visibleStatusPills(call: Parameters<typeof statusPills>[0], layout: CallLayout): readonly StatusPill[] {
-  return statusPills(call).filter((pill) => layout === 'portrait' || pill !== 'mic-muted');
-}
-
 /** L'ordre des tuiles d'une grille : les pairs connectés d'abord, par nom. */
 export function orderedMembers(members: Readonly<Record<string, CallMember>>): readonly CallMember[] {
   const rank = (member: CallMember): number => (member.link === 'connected' ? 0 : member.link === 'reconnecting' ? 1 : 2);

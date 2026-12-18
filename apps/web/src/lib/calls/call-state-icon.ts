@@ -38,14 +38,18 @@ export type CallStateContext = {
   readonly layout: CallLayout;
 };
 
+/** Le micro coupé de L'AUTRE : un appel à deux seulement — dans un groupe, le micro d'un participant n'est pas un état de l'appel. */
+export function peerMicMuted(call: Pick<ActiveCall, 'members' | 'isGroup'>): boolean {
+  const members = Object.values(call.members);
+  return !call.isGroup && members.length === 1 && members[0]?.micMuted === true;
+}
+
 /**
  * Les icônes que la disposition MONTRE. « Micro coupé » reste à l'appel audio à deux : ailleurs, le
  * bouton Micro le porte déjà (P7.4). Le réseau absent prend la place du réseau faible : une seule
  * icône de réseau, la plus grave.
  */
 export function callStateIcons(call: StateCall, { online, signalingConnected, layout }: CallStateContext): readonly CallStateIcon[] {
-  const members = Object.values(call.members);
-  const peerMuted = !call.isGroup && members.length === 1 && members[0]?.micMuted === true;
   const live = call.phase.kind === 'connected' || call.phase.kind === 'reconnecting';
   const offline = live && !online;
   const present: ReadonlySet<CallStateIcon> = new Set<CallStateIcon>([
@@ -53,7 +57,7 @@ export function callStateIcons(call: StateCall, { online, signalingConnected, la
     ...(offline ? (['offline'] as const) : []),
     ...(!offline && call.quality?.level === 'poor' ? (['weak-network'] as const) : []),
     ...(call.micMuted && layout === 'portrait' ? (['mic-muted'] as const) : []),
-    ...(peerMuted ? (['peer-muted'] as const) : []),
+    ...(peerMicMuted(call) ? (['peer-muted'] as const) : []),
     ...(signalingDegraded({ callEstablished: call.phase.kind === 'connected', socketConnected: signalingConnected }) ? (['signaling-degraded'] as const) : []),
   ]);
   return CALL_STATE_ICON_ORDER.filter((icon) => present.has(icon));
