@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { acquireCallMedia, acquireCamera, acquireChosenInput, acquireDisplay, videoConstraints } from './call-media';
 import { TIER_ENCODING } from './call-quality';
-import { audioBitrateFor, DATA_PROFILES, dataProfileOf, opusShapeFor, profiledEncoding, captureShape, resolveDataProfile, type DataProfile, type PathProfile } from './call-data-profile';
+import { audioBitrateFor, DATA_PROFILES, dataProfileOf, negotiatedProfile, opusShapeFor, profiledEncoding, captureShape, resolveDataProfile, type DataProfile, type PathProfile } from './call-data-profile';
 import type { LadderLevel } from './call-quality-ladder';
 
 describe('le profil de données d’un appel (#8697)', () => {
@@ -114,6 +114,13 @@ describe('le profil de données d’un appel (#8697)', () => {
     expect(opusShapeFor('wifi')).toEqual({ maxAverageBitrate: 32_000 });
     expect(opusShapeFor('cellular')).toEqual({ maxAverageBitrate: 24_000 });
     expect(opusShapeFor('economy')).toEqual({ maxAverageBitrate: 20_000, maxPlaybackRate: 16_000 });
+  });
+
+  test('la description suivante (offre, réponse, redémarrage ICE) porte le profil dégradé tant que la boucle le tient, comme iOS applyDataProfile (#24467)', () => {
+    expect(opusShapeFor(negotiatedProfile({ path: 'wifi', live: 'degraded' }))).toEqual({ maxAverageBitrate: 16_000 });
+    expect(negotiatedProfile({ path: 'cellular', live: 'degraded' })).toBe('degraded');
+    expect(negotiatedProfile({ path: 'cellular', live: 'wifi' })).toBe('cellular');
+    expect(negotiatedProfile({ path: 'economy', live: undefined })).toBe('economy');
   });
 
   test('chaque profil dit sa préférence de dégradation à l’encodeur', () => {

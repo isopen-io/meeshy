@@ -185,8 +185,8 @@ const UPLINK_LOSS_STEP_DOWN = 10;
 
 /**
  * Le palier que CE lien peut porter : le niveau EFFECTIF (RTT/perte et estimation de débit, `effectiveLevel`) ;
- * une perte montante de 10 % constatée par le pair sur MA vidéo en retire un cran (#19775). Un niveau à lui
- * seul ne dit pas « la latence ne fait plus descendre l'image » : c'est iOS qui fait foi, latence comprise.
+ * une perte montante de 10 % constatée par le pair sur MA vidéo en retire un cran (#19775). La latence fait
+ * descendre l'image comme sur iOS (`VideoQualityLevel.from`) : l'exception web de #19775 est retirée (#24467).
  */
 export function linkTier(signal: { readonly level: LadderLevel; readonly uplinkLoss: number | null }): SteadyTier {
   if ((signal.uplinkLoss ?? 0) < UPLINK_LOSS_STEP_DOWN) return signal.level;

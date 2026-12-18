@@ -56,6 +56,14 @@ export function resolveDataProfile({ path, heuristic, current }: { readonly path
 }
 
 /**
+ * Le profil d'une description locale (offre, réponse, redémarrage ICE) : `degraded` tant que la boucle le tient, sinon
+ * le chemin lu à l'instant — `P2PWebRTCClient.applyDataProfile` (iOS) : le pair est prié d'envoyer la voix dégradée.
+ */
+export function negotiatedProfile({ path, live }: { readonly path: PathProfile; readonly live: DataProfile | undefined }): DataProfile {
+  return live === 'degraded' ? live : path;
+}
+
+/**
  * Le débit Opus : le palier du lien (128/64/24 kb/s, `audioLadderBitrate`) que la gigue soutenue ramène au plancher
  * (`JitterBitrateCapTracker`), plafonné par le profil — `adjustBitrate` (iOS).
  */
