@@ -138,7 +138,8 @@ nonisolated enum ComposerOneLineLayout {
             wand: offer.effects ? (short ? .field : .aboveAdd) : .absent,
             emoji: offer.emoji && short,
             mention: offer.mentions ? (veryLong ? .aboveAdd : .field) : .absent,
-            fieldEnd: veryLong ? .none : fieldEnd(context),
+            // Très long, le champ n'a plus d'icône — sauf la langue d'un message qu'on modifie (H2).
+            fieldEnd: veryLong && !(context.editing && context.fieldFocused) ? .none : fieldEnd(context),
             stickerOnRight: offer.emoji && !short)
     }
 

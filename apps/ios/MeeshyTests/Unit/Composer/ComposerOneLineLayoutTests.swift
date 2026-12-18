@@ -194,7 +194,7 @@ final class ComposerOneLineLayoutTests: XCTestCase {
     func test_reduceSwipe_isPosedOnAddSendAndSticker_neverOnTheText() throws {
         let layout = try source("UniversalComposerBar+Layout.swift")
         XCTAssertTrue(layout.contains("attachButton.modifier(plusHold).modifier(reduceSwipe)"), "D1 : depuis (+)")
-        XCTAssertTrue(layout.contains("onSend: sendFromTrailingSlot)\n                            .modifier(reduceSwipe)"),
+        XCTAssertTrue(layout.replacingOccurrences(of: " ", with: "").contains("onSend:sendFromTrailingSlot)\n.modifier(reduceSwipe)"),
                       "D1 : depuis Envoyer et le sticker")
         let field = try source("UniversalComposerBar+Recording.swift")
         XCTAssertFalse(field.contains("reduceSwipe"), "D1 : jamais depuis le texte")

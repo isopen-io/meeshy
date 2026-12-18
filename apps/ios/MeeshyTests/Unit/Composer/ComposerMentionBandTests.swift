@@ -235,7 +235,8 @@ final class ComposerMentionBandTests: XCTestCase {
     /// l'hôte), jamais la teinte commune des icônes de la rangée.
     func test_leArobase_prendLAccentServi() throws {
         let field = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift")
-        XCTAssertTrue(field.contains("offersMentions: mentionSource != nil, accent: servedAccent"))
+        XCTAssertTrue(field.contains("offersMentions: placement.mention == .field, accent: servedAccent"),
+                      "le (@) du champ suit la loi de la ligne (#24353) et prend l'accent servi")
     }
 
     /// Le (@) ouvre la même liste que taper « @ », par la règle `opening`.
