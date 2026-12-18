@@ -139,7 +139,7 @@ describe('#23426 — un blocage arrête un Bring dont Redis a évincé la paire'
     await stopBringsOnBlock(w.deps, { blockerId: AUTRE, blockedId: MOI, scope: 'user' });
 
     expect(w.emits.slice(before)).toEqual([]);
-    expect(await w.recipients.pinned(AUTRE, MOI)).toBeNull();
+    expect(await w.recipients.pinned(AUTRE, MOI)).toEqual([]);
   });
 
   it('un envoi retiré avant de sonner (quota) ne reste pas au registre', async () => {
@@ -147,7 +147,7 @@ describe('#23426 — un blocage arrête un Bring dont Redis a évincé la paire'
     const out = await sendBring({ ...w.deps, quota: { consume: async () => ({ remaining: 0, exceeded: true }), release: async () => undefined } }, MOI, AUTRE);
 
     expect(out).toMatchObject({ ok: false, status: 429 });
-    expect(await w.recipients.pinned(AUTRE, MOI)).toBeNull();
+    expect(await w.recipients.pinned(AUTRE, MOI)).toEqual([]);
   });
 
   it('un registre injoignable ne laisse pas sonner : BRING_UNAVAILABLE, rien de posé', async () => {
@@ -167,7 +167,37 @@ describe('#23426 — un blocage arrête un Bring dont Redis a évincé la paire'
     await stopBringsOnBlock(w.deps, { blockerId: AUTRE, blockedId: MOI, scope: 'user' });
 
     expect(stoppedIn(w.emits, AUTRE)).toHaveLength(1);
-    expect(await w.recipients.pinned(AUTRE, TIERS)).not.toBeNull();
+    expect(await w.recipients.pinned(AUTRE, TIERS)).toHaveLength(1);
+  });
+
+  it('une paire évincée laisse un second appui créer un second Bring : le blocage arrête LES DEUX', async () => {
+    const w = world();
+    const first = await sendBring(w.deps, MOI, AUTRE);
+    w.evictEverythingWithATtl();
+    const second = await sendBring(w.deps, MOI, AUTRE);
+    if (!first.ok || !second.ok) throw new Error('envoi refusé');
+    expect(second.data.bringId).not.toBe(first.data.bringId);
+
+    const stops: string[] = [];
+    const io = { to: (room: string) => ({ emit: (ev: string, data: { bringId: string }) => { if (ev === 'bring:stopped') stops.push(`${room}:${data.bringId}`); } }) };
+    await stopBringsOnBlock({ ...w.deps, io: io as never }, { blockerId: AUTRE, blockedId: MOI, scope: 'user' });
+
+    expect(stops.sort()).toEqual([`user:${AUTRE}:${first.data.bringId}`, `user:${AUTRE}:${second.data.bringId}`].sort());
+  });
+
+  it('un retrait dont le registre ne répond pas le DIT au journal', async () => {
+    const w = world();
+    const reports: string[] = [];
+    const deps = {
+      ...w.deps,
+      quota: { consume: async () => ({ remaining: 0, exceeded: true }), release: async () => undefined },
+      recipients: { ...w.recipients, unpin: async () => { throw new Error('redis'); } },
+      report: (message: string) => { reports.push(message); },
+    };
+
+    await sendBring(deps, MOI, AUTRE);
+
+    expect(reports).toContain('Bring pin not removed');
   });
 });
 
@@ -177,18 +207,19 @@ describe('#23426 — le registre des Brings vivants, en mémoire', () => {
     const index = memoryBringRecipients(() => now);
     await index.pin({ toUserId: AUTRE, fromUserId: MOI, bringId: 'a', expiresAtMs: now + 60_000, state: '{"bringId":"a"}' });
 
-    expect(await index.pinned(AUTRE, MOI)).toBe('{"bringId":"a"}');
+    expect(await index.pinned(AUTRE, MOI)).toEqual(['{"bringId":"a"}']);
     now += 61_000;
-    expect(await index.pinned(AUTRE, MOI)).toBeNull();
+    expect(await index.pinned(AUTRE, MOI)).toEqual([]);
   });
 
-  it('`unpin` ne retire que le Bring nommé : un Bring plus récent de la même paire reste', async () => {
+  it('`unpin` ne retire que le Bring nommé : un autre Bring de la même paire reste', async () => {
     const index = memoryBringRecipients(() => NOW.getTime());
+    await index.pin({ toUserId: AUTRE, fromUserId: MOI, bringId: 'ancien', expiresAtMs: NOW.getTime() + 60_000, state: '{"bringId":"ancien"}' });
     await index.pin({ toUserId: AUTRE, fromUserId: MOI, bringId: 'neuf', expiresAtMs: NOW.getTime() + 60_000, state: '{"bringId":"neuf"}' });
 
     await index.unpin(AUTRE, MOI, 'ancien');
 
-    expect(await index.pinned(AUTRE, MOI)).toBe('{"bringId":"neuf"}');
+    expect(await index.pinned(AUTRE, MOI)).toEqual(['{"bringId":"neuf"}']);
   });
 
   it('les expéditeurs épinglés comptent dans `senders`, même sans l’index à durée de vie', async () => {
@@ -196,5 +227,16 @@ describe('#23426 — le registre des Brings vivants, en mémoire', () => {
     await index.pin({ toUserId: AUTRE, fromUserId: TIERS, bringId: 'a', expiresAtMs: NOW.getTime() + 60_000, state: '{}' });
 
     expect(await index.senders(AUTRE)).toEqual([TIERS]);
+  });
+
+  it('un Bring qui s’est tu de lui-même ne reste pas : le balayage retire ce qui est échu', async () => {
+    let now = NOW.getTime();
+    const index = memoryBringRecipients(() => now);
+    await index.pin({ toUserId: AUTRE, fromUserId: MOI, bringId: 'a', expiresAtMs: now + 60_000, state: '{}' });
+
+    expect(await index.sweep()).toBe(0);
+    now += 61_000;
+    expect(await index.sweep()).toBe(1);
+    expect(await index.senders(AUTRE)).toEqual([]);
   });
 });

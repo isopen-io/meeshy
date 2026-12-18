@@ -51,9 +51,9 @@ describeWithRedisServer('le registre des Brings vivants sur un vrai Redis (#2342
     await index().pin({ toUserId: 'b', fromUserId: 'a', bringId: 'x1', expiresAtMs: NOW + 120_000, state: state('x1') });
 
     expect(await redis.ttl('bring:live:b')).toBe(-1);
-    expect(await index().pinned('b', 'a')).toBe(state('x1'));
+    expect(await index().pinned('b', 'a')).toEqual([state('x1')]);
     now = NOW + 121_000;
-    expect(await index().pinned('b', 'a')).toBeNull();
+    expect(await index().pinned('b', 'a')).toEqual([]);
     now = NOW;
   });
 
@@ -61,28 +61,54 @@ describeWithRedisServer('le registre des Brings vivants sur un vrai Redis (#2342
     await index().pin({ toUserId: 'c', fromUserId: 'vieux', bringId: 'v', expiresAtMs: NOW - 1, state: state('v') });
     await index().pin({ toUserId: 'c', fromUserId: 'neuf', bringId: 'n', expiresAtMs: NOW + 120_000, state: state('n') });
 
-    expect((await redis.hkeys('bring:live:c')).sort()).toEqual(['neuf']);
+    expect(await redis.hkeys('bring:live:c')).toEqual(['neuf:n']);
     expect(await index().senders('c')).toEqual(['neuf']);
   });
 
   it('`unpin` ne retire que le Bring nommé', async () => {
+    await index().pin({ toUserId: 'd', fromUserId: 'a', bringId: 'ancien', expiresAtMs: NOW + 120_000, state: state('ancien') });
     await index().pin({ toUserId: 'd', fromUserId: 'a', bringId: 'recent', expiresAtMs: NOW + 120_000, state: state('recent') });
 
     await index().unpin('d', 'a', 'ancien');
-    expect(await index().pinned('d', 'a')).toBe(state('recent'));
+    expect(await index().pinned('d', 'a')).toEqual([state('recent')]);
     await index().unpin('d', 'a', 'recent');
     expect(await redis.exists('bring:live:d')).toBe(0);
+  });
+
+  it('le balayage efface un Bring qui s’est tu de lui-même, et oublie son échéance', async () => {
+    await index().pin({ toUserId: 'f', fromUserId: 'a', bringId: 's', expiresAtMs: NOW + 120_000, state: state('s') });
+    expect(await redis.zscore('bring:live:due', 'f')).toBe(String(NOW + 120_000));
+
+    now = NOW + 121_000;
+    await index().sweep();
+    now = NOW;
+
+    expect(await redis.exists('bring:live:f')).toBe(0);
+    expect(await redis.zscore('bring:live:due', 'f')).toBeNull();
+  });
+
+  it('le balayage garde l’échéance d’un destinataire qu’un épinglage plus récent a repoussée', async () => {
+    now = NOW + 121_000;
+    await index().pin({ toUserId: 'g', fromUserId: 'a', bringId: 'vieux', expiresAtMs: NOW + 120_000, state: state('vieux') });
+    await index().pin({ toUserId: 'g', fromUserId: 'b', bringId: 'vif', expiresAtMs: NOW + 300_000, state: state('vif') });
+
+    await index().sweep();
+    now = NOW;
+
+    expect(await redis.hkeys('bring:live:g')).toEqual(['b:vif']);
+    expect(await redis.zscore('bring:live:due', 'g')).toBe(String(NOW + 300_000));
   });
 
   it('sous `volatile-lru` saturée, la paire à durée de vie part et le registre reste', async () => {
     await redis.set('bring:pair:a:e', state('z'), 'EX', 120);
     await index().pin({ toUserId: 'e', fromUserId: 'a', bringId: 'z', expiresAtMs: NOW + 120_000, state: state('z') });
     const filler = 'x'.repeat(10_000);
-    for (let i = 0; i < 2_000; i += 1) {
+    // L'éviction est un LRU APPROCHÉ (échantillonnage) : on remplit jusqu'à ce que la paire parte.
+    for (let i = 0; i < 50_000 && (await redis.exists('bring:pair:a:e')) === 1; i += 1) {
       await redis.set(`remplissage:${i}`, filler, 'EX', 600).catch(() => undefined);
     }
 
     expect(await redis.exists('bring:pair:a:e')).toBe(0);
-    expect(await index().pinned('e', 'a')).toBe(state('z'));
-  }, 30000);
+    expect(await index().pinned('e', 'a')).toEqual([state('z')]);
+  }, 60000);
 });

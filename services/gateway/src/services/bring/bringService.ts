@@ -114,10 +114,12 @@ export type BringRecipientIndex = {
    * écriture retire ce qui est échu ; l'arrêt et le retrait retirent l'entrée de LEUR Bring.
    */
   readonly pin: (entry: BringPin) => Promise<void>;
-  /** L'état épinglé de la paire orientée, s'il n'est pas échu ; sinon `null`. */
-  readonly pinned: (toUserId: string, fromUserId: string) => Promise<string | null>;
-  /** Retire l'entrée de la paire si elle porte CE Bring : celle d'un Bring plus récent reste. */
+  /** Les états épinglés et non échus de la paire orientée — un par Bring, une paire évincée pouvant en laisser deux. */
+  readonly pinned: (toUserId: string, fromUserId: string) => Promise<readonly string[]>;
+  /** Retire l'entrée de CE Bring : celle d'un autre Bring de la même paire reste. */
   readonly unpin: (toUserId: string, fromUserId: string, bringId: string) => Promise<void>;
+  /** Retire les entrées échues des destinataires dont tout est échu (balayage périodique) ; rend leur nombre. */
+  readonly sweep: () => Promise<number>;
 };
 
 export type BringPin = {
@@ -336,14 +338,32 @@ async function settleEach(
 ): Promise<void> {
   const failures: unknown[] = [];
   for (const [fromUserId, toUserId] of pairs) {
-    try {
-      const state = (await inFlightStrict(deps, fromUserId, toUserId)) ?? parseState(await deps.recipients.pinned(toUserId, fromUserId));
-      if (state) await stop(state);
-    } catch (error) {
-      failures.push(error);
+    const states = await statesToStop(deps, fromUserId, toUserId, failures);
+    for (const state of states) {
+      try {
+        await stop(state);
+      } catch (error) {
+        failures.push(error);
+      }
     }
   }
   if (failures.length > 0) throw failures[0];
+}
+
+/** Le Bring de la paire et ceux du registre (#23426), chacun une fois ; une lecture en panne n'empêche pas l'autre. */
+async function statesToStop(deps: BringDeps, fromUserId: string, toUserId: string, failures: unknown[]): Promise<readonly BringState[]> {
+  const read = async (load: () => Promise<readonly (BringState | null)[]>): Promise<readonly (BringState | null)[]> => {
+    try {
+      return await load();
+    } catch (error) {
+      failures.push(error);
+      return [];
+    }
+  };
+  const fromPair = await read(async () => [await inFlightStrict(deps, fromUserId, toUserId)]);
+  const fromLedger = await read(async () => (await deps.recipients.pinned(toUserId, fromUserId)).map(parseState));
+  const states = [...fromPair, ...fromLedger].filter((state): state is BringState => state !== null);
+  return states.filter((state, at) => states.findIndex((other) => other.bringId === state.bringId) === at);
 }
 
 const sentView = (state: BringState, remaining: number | null): BringSent => ({
@@ -410,11 +430,11 @@ async function pairStillMine(deps: BringDeps, state: BringState): Promise<boolea
 
 /** Efface un Bring qui n'a pas sonné — index de paire (s'il est encore le sien) et état — et rend son décompte. */
 async function withdraw(deps: BringDeps, state: BringState, counted: boolean): Promise<void> {
+  await deps.recipients.unpin(state.toUserId, state.fromUserId, state.bringId).catch((error: unknown) => deps.report('Bring pin not removed', error));
   await deps.cache.del(stateKey(state.bringId));
   await deps.cache.del(rangKey(state.bringId));
   await releasePairIfMine(deps, state);
   await deps.cache.del(phaseKey(state.bringId));
-  await deps.recipients.unpin(state.toUserId, state.fromUserId, state.bringId).catch(() => undefined);
   if (counted && state.perDay !== null) await deps.quota.release(state.perDay, state.quotaKey);
 }
 

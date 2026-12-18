@@ -171,7 +171,7 @@ describe('#14474 — l’index des expéditeurs', () => {
     const client = {
       multi: () => multi,
       smembers: async (key: string) => { calls.push(`smembers ${key}`); return [MOI]; },
-      hkeys: async (key: string) => { calls.push(`hkeys ${key}`); return [MOI]; },
+      hkeys: async (key: string) => { calls.push(`hkeys ${key}`); return [`${MOI}:b1`]; },
     };
     const index = redisBringRecipients(client as never);
 
