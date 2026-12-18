@@ -290,4 +290,14 @@ enum CallBannerAnswerMorph {
     static func seconds(reduce: Bool) -> TimeInterval {
         Double(MeeshyMotionRecipe.resolve(token: motion, reduce: reduce).effectiveDurationMilliseconds) / 1000
     }
+
+    /// La carte qui relaie reste montée : retirée sous une animation, elle restait par-dessus la forme qui en part.
+    static func keepsCard(isShowing: Bool, handingOff: Bool) -> Bool {
+        isShowing || handingOff
+    }
+
+    /// Invisible dès l'image où la vignette paraît.
+    static func cardOpacity(isShowing: Bool) -> Double {
+        isShowing ? 1 : 0
+    }
 }

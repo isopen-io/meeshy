@@ -42,8 +42,11 @@ struct CallInAppBannerView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            if isShowing, let phase = CallInAppBannerRule.phase(of: callManager.callState) {
+            if CallBannerAnswerMorph.keepsCard(isShowing: isShowing, handingOff: isHandingToVignette),
+               let phase = CallInAppBannerRule.phase(of: callManager.callState) {
                 card(phase: handoffPhase ?? phase)
+                    .opacity(CallBannerAnswerMorph.cardOpacity(isShowing: isShowing))
+                    .animation(nil, value: isShowing)
                     .transition(transition)
             }
         }
@@ -51,8 +54,12 @@ struct CallInAppBannerView: View {
         .onReceive(CallFormHandoff.shared.$holder) { endHandoff(stillHandingOff: $0 == .banner) }
         .adaptiveOnChange(of: isShowing) { _, showing in
             guard !showing, isHandingToVignette else { return }
-            isHandingToVignette = false
-            handoffPhase = nil
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) {
+                isHandingToVignette = false
+                handoffPhase = nil
+            }
         }
         .meeshyAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, value: isShowing)
     }

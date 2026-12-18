@@ -367,10 +367,24 @@ final class CallReducedFormTests: XCTestCase {
         XCTAssertEqual(CallParticipantLayers.resolve(showsRemoteVideo: false), [.avatar])
     }
 
+    /// Mesuré le 2026-12-18 : une transition de retrait `.identity` laissait la carte deux images PAR-DESSUS la forme
+    /// qui en part, puis la faisait remonter en s'effaçant. La carte qui relaie reste montée, mais ne se voit plus dès
+    /// l'image où la vignette paraît ; elle se démonte ensuite, déjà invisible.
+    func test_bannerCard_staysMountedButInvisible_theFrameTheVignetteTakesOver() {
+        XCTAssertTrue(CallBannerAnswerMorph.keepsCard(isShowing: true, handingOff: false))
+        XCTAssertTrue(CallBannerAnswerMorph.keepsCard(isShowing: false, handingOff: true), "montée pendant le relais")
+        XCTAssertFalse(CallBannerAnswerMorph.keepsCard(isShowing: false, handingOff: false))
+        XCTAssertEqual(CallBannerAnswerMorph.cardOpacity(isShowing: true), 1)
+        XCTAssertEqual(CallBannerAnswerMorph.cardOpacity(isShowing: false), 0, "invisible dès que la vignette paraît")
+    }
+
     func test_bannerAnswer_wiresTheMorph_bannerSide_andVignetteSide() throws {
         let banner = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallInAppBannerView.swift"))
         XCTAssertTrue(banner.contains("CallBannerAnswerMorph.arrival("), "le bouton vert remet le cadre de la carte")
         XCTAssertTrue(banner.contains("CallBannerAnswerMorph.bannerExit("))
+        XCTAssertTrue(banner.contains("CallBannerAnswerMorph.keepsCard(isShowing: isShowing, handingOff: isHandingToVignette)"))
+        XCTAssertTrue(banner.contains(".opacity(CallBannerAnswerMorph.cardOpacity(isShowing: isShowing))\n                    .animation(nil, value: isShowing)"),
+                      "la carte disparaît dans l'image même, sans fondu")
         let bubble = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallBubbleView.swift"))
         XCTAssertTrue(bubble.contains("CallBannerAnswerMorph.frame("), "la vignette part du cadre de la bannière")
         XCTAssertTrue(bubble.contains("CallBannerAnswerMorph.accepts("))
