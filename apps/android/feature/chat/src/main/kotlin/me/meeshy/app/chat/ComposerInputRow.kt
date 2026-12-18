@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.composer.ComposerCounterState
+import me.meeshy.sdk.model.composer.ComposerOneLineGeometry
 import me.meeshy.sdk.model.composer.ComposerOneLineLayout
 import me.meeshy.sdk.model.composer.ComposerTrailingSlot
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -111,11 +112,13 @@ internal fun ComposerInputRow(
     val wand: @Composable () -> Unit = { ComposerWandButton(wandCount, iconTint, wandOpen, actions.onWand) }
     val mention: @Composable () -> Unit = { ComposerMentionDoor(accentColor, actions.onMention) }
     val hasCamera = actions.onCamera != null
+    val languagePillDp = rememberComposerLanguagePillWidthDp(languageCode)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val room = ComposerOneLineLayout.Room(
             rowWidthDp = if (constraints.hasBoundedWidth) maxWidth.value else 0f,
             plus = showsPlus,
             trailing = trailing.isNotEmpty() || counter is ComposerCounterState.Visible,
+            languagePillDp = languagePillDp,
         )
         val drawn = remember(placement, room, hasCamera) {
             val offered = if (placement.fieldEnd == ComposerOneLineLayout.FieldEnd.PHOTO && !hasCamera) {
@@ -128,9 +131,9 @@ internal fun ComposerInputRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.smPlus),
+                .padding(horizontal = ComposerOneLineGeometry.ROW_INSET_DP.dp, vertical = MeeshySpacing.smPlus),
             verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(ComposerOneLineGeometry.GAP_DP.dp),
         ) {
             if (showsPlus || drawn.aboveAdd.isNotEmpty()) {
                 Column(
@@ -223,7 +226,7 @@ private fun fieldTrailing(
             if (placement.mention == ComposerOneLineLayout.Spot.FIELD) mention()
             when (end) {
                 ComposerOneLineLayout.FieldEnd.PHOTO -> camera?.let { ComposerCameraDoor(iconTint, it, actions.onLibrary) }
-                ComposerOneLineLayout.FieldEnd.LANGUAGE -> Box(Modifier.padding(end = MeeshySpacing.sm)) {
+                ComposerOneLineLayout.FieldEnd.LANGUAGE -> Box(Modifier.padding(end = LANGUAGE_PILL_END_MARGIN)) {
                     ComposerLanguagePill(
                         languageCode = languageCode,
                         tint = iconTint,
@@ -347,7 +350,7 @@ private fun ComposerAttachButton(
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(ComposerOneLineGeometry.SIDE_DOOR_DP.dp)
                 .composerInnerGlass(CircleShape)
                 .composerReduceDrag(reduce)
                 .combinedClickable(

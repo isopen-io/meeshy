@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import me.meeshy.sdk.model.composer.ComposerOneLineGeometry
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyGradients
 import me.meeshy.ui.theme.MeeshyMotion
@@ -70,7 +71,7 @@ public fun MessageComposerSendButton(
     )
     Box(
         modifier = modifier
-            .size(44.dp)
+            .size(ComposerOneLineGeometry.SIDE_DOOR_DP.dp)
             .alpha(readiness.coerceIn(0f, 1f))
             .scale(scale)
             .shadow(8.dp, CircleShape, clip = false, ambientColor = shadowColor.copy(alpha = 0.4f), spotColor = shadowColor.copy(alpha = 0.4f))

@@ -217,7 +217,15 @@ internal fun ChatComposer(
     val stickerSheet = LocalComposerStickerSheet.current
     // La feuille de stickers a UNE porte, à tout palier : sa tuile dans le panneau de (+) (iOS : l'onglet Stickers du tiroir).
     val offersStickers = stickerSheet != null && affordances.canSendImages && configuration.offers(ComposerCapability.STICKER)
-    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, onPollRequest != null, offersStickers) {
+    val canCapture = affordances.canSendImages || affordances.canSendVideos
+    // Une modification n'enregistre que son texte (`ChatComposerController.send`) : rien ne s'y joint, donc ni (+), ni
+    // caméra, ni photothèque tant qu'elle dure — une pièce ajoutée partirait en silence avec le message suivant.
+    val joinsPieces = !isEditing
+    val offersCamera = joinsPieces && canCapture && configuration.offers(ComposerCapability.CAMERA)
+    val offersLibrary = joinsPieces && canCapture && configuration.offers(ComposerCapability.PHOTO_LIBRARY)
+    // La caméra garde un chemin VISIBLE (G5, loi 1) : sa tuile dans le panneau, quand l'icône photo du champ a cédé sa
+    // place au texte d'une ligne étroite ou à la langue du champ en focus.
+    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, onPollRequest != null, offersStickers, offersCamera) {
         ComposerAttachmentLadder.tiles(
             affordances,
             hasRecentMediaStrip = true,
@@ -226,6 +234,7 @@ internal fun ChatComposer(
             showPoll = onPollRequest != null,
             showSticker = offersStickers,
             configuration = configuration,
+            showCamera = offersCamera,
         )
     }
     val drawerTabs = remember(ladderTiles, affordances, configuration) {
@@ -341,16 +350,17 @@ internal fun ChatComposer(
             },
         )
     }
-    val showMic = !isEditing && draft.isBlank() && clipboardContent == null && !hasPendingAttachments && affordances.canSendAudios &&
+    // Le texte ne retire pas le micro : c'est la loi de la ligne qui le fait partir, au palier long (B1, B2). Le retirer
+    // au premier caractère déplaçait la baguette et changeait la hauteur de la barre sur un téléphone étroit (#24556).
+    val showMic = !isEditing && clipboardContent == null && !hasPendingAttachments && affordances.canSendAudios &&
         configuration.offers(ComposerCapability.VOICE)
-    val canCapture = affordances.canSendImages || affordances.canSendVideos
-    // Une modification n'enregistre que son texte (`ChatComposerController.send`) : rien ne s'y joint, donc ni (+), ni
-    // caméra, ni photothèque tant qu'elle dure — une pièce ajoutée partirait en silence avec le message suivant.
-    val joinsPieces = !isEditing
-    val offersCamera = joinsPieces && canCapture && configuration.offers(ComposerCapability.CAMERA)
-    val offersLibrary = joinsPieces && canCapture && configuration.offers(ComposerCapability.PHOTO_LIBRARY)
     LaunchedEffect(joinsPieces) { if (!joinsPieces && dock.attachmentPanelOpen) dock.closePanels() }
     val interact = hostCallbacks.onAnyInteraction
+    val openCamera: (() -> Unit)? = if (offersCamera) {
+        { interact(); cameraChooserOpen = true }
+    } else {
+        null
+    }
     val reportLaunchConsumed by rememberUpdatedState(onAutoLaunchConsumed)
     LaunchedEffect(autoLaunch) {
         when (autoLaunch ?: return@LaunchedEffect) {
@@ -630,11 +640,7 @@ internal fun ChatComposer(
                                     awaitingHostEmpty = true
                                     onSend()
                                 },
-                                onCamera = if (offersCamera) {
-                                    { interact(); cameraChooserOpen = true }
-                                } else {
-                                    null
-                                },
+                                onCamera = openCamera,
                                 onLibrary = if (offersLibrary) {
                                     { interact(); openPhotos() }
                                 } else {
@@ -712,7 +718,7 @@ internal fun ChatComposer(
                                 AttachmentTileKind.Contact -> pickContactCard()
                                 AttachmentTileKind.Poll -> onPollRequest?.invoke()
                                 AttachmentTileKind.Sticker -> openStickers?.invoke()
-                                AttachmentTileKind.Camera -> Unit
+                                AttachmentTileKind.Camera -> openCamera?.invoke()
                             }
                         },
                     )

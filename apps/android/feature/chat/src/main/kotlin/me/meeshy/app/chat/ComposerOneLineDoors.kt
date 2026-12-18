@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.composer.ComposerMinimizeLaw
 import me.meeshy.sdk.model.composer.ComposerMinimizeOutcome
+import me.meeshy.sdk.model.composer.ComposerOneLineGeometry
 import me.meeshy.ui.component.kit.MeeshyBadge
 import me.meeshy.ui.component.kit.MeeshyBadgeAnchor
 import me.meeshy.ui.component.kit.MeeshyBadgeContent
@@ -298,7 +299,7 @@ internal fun ComposerEmojiRail(emojis: List<String>, onInsert: (String) -> Unit,
 internal const val COMPOSER_WAND_TAG: String = "composer-wand"
 internal const val COMPOSER_EMOJI_RAIL_TAG: String = "composer-emoji-rail"
 
-private val DOOR_SIZE = 44.dp
+private val DOOR_SIZE = ComposerOneLineGeometry.FIELD_DOOR_DP.dp
 private val RAIL_CELL = MeeshyControlSize.minTouchTarget
 private val GLYPH_SIZE = 19.dp
 private val SAVE_GLYPH_SIZE = 30.dp

@@ -1,10 +1,13 @@
 package me.meeshy.app.chat
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -25,9 +28,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.feature.chat.R
+import me.meeshy.ui.R as UiR
 import me.meeshy.sdk.composer.ComposerAffordances
 import me.meeshy.sdk.composer.SlowModeState
 import me.meeshy.sdk.model.EphemeralChoice
@@ -43,6 +50,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** The composer's doors on its one line (iOS planche of 2026-12-17), and what each gesture asks of the host. */
 @RunWith(RobolectricTestRunner::class)
@@ -282,26 +290,91 @@ class ChatComposerParityTest {
     @Config(qualifiers = "w360dp-h640dp")
     fun `#24429 on a 360 dp phone the text keeps room to type and every door keeps its target, at rest and focused`() {
         compose.setContent { Composer(offersMentions = true) }
-        assertLineFits()
+        assertLineFits(LINE_DOORS)
+        compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertDoesNotExist()
         compose.onNode(hasSetTextAction()).requestFocus()
         compose.waitForIdle()
-        assertLineFits()
+        assertLineFits(LINE_DOORS)
+        compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).assertIsDisplayed()
     }
 
-    private fun assertLineFits() {
+    /** Chaque porte attendue est d'abord PRÉSENTE : un témoin qui mesure zéro nœud ne garde rien. */
+    private fun assertLineFits(doors: List<Int>) {
         compose.onNode(hasSetTextAction()).assertWidthIsAtLeast(ComposerOneLineLayout.MIN_TEXT_DP.dp)
-        listOf(
-            R.string.chat_record_voice,
-            R.string.chat_effects_open,
-            R.string.composer_emoji_door,
-            R.string.composer_mention_door,
-            R.string.composer_attach_camera,
-        ).forEach { door ->
+        doors.forEach { door ->
             val nodes = compose.onAllNodesWithContentDescription(string(door))
+            assertThat(nodes.fetchSemanticsNodes()).isNotEmpty()
             nodes.fetchSemanticsNodes().indices.forEach { index ->
-                nodes[index].assertWidthIsAtLeast(44.dp).assertHeightIsAtLeast(44.dp)
+                nodes[index].assertIsDisplayed().assertWidthIsAtLeast(44.dp).assertHeightIsAtLeast(44.dp)
             }
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun `#24429 G5 on a 360 dp phone the photo door yields, and at rest a visible tile of the panel opens the camera`() {
+        compose.setContent { Composer(offersMentions = true) }
+        compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(string(UiR.string.composer_attach_camera_tile)).assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        compose.onNode(isDialog()).assertExists()
+    }
+
+    @Test
+    fun `#24556 a short text keeps the mic in the field`() {
+        compose.setContent { Composer(draft = "Salut") }
+        compose.onNodeWithContentDescription(string(R.string.chat_record_voice)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `#24556 past twelve characters the mic leaves the field`() {
+        compose.setContent { Composer(draft = "Salut, ça va bien ?") }
+        compose.onNodeWithContentDescription(string(R.string.chat_record_voice)).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun `#24429 on a 360 dp phone typing the first letter keeps the mic in the field and the wand above the plus`() {
+        compose.setContent {
+            var text by remember { mutableStateOf("") }
+            Composer(offersMentions = true, draft = text, onDraftChange = { text = it })
+        }
+        compose.onNode(hasSetTextAction()).requestFocus()
+        compose.waitForIdle()
+        assertWandAbovePlus()
+        compose.onNode(hasSetTextAction()).performTextInput("S")
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(string(R.string.chat_record_voice)).assertIsDisplayed()
+        assertWandAbovePlus()
+    }
+
+    private fun assertWandAbovePlus() {
+        val wand = compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).getBoundsInRoot()
+        val plus = compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).getBoundsInRoot()
+        assertThat(wand.bottom.value).isAtMost(plus.top.value)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `#24429 at a large font size the line reserves the measured language pill, and the text keeps room to type`() {
+        var measured = 0f
+        compose.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale = 2f)) {
+                MeeshyTheme(darkTheme = false) { measured = rememberComposerLanguagePillWidthDp("fr") }
+                Composer(offersMentions = true)
+            }
+        }
+        compose.onNode(hasSetTextAction()).requestFocus()
+        compose.waitForIdle()
+        val pill = compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).getBoundsInRoot()
+        assertThat((pill.right - pill.left).value + LANGUAGE_PILL_END_MARGIN.value).isWithin(1f).of(measured)
+        compose.onNode(hasSetTextAction()).assertWidthIsAtLeast(ComposerOneLineLayout.MIN_TEXT_DP.dp)
     }
 
     @Test
@@ -331,5 +404,15 @@ class ChatComposerParityTest {
         val edit = compose.onNodeWithContentDescription(string(R.string.chat_cancel_edit)).getBoundsInRoot()
         val reply = compose.onNodeWithContentDescription(string(R.string.chat_cancel_reply)).getBoundsInRoot()
         assertThat(edit.top.value).isLessThan(reply.top.value)
+    }
+
+    private companion object {
+        /** Les portes que la ligne garde sur un téléphone de 360 dp, au repos comme en focus. */
+        val LINE_DOORS = listOf(
+            R.string.chat_record_voice,
+            R.string.chat_effects_open,
+            R.string.composer_emoji_door,
+            R.string.composer_mention_door,
+        )
     }
 }
