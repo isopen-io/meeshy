@@ -1765,3 +1765,12 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 
 - Le run `ios.yml` 49325126694 de #23968 a rendu trois rouges, aucun sur les écrans du lot : `test_appSources_neverReformulateRelativeTime` (partage en direct, suivi #23970), `test_send_announcesThePieceAtOnce_thenDeliversIt` (envoi de pièce jointe, hors communautés) et `test_join_unDoubleToucher_nEnvoieQuUneAdhesion`, témoin de cette routine (#18290 N4). Le SDK n'a pas eu de runner macOS.
 - #23976 : la garde du ViewModel est juste, le témoin ne l'était pas — le double de `join` ne se suspendait jamais, donc la première adhésion pouvait finir avant le second toucher. Le double tient désormais la première adhésion en vol (`onJoin`, `JoinInFlight`) : verdict déterministe, et une garde cassée rougit au lieu de bloquer.
+
+## 2026-12-18 — réveil 13:00 UTC (reprise automatique d'un run coupé le 2026-12-16)
+
+- Début du run : aucune PR de la routine ouverte, aucune branche `claude/communautes-*` poussée depuis le 2026-12-15. Constat : iOS pagine déjà les conversations d'une communauté (#23601), le suivi noté au run du 2026-12-12 est donc sans objet.
+- Lot : #24500 (ouverte pour ce run, sous-lot de #22372), iOS seul. La recherche globale cherchait messages, publications et personnes ; `CommunityService.search` n'avait aucun appelant de recherche globale.
+- Décision d'interface (réversible) : un quatrième onglet « Communautés », libellé par la clé existante `route.title.communities`.
+- Mise en œuvre : `GlobalSearchCommunitySource` (le service et MES communautés, lues dans `MyCommunities` à chaque recherche). Mes communautés, privées comprises, se filtrent sur place (nom, identifiant, sans casse ni accents) et passent en premier ; les communautés publiques servies suivent, sans doublon. Une panne du volet réseau garde le local et alimente `remoteFailure` comme les autres volets. Le toucher ouvre `.communityDetail`. Le cadenas d'une communauté privée est dit à VoiceOver (`search.community.private`, 7 langues).
+- Témoins : `GlobalSearchViewModelTests` (+6, poussés rouges) ; `GlobalSearchResilienceTests` reçoit une source factice (plus d'appel réseau réel). Gardes locales sur l'arbre fusionné (`dev` 00b7b41647) : house rules (et ses tests), cohésion, inscription des tests, pbxproj, localisation, couleurs, catalogue Swift, verbosité native verts. iOS ne compile pas en conteneur : preuve par `ios.yml`.
+- Reste de #22372 : l'onglet Conversations sur iOS, et les deux onglets sur Android.
