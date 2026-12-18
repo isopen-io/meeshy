@@ -7,7 +7,8 @@ import { callNoticeTarget } from './call-notice';
 import { formatCallJournalClock } from './call-journal-clock';
 import { formatCallClock, meshPhase, type CallMember } from './call-store';
 import { bindCallTransport, listenCallEvents, resetCallTransportForTests, setCallEngineWake } from './call-transport';
-import { callLayout, callStatusKey, canRetry, gridColumns, membersInArrival, orderedMembers, statusPills, visibleStatusPills } from './call-view';
+import { callStateIcons, type CallStateContext } from './call-state-icon';
+import { callLayout, callStatusKey, canRetry, gridColumns, membersInArrival, orderedMembers } from './call-view';
 
 /**
  * LES RÈGLES DE L'APPEL SANS ÉCRAN (#6382, #8044) — ce que la passerelle
@@ -103,22 +104,24 @@ describe('ce que l’écran dit', () => {
     expect([true, false].map((compact) => gridColumns(3, true, compact))).toEqual([2, 2]);
   });
 
-  test('pastilles : micro coupé, pair muet (en direct seulement), réseau faible', () => {
-    expect(statusPills({ micMuted: true, screenSharing: false, members: { a: member({ micMuted: true }) }, quality: quality('poor'), isGroup: false })).toEqual(['mic-muted', 'peer-muted', 'poor-network']);
-    expect(statusPills({ micMuted: false, screenSharing: false, members: { a: member({ micMuted: true }) }, quality: quality('good'), isGroup: true })).toEqual([]);
+  const icons = (call: Omit<Parameters<typeof callStateIcons>[0], 'phase'>, layout: CallStateContext['layout'] = 'portrait') => callStateIcons({ phase: { kind: 'connected' }, ...call }, { online: true, signalingConnected: true, layout });
+
+  test('icônes d’état : micro coupé, pair muet (à deux seulement), réseau faible (#24129)', () => {
+    expect(icons({ micMuted: true, members: { a: member({ micMuted: true }) }, quality: quality('poor'), isGroup: false })).toEqual(['weak-network', 'mic-muted', 'peer-muted']);
+    expect(icons({ micMuted: false, members: { a: member({ micMuted: true }) }, quality: quality('good'), isGroup: true })).toEqual([]);
   });
 
   test('« Micro coupé » reste à l’appel audio À DEUX : en vidéo comme dans la grille, le bouton Micro le dit déjà (P7.4, iOS `audioCallLayout`, que la scène de groupe ne monte pas)', () => {
-    const muted = { micMuted: true, screenSharing: false, members: { a: member() }, quality: quality('poor'), isGroup: false };
-    expect(visibleStatusPills(muted, 'portrait')).toEqual(['mic-muted', 'poor-network']);
-    expect(visibleStatusPills(muted, 'video-duo')).toEqual(['poor-network']);
-    expect(visibleStatusPills(muted, 'screen')).toEqual(['poor-network']);
-    expect(visibleStatusPills(muted, 'grid')).toEqual(['poor-network']);
+    const muted = { micMuted: true, members: { a: member() }, quality: quality('poor'), isGroup: false };
+    expect(icons(muted, 'portrait')).toEqual(['weak-network', 'mic-muted']);
+    expect(icons(muted, 'video-duo')).toEqual(['weak-network']);
+    expect(icons(muted, 'screen')).toEqual(['weak-network']);
+    expect(icons(muted, 'grid')).toEqual(['weak-network']);
   });
 
-  test('la survie de ma vidéo (#8047) n’est plus une pastille de la rangée : c’est « Vidéo réduite », un maillon de la pile du haut (#18227, `call-service-pills.ts`)', () => {
-    expect(statusPills({ micMuted: false, screenSharing: false, members: {}, quality: quality('poor', 'frozen'), isGroup: false })).toEqual(['poor-network']);
-    expect(statusPills({ micMuted: false, screenSharing: false, members: {}, quality: quality('good', 'suspended'), isGroup: false })).toEqual([]);
+  test('la survie de ma vidéo (#8047) n’est pas une icône de la rangée : c’est « Vidéo réduite », un maillon de la pile du haut (#18227, `call-service-pills.ts`)', () => {
+    expect(icons({ micMuted: false, members: {}, quality: quality('poor', 'frozen'), isGroup: false })).toEqual(['weak-network']);
+    expect(icons({ micMuted: false, members: {}, quality: quality('good', 'suspended'), isGroup: false })).toEqual([]);
   });
 
   test('la grille suit l’ORDRE D’ARRIVÉE : un pair qui se reconnecte garde sa case, ma vignette reste en dernier (P11.3)', () => {

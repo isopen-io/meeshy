@@ -137,6 +137,19 @@ describe('CallGrid', () => {
     expect(html).toContain('aria-label="Quitter le plein écran total"');
   });
 
+  test('#24129 — un pair qui se reconnecte : une ICÔNE sur sa plaque, la phrase pour nom accessible, aucun mot écrit à côté du nom', () => {
+    const html = grid({ members: [member('u-a', 'Awa', { link: 'reconnecting' }), member('u-b', 'Bintou')] });
+    const plate = html.match(/<span[^>]*data-call-tile-plate=""[^>]*>([\s\S]*?)Awa([\s\S]*?)<\/span>/)?.[0] ?? '';
+    expect(plate).toMatch(/data-call-tile-reconnecting=""[\s\S]*role="img"[^>]*aria-label="Reconnexion…"/);
+    expect(plate).toContain('title="Reconnexion…"');
+    expect(html).not.toContain('· Reconnexion');
+    expect(html.match(/data-call-tile-reconnecting=""/g)?.length).toBe(1);
+  });
+
+  test('#24129 — un pair relié n’a aucune icône de reconnexion', () => {
+    expect(grid()).not.toContain('data-call-tile-reconnecting');
+  });
+
   test('une personne invitée sonne dans sa tuile, et sa tuile ne se met pas en avant', () => {
     const html = grid({ members: [member('u-a', 'Awa'), member('u-r', 'Rémi', { link: 'ringing' })] });
     expect(html).toContain('data-call-ringing=""');
