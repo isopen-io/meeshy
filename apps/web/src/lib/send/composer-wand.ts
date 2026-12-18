@@ -1,6 +1,6 @@
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 
-import type { GlyphName } from '@/components/glyphs';
+import type { ComposerLineGlyphName as GlyphName } from '@/components/glyphs-composer-line';
 
 import type { ComposeProtection } from './compose-protection';
 import type { ImposedLocks } from './reply-contagion';
@@ -48,19 +48,19 @@ export const WAND_PROTECTIONS: readonly WandEffect[] = [
 ];
 
 export const WAND_APPEARANCES: readonly WandEffect[] = [
-  { id: 'shake', flag: MESSAGE_EFFECT_FLAGS.SHAKE, glyph: 'waveform' },
+  { id: 'shake', flag: MESSAGE_EFFECT_FLAGS.SHAKE, glyph: 'vibrate' },
   { id: 'zoom', flag: MESSAGE_EFFECT_FLAGS.ZOOM, glyph: 'arrowsOutSimple' },
   { id: 'explode', flag: MESSAGE_EFFECT_FLAGS.EXPLODE, glyph: 'lightning' },
-  { id: 'confetti', flag: MESSAGE_EFFECT_FLAGS.CONFETTI, glyph: 'gift' },
-  { id: 'fireworks', flag: MESSAGE_EFFECT_FLAGS.FIREWORKS, glyph: 'sparkle' },
-  { id: 'waoo', flag: MESSAGE_EFFECT_FLAGS.WAOO, glyph: 'starFill' },
+  { id: 'confetti', flag: MESSAGE_EFFECT_FLAGS.CONFETTI, glyph: 'confetti' },
+  { id: 'fireworks', flag: MESSAGE_EFFECT_FLAGS.FIREWORKS, glyph: 'shootingStar' },
+  { id: 'waoo', flag: MESSAGE_EFFECT_FLAGS.WAOO, glyph: 'star' },
 ];
 
 export const WAND_CONTINUOUS: readonly WandEffect[] = [
   { id: 'glow', flag: MESSAGE_EFFECT_FLAGS.GLOW, glyph: 'sun' },
-  { id: 'pulse', flag: MESSAGE_EFFECT_FLAGS.PULSE, glyph: 'heartFill' },
-  { id: 'rainbow', flag: MESSAGE_EFFECT_FLAGS.RAINBOW, glyph: 'palette' },
-  { id: 'sparkle', flag: MESSAGE_EFFECT_FLAGS.SPARKLE, glyph: 'star' },
+  { id: 'pulse', flag: MESSAGE_EFFECT_FLAGS.PULSE, glyph: 'heartbeat' },
+  { id: 'rainbow', flag: MESSAGE_EFFECT_FLAGS.RAINBOW, glyph: 'rainbow' },
+  { id: 'sparkle', flag: MESSAGE_EFFECT_FLAGS.SPARKLE, glyph: 'sparkle' },
 ];
 
 const ORDERED: readonly WandEffect[] = [...WAND_PROTECTIONS, ...WAND_APPEARANCES, ...WAND_CONTINUOUS];

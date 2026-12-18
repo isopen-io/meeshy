@@ -1,0 +1,43 @@
+import type { ComposerLineCatalogSlice } from './catalog-fr-composer-line';
+
+/** La barre de saisie sur une ligne (#24424) — voir `catalog-fr-composer-line.ts`. */
+const ptComposerLine = {
+  'composer.wand.label': 'Efeitos e proteções',
+  'composer.wand.armed.one': '{count} efeito ativo',
+  'composer.wand.armed.other': '{count} efeitos ativos',
+  'composer.wand.reapply': 'Toque longo ou Shift+F10: reaplicar a última combinação',
+  'composer.wand.protection': 'Proteção',
+  'composer.wand.appearance': 'Entrada',
+  'composer.wand.continuous': 'Contínuo',
+  'composer.wand.recent': 'Recentes aqui',
+  'composer.wand.back': 'Voltar',
+  'composer.wand.imposed': 'Imposto pela mensagem citada',
+  'composer.wand.effect.ephemeral': 'Efémero',
+  'composer.wand.effect.blurred': 'Desfoque',
+  'composer.wand.effect.viewOnce': 'Ver uma vez',
+  'composer.wand.effect.shake': 'Tremor',
+  'composer.wand.effect.zoom': 'Zoom',
+  'composer.wand.effect.explode': 'Explosão',
+  'composer.wand.effect.confetti': 'Confetes',
+  'composer.wand.effect.fireworks': 'Fogo de artifício',
+  'composer.wand.effect.waoo': 'Uau',
+  'composer.wand.effect.glow': 'Brilho',
+  'composer.wand.effect.pulse': 'Pulsação',
+  'composer.wand.effect.rainbow': 'Arco-íris',
+  'composer.wand.effect.sparkle': 'Cintilar',
+  'composer.line.emoji': 'Emojis',
+  'composer.line.emoji.hold': 'Toque longo ou Shift+F10: emojis em tamanho grande',
+  'composer.line.emojiRail': 'Emojis para inserir',
+  'composer.line.mention': 'Mencionar alguém',
+  'composer.line.photo': 'Tirar uma foto',
+  'composer.line.photo.hold': 'Toque longo ou Shift+F10: escolher na fototeca',
+  'composer.line.library': 'Adicionar uma imagem',
+  'composer.line.plus.hold': 'Toque longo ou Shift+F10: a câmara',
+  'composer.line.sticker': 'Emojis e stickers',
+  'composer.line.sticker.hold': 'Toque longo ou Shift+F10: emojis em tamanho grande',
+  'composer.line.mic.hold': 'Mantenha para gravar, solte para enviar, deslize para cancelar; toque para gravar sem segurar',
+  'composer.line.recording.placeholder': 'Escrever…',
+  'composer.line.pending': 'Uma mensagem à espera',
+} satisfies ComposerLineCatalogSlice;
+
+export default ptComposerLine;

@@ -1,5 +1,6 @@
 import type { InterfaceCatalog } from '@/lib/i18n-catalog';
 import ptComposerAttach from './catalog-pt-composer-attach';
+import ptComposerLine from './catalog-pt-composer-line';
 import ptIdentity from './catalog-pt-identity';
 import ptMediaHub from './catalog-pt-media-hub';
 import ptMediaViewer from './catalog-pt-media-viewer';
@@ -987,6 +988,7 @@ const pt = {
 
   /* LES SOURCES DU COMPOSEUR (#7280) — miroir de `composer.attach.*` d'iOS. */
   ...ptComposerAttach,
+  ...ptComposerLine,
   'composer.viewOnce.activate': 'Ativar o modo de visualização única',
   'composer.viewOnce.active': 'Modo de visualização única ativo',
   'composer.viewOnce.label': 'Visualização única',

@@ -1,0 +1,43 @@
+import type { ComposerLineCatalogSlice } from './catalog-fr-composer-line';
+
+/** La barre de saisie sur une ligne (#24424) — voir `catalog-fr-composer-line.ts`. */
+const deComposerLine = {
+  'composer.wand.label': 'Effekte und Schutz',
+  'composer.wand.armed.one': '{count} Effekt aktiv',
+  'composer.wand.armed.other': '{count} Effekte aktiv',
+  'composer.wand.reapply': 'Lange drücken oder Umschalt+F10: letzte Kombination erneut anwenden',
+  'composer.wand.protection': 'Schutz',
+  'composer.wand.appearance': 'Erscheinen',
+  'composer.wand.continuous': 'Dauerhaft',
+  'composer.wand.recent': 'Zuletzt hier',
+  'composer.wand.back': 'Zurück',
+  'composer.wand.imposed': 'Von der zitierten Nachricht vorgegeben',
+  'composer.wand.effect.ephemeral': 'Vergänglich',
+  'composer.wand.effect.blurred': 'Unschärfe',
+  'composer.wand.effect.viewOnce': 'Einmal ansehen',
+  'composer.wand.effect.shake': 'Schütteln',
+  'composer.wand.effect.zoom': 'Zoom',
+  'composer.wand.effect.explode': 'Explosion',
+  'composer.wand.effect.confetti': 'Konfetti',
+  'composer.wand.effect.fireworks': 'Feuerwerk',
+  'composer.wand.effect.waoo': 'Wow',
+  'composer.wand.effect.glow': 'Leuchten',
+  'composer.wand.effect.pulse': 'Pulsieren',
+  'composer.wand.effect.rainbow': 'Regenbogen',
+  'composer.wand.effect.sparkle': 'Funkeln',
+  'composer.line.emoji': 'Emojis',
+  'composer.line.emoji.hold': 'Lange drücken oder Umschalt+F10: Emojis groß',
+  'composer.line.emojiRail': 'Emojis zum Einfügen',
+  'composer.line.mention': 'Jemanden erwähnen',
+  'composer.line.photo': 'Foto aufnehmen',
+  'composer.line.photo.hold': 'Lange drücken oder Umschalt+F10: aus der Mediathek wählen',
+  'composer.line.library': 'Bild hinzufügen',
+  'composer.line.plus.hold': 'Lange drücken oder Umschalt+F10: die Kamera',
+  'composer.line.sticker': 'Emojis und Sticker',
+  'composer.line.sticker.hold': 'Lange drücken oder Umschalt+F10: Emojis groß',
+  'composer.line.mic.hold': 'Halten zum Aufnehmen, loslassen zum Senden, wegziehen zum Abbrechen; tippen zum freihändigen Aufnehmen',
+  'composer.line.recording.placeholder': 'Schreiben…',
+  'composer.line.pending': 'Eine Nachricht wartet',
+} satisfies ComposerLineCatalogSlice;
+
+export default deComposerLine;

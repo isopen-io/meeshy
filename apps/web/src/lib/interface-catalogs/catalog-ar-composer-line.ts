@@ -1,0 +1,43 @@
+import type { ComposerLineCatalogSlice } from './catalog-fr-composer-line';
+
+/** La barre de saisie sur une ligne (#24424) — voir `catalog-fr-composer-line.ts`. */
+const arComposerLine = {
+  'composer.wand.label': 'التأثيرات والحماية',
+  'composer.wand.armed.one': '{count} تأثير مفعّل',
+  'composer.wand.armed.other': '{count} تأثيرات مفعّلة',
+  'composer.wand.reapply': 'ضغطة مطوّلة أو Shift+F10: إعادة تطبيق آخر مجموعة',
+  'composer.wand.protection': 'الحماية',
+  'composer.wand.appearance': 'الظهور',
+  'composer.wand.continuous': 'مستمر',
+  'composer.wand.recent': 'مؤخرًا هنا',
+  'composer.wand.back': 'رجوع',
+  'composer.wand.imposed': 'تفرضه الرسالة المقتبسة',
+  'composer.wand.effect.ephemeral': 'مؤقت',
+  'composer.wand.effect.blurred': 'تمويه',
+  'composer.wand.effect.viewOnce': 'عرض مرة واحدة',
+  'composer.wand.effect.shake': 'اهتزاز',
+  'composer.wand.effect.zoom': 'تكبير',
+  'composer.wand.effect.explode': 'انفجار',
+  'composer.wand.effect.confetti': 'قصاصات ملوّنة',
+  'composer.wand.effect.fireworks': 'ألعاب نارية',
+  'composer.wand.effect.waoo': 'واو',
+  'composer.wand.effect.glow': 'توهّج',
+  'composer.wand.effect.pulse': 'نبض',
+  'composer.wand.effect.rainbow': 'قوس قزح',
+  'composer.wand.effect.sparkle': 'تلألؤ',
+  'composer.line.emoji': 'الرموز التعبيرية',
+  'composer.line.emoji.hold': 'ضغطة مطوّلة أو Shift+F10: الرموز التعبيرية بالحجم الكبير',
+  'composer.line.emojiRail': 'رموز تعبيرية للإدراج',
+  'composer.line.mention': 'الإشارة إلى شخص',
+  'composer.line.photo': 'التقاط صورة',
+  'composer.line.photo.hold': 'ضغطة مطوّلة أو Shift+F10: الاختيار من مكتبة الصور',
+  'composer.line.library': 'إضافة صورة',
+  'composer.line.plus.hold': 'ضغطة مطوّلة أو Shift+F10: الكاميرا',
+  'composer.line.sticker': 'الرموز التعبيرية والملصقات',
+  'composer.line.sticker.hold': 'ضغطة مطوّلة أو Shift+F10: الرموز التعبيرية بالحجم الكبير',
+  'composer.line.mic.hold': 'اضغط مطوّلًا للتسجيل، وأفلت للإرسال، واسحب بعيدًا للإلغاء؛ المس للتسجيل دون إمساك',
+  'composer.line.recording.placeholder': 'اكتب…',
+  'composer.line.pending': 'رسالة في الانتظار',
+} satisfies ComposerLineCatalogSlice;
+
+export default arComposerLine;

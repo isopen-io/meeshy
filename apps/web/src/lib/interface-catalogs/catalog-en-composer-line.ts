@@ -1,0 +1,43 @@
+import type { ComposerLineCatalogSlice } from './catalog-fr-composer-line';
+
+/** La barre de saisie sur une ligne (#24424) — voir `catalog-fr-composer-line.ts`. */
+const enComposerLine = {
+  'composer.wand.label': 'Effects and protections',
+  'composer.wand.armed.one': '{count} effect on',
+  'composer.wand.armed.other': '{count} effects on',
+  'composer.wand.reapply': 'Long press or Shift+F10: reapply the last combination',
+  'composer.wand.protection': 'Protection',
+  'composer.wand.appearance': 'Entrance',
+  'composer.wand.continuous': 'Continuous',
+  'composer.wand.recent': 'Recently here',
+  'composer.wand.back': 'Back',
+  'composer.wand.imposed': 'Required by the quoted message',
+  'composer.wand.effect.ephemeral': 'Disappearing',
+  'composer.wand.effect.blurred': 'Blur',
+  'composer.wand.effect.viewOnce': 'View once',
+  'composer.wand.effect.shake': 'Shake',
+  'composer.wand.effect.zoom': 'Zoom',
+  'composer.wand.effect.explode': 'Explosion',
+  'composer.wand.effect.confetti': 'Confetti',
+  'composer.wand.effect.fireworks': 'Fireworks',
+  'composer.wand.effect.waoo': 'Wow',
+  'composer.wand.effect.glow': 'Glow',
+  'composer.wand.effect.pulse': 'Pulse',
+  'composer.wand.effect.rainbow': 'Rainbow',
+  'composer.wand.effect.sparkle': 'Sparkle',
+  'composer.line.emoji': 'Emojis',
+  'composer.line.emoji.hold': 'Long press or Shift+F10: emojis full size',
+  'composer.line.emojiRail': 'Emojis to insert',
+  'composer.line.mention': 'Mention someone',
+  'composer.line.photo': 'Take a photo',
+  'composer.line.photo.hold': 'Long press or Shift+F10: choose from the photo library',
+  'composer.line.library': 'Add an image',
+  'composer.line.plus.hold': 'Long press or Shift+F10: the camera',
+  'composer.line.sticker': 'Emojis and stickers',
+  'composer.line.sticker.hold': 'Long press or Shift+F10: emojis full size',
+  'composer.line.mic.hold': 'Hold to record, release to send, slide away to cancel; tap to record hands-free',
+  'composer.line.recording.placeholder': 'Write…',
+  'composer.line.pending': 'A message is waiting',
+} satisfies ComposerLineCatalogSlice;
+
+export default enComposerLine;

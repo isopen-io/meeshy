@@ -1,0 +1,43 @@
+import type { ComposerLineCatalogSlice } from './catalog-fr-composer-line';
+
+/** La barre de saisie sur une ligne (#24424) — voir `catalog-fr-composer-line.ts`. */
+const esComposerLine = {
+  'composer.wand.label': 'Efectos y protecciones',
+  'composer.wand.armed.one': '{count} efecto activo',
+  'composer.wand.armed.other': '{count} efectos activos',
+  'composer.wand.reapply': 'Pulsación larga o Mayús+F10: volver a aplicar la última combinación',
+  'composer.wand.protection': 'Protección',
+  'composer.wand.appearance': 'Aparición',
+  'composer.wand.continuous': 'Continuo',
+  'composer.wand.recent': 'Recientes aquí',
+  'composer.wand.back': 'Atrás',
+  'composer.wand.imposed': 'Impuesto por el mensaje citado',
+  'composer.wand.effect.ephemeral': 'Efímero',
+  'composer.wand.effect.blurred': 'Desenfoque',
+  'composer.wand.effect.viewOnce': 'Ver una vez',
+  'composer.wand.effect.shake': 'Sacudida',
+  'composer.wand.effect.zoom': 'Zoom',
+  'composer.wand.effect.explode': 'Explosión',
+  'composer.wand.effect.confetti': 'Confeti',
+  'composer.wand.effect.fireworks': 'Fuegos artificiales',
+  'composer.wand.effect.waoo': 'Guau',
+  'composer.wand.effect.glow': 'Resplandor',
+  'composer.wand.effect.pulse': 'Pulso',
+  'composer.wand.effect.rainbow': 'Arcoíris',
+  'composer.wand.effect.sparkle': 'Destello',
+  'composer.line.emoji': 'Emojis',
+  'composer.line.emoji.hold': 'Pulsación larga o Mayús+F10: emojis a pantalla completa',
+  'composer.line.emojiRail': 'Emojis para insertar',
+  'composer.line.mention': 'Mencionar a alguien',
+  'composer.line.photo': 'Hacer una foto',
+  'composer.line.photo.hold': 'Pulsación larga o Mayús+F10: elegir de la fototeca',
+  'composer.line.library': 'Añadir una imagen',
+  'composer.line.plus.hold': 'Pulsación larga o Mayús+F10: la cámara',
+  'composer.line.sticker': 'Emojis y stickers',
+  'composer.line.sticker.hold': 'Pulsación larga o Mayús+F10: emojis a pantalla completa',
+  'composer.line.mic.hold': 'Mantén para grabar, suelta para enviar, desliza para cancelar; toca para grabar sin sostener',
+  'composer.line.recording.placeholder': 'Escribir…',
+  'composer.line.pending': 'Un mensaje espera',
+} satisfies ComposerLineCatalogSlice;
+
+export default esComposerLine;

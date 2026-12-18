@@ -1,5 +1,6 @@
 import type { InterfaceCatalog } from '@/lib/i18n-catalog';
 import arComposerAttach from './catalog-ar-composer-attach';
+import arComposerLine from './catalog-ar-composer-line';
 import arIdentity from './catalog-ar-identity';
 import arMediaHub from './catalog-ar-media-hub';
 import arMediaViewer from './catalog-ar-media-viewer';
@@ -980,6 +981,7 @@ const ar = {
 
   /* LES SOURCES DU COMPOSEUR (#7280) — miroir de `composer.attach.*` d'iOS. */
   ...arComposerAttach,
+  ...arComposerLine,
   'composer.viewOnce.activate': 'تفعيل وضع المشاهدة لمرة واحدة',
   'composer.viewOnce.active': 'وضع المشاهدة لمرة واحدة نشط',
   'composer.viewOnce.label': 'مشاهدة لمرة واحدة',

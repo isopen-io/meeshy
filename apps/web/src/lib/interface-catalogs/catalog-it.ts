@@ -1,5 +1,6 @@
 import type { InterfaceCatalog } from '@/lib/i18n-catalog';
 import itComposerAttach from './catalog-it-composer-attach';
+import itComposerLine from './catalog-it-composer-line';
 import itIdentity from './catalog-it-identity';
 import itMediaHub from './catalog-it-media-hub';
 import itMediaViewer from './catalog-it-media-viewer';
@@ -983,6 +984,7 @@ const it = {
 
   /* LES SOURCES DU COMPOSEUR (#7280) — miroir de `composer.attach.*` d'iOS. */
   ...itComposerAttach,
+  ...itComposerLine,
   'composer.viewOnce.activate': 'Attiva la modalità visione unica',
   'composer.viewOnce.active': 'Modalità visione unica attiva',
   'composer.viewOnce.label': 'Visione unica',

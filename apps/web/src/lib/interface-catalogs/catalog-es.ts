@@ -1,5 +1,6 @@
 import type { InterfaceCatalog } from '@/lib/i18n-catalog';
 import esComposerAttach from './catalog-es-composer-attach';
+import esComposerLine from './catalog-es-composer-line';
 import esIdentity from './catalog-es-identity';
 import esMediaHub from './catalog-es-media-hub';
 import esMediaViewer from './catalog-es-media-viewer';
@@ -983,6 +984,7 @@ const es = {
 
   /* LES SOURCES DU COMPOSEUR (#7280) — miroir de `composer.attach.*` d'iOS. */
   ...esComposerAttach,
+  ...esComposerLine,
   'composer.viewOnce.activate': 'Activar el modo de vista única',
   'composer.viewOnce.active': 'Modo de vista única activo',
   'composer.viewOnce.label': 'Vista única',

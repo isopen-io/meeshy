@@ -1,5 +1,6 @@
 import type { InterfaceCatalog } from '@/lib/i18n-catalog';
 import deComposerAttach from './catalog-de-composer-attach';
+import deComposerLine from './catalog-de-composer-line';
 import deIdentity from './catalog-de-identity';
 import deMediaHub from './catalog-de-media-hub';
 import deMediaViewer from './catalog-de-media-viewer';
@@ -983,6 +984,7 @@ const de = {
 
   /* LES SOURCES DU COMPOSEUR (#7280) — miroir de `composer.attach.*` d'iOS. */
   ...deComposerAttach,
+  ...deComposerLine,
   'composer.viewOnce.activate': 'Einmalansicht aktivieren',
   'composer.viewOnce.active': 'Einmalansicht aktiv',
   'composer.viewOnce.label': 'Einmalansicht',

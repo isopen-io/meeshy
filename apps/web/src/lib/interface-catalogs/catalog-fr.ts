@@ -21,6 +21,7 @@ import frConversationCard from './catalog-fr-conversation-card';
 import frContentCard from './catalog-fr-content-card';
 import frContentOrigin from './catalog-fr-content-origin';
 import frComposerAttach from './catalog-fr-composer-attach';
+import frComposerLine from './catalog-fr-composer-line';
 import frThreadStates from './catalog-fr-thread-states';
 import frIdentity from './catalog-fr-identity';
 import frMediaHub from './catalog-fr-media-hub';
@@ -1028,6 +1029,7 @@ const fr = {
      sont remontés ici par le lot qui en ajoute quatre, plutôt que d'y répandre
      la dette (#6310). */
   ...frComposerAttach,
+  ...frComposerLine,
 
   /* LA BASCULE « VUE UNIQUE » DE LA RANGÉE HAUTE (#7354, V6) — même famille
      que `composer.attach.*` ci-dessus. Libellés repris du catalogue iOS

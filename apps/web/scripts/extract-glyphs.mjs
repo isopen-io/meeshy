@@ -439,6 +439,42 @@ emit({
 });
 
 /**
+ * LE JEU DE LA BARRE SUR UNE LIGNE (#24424) — la baguette et ses effets (une icone par effet, E2), le (@) et la
+ * photo du champ, le sticker de droite et le carre d'arret de la bande vocale. `timer`, `eye-slash` et
+ * `number-circle-one` sont aussi au socle : la loi de la baguette nomme ses icones dans CE jeu seul, et leurs quelques
+ * centaines d'octets valent une seule table de noms. Charge avec le composeur, jamais dans le socle.
+ */
+const COMPOSER_LINE = [
+  'magic-wand',
+  'timer',
+  'eye-slash',
+  'number-circle-one',
+  'vibrate',
+  'arrows-out-simple',
+  'lightning',
+  'confetti',
+  'shooting-star',
+  'star',
+  'sun',
+  'heartbeat',
+  'rainbow',
+  'sparkle',
+  'caret-right',
+  'at',
+  'camera',
+  'sticker',
+  'stop',
+];
+
+emit({
+  ids: COMPOSER_LINE,
+  output: join(HERE, '../src/components/glyphs-composer-line.ts'),
+  constant: 'COMPOSER_LINE_GLYPHS',
+  type: 'ComposerLineGlyphName',
+  role: 'LE JEU de la barre sur une ligne (#24424) : la baguette, ses effets et les portes du champ, charge avec le composeur.',
+});
+
+/**
  * LE JEU D'ECRAN DES PIECES JOINTES DU FIL (#5805) — `pause` (le widget
  * vocal bascule `fillPlay` (socle) ⇄ `pause` selon `AudioPlaybackStatus`,
  * `fill/pause-fill.svg`, meme dispositif que `fill-play`). Charge avec
