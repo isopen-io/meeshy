@@ -66,7 +66,6 @@ public fun UniversalComposerHost(
             focusTrigger = spec.focusTrigger,
             configuration = spec.effectiveConfiguration,
             placeholder = spec.placeholder,
-            onQuickEmoji = spec.onQuickEmoji,
             foldable = spec.foldable,
             effects = spec.effects,
             onToggleEffect = spec.onToggleEffect ?: {},

@@ -1,16 +1,14 @@
 package me.meeshy.sdk.model.composer
 
 /**
- * La touche RETOUR envoie sans jamais envoyer par accident (miroir d'iOS `ComposerReturnKey`).
+ * La touche RETOUR envoie toujours, texte long compris (décision 16), sans jamais envoyer par accident
+ * (miroir d'iOS `ComposerReturnKey`).
  *
  * Elle observe la MUTATION du texte, jamais la version du clavier : un saut de ligne n'est un envoi que
  * si le texte a grandi d'EXACTEMENT un caractère finissant par ce saut de ligne. Un collage
  * multi-lignes ne part donc jamais. Dans le doute, on NE PART PAS.
  */
 public object ComposerReturnKey {
-
-    /** L'action du clavier logiciel : Envoyer jusqu'à sept mots, Retour au-delà (libellé de la touche compris). */
-    public fun imeSends(text: String): Boolean = ComposerToolbarLaw.returnSends(text)
 
     /** Ce changement de texte est-il un appui sur Retour ? */
     public fun submits(previous: String, current: String, literalNewline: Boolean = false): Boolean {
