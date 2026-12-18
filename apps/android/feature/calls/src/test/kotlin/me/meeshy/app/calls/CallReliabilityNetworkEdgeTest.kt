@@ -1,14 +1,17 @@
 package me.meeshy.app.calls
 
 import com.google.common.truth.Truth.assertThat
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.NetworkPathSnapshot
 import me.meeshy.sdk.model.call.CallEvent
+import me.meeshy.sdk.model.call.CallNetworkEdge
 import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.network.InMemoryNetworkPathSource
 import me.meeshy.sdk.socket.CallSignalManager
@@ -33,15 +36,19 @@ class CallReliabilityNetworkEdgeTest {
     private val wifi = NetworkPathSnapshot(isSatisfied = true, usesWifi = true)
     private val cellular = NetworkPathSnapshot(isSatisfied = true, usesCellular = true)
 
+    private fun controllerOn(source: InMemoryNetworkPathSource): CallReliabilityController {
+        val signals = mockk<CallSignalManager>(relaxed = true)
+        every { signals.socketConnected } returns MutableStateFlow(true)
+        return CallReliabilityController(signals, object : CallClock { override fun nowMs() = 0L }, CallNetworkWatcher(source))
+    }
+
     @Test
-    fun `two edges inside the coalescing window notify the listener once`() = runTest {
+    fun `two edges inside the coalescing window reach the listener once, as the last edge`() = runTest {
         val source = InMemoryNetworkPathSource(wifi)
-        val controller = CallReliabilityController(
-            mockk<CallSignalManager>(relaxed = true), object : CallClock { override fun nowMs() = 0L }, CallNetworkWatcher(source),
-        )
+        val controller = controllerOn(source)
         controller.attach(FakeHost(backgroundScope), mockk(relaxed = true))
-        var notified = 0
-        controller.observeNetworkEdges { notified++ }
+        val edges = mutableListOf<CallNetworkEdge>()
+        controller.observeNetworkEdges { edges += it }
         controller.onTransition(CallState.Connected)
         runCurrent()
 
@@ -52,6 +59,23 @@ class CallReliabilityNetworkEdgeTest {
         advanceTimeBy(1_000)
         runCurrent()
 
-        assertThat(notified).isEqualTo(1)
+        assertThat(edges).containsExactly(CallNetworkEdge.Restored)
+    }
+
+    @Test
+    fun `a handoff reaches the listener as an interface edge`() = runTest {
+        val source = InMemoryNetworkPathSource(wifi)
+        val controller = controllerOn(source)
+        controller.attach(FakeHost(backgroundScope), mockk(relaxed = true))
+        val edges = mutableListOf<CallNetworkEdge>()
+        controller.observeNetworkEdges { edges += it }
+        controller.onTransition(CallState.Connected)
+        runCurrent()
+
+        source.publish(cellular)
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertThat(edges).containsExactly(CallNetworkEdge.InterfaceChanged)
     }
 }

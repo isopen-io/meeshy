@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.call.CallEndReason
 import me.meeshy.sdk.model.call.CallEvent
+import me.meeshy.sdk.model.call.CallNetworkEdge
 import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.socket.CallSignalManager
 import org.junit.Test
@@ -110,7 +111,7 @@ class CallAnalyticsSetupTimeTest {
         }
 
     @Test
-    fun `each network edge is one transition in the report`() =
+    fun `a handoff and a lasting outage are two transitions in the report, as on iOS`() =
         runTest(UnconfinedTestDispatcher()) {
             val signals: CallSignalManager = mockk(relaxed = true)
             val clock = SteppedClock(wallMs = 0L, monotonicMs = 0L)
@@ -118,8 +119,9 @@ class CallAnalyticsSetupTimeTest {
             val controller = controllerFor(host, clock, signals)
 
             controller.begin()
-            controller.onNetworkTransition()
-            controller.onNetworkTransition()
+            controller.onNetworkEdge(CallNetworkEdge.InterfaceChanged)
+            controller.onNetworkEdge(CallNetworkEdge.Lost)
+            controller.onNetworkEdge(CallNetworkEdge.Restored)
             controller.onTransition(CallState.Connected, CallState.Ended(CallEndReason.Local))
 
             assertThat(reportOf(signals)["networkTransitions"]).isEqualTo(2)

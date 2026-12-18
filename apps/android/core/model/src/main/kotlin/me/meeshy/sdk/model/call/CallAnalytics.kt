@@ -26,13 +26,18 @@ val CallEndReason.wireValue: String
  *
  * [fields] is the single tested SSOT of the wire payload the gateway validates
  * (`socketCallAnalyticsSchema`: every field required). `negotiationTimeMs` is
- * is answer/join→connected, `-1` without an anchor (iOS
- * `callSetupMetrics`, never a lying 0). `networkTransitions` is fed by the call's
- * network watcher. Untracked-on-Android dimensions are reported as their honest
- * zero values (no effects/filters/transcription) rather than invented.
+ * answer/join→connected, `-1` without an anchor (iOS `callSetupMetrics`, never a
+ * lying 0). `networkTransitions` counts what iOS counts (`CallNetworkPathChange.
+ * countsTransition`): a handoff or a loss, never the return of the same outage.
+ * Untracked-on-Android dimensions are reported as their honest zero values (no
+ * effects/filters/transcription) rather than invented.
+ *
  * The anchors are MONOTONIC instants ordered initiated ≤ ringing ≤ answered ≤
- * first media ≤ connected: an anchor never reads before the previous one. `codec` is the last NON-null codec the call's readings resolved, or
- * `"unknown"` when none did (#20862, the web `withCodec` and iOS `recordCodec`).
+ * first media: an anchor never reads before the previous one. `connected` (the
+ * peer's ICE + DTLS state) is not in that chain — RTP can only be decrypted once
+ * DTLS is up, so on a real call first media lands at or just after it. `codec`
+ * is the last NON-null codec the call's readings resolved, or `"unknown"` when
+ * none did (#20862, the web `withCodec` and iOS `recordCodec`).
  */
 data class CallAnalytics(
     val startedAtMs: Long,
@@ -43,8 +48,10 @@ data class CallAnalytics(
     val answeredAtMs: Long? = null,
     /** Premier octet média reçu ; idempotent. */
     val firstMediaAtMs: Long? = null,
-    /** Fronts réseau regroupés par la veille réseau de l'appel (une coupure = une transition). */
+    /** Les changements de réseau comptés comme iOS : une bascule ou une coupure, jamais le retour de la même coupure. */
     val networkTransitions: Int = 0,
+    /** Une coupure déjà comptée attend son retour : ce retour-là ne compte pas une seconde fois. */
+    val networkDown: Boolean = false,
     val reconnectionCount: Int = 0,
     val sampleCount: Int = 0,
     val rttSumMs: Double = 0.0,
@@ -71,8 +78,16 @@ data class CallAnalytics(
     fun firstMedia(nowMs: Long): CallAnalytics =
         if (firstMediaAtMs != null) this else copy(firstMediaAtMs = after(answeredAtMs ?: ringingAtMs ?: startedAtMs, nowMs))
 
-    /** Un front réseau déjà regroupé par la veille (400 ms) = une transition. */
-    fun networkTransition(): CallAnalytics = copy(networkTransitions = networkTransitions + 1)
+    /**
+     * Un front réseau déjà regroupé par la veille (400 ms). Une coupure compte UNE transition (iOS compte la perte,
+     * pas le retour) ; un retour dont la perte a été absorbée par le regroupement compte pour elle.
+     */
+    fun networkEdge(edge: CallNetworkEdge): CallAnalytics = when (edge) {
+        CallNetworkEdge.Lost -> copy(networkTransitions = networkTransitions + 1, networkDown = true)
+        CallNetworkEdge.Restored ->
+            if (networkDown) copy(networkDown = false) else copy(networkTransitions = networkTransitions + 1)
+        CallNetworkEdge.InterfaceChanged -> copy(networkTransitions = networkTransitions + 1)
+    }
 
     /** Décroché → premier média, ou `null` quand l'une des deux ancres manque (la ligne de journal des deux rôles). */
     fun answerToFirstMediaMs(): Long? {

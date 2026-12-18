@@ -97,11 +97,11 @@ class CallAnalyticsTest {
     }
 
     @Test
-    fun `the instants are ordered initiated, ringing, answered, first media, connected on a nominal call`() {
-        val a = CallAnalytics(startedAtMs = 0).ringing(10).answered(500).firstMedia(900).connected(1_000)
+    fun `first media read before the answer is pinned to the answer, never before it`() {
+        val a = CallAnalytics(startedAtMs = 0).ringing(10).answered(500).connected(900).firstMedia(400)
 
-        assertThat(listOf(a.startedAtMs, a.ringingAtMs, a.answeredAtMs, a.firstMediaAtMs, a.connectedAtMs))
-            .isInOrder()
+        assertThat(listOf(a.startedAtMs, a.ringingAtMs, a.answeredAtMs, a.firstMediaAtMs)).isInOrder()
+        assertThat(a.answerToFirstMediaMs()).isEqualTo(0L)
     }
 
     @Test
@@ -122,10 +122,35 @@ class CallAnalyticsTest {
     }
 
     @Test
-    fun `networkTransitions counts the folded network edges`() {
-        val fields = fieldsOf(CallAnalytics(startedAtMs = 0).networkTransition().networkTransition())
+    fun `a handoff is one network transition, like iOS`() {
+        val fields = fieldsOf(CallAnalytics(startedAtMs = 0).networkEdge(CallNetworkEdge.InterfaceChanged))
 
-        assertThat(fields["networkTransitions"]).isEqualTo(2)
+        assertThat(fields["networkTransitions"]).isEqualTo(1)
+    }
+
+    @Test
+    fun `a lasting outage and its return are ONE network transition, like iOS`() {
+        val analytics = CallAnalytics(startedAtMs = 0)
+            .networkEdge(CallNetworkEdge.Lost)
+            .networkEdge(CallNetworkEdge.Restored)
+
+        assertThat(fieldsOf(analytics)["networkTransitions"]).isEqualTo(1)
+    }
+
+    @Test
+    fun `a blip whose loss the 400 ms window folded into its return is still one transition`() {
+        val fields = fieldsOf(CallAnalytics(startedAtMs = 0).networkEdge(CallNetworkEdge.Restored))
+
+        assertThat(fields["networkTransitions"]).isEqualTo(1)
+    }
+
+    @Test
+    fun `two separate outages are two transitions`() {
+        val analytics = CallAnalytics(startedAtMs = 0)
+            .networkEdge(CallNetworkEdge.Lost).networkEdge(CallNetworkEdge.Restored)
+            .networkEdge(CallNetworkEdge.Lost).networkEdge(CallNetworkEdge.Restored)
+
+        assertThat(fieldsOf(analytics)["networkTransitions"]).isEqualTo(2)
     }
 
     // --- reconnects -----------------------------------------------------------

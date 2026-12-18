@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.call.CallConnectedCatchUpPolicy
+import me.meeshy.sdk.model.call.CallNetworkEdge
 import me.meeshy.sdk.model.call.CallReliabilityPolicy
 import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.socket.CallSignalManager
@@ -32,8 +33,8 @@ interface CallReliability {
 
     fun onTransition(next: CallState)
 
-    /** Chaque front réseau, déjà regroupé (400 ms), prévient [listener] avant que la reconnexion soit demandée. */
-    fun observeNetworkEdges(listener: () -> Unit) = Unit
+    /** Chaque front réseau, déjà regroupé (400 ms), est remis à [listener] avant que la reconnexion soit demandée. */
+    fun observeNetworkEdges(listener: (CallNetworkEdge) -> Unit) = Unit
 
     /** Un nouvel appel commence : aucune horloge du précédent ne survit. */
     fun reset()
@@ -64,7 +65,7 @@ class CallReliabilityController @Inject constructor(
     private var monitorJob: Job? = null
     private var networkJob: Job? = null
     private var signalingJob: Job? = null
-    private var edgeListener: () -> Unit = {}
+    private var edgeListener: (CallNetworkEdge) -> Unit = {}
 
     private val established = MutableStateFlow(false)
     private val _signalingDegraded = MutableStateFlow(false)
@@ -98,7 +99,7 @@ class CallReliabilityController @Inject constructor(
         syncNetworkWatch(next)
     }
 
-    override fun observeNetworkEdges(listener: () -> Unit) {
+    override fun observeNetworkEdges(listener: (CallNetworkEdge) -> Unit) {
         edgeListener = listener
     }
 
@@ -136,8 +137,8 @@ class CallReliabilityController @Inject constructor(
         val media = media ?: return
         val trigger = CallReconnectionTrigger(signals)
         networkJob = host.scope.launch {
-            networkWatcher.edges().collect {
-                edgeListener()
+            networkWatcher.edges().collect { edge ->
+                edgeListener(edge)
                 trigger.request(host, media)
             }
         }
