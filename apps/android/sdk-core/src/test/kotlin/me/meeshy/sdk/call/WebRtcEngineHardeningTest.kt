@@ -55,6 +55,18 @@ class WebRtcEngineHardeningTest {
     }
 
     @Test
+    fun `l'offre d'un appel audio reserve une ligne video sans piste ni camera`() = runTest {
+        val rig = Rig()
+        rig.engine.createConnection(emptyList())
+
+        rig.engine.createOffer()
+
+        verify(exactly = 1) {
+            rig.peer.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, any<RtpTransceiver.RtpTransceiverInit>())
+        }
+    }
+
+    @Test
     fun `ouvrir le pair n'attache aucune piste avant l'offre ou la reponse`() {
         val rig = Rig()
 

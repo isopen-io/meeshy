@@ -217,6 +217,10 @@ class WebRtcEngine internal constructor(
                 renegotiations.tryEmit(Unit)
                 null
             }
+            VideoUpgrade.Replaced -> {
+                applyCameraEncoding()
+                null
+            }
             VideoUpgrade.AlreadyAttached -> null
             is VideoUpgrade.Failed -> outcome.reason
         }
