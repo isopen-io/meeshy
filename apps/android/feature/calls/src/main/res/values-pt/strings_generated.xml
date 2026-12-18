@@ -307,6 +307,9 @@
     <string name="call_unknown_peer">Desconhecido</string>
     <string name="call_video_hold_blocked">Vídeo indisponível enquanto a chamada está em espera</string>
     <string name="call_video_permission_denied">Câmera: acesso negado — toque para abrir os Ajustes</string>
+    <string name="call_vignette_size_large">Grande</string>
+    <string name="call_vignette_size_medium">Médio</string>
+    <string name="call_vignette_size_small">Pequeno</string>
     <string name="call_waiting_banner_a11y">Chamada recebida de %1$s</string>
     <string name="call_waiting_subtitle">Chamada recebida…</string>
     <string name="call_zoom_cycle_hint">Toque para passar ao próximo nível de zoom</string>

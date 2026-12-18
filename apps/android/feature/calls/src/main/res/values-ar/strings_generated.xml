@@ -307,6 +307,9 @@
     <string name="call_unknown_peer">غير معروف</string>
     <string name="call_video_hold_blocked">الفيديو غير متاح أثناء انتظار المكالمة</string>
     <string name="call_video_permission_denied">الكاميرا: تم رفض الإذن — اضغط لفتح الإعدادات</string>
+    <string name="call_vignette_size_large">كبير</string>
+    <string name="call_vignette_size_medium">متوسط</string>
+    <string name="call_vignette_size_small">صغير</string>
     <string name="call_waiting_banner_a11y">مكالمة واردة من %1$s</string>
     <string name="call_waiting_subtitle">مكالمة واردة…</string>
     <string name="call_zoom_cycle_hint">المس للانتقال إلى مستوى التكبير التالي</string>
