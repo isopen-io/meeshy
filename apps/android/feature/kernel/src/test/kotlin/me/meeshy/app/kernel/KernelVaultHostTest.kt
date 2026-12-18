@@ -55,6 +55,7 @@ class KernelVaultHostTest {
         val vault = (viewModel.host.value as KernelHost.Ready).vault
         assertThat(runBlocking { vault.create("246813") }).isEqualTo(KernelCreateOutcome.CREATED)
         compose.waitUntil(timeoutMillis = 5_000) { vault.state.value.phase == KernelPhase.Open }
+        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
         return viewModel
     }
 
