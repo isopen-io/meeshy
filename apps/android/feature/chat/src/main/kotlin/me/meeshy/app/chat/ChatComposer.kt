@@ -620,7 +620,7 @@ internal fun ChatComposer(
                             protectionTint = protectionTint,
                             languageCode = languageCode,
                             wandCount = ComposerWandMenu.count(effects),
-                            wandOpen = page != null,
+                            wandOpen = wandPage != null,
                             counter = ComposerCounterLaw.state(draft.length, configuration.maxLength),
                             actions = ComposerLineActions(
                                 onToggleTray = {
@@ -641,7 +641,7 @@ internal fun ChatComposer(
                                     interact()
                                     haptics.light()
                                     emojiRailOpen = false
-                                    wandPage = if (page == null) ComposerWandMenu.Page.ROOT else null
+                                    wandPage = if (wandPage == null) ComposerWandMenu.Page.ROOT else null
                                 },
                                 onMention = {
                                     interact()
