@@ -68,23 +68,31 @@ final class ComposerMentionBandTests: XCTestCase {
         XCTAssertEqual(occupant(panel: true, options: true, mentions: true, notice: true, emojis: ["🎂"]), .empty)
     }
 
-    // MARK: - Membres d'abord (loi 14)
+    // MARK: - Membres d'abord, sans libellé (F3, #24357)
 
     private func candidate(_ id: String) -> MentionCandidate {
         MentionCandidate(id: id, username: id, displayName: id.capitalized, avatarURL: nil)
     }
 
-    func test_sections_membresDAbord_puisContacts_ordreGarde() {
+    func test_ordered_membresDAbord_puisLesAutres_ordreGarde() {
         let list = ["c1", "m1", "c2", "m2"].map(candidate)
-        let sections = ComposerMentionSections(list, memberIds: ["m1", "m2"])
-        XCTAssertEqual(sections.members.map(\.id), ["m1", "m2"])
-        XCTAssertEqual(sections.contacts.map(\.id), ["c1", "c2"])
+        XCTAssertEqual(ComposerMentionOrder.ordered(list, memberIds: ["m1", "m2"]).map(\.id), ["m1", "m2", "c1", "c2"])
     }
 
-    func test_sections_sansMembreConnu_toutEstContact() {
-        let sections = ComposerMentionSections(["a", "b"].map(candidate), memberIds: [])
-        XCTAssertTrue(sections.members.isEmpty)
-        XCTAssertEqual(sections.contacts.map(\.id), ["a", "b"])
+    func test_ordered_sansMembreConnu_ordreDuServeurIntact() {
+        XCTAssertEqual(ComposerMentionOrder.ordered(["a", "b"].map(candidate), memberIds: []).map(\.id), ["a", "b"])
+    }
+
+    /// F3 : la rangée ne dit pas « Membres » ni « Contacts » — aucune
+    /// rubrique, aucun en-tête, une seule rangée de personnes.
+    func test_rangee_neRendAucunLibelleDeGroupe() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Main/Components/ComposerMentionBand.swift")
+        let source = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+        XCTAssertFalse(source.contains("composer.mention.section."), "la rangée des mentions ne porte aucun libellé de groupe")
+        XCTAssertFalse(source.contains(".isHeader"), "la rangée des mentions n'a pas d'en-tête")
+        XCTAssertTrue(source.contains("ComposerMentionOrder.ordered(controller.suggestions"), "la rangée rend la liste ordonnée d'un seul tenant")
     }
 
     // MARK: - La teinte d'une chip est celle de la PERSONNE (retour porteur du 2026-12-07)
