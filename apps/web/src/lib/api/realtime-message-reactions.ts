@@ -3,6 +3,7 @@ import type { ReactionUpdateEventData } from '@meeshy/shared/types/socketio-even
 
 import { findCachedThreadMessage, patchThreadMessages } from './messages';
 import { reactionStore } from './reaction-store';
+import { currentSignalRegime, servedSignalAppliesTo, type SignalRegime } from './served-signal-admission';
 import type { Message } from './types';
 
 /**
@@ -36,6 +37,10 @@ import type { Message } from './types';
  * charge nomme ⇒ rien ne change — ni le compte, ni « ma réaction ». Une
  * agrégation PRÉSENTE mais malformée reste refusée : la garde est fail-closed
  * sur la FORME, et seulement permissive sur l'ABSENCE.
+ *
+ * **Une ligne chiffrée de bout en bout ne reçoit rien d'ici** (#24341) : ni le
+ * compte, ni « ma réaction ». Ses réactions voyagent en signaux chiffrés ; une
+ * annonce en clair ne vient d'aucun membre (`served-signal-admission.ts`).
  */
 export function isMessageReactionUpdate(payload: unknown): payload is ReactionUpdateEventData {
   if (typeof payload !== 'object' || payload === null) return false;
@@ -63,9 +68,11 @@ export function applyMessageReactionUpdate(
   queryClient: QueryClient,
   data: ReactionUpdateEventData,
   viewerId: string,
+  regime: SignalRegime = currentSignalRegime(),
 ): void {
   const existing = findCachedThreadMessage(queryClient, data.conversationId, data.messageId);
   if (existing === undefined || existing.conversationId !== data.conversationId) return;
+  if (!servedSignalAppliesTo(regime, data.conversationId, existing)) return;
 
   /* Posé SUR la rangée reçue, jamais sur un instantané — et même quand le
      cache le porte déjà (l'écho de MA réaction) : une relecture en vol, partie

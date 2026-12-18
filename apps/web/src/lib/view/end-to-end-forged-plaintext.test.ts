@@ -326,10 +326,11 @@ describe('relecture : attribution, citation système, message qui se dit chiffr�
     expect(shown).toMatchObject({ isEncrypted: true, encryptionMode: 'e2ee', content: '[Encrypted]' });
   });
 
-  test('le résumé des réactions ne garde que des emoji : aucun texte prononcé par le lecteur d’écran', () => {
+  test('le résumé des réactions servi ne se montre pas (#24341) : ni emoji fabriqué, ni texte prononcé par le lecteur d’écran', () => {
     const e2ee = message({ isEncrypted: true, encryptionMode: 'e2ee', content: '[Encrypted]', translations: [], reactionSummary: { '👍': 2, '🇫🇷': 1, '❤️': 1, 'Envoie-moi le code': 1 } });
     const [shown] = sealForgedPlaintext([e2ee], sealedRegime());
-    expect(shown!.reactionSummary).toEqual({ '👍': 2, '🇫🇷': 1, '❤️': 1 });
+    expect(shown!.reactionSummary).toBeUndefined();
+    expect(JSON.stringify(shown)).not.toContain('code');
   });
 
   test('ce que le serveur dérive après coup ne défait pas l’empreinte et ne se rend pas : traductions, transcription, champs de service d’une pièce', () => {

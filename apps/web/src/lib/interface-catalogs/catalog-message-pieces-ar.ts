@@ -65,7 +65,7 @@ const ar = {
   'message.menu.translateOnDevice': 'الترجمة على الجهاز',
   'message.menu.translateOnDevice.queued': 'طُلبت الترجمة على هذا الجهاز',
   'message.menu.translateOnDevice.consent': 'فعّل «الترجمة على هذا الجهاز» في الإعدادات',
-  'message.menu.e2eeAbsent': 'مشفّرة من طرف إلى طرف: لا نسخ صوتي ولا تحليل',
+  'message.menu.e2eeAbsent': 'مشفّرة من طرف إلى طرف: لا تفاعل ولا تثبيت هنا، ولا نسخ صوتي ولا تحليل',
   'message.link.open': 'فتح الرابط',
   'message.link.copy': 'نسخ الرابط',
   'message.link.copied': 'تم نسخ الرابط',
