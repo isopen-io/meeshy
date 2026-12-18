@@ -57,6 +57,15 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-14 | Sur l'écran Membres, le panneau des gestes entre et sort en fondu, et la ligne d'un membre retiré se replie (web) | voir réveil du 2026-12-14 17:37 | #18318 (M1 « Membres ») | voir réveil du 2026-12-14 17:37 |
 | 2026-12-14 | Les messages d'état du détail et des Membres entrent et sortent en fondu, et Publications attend sous un squelette (web) | voir réveil du 2026-12-14 19:37 | #18318 (M1 « Détail : messages d'état et onglets ») | voir réveil du 2026-12-14 19:37 |
 | 2026-12-18 | Les pastilles de création d'une communauté entrent et se replient, et la liste des candidats entre et sort en fondu (web) | voir réveil du 2026-12-18 13:00 | #18318 (M1 « Création d'une communauté ») | voir réveil du 2026-12-18 13:00 |
+| 2026-12-18 | Le gate des communautés mesure « Ajouter des membres » au repos : `dev` repasse au vert après #24508 (web) | voir réveil du 2026-12-18 15:37 | #18318 | voir réveil du 2026-12-18 15:37 |
+
+## 2026-12-18 — réveil 15:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#24508, #24513 et #24514 fusionnées vers 13:50 UTC ; #24512 fermée en doublon). Mais `dev` est ROUGE par ce que la routine a livré : « Gate communautés » (Playwright, tranche 3, run 50321069311) rend `[37,63]` pour les cibles d'« Ajouter des membres », relevé sur #18318 à 15:26 UTC. Lot : réparer ce rouge avant toute feature.
+- Cause, mesurée : la pastille cochée entre par un rebond (échelle 0,85 → 1, #24508). `getBoundingClientRect` lit la boîte transformée, et le gate mesurait au premier rendu : 44 × 0,85 ≈ 37. Au repos, la cible fait bien 44.
+- Correctif dans le gate seul (`apps/web/scripts/check-communities.mjs`) : `animationsAtRest` attend que plus rien ne s'anime sous `[data-community-new-members]` avant de mesurer, et un témoin dit s'il n'y parvient pas en 3 s. Le produit ne change pas.
+- Preuve locale (build `vite` + Chromium) : le gate de `origin/dev` rend 4 invariants rompus, `[37,63]`, à l'identique de la CI ; avec le correctif, 412 ok, `[44,63]`, sortie 0.
+- Prochain lot recommandé : #18318 « Rejoindre → Quitter » en fondu (web), ou backlog 3 (modération communautaire, #3703).
 
 ## 2026-12-18 — réveil 13:00 UTC
 
