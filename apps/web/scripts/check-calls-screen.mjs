@@ -77,7 +77,7 @@ const departureFrames = (page) =>
       () => page.evaluate(() => document.querySelector('[data-call-screen][data-leaving]')?.getAnimations().filter((animation) => !(animation instanceof CSSTransition)).map((animation) => String(animation.effect?.getKeyframes()[0]?.transform ?? '')) ?? null),
       () => null,
     );
-const swapped = (page) => page.waitForFunction(() => document.querySelector('[data-leaving][data-call-screen], [data-leaving][data-call-pill-bar]') === null && document.getAnimations().every((animation) => animation instanceof CSSTransition || animation.playState !== 'running' || animation.effect?.getComputedTiming().endTime === Infinity), undefined, { timeout: 5000 }).then(() => true, () => false);
+const swapped = (page) => page.waitForFunction(() => document.querySelector('[data-leaving][data-call-screen], [data-leaving][data-call-pill-bar]') === null && document.getAnimations().every((animation) => animation instanceof CSSTransition || !(animation.timeline instanceof DocumentTimeline) || animation.playState !== 'running' || animation.effect?.getComputedTiming().endTime === Infinity), undefined, { timeout: 5000 }).then(() => true, () => false);
 
 /* Le pair est armé, et getDisplayMedia rend un canevas animé : ce qu'un écran enverrait. */
 const ARM_PEER_AND_DISPLAY = () => {

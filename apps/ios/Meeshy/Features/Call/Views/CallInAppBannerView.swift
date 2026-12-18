@@ -26,6 +26,8 @@ struct CallInAppBannerView: View {
     /// #24303 — le relais vers l'écran d'appel : la carte tient, dans la phase où on l'a lâchée.
     @State private var isHandingOff = false
     @State private var handoffPhase: CallInAppBannerPhase?
+    /// #24388 — décrochée par le bouton vert, la carte devient la vignette : elle ne glisse ni ne s'efface.
+    @State private var isHandingToVignette = false
 
     private var actions: CallInAppBannerActions { CallInAppBannerActions(call: CallInAppBannerLiveCall(callManager)) }
 
@@ -40,20 +42,34 @@ struct CallInAppBannerView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            if isShowing, let phase = CallInAppBannerRule.phase(of: callManager.callState) {
+            if CallBannerAnswerMorph.keepsCard(isShowing: isShowing, handingOff: isHandingToVignette),
+               let phase = CallInAppBannerRule.phase(of: callManager.callState) {
                 card(phase: handoffPhase ?? phase)
+                    .opacity(CallBannerAnswerMorph.cardOpacity(isShowing: isShowing))
+                    .animation(nil, value: isShowing)
                     .transition(transition)
             }
         }
         .frame(maxWidth: .infinity, alignment: .top)
         .onReceive(CallFormHandoff.shared.$holder) { endHandoff(stillHandingOff: $0 == .banner) }
+        .adaptiveOnChange(of: isShowing) { _, showing in
+            guard !showing, isHandingToVignette else { return }
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) {
+                isHandingToVignette = false
+                handoffPhase = nil
+            }
+        }
         .meeshyAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, value: isShowing)
     }
 
     private var transition: AnyTransition {
-        CallInAppBannerMotion.slides(reduceMotion: reduceMotion)
-            ? .move(edge: .top).combined(with: .opacity)
-            : .opacity
+        switch CallBannerAnswerMorph.bannerExit(handingOff: isHandingToVignette, reduceMotion: reduceMotion) {
+        case .slide: return .move(edge: .top).combined(with: .opacity)
+        case .fade: return .opacity
+        case .handOff: return .asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .identity)
+        }
     }
 
     // MARK: - La carte
@@ -218,6 +234,7 @@ struct CallInAppBannerView: View {
         )
         return Button {
             HapticFeedback.medium()
+            handToVignette()
             IncomingCallAnswer.answer(callManager, choice: preAnswer, landing: CallInAppBannerRule.answeredMode(isVideo:))
         } label: {
             Image(systemName: glyph)
@@ -229,6 +246,23 @@ struct CallInAppBannerView: View {
         }
         .buttonStyle(CallPressButtonStyle(glassPressesItself: true))
         .accessibilityLabel(CallInAppBannerCopy.label(for: .answer, isOn: true))
+    }
+
+    /// #24388 — décroché en vidéo, la carte remet son cadre à la vignette qui va paraître, et garde son visage d'appel
+    /// entrant jusque-là.
+    private func handToVignette() {
+        let isVideo = callManager.isVideoEnabled
+        guard let arrival = CallBannerAnswerMorph.arrival(
+            callId: callManager.currentCallId,
+            bannerFrame: cardFrame,
+            cornerRadius: CallInAppBannerStretch.cornerRadius(progress: stretchProgress),
+            container: DeviceLayout.windowSize,
+            answersInVideo: CallInAppBannerRule.answeredMode(isVideo: isVideo && preAnswer.route(isVideoCall: isVideo) == .asOffered) == .bubble,
+            reduceMotion: reduceMotion
+        ) else { return }
+        CallBannerAnswerHandoff.shared.post(arrival)
+        handoffPhase = CallInAppBannerRule.phase(of: callManager.callState)
+        isHandingToVignette = true
     }
 
     // MARK: - Plateaux : refuser avec un message, filtres

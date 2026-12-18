@@ -70,7 +70,17 @@ describe('le fond du fil', () => {
     const backdrop = await show(conversation());
     expect(backdrop.hasAttribute('data-drift')).toBe(true);
     expect(backdrop.style.getPropertyValue('--drift-period')).toMatch(/^\d+(\.\d+)?px$/);
-    const scene = await show(conversation(chosen({ kind: 'design', pack: 'illustrations', design: 'baobab' })));
+  });
+
+  test('une scène ancrée reste fixe sous le fil : elle ne dérive pas (#24363)', async () => {
+    await show(conversation(chosen({ kind: 'design', pack: 'illustrations', design: 'baobab' })));
+    for (let i = 0; i < 20 && host.querySelector('[data-flip-rtl]') === null; i += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      });
+    }
+    const scene = host.querySelector('.thread-backdrop') as HTMLElement;
+    expect(scene.hasAttribute('data-flip-rtl')).toBe(true);
     expect(scene.hasAttribute('data-drift')).toBe(false);
   });
 
