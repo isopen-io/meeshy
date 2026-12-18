@@ -937,9 +937,10 @@ class TestVoiceTranslationEndpoints:
             response = test_client.post("/api/v1/voice/translate/async", files=files, data=data)
 
             assert response.status_code == 500
-            # Error message should contain Queue full or import error
             error_detail = response.json().get("detail", "")
-            assert "Queue full" in error_detail or "import" in error_detail.lower() or "JobPriority" in error_detail
+            assert "Queue full" not in error_detail
+            from api.voice_api import VOICE_JOB_SUBMIT_FAILED_DETAIL
+            assert error_detail == VOICE_JOB_SUBMIT_FAILED_DETAIL
 
         logger.info("Traduction async erreur OK")
 
