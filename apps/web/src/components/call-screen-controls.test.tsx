@@ -174,6 +174,16 @@ describe('« Ajouter » et « Réagir » dans les actions de l’appel', () => {
     const html = renderToStaticMarkup(<CallScreen call={call({ phase: { kind: 'incoming' }, direction: 'incoming', isGroup: true, callerName: 'Nadia', invitedBy: 'u-nadia' })} canShare />);
     expect(html).toContain('Nadia vous invite à un appel de groupe');
   });
+
+  test('un appel de groupe qui sonne sans invitation dit qui appelle le groupe ; un duo qui sonne ne dit rien de plus', () => {
+    const ringing = (overrides: Partial<ActiveCall>) => renderToStaticMarkup(<CallScreen call={call({ phase: { kind: 'incoming' }, direction: 'incoming', callerName: 'Nadia', ...overrides })} canShare />);
+    const groupHtml = ringing({ isGroup: true });
+    expect(groupHtml).toContain('Nadia appelle le groupe');
+    expect(groupHtml).not.toContain('data-call-invited-by');
+    const duoHtml = ringing({ isGroup: false });
+    expect(duoHtml).not.toContain('appelle le groupe');
+    expect(duoHtml).not.toContain('data-call-invited-by');
+  });
 });
 
 describe('les panneaux « Réagir » et « Enregistrer »', () => {
