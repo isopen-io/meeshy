@@ -13,7 +13,7 @@
  */
 
 import path from 'node:path';
-import type { Readable } from 'node:stream';
+import { Transform, type Readable } from 'node:stream';
 import { isMediaStorageKey } from '../../attachments/mediaUrlNormalization';
 import { isSafeStorageKey } from '../../storage/objects/MediaObjectStore';
 import {
@@ -74,6 +74,40 @@ export function storedMediaBytesReader(source: StoredBytesSource = {}, max = OG_
     if (stored === null || isBucketUnavailable(stored) || stored.size > max) return null;
     const stream = await stored.open();
     return stream === null ? null : readCapped(stream, max);
+  };
+}
+
+/** Un fichier du stockage servi en flux, avec sa taille connue d'avance. */
+export type StoredMediaStream = { readonly stream: Readable; readonly size: number };
+export type StoredMediaStreamReader = (key: string) => Promise<StoredMediaStream | null>;
+
+/** Coupe le flux s'il dépasse la taille annoncée : le stockage ne fait pas foi sur ce qu'il envoie. */
+function cappedAt(max: number): Transform {
+  let size = 0;
+  return new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      size += chunk.length;
+      done(size > max ? new Error('stored media larger than announced') : null, size > max ? undefined : chunk);
+    }
+  });
+}
+
+/**
+ * Le même fichier que `storedMediaBytesReader`, sous les mêmes refus, mais servi EN FLUX (#24427) :
+ * une porte anonyme qui rendrait un tampon tiendrait jusqu'à `max` octets en mémoire par requête.
+ */
+export function storedMediaStreamReader(source: StoredBytesSource = {}, max = OG_SOURCE_IMAGE_BYTES_MAX): StoredMediaStreamReader {
+  return async (key) => {
+    if (!isSafeStorageKey(key)) return null;
+    const filePath = path.join(uploadRootOf(source), key);
+    if ((await atRestSealingOf(filePath, source)).kind === 'sealed') return null;
+    const stored = await locateStoredBytes(filePath, source);
+    if (stored === null || isBucketUnavailable(stored) || stored.size > max) return null;
+    const stream = await stored.open();
+    if (stream === null) return null;
+    const capped = cappedAt(stored.size);
+    stream.on('error', (error: Error) => capped.destroy(error));
+    return { stream: stream.pipe(capped), size: stored.size };
   };
 }
 

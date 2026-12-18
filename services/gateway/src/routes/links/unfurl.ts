@@ -85,7 +85,7 @@ import { profileIdentityVerdict } from '../users/profile-identity-budget';
 import { composeOgImage } from '../../services/linkUnfurl/ogImage/compose';
 import { createKeyedPngCache, createOgImageCache, ogCardVersion, type KeyedPngCache, type OgImageCache } from '../../services/linkUnfurl/ogImage/cache';
 import { composePersonOgImage } from '../../services/linkUnfurl/ogImage/composePerson';
-import { storedMediaBytesReader, storedMediaImageLoader, type StoredMediaBytesReader } from '../../services/linkUnfurl/ogImage/storedImage';
+import { storedMediaImageLoader, storedMediaStreamReader, type StoredMediaStreamReader } from '../../services/linkUnfurl/ogImage/storedImage';
 import type { OgFormat } from '../../services/linkUnfurl/ogImage/faces';
 import { processMediaObjectStores } from '../../services/storage/objects/mediaObjectStoreFactory';
 
@@ -213,11 +213,11 @@ export function registerLinkUnfurlRoute(
     /** Les contenus publics s'indexent à leur adresse (#22422). Absent : `noindex` partout. */
     readonly indexableContent?: boolean;
     /** Les octets du son qu'un aperçu embarque (#24427). Absent : le stockage des médias du processus. */
-    readonly ogAudioBytes?: StoredMediaBytesReader;
+    readonly ogAudioStream?: StoredMediaStreamReader;
   }
 ): void {
   const { prisma, origin } = deps;
-  const ogAudioBytes = deps.ogAudioBytes ?? storedMediaBytesReader({}, OG_AUDIO_BYTES_MAX);
+  const ogAudioStream = deps.ogAudioStream ?? storedMediaStreamReader({}, OG_AUDIO_BYTES_MAX);
   const indexableContent = deps.indexableContent === true;
   let ogImages: OgImageCache | undefined;
   const ogImageCache = (): OgImageCache => {
@@ -712,12 +712,17 @@ export function registerLinkUnfurlRoute(
     if (ifNoneMatchMatches(request.headers['if-none-match'], etag)) {
       return reply.code(304).headers({ ...ogImageHeaders(false), etag }).send();
     }
-    const bytes = await ogAudioBytes(audio.key).catch((error: unknown) => {
+    const served = await ogAudioStream(audio.key).catch((error: unknown) => {
       logWarn(fastify.log, 'Content preview audio read failed', error);
       return null;
     });
-    if (bytes === null) return sendNotFound(reply, 'Preview audio not found', { code: 'NOT_FOUND' });
-    return reply.code(200).headers({ ...ogImageHeaders(false), etag }).type(audio.type).send(bytes);
+    if (served === null) return sendNotFound(reply, 'Preview audio not found', { code: 'NOT_FOUND' });
+    served.stream.on('error', (error: Error) => logWarn(fastify.log, 'Content preview audio stream failed', error));
+    return reply
+      .code(200)
+      .headers({ ...ogImageHeaders(false), etag, 'content-length': String(served.size) })
+      .type(audio.type)
+      .send(served.stream);
   });
 }
 

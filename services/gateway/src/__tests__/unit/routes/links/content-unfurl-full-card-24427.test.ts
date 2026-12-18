@@ -12,6 +12,7 @@
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
+import { Readable } from 'node:stream';
 import Fastify, { type FastifyInstance } from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 
@@ -180,9 +181,10 @@ const monter = async (monde: Monde) => {
   registerLinkUnfurlRoute(app, {
     prisma: prisma as never,
     origin: ORIGIN,
-    ogAudioBytes: async (key: string) => {
+    ogAudioStream: async (key: string) => {
       lectures.push(key);
-      return monde.octets === undefined ? Buffer.from('ID3-son') : monde.octets;
+      const octets = monde.octets === undefined ? Buffer.from('ID3-son') : monde.octets;
+      return octets === null ? null : { stream: Readable.from([octets]), size: octets.length };
     }
   });
   await app.ready();
