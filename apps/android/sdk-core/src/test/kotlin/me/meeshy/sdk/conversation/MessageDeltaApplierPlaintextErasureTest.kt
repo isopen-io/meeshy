@@ -1,6 +1,7 @@
 package me.meeshy.sdk.conversation
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.e2ee.InMemoryEndToEndRegimeLedger
 import me.meeshy.sdk.e2ee.PlaintextErasureLedger
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
@@ -33,8 +34,14 @@ class MessageDeltaApplierPlaintextErasureTest {
         suspend fun keys(): List<String> = ledger.pending("me", 100).flatMap { it.messageKeys("me") }
     }
 
-    private fun applier(harness: MessageCollaboratorHarness, recorded: Recorded) =
-        MessageDeltaApplier(harness.database, harness.updater, harness.clock, erasures = recorded.ledger)
+    private fun applier(harness: MessageCollaboratorHarness, recorded: Recorded, sealedConversations: Set<String> = emptySet()) =
+        MessageDeltaApplier(
+            harness.database, harness.updater, harness.clock, erasures = recorded.ledger,
+            regime = InMemoryEndToEndRegimeLedger().apply { sealedConversations.forEach { learn(it) } },
+        )
+
+    private fun clear(id: String) =
+        ApiMessage(id = id, conversationId = "c1", content = "en clair", senderId = "alice", createdAt = "2026-11-01T09:00:00Z")
 
     private fun sealed(id: String, author: String, cid: String? = null) = ApiMessage(
         id = id, conversationId = "c1", senderId = "p_$author", sender = ApiMessageSender(userId = author),
@@ -88,17 +95,72 @@ class MessageDeltaApplierPlaintextErasureTest {
         assertThat(eraser.keys()).isEmpty()
     }
 
+    /** #24493 (E2) — `message:hidden-for-me` n'est signé par personne : la ligne scellée reste, avec ou sans son mode. */
     @Test
-    fun `a personal hide announced by the server removes the row and leaves the plaintext in the vault`() = runHarnessTest { harness ->
+    fun `a personal hide announced by the server keeps a sealed row and leaves the plaintext in the vault`() = runHarnessTest { harness ->
         harness.seedSynced(sealed("m2", author = "alice"))
+        harness.seedSynced(sealed("m3", author = "alice").copy(encryptionMode = null))
         val eraser = Recorded(harness)
 
         applier(harness, eraser).apply(
-            MessageHiddenForMeEvent(userId = "me", messages = listOf(PersonalMessageVisibilityRef("m2", "c1"))), viewerId = "me",
+            MessageHiddenForMeEvent(
+                userId = "me",
+                messages = listOf(PersonalMessageVisibilityRef("m2", "c1"), PersonalMessageVisibilityRef("m3", "c1"), PersonalMessageVisibilityRef("unknown", "c1")),
+            ),
+            viewerId = "me",
         )
 
-        assertThat(harness.database.messageDao().find("m2")).isNull()
+        assertThat(harness.cachedMessage("m2").content).isEqualTo("[Encrypted]")
+        assertThat(harness.cachedMessage("m3").content).isEqualTo("[Encrypted]")
         assertThat(eraser.keys()).isEmpty()
+    }
+
+    /** Une ligne écrite avant l'activation, dans une conversation apprise chiffrée, reste elle aussi ; la conversation servie par l'annonce ne décide de rien. */
+    @Test
+    fun `a personal hide announced by the server keeps every row of a conversation learned end to end`() = runHarnessTest { harness ->
+        harness.seedSynced(clear("m1"))
+        val eraser = Recorded(harness)
+
+        applier(harness, eraser, sealedConversations = setOf("c1")).apply(
+            MessageHiddenForMeEvent(userId = "me", messages = listOf(PersonalMessageVisibilityRef("m1", "ailleurs"))), viewerId = "me",
+        )
+
+        assertThat(harness.cachedMessage("m1").content).isEqualTo("en clair")
+        assertThat(eraser.keys()).isEmpty()
+    }
+
+    @Test
+    fun `a personal hide announced by the server still removes a row in clear`() = runHarnessTest { harness ->
+        harness.seedSynced(clear("m1"))
+        harness.seedSynced(sealed("m2", author = "alice"))
+
+        applier(harness, Recorded(harness)).apply(
+            MessageHiddenForMeEvent(userId = "me", messages = listOf(PersonalMessageVisibilityRef("m1", "c1"), PersonalMessageVisibilityRef("m2", "c1"))),
+            viewerId = "me",
+        )
+
+        assertThat(harness.database.messageDao().find("m1")).isNull()
+        assertThat(harness.database.messageDao().find("m2")).isNotNull()
+    }
+
+    /** #24493 (M3) — dans une conversation apprise chiffrée, l'épingle et la réaction de pièce annoncées en clair n'atteignent aucune ligne. */
+    @Test
+    fun `a pin and a piece reaction announced in clear never reach a row of a conversation learned end to end`() = runHarnessTest { harness ->
+        harness.seedSynced(clear("m1").copy(attachments = listOf(ApiMessageAttachment(id = "a1"))))
+        val applier = applier(harness, Recorded(harness), sealedConversations = setOf("c1"))
+        val pinned = MessagePinChanged("m1", "c1", pinned = true, pinnedAt = "2026-11-01T10:00:00Z", pinnedBy = "alice")
+
+        applier.apply(pinned, viewerId = "me")
+        applier.apply(
+            AttachmentReactionUpdateEvent(attachmentId = "a1", messageId = "m1", conversationId = "ailleurs", userId = "alice", emoji = "💔", action = "add", reactionSummary = mapOf("💔" to 1)),
+            viewerId = "me",
+        )
+
+        assertThat(harness.cachedMessage("m1").pinnedAt).isNull()
+        assertThat(harness.cachedMessage("m1").attachments.single().reactionSummary).isNull()
+
+        applier.applyAuthenticated(pinned, viewerId = "me")
+        assertThat(harness.cachedMessage("m1").pinnedAt).isEqualTo("2026-11-01T10:00:00Z")
     }
 
     @Test

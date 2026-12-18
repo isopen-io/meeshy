@@ -21,8 +21,10 @@ import me.meeshy.sdk.cache.CachePolicy
 import me.meeshy.sdk.cache.SwrCacheSource
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.model.ApiConversation
+import me.meeshy.sdk.model.ConversationVaultErasure
 import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.EndToEndRegimeMemory
+import me.meeshy.sdk.model.SealedCacheRetention
 import me.meeshy.sdk.model.isDirect
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.sdk.model.keepingParticipantsOf
@@ -546,7 +548,10 @@ internal class ConversationCacheSource(
             conversationDao.upsertAll(carried.map { rankedLive(entityOf(it, now), live) })
             carried.forEach(searchIndex::indexConversation)
             merge.removedIds.chunked(DELETE_CHUNK_SIZE).forEach { conversationDao.deleteByIds(it) }
-            applied.invalidatedMessageIds.forEach { database.clearThreadCache(it) }
+            // Une page servie est une annonce : elle ne retire aucune ligne d'un fil scellé (#24493).
+            applied.invalidatedMessageIds
+                .filter { SealedCacheRetention.dropsThread(ConversationVaultErasure.Origin.SERVER_ANNOUNCEMENT, endToEnd.isSealed(it)) }
+                .forEach { database.clearThreadCache(it) }
             merge
         }
 

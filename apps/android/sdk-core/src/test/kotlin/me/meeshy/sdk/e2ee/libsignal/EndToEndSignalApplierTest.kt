@@ -26,10 +26,17 @@ class EndToEndSignalApplierTest {
         val settled = mutableListOf<String>()
         val erased = mutableListOf<String>()
 
+        /** Les messages dont le coffre RETIENT le clair : l'appareil du signal n'est ni leur auteur ni vérifié. */
+        val withheld = mutableSetOf<String>()
+
         override suspend fun send(userId: String, conversationId: String, peerUserId: String, action: E2eeSignalAction) = E2eeSignalReceipt("s", 1)
         override suspend fun pending(userId: String) = signals.filterNot { it.signalId in settled }
         override suspend fun settle(userId: String, signalIds: Collection<String>) { settled += signalIds }
-        override suspend fun eraseDeleted(userId: String, signal: E2eeReceivedSignal) { erased += signal.target.orEmpty() }
+        override suspend fun eraseDeleted(userId: String, signal: E2eeReceivedSignal): Boolean {
+            if (signal.target.orEmpty() in withheld) return false
+            erased += signal.target.orEmpty()
+            return true
+        }
         override suspend fun rememberDeleted(userId: String, conversationId: String, messageId: String) = Unit
         override suspend fun plaintexts(userId: String, messageIds: Collection<String>) = entries.filterKeys { it in messageIds }
     }
@@ -146,6 +153,43 @@ class EndToEndSignalApplierTest {
         assertThat(rig.store.writes).containsExactly("mask hers", "delete hers", "pin hers peer").inOrder()
         assertThat(rig.signaling.erased).containsExactly("hers")
         assertThat(rig.signaling.settled).containsExactly("s1", "s2")
+    }
+
+    /** #24493 — aucune alerte à lire, mais le coffre retient : l'appareil du signal n'a pas écrit ce clair et n'est pas vérifié. */
+    @Test
+    fun `a deletion the vault withholds masks the row, keeps the signal and its followers, and erases once released`() = runTest {
+        val rig = rig(
+            received("s1", E2eeSignalAction.DeleteForEveryone("hers")),
+            received("s2", E2eeSignalAction.Pin("hers", pinned = true)),
+            entries = mapOf("hers" to message("peer")),
+        )
+        rig.signaling.withheld += "hers"
+
+        rig.applier.drain()
+
+        assertThat(rig.store.writes).containsExactly("mask hers")
+        assertThat(rig.signaling.erased).isEmpty()
+        assertThat(rig.signaling.settled).isEmpty()
+
+        rig.signaling.withheld.clear()
+        rig.applier.drain()
+
+        assertThat(rig.store.writes).containsExactly("mask hers", "delete hers", "pin hers peer").inOrder()
+        assertThat(rig.signaling.erased).containsExactly("hers")
+        assertThat(rig.signaling.settled).containsExactly("s1", "s2")
+    }
+
+    /** Une suppression retenue n'observe pas l'arrivée d'une ligne : la masquer ne relance pas la boucle. */
+    @Test
+    fun `a withheld deletion does not wait for a row`() = runTest {
+        val rig = rig(received("s1", E2eeSignalAction.DeleteForEveryone("hers")), entries = mapOf("hers" to message("peer")))
+        rig.signaling.withheld += "hers"
+        rig.applier.attach()
+
+        rig.store.rows.value = setOf("hers", "another")
+
+        assertThat(rig.store.writes).containsExactly("mask hers")
+        rig.applier.detach()
     }
 
     @Test

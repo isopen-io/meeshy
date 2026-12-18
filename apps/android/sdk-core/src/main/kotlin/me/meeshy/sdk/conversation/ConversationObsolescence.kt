@@ -7,6 +7,7 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
 import javax.inject.Singleton
 import me.meeshy.sdk.model.ConversationObsoleted
+import me.meeshy.sdk.model.ConversationVaultErasure
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.ConversationObsoleteApi
@@ -26,7 +27,8 @@ fun interface ConversationObsoleting {
  * Rend une conversation obsolète. Une fois la passerelle d'accord, la ligne et le cache de ses messages
  * quittent l'appareil aussitôt ([ConversationLivePatcher.remove]) : la purge ne dépend pas d'un
  * `conversation:closed` / `conversation:obsoleted` que la socket aurait manqué. Un refus ne touche à rien,
- * l'écran qui avait retiré la ligne d'avance la rend.
+ * l'écran qui avait retiré la ligne d'avance la rend. C'est le geste de CET appareil : il retire aussi les lignes d'une
+ * conversation scellée, ce qu'une annonce ne fait pas (#24493).
  */
 @Singleton
 class ConversationObsolescence(
@@ -35,7 +37,8 @@ class ConversationObsolescence(
 ) : ConversationObsoleting {
 
     @Inject
-    constructor(api: ConversationObsoleteApi, patcher: ConversationLivePatcher) : this(api, patcher::remove)
+    constructor(api: ConversationObsoleteApi, patcher: ConversationLivePatcher) :
+        this(api, { patcher.remove(it, ConversationVaultErasure.Origin.OWN_GESTURE) })
 
     override suspend fun makeObsolete(conversationId: String): NetworkResult<ConversationObsoleted> {
         val result = apiCall { api.makeObsolete(conversationId) }
