@@ -241,11 +241,12 @@ final class ComposerTextEmojisTests: XCTestCase {
         XCTAssertFalse(emojis.contains("😡"), "\(emojis)")
     }
 
-    /// Retour porteur du 2026-12-18 : les rangées d'infos de la bande — les mentions — se fondent à leurs
-    /// bords comme les emojis, par le MÊME fondu. Les durées de l'éphémère vivent dans le menu de la baguette (#24546).
+    /// Retour porteur : les rangées d'infos de la bande — mentions, durées de l'éphémère (#24574) — se fondent
+    /// à leurs bords comme les emojis, par le MÊME fondu.
     func test_everyBandRail_fadesAtItsEdges_likeTheEmojis() throws {
         for path in ["Meeshy/Features/Main/Components/ComposerFieldBand.swift",
-                     "Meeshy/Features/Main/Components/ComposerMentionBand.swift"] {
+                     "Meeshy/Features/Main/Components/ComposerMentionBand.swift",
+                     "Meeshy/Features/Main/Components/ComposerEphemeralDurationRail.swift"] {
             let source = AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
             XCTAssertTrue(source.contains(".mask(ComposerFieldBandEmojiRow.edgeFade)"), path)
             XCTAssertTrue(source.contains(".padding(.horizontal, ComposerFieldBandEmojiRow.edgeInset)"), path)

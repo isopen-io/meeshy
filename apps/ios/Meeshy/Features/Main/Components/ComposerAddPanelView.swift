@@ -304,8 +304,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             }
         case .stickers:
             if let destination = wiring.stickers {
-                ComposerDrawerStickerPage(destination: destination, accentColor: accentHex, state: stickers,
-                                          accent: tint,
+                ComposerDrawerStickerPage(destination: destination, accentColor: accentHex, host: stickers?.host(accent: tint),
                                           onPicked: { wiring.onStickerPicked(); ComposerRecentsUsage.current?.record(.stickers) },
                                           onClose: onClosePanel)
             }
