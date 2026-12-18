@@ -107,33 +107,34 @@ function lazyCaptions(ctx: CaptionsContext): CaptionsPort {
  * Les contrôles d'un appel en cours et les alertes des pairs sont un chunk à part
  * (`budgets.json` › `call_engine_extras`, #24454), chargé dès que le moteur se
  * construit — bien avant qu'un appel soit établi. Ce qui arrive avant lui attend,
- * dans l'ordre ; `react` rend `false` tant qu'il manque (la réaction est un geste
- * d'appel établi, et le débit la refuse de toute façon) ; remettre à zéro vide
- * l'attente, qui concernait l'appel d'avant.
+ * dans l'ordre, remise à zéro COMPRISE (elle prend son rang au lieu de vider
+ * l'attente : un geste pendu sous un bouton ne se résoudrait jamais) ; ensuite
+ * tout passe tout de suite, comme `lazyCaptions`. `react` rend `false` tant qu'il
+ * manque (geste d'appel établi, que le débit refuse de toute façon). Un chunk qui
+ * ne charge pas ne fige rien : ce qui attendait se résout sans effet, et le geste
+ * suivant retente le chargement.
  */
-export function lazyExtras(ctx: EngineExtrasDeps): EngineExtras {
+type ExtrasModule = { readonly createEngineExtras: (deps: EngineExtrasDeps) => EngineExtras };
+
+export function lazyExtras(ctx: EngineExtrasDeps, load: () => Promise<ExtrasModule> = () => import('./engine-extras')): EngineExtras {
   let ready: EngineExtras | null = null;
-  let waiting: Array<(port: EngineExtras) => void> = [];
-  void import('./engine-extras').then((module) => {
-    ready = module.createEngineExtras(ctx);
-    const queue = waiting;
-    waiting = [];
-    for (const use of queue) use(ready);
-  });
-  const run = (use: (port: EngineExtras) => void): void => (ready === null ? void waiting.push(use) : use(ready));
-  const ask = <T>(use: (port: EngineExtras) => Promise<T>): Promise<T> => new Promise((resolve, reject) => run((port) => use(port).then(resolve, reject)));
+  let loading: Promise<EngineExtras> | null = null;
+  const forget = (): void => void (loading = null);
+  const via = async (use: (port: EngineExtras) => void | Promise<void>): Promise<void> =>
+    ready === null ? (loading ??= load().then((module) => (ready = module.createEngineExtras(ctx)))).then(use, forget) : use(ready);
+  void via(() => undefined);
   return {
-    invite: (person) => ask((port) => port.invite(person)),
-    muteParticipant: (userId) => ask((port) => port.muteParticipant(userId)),
+    invite: (person) => via((port) => port.invite(person)),
+    muteParticipant: (userId) => via((port) => port.muteParticipant(userId)),
     react: (emoji) => ready?.react(emoji) ?? false,
-    receive: (event, payload) => run((port) => port.receive(event, payload)),
-    reset: () => (ready === null ? void (waiting = []) : ready.reset()),
-    onPeerAlert: (event, payload) => run((port) => port.onPeerAlert(event, payload)),
-    onRecordingNote: (event, payload) => run((port) => port.onRecordingNote(event, payload)),
-    toggleCamera: () => ask((port) => port.toggleCamera()),
-    switchCamera: () => ask((port) => port.switchCamera()),
-    selectCamera: (deviceId) => ask((port) => port.selectCamera(deviceId)),
-    toggleScreen: () => ask((port) => port.toggleScreen()),
+    receive: (event, payload) => via((port) => port.receive(event, payload)),
+    reset: () => via((port) => port.reset()),
+    onPeerAlert: (event, payload) => via((port) => port.onPeerAlert(event, payload)),
+    onRecordingNote: (event, payload) => via((port) => port.onRecordingNote(event, payload)),
+    toggleCamera: () => via((port) => port.toggleCamera()),
+    switchCamera: () => via((port) => port.switchCamera()),
+    selectCamera: (deviceId) => via((port) => port.selectCamera(deviceId)),
+    toggleScreen: () => via((port) => port.toggleScreen()),
     releaseShareCamera: () => ready?.releaseShareCamera(),
   };
 }
