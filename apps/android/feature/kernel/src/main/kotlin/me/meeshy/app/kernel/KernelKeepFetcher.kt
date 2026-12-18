@@ -151,7 +151,8 @@ object KernelKeepReader {
 
 /**
  * Le média par le réseau, comme « Enregistrer » le télécharge (`GalleryMediaSaver`) mais sans fichier : aucun cache HTTP,
- * aucune adresse autre que HTTPS ou HTTP. Une réponse en échec ou une coupure se disent « illisible ».
+ * aucune adresse autre que HTTPS ou HTTP. Une réponse en échec se dit « illisible » ; une coupure, « injoignable », qui se
+ * réessaie.
  */
 class KernelKeepHttpFetcher @Inject constructor() : KernelKeepFetching {
     override suspend fun fetch(request: KernelKeepRequest): KernelKeepFetch = withContext(Dispatchers.IO) {
@@ -170,7 +171,7 @@ class KernelKeepHttpFetcher @Inject constructor() : KernelKeepFetching {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: IOException) {
-            KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
+            KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE)
         } catch (_: IllegalArgumentException) {
             KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
         }

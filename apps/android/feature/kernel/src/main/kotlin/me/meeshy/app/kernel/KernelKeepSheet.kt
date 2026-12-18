@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,7 +89,7 @@ fun KernelKeepSheet(onClose: () -> Unit, viewModel: KernelKeepViewModel = hiltVi
 @Composable
 private fun KernelKeepContent(vault: KernelVault, viewModel: KernelKeepViewModel, onKept: () -> Unit, leave: () -> Unit) {
     val state by vault.state.collectAsStateWithLifecycle()
-    var settingUp by remember { mutableStateOf(false) }
+    var settingUp by rememberSaveable { mutableStateOf(false) }
     val stage = KernelKeepStage.resolve(state.phase == KernelPhase.Open, settingUp, viewModel.pending) { it in state.openedCategories }
     LaunchedEffect(stage) {
         if (!KernelKeepStage.handsOff(stage, viewModel.isHandedOff)) return@LaunchedEffect

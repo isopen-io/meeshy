@@ -10,6 +10,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -185,7 +186,7 @@ class KernelKeepFlowTest {
         )
         val parts = KeepParts(HostGateway(), appScope, fetcher = fetcher)
         assertThat(available(parts)).isTrue()
-        val sheet = async(start = CoroutineStart.UNDISPATCHED) { parts.navigator.navigation.first() }
+        val sheet = async(start = CoroutineStart.UNDISPATCHED) { parts.navigator.navigation.filterNotNull().first() }
 
         parts.coordinator.keep(listOf(keepRequest("https://cdn.meeshy.me/a.jpg", name = "a.jpg"), keepRequest("https://cdn.meeshy.me/b", mimeType = "image/*")))
 
@@ -224,7 +225,7 @@ class KernelKeepFlowTest {
     fun `a sheet already on screen does not stack a second one`() = runBlocking {
         val parts = KeepParts(HostGateway(), appScope)
         parts.coordinator.take()
-        val sheet = async(start = CoroutineStart.UNDISPATCHED) { withTimeoutOrNull(200) { parts.navigator.navigation.first() } }
+        val sheet = async(start = CoroutineStart.UNDISPATCHED) { withTimeoutOrNull(200) { parts.navigator.navigation.filterNotNull().first() } }
 
         parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("late.jpg"))))
 

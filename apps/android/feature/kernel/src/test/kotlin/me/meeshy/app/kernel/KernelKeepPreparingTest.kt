@@ -1,0 +1,168 @@
+package me.meeshy.app.kernel
+
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import me.meeshy.core.kernel.keep.KernelKeepRefusal
+import me.meeshy.core.kernel.keep.KernelKeeping
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.After
+import org.junit.Test
+
+/**
+ * Relecture de la PR #24615 (#24445) : entre l'appui et la feuille, la garde DIT qu'elle prépare ; une coupure réseau se
+ * distingue d'un fichier absent et se réessaie ; une feuille demandée sans personne pour la présenter n'est pas perdue.
+ */
+class KernelKeepPreparingTest {
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val server = MockWebServer()
+
+    @After
+    fun tearDown() {
+        appScope.cancel()
+        server.shutdown()
+    }
+
+    private fun bytes(size: Int) = ByteArray(size) { (it % 251).toByte() }
+
+    private suspend fun available(parts: KeepParts): Boolean =
+        withTimeoutOrNull(2_000) { parts.coordinator.isAvailable.first { it } } ?: false
+
+    private suspend fun preparingEnds(parts: KeepParts) {
+        withTimeout(2_000) { parts.coordinator.isPreparing.first { !it } }
+    }
+
+    @Test
+    fun `the keep says it is preparing from the tap until its read ends, then asks for the sheet`() = runBlocking {
+        val fetcher = GatedFetcher(KernelKeepFetch.Read(bytes(8)))
+        val parts = KeepParts(HostGateway(), appScope, fetcher = fetcher)
+        assertThat(available(parts)).isTrue()
+
+        parts.coordinator.keep(listOf(keepRequest("https://cdn.meeshy.me/a.jpg")))
+
+        assertThat(parts.coordinator.isPreparing.value).isTrue()
+        assertThat(parts.navigator.navigation.value).isNull()
+        fetcher.gate.complete(Unit)
+        preparingEnds(parts)
+        assertThat(parts.navigator.navigation.value).isEqualTo(KernelKeepNavigation.SHEET)
+    }
+
+    @Test
+    fun `a refused read ends the preparing too, and says why`() = runBlocking {
+        val fetcher = GatedFetcher(KernelKeepFetch.Refused(KernelKeepRefusal.TOO_LARGE))
+        val parts = KeepParts(HostGateway(), appScope, fetcher = fetcher)
+        assertThat(available(parts)).isTrue()
+
+        parts.coordinator.keep(listOf(keepRequest("https://cdn.meeshy.me/huge.mp4")))
+
+        assertThat(parts.coordinator.isPreparing.value).isTrue()
+        fetcher.gate.complete(Unit)
+        preparingEnds(parts)
+        assertThat(parts.announcer.refusals).containsExactly(KernelKeepRefusal.TOO_LARGE)
+        assertThat(parts.navigator.navigation.value).isNull()
+    }
+
+    @Test
+    fun `a second tap while a keep is preparing starts no second read`() = runBlocking {
+        val fetcher = GatedFetcher(KernelKeepFetch.Read(bytes(8)))
+        val parts = KeepParts(HostGateway(), appScope, fetcher = fetcher)
+        assertThat(available(parts)).isTrue()
+
+        parts.coordinator.keep(listOf(keepRequest("https://cdn.meeshy.me/a.jpg")))
+        parts.coordinator.keep(listOf(keepRequest("https://cdn.meeshy.me/b.jpg")))
+        fetcher.gate.complete(Unit)
+        preparingEnds(parts)
+
+        assertThat(fetcher.reads.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `without the verb nothing prepares`() {
+        assertThat(KernelKeeping.Absent.isPreparing.value).isFalse()
+        val parts = KeepParts(HostGateway(), appScope, account = FakeKeepAccount(null))
+
+        parts.coordinator.keep(listOf(keepRequest("https://cdn.meeshy.me/a.jpg")))
+
+        assertThat(parts.coordinator.isPreparing.value).isFalse()
+    }
+
+    @Test
+    fun `an unreachable media offers to try again, on the same requests`() = runBlocking {
+        val url = "https://cdn.meeshy.me/a.jpg"
+        val fetcher = SequenceFetcher(listOf(KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE), KernelKeepFetch.Read(bytes(8))))
+        val parts = KeepParts(HostGateway(), appScope, fetcher = fetcher)
+        assertThat(available(parts)).isTrue()
+
+        parts.coordinator.keep(listOf(keepRequest(url)))
+        withTimeout(2_000) { while (parts.announcer.refusals.isEmpty()) delay(10) }
+        preparingEnds(parts)
+        assertThat(parts.announcer.refusals).containsExactly(KernelKeepRefusal.UNREACHABLE)
+
+        parts.announcer.retries.single().invoke()
+
+        assertThat(withTimeout(2_000) { parts.navigator.navigation.filterNotNull().first() }).isEqualTo(KernelKeepNavigation.SHEET)
+        assertThat(fetcher.urls).containsExactly(url, url).inOrder()
+    }
+
+    @Test
+    fun `a sheet asked while nobody presents it waits for the app to come back, then is presented once`() = runBlocking {
+        val parts = KeepParts(HostGateway(), appScope)
+
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("late.jpg"))))
+
+        assertThat(withTimeout(2_000) { parts.navigator.navigation.filterNotNull().first() }).isEqualTo(KernelKeepNavigation.SHEET)
+        parts.navigator.presented(KernelKeepNavigation.SHEET)
+        assertThat(parts.navigator.navigation.value).isNull()
+        assertThat(parts.coordinator.take()?.items?.map { it.name }).containsExactly("late.jpg")
+    }
+
+    @Test
+    fun `presenting a destination already replaced does not swallow the new one`() {
+        val navigator = KernelKeepNavigator()
+        navigator.sheet()
+        navigator.kernel()
+
+        navigator.presented(KernelKeepNavigation.SHEET)
+
+        assertThat(navigator.navigation.value).isEqualTo(KernelKeepNavigation.KERNEL)
+    }
+
+    @Test
+    fun `a media the network drops is said unreachable, not missing`() = runBlocking {
+        repeat(2) { server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START)) }
+
+        val fetched = KernelKeepHttpFetcher().fetch(keepRequest(server.url("/a.jpg").toString()))
+
+        assertThat(fetched).isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE))
+    }
+
+    @Test
+    fun `a media the server says gone is said missing`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(404))
+
+        val fetched = KernelKeepHttpFetcher().fetch(keepRequest(server.url("/gone.jpg").toString()))
+
+        assertThat(fetched).isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE))
+    }
+
+    @Test
+    fun `a media the server serves is read whole, in memory`() = runBlocking {
+        server.enqueue(MockResponse().setBody(okio.Buffer().write(bytes(300))))
+
+        val fetched = KernelKeepHttpFetcher().fetch(keepRequest(server.url("/a.jpg").toString()))
+
+        val source = (fetched as KernelKeepFetch.Read).source
+        assertThat(source.read(0, source.size.toInt())).isEqualTo(bytes(300))
+    }
+}

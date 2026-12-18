@@ -60,6 +60,12 @@ public object KernelKeepAddress {
 public interface KernelKeeping {
     public val isAvailable: StateFlow<Boolean>
 
+    /**
+     * Une garde lit ses médias, de l'appui à la feuille (relecture de #24445) : l'application le MONTRE — sans quoi
+     * l'utilisateur croirait que rien ne s'est passé et retaperait. Un second appui pendant ce temps n'en lance pas d'autre.
+     */
+    public val isPreparing: StateFlow<Boolean>
+
     public fun keep(requests: List<KernelKeepRequest>)
 
     /** Relit la porte quand elle n'a rien su (hors ligne au premier essai) ; un verdict connu ne se relit pas. */
@@ -68,6 +74,7 @@ public interface KernelKeeping {
     public companion object {
         public val Absent: KernelKeeping = object : KernelKeeping {
             override val isAvailable: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
+            override val isPreparing: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
             override fun keep(requests: List<KernelKeepRequest>) = Unit
         }
     }
@@ -114,8 +121,11 @@ public object KernelMimeSniffer {
     }
 }
 
-/** Pourquoi une garde n'a pas pu partir AVANT le Kernel : le fichier trop lourd, ou illisible. */
-public enum class KernelKeepRefusal { TOO_LARGE, UNREADABLE }
+/**
+ * Pourquoi une garde n'a pas pu partir AVANT le Kernel : le fichier trop lourd, illisible (absent, refusé par le serveur),
+ * ou INJOIGNABLE — le réseau coupé, qui se réessaie, jamais dit « introuvable » d'un média qu'on a sous les yeux.
+ */
+public enum class KernelKeepRefusal { TOO_LARGE, UNREADABLE, UNREACHABLE }
 
 /**
  * Ce qui se range, fabriqué depuis les octets lus et la requête : le type déclaré, sinon celui de l'extension, sinon celui

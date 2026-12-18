@@ -49,8 +49,10 @@
     <string name="kernel_keep_filedIn">Filed in %1$s.</string>
     <string name="kernel_keep_interrupted">Keeping stopped: you left your Kernel.</string>
     <string name="kernel_keep_mediaCount">%1$d media</string>
+    <string name="kernel_keep_offline">No connection. Try again once you\'re online.</string>
     <string name="kernel_keep_open">Open</string>
     <string name="kernel_keep_partial">%1$d of %2$d already kept</string>
+    <string name="kernel_keep_preparing">Preparing…</string>
     <string name="kernel_keep_tooLarge">This file is too large for the Kernel.</string>
     <string name="kernel_keep_unreadable">File not found</string>
     <string name="kernel_loading">Opening the Kernel</string>
