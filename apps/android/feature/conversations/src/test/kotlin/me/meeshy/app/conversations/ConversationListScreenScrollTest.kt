@@ -1,23 +1,36 @@
 package me.meeshy.app.conversations
 
+import android.content.Context
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiConversationPreferences
+import me.meeshy.sdk.model.chrome.CollapsibleHeaderMetrics
 import me.meeshy.sdk.model.search.ListMessageSearchState
+import me.meeshy.sdk.model.story.PinnedBandReveal
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -27,7 +40,9 @@ import org.robolectric.annotation.Config
 
 /**
  * iOS `ConversationListView` : le rail de stories puis les filtres sont les premières lignes de la liste, ils
- * défilent avec elle (#13664). Monte l'ÉCRAN réel (ViewModel simulé) et fait défiler la liste peuplée.
+ * défilent avec elle (#13664). L'en-tête, lui, ne cède rien : « Chats » et ses boutons restent affichés et actifs, et
+ * la bande épinglée a sa rangée sous eux (#24573). Monte l'ÉCRAN réel (ViewModel simulé) et fait défiler la liste
+ * peuplée.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -46,7 +61,21 @@ class ConversationListScreenScrollTest {
             )
         }
 
-    private fun screen(count: Int, pinned: Int = 0, skeleton: Boolean = false) {
+    private fun string(id: Int) = ApplicationProvider.getApplicationContext<Context>().getString(id)
+
+    private val headerButtons =
+        listOf(R.string.conversations_header_friends_map, R.string.conversations_header_friends, R.string.conversations_new)
+
+    private val bandSlot: @Composable (reveal: Float) -> Unit = { reveal ->
+        Box(Modifier.fillMaxWidth().height((PinnedBandReveal.BAND_HEIGHT_DP * reveal).dp).testTag(BAND_TAG))
+    }
+
+    private fun screen(
+        count: Int,
+        pinned: Int = 0,
+        skeleton: Boolean = false,
+        pinnedBand: (@Composable (reveal: Float) -> Unit)? = null,
+    ) {
         val state = ConversationListUiState(conversations = conversations(count, pinned), showSkeleton = skeleton)
         val viewModel = mockk<ConversationListViewModel>(relaxed = true) {
             every { this@mockk.state } returns MutableStateFlow(state)
@@ -67,6 +96,7 @@ class ConversationListScreenScrollTest {
                     onLogout = {},
                     viewModel = viewModel,
                     header = { Box(Modifier.height(120.dp).testTag("rail")) { Text("rail") } },
+                    pinnedBand = pinnedBand,
                 )
             }
         }
@@ -114,5 +144,56 @@ class ConversationListScreenScrollTest {
 
         compose.onNodeWithTag("rail").assertIsDisplayed()
         compose.onNodeWithTag(CONVERSATION_LIST_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun `pendant que la liste defile sous le doigt, Chats et ses trois boutons restent affiches et actifs (#24573)`() {
+        screen(count = 40)
+
+        compose.onNodeWithTag(CONVERSATION_LIST_TAG).performTouchInput {
+            down(center)
+            repeat(6) { moveBy(Offset(0f, -height * 0.05f)) }
+        }
+        compose.waitForIdle()
+
+        headerButtons.forEach { label ->
+            compose.onNodeWithContentDescription(string(label)).assertIsDisplayed().assertIsEnabled()
+        }
+        compose.onNodeWithText(string(R.string.conversations_title)).assertIsDisplayed()
+
+        compose.onNodeWithTag(CONVERSATION_LIST_TAG).performTouchInput { up() }
+    }
+
+    @Test
+    fun `liste defilee, Chats reste lu avec ses boutons et la bande epinglee a sa rangee sous lui, d'un bord a l'autre (#24573)`() {
+        screen(count = 40, pinnedBand = bandSlot)
+
+        compose.onNodeWithTag(CONVERSATION_LIST_TAG).performTouchInput { swipeUp() }
+        compose.waitForIdle()
+
+        val title = compose.onNodeWithText(string(R.string.conversations_title)).assertIsDisplayed().getUnclippedBoundsInRoot()
+        headerButtons.forEach { label ->
+            compose.onNodeWithContentDescription(string(label)).assertIsDisplayed().assertIsEnabled()
+        }
+        val band = compose.onNodeWithTag(BAND_TAG).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val screenWidthDp = ApplicationProvider.getApplicationContext<Context>().resources.configuration.screenWidthDp
+
+        assertThat(band.top.value).isAtLeast(title.bottom.value)
+        assertThat(band.left.value).isWithin(PIXEL_DP).of(0f)
+        assertThat((band.right - band.left).value).isWithin(PIXEL_DP).of(screenWidthDp.toFloat())
+        assertThat((band.bottom - band.top).value).isWithin(PIXEL_DP).of(CollapsibleHeaderMetrics.PINNED_BAND_HEIGHT)
+    }
+
+    @Test
+    fun `au repos la bande epinglee n'est pas montee et Chats tient la barre`() {
+        screen(count = 40, pinnedBand = bandSlot)
+
+        compose.onNodeWithTag(BAND_TAG).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.conversations_title)).assertIsDisplayed()
+    }
+
+    private companion object {
+        const val BAND_TAG = "bande-epinglee"
+        const val PIXEL_DP = 1f
     }
 }
