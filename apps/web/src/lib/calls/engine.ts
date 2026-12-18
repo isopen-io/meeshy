@@ -50,6 +50,7 @@ import { createEngineDepartures } from './engine-departures';
 import { createEngineQuality } from './engine-quality';
 import { createEngineReconnect } from './engine-reconnect';
 import { createEngineRing } from './engine-ring';
+import { armOutgoingRing, outgoingAnswered } from './engine-outgoing-ring';
 import { createEngineVideo } from './engine-video';
 import { videoCodecProbe } from './call-codec-probe';
 import { createEnginePreview } from './engine-preview';
@@ -78,7 +79,7 @@ import { deliverDescription } from './signal-delivery';
  * sans battement), l'écran de fin tenu 2,5 s.
  */
 
-export const OUTGOING_RING_TIMEOUT_MS = 45_000;
+export { OUTGOING_RING_TIMEOUT_MS, OUTGOING_WAIT_LONG_MS } from './engine-outgoing-ring';
 export { INCOMING_RING_SAFETY_MS } from './engine-ring';
 export const ACK_TIMEOUT_MS = 10_000;
 
@@ -230,6 +231,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
 
   const stopTimers = (): void => {
     session.ringTimer = clear(session.ringTimer);
+    session.waitTimer = clear(session.waitTimer);
     session.lostTimer = clear(session.lostTimer);
     if (session.heartbeat !== null) deps.stopRepeat(session.heartbeat);
     session.heartbeat = null;
@@ -337,6 +339,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       deps.tones.stop();
       if (call.connectedAt === null) deps.tones.cue('connected');
       session.ringTimer = clear(session.ringTimer);
+      session.waitTimer = clear(session.waitTimer);
       session.lostTimer = clear(session.lostTimer);
       write({ ...call, phase: { kind: 'connected' }, connectedAt: call.connectedAt ?? deps.now() });
       preview.close();
@@ -351,9 +354,10 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       write({ ...call, phase: { kind: 'reconnecting' } });
       return;
     }
-    if (mesh === 'connecting' && call.phase.kind === 'outgoing') {
+    if (mesh === 'connecting' && outgoingAnswered(session, call)) {
       deps.tones.stop();
       session.ringTimer = clear(session.ringTimer);
+      session.waitTimer = clear(session.waitTimer);
       write({ ...call, phase: { kind: 'connecting' } });
     }
   };
@@ -637,11 +641,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     update((call) => ({ ...call, callId, initiatorId: deps.viewerId() }));
     deps.tones.start('ringback');
     startHeartbeat(callId);
-    session.ringTimer = deps.schedule(() => {
-      session.ringTimer = null;
-      const call = read();
-      if (call?.callId === callId && (call.phase.kind === 'outgoing' || call.phase.kind === 'connecting') && meshPhase(call.members) !== 'connected') hangupWith('missed');
-    }, OUTGOING_RING_TIMEOUT_MS);
+    armOutgoingRing({ deps, session: () => session, read, update, unanswered: () => hangupWith('missed') }, callId);
   };
 
   const join = async (joinRequest: JoinCallRequest): Promise<void> => {
@@ -676,6 +676,10 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     if (call.phase.kind === 'incoming' && !ring.holds(call, signal.from)) return;
     if (signal.to !== deps.viewerId() || signal.from === deps.viewerId()) return;
     if (call.members[signal.from] === undefined) remember({ userId: signal.from, name: '', avatar: null }, null);
+    if (signal.kind === 'description') {
+      session.answeredBy.add(signal.from);
+      refreshPhase();
+    }
     if (isFreshLinkOffer(signal, call.members[signal.from]?.link)) dropLink(signal.from);
     const link = linkTo(signal.from);
     if (link === null) return;

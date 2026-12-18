@@ -6,8 +6,9 @@ import { swallowNextClick } from './swallow-next-click';
  * RÉDUIRE LA BARRE D'UN GLISSÉ VERS LE BAS (#24424, § D de `docs/product/barre-de-saisie-une-ligne/README.md`) —
  * jumelle de `ComposerReduceSwipeModifier` (iOS).
  *
- * Le glissé part de (+), d'Envoyer ou du sticker, JAMAIS du texte (D1) ; il suit le doigt et s'annule si l'on relâche
- * avant la fin de sa course (D2, directive des glissements de `apps/ios/CLAUDE.md` : 75 à 90 % de la course).
+ * Le glissé ne part que de (+) — jamais du texte, ni d'Envoyer, ni du sticker (D1, retour porteur #24546) ; il suit le
+ * doigt et s'annule si l'on relâche avant la fin de sa course (D2, directive des glissements de `apps/ios/CLAUDE.md` :
+ * 75 à 90 % de la course). Seul un geste devenu glissé avale le clic qui le suit.
  */
 export const REDUCE_SWIPE_COURSE_PX = 64;
 export const REDUCE_SWIPE_COMMIT = 0.8;
@@ -18,7 +19,9 @@ export const reduceProgress = (dy: number): number => Math.min(1, Math.max(0, dy
 
 export const reduceCommits = (progress: number): boolean => progress >= REDUCE_SWIPE_COMMIT;
 
-export const swipeSwallowsTap = (dx: number, dy: number): boolean => Math.hypot(dx, dy) > REDUCE_SWIPE_TAP_SLOP_PX;
+/** Le geste devient un glissé quand il descend au-delà de la tolérance, PLUS qu'il ne dérive de côté. Un doigt qui
+ * glisse de côté ou vers le haut reste un toucher : son clic agit. */
+export const reduceSwipeStarts = (dx: number, dy: number): boolean => dy > REDUCE_SWIPE_TAP_SLOP_PX && dy > Math.abs(dx);
 
 type Drag = { readonly id: number; readonly x: number; readonly y: number; readonly root: HTMLElement | null; moved: boolean };
 
@@ -55,7 +58,7 @@ export type ReduceSwipeHandlers = {
  * un état : aucun rendu pendant le glissé. `onReduce` absent ⇒ aucun geste (l'hôte ne sait pas replier).
  *
  * Le clic qui suit un glissé est avalé à la FENÊTRE (`swallowNextClick`), jamais par un gestionnaire de la porte :
- * la barre qui se replie retire ce gestionnaire avant que le clic n'arrive, et glisser Envoyer aurait aussi envoyé.
+ * la barre qui se replie retire ce gestionnaire avant que le clic n'arrive, et glisser (+) aurait aussi ouvert le panneau.
  */
 export function useReduceSwipe(onReduce: (() => void) | null): ReduceSwipeHandlers | null {
   const drag = useRef<Drag | null>(null);
@@ -80,7 +83,7 @@ export function useReduceSwipe(onReduce: (() => void) | null): ReduceSwipeHandle
       if (current === null || current.id !== event.pointerId) return;
       const dx = event.clientX - current.x;
       const dy = event.clientY - current.y;
-      if (!current.moved && !swipeSwallowsTap(dx, dy)) return;
+      if (!current.moved && !reduceSwipeStarts(dx, dy)) return;
       if (!current.moved) capture(event.currentTarget, event.pointerId);
       current.moved = true;
       follow(current.root, reduceProgress(dy));

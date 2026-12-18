@@ -175,6 +175,8 @@
     <string name="composer_attach_camera">Kamera</string>
     <string name="composer_attach_sticker">Sticker</string>
     <string name="composer_chip_kind_location">ORT</string>
+    <string name="composer_counter_exceeded_spoken">%1$d Zeichen zu viel, Senden deaktiviert</string>
+    <string name="composer_counter_remaining_spoken">Noch %1$d Zeichen</string>
     <string name="composer_drop_unnamedItem">unbenanntes Element</string>
     <string name="composer_effect_notice">Effekt aktiv · %1$s</string>
     <plurals name="composer_effects_active">

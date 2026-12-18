@@ -195,6 +195,8 @@
     <string name="composer_attach_camera">الكاميرا</string>
     <string name="composer_attach_sticker">ملصق</string>
     <string name="composer_chip_kind_location">موقع</string>
+    <string name="composer_counter_exceeded_spoken">%1$d حرفًا زائدًا، الإرسال معطّل</string>
+    <string name="composer_counter_remaining_spoken">متبقٍ %1$d حرفًا</string>
     <string name="composer_drop_unnamedItem">عنصر بلا اسم</string>
     <string name="composer_effect_notice">تأثير مفعّل · %1$s</string>
     <plurals name="composer_effects_active">

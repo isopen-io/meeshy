@@ -56,7 +56,6 @@ import me.meeshy.sdk.model.composer.UnicodeEmojiNames
 import me.meeshy.sdk.model.composer.ComposerSendAlignment
 import me.meeshy.sdk.model.composer.ComposerTextFormat
 import me.meeshy.sdk.model.composer.ComposerToolbarLaw
-import me.meeshy.sdk.model.composer.ComposerCounterLaw
 import me.meeshy.sdk.model.composer.ComposerOneLineLayout
 import me.meeshy.sdk.model.composer.ComposerTrailingSlot
 import me.meeshy.sdk.model.composer.ComposerWandMenu
@@ -145,6 +144,11 @@ internal fun ChatComposer(
      * choisi d'un geste, avec sa recette ; `null` : son image rejoint les pièces.
      */
     onSendSticker: ((ComposerStickerPick) -> Unit)? = null,
+    /**
+     * #24432 — le sticker que [onSendSticker] envoie emporte le texte en cours (un commentaire) : au-delà de la limite, il
+     * est refusé comme Envoyer. `false` (une conversation, `content = ""`) : il part seul, et aucune limite ne le touche.
+     */
+    stickerCarriesDraft: Boolean = false,
     /** #16341 — la barre s'ouvre repliée si on l'a laissée ainsi dans cette conversation ; chaque repli ou dépliage est remonté. */
     startsMinimized: Boolean = false,
     onMinimizedChange: (Boolean) -> Unit = {},
@@ -209,16 +213,6 @@ internal fun ChatComposer(
     // plateau, puis part dès que sa préparation est finie ; le stop, lui, la laisse au plateau.
     var sendVoiceWhenStaged by remember { mutableStateOf(false) }
     var pendingCountAtVoiceSend by remember { mutableStateOf(0) }
-    LaunchedEffect(sendVoiceWhenStaged, pendingAttachmentCount, canSend) {
-        if (!sendVoiceWhenStaged) return@LaunchedEffect
-        if (pendingAttachmentCount > pendingCountAtVoiceSend && canSend) {
-            sendVoiceWhenStaged = false
-            onSend()
-        } else {
-            kotlinx.coroutines.delay(VOICE_SEND_TIMEOUT_MS)
-            sendVoiceWhenStaged = false
-        }
-    }
     var cameraChooserOpen by remember { mutableStateOf(false) }
     me.meeshy.app.chat.camera.ComposerCameraPrewarm(offered = configuration.offers(ComposerCapability.CAMERA))
     val stickerSheet = LocalComposerStickerSheet.current
@@ -284,7 +278,6 @@ internal fun ChatComposer(
         val start = ComposerTextFormat.graphemeIndex(text, fieldValue.selection.min)
         val end = ComposerTextFormat.graphemeIndex(text, fieldValue.selection.max)
         val r = ComposerTextFormat.toggle(text, start, end, style)
-        if (configuration.bounded(r.text) != r.text) return
         fieldValue = TextFieldValue(
             r.text,
             TextRange(ComposerTextFormat.utf16Offset(r.text, r.start), ComposerTextFormat.utf16Offset(r.text, r.end)),
@@ -394,16 +387,59 @@ internal fun ChatComposer(
         }
         reportLaunchConsumed()
     }
-    fun sendFromKeyboard() {
-        if (!(hasContent || isEditing) || !(canSend && (isEditing || slowMode.canSend))) return
+    // Le compteur et la porte lisent le CHAMP, comme la bande (décision 14) et iOS (`text` local) : une seule lecture
+    // par frappe, jamais l'écho de l'hôte, qui arrive une frame plus tard ou transformé (collage capturé).
+    val overLimit = configuration.exceeds(fieldValue.text)
+    // La porte d'envoi unique (iOS `handleSend`, #24432) : au-delà de la limite rien ne part, l'appareil vibre, et la
+    // frappe continue. Bouton, Retour, touche d'action du clavier, pastille du vocal et sticker la consultent tous.
+    fun refusedOverLimit(): Boolean {
+        if (!overLimit) return false
+        haptics.error()
+        return true
+    }
+    fun sendNow() {
+        if (refusedOverLimit()) return
         interact()
         haptics.light()
         awaitingHostEmpty = true
         onSend()
     }
+    // La limite d'abord, comme iOS `handleSend` : un autre refus (mode lent, pièce qui monte) n'éteint pas sa vibration.
+    fun sendFromKeyboard() {
+        if (refusedOverLimit()) return
+        if (!(hasContent || isEditing) || !(canSend && (isEditing || slowMode.canSend))) return
+        sendNow()
+    }
+    // La pastille du vocal passe par la porte AVANT de clore la prise : refusée, la prise continue (iOS `handleSend`).
+    fun sendVoice() {
+        if (refusedOverLimit()) return
+        pendingCountAtVoiceSend = pendingAttachmentCount
+        voice.finish()
+        sendVoiceWhenStaged = true
+    }
+    LaunchedEffect(sendVoiceWhenStaged, pendingAttachmentCount, canSend) {
+        if (!sendVoiceWhenStaged) return@LaunchedEffect
+        if (pendingAttachmentCount > pendingCountAtVoiceSend && canSend) {
+            sendVoiceWhenStaged = false
+            if (!refusedOverLimit()) onSend()
+        } else {
+            kotlinx.coroutines.delay(VOICE_SEND_TIMEOUT_MS)
+            sendVoiceWhenStaged = false
+        }
+    }
     var stickerSheetOpen by rememberSaveable { mutableStateOf(false) }
+    // Seul un sticker qui EMPORTE le texte en est l'envoi : au-delà de la limite, sa porte vibre et la feuille ne s'ouvre pas.
+    // Celui d'une conversation part seul, et celui qui rejoint les pièces part plus tard par Envoyer. iOS n'éteint de même
+    // qu'Envoyer et la coche (`isEnabled: !blocksSend`) ; son sticker de commentaire rejoint les pièces, puis `handleSend`.
+    fun stickerRefused(): Boolean = stickerCarriesDraft && onSendSticker != null && refusedOverLimit()
     val openStickers: (() -> Unit)? = if (offersStickers) {
-        { interact(); haptics.light(); stickerSheetOpen = true }
+        {
+            interact()
+            if (!stickerRefused()) {
+                haptics.light()
+                stickerSheetOpen = true
+            }
+        }
     } else {
         null
     }
@@ -411,7 +447,12 @@ internal fun ChatComposer(
         stickerSheet(
             { pick ->
                 stickerSheetOpen = false
-                onSendSticker?.invoke(pick) ?: onPickFile(pick.file, pick.file.name, pick.mimeType)
+                val send = onSendSticker
+                when {
+                    send == null -> onPickFile(pick.file, pick.file.name, pick.mimeType)
+                    stickerRefused() -> pick.file.delete()
+                    else -> send(pick)
+                }
             },
             { stickerSheetOpen = false },
         )
@@ -562,11 +603,7 @@ internal fun ChatComposer(
                         secondaryColor = secondaryColor,
                         onCancel = voice.cancel,
                         onKeep = voice.finish,
-                        onSend = {
-                            pendingCountAtVoiceSend = pendingAttachmentCount
-                            voice.finish()
-                            sendVoiceWhenStaged = true
-                        },
+                        onSend = { sendVoice() },
                         modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.smPlus),
                         limitSeconds = voice.limitSeconds,
                     )
@@ -618,8 +655,7 @@ internal fun ChatComposer(
                             showsPlus = joinsPieces && drawerTabs.isNotEmpty(),
                             attachmentCount = ComposerPlusBadge.count(pendingAttachmentCount),
                             attachmentTrayOpen = attachmentTrayOpen,
-                            hasSomethingToSend = hasContent || isEditing,
-                            sendEnabled = canSend && (isEditing || slowMode.canSend),
+                            sendEnabled = canSend && !overLimit && (isEditing || slowMode.canSend),
                             accentColor = accentColor,
                             secondaryColor = secondaryColor,
                             iconTint = iconTint,
@@ -627,7 +663,7 @@ internal fun ChatComposer(
                             languageCode = languageCode,
                             wandCount = ComposerWandMenu.count(effects),
                             wandOpen = wandPage != null,
-                            counter = ComposerCounterLaw.state(draft.length, configuration.maxLength),
+                            counter = configuration.counter(fieldValue.text),
                             actions = ComposerLineActions(
                                 onToggleTray = {
                                     interact()
@@ -652,7 +688,7 @@ internal fun ChatComposer(
                                 onMention = {
                                     interact()
                                     haptics.light()
-                                    val opened = configuration.bounded(MentionComposer.opening(fieldValue.text))
+                                    val opened = MentionComposer.opening(fieldValue.text)
                                     fieldValue = TextFieldValue(opened, TextRange(opened.length))
                                     onDraftChange(opened)
                                     runCatching { focusRequester.requestFocus() }
@@ -660,12 +696,7 @@ internal fun ChatComposer(
                                 onEmojiRail = toggleEmojiRail,
                                 onLargeEmojis = openLargeEmojis,
                                 onPickLanguage = onPickLanguage,
-                                onSend = {
-                                    interact()
-                                    haptics.light()
-                                    awaitingHostEmpty = true
-                                    onSend()
-                                },
+                                onSend = { sendNow() },
                                 onCamera = openCamera,
                                 onLibrary = if (offersLibrary) {
                                     { interact(); openPhotos() }
@@ -673,6 +704,7 @@ internal fun ChatComposer(
                                     null
                                 },
                                 reduce = reduce,
+                                onReturn = { sendFromKeyboard() },
                             ),
                             focusRequester = focusRequester,
                             placeholder = placeholder,
@@ -686,8 +718,7 @@ internal fun ChatComposer(
                             onFieldChange = { typed ->
                                 val resolved = returnKey.resolve(fieldValue, typed)
                                 val kept = resolved.value
-                                val bounded = configuration.bounded(kept.text)
-                                val newValue = if (bounded == kept.text) kept else TextFieldValue(bounded, TextRange(bounded.length))
+                                val newValue = kept
                                 if (newValue.text != fieldValue.text && dock.state.isPanelOpen) dock.fieldFocused()
                                 if (newValue.text != fieldValue.text) awaitingHostEmpty = false
                                 fieldValue = newValue

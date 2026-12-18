@@ -1324,7 +1324,7 @@ export class MessageHandler {
         if (!message.content) return {};
         // Best-effort : une résolution de mention en échec ne doit pas avorter
         // le broadcast (cf. `_resolveMentionUserIds` plus bas, même contrat).
-        const mentionedUsers = await resolveMentionedUsers(this.prisma, [message.content]).catch(() => []);
+        const mentionedUsers = await resolveMentionedUsers(this.prisma, [message.content], { validated: message.validatedMentions ?? [] }).catch(() => []);
         return mentionedUsers.length > 0 ? { mentionedUsers } : {};
       })();
 

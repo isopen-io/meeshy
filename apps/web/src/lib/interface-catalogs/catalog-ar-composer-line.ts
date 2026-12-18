@@ -25,8 +25,6 @@ const arComposerLine = {
   'composer.wand.effect.pulse': 'نبض',
   'composer.wand.effect.rainbow': 'قوس قزح',
   'composer.wand.effect.sparkle': 'تلألؤ',
-  'composer.line.emoji': 'الرموز التعبيرية',
-  'composer.line.emoji.hold': 'ضغطة مطوّلة أو Shift+F10: الرموز التعبيرية بالحجم الكبير',
   'composer.line.emojiRail': 'رموز تعبيرية للإدراج',
   'composer.line.mention': 'الإشارة إلى شخص',
   'composer.line.photo': 'التقاط صورة',
