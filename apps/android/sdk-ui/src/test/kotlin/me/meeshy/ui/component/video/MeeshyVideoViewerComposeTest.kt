@@ -9,7 +9,15 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.runtime.CompositionLocalProvider
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import me.meeshy.core.kernel.keep.KernelKeepRequest
+import me.meeshy.core.kernel.keep.KernelKeepSource
+import me.meeshy.core.kernel.keep.KernelKeeping
+import me.meeshy.ui.component.kernel.LocalKernelKeep
 import me.meeshy.ui.component.audio.AUDIO_PROGRESS_RING_LABEL_TAG
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
 import me.meeshy.ui.component.viewer.ImageViewerActions
@@ -240,5 +248,78 @@ class MeeshyVideoViewerComposeTest {
 
         compose.onNodeWithContentDescription("React").assertDoesNotExist()
         compose.onNodeWithContentDescription("Reply").assertDoesNotExist()
+    }
+
+    private class KeepingHost(private val request: KernelKeepRequest?) : ImageViewerActions {
+        override fun offer(page: Int) = AudioFullscreenOffer.None
+        override fun quickReactions() = emptyList<String>()
+        override fun ownReactions(page: Int) = emptySet<String>()
+        override fun react(page: Int, emoji: String) = Unit
+        override fun reply(page: Int) = Unit
+        override fun forward(page: Int) = Unit
+        override fun imager(page: Int) = Unit
+        override fun kernelKeepRequest(page: Int) = request
+    }
+
+    private class RecordingKeep(available: Boolean) : KernelKeeping {
+        override val isAvailable: StateFlow<Boolean> = MutableStateFlow(available).asStateFlow()
+        override val isPreparing: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
+        val kept = mutableListOf<KernelKeepRequest>()
+        override fun keep(requests: List<KernelKeepRequest>) { kept += requests }
+    }
+
+    private val clip = KernelKeepRequest("https://cdn.meeshy.me/clip.mp4", KernelKeepSource.CONVERSATION, mimeType = "video/mp4")
+
+    private fun showKeeping(keep: KernelKeeping, request: KernelKeepRequest? = clip, secure: Boolean = false) {
+        compose.setContent {
+            CompositionLocalProvider(LocalKernelKeep provides keep) {
+                MeeshyVideoViewer(
+                    mediaUrl = "file:///sdcard/clip.mp4",
+                    onDismiss = { closed++ },
+                    secure = secure,
+                    actions = KeepingHost(request),
+                )
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `#24445 the more menu keeps the video in the Kernel, then closes it so the sheet shows`() {
+        val keep = RecordingKeep(available = true)
+        showKeeping(keep)
+
+        compose.onNodeWithContentDescription("More").performClick()
+        compose.onNodeWithText("Add to Kernel").performClick()
+        compose.waitForIdle()
+
+        assertThat(keep.kept).containsExactly(clip)
+        assertThat(closed).isEqualTo(1)
+    }
+
+    private fun assertNoKernelVerb() {
+        compose.onNodeWithText("Add to Kernel").assertDoesNotExist()
+        compose.onNodeWithContentDescription("More").assertDoesNotExist()
+    }
+
+    @Test
+    fun `#24445 without the Kernel the verb does not exist`() {
+        showKeeping(RecordingKeep(available = false))
+
+        assertNoKernelVerb()
+    }
+
+    @Test
+    fun `#24445 a video with no address in clear has nothing to keep`() {
+        showKeeping(RecordingKeep(available = true), request = null)
+
+        assertNoKernelVerb()
+    }
+
+    @Test
+    fun `#24445 a protected video is never offered to the Kernel`() {
+        showKeeping(RecordingKeep(available = true), secure = true)
+
+        assertNoKernelVerb()
     }
 }

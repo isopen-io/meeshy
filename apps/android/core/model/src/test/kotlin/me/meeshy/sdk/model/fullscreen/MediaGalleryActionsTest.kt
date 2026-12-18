@@ -3,6 +3,7 @@ package me.meeshy.sdk.model.fullscreen
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.fullscreen.MediaGalleryAction.FORWARD
 import me.meeshy.sdk.model.fullscreen.MediaGalleryAction.IMAGER
+import me.meeshy.sdk.model.fullscreen.MediaGalleryAction.KEEP_IN_KERNEL
 import me.meeshy.sdk.model.fullscreen.MediaGalleryAction.REACT
 import me.meeshy.sdk.model.fullscreen.MediaGalleryAction.REPLY
 import me.meeshy.sdk.model.fullscreen.MediaGalleryAction.SAVE
@@ -44,6 +45,20 @@ class MediaGalleryActionsTest {
         val partial = AudioFullscreenOffer(react = true, reply = false, forward = true, compose = false, imager = false)
         assertThat(MediaGalleryActions.rail(partial, canSave = false)).containsExactly(REACT, FORWARD).inOrder()
         assertThat(MediaGalleryActions.menu(partial, canSave = false, canShare = true)).containsExactly(FORWARD, SHARE).inOrder()
+    }
+
+    @Test
+    fun `ajouter au Kernel suit Enregistrer dans le menu, comme iOS, et jamais sur le rail`() {
+        assertThat(MediaGalleryActions.menu(everything(), canSave = true, canShare = true, canKeep = true))
+            .containsExactly(SAVE, KEEP_IN_KERNEL, IMAGER, FORWARD, SHARE).inOrder()
+        assertThat(MediaGalleryActions.rail(everything(), canSave = true)).doesNotContain(KEEP_IN_KERNEL)
+    }
+
+    @Test
+    fun `ajouter au Kernel n'existe que si l'hote le permet, meme sans Enregistrer`() {
+        assertThat(MediaGalleryActions.menu(everything(), canSave = true, canShare = true)).doesNotContain(KEEP_IN_KERNEL)
+        assertThat(MediaGalleryActions.menu(AudioFullscreenOffer.None, canSave = false, canShare = false, canKeep = true))
+            .containsExactly(KEEP_IN_KERNEL)
     }
 
     @Test

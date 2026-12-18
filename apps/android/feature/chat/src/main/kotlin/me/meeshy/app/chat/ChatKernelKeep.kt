@@ -4,6 +4,8 @@ import me.meeshy.app.chat.piece.PiecePage
 import me.meeshy.core.kernel.keep.KernelKeepAddress
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeepSource
+import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.piece.MessagePieceTarget
 import me.meeshy.sdk.model.piece.PieceClearAddress
 import me.meeshy.ui.component.bubble.BubbleAudio
 import me.meeshy.ui.component.bubble.BubbleContent
@@ -36,6 +38,31 @@ internal val PiecePage.kernelKeepRequest: KernelKeepRequest?
         val kind = mimeType ?: if (isVideo) VIDEO_KIND else IMAGE_KIND
         return KernelKeepRequest(address, KernelKeepSource.CONVERSATION, name = name, mimeType = kind)
     }
+
+/**
+ * « Ajouter au Kernel » d'une pièce montrée en PLEIN ÉCRAN (photo, vidéo, son — relecture de la PR #24615) : la pièce
+ * [attachmentId] de ce message, par l'adresse que le plein écran charge ([url]). Les mêmes lois que le menu et l'aperçu :
+ * [PieceClearAddress] pour le clair, [MessagePieceTarget.isProtected] pour la vue unique, le flou, la flamme et le scellé.
+ * `null` — donc aucun verbe — pour une pièce inconnue du porteur ou une adresse sur l'appareil.
+ */
+internal fun ApiMessage.fullscreenKernelKeepRequest(
+    attachmentId: String,
+    url: String?,
+    conversationIsEndToEnd: Boolean,
+): KernelKeepRequest? {
+    val piece = attachments.firstOrNull { it.id == attachmentId } ?: return null
+    if (!PieceClearAddress.isReadable(this, conversationIsEndToEnd) || MessagePieceTarget.isProtected(piece, this)) return null
+    val address = url?.takeIf(KernelKeepAddress::isFetchable) ?: return null
+    return KernelKeepRequest(
+        address,
+        KernelKeepSource.CONVERSATION,
+        name = (piece.originalName ?: piece.fileName)?.takeIf { it.isNotBlank() },
+        mimeType = piece.mimeType?.takeIf { it.isNotBlank() },
+        width = piece.width,
+        height = piece.height,
+        durationMs = piece.duration?.takeIf { it > 0 }?.toLong(),
+    )
+}
 
 private fun imageRequest(image: BubbleImage): KernelKeepRequest? {
     if (image.isProtected || image.isBlurred || image.isViewOnce) return null

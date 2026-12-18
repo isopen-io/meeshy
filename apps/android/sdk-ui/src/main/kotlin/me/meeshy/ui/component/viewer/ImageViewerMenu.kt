@@ -30,6 +30,7 @@ import me.meeshy.ui.component.kit.MeeshyObjectMenuHost
 import me.meeshy.ui.component.kit.MeeshyObjectMenuItem
 import me.meeshy.ui.component.kit.meeshyObjectMenuAnchor
 import me.meeshy.ui.component.kit.rememberMeeshyObjectMenuAnchorState
+import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 
 /**
@@ -101,15 +102,16 @@ internal fun BoxScope.ImageViewerMenuHost(
 
 @Composable
 private fun MediaGalleryAction.menuItem(): MeeshyObjectMenuItem {
-    val (title, symbol) = when (this) {
-        MediaGalleryAction.SAVE -> stringResource(R.string.viewer_save) to FullscreenChromeSymbol.Save
-        MediaGalleryAction.IMAGER -> stringResource(R.string.media_imager_title) to FullscreenChromeSymbol.Imager
-        MediaGalleryAction.FORWARD -> stringResource(R.string.a11y_message_actions_forward) to FullscreenChromeSymbol.Forward
-        MediaGalleryAction.SHARE -> stringResource(R.string.viewer_share_outside) to FullscreenChromeSymbol.Share
-        MediaGalleryAction.REACT -> stringResource(R.string.media_react_title) to FullscreenChromeSymbol.React
-        MediaGalleryAction.REPLY -> stringResource(R.string.media_reply_title) to FullscreenChromeSymbol.Reply
+    val (title, icon) = when (this) {
+        MediaGalleryAction.SAVE -> stringResource(R.string.viewer_save) to FullscreenChromeSymbol.Save.icon
+        MediaGalleryAction.KEEP_IN_KERNEL -> stringResource(R.string.viewer_keep_in_kernel) to MeeshyIcons.Lock
+        MediaGalleryAction.IMAGER -> stringResource(R.string.media_imager_title) to FullscreenChromeSymbol.Imager.icon
+        MediaGalleryAction.FORWARD -> stringResource(R.string.a11y_message_actions_forward) to FullscreenChromeSymbol.Forward.icon
+        MediaGalleryAction.SHARE -> stringResource(R.string.viewer_share_outside) to FullscreenChromeSymbol.Share.icon
+        MediaGalleryAction.REACT -> stringResource(R.string.media_react_title) to FullscreenChromeSymbol.React.icon
+        MediaGalleryAction.REPLY -> stringResource(R.string.media_reply_title) to FullscreenChromeSymbol.Reply.icon
     }
-    return MeeshyObjectMenuItem(id = name, title = title, icon = symbol.icon)
+    return MeeshyObjectMenuItem(id = name, title = title, icon = icon)
 }
 
 /** Une sortie de la vidéo ou de la visionneuse sans hôte d'actions, dans la langue du menu. */
