@@ -142,6 +142,7 @@ describe('inviter une personne (#8433)', () => {
 
   test('la passerelle tranche avant le filet local : sa sonnerie (45 s) finit avant INVITE_RING_MS', () => {
     expect(INVITE_RING_MS).toBeGreaterThan(CALL_RING_TIMEOUT_MS);
+    expect(INVITE_RING_MS).toBe(CALL_RING_TIMEOUT_MS + 5_000);
   });
 });
 
