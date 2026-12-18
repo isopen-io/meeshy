@@ -41,4 +41,5 @@
     <string name="skeleton_link_row_loading">جارٍ تحميل رابط</string>
     <string name="talkie_send_voice">لا يمكن إيصال جهاز اللاسلكي الآن: أرسل رسالة صوتية بدلًا من ذلك.</string>
     <string name="use_this_phone_number">استخدام رقم هذا الهاتف</string>
+    <string name="viewer_keep_in_kernel_audio_hint">يحتفظ بنسخة مشفرة من هذا الصوت في Kernel الخاص بك، دون النص المكتوب.</string>
 </resources>

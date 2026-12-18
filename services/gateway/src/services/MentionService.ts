@@ -20,6 +20,8 @@ import { conversationMentionScope, SALON_COMMUNITY_SELECT } from './mentions/men
 import { MESSAGE_PROTECTION_SELECT } from '../routes/conversations/messageProtectionProjection';
 import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
 import { USABLE_ACCOUNT_WHERE } from './relations/usableAccount';
+import { getBlockedUserIdsAmong } from '../utils/blocking';
+import { undiscoverableAmong } from './profile-discoverability';
 // Le prédicat PUR vit dans un module FEUILLE, et il est ré-exporté ici pour
 // ses importeurs historiques — voir `messaging/pendingMessageRequests.ts`
 // pour la raison, qui est un défaut mesuré, pas un goût d'architecture.
@@ -345,17 +347,10 @@ export class MentionService {
         break;
 
       case 'directory': {
-        // Tout compte existant. Pas de filtre isActive/deletedAt : la
-        // validation reste plus large que la recherche, jamais plus étroite.
-        const users = await this.prisma.user.findMany({
-          where: { id: { in: mentionedUserIds } },
-          select: { id: true }
-        });
-
-        const existingUserIds = users.map(u => u.id);
+        const reachable = await this.reachableInDirectory(mentionedUserIds, memberIds, senderId);
 
         for (const userId of mentionedUserIds) {
-          if (existingUserIds.includes(userId)) {
+          if (reachable.has(userId)) {
             validUserIds.push(userId);
           } else {
             invalidUserIds.push(userId);
@@ -384,6 +379,29 @@ export class MentionService {
       invalidUsernames: [], // Sera rempli par le service appelant si nécessaire
       errors
     };
+  }
+
+  /**
+   * La portée annuaire, telle que la recherche la propose (#24602) : un compte
+   * existant, sans relation de blocage avec l'expéditeur (deux sens), et
+   * découvrable par lui (#8104) s'il n'est pas membre du salon — un membre est
+   * proposé dans le contexte, caché ou non. Pas de filtre isActive/deletedAt :
+   * la validation reste plus large que la recherche, jamais plus étroite. Le
+   * refus ne distingue pas bloqué, caché et inexistant. Une lecture en échec
+   * LÈVE : l'appelant s'abstient, aucune mention ne part.
+   */
+  private async reachableInDirectory(
+    candidateIds: readonly string[],
+    memberIds: readonly string[],
+    senderId: string | null
+  ): Promise<ReadonlySet<string>> {
+    const ids = [...candidateIds];
+    const [existing, blocked, hidden] = await Promise.all([
+      this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true } }),
+      senderId === null ? Promise.resolve(new Set<string>()) : getBlockedUserIdsAmong(this.prisma, senderId, ids),
+      undiscoverableAmong(this.prisma, senderId ?? '', ids.filter(id => !memberIds.includes(id)))
+    ]);
+    return new Set(existing.map(u => u.id).filter(id => !blocked.has(id) && !hidden.has(id)));
   }
 
   /**

@@ -3,4 +3,5 @@
     <string name="kernel_attempt_succeeded">Riuscito</string>
     <string name="kernel_attempt_failed">Fallito</string>
     <string name="kernel_journal_loading">Caricamento del registro dei tentativi</string>
+    <string name="kernel_keep_device_memory">Questo telefono non ha abbastanza memoria libera per questo file ora.</string>
 </resources>

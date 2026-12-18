@@ -60,10 +60,14 @@ class KernelKeepToasts @Inject constructor(
         )
     }
 
-    /** Trop lourd ou introuvable se disent sans geste ; une coupure réseau se réessaie d'un toucher. */
+    /**
+     * Trop lourd (pour le Kernel, ou pour la mémoire libre de ce téléphone) ou introuvable se disent sans geste ; une
+     * coupure réseau se réessaie d'un toucher.
+     */
     override fun refused(reason: KernelKeepRefusal, retry: () -> Unit) {
         when (reason) {
             KernelKeepRefusal.TOO_LARGE -> toasts.show(context.getString(R.string.kernel_keep_tooLarge), FeedbackToastKind.ERROR)
+            KernelKeepRefusal.DEVICE_MEMORY -> toasts.show(context.getString(R.string.kernel_keep_device_memory), FeedbackToastKind.ERROR)
             KernelKeepRefusal.UNREADABLE -> toasts.show(context.getString(R.string.kernel_keep_unreadable), FeedbackToastKind.ERROR)
             KernelKeepRefusal.UNREACHABLE -> toasts.show(
                 KernelKeepCopy.withAction(context.getString(R.string.kernel_keep_offline), context.getString(R.string.kernel_retry)),

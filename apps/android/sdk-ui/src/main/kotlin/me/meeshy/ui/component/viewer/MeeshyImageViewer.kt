@@ -149,10 +149,15 @@ public fun MeeshyImageViewer(
             canSave = onImageSaved != null && GalleryImageSaver.isSupported,
             canShare = true,
         )
-        val offer = actions?.offer(page) ?: AudioFullscreenOffer.None
+        // Le geste de fermeture recompose cette portée à chaque image (dragProgress) : la loi de la page ne se rejuge
+        // que si la page, l'hôte ou le Kernel changent (relecture 2 de la PR #24615).
+        val offer = remember(actions, page) { actions?.offer(page) ?: AudioFullscreenOffer.None }
         val canSave = ImageViewerExit.Save in exits
         val railActions = if (actions == null) emptyList() else MediaGalleryActions.rail(offer, canSave = canSave)
-        val keepRequest = actions?.takeIf { kernelOffered && ImageViewerExits.isExportable(exportable, page) }?.kernelKeepRequest(page)
+        val pageExportable = ImageViewerExits.isExportable(exportable, page)
+        val keepRequest = remember(actions, page, kernelOffered, pageExportable) {
+            actions?.takeIf { kernelOffered && pageExportable }?.kernelKeepRequest(page)
+        }
         val menuEntries = MediaGalleryActions.menu(
             offer,
             canSave = canSave,
