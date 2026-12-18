@@ -1,6 +1,7 @@
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 
 import type { ComposerWandGlyphName as GlyphName } from '@/components/glyphs-composer-wand';
+import { DECORATIVE_EFFECTS, type DecorativeEffect, type DecorativeEffectId } from '@/lib/effects';
 
 import type { ComposeProtection } from './compose-protection';
 import type { ImposedLocks } from './reply-contagion';
@@ -23,20 +24,7 @@ export const EMPTY_WAND_COMBO: WandCombo = { flags: 0, ephemeralSeconds: null };
 /** Cocher Éphémère arme cette durée ; sa barre d'options la change (E3). */
 export const WAND_DEFAULT_EPHEMERAL_SECONDS = 15;
 
-export type WandEffectId =
-  | 'ephemeral'
-  | 'blurred'
-  | 'viewOnce'
-  | 'shake'
-  | 'zoom'
-  | 'explode'
-  | 'confetti'
-  | 'fireworks'
-  | 'waoo'
-  | 'glow'
-  | 'pulse'
-  | 'rainbow'
-  | 'sparkle';
+export type WandEffectId = 'ephemeral' | 'blurred' | 'viewOnce' | DecorativeEffectId;
 
 /** Un effet du menu : `flag` nul pour l'éphémère, qui se porte par sa durée. */
 export type WandEffect = { readonly id: WandEffectId; readonly flag: number | null; readonly glyph: GlyphName };
@@ -47,21 +35,28 @@ export const WAND_PROTECTIONS: readonly WandEffect[] = [
   { id: 'viewOnce', flag: MESSAGE_EFFECT_FLAGS.VIEW_ONCE, glyph: 'numberCircleOne' },
 ];
 
-export const WAND_APPEARANCES: readonly WandEffect[] = [
-  { id: 'shake', flag: MESSAGE_EFFECT_FLAGS.SHAKE, glyph: 'vibrate' },
-  { id: 'zoom', flag: MESSAGE_EFFECT_FLAGS.ZOOM, glyph: 'arrowsOutSimple' },
-  { id: 'explode', flag: MESSAGE_EFFECT_FLAGS.EXPLODE, glyph: 'lightning' },
-  { id: 'confetti', flag: MESSAGE_EFFECT_FLAGS.CONFETTI, glyph: 'confetti' },
-  { id: 'fireworks', flag: MESSAGE_EFFECT_FLAGS.FIREWORKS, glyph: 'shootingStar' },
-  { id: 'waoo', flag: MESSAGE_EFFECT_FLAGS.WAOO, glyph: 'star' },
-];
+/** L'icône de chaque effet décoratif (E2) : un `Record` sur le nom, donc un effet ajouté au site unique sans icône ne
+ * compile pas. Les effets eux-mêmes — nom, bit, famille — viennent de `lib/effects.ts`, jamais d'une liste d'ici. */
+const DECORATIVE_GLYPHS: Readonly<Record<DecorativeEffectId, GlyphName>> = {
+  shake: 'vibrate',
+  zoom: 'arrowsOutSimple',
+  explode: 'lightning',
+  confetti: 'confetti',
+  fireworks: 'shootingStar',
+  waoo: 'star',
+  glow: 'sun',
+  pulse: 'heartbeat',
+  rainbow: 'rainbow',
+  sparkle: 'sparkle',
+};
 
-export const WAND_CONTINUOUS: readonly WandEffect[] = [
-  { id: 'glow', flag: MESSAGE_EFFECT_FLAGS.GLOW, glyph: 'sun' },
-  { id: 'pulse', flag: MESSAGE_EFFECT_FLAGS.PULSE, glyph: 'heartbeat' },
-  { id: 'rainbow', flag: MESSAGE_EFFECT_FLAGS.RAINBOW, glyph: 'rainbow' },
-  { id: 'sparkle', flag: MESSAGE_EFFECT_FLAGS.SPARKLE, glyph: 'sparkle' },
-];
+const wandEffectOf = (effect: DecorativeEffect): WandEffect => ({ id: effect.id, flag: effect.flag, glyph: DECORATIVE_GLYPHS[effect.id] });
+
+/** Apparition : les effets d'entrée du site unique, dans son ordre. */
+export const WAND_APPEARANCES: readonly WandEffect[] = DECORATIVE_EFFECTS.filter((effect) => effect.kind === 'entrance').map(wandEffectOf);
+
+/** En continu : les effets permanents du site unique, dans son ordre. */
+export const WAND_CONTINUOUS: readonly WandEffect[] = DECORATIVE_EFFECTS.filter((effect) => effect.kind === 'persistent').map(wandEffectOf);
 
 const ORDERED: readonly WandEffect[] = [...WAND_PROTECTIONS, ...WAND_APPEARANCES, ...WAND_CONTINUOUS];
 
