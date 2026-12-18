@@ -1,7 +1,7 @@
 import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
 import type { DecodedInitiated, DecodedPerson, decodeAck } from './call-decode';
-import { markNegotiating, createTelemetry } from './call-analytics';
+import { markAnswered, markNegotiating, markRinging, createTelemetry } from './call-analytics';
 import { isCallLive, type ActiveCall, type CallStoreApi, type WaitingCall } from './call-store';
 import type { AcceptOptions, CallEngineDeps, JoinCallRequest } from './engine';
 import { baseCall, type Session } from './engine-session';
@@ -95,7 +95,7 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
     ctx.resetToIdle();
     ctx.bump();
     session().iceServers = event.iceServers ?? [];
-    session().telemetry = createTelemetry(deps.now());
+    session().telemetry = markRinging(createTelemetry(deps.now()), deps.now());
     write({
       ...baseCall({ conversationId: event.conversationId, media: event.media, title, avatar: event.isGroup ? null : event.initiator.avatar, isGroup: event.isGroup, peerKey: event.isGroup ? null : event.initiator.userId }, 'incoming', { kind: 'incoming' }),
       callId: event.callId,
@@ -121,7 +121,7 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
     deps.tones.stop();
     stopTimer();
     const token = ctx.generation();
-    session().telemetry = markNegotiating(session().telemetry, deps.now());
+    session().telemetry = markNegotiating(markAnswered(session().telemetry, deps.now()), deps.now());
     write({ ...call, phase: { kind: 'connecting' }, micMuted: options?.micMuted === true });
     const video = call.media === 'video' && options?.audioOnly !== true;
     const warmed = await warm.media(video);

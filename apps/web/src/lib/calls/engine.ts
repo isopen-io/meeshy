@@ -21,7 +21,7 @@ import {
   type DecodedPerson,
 } from './call-decode';
 import { RELAY_REQUIRED } from './call-address-privacy';
-import { createTelemetry, markCaptions, markConnected, markNegotiating, markReconnecting, type CallReports } from './call-analytics';
+import { createTelemetry, markAnswered, markCaptions, markConnected, markFirstMedia, markNegotiating, markRinging, markReconnecting, type CallReports } from './call-analytics';
 import { mediaFailureOf, stopStream, type Facing, type MediaFailure } from './call-media';
 import { createJoinFlights, type EffetDuRefus, type JoinSettings } from './join-flights';
 import {
@@ -440,6 +440,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       },
       onRemoteStream: (remote) => {
         if (token !== generation) return;
+        session.telemetry = markFirstMedia(session.telemetry, deps.now());
         if (held && read()?.phase.kind === 'incoming') return void session.heldRemote.set(userId, remote);
         update((current) => ({ ...current, remoteStreams: { ...current.remoteStreams, [userId]: deps.createStream(remote.getTracks()) } }));
       },
@@ -559,7 +560,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
 
   const joinExisting = async (request_: JoinCallRequest, callId: string): Promise<void> => {
     const token = generation;
-    session.telemetry = markNegotiating(session.telemetry, deps.now());
+    session.telemetry = markNegotiating(markAnswered(session.telemetry, deps.now()), deps.now());
     const stream = await acquire(request_.media === 'video', 'user');
     if (stream !== null && token !== generation) releaseStale(stream);
     if (stream === null || token !== generation) return;
@@ -630,6 +631,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     session.iceServers = decodeIceServers(ack.data.iceServers) ?? [];
     update((call) => ({ ...call, callId, initiatorId: deps.viewerId() }));
     deps.tones.start('ringback');
+    session.telemetry = markRinging(session.telemetry, deps.now());
     startHeartbeat(callId);
     session.ringTimer = deps.schedule(() => {
       session.ringTimer = null;
@@ -674,7 +676,10 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const link = linkTo(signal.from);
     if (link === null) return;
     try {
-      if (signal.kind === 'description') await link.receiveDescription({ type: signal.type, sdp: signal.sdp }, signal.epoch);
+      if (signal.kind === 'description') {
+        await link.receiveDescription({ type: signal.type, sdp: signal.sdp }, signal.epoch);
+        if (signal.type === 'answer') session.telemetry = markNegotiating(markAnswered(session.telemetry, deps.now()), deps.now());
+      }
       else await link.receiveCandidate({ candidate: signal.candidate, sdpMid: signal.sdpMid, sdpMLineIndex: signal.sdpMLineIndex }, signal.epoch);
     } catch {
       /* Un signal refusé par le navigateur n'arrête pas l'appel : la reprise ICE s'en charge. */
@@ -692,7 +697,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const stillNegotiating = existing !== undefined && call.members[joined.person.userId]?.link === 'connecting';
     remember(joined.person, joined.participantId, { micMuted: !joined.audio, cameraOn: joined.video });
     if (sameRow && stillNegotiating) return;
-    session.telemetry = markNegotiating(session.telemetry, deps.now());
+    session.telemetry = markAnswered(session.telemetry, deps.now());
     if (existing !== undefined) {
       existing.close();
       session.links.delete(joined.person.userId);

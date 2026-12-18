@@ -338,6 +338,7 @@ export function registerCallClientReportEvents(
         durationSeconds: data.durationSeconds,
         setupTimeMs: data.setupTimeMs,
         negotiationTimeMs: data.negotiationTimeMs ?? -1,
+        firstMediaTimeMs: data.firstMediaTimeMs ?? -1,
         reconnectionCount: data.reconnectionCount,
         networkTransitions: data.networkTransitions,
         averageRtt: data.averageRtt,

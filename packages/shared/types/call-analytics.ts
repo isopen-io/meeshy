@@ -50,6 +50,11 @@ export interface CallAnalyticsEvent {
    * sonnerie. Optionnel : absent des builds iOS antérieurs au 2026-07-03.
    */
   readonly negotiationTimeMs?: number;
+  /**
+   * Décroché → première piste distante reçue (#12236). `-1` = aucun média
+   * reçu ; optionnel : absent des clients d'avant.
+   */
+  readonly firstMediaTimeMs?: number;
   readonly durationSeconds: number;
   readonly reconnectionCount: number;
   readonly networkTransitions: number;
