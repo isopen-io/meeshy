@@ -103,6 +103,31 @@ final class BringCenterTests: XCTestCase {
         XCTAssertEqual(rig.ringer.starts, 1)
     }
 
+    func test_aStopReceivedBeforeItsRing_onTheSocket_neverRings() async {
+        let rig = makeRig()
+
+        rig.stops.send(BringStopped(bringId: "b1", fromUserId: "alice", toUserId: "me", reason: .sender))
+        rig.rings.send(ring(clock: rig.clock))
+        await settle()
+
+        XCTAssertNil(rig.sut.incoming)
+        XCTAssertEqual(rig.ringer.starts, 0)
+    }
+
+    func test_aStoppedPushBeforeItsRingPush_neverRings_norPostsAnAlarm() async {
+        let rig = makeRig(appIsActive: false, alarmsOn: true)
+        let stopped = BringStopped(bringId: "b1", fromUserId: "alice", toUserId: "me", reason: .sender)
+
+        rig.sut.receive(push: nil, stopped: stopped, name: nil, avatarURL: nil)
+        rig.sut.receive(push: ring(clock: rig.clock), stopped: nil, name: "Alice", avatarURL: nil)
+        await settle()
+
+        XCTAssertNil(rig.sut.incoming)
+        XCTAssertEqual(rig.ringer.starts, 0)
+        let scheduled = await rig.alarm.scheduled
+        XCTAssertTrue(scheduled.isEmpty)
+    }
+
     func test_bringStoppedOnTheSocket_stopsTheRinging() async {
         let rig = makeRig()
         rig.sut.receive(ring(clock: rig.clock))
