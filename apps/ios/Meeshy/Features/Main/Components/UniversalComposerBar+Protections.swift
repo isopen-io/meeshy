@@ -48,9 +48,10 @@ extension UniversalComposerBar {
                     ephemeralChoiceChip(choice)
                 }
             }
-            .padding(.horizontal, MeeshySpacing.md)
+            .padding(.horizontal, ComposerFieldBandEmojiRow.edgeInset)
             .padding(.vertical, MeeshySpacing.sm)
         }
+        .composerBandEdgeFade()
         .background(
             RoundedRectangle(cornerRadius: MeeshyRadius.lg)
                 .fill(railSurface)
