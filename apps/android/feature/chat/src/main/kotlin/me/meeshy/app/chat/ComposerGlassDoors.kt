@@ -51,6 +51,8 @@ import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.component.message.meeshyComposerGlass
 import me.meeshy.ui.theme.MeeshyTheme
+import me.meeshy.ui.component.kit.meeshyScrollFade
+import me.meeshy.ui.component.kit.rememberMeeshyScrollFade
 
 /** La couleur d'état d'une protection (iOS `ComposerProtection.tint`) ; l'éphémère prend son encre en clair. */
 @Composable
@@ -150,8 +152,9 @@ internal fun ephemeralChoiceA11y(choice: EphemeralChoice?): String = when (choic
 /**
  * Le sélecteur de l'éphémère, DANS la plaque — miroir de iOS `ephemeralDurationPicker`
  * (#8303) : « Désactivé », la flamme-œil « Après lecture », puis 15 s et les durées. Un
- * toucher arme (ou désarme) l'éphémère avec ce choix. Ses puces se fondent aux bords comme les emojis de la bande
- * (retour porteur du 2026-12-18) ; le verre et son liseré, eux, restent entiers.
+ * toucher arme (ou désarme) l'éphémère avec ce choix. Ses puces se fondent au bord derrière lequel il reste à défiler,
+ * comme les emojis de la bande (retour porteur du 2026-12-18, l'estompe du kit K04) ; le verre et son liseré, eux,
+ * restent entiers.
  */
 @Composable
 internal fun ComposerEphemeralRail(
@@ -162,6 +165,8 @@ internal fun ComposerEphemeralRail(
     val dark = MeeshyTheme.isDark
     val tint = composerProtectionColor(ComposerProtection.EPHEMERAL, forIcon = true)
     val railShape = RoundedCornerShape(MeeshyRadius.lg)
+    val scroll = rememberScrollState()
+    val fade = rememberMeeshyScrollFade(scroll)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -170,8 +175,8 @@ internal fun ComposerEphemeralRail(
             .background(if (dark) Color.Black.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.9f))
             .border(0.5.dp, tint.copy(alpha = 0.2f), railShape)
             .testTag(EPHEMERAL_RAIL_TAG)
-            .composerBandEdgeFade()
-            .horizontalScroll(rememberScrollState())
+            .meeshyScrollFade(fade)
+            .horizontalScroll(scroll)
             .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
         verticalAlignment = Alignment.CenterVertically,

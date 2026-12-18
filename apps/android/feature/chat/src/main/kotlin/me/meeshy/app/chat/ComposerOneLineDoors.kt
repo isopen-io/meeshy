@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -55,6 +56,8 @@ import me.meeshy.ui.component.kit.MeeshyBadgeContent
 import me.meeshy.ui.component.kit.MeeshyBadgeKind
 import me.meeshy.ui.component.kit.MeeshyBadgeSize
 import me.meeshy.ui.component.kit.MeeshyBadgeSurface
+import me.meeshy.ui.component.kit.meeshyScrollFade
+import me.meeshy.ui.component.kit.rememberMeeshyScrollFade
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyControlSize
@@ -250,7 +253,8 @@ internal fun ComposerSaveEditButton(accentColor: Color, enabled: Boolean, onSave
  * **La rangée d'emojis** (F1, loi 9) : posée dans la bande au-dessus du champ par l'icône emoji, ou par un mot du texte
  * qui appelle un emoji (#24430) — ceux du texte en tête, puis les habituels. Toucher un emoji l'insère au curseur, le (+)
  * fixe à droite ouvre le panneau d'emojis en grand. Chaque cellule tient le plancher tactile d'Android ; la rangée se fond
- * à ses bords et sa marge dépasse le rayon de la plaque (iOS `ComposerFieldBandEmojiRow`).
+ * au bord derrière lequel il reste des emojis (l'estompe du kit, K04) et sa marge dépasse le rayon de la plaque (iOS
+ * `ComposerFieldBandEmojiRow`).
  */
 @Composable
 internal fun ComposerEmojiRail(emojis: List<String>, onInsert: (String) -> Unit, onMore: () -> Unit) {
@@ -258,6 +262,8 @@ internal fun ComposerEmojiRail(emojis: List<String>, onInsert: (String) -> Unit,
     val rowLabel = stringResource(R.string.composer_text_emojis_row)
     val shape = RoundedCornerShape(MeeshyRadius.lg)
     val shown = remember(emojis) { emojis.distinct() }
+    val list = rememberLazyListState()
+    val fade = rememberMeeshyScrollFade(list)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -268,9 +274,10 @@ internal fun ComposerEmojiRail(emojis: List<String>, onInsert: (String) -> Unit,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LazyRow(
+            state = list,
             modifier = Modifier
                 .weight(1f)
-                .composerBandEdgeFade()
+                .meeshyScrollFade(fade)
                 .semantics { contentDescription = rowLabel },
             verticalAlignment = Alignment.CenterVertically,
             contentPadding = PaddingValues(horizontal = COMPOSER_BAND_EDGE_INSET),

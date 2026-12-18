@@ -31,12 +31,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -238,29 +233,10 @@ internal fun composerProtectionNoticeText(resources: Resources, notice: Composer
         resources.getString(R.string.composer_effect_notice, resources.getString(panelEffectLabel(notice.option)))
 }
 
-/**
- * **Toute rangée qui défile dans la bande se fond à ses bords** (retour porteur du 2026-12-18, iOS
- * `ComposerFieldBandEmojiRow.edgeFade`) : emojis et durées de l'éphémère — un seul fondu, celui-ci. C'est un masque posé
- * sur le dessin : il ne prend aucun toucher et ne change rien à l'accessibilité.
- */
-internal fun Modifier.composerBandEdgeFade(): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        drawRect(brush = Brush.horizontalGradient(*EDGE_FADE_STOPS), blendMode = BlendMode.DstIn)
-    }
-
 /** La marge de début et de fin de la rangée d'emojis dépasse le rayon de la plaque : un emoji ne bute jamais contre un coin. */
 internal val COMPOSER_BAND_EDGE_INSET = MeeshySpacing.xxl + MeeshySpacing.xs
 
 internal const val COMPOSER_PROTECTION_NOTICE_TAG: String = "composer-protection-notice"
-
-private val EDGE_FADE_STOPS: Array<Pair<Float, Color>> = arrayOf(
-    0f to Color.Transparent,
-    0.07f to Color.Black,
-    0.93f to Color.Black,
-    1f to Color.Transparent,
-)
 
 private const val NOTICE_WASH_ALPHA = 0.15f
 private val NOTICE_GLYPH = 13.dp
