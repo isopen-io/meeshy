@@ -43,4 +43,20 @@ describe('estimateCallMos', () => {
       expect(mos).toBeLessThanOrEqual(4.5);
     });
   });
+
+  it('égale la référence iOS sur un jeu fixe, comme Android (CallMOSTests.swift, CallMosTest.kt, #11932)', () => {
+    const fixed: ReadonlyArray<readonly [number, number, number, number]> = [
+      [0, 0, 0, 4.404394368375001],
+      [200, 20, 2, 3.7617124204120373],
+      [600, 50, 10, 1.1628545590000001],
+      [100, 10, 1, 4.117107063278738],
+      [50, 10, 0.5, 4.267408414405742],
+      [400, 30, 5, 2.394132875851852],
+      [800, 10, 1, 2.762663079477085],
+      [100, 10, 20, 1.523191341037037],
+    ];
+    fixed.forEach(([roundTripTimeMs, jitterMs, packetLossPercent, expected]) => {
+      expect(Math.abs(estimateCallMos({ roundTripTimeMs, jitterMs, packetLossPercent }) - expected)).toBeLessThan(1e-9);
+    });
+  });
 });

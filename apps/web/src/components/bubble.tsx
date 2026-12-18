@@ -13,7 +13,8 @@ import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
 import { prismFor, served } from '@/lib/api/prism';
 import type { ConsumeViewOnceHandler } from '@/lib/api/view-once';
 import { mediaCarrierOf } from '@/lib/view/media';
-import type { PlacedMessage } from '@/lib/grouping';
+import type { Message } from '@/lib/api/types';
+import { carriesGroupFlags, type PlacedMessage } from '@/lib/grouping';
 import { endToEndSealed } from '@/lib/view/end-to-end-sealed';
 import { time } from '@/lib/grouping';
 import { languageBand, mountsBottomLine } from '@/lib/reading-mode/meta';
@@ -106,6 +107,7 @@ export function Bubble({
   now = defaultNow,
   displayLanguage,
   onPickLanguage,
+  onPickGroupLanguage,
   myReactions,
   onReact,
   selected,
@@ -128,6 +130,8 @@ export function Bubble({
    * révélation locale divergente. Fourni TOUJOURS par l'hôte en production.
    */
   onPickLanguage?: (code: string) => void;
+  /** Le pied du PORTEUR choisit pour sa suite (#24663) — même contrat que `focal-row.tsx`. */
+  onPickGroupLanguage?: (code: string) => void;
   /** Les emojis que CE lecteur a posés sur CE message — marque `ReactionChip
    * mine` (#5814, T12). */
   myReactions?: readonly string[];
@@ -234,9 +238,19 @@ export function Bubble({
    * lecteur (D-23 §1.4 point 4).
    */
   if (kind === 'deleted') {
+    /* EN QUEUE D'UNE SUITE REÇUE, LE TOMBSTONE GARDE L'IDENTITÉ DE LA SUITE
+       (#24664) : la bulle pose l'avatar et le nom sur sa QUEUE, et la
+       supprimer les retirait à tous les messages du même auteur. */
+    const keepsIdentity = isGrouped && !isMine && tail;
     return (
       <div data-message={message.id} style={{ marginBottom: tail ? 6 : 2 }}>
         <ProtectionNotice kind={kind} surface="bubble" isMine={isMine} />
+        {keepsIdentity ? (
+          <div data-identity className="flex items-center gap-2 pt-1">
+            <BubbleSenderAvatar message={message} photo={participantAvatarOf(message.sender)} presence={senderPresence} storyRing={senderStoryRing} />
+            <BubbleSenderName message={message} storyRing={senderStoryRing} />
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -329,9 +343,11 @@ export function Bubble({
   const showsBottomLine = mountsBottomLine({
     hasTranslation: translatedLanguages.length > 0,
     isVeiled: isProtected,
-    isLastInGroup: tail,
+    isLastInGroup: carriesGroupFlags(place),
     hasReactions: reactions.length > 0,
   });
+  /** Le pied choisit pour la SUITE (#24663) ; sans capacité de langue, aucun contrôle (#6862). */
+  const footerPick = onPickLanguage === undefined ? undefined : (onPickGroupLanguage ?? onPickLanguage);
 
   const receivedBg = 'color-mix(in srgb, var(--accent) var(--ios-bubble-other-opacity), var(--ios-surface))';
   const receivedHairline = 'color-mix(in srgb, var(--accent) var(--ios-bubble-other-hairline-opacity), transparent)';
@@ -668,50 +684,9 @@ export function Bubble({
               className={`flex items-start gap-2 ${showsIdentity ? 'pt-2' : 'pt-1'}`}
               style={{ color: isMine ? 'var(--color-meta-mine)' : 'var(--color-meta)' }}
             >
-              {showsIdentity ? (
-                <AuthorAvatar
-                  authorId={hereKeyOf(message.sender)}
-                  sender={message.sender}
-                  participant={{ id: message.senderId, name: message.sender?.displayName ?? '' }}
-                  initials={initialsOf(message.sender?.displayName ?? '')}
-                  color="var(--accent)"
-                  size={32}
-                  name={message.sender?.displayName ?? ''}
-                  /* L'IDENTITÉ MÈNE AU PROFIL (#7241). Le pseudo vit sous
-                     `sender.user.username`, JAMAIS à la racine du participant
-                     (`packages/shared/types/participant.ts:113`) — le socket le
-                     sert imbriqué, la liste REST à la racine, repliée par
-                     `withSenderAccount` (#7991). Absent (participant anonyme), l'avatar
-                     reste muet plutôt que d'ouvrir `/u/`. */
-                  {...(typeof message.sender?.user?.username === 'string' && message.sender.user.username !== ''
-                    ? { profileUsername: message.sender.user.username }
-                    : {})}
-                  {...(senderStoryRing === undefined ? {} : { storyRing: senderStoryRing })}
-                  /* LA PHOTO DE L'EXPÉDITEUR (#6975), par la MÊME loi que la
-                     rangée plate — les deux tenues du même message ne peuvent
-                     pas servir deux visages différents. */
-                  {...(senderPhoto === undefined ? {} : { src: senderPhoto })}
-                  /* L'horloge INJECTABLE de cette bulle (prop `now`) est celle
-                     que `usePresence` reçoit : la loi 1/3/5 se mesure sans
-                     dépendre de l'horloge réelle (revue #5935). */
-                  presence={senderPresence}
-                />
-              ) : null}
+              {showsIdentity ? <BubbleSenderAvatar message={message} photo={senderPhoto} presence={senderPresence} storyRing={senderStoryRing} /> : null}
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                {showsIdentity ? (
-                  /* LE NOM MÈNE OÙ L'AVATAR MÈNE (#7241) — même loi
-                     (`identityTarget`), jamais une seconde décision. Sans
-                     pseudo, `PersonName` rend exactement le `<span>` qu'il
-                     remplace. */
-                  <PersonName
-                    name={message.sender?.displayName ?? ''}
-                    username={message.sender?.user?.username}
-                    participantId={message.senderId}
-                    {...(senderStoryRing === undefined ? {} : { storyRing: senderStoryRing })}
-                    className="text-title font-semibold"
-                    style={{ color: 'var(--color-ios-ink)' }}
-                  />
-                ) : null}
+                {showsIdentity ? <BubbleSenderName message={message} storyRing={senderStoryRing} /> : null}
                 <div className="flex items-center gap-1">
                   {/* PrismPastille/Flags N'APPARAISSENT QUE quand la loi du pied
                       l'autorise (D-23, critère c) — la bulle IGNORAIT cette loi
@@ -727,20 +702,20 @@ export function Bubble({
                           drapeaux, eux, ne sont qu'un contrôle. */}
                       {/* LES DRAPEAUX DISENT DÉJÀ LA TRADUCTION (#7599, miroir iOS #7603) —
                           la pastille 🌐 ne se pose que s'il n'y a aucun drapeau. */}
-                      {onPickLanguage === undefined || footerLanguages.length === 0 ? (
+                      {footerPick === undefined || footerLanguages.length === 0 ? (
                         <PrismPastille
                     language={currentInterfaceLanguage()}
                     subject="message"
                           servedLanguage={naturalServedLanguage}
                           originalLanguage={message.originalLanguage}
                           active={activeLanguage}
-                          {...(onPickLanguage === undefined
+                          {...(footerPick === undefined
                             ? {}
-                            : { onToggle: () => onPickLanguage(message.originalLanguage) })}
+                            : { onToggle: () => footerPick(message.originalLanguage) })}
                         />
                       ) : null}
-                      {onPickLanguage === undefined ? null : (
-                        <Flags languages={footerLanguages} active={activeLanguage} onPick={onPickLanguage} />
+                      {footerPick === undefined ? null : (
+                        <Flags languages={footerLanguages} active={activeLanguage} onPick={footerPick} />
                       )}
                     </>
                   ) : null}
@@ -799,3 +774,57 @@ export function Bubble({
     </div>
   );
 }
+
+type SenderIdentityProps = {
+  readonly message: Message;
+  readonly storyRing: AuthorStoryRing | undefined;
+};
+
+/** L'AVATAR DE LA SUITE — celui de la bulle de queue, et du tombstone qui la remplace (#24664). */
+function BubbleSenderAvatar({ message, storyRing, photo, presence }: SenderIdentityProps & { readonly photo: string | undefined; readonly presence: ReturnType<typeof usePresence> }) {
+  return (
+    <AuthorAvatar
+      authorId={hereKeyOf(message.sender)}
+      sender={message.sender}
+      participant={{ id: message.senderId, name: message.sender?.displayName ?? '' }}
+      initials={initialsOf(message.sender?.displayName ?? '')}
+      color="var(--accent)"
+      size={32}
+      name={message.sender?.displayName ?? ''}
+      /* L'IDENTITÉ MÈNE AU PROFIL (#7241). Le pseudo vit sous
+         `sender.user.username`, JAMAIS à la racine du participant
+         (`packages/shared/types/participant.ts:113`) — le socket le
+         sert imbriqué, la liste REST à la racine, repliée par
+         `withSenderAccount` (#7991). Absent (participant anonyme), l'avatar
+         reste muet plutôt que d'ouvrir `/u/`. */
+      {...(typeof message.sender?.user?.username === 'string' && message.sender.user.username !== ''
+        ? { profileUsername: message.sender.user.username }
+        : {})}
+      {...(storyRing === undefined ? {} : { storyRing })}
+      /* LA PHOTO DE L'EXPÉDITEUR (#6975), par la MÊME loi que la
+         rangée plate — les deux tenues du même message ne peuvent
+         pas servir deux visages différents. */
+      {...(photo === undefined ? {} : { src: photo })}
+      /* L'horloge INJECTABLE de cette bulle (prop `now`) est celle
+         que `usePresence` reçoit : la loi 1/3/5 se mesure sans
+         dépendre de l'horloge réelle (revue #5935). */
+      presence={presence}
+    />
+  );
+}
+
+/** LE NOM MÈNE OÙ L'AVATAR MÈNE (#7241) — même loi (`identityTarget`), jamais une
+ * seconde décision. Sans pseudo, `PersonName` rend exactement le `<span>` qu'il remplace. */
+function BubbleSenderName({ message, storyRing }: SenderIdentityProps) {
+  return (
+    <PersonName
+      name={message.sender?.displayName ?? ''}
+      username={message.sender?.user?.username}
+      participantId={message.senderId}
+      {...(storyRing === undefined ? {} : { storyRing })}
+      className="text-title font-semibold"
+      style={{ color: 'var(--color-ios-ink)' }}
+    />
+  );
+}
+

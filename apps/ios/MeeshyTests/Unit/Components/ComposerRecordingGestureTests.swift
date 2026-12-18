@@ -7,7 +7,7 @@ import SwiftUI
 /// pilotée par les translations du doigt ; la barre ne fait que jouer ses effets.
 final class ComposerRecordingGestureTests: XCTestCase {
 
-    private static let barPath = "Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift"
+    private static let barPath = "Meeshy/Features/Main/Components/UniversalComposerBar+OneLine.swift"
     private static let layoutPath = "Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift"
     private static let holdPath = "Meeshy/Features/Main/Components/ComposerRecordingHold.swift"
     private static let bandPath = "Meeshy/Features/Main/Components/ComposerVoiceBand.swift"
@@ -221,7 +221,8 @@ final class ComposerRecordingGestureTests: XCTestCase {
         let bar = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.barPath))
         let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
         let hold = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.holdPath))
-        XCTAssertTrue(bar.contains("ComposerMicHoldDoor("), "le micro de la barre est la porte du maintien")
+        let field = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift"))
+        XCTAssertTrue(field.contains("ComposerMicHoldDoor("), "le micro de la barre est la porte du maintien")
         XCTAssertFalse(bar.contains("Image(systemName: \"mic.fill\")"), "le micro n'est plus un bouton de la barre : sa seule vue est la porte du maintien")
         XCTAssertTrue(layout.contains(".modifier(ComposerRecordingHoldArea("), "la zone de maintien enveloppe la rangée ET la plaque")
         XCTAssertTrue(hold.contains("RecordingGestureTrack"), "la zone joue la machine du maintien")
