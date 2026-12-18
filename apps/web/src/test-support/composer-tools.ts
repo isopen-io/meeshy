@@ -13,8 +13,19 @@ const WAND_MENU = '[data-composer-wand-menu]';
 
 export function openComposerTools(host: ParentNode): void {
   if (host.querySelector(WAND_MENU) !== null) return;
+  leaveTheField(host);
   const wand = host.querySelector<HTMLButtonElement>(WAND_DOOR);
   if (wand !== null) act(() => wand.click());
+}
+
+/**
+ * AU FOCUS, LE CHAMP NE PORTE QUE LA LANGUE (#24546) : une ligne d'une seule hauteur n'a pas la place de la baguette.
+ * La personne quitte le champ (le clavier se range), et la baguette revient — le témoin fait de même.
+ */
+function leaveTheField(host: ParentNode): void {
+  if (host.querySelector(WAND_DOOR) !== null) return;
+  const field = host.querySelector<HTMLTextAreaElement>('textarea');
+  if (field !== null && field === document.activeElement) act(() => field.blur());
 }
 
 /**
