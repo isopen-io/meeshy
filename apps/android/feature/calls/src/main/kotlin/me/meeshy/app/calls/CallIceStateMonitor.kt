@@ -15,15 +15,19 @@ import org.webrtc.PeerConnection.PeerConnectionState
  * Réconciliation ICE ↔ FSM/serveur — le maillon résilience : avant lui, un
  * handoff réseau (WiFi→LTE) figeait le média Android pour toujours, l'appel
  * restant « actif » côté serveur (les heartbeats de la socket survivent au média
- * mort). Parité iOS `CallManager` :
+ * mort). Parité iOS `WebRTCService+ClientDelegate` et `CallManager+WebRTCDelegate`.
+ *
  * L'autorité est l'état de connexion COMPLET du pair (`PeerConnectionState`, ICE + DTLS), comme iOS
  * `RTCPeerConnectionState` ; l'état ICE n'est plus qu'un diagnostic (journal réseau).
  *  - `DISCONNECTED` mid-call = souffle transitoire (souvent auto-guéri) : débouncé
  *    [CallDisconnectDebounce.DISCONNECT_DEBOUNCE_MS] (3,5 s, iOS `disconnectDebounceSeconds`). Une coupure qui
  *    guérit avant l'échéance n'émet rien : ni signal, ni libellé, ni tentative consommée. À l'échéance, toujours
  *    coupé : FSM Reconnecting + `call:reconnecting` + restart ICE.
- *  - `FAILED` mid-call = cycle + restart ICE immédiats (renégociation par l'APPELANT INITIAL seul, anti-glare —
- *    c'est le [restartIce] fourni qui le décide).
+ *  - `DISCONNECTED` pendant un cycle déjà ouvert = soubresaut du restart en vol : ignoré, la relance en cours et le
+ *    budget de tentatives du VM tiennent la boucle (iOS : `.reconnecting where !isFatal`). Le relancer à chaque
+ *    échéance renégocierait toutes les 3,5 s et rendrait périmée la réponse d'un réseau lent avant qu'elle arrive.
+ *  - `FAILED` mid-call = cycle + restart ICE immédiats, y compris pendant un cycle ouvert (iOS `escalate: true`) ;
+ *    renégociation par l'APPELANT INITIAL seul, anti-glare — c'est le [restartIce] fourni qui le décide.
  *  - retour `CONNECTED` après un stall = `call:reconnected` + MediaConnected (FSM Reconnecting → Connected).
  * L'ICE pré-connexion (checking initial) reste hors sujet : c'est la phase
  * Connecting de la FSM, pas un stall.
@@ -65,7 +69,7 @@ internal class CallIceStateMonitor(
         this.onMediaStalled = onMediaStalled
     }
 
-    /** Follow the engine's ICE state in [scope]; [restartIce] is the restart (+ renegotiation) to run on FAILED. */
+    /** Suit l'état du pair dans [scope] ; [restartIce] est la relance (+ renégociation) d'un FAILED ou d'une échéance. */
     fun observe(scope: CoroutineScope, restartIce: () -> Unit) {
         this.restartIce = restartIce
         engine.peerConnectionState
@@ -133,11 +137,13 @@ internal class CallIceStateMonitor(
     }
 
     private fun armDisconnect(scope: CoroutineScope) {
-        if (!connected || pendingDisconnect?.isActive == true) return
+        if (!connected || stalled || pendingDisconnect?.isActive == true) return
         pendingDisconnect = scope.launch {
             delay(debounceMs)
             pendingDisconnect = null
-            if (engine.peerConnectionState.value == PeerConnectionState.DISCONNECTED) onIceStalled(restart = true)
+            if (!stalled && engine.peerConnectionState.value == PeerConnectionState.DISCONNECTED) {
+                onIceStalled(restart = true)
+            }
         }
     }
 

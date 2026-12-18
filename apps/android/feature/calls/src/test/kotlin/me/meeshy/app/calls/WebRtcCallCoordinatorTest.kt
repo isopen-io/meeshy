@@ -187,6 +187,74 @@ class WebRtcCallCoordinatorTest {
         }
 
     @Test
+    fun `a drop that leaves DISCONNECTED for CONNECTING before the deadline drops the debounce`() =
+        runTest(UnconfinedTestDispatcher()) {
+            startAsCaller()
+            peerState.value = PeerConnectionState.CONNECTED
+
+            peerState.value = PeerConnectionState.DISCONNECTED
+            advanceTimeBy(1_000)
+            peerState.value = PeerConnectionState.CONNECTING
+            advanceTimeBy(10_000)
+            runCurrent()
+
+            assertThat(stalledCount).isEqualTo(0)
+            verify(exactly = 0) { signals.emitReconnecting(any(), any(), any()) }
+            verify(exactly = 0) { engine.restartIce() }
+            coordinator.end()
+        }
+
+    @Test
+    fun `a DISCONNECTED flap during an in-flight ICE restart does not restart again at the deadline`() =
+        runTest(UnconfinedTestDispatcher()) {
+            startAsCaller()
+            peerState.value = PeerConnectionState.CONNECTED
+            peerState.value = PeerConnectionState.FAILED
+
+            peerState.value = PeerConnectionState.CONNECTING
+            peerState.value = PeerConnectionState.DISCONNECTED
+            advanceTimeBy(10_000)
+            runCurrent()
+
+            assertThat(stalledCount).isEqualTo(1)
+            verify(exactly = 1) { signals.emitReconnecting(any(), any(), any()) }
+            verify(exactly = 1) { engine.restartIce() }
+            coordinator.end()
+        }
+
+    @Test
+    fun `a cycle opened by an external trigger before the deadline owns the restart`() =
+        runTest(UnconfinedTestDispatcher()) {
+            startAsCaller()
+            peerState.value = PeerConnectionState.CONNECTED
+            peerState.value = PeerConnectionState.DISCONNECTED
+
+            coordinator.beginReconnectCycle()
+            advanceTimeBy(10_000)
+            runCurrent()
+
+            verify(exactly = 1) { signals.emitReconnecting(any(), any(), any()) }
+            verify(exactly = 0) { engine.restartIce() }
+            coordinator.end()
+        }
+
+    @Test
+    fun `a FAILED during an in-flight ICE restart escalates to a fresh restart`() =
+        runTest(UnconfinedTestDispatcher()) {
+            startAsCaller()
+            peerState.value = PeerConnectionState.CONNECTED
+            peerState.value = PeerConnectionState.FAILED
+
+            peerState.value = PeerConnectionState.CONNECTING
+            peerState.value = PeerConnectionState.FAILED
+
+            assertThat(stalledCount).isEqualTo(1)
+            verify(exactly = 1) { signals.emitReconnecting(any(), any(), any()) }
+            verify(exactly = 2) { engine.restartIce() }
+            coordinator.end()
+        }
+
+    @Test
     fun `ICE connected while DTLS is still connecting is not connected`() = runTest(UnconfinedTestDispatcher()) {
         startAsCaller()
 

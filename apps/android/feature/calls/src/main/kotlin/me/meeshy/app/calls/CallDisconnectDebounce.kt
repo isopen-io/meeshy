@@ -24,7 +24,11 @@ internal object CallDisconnectDebounce {
         /** Échec décisif : cycle + relance immédiats. */
         Failed,
 
-        /** Pré-connexion, fermeture : aucune échéance ne survit, rien à signaler. */
+        /**
+         * Pré-connexion, fermeture : aucune échéance ne survit, rien à signaler. iOS escalade `.closed` ; Android
+         * ne voit `CLOSED` que de sa propre fermeture (`WebRtcEngine.close`, avant `CallIceStateMonitor.end`), où
+         * une relance viserait un pair détruit et un `call:reconnecting` partirait au raccroché.
+         */
         Quiet,
     }
 
