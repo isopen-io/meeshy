@@ -105,12 +105,6 @@ export function canShareScreen(mediaDevices: unknown): boolean {
 
 export type StatusPill = 'mic-muted' | 'peer-muted' | 'poor-network';
 
-export const STATUS_PILL_KEY: Readonly<Record<StatusPill, PlainCallKey>> = {
-  'mic-muted': 'call.mic.muted',
-  'peer-muted': 'call.peer.muted',
-  'poor-network': 'call.quality.poor',
-};
-
 /** Les pastilles de `CallView.swift` que le web sait dire — le partage d'écran n'en est plus une : c'est un bandeau sous l'en-tête (P16.4, `call-top-banners.ts`) ; la survie de ma vidéo non plus : c'est « Vidéo réduite », une pastille de service de la même pile (E4, `call-service-pills.ts`). */
 export function statusPills(call: Pick<ActiveCall, 'micMuted' | 'screenSharing' | 'members' | 'quality' | 'isGroup'>): readonly StatusPill[] {
   const members = Object.values(call.members);

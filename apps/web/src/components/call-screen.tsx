@@ -34,7 +34,11 @@ import { formatCallClock, type ActiveCall } from '@/lib/calls/call-store';
 import { groupStageTop, headerFloatsOverGroupStage, orderedTopBanners, RECORDING_CARD_MAX_WIDTH, recordingBannerPresent, recordingSlotHeight, selfTileClearance, TOP_BANNER_LANDSCAPE_MIN, topBannerNeighborOf, topBannerSpan, topBannerStackMaxWidth, type PresentBanners, type TopBanner } from '@/lib/calls/call-top-banners';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import type { CallLiveFrameState } from '@/lib/calls/call-live-frame-store';
-import { audioAvatarSize, audioStageCompact, callLayout, callStatusKey, selfCameraShown, type PlainCallKey, canShareScreen, hasVideo, isCompactHeight, membersInArrival, orderedMembers, screenSharer, STATUS_PILL_KEY, visibleStatusPills } from '@/lib/calls/call-view';
+import { audioAvatarSize, audioStageCompact, callLayout, callStatusKey, selfCameraShown, type PlainCallKey, canShareScreen, hasVideo, isCompactHeight, membersInArrival, orderedMembers, screenSharer } from '@/lib/calls/call-view';
+import { CALL_STATE_ICON_KEY, callStateIcons, type CallStateIcon } from '@/lib/calls/call-state-icon';
+import { useSignalingConnected } from '@/lib/calls/call-signaling';
+import { useOnline } from '@/lib/net/online';
+import { CALL_BUBBLE_GLYPHS } from '@/components/glyphs-call-bubble';
 import { useLocalZoom } from '@/lib/calls/self-zoom';
 import { useStageFlip } from '@/lib/calls/use-stage-flip';
 import { useCallViewport } from '@/lib/calls/use-call-viewport';
@@ -154,7 +158,14 @@ const CallPreviewSound = lazy(() => loadPreview().then((module) => ({ default: m
 /** La puce de verre posée sur la scène d'appel — « Appel vidéo entrant » (P17.13), « X vous voit » avant qu'il décroche, les pastilles d'état : un seul dessin. */
 const STAGE_CHIP = 'glass-call rounded-full px-3 py-1 text-mini';
 /** #24129 — une pastille d'état est une ICÔNE : son texte d'hier devient son nom accessible (et sa bulle d'aide). */
-const STATUS_PILL_GLYPH = { 'mic-muted': CALL_SCREEN_GLYPHS.microphoneSlash, 'peer-muted': CALL_VIEW_GLYPHS.speakerSlash, 'poor-network': CALL_SCREEN_GLYPHS.cellSignalLow } as const;
+const STATE_ICON_GLYPH = {
+  reconnecting: CALL_BUBBLE_GLYPHS.arrowsClockwise,
+  offline: CALL_BUBBLE_GLYPHS.wifiSlash,
+  'weak-network': CALL_SCREEN_GLYPHS.cellSignalLow,
+  'mic-muted': CALL_SCREEN_GLYPHS.microphoneSlash,
+  'peer-muted': CALL_VIEW_GLYPHS.speakerSlash,
+  'signaling-degraded': CALL_SCREEN_GLYPHS.cloudSlash,
+} as const satisfies Readonly<Record<CallStateIcon, unknown>>;
 
 const PREVIEW_KIT = { Video: StreamVideo, Audio: StreamAudio, soundOn: <GlyphSvg glyph={CALL_VIEW_GLYPHS.speakerHigh} size={22} />, soundOff: <GlyphSvg glyph={CALL_VIEW_GLYPHS.speakerSlash} size={22} /> };
 
@@ -590,18 +601,24 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
     </div>
   );
 
-  const pills = visibleStatusPills(call, layout);
+  const online = useOnline();
+  const signalingConnected = useSignalingConnected();
+  const stateIcons = callStateIcons(call, { online, signalingConnected, layout });
+  const signalingAnnounce = stateIcons.includes('signaling-degraded') ? t(CALL_STATE_ICON_KEY['signaling-degraded']) : '';
   const pillRow = live ? (
     <>
-      {pills.length > 0 ? (
+      {stateIcons.length > 0 ? (
         <div className="flex flex-wrap justify-center gap-2 px-4" data-call-pill-row="" data-call-chrome-fade="">
-          {pills.map((pill) => (
-            <MeeshyGlass as="span" key={pill} role="img" aria-label={t(STATUS_PILL_KEY[pill])} title={t(STATUS_PILL_KEY[pill])} density="dense" className="grid size-8 place-items-center rounded-full" data-call-pill={pill}>
-              <GlyphSvg glyph={STATUS_PILL_GLYPH[pill]} size={16} />
+          {stateIcons.map((icon) => (
+            <MeeshyGlass as="span" key={icon} role="img" aria-label={t(CALL_STATE_ICON_KEY[icon])} title={t(CALL_STATE_ICON_KEY[icon])} density="dense" className="grid size-8 place-items-center rounded-full" data-call-pill={icon}>
+              <GlyphSvg glyph={STATE_ICON_GLYPH[icon]} size={16} />
             </MeeshyGlass>
           ))}
         </div>
       ) : null}
+      <span className="sr-only" role="status" aria-live="polite" data-call-signaling-announce="">
+        {signalingAnnounce}
+      </span>
       <Suspense fallback={null}>
         <CallPeerAlerts members={call.members} language={language} />
       </Suspense>

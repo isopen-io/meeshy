@@ -9,6 +9,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { callActions } from '@/lib/calls/call-actions';
 import { callChromeStore } from '@/lib/calls/call-chrome-store';
+import { callSignalingStore } from '@/lib/calls/call-signaling';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadCallStudioCatalog } from '@/lib/i18n-call-studio-catalog';
@@ -142,7 +143,7 @@ describe('CallScreen', () => {
 
   test('#24129 — une pastille d’état est une ICÔNE nommée : son texte devient son nom accessible, rien ne s’écrit à l’écran', () => {
     const html = screen({ micMuted: true, quality: { level: 'poor', packetLoss: 12, rtt: 600, jitter: 80, audioKbps: 20, videoKbps: 0, survival: 'sending' }, members: { 'u-peer': member({ micMuted: true }) } });
-    for (const [pill, label] of [['mic-muted', 'Micro coupé'], ['peer-muted', 'Contact en sourdine'], ['poor-network', 'Connexion instable']] as const) {
+    for (const [pill, label] of [['mic-muted', 'Micro coupé'], ['peer-muted', 'Contact en sourdine'], ['weak-network', 'Connexion instable']] as const) {
       const tag = html.match(new RegExp(`<span[^>]*data-call-pill="${pill}"[^>]*>([\\s\\S]*?)</span>`));
       const opening = tag?.[0] ?? '';
       expect({ pill, tag: opening.includes(`aria-label="${label}"`) && opening.includes('role="img"') && opening.includes(`title="${label}"`) }).toEqual({ pill, tag: true });
@@ -284,6 +285,28 @@ describe('CallScreen — les gestes de la vue « C adapté » (#8391)', () => {
     };
     return { host, find, press, rerender, done };
   };
+
+  test('#24129 — socket perdue appel établi : l’icône « Serveur déconnecté » paraît et s’annonce ; socket revenue, elle part', () => {
+    const view = mount({ members: { 'u-peer': member() } });
+    expect(view.find('[data-call-pill="signaling-degraded"]')).toBeNull();
+    act(() => callSignalingStore.setState({ connected: false }));
+    const icon = view.find('[data-call-pill="signaling-degraded"]');
+    expect(icon?.getAttribute('aria-label')).toBe('Serveur déconnecté');
+    expect(icon?.textContent).toBe('');
+    expect(view.find('[data-call-signaling-announce]')?.textContent).toBe('Serveur déconnecté');
+    act(() => callSignalingStore.setState({ connected: true }));
+    expect(view.find('[data-call-pill="signaling-degraded"]')).toBeNull();
+    expect(view.find('[data-call-signaling-announce]')?.textContent).toBe('');
+    view.done();
+  });
+
+  test('#24129 — socket perdue hors appel établi (sonnerie) : rien', () => {
+    const view = mount({ phase: { kind: 'outgoing' }, direction: 'outgoing' });
+    act(() => callSignalingStore.setState({ connected: false }));
+    expect(view.find('[data-call-pill="signaling-degraded"]')).toBeNull();
+    act(() => callSignalingStore.setState({ connected: true }));
+    view.done();
+  });
 
   const peers = { 'u-peer': member(), 'u-b': member({ userId: 'u-b', name: 'Bintou' }) };
 

@@ -23,6 +23,7 @@ const arCall = {
   'call.mic.unmute': 'إعادة تشغيل الميكروفون',
   'call.mic.muted': 'الميكروفون مكتوم',
   'call.peer.muted': 'جهة الاتصال مكتومة',
+  'call.status.signaling': 'الخادم غير متصل',
   'call.camera.on': 'تشغيل الكاميرا',
   'call.camera.off': 'إيقاف الكاميرا',
   'call.camera.switch': 'تبديل الكاميرا',

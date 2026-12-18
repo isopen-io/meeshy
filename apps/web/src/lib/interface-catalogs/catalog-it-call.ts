@@ -23,6 +23,7 @@ const itCall = {
   'call.mic.unmute': 'Riattiva il microfono',
   'call.mic.muted': 'Microfono disattivato',
   'call.peer.muted': 'Contatto silenziato',
+  'call.status.signaling': 'Server disconnesso',
   'call.camera.on': 'Attiva fotocamera',
   'call.camera.off': 'Disattiva fotocamera',
   'call.camera.switch': 'Cambia fotocamera',

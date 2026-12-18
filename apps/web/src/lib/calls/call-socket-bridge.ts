@@ -7,6 +7,7 @@ import type { SocketClient } from '@/lib/net/socket';
 
 import { CALL_RECORDING_SERVER_EVENT_NAMES } from './call-recording';
 import { callRecording } from './call-recording-live';
+import { watchCallSignaling } from './call-signaling';
 import { bindCallTransport } from './call-transport';
 
 /**
@@ -76,6 +77,7 @@ export function bridgeCallEvents(socket: SocketClient, { loadLiveFrame = () => i
         : socket.emitWithAck(event, payload, timeoutMs),
     reconnect: () => socket.recycle?.(),
   });
+  const unwatchSignaling = watchCallSignaling(socket);
   const handlers = CALL_SERVER_EVENTS.map((event) => {
     const history = CALL_HISTORY_EVENTS.has(event) ? queryClient : undefined;
     const handler = (payload: unknown): void => {
@@ -122,6 +124,7 @@ export function bridgeCallEvents(socket: SocketClient, { loadLiveFrame = () => i
     for (const [event, handler] of [...handlers, ...recordingHandlers]) socket.off(event, handler);
     socket.off(SERVER_EVENTS.AUTHENTICATED, onAuthenticated);
     void liveFrame?.then((detach) => detach());
+    unwatchSignaling();
     binding.detach();
   };
 }

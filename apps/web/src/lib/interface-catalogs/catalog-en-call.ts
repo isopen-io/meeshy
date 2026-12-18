@@ -23,6 +23,7 @@ const enCall = {
   'call.mic.unmute': 'Unmute microphone',
   'call.mic.muted': 'Microphone off',
   'call.peer.muted': 'Contact muted',
+  'call.status.signaling': 'Server disconnected',
   'call.camera.on': 'Turn camera on',
   'call.camera.off': 'Turn camera off',
   'call.camera.switch': 'Switch camera',

@@ -23,6 +23,7 @@ const frCall = {
   'call.mic.unmute': 'Réactiver le micro',
   'call.mic.muted': 'Micro coupé',
   'call.peer.muted': 'Contact en sourdine',
+  'call.status.signaling': 'Serveur déconnecté',
   'call.camera.on': 'Activer la caméra',
   'call.camera.off': 'Couper la caméra',
   'call.camera.switch': 'Changer de caméra',
