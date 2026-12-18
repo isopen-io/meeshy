@@ -71,7 +71,6 @@
     <string name="kernel_settings_journal">Registro dei tentativi</string>
     <string name="kernel_settings_newCode">Nuovo codice</string>
     <string name="kernel_settings_ownCodes">Codice proprio per categoria</string>
-    <string name="kernel_settings_ownCodesFooter">Una categoria con codice proprio richiede un secondo codice, anche se identico a quello del Kernel. I tentativi falliti contano per tutto il Kernel.</string>
     <string name="kernel_setup_close">Chiudi</string>
     <string name="kernel_setup_code_digitsHint">6 cifre, né una sequenza né una data.</string>
     <string name="kernel_setup_code_title">Crea il tuo codice</string>

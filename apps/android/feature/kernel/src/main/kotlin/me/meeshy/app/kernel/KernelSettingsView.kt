@@ -2,8 +2,11 @@ package me.meeshy.app.kernel
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -131,14 +134,7 @@ internal fun KernelSettings(
     val reduce = LocalReduceMotion.current
     AnimatedContent(
         targetState = page,
-        transitionSpec = {
-            val sign = if (KernelSettingsLaw.deepens(from = initialState, to = targetState)) 1 else -1
-            meeshyContentTransform(
-                reduce,
-                slideInHorizontally(MeeshyMotion.springDefault()) { sign * it } togetherWith
-                    slideOutHorizontally(MeeshyMotion.springDefault()) { -sign * it / 3 },
-            )
-        },
+        transitionSpec = { kernelPageTransform(reduce, deeper = KernelSettingsLaw.deepens(from = initialState, to = targetState)) },
         label = "kernel-settings-page",
         modifier = Modifier.fillMaxSize(),
     ) { shown ->
@@ -149,6 +145,21 @@ internal fun KernelSettings(
             }
         }
     }
+}
+
+/**
+ * Le passage d'une page du Kernel à l'autre : celle qui s'enfonce ([deeper]) entre par la fin de la ligne, celle qui
+ * remonte par son début — `Start`/`End`, donc miroité en arabe —, d'un quart de largeur sous un fondu : les pages n'ont
+ * pas de fond, la sortante s'efface au lieu de rester lisible sous l'entrante. Le quart et le fondu des menus de la
+ * maison (`ConversationMenuContent`), éteint sous la réduction des animations.
+ */
+internal fun <S> AnimatedContentTransitionScope<S>.kernelPageTransform(reduce: Boolean, deeper: Boolean): ContentTransform {
+    val towards = if (deeper) SlideDirection.Start else SlideDirection.End
+    return meeshyContentTransform(
+        reduce,
+        (fadeIn(MeeshyMotion.springDefault()) + slideIntoContainer(towards, MeeshyMotion.springDefault()) { it / 4 }) togetherWith
+            (fadeOut(MeeshyMotion.springDefault()) + slideOutOfContainer(towards, MeeshyMotion.springDefault()) { it / 4 }),
+    )
 }
 
 @Composable
@@ -207,7 +218,10 @@ private fun SettingsHeader(title: String, enabled: Boolean, onBack: () -> Unit) 
     }
 }
 
-/** N12 : quatre sections, dans l'ordre d'iOS — le code, les codes propres et leur note, le journal, la destruction. */
+/**
+ * N12 : quatre sections, dans l'ordre d'iOS — le code, les codes propres, le journal, la destruction. Le pied d'iOS sous les
+ * codes propres n'est pas repris : le module est au plafond de son cliquet de texte natif (#17587), écart consigné sur #24428.
+ */
 @Composable
 private fun SettingsMain(
     facts: KernelSettingsFacts,
@@ -259,12 +273,6 @@ private fun SettingsMain(
                     )
                 }
             }
-            Text(
-                text = stringResource(R.string.kernel_settings_ownCodesFooter),
-                style = MaterialTheme.typography.bodySmall,
-                color = MeeshyTheme.tokens.textSecondary,
-                modifier = Modifier.padding(horizontal = MeeshySpacing.lg),
-            )
             if (failed) {
                 Text(
                     text = problemLine(facts.problem ?: KernelProblem.GENERIC),

@@ -71,7 +71,6 @@
     <string name="kernel_settings_journal">Journal des tentatives</string>
     <string name="kernel_settings_newCode">Nouveau code</string>
     <string name="kernel_settings_ownCodes">Code propre par catégorie</string>
-    <string name="kernel_settings_ownCodesFooter">Une catégorie à code propre demande un second code, même identique à celui du Kernel. Les échecs comptent pour tout le Kernel.</string>
     <string name="kernel_setup_close">Fermer</string>
     <string name="kernel_setup_code_digitsHint">6 chiffres, ni une suite ni une date.</string>
     <string name="kernel_setup_code_title">Crée ton code</string>

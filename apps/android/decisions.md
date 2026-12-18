@@ -1372,7 +1372,8 @@ protège une clé qui DOIT survivre au processus, et celles-ci ne le doivent pas
 
 **Ce qui le tient.** `KernelNoDiskTest` (`:feature:kernel`) lit les sources du cœur, de l'écran et du transport, refuse
 toute API qui ferait sortir une donnée de la mémoire du processus (disque, préférences, base, Bundle d'état sauvegardé,
-`SavedStateHandle`, journal système, `FileProvider`, `ContentResolver`, presse-papiers), et nomme une par une les trois
+`SavedStateHandle`, journal système — `Log`, `Timber`, `println` —, `FileProvider`, `ContentResolver`, presse-papiers —
+`ClipboardManager`, `LocalClipboard`), et nomme une par une les trois
 exceptions bénignes de l'état sauvegardé (un drapeau, la puce choisie, la position de défilement). Ses trois racines sont
 des entrées de sa tâche de test : un lot qui ne touche que l'une d'elles le rejoue.
 

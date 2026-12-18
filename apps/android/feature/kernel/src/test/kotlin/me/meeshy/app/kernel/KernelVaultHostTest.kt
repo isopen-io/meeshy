@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
@@ -65,11 +66,11 @@ class KernelVaultHostTest {
         openVault(gateway)
 
         compose.onAllNodesWithText("Settings").onFirst().performClick()
-        compose.onNodeWithText("Destroy now").performClick()
+        compose.onNodeWithText("Destroy now").performScrollTo().performClick()
         typeIn(0, "delete")
         typeIn(1, "pw")
         gateway.holdNextStatus()
-        compose.onNodeWithText("Destroy my Kernel").performClick()
+        compose.onNodeWithText("Destroy my Kernel").performScrollTo().performClick()
         compose.waitUntil(timeoutMillis = 5_000) { gateway.statusHeld }
         gateway.releaseStatus()
 
@@ -83,8 +84,8 @@ class KernelVaultHostTest {
         openVault(HostGateway())
 
         compose.onAllNodesWithText("Settings").onFirst().performClick()
-        compose.onNodeWithText("Destroy now").performClick()
-        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText("Destroy now").performScrollTo().performClick()
+        compose.onNodeWithText("Close").performScrollTo().performClick()
 
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText("Attempt log").fetchSemanticsNodes().isNotEmpty()

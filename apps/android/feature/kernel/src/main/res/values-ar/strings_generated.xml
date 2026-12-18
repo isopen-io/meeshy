@@ -77,7 +77,6 @@
     <string name="kernel_settings_journal">سجل المحاولات</string>
     <string name="kernel_settings_newCode">رمز جديد</string>
     <string name="kernel_settings_ownCodes">رمز خاص لكل فئة</string>
-    <string name="kernel_settings_ownCodesFooter">تتطلب الفئة ذات الرمز الخاص رمزًا ثانيًا، حتى لو كان مطابقًا لرمز الـ Kernel. تُحسب المحاولات الفاشلة على مستوى الـ Kernel كله.</string>
     <string name="kernel_setup_close">إغلاق</string>
     <string name="kernel_setup_code_digitsHint">6 أرقام، لا تسلسل ولا تاريخ.</string>
     <string name="kernel_setup_code_title">أنشئ رمزك</string>

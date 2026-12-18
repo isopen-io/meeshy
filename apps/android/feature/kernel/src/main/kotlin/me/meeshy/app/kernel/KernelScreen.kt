@@ -1,9 +1,6 @@
 package me.meeshy.app.kernel
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,8 +47,6 @@ import me.meeshy.feature.kernel.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.icons.MeeshyIcons
-import me.meeshy.ui.motion.meeshyContentTransform
-import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -192,14 +187,7 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
             AnimatedContent(
                 targetState = settings,
                 contentKey = { it == null },
-                transitionSpec = {
-                    val sign = if (targetState != null) 1 else -1
-                    meeshyContentTransform(
-                        reduce,
-                        slideInHorizontally(MeeshyMotion.springDefault()) { sign * it } togetherWith
-                            slideOutHorizontally(MeeshyMotion.springDefault()) { -sign * it / 3 },
-                    )
-                },
+                transitionSpec = { kernelPageTransform(reduce, deeper = targetState != null) },
                 label = "kernel-home-settings",
                 modifier = Modifier.fillMaxSize(),
             ) { page ->

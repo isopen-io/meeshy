@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.core.kernel.screen.KernelSettingsPage
 import me.meeshy.core.kernel.service.KernelAttemptRow
@@ -183,7 +184,7 @@ class KernelSettingsScreenTest {
         var asked = 0
         show(KernelSettingsPage.Main, actions(destroyAsked = { asked += 1 }), pages)
 
-        compose.onNodeWithText("Destroy now").performClick()
+        compose.onNodeWithText("Destroy now").performScrollTo().performClick()
         compose.waitForIdle()
 
         assertThat(asked).isEqualTo(1)

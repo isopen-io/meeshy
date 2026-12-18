@@ -38,11 +38,6 @@
           "catalog": "app",
           "iosKey": "kernel.settings.ownCodes",
           "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "kernel.settings.ownCodesFooter",
-          "status": "adopted"
         }
       ]
     }

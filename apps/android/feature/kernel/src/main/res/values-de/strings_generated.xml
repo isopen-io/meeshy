@@ -69,7 +69,6 @@
     <string name="kernel_settings_journal">Versuchsprotokoll</string>
     <string name="kernel_settings_newCode">Neuer Code</string>
     <string name="kernel_settings_ownCodes">Eigener Code pro Kategorie</string>
-    <string name="kernel_settings_ownCodesFooter">Eine Kategorie mit eigenem Code verlangt einen zweiten Code, selbst wenn er mit dem des Kernels identisch ist. Fehlversuche zählen für den gesamten Kernel.</string>
     <string name="kernel_setup_close">Schließen</string>
     <string name="kernel_setup_code_digitsHint">6 Ziffern, weder eine Folge noch ein Datum.</string>
     <string name="kernel_setup_code_title">Erstelle deinen Code</string>

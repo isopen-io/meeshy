@@ -8,8 +8,8 @@ import org.junit.Test
  * #24428 — conception § 5.3 : ni clé ni clair du Kernel ne quitte la mémoire du processus. Les clés vivent dans
  * `KernelKeyRing`, le clair dans la composition, et rien d'autre ne s'écrit. Ce témoin lit les sources du coffre (le
  * cœur, l'écran et le transport) et refuse toute API qui persiste ou fait sortir une donnée du processus : disque,
- * Bundle d'état sauvegardé, journal système, partage de fichier, presse-papiers. Un ajout qui en aurait besoin se
- * discute, il ne passe pas en silence.
+ * Bundle d'état sauvegardé, journal système (`Log`, `Timber`, `println`), partage de fichier, presse-papiers
+ * (`ClipboardManager`, `LocalClipboard`). Un ajout qui en aurait besoin se discute, il ne passe pas en silence.
  *
  * Il vit dans `:feature:kernel`, le module qui VOIT les trois racines, et `feature/kernel/build.gradle.kts` les déclare
  * en entrées de sa tâche de test : sans cela, un lot qui ne touche que l'écran ou le transport trouverait la tâche du
@@ -24,7 +24,11 @@ class KernelNoDiskTest {
         "cacheDir", "filesDir", "externalCacheDir", "getExternalFilesDir",
         "SQLiteDatabase", "androidx.room", "java.io.File",
         "SavedStateHandle", "onSaveInstanceState", "FileProvider", "ContentResolver", "ClipboardManager", "rememberSaveable",
-    ).map { it to Regex(Regex.escape(it)) } + listOf("Log." to Regex("""(?<![A-Za-z0-9_])Log\."""))
+        "LocalClipboard", "println(",
+    ).map { it to Regex(Regex.escape(it)) } + listOf(
+        "Log." to Regex("""(?<![A-Za-z0-9_])Log\."""),
+        "Timber" to Regex("""(?<![A-Za-z0-9_])Timber\b"""),
+    )
 
     /**
      * Les usages BÉNINS de l'état sauvegardé, nommés un par un par le fichier et la déclaration qu'ils remplissent : ce
@@ -98,6 +102,10 @@ class KernelNoDiskTest {
         assertThat(caught("val handle: SavedStateHandle")).containsExactly("SavedStateHandle")
         assertThat(caught("val clipboard = context.getSystemService(ClipboardManager::class.java)")).containsExactly("ClipboardManager")
         assertThat(caught("rememberSaveable { mutableStateOf(code) }")).containsExactly("rememberSaveable")
+        assertThat(caught("""Timber.d("kernel %s", code)""")).containsExactly("Timber")
+        assertThat(caught("println(code)")).containsExactly("println(")
+        assertThat(caught("LocalClipboard.current.setClipEntry(entry)")).containsExactly("LocalClipboard")
+        assertThat(caught("val timberline = TimberlineView()")).isEmpty()
         assertThat(caught("KernelDialog.open(entry)")).isEmpty()
     }
 
