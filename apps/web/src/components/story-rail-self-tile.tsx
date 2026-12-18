@@ -248,7 +248,7 @@ export function StoryRailSelfTile({ entry, size, language }: SelfTileProps) {
               boxShadow: `0 0 0 ${humeur.rim}px var(--color-ios-surface)`,
             }}
           >
-            <Glyph name="plus" size={Math.max(10, Math.round(badge * 0.5))} />
+            <Glyph name="plus" size={humeur.glyph} />
           </span>
         </Link>
 

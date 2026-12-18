@@ -131,9 +131,6 @@ const NOT_A_BADGE_RATIO: Readonly<Record<string, Readonly<Record<string, string>
     'size * 0.38': 'le corps des initiales',
     'size * 0.07': 'l’épaisseur du contour d’humeur, un trait et non une taille de badge',
   },
-  'components/story-rail-self-tile.tsx': {
-    'badge * 0.5': 'le glyphe « + » de la pastille Créer, qui n’est pas un ornement de la loi',
-  },
   'lib/export/scene/scene-export-branding-paint.ts': {
     'side * 0.38': 'le corps des initiales sur la toile',
     'side * 0.9': 'la mise en page de la carte d’identité (avatar, puis nom)',

@@ -65,6 +65,8 @@ final class StoryEntryMetricsTests: XCTestCase {
                                     "le (+) et la pastille d'humeur prennent le MÊME liseré, celui de la loi")
         XCTAssertTrue(code.contains(".font(MeeshyFont.emoji(Self.badges.moodGlyph))"),
                       "le glyphe de la pastille vide est celui de la loi")
+        XCTAssertTrue(code.contains(".font(MeeshyFont.fixedGlyph(Self.badges.moodGlyph, weight: .bold))"),
+                      "le (+) prend le glyphe de la loi, comme sa jumelle et comme Android — jamais une cote d'icône à lui")
         XCTAssertTrue(code.contains("MeeshyTapTarget.inset(forVisualSide: Self.badges.moodSide)"),
                       "la cible de 44 pt se calcule autour du côté de la loi")
     }

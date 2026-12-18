@@ -17,7 +17,6 @@ object StoryEntryMetrics {
     val ring: Dp = 94.dp
     val ringWidthQuiet: Dp = 0.7.dp
     val ringWidthAccented: Dp = ringWidthQuiet * 2
-    val createGlyph: Dp = 24.dp
     val labelWidth: Dp = 96.dp
     const val LABEL_FONT_SP: Float = 10f
     const val LABEL_LINE_HEIGHT_SP: Float = 12f

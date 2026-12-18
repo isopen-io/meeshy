@@ -421,11 +421,11 @@ private struct MyStoryButton: View {
                         // seul son liseré dépasse, dans la marge du tray.
                         // Son côté est celui de la pastille d'humeur que
                         // la loi des badges donne à cette tuile : les deux
-                        // pastilles de « Moi » sont jumelles. Glyphe figé
-                        // (déborderait s'il scalait, doctrine 86i) ; le
-                        // bouton porte le libellé.
+                        // pastilles de « Moi » sont jumelles, glyphe compris.
+                        // Glyphe figé (déborderait s'il scalait, doctrine
+                        // 86i) ; le bouton porte le libellé.
                         Image(systemName: "plus")
-                            .font(MeeshyFont.fixedGlyph(MeeshyIconSize.lg, weight: .bold))
+                            .font(MeeshyFont.fixedGlyph(Self.badges.moodGlyph, weight: .bold))
                             .foregroundStyle(Color.white)
                             .frame(width: Self.badges.moodSide, height: Self.badges.moodSide)
                             .background(
