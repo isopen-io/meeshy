@@ -317,7 +317,15 @@ export function purgeAccountLocalData({
   readonly keys: readonly string[];
 }): void {
   const scope = `u_${userId}`;
-  const prefixes = [`meeshy.draft.${scope}.`, `meeshy.reading-mode.${scope}.`, `meeshy.last-opened.${scope}.`, `meeshy.composer-protection.${scope}.`, `meeshy.call-journal.${scope}.`];
+  const prefixes = [
+    `meeshy.draft.${scope}.`,
+    `meeshy.reading-mode.${scope}.`,
+    `meeshy.last-opened.${scope}.`,
+    `meeshy.composer-protection.${scope}.`,
+    /* Ses combinaisons récentes de la baguette (#24424) — `WAND_RECENTS_PREFIX`, `wandRecentsScopeOf`. */
+    `meeshy.composer-wand.${scope}.`,
+    `meeshy.call-journal.${scope}.`,
+  ];
   const exact = new Set([
     `meeshy.draft.story.${userId}`,
     `meeshy.studio.audience.${userId}`,
