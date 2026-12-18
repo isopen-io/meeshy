@@ -1,10 +1,16 @@
 import CoreGraphics
+import MeeshyUI
 
 /// **Les cotes de la barre de saisie** (#23181) : une barre plus
 /// fine, dont le champ, le (+), Envoyer, le sticker suggéré et le micro partagent UNE cote —
 /// celle de la puce de langue posée dans le champ. Le placeholder est plus petit que le texte.
 nonisolated enum ComposerBarMetrics {
     static let controlSide: CGFloat = 36
+    /// La largeur d'une porte DANS le champ (micro, baguette, emoji, @) : les icônes se serrent
+    /// (retour porteur), la cible garde 44 pt de haut.
+    static let fieldDoorWidth: CGFloat = 32
+    /// L'écart entre (+), le champ et le bouton de droite (était 12 pt).
+    static let rowSpacing: CGFloat = MeeshySpacing.xs
     static let fieldMinHeight: CGFloat = controlSide
     static let fieldVerticalPadding: CGFloat = 4
     static let textSize: CGFloat = 16
