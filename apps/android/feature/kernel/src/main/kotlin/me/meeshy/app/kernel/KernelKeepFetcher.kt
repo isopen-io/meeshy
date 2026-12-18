@@ -41,9 +41,12 @@ object KernelKeepHeap {
     fun budget(runtime: Runtime = Runtime.getRuntime()): Long =
         budget(max = runtime.maxMemory(), used = runtime.totalMemory() - runtime.freeMemory())
 
-    /** La borne d'une lecture : celle du Kernel d'abord, puis celle du tas. */
+    /**
+     * La borne d'une lecture : celle du Kernel d'abord, puis celle du tas — qui se dit à part ([KernelKeepRefusal.DEVICE_MEMORY]) :
+     * un fichier que le Kernel accepte ne se dit jamais « trop volumineux pour le Kernel » parce que ce téléphone manque de place.
+     */
     fun refusal(budget: Long = budget()): (Long?) -> KernelKeepRefusal? = { size ->
-        KernelKeepIncoming.refusal(size) ?: KernelKeepRefusal.TOO_LARGE.takeIf { size != null && size > budget }
+        KernelKeepIncoming.refusal(size) ?: KernelKeepRefusal.DEVICE_MEMORY.takeIf { size != null && size > budget }
     }
 }
 
@@ -91,7 +94,7 @@ internal class KernelChunkedSource(private val chunks: List<ByteArray>) : Kernel
  * tas de l'appareil ([KernelKeepHeap]) — est refusée avant le premier octet, une taille tue l'est dès que le flux la
  * dépasse. Une taille annoncée et tenue se lit d'un bloc ; une taille tue, par blocs jamais recollés
  * ([KernelChunkedSource]). Un flux qui s'arrête avant l'annonce est un média COUPÉ, refusé plutôt que gardé à moitié ; une
- * lecture qui épuise malgré tout le tas se dit trop volumineuse, jamais par la mort du processus. [refusal] : un témoin la
+ * lecture qui épuise malgré tout le tas dit que l'appareil manque de mémoire, jamais par la mort du processus. [refusal] : un témoin la
  * resserre pour ne pas lire cent mégaoctets.
  */
 object KernelKeepReader {
@@ -105,7 +108,7 @@ object KernelKeepReader {
         refusal(declaredLength)?.let { KernelKeepFetch.Refused(it) }
             ?: if (declaredLength != null && declaredLength >= 0) exactly(input, declaredLength.toInt(), refusal) else growing(input, refusal)
     } catch (_: OutOfMemoryError) {
-        KernelKeepFetch.Refused(KernelKeepRefusal.TOO_LARGE)
+        KernelKeepFetch.Refused(KernelKeepRefusal.DEVICE_MEMORY)
     }
 
     private fun exactly(input: InputStream, length: Int, refusal: (Long?) -> KernelKeepRefusal?): KernelKeepFetch {

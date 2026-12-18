@@ -254,11 +254,25 @@ class CallSignalManager internal constructor(
      * `call:request-ice-servers` round-trip that the not-yet-joined room rejects.
      * No ACK within [JOIN_ACK_TIMEOUT_MS] yields [CallJoinResult.Failure].
      */
-    suspend fun emitJoinAwaitingAck(callId: String): CallJoinResult {
+    suspend fun emitJoinAwaitingAck(callId: String): CallJoinResult = joinAwaitingAck(callId, JOIN_ACK_TIMEOUT_MS)
+
+    /**
+     * Le `call:join` de la SONNERIE (iOS `emitCallJoinWithAckDetailed`, 6 s) : accusé plus patient que
+     * [emitJoinAwaitingAck] — la passerelle ne rend l'accusé qu'après sa transaction et la génération TURN ; 5 s
+     * déclaraient « perdu » un join lent mais réussi, et l'essai de trop mangeait la sonnerie. Il porte le marqueur
+     * ADDITIF `onRing: true` (#24453) : la passerelle ne compte pas cette jointure pour un décroché, et une fin sans
+     * raison de l'appelé qui sonne reste « manquée ». Une passerelle plus ancienne jette la clé (schéma non strict) et
+     * le prend comme tout `call:join` (#9223). Le décroché la lève par un join SANS marqueur ([emitJoin]).
+     */
+    suspend fun emitRingJoinAwaitingAck(callId: String): CallJoinResult =
+        joinAwaitingAck(callId, RING_JOIN_ACK_TIMEOUT_MS, onRing = true)
+
+    private suspend fun joinAwaitingAck(callId: String, ackTimeoutMs: Long, onRing: Boolean = false): CallJoinResult {
         if (!awaitSocketConnected()) return CallJoinResult.Failure(SOCKET_OFFLINE)
-        val raw = withTimeoutOrNull(JOIN_ACK_TIMEOUT_MS) {
+        val payload = JSONObject().put("callId", callId).apply { if (onRing) put("onRing", true) }
+        val raw = withTimeoutOrNull(ackTimeoutMs) {
             suspendCancellableCoroutine { continuation ->
-                socketManager.emit(SocketEventNames.CALL_JOIN, JSONObject().put("callId", callId)) { args ->
+                socketManager.emit(SocketEventNames.CALL_JOIN, payload) { args ->
                     if (continuation.isActive) {
                         continuation.resume((args.firstOrNull() as? JSONObject)?.toString())
                     }
@@ -580,6 +594,9 @@ class CallSignalManager internal constructor(
 
         /** ACK budget for `call:join`; a bit above the iOS 3 s to tolerate the emulator. */
         const val JOIN_ACK_TIMEOUT_MS = 5_000L
+
+        /** ACK budget for the ring-time `call:join`: iOS `emitCallJoinWithAckDetailed` waits 6 s. */
+        const val RING_JOIN_ACK_TIMEOUT_MS = 6_000L
 
         /**
          * Attente max de la connexion socket avant un initiate/join (cold start

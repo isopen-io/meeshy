@@ -3778,3 +3778,18 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - PR #24590. Le point « échéance » de #23353 est porté par #23359.
 - Prochain : la décision d'échéance de #23359 (voie client : expiration portée par la charge), puis le jalon 2 de la
   spec (écoute + titre défilant, position temporaire #14109).
+
+## 2026-12-18 — réveil de 19 h 13 UTC : la réponse au blocage attend l'arrêt des Brings, et une paire sans réponse ne reste pas (#23427)
+
+- Reprise : #24590 (#23353) fusionnée à 18 h 41 (feb7b89e1), aucune PR cercles ouverte. Lot pris : #23427
+  (`lot-libre.mjs` : LIBRE). #23359 (échéance de la bannière) reste une décision à trancher.
+- Passerelle : `stopBringsAfterUserBlock` (`routes/bring/index.ts`) devient asynchrone, ne rejette jamais (échec
+  journalisé), et `routes/directory/blocks.ts` l'ATTEND : l'acquittement du blocage ne précède plus l'arrêt.
+- `releasePairIfMine` (`services/bring/bringService.ts`) relit la paire sur Redis (`getStrict`) et ne l'efface que si
+  elle porte CE Bring ; `claimPair` l'appelle quand Redis ne répond pas (un `SET NX` écrit puis perdu ne laisse plus
+  de fantôme de deux minutes), et `withdraw` aussi (la lecture locale `get` ne voyait pas la paire à cache froid).
+- Témoins : `bring-paire-fantome-23427` (5, 4 rouges avant) et `blocks-attend-arret-bring-23427` (1, rouge avant).
+  25 suites Bring + blocages (262) et `tsc` verts ; `gates-transverses.mjs gateway` PARTIEL, seuls rouges = famille
+  des binaires absents.
+- Prochain : la décision d'échéance de #23359, puis #23426 (blocage qui retrouve un Bring dont la paire a été évincée,
+  avis `sre-infra`), puis le jalon 2 (écoute + titre défilant, position temporaire #14109).

@@ -3,6 +3,7 @@ package me.meeshy.app.calls
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
@@ -211,6 +212,92 @@ class CallNegotiatorTest {
         testScheduler.advanceTimeBy(10_000)
 
         coVerify(exactly = 1) { h.signals.emitAnswerAcked("c1", any(), any(), any(), 2) }
+        cs.cancel()
+    }
+
+    // --- Sonnerie préchauffée : l'offre est retenue, jamais répondue avant le décroché ---
+
+    private fun TestScope.ringingHarness(scope: CoroutineScope) = Harness(self = "me", peer = "peer", isCaller = false, scope = scope).also {
+        it.negotiator.beginRinging("c1", "peer", "me")
+    }
+
+    @Test
+    fun `an offer received while ringing is kept and nothing is answered or sent`() = runTest {
+        val cs = callScope()
+        val h = ringingHarness(cs)
+
+        h.incoming.emit(h.remote("offer", 1))
+
+        assertThat(h.negotiator.hasBufferedOffer).isTrue()
+        coVerify(exactly = 0) { h.engine.setRemoteDescription(any()) }
+        coVerify(exactly = 0) { h.engine.createAnswer() }
+        coVerify(exactly = 0) { h.signals.emitAnswerAcked(any(), any(), any(), any(), any()) }
+        cs.cancel()
+    }
+
+    @Test
+    fun `the answer picks the kept offer up at once, in a single round trip`() = runTest {
+        val cs = callScope()
+        val h = ringingHarness(cs)
+        h.incoming.emit(h.remote("offer", 1))
+
+        val answered = h.negotiator.answerHeldSignals()
+
+        assertThat(answered).isTrue()
+        assertThat(h.negotiator.hasBufferedOffer).isFalse()
+        coVerify(exactly = 1) { h.engine.setRemoteDescription(match { it.description == "v=0 remote" }) }
+        coVerify(exactly = 1) { h.signals.emitAnswerAcked("c1", "v=0 local-answer", "peer", "me", 1) }
+        cs.cancel()
+    }
+
+    @Test
+    fun `an offer that arrives after the answer is answered as it comes`() = runTest {
+        val cs = callScope()
+        val h = ringingHarness(cs)
+
+        assertThat(h.negotiator.answerHeldSignals()).isFalse()
+        h.incoming.emit(h.remote("offer", 1))
+
+        coVerify(exactly = 1) { h.signals.emitAnswerAcked("c1", "v=0 local-answer", "peer", "me", 1) }
+        cs.cancel()
+    }
+
+    @Test
+    fun `every signal received while ringing is kept and replayed in order at the answer`() = runTest {
+        val cs = callScope()
+        val h = ringingHarness(cs)
+        h.incoming.emit(h.remote("offer", 1))
+        h.incoming.emit(
+            CallSignalEnvelope(
+                "c1",
+                CallSignalPayload(
+                    type = "ice-candidate", candidate = "candidate:1", sdpMLineIndex = 0, sdpMid = "0",
+                    from = "peer", to = "me", negotiationId = 1,
+                ),
+            ),
+        )
+        coVerify(exactly = 0) { h.engine.addIceCandidate(any()) }
+
+        h.negotiator.answerHeldSignals()
+
+        coVerifyOrder {
+            h.engine.setRemoteDescription(match { it.description == "v=0 remote" })
+            h.engine.createAnswer()
+            h.engine.addIceCandidate(any())
+        }
+        cs.cancel()
+    }
+
+    @Test
+    fun `releasing the ring forgets the kept offer`() = runTest {
+        val cs = callScope()
+        val h = ringingHarness(cs)
+        h.incoming.emit(h.remote("offer", 1))
+
+        h.negotiator.release()
+
+        assertThat(h.negotiator.hasBufferedOffer).isFalse()
+        assertThat(h.negotiator.answerHeldSignals()).isFalse()
         cs.cancel()
     }
 }

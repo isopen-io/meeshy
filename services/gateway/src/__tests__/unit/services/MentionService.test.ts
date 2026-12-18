@@ -999,6 +999,9 @@ describe('MentionService', () => {
       });
     });
 
+    // #24602 — la portée annuaire lit aussi « qui, parmi eux, m'a bloqué ? » : personne ici.
+    const existingAccountsWithoutBlocks = (rows: ReadonlyArray<{ id: string }>) =>
+      prisma.user.findMany.mockImplementation(async ({ where }: { where: { blockedUserIds?: unknown } }) => (where.blockedUserIds ? [] : rows));
     describe('Public conversations', () => {
       beforeEach(() => {
         prisma.conversation.findUnique.mockResolvedValue({
@@ -1009,10 +1012,7 @@ describe('MentionService', () => {
       });
 
       it('should allow mentioning any existing user', async () => {
-        prisma.user.findMany.mockResolvedValue([
-          { id: 'user-any-1' },
-          { id: 'user-any-2' },
-        ]);
+        existingAccountsWithoutBlocks([{ id: 'user-any-1' }, { id: 'user-any-2' }]);
 
         const result = await service.validateMentionPermissions(
           conversationId,
@@ -1026,7 +1026,7 @@ describe('MentionService', () => {
       });
 
       it('should reject non-existing users', async () => {
-        prisma.user.findMany.mockResolvedValue([{ id: 'user-exists' }]);
+        existingAccountsWithoutBlocks([{ id: 'user-exists' }]);
 
         const result = await service.validateMentionPermissions(
           conversationId,
@@ -1051,7 +1051,7 @@ describe('MentionService', () => {
       });
 
       it('should allow mentioning any existing user', async () => {
-        prisma.user.findMany.mockResolvedValue([{ id: 'global-user' }]);
+        existingAccountsWithoutBlocks([{ id: 'global-user' }]);
 
         const result = await service.validateMentionPermissions(
           conversationId,

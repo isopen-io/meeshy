@@ -187,6 +187,21 @@ class ChatKernelKeepTest {
         assertThat(model.kernelKeepRequest("unknown")).isNull()
     }
 
+    /**
+     * Relecture 2 de la PR #24615 : une pièce sans `fileUrl` montre sa vignette ; la garder rangerait la vignette sous le
+     * nom et le type du média entier, avec le toast de succès. Seule l'adresse du FICHIER se garde.
+     */
+    @Test
+    fun `a page that only shows its thumbnail has no verb, the thumbnail is never kept as the whole piece`() {
+        val thumbOnly = ApiMessageAttachment(id = "t", mimeType = "image/jpeg", thumbnailUrl = "/thumb/t", originalName = "t.jpg")
+        val model = overlay(thumbOnly, piece("b"))
+
+        assertThat(model.pages[0].url).isEqualTo("https://cdn/thumb/t")
+        assertThat(model.kernelKeepRequest("t")).isNull()
+        assertThat(model.actionsFor(0, kernelOffered = true)).doesNotContain(MessagePieceTarget.Action.KEEP_IN_KERNEL)
+        assertThat(model.kernelKeepRequest("b")?.url).isEqualTo("https://cdn/full/b")
+    }
+
     @Test
     fun `the page shown is kept under its own name and type`() {
         val request = checkNotNull(overlay(piece("a"), piece("b", mime = "video/mp4")).pages[1].kernelKeepRequest)

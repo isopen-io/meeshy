@@ -65,6 +65,9 @@ interface CallSessionHost {
 
     /** `true` once the call is proven to gather more than two people (a duo never is). */
     val isGroupCall: Boolean get() = false
+
+    /** `true` quand l'appelé a rejoint la salle PENDANT la sonnerie (préchauffage) : il y est participant sans avoir décroché. */
+    val joinedAtRing: Boolean get() = false
 }
 
 /** What an extension point needs to key its work to the call in flight. */
@@ -83,3 +86,6 @@ internal val CallState.carriesMedia: Boolean
 
 /** Raison wire d'un refus explicite (schéma gateway socketEndCallSchema). */
 internal const val END_REASON_REJECTED = "rejected"
+
+/** Raison wire d'un délai de sonnerie de l'appelé : ce qu'il dit à la passerelle plutôt que de se taire. */
+internal const val END_REASON_MISSED = "missed"
