@@ -44,7 +44,7 @@
  * | plancher d'historique (`blockedReaderKeys`) | oui | oui |
  * | `readership.kind === 'unknown'` ⇒ rien | oui | oui |
  * | auto-mention | — | oui |
- * | appartenance VIVANTE (#20100 bis) | oui | non — **décision produit**, voir ci-dessous |
+ * | appartenance VIVANTE (#20100 bis, #24377) | oui | oui (`emitMentionCreated`) |
  * | demande de message en attente (#14107, #17074) | oui | **1 transport sur 4** |
  * | lien de partage MORT (#20896) | **non** | **non** |
  *
@@ -55,14 +55,12 @@
  *
  * ─── Ce que ce module NE juge PAS, et pourquoi ──────────────────────────────
  *
- * **L'appartenance vivante reste chez le seul puits qui l'avait.** L'imposer au
- * socket rendrait la mention d'un NON-MEMBRE en conversation publique
- * entièrement inerte — `MentionService.validateMentionPermissions` l'autorise
- * explicitement en portée `directory` (`public`, `global`, `broadcast`, « tout
- * compte existant », #7852), et la notification l'exclut déjà (#20100 bis) :
- * la mention n'aurait plus aucun effet. Ce n'est pas une fuite — le contenu est
- * celui d'une conversation publique — c'est une question de produit, et elle
- * vit dans son issue.
+ * **L'appartenance vivante se juge chez l'appelant, pas ici** (#24377,
+ * décision porteur du 2026-12-18 : « ni le texte ni l'alerte »). Un nommé sans
+ * participation vivante ne rend aucune ligne, donc ce module ne le retient
+ * pas ; `emitMentionCreated` le retient lui-même, quel que soit le type de la
+ * conversation, puisque aucune ne se lit sans y participer. La notification
+ * l'excluait déjà (#20100 bis).
  *
  * **Le plancher d'historique n'est pas ici non plus**, et pour une raison de
  * forme : il dépend du MESSAGE (`messageReadership(conversationId, messageId)`),
@@ -280,9 +278,8 @@ export const MENTION_RECIPIENT_SCAN_CAP = 500;
  * instant sur la même charge, et la raison est identique : un ensemble VIDE
  * transformerait une ignorance en affirmation (« personne n'est retenu »).
  *
- * Un nommé SANS participation vivante ne rend aucune ligne, donc n'est pas
- * retenu : c'est le régime de la portée `directory`, voulu et gelé par un
- * témoin (§ « Ce que ce module NE juge PAS »).
+ * Un nommé SANS participation vivante ne rend aucune ligne : c'est l'appelant
+ * qui le retient (§ « Ce que ce module NE juge PAS », #24377).
  */
 export async function loadMentionRecipientRows(
   prisma: MentionRecipientLoadPrisma,

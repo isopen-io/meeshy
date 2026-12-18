@@ -19,7 +19,6 @@ import { namedMentionMembers } from '../../helpers/named-mention-members';
  */
 const noParticipants = () => ({
   participant: { findMany: jest.fn(async (args: { where: unknown; select: unknown }) => namedMentionMembers(args) as never[]) },
-  conversation: { findUnique: jest.fn(async (_args: { where: unknown; select: unknown }) => ({ type: 'group' })) },
   conversationShareLink: { findMany: jest.fn(async (_args: { where: unknown; select: unknown }) => [] as never[]) },
 });
 

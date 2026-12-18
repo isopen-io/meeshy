@@ -8,8 +8,6 @@ import {
   type MentionRecipientLoadPrisma,
   type MentionRecipientPrisma,
 } from '../services/messaging/mentionRecipients';
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { mentionableScope } from '@meeshy/shared/utils/mention-lookup';
 /**
  * La surface Socket.IO minimale de cet éventail, structurale comme celle de
  * `emitConversationPreviewUpdate` : la fonction accepte aussi bien le `Server`
@@ -43,7 +41,7 @@ export interface MentionCreatedParams {
    * ou gardé par un témoin — et ici elle tombe du bon côté : aucune liste de
    * sites à tenir à jour.
    */
-  prisma: MentionRecipientPrisma & MentionRecipientLoadPrisma & Pick<PrismaClient, 'conversation'>;
+  prisma: MentionRecipientPrisma & MentionRecipientLoadPrisma;
   /** L'horloge de la loi des liens. La production ne la passe pas. */
   now?: Date;
   /** Les seuls destinataires : ceux que l'édition vient d'ajouter, en `User.id`. */
@@ -173,8 +171,7 @@ async function admissionOrSilence(
       rows,
       ...(params.now ? { now: params.now } : {}),
     });
-    const strangers = await unreadableStrangers(params.prisma, conversationId, candidates, rows);
-    return new Set([...withheld, ...strangers]);
+    return new Set([...withheld, ...strangersOf(candidates, rows)]);
   } catch (error) {
     onError?.(error);
     return null;
@@ -182,32 +179,20 @@ async function admissionOrSilence(
 }
 
 /**
- * Les nommés SANS participation vivante, quand la conversation n'est pas
- * lisible hors de ses participants (#24377, décision porteur du 2026-12-18 :
- * « ni le texte ni l'alerte »). Un salon de communauté ouverte ACCEPTE la
- * mention d'un étranger — sa portée de mention est l'annuaire —, mais son
- * contenu reste réservé à ses participants : rien n'en part vers qui ne peut
- * pas le lire.
- *
- * La lisibilité se juge sur le TYPE seul (`mentionableScope(type)` sans
- * l'option de communauté) : seule une conversation publique, globale ou de
- * diffusion se lit sans y participer. La lecture n'a lieu que s'il existe un
- * étranger ; si elle tombe, l'appelant se tait (fail-closed).
+ * Les nommés SANS participation vivante (#24377, décision porteur du
+ * 2026-12-18 : « ni le texte ni l'alerte »). Aucune conversation ne se lit sans
+ * y participer — `verdictAccesConversation` l'exige pour tous les types, la
+ * conversation globale comprise —, donc rien ne part vers qui n'y participe
+ * pas : ni le texte, ni l'alerte. Un salon de communauté ouverte ACCEPTE la
+ * mention d'un étranger (sa portée est l'annuaire) ; elle reste surlignée pour
+ * les membres, et la notification persistée l'excluait déjà (#20100 bis).
  */
-async function unreadableStrangers(
-  prisma: Pick<PrismaClient, 'conversation'>,
-  conversationId: string,
+function strangersOf(
   candidates: readonly string[],
   rows: readonly { readonly userId: string | null }[],
-): Promise<readonly string[]> {
+): readonly string[] {
   const participants = new Set(rows.flatMap((row) => (row.userId == null ? [] : [row.userId])));
-  const strangers = candidates.filter((candidate) => !participants.has(candidate));
-  if (strangers.length === 0) return [];
-  const conversation = await prisma.conversation.findUnique({
-    where: { id: conversationId },
-    select: { type: true },
-  });
-  return conversation && mentionableScope(conversation.type) === 'directory' ? [] : strangers;
+  return candidates.filter((candidate) => !participants.has(candidate));
 }
 
 export async function emitMentionCreated(params: MentionCreatedParams): Promise<void> {
