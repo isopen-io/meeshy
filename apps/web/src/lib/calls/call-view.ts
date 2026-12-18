@@ -46,8 +46,10 @@ const outgoingKey = (call: Pick<ActiveCall, 'callId'> & Partial<Pick<ActiveCall,
   return call.callId !== null && call.waitedLong === true ? 'call.outgoing.waiting' : 'call.outgoing.ringing';
 };
 
+type StatusHintKey = Extract<CallControlsCatalogKey, 'callControls.outgoing.waiting.hint'>;
+
 /** L'indice sous « En attente du correspondant… », et sous lui seul (`CallOutgoingStatus.hint`, iOS). */
-export const callStatusHintKey = (call: StatusInput): CallControlsCatalogKey | null =>
+export const callStatusHintKey = (call: StatusInput): StatusHintKey | null =>
   call.phase.kind === 'outgoing' && outgoingKey(call) === 'call.outgoing.waiting' ? 'callControls.outgoing.waiting.hint' : null;
 
 /** Le libellé sous le nom — `nil` une fois connecté : c'est la durée qui parle. */
