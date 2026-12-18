@@ -70,6 +70,8 @@ object MessageActionPolicy {
         val conversation: Conversation,
         val viewer: ConversationViewerAuthority,
         val nowMillis: Long,
+        /** Absent ⇒ indisponible (fail-closed) : en bout en bout, « Traduire » n'est offert que si l'appareil sait traduire (#24612). */
+        val deviceTranslation: DeviceTranslationCapability = DeviceTranslationCapability.UNAVAILABLE,
     )
 
     enum class Action(val wireValue: String) {
@@ -278,7 +280,8 @@ object MessageActionPolicy {
                 viewerCanWrite(context.conversation, context.viewer),
             translate = when {
                 !translatable -> null
-                context.e2ee -> TranslateVerdict.DEVICE
+                context.e2ee && context.deviceTranslation == DeviceTranslationCapability.AVAILABLE -> TranslateVerdict.DEVICE
+                context.e2ee -> null
                 else -> TranslateVerdict.SERVED_SWITCH
             },
             transcribe = serverFeature(kind == MessageContentKind.AUDIO),
@@ -372,6 +375,7 @@ internal class MessageActionContext(
     val forwardable: Boolean,
     val exportable: Boolean,
     val e2ee: Boolean,
+    val deviceTranslation: DeviceTranslationCapability,
     val gone: Boolean,
     val live: Boolean,
     val isAuthor: Boolean,
@@ -412,6 +416,7 @@ internal class MessageActionContext(
                 forwardable = exit.forward.isAllowed,
                 exportable = reading.exportable,
                 e2ee = flags.encrypted || input.conversation.isEndToEnd,
+                deviceTranslation = input.deviceTranslation,
                 gone = gone,
                 live = !gone && !flags.optimistic && !flags.failed,
                 isAuthor = isAuthor,
@@ -462,4 +467,13 @@ internal class MessageActionContext(
             }
         }
     }
+}
+
+/**
+ * L'appareil peut-il exécuter seul le modèle de traduction ? Miroir de `DeviceTranslationCapability`
+ * (`packages/shared/utils/message-action-policy.ts`, #24612).
+ */
+enum class DeviceTranslationCapability(val wire: String) {
+    AVAILABLE("available"),
+    UNAVAILABLE("unavailable"),
 }
