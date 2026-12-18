@@ -109,6 +109,10 @@ final class DependencyContainer {
             await Self.persist(mutation, into: session.messagePersistence)
         }
 
+        // #24408 — le fil fermé lit la mémoire du compte : une réaction annoncée en clair n'atteint aucun message
+        // d'une conversation apprise chiffrée de bout en bout.
+        ConversationSyncEngine.shared.conversationSeals = MessageStoreSession.rememberedConversationSeals
+
         // Le message précédent qui reprend la ligne de liste après une suppression relit ici ses traductions, sans
         // réseau : le modèle de message du cache n'en porte pas.
         ConversationSyncEngine.shared.messageTranslationsReader = { [router] messageId in
@@ -333,13 +337,13 @@ final class DependencyContainer {
             case let .citedPostWithdrawn(postId, conversationId, _):
                 try await persistence.markCitedPostWithdrawn(postId: postId, conversationId: conversationId)
             case let .reactionAdded(messageId, reactionId, emoji, participantId, maxCount, ownerUserId):
-                try await persistence.appendReaction(
+                try await ServedSignalStore(persistence: persistence).appendReaction(
                     localId: messageId, reactionId: reactionId, messageId: messageId,
                     participantId: participantId, emoji: emoji, maxCount: maxCount,
                     ownerUserId: ownerUserId
                 )
             case let .reactionRemoved(messageId, emoji, participantId, ownerUserId, aggregateCount, aggregateParticipantIds):
-                try await persistence.removeReaction(
+                try await ServedSignalStore(persistence: persistence).removeReaction(
                     localId: messageId, emoji: emoji, participantId: participantId,
                     ownerUserId: ownerUserId, aggregateCount: aggregateCount,
                     aggregateParticipantIds: aggregateParticipantIds

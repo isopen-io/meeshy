@@ -42,11 +42,11 @@ enum class ConversationEncryptionModeChoice(val wire: String, val isOfferedOnThi
 /** La rangée de sécurité de la fiche de conversation (#12880). */
 object ConversationSecurityRow {
     /**
-     * Un groupe lit son numéro de sécurité seulement une fois chiffré de bout en bout : un groupe
-     * `server` n'a aucun numéro à comparer, et le dire « de bout en bout » serait faux.
+     * L'entrée « Numéro de sécurité » (#12520, iOS `ConversationSafetyNumberEntry`) : dans un tête-à-tête chiffré de bout en
+     * bout dont le contact est connu, et là seulement. Rend ce contact. Un groupe n'en a pas : il n'a pas UN contact.
      */
-    fun showsSafetyNumber(isDirect: Boolean, regime: ConversationEncryptionRegime): Boolean =
-        !isDirect && regime == ConversationEncryptionRegime.END_TO_END
+    fun safetyNumberPeer(isDirect: Boolean, regime: ConversationEncryptionRegime, peerUserId: String?): String? =
+        peerUserId?.takeIf { isDirect && regime == ConversationEncryptionRegime.END_TO_END && it.isNotEmpty() }
 }
 
 /**

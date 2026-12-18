@@ -314,6 +314,13 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
         set { engineState.mutate { $0.messageTranslationsReader = newValue } }
     }
 
+    /// La mémoire du compte : cette conversation est-elle apprise chiffrée de bout en bout ? Une réaction annoncée en
+    /// clair n'y atteint aucun message (`ServedSignalAdmission`, #24408). Installée par l'app ; `nil` en test.
+    public var conversationSeals: ServedSignalAdmission.ConversationSeals? {
+        get { engineState.read { $0.conversationSeals } }
+        set { engineState.mutate { $0.conversationSeals = newValue } }
+    }
+
     /// Accusés de RÉCEPTION en attente, par conversation.
     ///
     /// `POST /conversations/{id}/mark-as-received` ne porte AUCUN `messageId` :
