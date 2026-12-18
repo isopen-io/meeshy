@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "composer.counter.remaining.spoken", "androidName": "composer_counter_remaining_spoken", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.counter.exceeded.spoken", "androidName": "composer_counter_exceeded_spoken", "status": "adopted" }
+      ]
+    }
+  }
+}

@@ -75,6 +75,11 @@ internal class ComposerLineActions(
     val onCamera: (() -> Unit)? = null,
     val onLibrary: (() -> Unit)? = null,
     val reduce: ComposerReduce? = null,
+    /**
+     * La touche d'action du clavier (`ImeAction.Send`) : la MÊME porte que Retour (iOS `handleSend`), qui décide seule
+     * d'envoyer ou de vibrer au-delà de la limite (#24432). La ligne ne la filtre pas.
+     */
+    val onReturn: () -> Unit = onSend,
 )
 
 /**
@@ -92,7 +97,6 @@ internal fun ComposerInputRow(
     trailing: List<ComposerTrailingSlot.Item>,
     showsPlus: Boolean,
     attachmentTrayOpen: Boolean,
-    hasSomethingToSend: Boolean,
     sendEnabled: Boolean,
     accentColor: Color,
     actions: ComposerLineActions,
@@ -163,7 +167,7 @@ internal fun ComposerInputRow(
                 value = fieldValue,
                 onValueChange = onFieldChange,
                 accentColor = accentColor,
-                onSend = { if (hasSomethingToSend && sendEnabled) actions.onSend() },
+                onSend = actions.onReturn,
                 modifier = Modifier.weight(1f),
                 showMic = drawn.mic,
                 fieldWand = if (drawn.wand == ComposerOneLineLayout.Spot.FIELD) wand else null,
