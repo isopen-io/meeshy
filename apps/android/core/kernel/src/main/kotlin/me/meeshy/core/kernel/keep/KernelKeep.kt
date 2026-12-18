@@ -122,10 +122,12 @@ public object KernelMimeSniffer {
 }
 
 /**
- * Pourquoi une garde n'a pas pu partir AVANT le Kernel : le fichier trop lourd, illisible (absent, refusé par le serveur),
- * ou INJOIGNABLE — le réseau coupé, qui se réessaie, jamais dit « introuvable » d'un média qu'on a sous les yeux.
+ * Pourquoi une garde n'a pas pu partir AVANT le Kernel : le fichier trop lourd POUR LE KERNEL, trop lourd pour la mémoire
+ * libre de L'APPAREIL à cet instant ([DEVICE_MEMORY] — le Kernel l'accepterait, ce téléphone ne le tient pas maintenant),
+ * illisible (absent, refusé par le serveur), ou INJOIGNABLE — le réseau coupé, qui se réessaie, jamais dit
+ * « introuvable » d'un média qu'on a sous les yeux.
  */
-public enum class KernelKeepRefusal { TOO_LARGE, UNREADABLE, UNREACHABLE }
+public enum class KernelKeepRefusal { TOO_LARGE, DEVICE_MEMORY, UNREADABLE, UNREACHABLE }
 
 /**
  * Ce qui se range, fabriqué depuis les octets lus et la requête : le type déclaré, sinon celui de l'extension, sinon celui

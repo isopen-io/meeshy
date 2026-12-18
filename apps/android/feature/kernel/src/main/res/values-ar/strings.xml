@@ -3,4 +3,5 @@
     <string name="kernel_attempt_succeeded">ناجحة</string>
     <string name="kernel_attempt_failed">فاشلة</string>
     <string name="kernel_journal_loading">جارٍ تحميل سجل المحاولات</string>
+    <string name="kernel_keep_device_memory">لا يملك هذا الهاتف ذاكرة حرة كافية لإضافة هذا الملف الآن.</string>
 </resources>

@@ -18,11 +18,15 @@ public val LocalKernelKeep: ProvidableCompositionLocal<KernelKeeping> = staticCo
 /**
  * Le Kernel est-il là pour garder ? Lu par l'hôte, recomposé quand le serveur, le client ou le compte changent ; un hôte
  * qui paraît relit une porte restée muette (hors ligne au lancement), pour que le verbe arrive avec le réseau.
+ *
+ * Pendant qu'une garde se prépare, le verbe n'est offert nulle part (relecture 2 de la PR #24615) : une seconde demande
+ * serait écartée par la garde, et son plein écran se refermerait sans rien garder. Il revient à la fin de la lecture.
  */
 @Composable
 public fun kernelKeepOffered(): Boolean {
     val keeping = LocalKernelKeep.current
     LaunchedEffect(keeping) { keeping.refresh() }
-    val offered by keeping.isAvailable.collectAsState()
-    return offered
+    val available by keeping.isAvailable.collectAsState()
+    val preparing by keeping.isPreparing.collectAsState()
+    return available && !preparing
 }

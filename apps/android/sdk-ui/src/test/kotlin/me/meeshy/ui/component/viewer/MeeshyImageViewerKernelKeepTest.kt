@@ -33,9 +33,9 @@ class MeeshyImageViewerKernelKeepTest {
 
     private var closed = 0
 
-    private class RecordingKeep(available: Boolean) : KernelKeeping {
+    private class RecordingKeep(available: Boolean, preparing: Boolean = false) : KernelKeeping {
         override val isAvailable: StateFlow<Boolean> = MutableStateFlow(available).asStateFlow()
-        override val isPreparing: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
+        override val isPreparing: StateFlow<Boolean> = MutableStateFlow(preparing).asStateFlow()
         val kept = mutableListOf<KernelKeepRequest>()
         override fun keep(requests: List<KernelKeepRequest>) { kept += requests }
     }
@@ -76,6 +76,17 @@ class MeeshyImageViewerKernelKeepTest {
 
         compose.onNodeWithContentDescription("More").performClick()
         compose.onNodeWithText("Add to Kernel").assertDoesNotExist()
+    }
+
+    @Test
+    fun `while another keep is being prepared the verb is not offered, so a tap never closes the viewer for nothing`() {
+        val keep = RecordingKeep(available = true, preparing = true)
+        show(keep)
+
+        compose.onNodeWithContentDescription("More").performClick()
+        compose.onNodeWithText("Add to Kernel").assertDoesNotExist()
+        assertThat(keep.kept).isEmpty()
+        assertThat(closed).isEqualTo(0)
     }
 
     @Test
