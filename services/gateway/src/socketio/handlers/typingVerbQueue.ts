@@ -57,11 +57,24 @@ import { SerialQueue } from '../utils/serial-queue';
  * socket qu'on lui passe — il reçoit un `socketId` et la liste des AUTRES
  * sockets du compte — et il est la rétractation de dernier recours : l'enfiler
  * derrière un `typing:start` en vol ferait partir sa diffusion APRÈS la sortie
- * des rooms, c'est-à-dire vers personne. Il reste donc en dehors, et c'est sans
- * danger : il balaie `activeTypers` pour CETTE socket, donc un démarrage encore
- * en vol qui écrira ensuite laisse une entrée que le prochain arrêt — ou la
- * déconnexion suivante — ramasse. Le pire cas est celui d'avant ce lot, borné
- * aux 15 s du filet client ; le cas NOMINAL, lui, est réparé.
+ * des rooms, c'est-à-dire vers personne.
+ *
+ * **Cette moitié-là est juste. La seconde était FAUSSE, et #24541 l'a mesuré.**
+ * Elle affirmait ici qu'un démarrage encore en vol laissait « une entrée que le
+ * prochain arrêt — ou la déconnexion suivante — ramasse », et que le pire cas
+ * restait borné aux 15 s du filet client. Il n'y a NI prochain arrêt NI
+ * déconnexion suivante : la socket est morte et son `socket.id` est unique à la
+ * connexion, donc plus aucun verbe ne portera cette clé. `activeTypers` n'ayant
+ * ni borne ni balayeur, l'entrée restait pour la vie du processus.
+ *
+ * Ce n'est donc pas la file qui ferme ce cas, mais une garde chez le verbe :
+ * `socketStillAlive` (`utils/socketStillAlive.ts`), interrogée juste avant
+ * l'écriture. La file garde l'ORDRE des verbes d'une socket vivante ; elle n'a
+ * jamais eu de prise sur ce qu'un verbe écrit après la mort de la sienne.
+ *
+ * > **La prémisse d'une décision est une affirmation comme les autres, y
+ * > compris quand elle accompagne un correctif juste.** Celle-ci a voyagé dans
+ * > le même commit qu'une garantie mesurée, et s'en est lue comme une seconde.
  */
 export class TypingVerbQueue {
   private readonly queue = new SerialQueue();

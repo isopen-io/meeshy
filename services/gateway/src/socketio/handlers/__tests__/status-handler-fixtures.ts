@@ -48,6 +48,13 @@ export function makeSocket(overrides: Record<string, any> = {}): Socket {
   // excluded) — mirrors the real Socket.IO BroadcastOperator API.
   return {
     id: SOCKET_ID,
+    // #24541 — `connected` est REQUIS par la garde de `_startInOrder`, et un
+    // défaut VRAI est le bon ici : ces suites exercent une socket vivante, donc
+    // leur comportement est celui d'avant le lot. La garde étant fail-closed
+    // sur la DÉCLARATION de la socket, une fabrique qui l'omettrait verrait
+    // chaque démarrage refusé — c'est le harnais qu'on complète, jamais la
+    // garde qu'on relâche (doctrine : `utils/socketStillAlive.ts`).
+    connected: true,
     // `leave` : la room est une AUTORISATION MISE EN CACHE, et `typing:start`
     // est le seul site qui repaie la vérification d'appartenance à chaque
     // événement — donc le seul qui puisse la révoquer sans coût (#5947).
