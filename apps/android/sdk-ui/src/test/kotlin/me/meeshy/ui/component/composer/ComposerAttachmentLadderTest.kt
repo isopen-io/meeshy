@@ -3,14 +3,17 @@ package me.meeshy.ui.component.composer
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.composer.ComposerAffordances
 import me.meeshy.sdk.composer.ComposerAttachmentPolicy
+import me.meeshy.sdk.model.composer.ComposerCapability
 import me.meeshy.sdk.model.composer.ComposerConfiguration
 import org.junit.Test
 
 /**
  * L'échelle du (+), devenue l'onglet « Plus » du tiroir (#21965, iOS `ComposerAttachmentLadder`) :
- * photothèque (sans bande des récents), fichier, contact, sondage, position. Une feature, une porte :
- * la caméra vit à l'angle de la plaque, le vocal au micro du champ, l'emoji dans son onglet, le sticker
- * dans la rangée d'outils (#22113). Sur une scène, le même tiroir sert la caméra et le sticker (#23034).
+ * photothèque (sans bande des récents), caméra quand l'hôte l'ouvre, fichier, contact, sondage, position, puis le
+ * sticker quand l'hôte sert sa feuille (#24429 : la barre sur une ligne n'a plus de rangée d'outils). La caméra garde
+ * trois chemins (G5) : sa tuile ici, l'icône photo du champ et l'appui long de (+) — la tuile est le seul VISIBLE quand
+ * l'icône photo cède sa place au texte ou à la langue. Le vocal vit au micro du champ, l'emoji dans son onglet (#22113).
+ * Sur une scène, le même tiroir sert la caméra et le sticker (#23034).
  */
 class ComposerAttachmentLadderTest {
 
@@ -48,10 +51,65 @@ class ComposerAttachmentLadderTest {
     }
 
     @Test
-    fun `ni caméra ni sticker ne redoublent leur porte dans l'échelle d'une conversation (#22113)`() {
+    fun `la caméra et le sticker n'ont de tuile que si l'hôte les ouvre (#22113, #24429)`() {
         val everything = ComposerAttachmentLadder.tiles(ComposerAttachmentPolicy.affordances(null), showPoll = true)
 
         assertThat(kinds(everything)).containsNoneOf(AttachmentTileKind.Camera, AttachmentTileKind.Sticker)
+    }
+
+    @Test
+    fun `#24429 G5 la caméra ouverte par l'hôte a sa tuile juste après la photothèque, dans l'ordre d'iOS`() {
+        val tiles = ComposerAttachmentLadder.tiles(ComposerAttachmentPolicy.affordances(null), showPoll = true, showCamera = true)
+
+        assertThat(kinds(tiles)).containsExactly(
+            AttachmentTileKind.Photo,
+            AttachmentTileKind.Camera,
+            AttachmentTileKind.File,
+            AttachmentTileKind.Contact,
+            AttachmentTileKind.Poll,
+            AttachmentTileKind.Location,
+        ).inOrder()
+        assertThat(tiles.single { it.kind == AttachmentTileKind.Camera }.colorHex).isEqualTo("F8B500")
+    }
+
+    @Test
+    fun `#24429 G5 la bande des récents retire la tuile Photos, jamais la tuile Caméra, qui ouvre l'échelle`() {
+        val tiles = ComposerAttachmentLadder.tiles(affordances(), hasRecentMediaStrip = true, showCamera = true)
+
+        assertThat(kinds(tiles).first()).isEqualTo(AttachmentTileKind.Camera)
+    }
+
+    @Test
+    fun `#24429 G5 sans droit de capture, ou un réglage qui ferme la caméra, aucune tuile Caméra`() {
+        assertThat(kinds(ComposerAttachmentLadder.tiles(affordances(images = false, videos = false), showCamera = true)))
+            .doesNotContain(AttachmentTileKind.Camera)
+        assertThat(kinds(ComposerAttachmentLadder.tiles(affordances(images = false, videos = true), showCamera = true)))
+            .contains(AttachmentTileKind.Camera)
+        val noCamera = ComposerConfiguration.CONVERSATION.without(ComposerCapability.CAMERA)
+        assertThat(kinds(ComposerAttachmentLadder.tiles(affordances(), showCamera = true, configuration = noCamera)))
+            .doesNotContain(AttachmentTileKind.Camera)
+    }
+
+    @Test
+    fun `#24429 la feuille de stickers servie, sa tuile ferme l'échelle d'une conversation, sa seule porte`() {
+        val tiles = ComposerAttachmentLadder.tiles(
+            ComposerAttachmentPolicy.affordances(null),
+            showPoll = true,
+            showCamera = true,
+            showSticker = true,
+        )
+
+        assertThat(kinds(tiles).last()).isEqualTo(AttachmentTileKind.Sticker)
+        assertThat(tiles.single { it.kind == AttachmentTileKind.Sticker }.colorHex).isEqualTo("6C5CE7")
+    }
+
+    @Test
+    fun `#24429 sans droit d'envoyer une image, ou un réglage qui ferme le sticker, aucune tuile Sticker`() {
+        assertThat(kinds(ComposerAttachmentLadder.tiles(affordances(images = false), showSticker = true)))
+            .doesNotContain(AttachmentTileKind.Sticker)
+        val noSticker = ComposerConfiguration.CONVERSATION.without(ComposerCapability.STICKER)
+        assertThat(kinds(ComposerAttachmentLadder.tiles(affordances(), showSticker = true, configuration = noSticker)))
+            .doesNotContain(AttachmentTileKind.Sticker)
     }
 
     @Test

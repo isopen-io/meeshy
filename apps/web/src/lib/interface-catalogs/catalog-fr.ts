@@ -917,6 +917,7 @@ const fr = {
   'story.action.views': 'Vues',
   'story.action.share': 'Envoyer',
   'story.action.save': 'Enregistrer',
+  'story.action.bookmark': 'Favori',
   'story.viewer.fullscreen.enter': 'Plein écran',
   'story.viewer.fullscreen.exit': 'Quitter le plein écran',
   'story.action.comments': 'Commentaires',

@@ -837,6 +837,35 @@ class ReelsViewModelTest {
     }
 
     @Test
+    fun `toggleLike of a reel outside the feed cache still goes through the durable queue`() = runTest {
+        coEvery { repository.toggleLike("r1") } returns false
+        val vm = viewModel(thread = listOf(reel("r1", likeCount = 3, isLikedByMe = false)))
+        vm.load()
+
+        vm.toggleLike("r1")
+
+        coVerify(exactly = 1) { repository.setLiked("r1", true) }
+        coVerify(exactly = 0) { repository.like(any()) }
+        coVerify(exactly = 0) { repository.unlike(any()) }
+        assertThat(vm.state.value.reels.single().isLiked).isTrue()
+        assertThat(vm.state.value.reels.single().likeCount).isEqualTo(4)
+    }
+
+    @Test
+    fun `unliking a reel outside the feed cache queues the unlike durably`() = runTest {
+        coEvery { repository.toggleLike("r1") } returns false
+        val vm = viewModel(thread = listOf(reel("r1", likeCount = 3, isLikedByMe = true)))
+        vm.load()
+
+        vm.toggleLike("r1")
+
+        coVerify(exactly = 1) { repository.setLiked("r1", false) }
+        coVerify(exactly = 0) { repository.unlike(any()) }
+        assertThat(vm.state.value.reels.single().isLiked).isFalse()
+        assertThat(vm.state.value.reels.single().likeCount).isEqualTo(2)
+    }
+
+    @Test
     fun `a live post-bookmarked only touches the reel it names`() = runTest {
         val vm = viewModel(thread = listOf(reel("r1", bookmarkCount = 1), reel("r2", bookmarkCount = 2)))
         vm.load()

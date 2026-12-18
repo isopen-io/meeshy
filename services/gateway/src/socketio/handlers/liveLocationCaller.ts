@@ -2,6 +2,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 import type { MeeshySocket as Socket } from '../typed-socket';
 import { getConnectedUser, type SocketUser } from '../utils/socket-helpers';
+import { socketStillAlive } from '../utils/socketStillAlive';
 
 /**
  * QUI APPELLE, et AU NOM DE QUELLE PARTICIPATION — les deux résolveurs que les
@@ -85,6 +86,10 @@ export async function resolveLiveLocationParticipantId(
 /**
  * L'APPELANT EST-IL ENCORE AU BOUT DU FIL ? (#23885)
  *
+ * La RÈGLE, sa polarité fail-closed et la mécanique de `connected` vivent dans
+ * `socketio/utils/socketStillAlive.ts` depuis #24541, qui en a trouvé le second
+ * appelant — la frappe. Ce qui reste ici est ce qui n'appartient qu'à ce verbe.
+ *
  * `handleLiveLocationStart` franchit SIX lectures asynchrones avant d'ouvrir sa
  * session, et `LocationHandler.handleSocketDisconnecting` est **synchrone** : il
  * se déclenche sur `disconnecting`, la dernière fenêtre où la socket est encore
@@ -93,22 +98,15 @@ export async function resolveLiveLocationParticipantId(
  * personne : aucune déconnexion ne la retire, et son unique fin de vie est sa
  * MINUTERIE — soit **jusqu'à huit heures de position FIGÉE** chez les pairs.
  *
- * **FAIL-CLOSED, sur la DÉCLARATION de la socket.** `connected` est toujours
- * posé sur une vraie instance Socket.IO ; le namespace (`io.sockets.sockets`)
- * dirait la même chose, mais un `?.` ou un `!== false` défensif ferait
- * disparaître la garde sous un double incomplet **sans qu'un témoin rougisse** —
- * ce que `__tests__/location-local-sockets.ts` interdit explicitement depuis
- * #23600, et qui reste vrai ici. Un harnais qui ne pose pas `connected` voit son
- * démarrage REFUSÉ : c'est le harnais qu'on complète, jamais la garde qu'on
- * relâche, et `__tests__/LocationHandler.deadSocketStart-23885.test.ts` fige la
- * mutation qui distingue les deux polarités.
- *
  * Sa PLACE fait partie de la garantie, et elle est prouvée par mutation : le
  * `stopped` qu'un démarrage relaie ferme la paire `(fil, compte)` sur toute la
  * grappe (#23721), donc refuser APRÈS l'avoir émis couperait le partage VIVANT
  * d'un second appareil sans rien ouvrir à la place — un défaut pire que celui
  * qu'on ferme. C'est aussi pourquoi elle ne vit pas dans `registry.open`.
+ *
+ * Un harnais qui ne pose pas `connected` voit son démarrage REFUSÉ — ce que
+ * `__tests__/location-local-sockets.ts` interdit explicitement depuis #23600, et
+ * qui reste vrai ici ; `__tests__/LocationHandler.deadSocketStart-23885.test.ts`
+ * fige la mutation qui distingue les deux polarités.
  */
-export function callerSocketStillAlive(socket: Pick<Socket, 'connected'>): boolean {
-  return socket.connected === true;
-}
+export const callerSocketStillAlive = socketStillAlive;

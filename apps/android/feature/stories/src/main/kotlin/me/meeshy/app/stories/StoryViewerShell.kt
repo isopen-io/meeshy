@@ -97,6 +97,7 @@ internal fun StoryViewerShell(
         viewModel.closeLanguageExplorer()
     }
     val holdPaused by viewModel.isHoldPaused.collectAsStateWithLifecycle()
+    val bookmark by viewModel.bookmark.collectAsStateWithLifecycle()
     val chromeVisible = StoryFullscreenChrome.chromeVisible(isFullscreen = cardMotion.fullscreen.enabled, isHeld = holdPaused)
     // Écrire un commentaire fait le silence (iOS StoryComposingFocus) : clavier ouvert sur le composeur épinglé.
     val isComposingFocus = keyboardVisible && commentThread != null && railPlan.pinsCommentComposer && slide != null && !state.isDismissed
@@ -245,6 +246,8 @@ internal fun StoryViewerShell(
                         reposts = state.repostCount,
                         reposted = state.hasReposted,
                         views = currentItem?.viewCount ?: 0,
+                        bookmarks = bookmark.count,
+                        bookmarked = bookmark.isBookmarked,
                     ),
                     taps = StoryRailTaps(
                         onSend = { rail.closeBars(); haptics.light(); actions.openSendTo() },
@@ -255,6 +258,7 @@ internal fun StoryViewerShell(
                         onComments = { rail.closeBars(); haptics.light(); chrome.showComments = true },
                         onToggleSound = { haptics.light(); viewModel.toggleMute() },
                         onSave = { rail.closeBars(); haptics.light(); videoExport.start(StoryExportMode.SAVE) },
+                        onBookmark = { rail.closeBars(); haptics.light(); viewModel.toggleBookmark() },
                     ),
                     emphasis = rememberStoryRailEmphasis(state, rail, chrome, commentThread, videoExport.busy),
                     reactionCount = state.reactionCount,
