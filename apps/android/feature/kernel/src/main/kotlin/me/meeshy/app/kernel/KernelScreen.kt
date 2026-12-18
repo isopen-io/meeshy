@@ -102,10 +102,7 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
     var settings by remember { mutableStateOf<KernelSettingsPage?>(null) }
     val homeState = rememberSaveableStateHolder()
     val thumbnails = remember(state.epoch) { KernelThumbnails() }
-    DisposableEffect(thumbnails) { onDispose { thumbnails.clear() } }
-    LaunchedEffect(thumbnails, state.openedCategories, library) {
-        thumbnails.retain(state.openedCategories, library)
-    }
+    KernelThumbnailRetention(thumbnails, state.openedCategories, library)
     LaunchedEffect(state.phase) {
         if (state.phase != KernelPhase.Open) {
             settings = null

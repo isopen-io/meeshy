@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -126,6 +127,17 @@ internal class KernelThumbnails {
 /** Écrase les pixels d'une image déchiffrée avant de la rendre au système. */
 internal fun Bitmap.eraseIfMutable() {
     if (isMutable && !isRecycled) eraseColor(android.graphics.Color.TRANSPARENT)
+}
+
+/**
+ * Le seul lien entre l'état publié du coffre et l'éviction des vignettes : un élément retiré ou un dossier refermé
+ * emporte les siennes dès que [library] ou [readable] le disent, une nouvelle ouverture ou la sortie de l'écran les
+ * emporte toutes.
+ */
+@Composable
+internal fun KernelThumbnailRetention(thumbnails: KernelThumbnails, readable: Set<KernelCategory>, library: KernelLibraryState) {
+    DisposableEffect(thumbnails) { onDispose { thumbnails.clear() } }
+    LaunchedEffect(thumbnails, readable, library) { thumbnails.retain(readable, library) }
 }
 
 @Composable
