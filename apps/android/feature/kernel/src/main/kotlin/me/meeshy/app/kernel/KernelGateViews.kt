@@ -1,6 +1,7 @@
 package me.meeshy.app.kernel
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -150,26 +151,28 @@ private fun pauseLabel(pauseMs: Long): String = when (pauseMs / HOUR_MS) {
 }
 
 @Composable
-internal fun problemLine(problem: KernelProblem): String = stringResource(
-    when (problem) {
-        KernelProblem.UNAVAILABLE -> R.string.kernel_error_unavailable
-        KernelProblem.LOCKED -> R.string.kernel_error_locked
-        KernelProblem.PASSWORD -> R.string.kernel_error_password
-        KernelProblem.CATEGORY_CLOSED -> R.string.kernel_error_categoryClosed
-        KernelProblem.DESTROYED -> R.string.kernel_error_destroyed
-        KernelProblem.GENERIC -> R.string.kernel_error_generic
-    },
-)
+internal fun problemLine(problem: KernelProblem): String = stringResource(problemRes(problem))
+
+@StringRes
+internal fun problemRes(problem: KernelProblem): Int = when (problem) {
+    KernelProblem.UNAVAILABLE -> R.string.kernel_error_unavailable
+    KernelProblem.LOCKED -> R.string.kernel_error_locked
+    KernelProblem.PASSWORD -> R.string.kernel_error_password
+    KernelProblem.CATEGORY_CLOSED -> R.string.kernel_error_categoryClosed
+    KernelProblem.DESTROYED -> R.string.kernel_error_destroyed
+    KernelProblem.GENERIC -> R.string.kernel_error_generic
+}
 
 @Composable
-internal fun categoryTitle(category: KernelCategory): String = stringResource(
-    when (category) {
-        KernelCategory.IMAGE -> R.string.kernel_category_image
-        KernelCategory.VIDEO -> R.string.kernel_category_video
-        KernelCategory.DOCUMENT -> R.string.kernel_category_document
-        KernelCategory.AUDIO -> R.string.kernel_category_audio
-    },
-)
+internal fun categoryTitle(category: KernelCategory): String = stringResource(categoryTitleRes(category))
+
+@StringRes
+internal fun categoryTitleRes(category: KernelCategory): Int = when (category) {
+    KernelCategory.IMAGE -> R.string.kernel_category_image
+    KernelCategory.VIDEO -> R.string.kernel_category_video
+    KernelCategory.DOCUMENT -> R.string.kernel_category_document
+    KernelCategory.AUDIO -> R.string.kernel_category_audio
+}
 
 /** N5 — l'écran plein, rouge sombre, avant l'essai qui détruirait le Kernel. */
 @Composable

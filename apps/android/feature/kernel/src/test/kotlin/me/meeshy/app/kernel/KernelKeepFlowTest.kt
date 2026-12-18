@@ -1,0 +1,191 @@
+package me.meeshy.app.kernel
+
+import com.google.common.truth.Truth.assertThat
+import java.io.ByteArrayInputStream
+import java.io.InputStream
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import me.meeshy.core.kernel.keep.KernelKeepRefusal
+import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.service.KernelServiceError
+import org.junit.After
+import org.junit.Test
+
+/**
+ * « Ajouter au Kernel » de toute l'application (#24445) : le verbe n'existe que pour un compte inscrit, un client OPAQUE
+ * et un Kernel servi ; les médias se lisent EN MÉMOIRE, bornés, tous ou aucun ; la feuille G6 ne s'empile pas.
+ */
+class KernelKeepFlowTest {
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @After
+    fun tearDown() {
+        appScope.cancel()
+    }
+
+    private fun bytes(size: Int) = ByteArray(size) { (it % 251).toByte() }
+
+    /** Un flux qui refuse d'être lu : une taille annoncée trop grande ne doit pas en toucher le premier octet. */
+    private object Untouchable : InputStream() {
+        override fun read(): Int = throw AssertionError("lu alors que la taille annoncée suffisait à refuser")
+    }
+
+    private val tenBytes: (Long?) -> KernelKeepRefusal? = { size -> KernelKeepRefusal.TOO_LARGE.takeIf { size != null && size > 10 } }
+
+    @Test
+    fun `a size announced beyond what the keep holds in memory is refused before the first byte`() {
+        val fetched = KernelKeepReader.read(Untouchable, declaredLength = 11, refusal = tenBytes)
+
+        assertThat(fetched).isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.TOO_LARGE))
+    }
+
+    @Test
+    fun `an unannounced size is refused as soon as the stream goes past the bound`() {
+        val fetched = KernelKeepReader.read(ByteArrayInputStream(bytes(11)), declaredLength = null, refusal = tenBytes)
+
+        assertThat(fetched).isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.TOO_LARGE))
+    }
+
+    @Test
+    fun `a stream longer than its announce is still bounded`() {
+        val fetched = KernelKeepReader.read(ByteArrayInputStream(bytes(11)), declaredLength = 4, refusal = tenBytes)
+
+        assertThat(fetched).isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.TOO_LARGE))
+    }
+
+    @Test
+    fun `a media cut before its announced size is refused rather than kept in half`() {
+        val fetched = KernelKeepReader.read(ByteArrayInputStream(bytes(6)), declaredLength = 9, refusal = tenBytes)
+
+        assertThat(fetched).isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE))
+    }
+
+    @Test
+    fun `what fits is read whole, announced or not`() {
+        val announced = KernelKeepReader.read(ByteArrayInputStream(bytes(9)), declaredLength = 9, refusal = tenBytes)
+        val unannounced = KernelKeepReader.read(ByteArrayInputStream(bytes(9)), declaredLength = null, refusal = tenBytes)
+
+        assertThat((announced as KernelKeepFetch.Read).bytes).isEqualTo(bytes(9))
+        assertThat((unannounced as KernelKeepFetch.Read).bytes).isEqualTo(bytes(9))
+    }
+
+    @Test
+    fun `the bound of the keep is a hundred megabytes, the size it can hold in memory`() {
+        assertThat(KernelKeepReader.read(Untouchable, declaredLength = 100L * 1024 * 1024 + 1))
+            .isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.TOO_LARGE))
+    }
+
+    @Test
+    fun `a batch is prepared whole, or not at all`() = runBlocking {
+        val fetched = mutableListOf<String>()
+        val outcome = KernelKeepPreparation.prepare(
+            requests = listOf(keepRequest("https://a/1.jpg"), keepRequest("https://a/2.jpg"), keepRequest("https://a/3.jpg")),
+            fetch = { request ->
+                fetched += request.url
+                if (request.url.endsWith("2.jpg")) KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE) else KernelKeepFetch.Read(bytes(4))
+            },
+            build = { _, request -> keptMedia(request.url.substringAfterLast('/')) },
+        )
+
+        assertThat(outcome).isEqualTo(KernelKeepPreparation.Outcome.Refused(KernelKeepRefusal.UNREADABLE))
+        assertThat(fetched).containsExactly("https://a/1.jpg", "https://a/2.jpg").inOrder()
+    }
+
+    private suspend fun available(parts: KeepParts, wait: Long = 2_000): Boolean =
+        withTimeoutOrNull(wait) { parts.coordinator.isAvailable.first { it } } ?: false
+
+    @Test
+    fun `a registered account with the opaque client and a served Kernel is offered the verb`() = runBlocking {
+        assertThat(available(KeepParts(HostGateway(), appScope))).isTrue()
+    }
+
+    @Test
+    fun `a guest, a build without the opaque client and an unserved Kernel never see the verb`() = runBlocking {
+        val unserved = HostGateway().apply { statusFailure = KernelServiceError.Unavailable }
+
+        assertThat(available(KeepParts(HostGateway(), appScope, account = FakeKeepAccount(null)), wait = 300)).isFalse()
+        assertThat(available(KeepParts(HostGateway(), appScope, clients = NoClient), wait = 300)).isFalse()
+        assertThat(available(KeepParts(unserved, appScope), wait = 300)).isFalse()
+    }
+
+    @Test
+    fun `keeping reads the media in memory, then presents the sheet with them, taken once`() = runBlocking {
+        val fetcher = MapFetcher(
+            mapOf(
+                "https://cdn.meeshy.me/a.jpg" to KernelKeepFetch.Read(bytes(8)),
+                "https://cdn.meeshy.me/b" to KernelKeepFetch.Read(bytes(8)),
+            ),
+        )
+        val parts = KeepParts(HostGateway(), appScope, fetcher = fetcher)
+        assertThat(available(parts)).isTrue()
+        val sheet = async(start = CoroutineStart.UNDISPATCHED) { parts.navigator.navigation.first() }
+
+        parts.coordinator.keep(listOf(keepRequest("https://cdn.meeshy.me/a.jpg", name = "a.jpg"), keepRequest("https://cdn.meeshy.me/b", mimeType = "image/*")))
+
+        assertThat(withTimeout(2_000) { sheet.await() }).isEqualTo(KernelKeepNavigation.SHEET)
+        val batch = parts.coordinator.take()
+        assertThat(batch?.items?.map { it.name }).containsExactly("a.jpg", "Photo 2026-12-18 09.41.07.jpg").inOrder()
+        assertThat(batch?.items?.map { it.category }).containsExactly(KernelCategory.IMAGE, KernelCategory.IMAGE)
+        assertThat(parts.coordinator.take()).isNull()
+    }
+
+    @Test
+    fun `a media that cannot be read says so and opens nothing`() = runBlocking {
+        val parts = KeepParts(HostGateway(), appScope)
+        assertThat(available(parts)).isTrue()
+
+        parts.coordinator.keep(listOf(keepRequest("https://cdn.meeshy.me/gone.jpg")))
+
+        withTimeout(2_000) { while (parts.announcer.refusals.isEmpty()) delay(10) }
+        assertThat(parts.announcer.refusals).containsExactly(KernelKeepRefusal.UNREADABLE)
+        assertThat(parts.coordinator.take()).isNull()
+    }
+
+    @Test
+    fun `without the verb nothing is read`() = runBlocking {
+        val fetcher = MapFetcher(emptyMap())
+        val parts = KeepParts(HostGateway(), appScope, account = FakeKeepAccount(null), fetcher = fetcher)
+
+        parts.coordinator.keep(listOf(keepRequest("https://cdn.meeshy.me/a.jpg")))
+        delay(50)
+
+        assertThat(fetcher.reads.get()).isEqualTo(0)
+        assertThat(parts.announcer.anything).isFalse()
+    }
+
+    @Test
+    fun `a sheet already on screen does not stack a second one`() = runBlocking {
+        val parts = KeepParts(HostGateway(), appScope)
+        parts.coordinator.take()
+        val sheet = async(start = CoroutineStart.UNDISPATCHED) { withTimeoutOrNull(200) { parts.navigator.navigation.first() } }
+
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("late.jpg"))))
+
+        assertThat(sheet.await()).isNull()
+        parts.coordinator.sheetClosed()
+        assertThat(parts.coordinator.take()).isNull()
+    }
+
+    @Test
+    fun `signing out forgets the batch waiting for its sheet`() = runBlocking {
+        val parts = KeepParts(HostGateway(), appScope)
+        assertThat(available(parts)).isTrue()
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("mine.jpg"))))
+
+        parts.account.state.value = null
+
+        withTimeout(2_000) { while (parts.coordinator.isAvailable.value) delay(10) }
+        delay(100)
+        assertThat(parts.coordinator.take()).isNull()
+    }
+}

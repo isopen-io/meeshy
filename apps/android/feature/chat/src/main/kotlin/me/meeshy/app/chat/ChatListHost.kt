@@ -40,6 +40,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import me.meeshy.sdk.model.PlainSignalAdmission
 import me.meeshy.sdk.model.selection.MessageSelection
 import me.meeshy.ui.component.kit.MeeshyStatusCapsuleKind
+import me.meeshy.ui.component.kernel.LocalKernelKeep
+import me.meeshy.ui.component.kernel.kernelKeepOffered
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -402,6 +404,9 @@ internal fun ChatListHost(
     val storageAccess = rememberPermissionFlow()
     PermissionFlowHost(storageAccess)
     val saveToGallery = rememberSaveToGallery()
+    val kernelKeep = LocalKernelKeep.current
+    // #24445 — une pièce d'une conversation chiffrée n'a pas d'adresse en clair : le réseau n'en sert que le chiffré.
+    val kernelOffered = kernelKeepOffered() && !state.isEndToEnd
     pieceOverlay?.let { overlay ->
         MessagePieceOverlay(
             model = overlay,
@@ -419,6 +424,10 @@ internal fun ChatListHost(
                         }
                     }
                 }
+            },
+            kernelOffered = kernelOffered,
+            onKeepInKernel = { attachmentId ->
+                overlay.pages.firstOrNull { it.attachmentId == attachmentId }?.kernelKeepRequest?.let { kernelKeep.keep(listOf(it)) }
             },
             onForward = { attachmentId -> actions.openForwardPiece(overlay.messageId, attachmentId) },
             onDelete = { attachmentId -> actions.onPieceDelete(overlay.messageId, attachmentId) },

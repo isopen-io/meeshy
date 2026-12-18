@@ -1,0 +1,88 @@
+package me.meeshy.app.kernel
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.launch
+import me.meeshy.core.kernel.screen.KernelRootLaw
+import me.meeshy.core.kernel.vault.KernelCreateOutcome
+import me.meeshy.core.kernel.vault.KernelPhase
+import me.meeshy.core.kernel.vault.KernelUnlockOutcome
+import me.meeshy.core.kernel.vault.KernelVault
+import me.meeshy.core.kernel.vault.KernelVaultState
+import me.meeshy.feature.kernel.R
+
+/** Ce que le parcours du coffre demande à son hôte : les écritures vont au bout sur la portée du coffre. */
+internal class KernelFlowActions(
+    val create: suspend (String) -> KernelCreateOutcome,
+    val unlock: suspend (String) -> KernelUnlockOutcome?,
+    val destroy: suspend (String) -> Boolean,
+    val pauseElapsed: suspend () -> Unit,
+    val retry: () -> Unit,
+    val leave: () -> Unit,
+)
+
+/**
+ * Le coffre tant qu'on n'y est pas — destruction demandée, assistant, porte, pause, Kernel détruit —, UN parcours que
+ * My Kernel et la feuille « Ajouter au Kernel » partagent (miroir de `KernelRootView` d'iOS, que la feuille G6 monte
+ * aussi). [open] rend ce que chacun montre une fois dedans, et reçoit de quoi demander la destruction.
+ *
+ * L'hôte de la destruction (N14) est hissé au-dessus de la phase : il reste composé quand la destruction referme le
+ * coffre (Open → Loading → Destroyed) — relecture de la PR #24478.
+ */
+@Composable
+internal fun KernelVaultFlow(
+    vault: KernelVault,
+    state: KernelVaultState,
+    settingUp: Boolean,
+    onSettingUp: (Boolean) -> Unit,
+    actions: KernelFlowActions,
+    open: @Composable (requestDestroy: () -> Unit) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var destroying by remember { mutableStateOf(false) }
+    val requestDestroy = remember { { destroying = true } }
+    if (destroying) {
+        KernelDestroyConfirm(
+            isWorking = state.isWorking,
+            problem = state.lastError,
+            onDestroy = actions.destroy,
+            onClose = { destroying = false },
+        )
+        return
+    }
+    if (KernelRootLaw.showsSetup(state.phase, settingUp)) {
+        KernelSetup(
+            onCreate = { code -> actions.create(code).also { if (it != KernelCreateOutcome.FAILED) onSettingUp(false) } },
+            onClose = actions.leave,
+        )
+        return
+    }
+    when (val phase = state.phase) {
+        KernelPhase.Loading, KernelPhase.Intro -> KernelLoading(stringResource(R.string.kernel_loading))
+        KernelPhase.Unavailable -> KernelMessage(stringResource(R.string.kernel_unavailable))
+        is KernelPhase.Failed -> KernelMessage(problemLine(phase.problem), onRetry = actions.retry)
+        is KernelPhase.Locked -> KernelUnlockGate(
+            info = phase.info,
+            statusReads = state.statusReads,
+            isWorking = state.isWorking,
+            createdWhileLeaving = state.createdWhileLeaving,
+            creationUnconfirmed = state.creationUnconfirmed,
+            onUnlock = actions.unlock,
+            onCancel = actions.leave,
+        )
+        is KernelPhase.PausedUntil -> KernelLockout(
+            untilEpochMs = phase.untilEpochMs,
+            failures = phase.failures,
+            now = vault::now,
+            onElapsed = { scope.launch { actions.pauseElapsed() } },
+            onDestroyRequest = requestDestroy,
+        )
+        is KernelPhase.Destroyed -> KernelDestroyed(phase.atEpochMs, phase.byFailures, onRecreate = { onSettingUp(true) })
+        KernelPhase.Open -> open(requestDestroy)
+    }
+}
