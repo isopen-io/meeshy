@@ -92,6 +92,22 @@ const textOf = (page, selector) => page.$eval(selector, (el) => (el.textContent 
 const settle = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
 /**
+ * UNE CIBLE SE MESURE AU REPOS, jamais pendant son entrée (#18318). Une pastille
+ * cochée entre par un rebond (échelle 0,85 → 1) et `getBoundingClientRect` lit la
+ * boîte TRANSFORMÉE : mesurée au premier rendu, une cible de 44 rendait 37. On
+ * attend donc que plus rien ne s'anime sous `selector` ; un délai dépassé rend
+ * `false`, et le témoin qui suit le dit au lieu de mesurer une image d'entrée.
+ */
+const animationsAtRest = (page, selector) =>
+  page
+    .waitForFunction(
+      (sel) => [...document.querySelectorAll(sel)].every((root) => root.getAnimations({ subtree: true }).every((animation) => animation.playState !== 'running')),
+      selector,
+      { timeout: 3000 },
+    )
+    .then(() => true, () => false);
+
+/**
  * LES CIBLES DU RELEVÉ AU REPOS — la mesure elle-même vit dans
  * `lib/reach-at-rest.mjs`, SITE UNIQUE depuis #7040.
  *
@@ -638,6 +654,7 @@ try {
         (await page.getAttribute('[data-community-new-members-chosen="u-bruno"]', 'aria-label')) === 'Retirer Bruno Laurent',
         `${label} : et sa pastille dit comment la retirer`,
       );
+      check(await animationsAtRest(page, '[data-community-new-members]'), `${label} : « Ajouter des membres » se pose au repos avant d'être mesuré`);
       const memberTargets = await page.$$eval('[data-community-new-members] button', (els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
       check(memberTargets.every((h) => h >= 44), `${label} : chaque cible d'« Ajouter des membres » fait au moins 44 — ${JSON.stringify(memberTargets)}`);
       await capture(page, `communaute-creation-membres-${slug}`);
