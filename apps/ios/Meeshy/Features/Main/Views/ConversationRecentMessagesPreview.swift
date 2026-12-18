@@ -193,26 +193,30 @@ enum ConversationPreviewRenderer {
         BubbleSkin.resolve(Self.appearance(for: conversation), isDark: isDark)
     }
 
-    /// Le fond que le fil peint sous ses bulles, et l'accent de son motif.
+    /// Le fond que le fil peint sous ses bulles, l'accent de son motif, et
+    /// s'il se peint PAR-DESSUS la carte.
     struct Backdrop: Equatable {
         let resolution: ConversationBackgroundResolution
         let accentHex: String
+        /// Décidé par le fond CHOISI, jamais par la résolution (#24350, comme
+        /// la carte d'aperçu du web) : sans choix lisible, le fil peint le fond
+        /// signature de son type, et la carte garde son propre fond (dégradé
+        /// et halos à l'accent).
+        let paintsOverTheCard: Bool
 
-        /// Signature : la carte garde son propre fond (dégradé et halos à
-        /// l'accent), la version réduite du fond animé du fil.
-        static let card = Backdrop(resolution: .signature, accentHex: MeeshyColors.brandPrimaryHex)
-
-        var paintsOverTheCard: Bool { resolution != .signature }
+        static let card = Backdrop(resolution: .signature, accentHex: MeeshyColors.brandPrimaryHex, paintsOverTheCard: false)
     }
 
     /// Le fond RÉSOLU de la conversation (#11231) — couleur, motif ou photo —,
     /// par la même résolution que le fil (`ConversationBackgroundResolution`) :
-    /// un choix illisible retombe sur la carte, jamais sur un vide.
+    /// sans choix, ou pour un choix illisible, la carte garde le sien.
     static func backdrop(for conversation: Conversation, computedAccentHex: String, isDark: Bool) -> Backdrop {
         let chosen = Self.appearance(for: conversation)
+        let painted = ConversationBackgroundResolution.chosen(chosen, isDark: isDark)
         return Backdrop(
-            resolution: ConversationBackgroundResolution.resolve(chosen, isDark: isDark),
-            accentHex: ConversationBackgroundResolution.effectiveAccentHex(chosen, computedHex: computedAccentHex, isDark: isDark)
+            resolution: painted ?? ConversationBackgroundResolution.typeSignature(conversation.type),
+            accentHex: ConversationBackgroundResolution.effectiveAccentHex(chosen, computedHex: computedAccentHex, isDark: isDark),
+            paintsOverTheCard: painted != nil
         )
     }
 

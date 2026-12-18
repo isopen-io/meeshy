@@ -4,17 +4,23 @@ import MeeshyUI
 
 // MARK: - Le fond du fil, choisi par le lecteur (#10631, spec §§ 5.4, 8.2)
 //
-// Signature (le défaut, et tout ce qui ne se lit pas) = `ConversationAnimatedBackground`
-// INCHANGÉ. Sinon : un modèle `AppearanceDesignView` (catalogue embarqué ⇒ premier
-// rendu sans réseau), une couleur unie de la gamme, ou une photo de la conversation
-// avec voile et flou. Le choix arrive de trois sources — la valeur de navigation, le
-// choix local et l'écho d'un autre appareil — par le relais `ConversationAppearanceChange`.
+// Sans choix, et pour tout ce qui ne se lit pas : le fond signature du TYPE de la
+// conversation (#24350, catalogue embarqué ⇒ premier rendu sans réseau), puis le
+// dégradé `ConversationAnimatedBackground` seulement si ce modèle manque. Sinon : un
+// modèle `AppearanceDesignView`, une couleur unie de la gamme, ou une photo de la
+// conversation avec voile et flou. Le choix arrive de trois sources — la valeur de
+// navigation, le choix local et l'écho d'un autre appareil — par le relais
+// `ConversationAppearanceChange`. Une tuile droite DÉRIVE sous le fil (#24363) : la
+// liste écrit sa course dans `drift`, la couche UIKit du motif la suit sans qu'aucun
+// body ne se réévalue ; « Réduire les animations » la garde fixe.
 
 struct ConversationBackgroundView: View {
     let conversationId: String
     let signature: ConversationBackgroundConfig
     /// La pièce jointe d'un identifiant, parmi les messages déjà chargés du fil (jamais un chargement).
     let knownAttachment: (String) -> MeeshyMessageAttachment?
+    /// La course que la liste du fil écrit à chaque image (`ThreadBackdropDepth`) ; `nil` : le fond reste fixe.
+    let drift: AppearanceTileDriftSource?
 
     @State private var appearance: ConversationAppearance?
     @State private var photo: ConversationBackgroundPhoto?
@@ -22,6 +28,8 @@ struct ConversationBackgroundView: View {
     /// Suivi en direct par la politique média (#9880) : l'économie d'énergie ou une chaleur sérieuse fige la couche Lottie sur-le-champ.
     @State private var decorationSuspended = !MediaPolicyMonitor.shared.policy.animatesDecoration
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     /// #16264 — le fond d'un pack non embarqué se repeint dès son contrat arrivé.
     @StateObject private var servedAppearance = ServedAppearanceRefresh()
     @State private var firstRender = ConversationFirstRenderMark()
@@ -30,20 +38,27 @@ struct ConversationBackgroundView: View {
         conversationId: String,
         initialAppearance: ConversationAppearance?,
         signature: ConversationBackgroundConfig,
-        knownAttachment: @escaping (String) -> MeeshyMessageAttachment? = { _ in nil }
+        knownAttachment: @escaping (String) -> MeeshyMessageAttachment? = { _ in nil },
+        drift: AppearanceTileDriftSource? = nil
     ) {
         self.conversationId = conversationId
         self.signature = signature
         self.knownAttachment = knownAttachment
+        self.drift = drift
         _appearance = State(initialValue: ConversationAppearanceChange.latest(for: conversationId) ?? initialAppearance)
     }
 
     private var isDark: Bool { signature.isDarkMode }
 
     private var resolution: ConversationBackgroundResolution {
-        let resolved = ConversationBackgroundResolution.resolve(appearance, isDark: isDark)
-        if case .photo = resolved, photoLoadFailed { return .signature }
+        let resolved = ConversationBackgroundResolution.resolve(appearance, conversationType: signature.conversationType, isDark: isDark)
+        if case .photo = resolved, photoLoadFailed { return ConversationBackgroundResolution.typeSignature(signature.conversationType) }
         return resolved
+    }
+
+    /// La source de dérive que le motif suit : aucune sous « Réduire les animations ».
+    private var motifDrift: AppearanceTileDriftSource? {
+        ThreadBackdropDepth.drift(drift, reduceMotion: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion))
     }
 
     var body: some View {
@@ -78,7 +93,8 @@ struct ConversationBackgroundView: View {
             AppearanceDesignView(
                 design: design,
                 isDark: isDark,
-                accentHex: ConversationBackgroundResolution.effectiveAccentHex(appearance, computedHex: signature.accentHex, isDark: isDark)
+                accentHex: ConversationBackgroundResolution.effectiveAccentHex(appearance, computedHex: signature.accentHex, isDark: isDark),
+                drift: motifDrift
             )
             .equatable()
             .overlay {
@@ -152,7 +168,7 @@ struct ConversationBackgroundView: View {
             guard await ConversationBackgroundPhotoProbe.live.fallsBackToSignature(attachmentId: attachmentId),
                   ConversationBackgroundPhotoVerdict.settles(
                       probed: attachmentId,
-                      current: ConversationBackgroundResolution.resolve(appearance, isDark: isDark)
+                      current: ConversationBackgroundResolution.resolve(appearance, conversationType: signature.conversationType, isDark: isDark)
                   ) else { return }
             photoLoadFailed = true
         }
