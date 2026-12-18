@@ -7,7 +7,9 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.call.CallQualityTick
 import me.meeshy.sdk.model.call.CallVideoBudget
+import me.meeshy.sdk.model.call.CallVideoEncodingLadder
 import me.meeshy.sdk.model.call.ThermalState
+import me.meeshy.sdk.model.call.VideoQualityLevel
 import me.meeshy.sdk.model.call.screenshare.VideoDegradation
 import org.junit.Test
 
@@ -33,9 +35,9 @@ class CallVideoEncodingControllerTest {
             nowSeconds = { now },
         )
 
-        fun tick(atSeconds: Double, rttMs: Double, lossPercent: Double = 0.0) {
+        fun tick(atSeconds: Double, rttMs: Double, lossPercent: Double = 0.0, bweBps: Int = 0) {
             now = atSeconds
-            ticks.tryEmit(CallQualityTick((atSeconds * 1000).toLong(), rttMs, lossPercent, 0.0, 0L, 0L))
+            ticks.tryEmit(CallQualityTick((atSeconds * 1000).toLong(), rttMs, lossPercent, 0.0, 0L, 0L, availableOutgoingBitrateBps = bweBps))
         }
     }
 
@@ -87,6 +89,54 @@ class CallVideoEncodingControllerTest {
         rig.tick(6.0, rttMs = 900.0)
 
         assertThat(rig.survival).isEmpty()
+        rig.controller.end()
+    }
+
+    @Test
+    fun `a bandwidth estimate of 900 kbps after warm-up drops the encoder to the 480p tier`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig()
+        rig.controller.begin(backgroundScope, wantsVideo = true)
+
+        rig.tick(35.0, rttMs = 40.0, bweBps = 900_000)
+
+        assertThat(rig.applied.single().first).isEqualTo(CallVideoEncodingLadder.forLevel(VideoQualityLevel.FAIR, ThermalState.NOMINAL))
+        rig.controller.end()
+    }
+
+    @Test
+    fun `the bandwidth estimate is ignored during the first 30 seconds`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig()
+        rig.controller.begin(backgroundScope, wantsVideo = true)
+
+        rig.tick(25.0, rttMs = 40.0, bweBps = 900_000)
+
+        assertThat(rig.applied).isEmpty()
+        rig.controller.end()
+    }
+
+    @Test
+    fun `the bandwidth estimate is ignored while the camera is not sending`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig()
+        rig.controller.begin(backgroundScope, wantsVideo = false)
+
+        rig.tick(35.0, rttMs = 40.0, bweBps = 900_000)
+
+        assertThat(rig.applied).isEmpty()
+        rig.controller.end()
+    }
+
+    @Test
+    fun `the lower of the two sources wins, and a level changes at most once per 5 seconds`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig()
+        rig.controller.begin(backgroundScope, wantsVideo = true)
+
+        rig.tick(35.0, rttMs = 40.0, bweBps = 900_000)
+        rig.tick(37.0, rttMs = 40.0, bweBps = 3_000_000)
+        assertThat(rig.applied).hasSize(1)
+
+        rig.tick(41.0, rttMs = 40.0, bweBps = 3_000_000)
+        assertThat(rig.applied).hasSize(2)
+        assertThat(rig.applied.last().first).isEqualTo(CallVideoEncodingLadder.forLevel(VideoQualityLevel.EXCELLENT, ThermalState.NOMINAL))
         rig.controller.end()
     }
 }

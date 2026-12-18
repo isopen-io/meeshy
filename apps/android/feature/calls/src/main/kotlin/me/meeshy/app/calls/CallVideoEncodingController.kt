@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import me.meeshy.sdk.model.call.AdaptiveBitrateLaw
 import me.meeshy.sdk.model.call.CallQualityTick
 import me.meeshy.sdk.model.call.CallVideoBudget
 import me.meeshy.sdk.model.call.CallVideoEncodingLadder
@@ -31,10 +32,12 @@ internal class CallVideoEncodingController(
     private var ladder = CallVideoEncodingLadder()
     private var userWantsVideo = false
     private var job: Job? = null
+    private var monitorStartSeconds = 0.0
 
     fun begin(scope: CoroutineScope, wantsVideo: Boolean) {
         end()
         userWantsVideo = wantsVideo
+        monitorStartSeconds = nowSeconds()
         job = ticks.onEach(::onTick).launchIn(scope)
     }
 
@@ -57,8 +60,15 @@ internal class CallVideoEncodingController(
     }
 
     private fun onTick(tick: CallQualityTick) {
-        val sample = VideoQualityLevel.from(tick.rttMs, tick.packetLossPercent / PERCENT)
-        val step = ladder.recording(sample, thermal(), nowSeconds(), userWantsVideo)
+        val now = nowSeconds()
+        val heuristic = VideoQualityLevel.from(tick.rttMs, tick.packetLossPercent / PERCENT)
+        val sample = AdaptiveBitrateLaw.effectiveLevel(
+            heuristic = heuristic,
+            availableOutgoingBitrateBps = tick.availableOutgoingBitrateBps,
+            isSendingVideo = userWantsVideo,
+            secondsSinceMonitorStart = now - monitorStartSeconds,
+        )
+        val step = ladder.recording(sample, thermal(), now, userWantsVideo)
         ladder = step.ladder
         if (step.reapply) apply(ladder.budget, ladder.isFrozen)
         if (step.frozenChanged) onSurvivalFloor(ladder.isFrozen)
