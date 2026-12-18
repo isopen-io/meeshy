@@ -6,36 +6,50 @@ import MeeshySDK
 // L'orchestration « quel fond, quand » est APP-SIDE (SDK Purity) : le SDK porte
 // le contrat et le peintre agnostique, cette résolution décide. Pure et sans
 // SwiftUI : un fond ne se résout jamais en erreur — ce qui ne se lit pas retombe
-// sur Signature, sans spinner.
+// sur le fond signature du TYPE de la conversation (#24350, miroir de
+// `defaultWallpaperFor`), et sur le dégradé Signature d'origine seulement si ce
+// modèle manque au catalogue. Sans spinner.
 
 enum ConversationBackgroundResolution: Equatable {
+    /// Le dégradé animé d'origine : le dernier repli, quand le fond signature du type manque au catalogue.
     case signature
     case design(AppearanceDesign)
     case solid(hex: String)
     case photo(attachmentId: String, veil: Double, blur: Int)
 
-    /// Un modèle d'un pack NON embarqué se lit dans son contrat servi (#16264), s'il est sur l'appareil.
-    static func resolve(_ appearance: ConversationAppearance?, isDark: Bool, catalog: AppearanceCatalog = .shared,
+    /// Le fond peint : le choix lisible de la conversation, sinon le fond signature de son type.
+    static func resolve(_ appearance: ConversationAppearance?, conversationType: Conversation.ConversationType, isDark: Bool,
+                        catalog: AppearanceCatalog = .shared,
                         served: any ServedAppearanceProviding = ServedAppearanceStore.shared) -> ConversationBackgroundResolution {
-        guard let appearance else { return .signature }
+        chosen(appearance, isDark: isDark, catalog: catalog, served: served) ?? typeSignature(conversationType, catalog: catalog)
+    }
+
+    /// Le fond que la conversation a CHOISI, s'il se lit ; `nil` sans choix (Signature), pour un modèle
+    /// inconnu ou une couleur hors gamme. Un modèle d'un pack NON embarqué se lit dans son contrat servi
+    /// (#16264), s'il est sur l'appareil.
+    static func chosen(_ appearance: ConversationAppearance?, isDark: Bool, catalog: AppearanceCatalog = .shared,
+                       served: any ServedAppearanceProviding = ServedAppearanceStore.shared) -> ConversationBackgroundResolution? {
+        guard let appearance else { return nil }
         switch appearance.background {
         case .signature:
-            return .signature
+            return nil
         case .design(let pack, let design):
-            guard let found = catalog.wallpaper(pack: pack, design: design) ?? served.wallpaper(pack: pack, design: design) else {
-                return .signature
-            }
-            return .design(found)
+            return (catalog.wallpaper(pack: pack, design: design) ?? served.wallpaper(pack: pack, design: design)).map { ConversationBackgroundResolution.design($0) }
         case .solid(let color):
-            guard let surface = catalog.gamut.surface(color, scheme: isDark ? .dark : .light) else { return .signature }
-            return .solid(hex: surface)
+            return catalog.gamut.surface(color, scheme: isDark ? .dark : .light).map { ConversationBackgroundResolution.solid(hex: $0) }
         case .photo(let attachmentId, let veil, let blur):
             return .photo(attachmentId: attachmentId, veil: veil, blur: blur)
         }
     }
 
+    /// Le fond signature d'un type de conversation (Prisme pour un direct, Bulles pour un groupe…) ;
+    /// un type que le catalogue ne nomme pas se lit comme un direct. `.signature` si le modèle manque.
+    static func typeSignature(_ conversationType: Conversation.ConversationType, catalog: AppearanceCatalog = .shared) -> ConversationBackgroundResolution {
+        catalog.defaultWallpaper(forConversationType: conversationType.rawValue).map { ConversationBackgroundResolution.design($0) } ?? .signature
+    }
+
     /// Le fond choisi est un modèle d'un pack non embarqué dont le contrat n'est pas encore sur l'appareil :
-    /// le fil le charge (Signature en attendant, jamais un spinner).
+    /// le fil le charge (le fond signature du type en attendant, jamais un spinner).
     static func needsServedWallpaper(_ appearance: ConversationAppearance?, catalog: AppearanceCatalog = .shared,
                                      served: any ServedAppearanceProviding = ServedAppearanceStore.shared) -> Bool {
         guard case .design(let pack, let design)? = appearance?.background else { return false }

@@ -86,6 +86,19 @@ class ConversationAppearanceViewModelTest {
     }
 
     @Test
+    fun `le type de la conversation se lit de sa ligne, pour peindre son fond signature`() = runTest(dispatcher) {
+        val f = fixture()
+        assertThat(f.vm.state.value.conversationType).isNull()
+        f.vm.start("c1")
+        advanceUntilIdle()
+        assertThat(f.vm.state.value.conversationType).isEqualTo("direct")
+
+        f.stream.value = f.stream.value!!.copy(type = "broadcast")
+        advanceUntilIdle()
+        assertThat(f.vm.state.value.conversationType).isEqualTo("broadcast")
+    }
+
+    @Test
     fun `un choix s applique aussitot puis s ecrit une seule fois`() = runTest(dispatcher) {
         val f = fixture()
         f.vm.start("c1")

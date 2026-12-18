@@ -15,6 +15,10 @@ public protocol MessageServiceProviding: Sendable {
     func listMedia(conversationId: String, kinds: [ConversationMediaKind], query: String?, before: String?, limit: Int, languages: [String]?) async throws -> MessagesAPIResponse
     func send(conversationId: String, request: SendMessageRequest) async throws -> SendMessageResponseData
     func edit(messageId: String, content: String) async throws -> APIMessage
+    /// #24359 (H2) — l'édition déclare aussi la langue du message. `nil` ⇒ la
+    /// langue n'est pas réécrite. Requirement séparée avec défaut, comme
+    /// `delete(reason:)` : un double qui ne la surcharge pas reste conforme.
+    func edit(messageId: String, content: String, originalLanguage: String?) async throws -> APIMessage
     func delete(conversationId: String, messageId: String) async throws
     /// #11151 — le retrait du message d'un AUTRE porte son motif. Requirement
     /// séparée avec défaut : un double qui ne la surcharge pas reste conforme.
@@ -27,6 +31,11 @@ public protocol MessageServiceProviding: Sendable {
 }
 
 public extension MessageServiceProviding {
+    func edit(messageId: String, content: String, originalLanguage: String?) async throws -> APIMessage {
+        guard originalLanguage == nil else { throw APIError.serverError(501, "edit(originalLanguage:) not implemented by \(Self.self)") }
+        return try await edit(messageId: messageId, content: content)
+    }
+
     func delete(conversationId: String, messageId: String, reason: String?) async throws {
         guard reason == nil else { throw APIError.serverError(501, "delete(reason:) not implemented by \(Self.self)") }
         try await delete(conversationId: conversationId, messageId: messageId)
@@ -222,8 +231,13 @@ public final class MessageService: MessageServiceProviding, AfterReadConsuming, 
     }
 
     public func edit(messageId: String, content: String) async throws -> APIMessage {
-        struct EditBody: Encodable { let content: String }
-        let response: APIResponse<APIMessage> = try await api.put(MessagesEndpoint.byMessageId(messageId: messageId), body: EditBody(content: content))
+        try await edit(messageId: messageId, content: content, originalLanguage: nil)
+    }
+
+    public func edit(messageId: String, content: String, originalLanguage: String?) async throws -> APIMessage {
+        struct EditBody: Encodable { let content: String; let originalLanguage: String? }
+        let body = EditBody(content: content, originalLanguage: originalLanguage)
+        let response: APIResponse<APIMessage> = try await api.put(MessagesEndpoint.byMessageId(messageId: messageId), body: body)
         return response.data
     }
 

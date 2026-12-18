@@ -26,10 +26,11 @@ nonisolated struct ComposerPanelHandleTrack: Equatable, Sendable {
         self.translation = translation
     }
 
-    /// La hauteur sous le doigt : entre une rangée de vignettes et la grande détente.
+    /// La hauteur sous le doigt : entre une rangée de vignettes et la plus haute que le doigt
+    /// porte (`ComposerPanelDetents.reach`) — la grande, ou la fenêtre quand la galerie est offerte.
     func height(from detent: ComposerPanelDetent, in detents: ComposerPanelDetents) -> CGFloat {
         let floor = min(ComposerPanelHandleLaw.minimumHeight, detents.compact)
-        return min(max(detents.height(detent) - translation, floor), detents.height(.large))
+        return min(max(detents.height(detent) - translation, floor), detents.reach(from: detent))
     }
 
     /// Décide, puis rend la poignée à zéro : la détente choisie prend le relais.

@@ -5,6 +5,7 @@
  * #4284. Point d'entrée : messages.ts.
  */
 import { FastifyInstance } from 'fastify';
+import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { UnifiedAuthRequest } from '../middleware/auth.js';
 import { attachmentMediaSelect, attachmentProtectionSelect, MESSAGE_ATTACHMENT_ORDER } from '../services/attachments/attachmentIncludes';
 import { emitMentionCreated } from '../socketio/emitMentionCreated';
@@ -64,6 +65,7 @@ import { messageRefusesPlainErasure, SIGNAL_CHANNEL_REFUSAL } from '../services/
 
 interface UpdateMessageBody {
   content?: string;
+  originalLanguage?: string;
   isEdited?: boolean;
 }
 
@@ -146,7 +148,13 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
   }, async (request, reply) => {
     try {
       const { messageId } = request.params;
-      const { content } = request.body;
+      const { content, originalLanguage: claimedLanguage } = request.body;
+      // #24359 (H2) — la langue DÉCLARÉE à l'édition, canonicalisée comme sur la
+      // jumelle `PUT /conversations/:id/messages/:messageId` ; absente, la
+      // colonne n'est pas réécrite.
+      const declaredLanguage = claimedLanguage === undefined
+        ? undefined
+        : normalizeLanguageCode(claimedLanguage) ?? claimedLanguage;
       const authRequest = request as UnifiedAuthRequest;
       const userId = authRequest.authContext.userId;
 
@@ -303,6 +311,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         where: { id: messageId, deletedAt: null },
         data: {
           ...preparedText.columns,
+          ...(declaredLanguage === undefined ? {} : { originalLanguage: declaredLanguage }),
           isEdited: true,
           editedAt,
           // #11375 — le tiers modérateur est enregistré ; l'auteur efface la mention.
@@ -407,7 +416,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         const messageForRetranslation = {
           id: messageId,
           content: editedContent,
-          originalLanguage: message.originalLanguage,
+          originalLanguage: declaredLanguage ?? message.originalLanguage,
           conversationId: message.conversationId,
           senderId: message.senderId
         };

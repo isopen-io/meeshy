@@ -16,79 +16,79 @@
     },
     "preview": null,
     "contract": {
-      "src": "f010d79375a95a34.json",
-      "bytes": 3001,
-      "sha256": "f010d79375a95a3415fa03d5e75704dc2735a3706292ff8a704b878b1d7047b5"
+      "src": "c6d9272c3c98f1c8.json",
+      "bytes": 167246,
+      "sha256": "c6d9272c3c98f1c863745f5b63ea8e1f2147e39738c27e3424e128edd71cff8e"
     },
     "strings": {
       "fr": {
-        "src": "13d6e839e9e005b0.json",
-        "bytes": 100,
-        "sha256": "13d6e839e9e005b0d639e2c1d4da8b433e60b2cd1c37438e34cfc9b27d7c3fd1"
+        "src": "f4181dc05241f852.json",
+        "bytes": 461,
+        "sha256": "f4181dc05241f852fd49e9aa4bed94f912b462da3944d23fbaac006900ed3cf1"
       },
       "en": {
-        "src": "f3a4e603379a2a75.json",
-        "bytes": 95,
-        "sha256": "f3a4e603379a2a75b6ceb83d5fb08c154c28e39a05dc179cd0b25391c8c74c21"
+        "src": "9c840a7571d8983b.json",
+        "bytes": 458,
+        "sha256": "9c840a7571d8983b663a726766466bef8a40c98dfcdadfbe8dec3e3176a493d7"
       },
       "es": {
-        "src": "641d2f5e081ea8e4.json",
-        "bytes": 98,
-        "sha256": "641d2f5e081ea8e4060088a3c8d841e9a4257dcbbbacab7752a378d7b5337590"
+        "src": "596328f5de4bbcdc.json",
+        "bytes": 460,
+        "sha256": "596328f5de4bbcdc69a678e6dfcf9f240457083417b2b1967dfacd7fab1eeafc"
       },
       "pt": {
-        "src": "96d21502db6cd082.json",
-        "bytes": 97,
-        "sha256": "96d21502db6cd082e5b1c22c9b33111aea1802bd7be6c2796238a5231d851db8"
+        "src": "55b70d677f7a4641.json",
+        "bytes": 464,
+        "sha256": "55b70d677f7a4641f7eee011f5f2fda62af6b9d5b134bdeef3ba714e2bff6264"
       },
       "de": {
-        "src": "0338da96c37fcf40.json",
-        "bytes": 100,
-        "sha256": "0338da96c37fcf4079600a9a55e70568ed3afbe74aa990564fcac9d591e4bb2b"
+        "src": "54583fc17e2466de.json",
+        "bytes": 467,
+        "sha256": "54583fc17e2466debfe427e6be5c48d079fc5239432205f443aa2bd9591dc72d"
       },
       "it": {
-        "src": "956624eb23d2a34f.json",
-        "bytes": 98,
-        "sha256": "956624eb23d2a34f85ca2d3acb3f01e2c3d37fe525f2e5963f1b6d03aa57d78d"
+        "src": "8d83ecf76b96e1b2.json",
+        "bytes": 462,
+        "sha256": "8d83ecf76b96e1b27741a1d6418ba8e91acf6b99a71ddea3b19f757a0f9037fd"
       },
       "ar": {
-        "src": "358b358e63d2b1a3.json",
-        "bytes": 131,
-        "sha256": "358b358e63d2b1a366ac49faf603fb3708869f0850d94fedac63f75e5ed57d29"
+        "src": "26131f0c6ecfd81e.json",
+        "bytes": 513,
+        "sha256": "26131f0c6ecfd81ec47bf740029b614ce99ea1a71f9e81ac39641db800f35c05"
       }
     },
     "downloadBytes": {
-      "story": 3001,
+      "story": 167246,
       "square": null
     },
     "names": {
       "fr": {
         "name": "Essentiels",
-        "description": "Les motifs et dégradés de base."
+        "description": "Les motifs et dégradés de base, et les onze fonds signature de Meeshy."
       },
       "en": {
         "name": "Essentials",
-        "description": "The basic patterns and gradients."
+        "description": "The basic patterns and gradients, and Meeshy’s eleven signature wallpapers."
       },
       "es": {
         "name": "Esenciales",
-        "description": "Los motivos y degradados básicos."
+        "description": "Los motivos y degradados básicos, y los once fondos de firma de Meeshy."
       },
       "pt": {
         "name": "Essenciais",
-        "description": "Os padrões e gradientes de base."
+        "description": "Os padrões e gradientes de base, e os onze fundos assinatura da Meeshy."
       },
       "de": {
         "name": "Essentials",
-        "description": "Die Grundmuster und Verläufe."
+        "description": "Die Grundmuster und Verläufe und die elf Signatur-Hintergründe von Meeshy."
       },
       "it": {
         "name": "Essenziali",
-        "description": "I motivi e le sfumature di base."
+        "description": "I motivi e le sfumature di base, e gli undici sfondi firma di Meeshy."
       },
       "ar": {
         "name": "الأساسيات",
-        "description": "الأنماط والتدرجات الأساسية."
+        "description": "الأنماط والتدرجات الأساسية، والخلفيات الإحدى عشرة المميّزة من Meeshy."
       }
     }
   },
@@ -382,9 +382,9 @@
     "hidden": false,
     "contractSchema": 1,
     "cover": {
-      "src": "775660b987db12ee.webp",
+      "src": "cb54b8912d2eaf49.webp",
       "bytes": 806,
-      "sha256": "775660b987db12ee9b3fc4a5f53ff52e0cee6f8a63fd4aec9adafc6a90422136"
+      "sha256": "cb54b8912d2eaf49483f1dbbee1266315004f3a06377fc27c4b9b6b3af3cb585"
     },
     "preview": null,
     "contract": {

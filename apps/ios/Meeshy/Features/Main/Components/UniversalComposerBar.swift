@@ -308,6 +308,8 @@ struct UniversalComposerBar: View {
     var onRemoveExternalAttachment: ((String) -> Void)? = nil
     /// Les pièces que l'hôte garde dans SA zone (la conversation) : le (+) les compte (#22110).
     var hostAttachmentCount: Int = 0
+    /// L'hôte tient déjà un vocal arrêté dans sa zone : un message n'en porte qu'un (I9, #24360).
+    var hostHoldsVoice = false
 
     // MARK: - Story-aware draft management
 
@@ -330,6 +332,8 @@ struct UniversalComposerBar: View {
     var attachmentsTrigger: Binding<Bool> = .constant(false)
     /// Les mentions : le (@) du champ et les chips de la bande (#22484) ; `nil` = aucune.
     var mentionSource: ComposerMentionSource? = nil
+    /// La conversation dont la baguette garde les combinaisons récentes (#24355) ; `nil` = aucune.
+    var wandScope: String? = nil
 
     /// Called when composer content changes (text, attachments, or recording).
     /// True = has pending content that should block story timer.
@@ -382,10 +386,8 @@ struct UniversalComposerBar: View {
 
     @State var isMinimized: Bool = false
 
-    @State var showEphemeralPicker = false
-    /// Le petit panneau des effets du message, ouvert par la baguette (#7967).
-    @State var showEffectsPanel = false
-    @State var showPermanentEffectsPicker = false
+    /// Le palier du texte, le menu de la baguette et la rangée d'emojis demandée (#24353, #24355).
+    @State var oneLine = ComposerOneLineState()
 
     // Text analysis (sentiment + language detection from MessageComposer)
     @StateObject var textAnalyzer = TextAnalyzer()
@@ -449,7 +451,7 @@ struct UniversalComposerBar: View {
             lastKeyboardHeight: restingKeyboardHeight,
             contentFloor: onRecentMediaSelected != nil ? ComposerPanelHeightLaw.recentMediaFloor(horizontalSizeClass: horizontalSizeClass) : 150,
             windowHeight: hostWindowHeight, safeAreaTop: hostInsets.top, safeAreaBottom: hostInsets.bottom,
-            measuredChrome: composerChromeHeight)
+            measuredChrome: composerChromeHeight, offersGallery: ComposerWholeGallery.isOffered(drawerOffer))
     }
 
     /// La hauteur étirée du relais vers la photothèque, `nil` hors relais.

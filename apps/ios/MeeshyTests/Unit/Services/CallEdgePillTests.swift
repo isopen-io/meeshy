@@ -25,11 +25,12 @@ final class CallEdgePillTests: XCTestCase {
 
     // MARK: - Le passage vignette → pilule
 
-    func test_pushProgress_followsTheForcing_fromZeroToOne() {
+    /// #24371 — le doigt porte la forme jusqu'à `fingerShare` ; le ressort du lâcher fait le reste.
+    func test_pushProgress_followsTheForcing_fromZeroToTheFingerShare() {
         XCTAssertEqual(CallEdgePill.pushProgress(overshoot: 0), 0)
-        XCTAssertEqual(CallEdgePill.pushProgress(overshoot: CallEdgePill.pushCourse / 2), 0.5, accuracy: 0.001)
-        XCTAssertEqual(CallEdgePill.pushProgress(overshoot: CallEdgePill.pushCourse), 1)
-        XCTAssertEqual(CallEdgePill.pushProgress(overshoot: CallEdgePill.pushCourse * 4), 1, "bornée")
+        XCTAssertEqual(CallEdgePill.pushProgress(overshoot: CallEdgePill.pushCourse / 2), CallEdgePill.fingerShare / 2, accuracy: 0.001)
+        XCTAssertEqual(CallEdgePill.pushProgress(overshoot: CallEdgePill.pushCourse), CallEdgePill.fingerShare)
+        XCTAssertEqual(CallEdgePill.pushProgress(overshoot: CallEdgePill.pushCourse * 4), CallEdgePill.fingerShare, "bornée")
     }
 
     func test_release_forcingPastTheEdge_orAFlick_makesThePill() {
@@ -64,7 +65,7 @@ final class CallEdgePillTests: XCTestCase {
         XCTAssertEqual(CallEdgePill.away(translationX: -50, edge: .trailing), 50)
         XCTAssertEqual(CallEdgePill.away(translationX: 50, edge: .trailing), 0, "vers le bord, rien ne se détache")
         XCTAssertEqual(CallEdgePill.away(translationX: 50, edge: .leading), 50)
-        XCTAssertEqual(CallEdgePill.pullOffProgress(away: CallEdgePill.pullOffCourse / 2), 0.5, accuracy: 0.001)
+        XCTAssertEqual(CallEdgePill.pullOffProgress(away: CallEdgePill.pullOffCourse / 2), CallEdgePill.fingerShare / 2, accuracy: 0.001)
         XCTAssertTrue(CallEdgePill.leavesEdge(away: CallEdgePill.pullOffCourse, predictedAway: 0))
         XCTAssertTrue(CallEdgePill.leavesEdge(away: 10, predictedAway: CallEdgePill.flickCourse))
         XCTAssertFalse(CallEdgePill.leavesEdge(away: 10, predictedAway: 20), "glisser le long du bord la garde pilule")
@@ -161,6 +162,46 @@ final class CallEdgePillTests: XCTestCase {
         XCTAssertEqual(mid.corners.topLeading, expected.topLeading, accuracy: 0.001)
     }
 
+    /// Le doigt s'arrête au bord de l'écran : une vignette petite (90 pt), tenue près de son centre et poussée
+    /// lentement jusqu'au bord, ne le dépasse que d'environ la moitié de sa largeur. La course qui décide la pilule
+    /// doit tenir dans cette moitié, sinon seule une poussée jetée la fait.
+    func test_slowPush_stoppedByTheScreenEdge_reachesThePill() {
+        let resting = CGRect(x: 292, y: 120, width: 90, height: 160)
+        let grabbedX = resting.midX + 15
+        let pushed = resting.offsetBy(dx: width - grabbedX, dy: 0)
+        let overshoot = CallEdgePill.overshoot(of: pushed, containerWidth: width).amount
+        XCTAssertTrue(CallEdgePill.becomesPill(overshoot: overshoot, predictedOvershoot: overshoot),
+                      "poussée lente jusqu'au bord (\(overshoot) pt au-delà) : la vignette revenait au lâcher")
+    }
+
+    /// Sous le doigt, la forme va vers l'autre forme sans l'atteindre : le ressort du lâcher joue le reste.
+    /// Sans cette part, le geste finissait le morphe et le lâcher ne montrait qu'une image.
+    func test_finger_carriesTheMorphPartWay_andTheReleaseSpringPlaysTheRest() {
+        let pushedHard = CallEdgePill.pushProgress(overshoot: 1_000)
+        XCTAssertGreaterThan(pushedHard, 0.3, "la forme suit le doigt")
+        XCTAssertGreaterThanOrEqual(1 - pushedHard, 0.4, "vers la pilule, le ressort a encore du chemin")
+        let pulledHard = CallEdgePill.pullOffProgress(away: 1_000)
+        XCTAssertGreaterThan(pulledHard, 0.3)
+        XCTAssertGreaterThanOrEqual(1 - pulledHard, 0.4, "vers la vignette, le ressort a encore du chemin")
+    }
+
+    /// Le ressort `callDock` (réponse 0,42 s, amorti 0,62) entre la pose sous le doigt et la pilule : à 30 i/s,
+    /// au moins six images montrent une hauteur intermédiaire, à plus d'un point de l'une et de l'autre.
+    func test_releaseSpring_showsAtLeastSixIntermediateFrames_atThirtyFps() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Spring.value(…) : iOS 17") }
+        let vignette = CGRect(x: 290, y: 120, width: 90, height: 160)
+        let pill = CallEdgePill.frame(edge: .trailing, centerY: vignette.midY, containerSize: CGSize(width: width, height: 874), safeTop: 62, safeBottom: 34)
+        let fromPose = CallEdgePill.pose(vignette: vignette, pill: pill, edge: .trailing, vignetteRadius: 20,
+                                         progress: CallEdgePill.pushProgress(overshoot: 1_000))
+        let toPose = CallEdgePill.pose(vignette: vignette, pill: pill, edge: .trailing, vignetteRadius: 20, progress: 1)
+        let spring = Spring(response: 0.42, dampingRatio: 0.62)
+        let heights = (1...30).map { frame in
+            spring.value(fromValue: fromPose.frame.height, toValue: toPose.frame.height, initialVelocity: 0, time: Double(frame) / 30)
+        }
+        let intermediate = heights.filter { abs($0 - toPose.frame.height) > 1 && abs($0 - fromPose.frame.height) > 1 }
+        XCTAssertGreaterThanOrEqual(intermediate.count, 6, "hauteurs : \(heights)")
+    }
+
     func test_tabShape_animatesEachCorner() {
         var shape = CallEdgeTabShape(corners: .uniform(20))
         let target = CallEdgePill.corners(edge: .leading, from: 20, progress: 1)
@@ -175,5 +216,13 @@ final class CallEdgePillTests: XCTestCase {
         let pill = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallEdgePillView.swift"))
         XCTAssertTrue(pill.contains("struct CallEdgeMorphStage"))
         XCTAssertTrue(pill.contains("Animatable"))
+    }
+
+    /// Mesuré (#24371) : insérer la pilule (verre, horloge) au premier pas du morphe figeait l'écran 177 ms sous le
+    /// doigt — la vignette sautait de pleine taille à mi-chemin. La pilule est montée d'avance, transparente.
+    func test_stage_keepsThePillMounted_soTheFirstStepOfTheMorphDoesNotFreeze() throws {
+        let pill = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallEdgePillView.swift"))
+        XCTAssertFalse(pill.contains("if pose.progress > 0"), "la pilule insérée au premier pas du geste figeait l'image")
+        XCTAssertTrue(pill.contains(".opacity(Double(pose.progress))"))
     }
 }

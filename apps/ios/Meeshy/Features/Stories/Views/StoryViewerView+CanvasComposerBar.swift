@@ -226,7 +226,7 @@ struct StoryComposerBarView: View {
             },
             onStartRecording: { audioRecorder.startRecording(); HapticFeedback.medium() },
             onStopRecordingToAttachment: { stopRecordingToAttachment() },
-            onSendRecording: { if stopRecordingToAttachment() { submitStoryComment(text: "") } },
+            onSendRecording: { sendStoryRecording() },
             onCancelRecording: { audioRecorder.cancelRecording() },
             externalIsRecording: audioRecorder.isRecording,
             externalRecordingDuration: audioRecorder.duration,
@@ -405,6 +405,13 @@ struct StoryComposerBarView: View {
         guard !text.isEmpty else { return }
         commentText = ""
         DispatchQueue.main.async { commentText = CommentUnsent.resuming(text, into: commentText) }
+    }
+
+    /// Le texte écrit pendant la prise part avec le vocal (I8).
+    private func sendStoryRecording() {
+        guard stopRecordingToAttachment() else { return }
+        submitStoryComment(text: commentText)
+        commentText = ""
     }
 
     @discardableResult

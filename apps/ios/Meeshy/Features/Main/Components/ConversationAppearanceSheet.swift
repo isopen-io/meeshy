@@ -25,6 +25,8 @@ struct ConversationAppearanceSheet: View {
     private let readingModeCapabilities: ReadingModeOrchestrator.ReadingModeCapabilities
     /// La Signature de CETTE conversation, pour que l'aperçu la peigne telle que le fil la peint.
     private let signatureConfig: (Bool) -> ConversationBackgroundConfig
+    /// Le type de la conversation : sans choix, l'aperçu peint son fond signature (#24350), comme le fil.
+    private let conversationType: Conversation.ConversationType
     @State private var veilDraft: Double = 0.3
     @State private var blurDraft: Double = 0
     @State private var draggingSlider = false
@@ -60,6 +62,7 @@ struct ConversationAppearanceSheet: View {
             isFlagEnabled: MeeshyFeatureFlags.isReadingModesEnabled
         ))
         let palette = conversation.colorPalette
+        conversationType = conversation.type
         signatureConfig = { isDark in
             ConversationBackgroundConfig(
                 conversationType: conversation.type,
@@ -133,7 +136,7 @@ struct ConversationAppearanceSheet: View {
     private var livePreview: some View {
         ConversationAppearancePreview(
             background: ConversationAppearancePreviewBackground.resolve(
-                ConversationBackgroundResolution.resolve(appearance, isDark: isDark),
+                ConversationBackgroundResolution.resolve(appearance, conversationType: conversationType, isDark: isDark),
                 veilDraft: veilDraft,
                 blurDraft: blurDraft
             ),

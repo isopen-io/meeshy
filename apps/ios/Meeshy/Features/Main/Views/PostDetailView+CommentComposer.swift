@@ -160,9 +160,8 @@ extension PostDetailView {
         commentAttachments = CommentAttachmentIntake.stillLoading(commentAttachments)
         let place = pendingPlace
         pendingPlace = nil
-        // **La citation se LIT puis s'EFFACE, dans le même geste** (#6578) :
-        // la garder ferait citer le même média au commentaire suivant, comme
-        // un réglage collant, alors qu'elle décrit UNE phrase.
+        // **La citation se LIT puis s'EFFACE, dans le même geste** (#6578) : la garder ferait citer
+        // le même média au commentaire suivant, comme un réglage collant, alors qu'elle décrit UNE phrase.
         let citation = CommentQuotationStore.shared.quotation(for: postId)
         CommentQuotationStore.shared.clear(for: postId)
         let (media, sticker) = CommentStickerWire.outgoing(zone: attachments, carriesPlaceOrCitation: place != nil || citation != nil)
@@ -219,7 +218,8 @@ extension PostDetailView {
 
     private func stopAndSendCommentRecording() {
         guard stopCommentRecordingToAttachment() else { return }
-        submitComment(text: "", attachments: commentAttachments)
+        submitComment(text: composerText, attachments: commentAttachments)
+        composerText = ""
     }
 
     #if DEBUG

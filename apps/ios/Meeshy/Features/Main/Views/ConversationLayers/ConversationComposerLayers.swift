@@ -42,6 +42,8 @@ struct ConversationComposerCore: View {
                     isRecording: isRecording),
                 memoryKey: foldMemoryKey)
         }
+        // G6 (#24358) : les appuis longs, dits une fois par appareil à la première conversation ouverte.
+        .modifier(ComposerGestureTipHost(accentColor: barKey?.accentColor ?? MeeshyColors.brandPrimaryHex))
     }
 }
 
