@@ -51,8 +51,9 @@ export interface CallAnalyticsEvent {
    */
   readonly negotiationTimeMs?: number;
   /**
-   * Décroché → première piste distante reçue (#12236). `-1` = aucun média
-   * reçu ; optionnel : absent des clients d'avant.
+   * Décroché → premier paquet média reçu d'un pair (#12236) : le geste chez
+   * l'appelé, la réponse SDP chez l'appelant. `-1` = aucun média reçu ;
+   * optionnel : absent des clients d'avant.
    */
   readonly firstMediaTimeMs?: number;
   readonly durationSeconds: number;

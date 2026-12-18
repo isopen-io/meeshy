@@ -24,13 +24,9 @@ import type { PeerQuality } from './call-quality';
 
 export type Telemetry = {
   readonly startedAt: number;
-  /** La sonnerie : le retour d'appel de l'appelant, l'arrivée de l'appel chez l'appelé (#12236). */
-  readonly ringingAt: number | null;
-  /** Le décroché : l'appelé qui accepte, ou l'arrivée de l'appelé chez l'appelant. */
-  readonly answeredAt: number | null;
-  /** Le début de la négociation WebRTC : le décroché chez l'appelé, la RÉPONSE SDP reçue chez l'appelant. */
+  /** Le décroché, où commence la négociation WebRTC (#12236) : le geste chez l'appelé, la RÉPONSE SDP reçue chez l'appelant. */
   readonly negotiatingAt: number | null;
-  /** La première piste distante reçue (#12236). */
+  /** Le premier paquet média reçu d'un pair (#12236) : « décroché → premier média » se lit entre `negotiatingAt` et lui. */
   readonly firstMediaAt: number | null;
   readonly connectedAt: number | null;
   readonly reconnections: number;
@@ -69,19 +65,16 @@ export type EngineAnalyticsContext = Omit<AnalyticsContext, 'deviceModel'>;
 const NO_LEVELS: CallQualityDistribution = { excellent: 0, good: 0, fair: 0, poor: 0 };
 
 export function createTelemetry(startedAt: number): Telemetry {
-  return { startedAt, ringingAt: null, answeredAt: null, negotiatingAt: null, firstMediaAt: null, connectedAt: null, reconnections: 0, networkTransitions: 0, samples: 0, rttSum: 0, lossSum: 0, maxLoss: 0, levels: NO_LEVELS, codec: null, captionsShown: false, effects: [], peers: {}, mediaSamples: 0, jitterSum: 0, limitations: NO_LIMITATIONS };
+  return { startedAt, negotiatingAt: null, firstMediaAt: null, connectedAt: null, reconnections: 0, networkTransitions: 0, samples: 0, rttSum: 0, lossSum: 0, maxLoss: 0, levels: NO_LEVELS, codec: null, captionsShown: false, effects: [], peers: {}, mediaSamples: 0, jitterSum: 0, limitations: NO_LIMITATIONS };
 }
 
-/** La sonnerie commence : le premier instant gagne. */
-export const markRinging = (telemetry: Telemetry, at: number): Telemetry => (telemetry.ringingAt === null ? { ...telemetry, ringingAt: at } : telemetry);
-
-/** Le décroché (#12236) : chez l'appelant, l'arrivée de l'appelé ; une arrivée ultérieure ne le déplace pas. */
-export const markAnswered = (telemetry: Telemetry, at: number): Telemetry => (telemetry.answeredAt === null ? { ...telemetry, answeredAt: at } : telemetry);
-
-/** La première piste distante (#12236) : « décroché → premier média » se lit entre `answeredAt` et cet instant. */
+/** Le premier paquet média reçu (#12236) : le premier instant gagne. */
 export const markFirstMedia = (telemetry: Telemetry, at: number): Telemetry => (telemetry.firstMediaAt === null ? { ...telemetry, firstMediaAt: at } : telemetry);
 
-/** Ce qui sépare la sonnerie humaine de la négociation WebRTC : le décroché de l'appelé, la réponse SDP chez l'appelant. */
+/**
+ * Ce qui sépare la sonnerie humaine de la négociation WebRTC : le décroché de l'appelé, la RÉPONSE SDP chez
+ * l'appelant — jamais `call:participant-joined`, que l'appelé envoie dès la sonnerie depuis #24457.
+ */
 export const markNegotiating = (telemetry: Telemetry, at: number): Telemetry => (telemetry.negotiatingAt === null ? { ...telemetry, negotiatingAt: at } : telemetry);
 
 /** Le premier `connected` ancre l'établissement ; une reconnexion ne le déplace pas. */

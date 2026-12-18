@@ -456,7 +456,7 @@ export const socketCallAnalyticsSchema = z.object({
   // inutilisable pour détecter une régression de setup). Optionnel : absent
   // des builds iOS < 2026-07-03 ; -1 = jamais connecté / ancrage manquant.
   negotiationTimeMs: z.number().int().optional(),
-  // décroché → première piste distante (#12236) ; -1 = aucun média reçu.
+  // décroché → premier paquet média reçu (#12236) ; -1 = aucun média reçu.
   // Optionnel : absent des clients d'avant.
   firstMediaTimeMs: z.number().int().optional(),
   durationSeconds: z.number().nonnegative(),

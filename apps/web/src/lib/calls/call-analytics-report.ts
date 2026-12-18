@@ -64,9 +64,9 @@ const isHighSurrogate = (unit: number): boolean => unit >= 0xd800 && unit <= 0xd
 const boundedCodec = (codec: string): string =>
   codec.length <= CODEC_WIRE_LIMIT ? codec : codec.slice(0, isHighSurrogate(codec.charCodeAt(CODEC_WIRE_LIMIT - 1)) ? CODEC_WIRE_LIMIT - 1 : CODEC_WIRE_LIMIT);
 
-/** Décroché → première piste distante (#12236) ; `-1` si aucun média n'est jamais arrivé, `0` si la piste précède le décroché (appelé : flux tenu pendant la sonnerie). */
+/** Décroché → premier paquet média (#12236) ; `-1` si aucun n'est arrivé, jamais négatif. */
 const firstMediaDelay = (telemetry: Telemetry): number =>
-  telemetry.firstMediaAt === null ? -1 : Math.max(0, telemetry.firstMediaAt - (telemetry.answeredAt ?? telemetry.negotiatingAt ?? telemetry.startedAt));
+  telemetry.firstMediaAt === null ? -1 : Math.max(0, telemetry.firstMediaAt - (telemetry.negotiatingAt ?? telemetry.startedAt));
 
 export function analyticsPayload(telemetry: Telemetry, context: AnalyticsContext): CallAnalyticsEvent {
   const { samples, levels, connectedAt } = telemetry;
@@ -76,7 +76,7 @@ export function analyticsPayload(telemetry: Telemetry, context: AnalyticsContext
   return {
     callId: context.callId,
     setupTimeMs: since(telemetry.startedAt),
-    negotiationTimeMs: since(telemetry.negotiatingAt ?? telemetry.answeredAt ?? telemetry.startedAt),
+    negotiationTimeMs: since(telemetry.negotiatingAt ?? telemetry.startedAt),
     firstMediaTimeMs: firstMediaDelay(telemetry),
     durationSeconds: connectedAt === null ? 0 : Math.max(0, Math.round((context.now - connectedAt) / 1000)),
     reconnectionCount: telemetry.reconnections,
