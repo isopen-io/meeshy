@@ -238,6 +238,16 @@ describe('P9.4 — la durée a un nom pour le lecteur d’écran et sort de la r
     view.done();
   });
 
+  test('en reconnexion, le libellé est en tête et la durée CONTINUE de compter (#24232)', () => {
+    const view = mount(call({ phase: { kind: 'reconnecting' } as ActiveCall['phase'], connectedAt: Date.now() - 65_000 }));
+    const line = view.find('[data-call-status]');
+    expect(line?.querySelector('[role="status"]')?.textContent).not.toBe('');
+    expect(line?.textContent).toContain('·');
+    expect(view.find('[data-call-duration]')?.textContent).toMatch(/1:0\d/);
+    expect(view.find('[data-call-duration]')?.closest('[aria-live]')).toBeNull();
+    view.done();
+  });
+
   test('les statuts textuels restent dans la région vivante', () => {
     const view = mount(call({ phase: { kind: 'reconnecting' } as ActiveCall['phase'] }));
     expect(view.find('[data-call-status] [role="status"][aria-live="polite"]')?.textContent).not.toBe('');

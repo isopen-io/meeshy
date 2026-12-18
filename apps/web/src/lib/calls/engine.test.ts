@@ -332,6 +332,15 @@ describe('en appel', () => {
     expect(h.names(h.emitted)).toContain(CLIENT_EVENTS.CALL_RECONNECTED);
   });
 
+  test('call:reconnecting porte le rang réel de la tentative, borné à 10 (#24232)', async () => {
+    const h = await connected();
+    const link = h.links[0] as FakeLink;
+    h.linkState(link, 'reconnecting');
+    for (const attempt of [2, 3, 12]) link.deps.onReconnectAttempt?.(attempt);
+    const sent = h.emitted.filter((event) => event[0] === CLIENT_EVENTS.CALL_RECONNECTING).map((event) => (event[1] as { attempt: number }).attempt);
+    expect(sent).toEqual([1, 2, 3, 10]);
+  });
+
   test('la reconnexion du socket re-rejoint l’appel en cours', async () => {
     const h = await connected();
     h.binding.authenticated();

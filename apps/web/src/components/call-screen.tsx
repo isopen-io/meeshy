@@ -527,7 +527,8 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const compactStage = audioStageCompact({ journalOpen: pillCompactsAudioStage(text), height: live ? viewport.height : 0 });
   const stageAvatar = audioAvatarSize({ compact: compactStage, height: viewport.height, joined });
   const lowAudio = live && layout === 'portrait' && isCompactHeight(viewport.height);
-  const clock = statusKey === null ? <CallClock call={call} active={joined} /> : endedClock;
+  /* #24232 : en reconnexion le libellé passe en tête et la durée CONTINUE de compter derrière lui, comme la capsule d'iOS ; l'appel n'est pas fini. */
+  const clock = statusKey === null || phase === 'reconnecting' ? <CallClock call={call} active={joined} /> : endedClock;
   /* P17.2, P17.13 : un appel VIDÉO qui sonne se lit dans l'ordre de la planche — la puce de verre « Appel vidéo entrant » (caméra), le nom, puis la puce « Activer le son » quand l'appelant s'écoute. */
   const videoRinging = phase === 'incoming' && call.media === 'video';
   const status = (

@@ -69,7 +69,7 @@ function fakeConnection(options: { readonly codecPreferences?: boolean } = {}) {
   return { pc, calls, setState };
 }
 
-function link(options: { readonly local?: string; readonly remote?: string; readonly video?: boolean; readonly receiveOnly?: boolean; readonly shapeSdp?: (sdp: string) => string; readonly codecPreferences?: boolean; readonly iceServers?: readonly RTCIceServer[]; readonly transport?: 'all' | 'relay'; readonly onRelayMissing?: () => void; readonly holdAnswer?: boolean } = {}) {
+function link(options: { readonly local?: string; readonly remote?: string; readonly video?: boolean; readonly receiveOnly?: boolean; readonly shapeSdp?: (sdp: string) => string; readonly codecPreferences?: boolean; readonly iceServers?: readonly RTCIceServer[]; readonly transport?: 'all' | 'relay'; readonly onRelayMissing?: () => void; readonly holdAnswer?: boolean; readonly onReconnectAttempt?: (attempt: number) => void; readonly random?: () => number } = {}) {
   const configs: RTCConfiguration[] = [];
   const fake = fakeConnection(options.codecPreferences === undefined ? {} : { codecPreferences: options.codecPreferences });
   const sent: OutgoingSignal[] = [];
@@ -92,6 +92,8 @@ function link(options: { readonly local?: string; readonly remote?: string; read
     send: (signal) => void sent.push(signal),
     onRemoteStream: () => undefined,
     onState: (state) => void states.push(state),
+    ...(options.onReconnectAttempt === undefined ? {} : { onReconnectAttempt: options.onReconnectAttempt }),
+    ...(options.random === undefined ? {} : { random: options.random }),
     createConnection: (config) => {
       configs.push(config);
       return fake.pc as unknown as RTCPeerConnection;
@@ -126,8 +128,22 @@ describe('règles pures', () => {
     expect(isStaleEpoch(3, 2)).toBe(false);
   });
 
-  test('la reprise ICE : immédiate, puis 2, 4, 8, 16 s', () => {
-    expect([1, 2, 3, 4, 5, 6].map(restartBackoffMs)).toEqual([0, 2_000, 4_000, 8_000, 16_000, 16_000]);
+  test('la reprise ICE : immédiate, puis 1, 2, 4, 4 s (cadence d’iOS)', () => {
+    expect([1, 2, 3, 4, 5, 6].map((attempt) => restartBackoffMs(attempt))).toEqual([0, 1_000, 2_000, 4_000, 4_000, 4_000]);
+  });
+
+  test('la gigue reste dans ±15 % de la cadence, et la première reprise est toujours immédiate (#24232)', () => {
+    for (const attempt of [2, 3, 4, 5, 8]) {
+      const base = restartBackoffMs(attempt);
+      expect(restartBackoffMs(attempt, 0)).toBe(Math.round(base * 0.85));
+      expect(restartBackoffMs(attempt, 0.999999)).toBeLessThanOrEqual(Math.round(base * 1.15));
+      expect(restartBackoffMs(attempt, 0.999999)).toBeGreaterThan(base);
+    }
+    expect(restartBackoffMs(1, 0)).toBe(0);
+  });
+
+  test('huit reprises avant la dernière chance, comme iOS', () => {
+    expect(ICE_RESTART_MAX_ATTEMPTS).toBe(8);
   });
 });
 
@@ -278,6 +294,19 @@ describe('reprise ICE', () => {
     fake.setState('connected');
     for (let attempt = 0; attempt <= ICE_RESTART_MAX_ATTEMPTS; attempt += 1) fake.setState('failed');
     expect(states.at(-1)).toBe('failed');
+  });
+
+  test('chaque reprise annonce son rang réel 1, 2, 3, avec les délais 0/1/2/4/4 s (#24232)', () => {
+    const attempts: number[] = [];
+    const { fake, timers } = link({ onReconnectAttempt: (attempt) => void attempts.push(attempt), random: () => 0.5 });
+    fake.setState('connected');
+    const delays: number[] = [];
+    for (let n = 0; n < 5; n += 1) {
+      fake.setState('failed');
+      delays.push(timers.filter((timer) => timer.active).at(-1)?.ms ?? -1);
+    }
+    expect(attempts).toEqual([1, 2, 3, 4, 5]);
+    expect(delays).toEqual([0, 1_000, 2_000, 4_000, 4_000]);
   });
 
   test('une offre de reprise restée sans réponse est RENVOYÉE, sans attendre un nouvel état (#19776)', async () => {
