@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,7 +30,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.calls.R
+import kotlinx.coroutines.delay
 import me.meeshy.sdk.model.call.CallFeedbackIssue
+import me.meeshy.sdk.model.call.CallFeedbackPolicy
 import me.meeshy.sdk.model.call.CallQualityFeedback
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -43,9 +46,10 @@ private fun CallFeedbackIssue.labelRes(): Int = when (this) {
 }
 
 /**
- * Le retour de qualité de fin d'appel : une note en étoiles et des cases de problèmes.
- * Autonome et prévisualisable ; le gestionnaire reçoit la note par [onSubmit]
- * (`CallSocialSignalManager.emitQualityFeedback`).
+ * La carte de note d'après-appel, jumelle de iOS `CallFeedbackCard` : cinq étoiles, dont 4 et 5 partent d'un toucher ;
+ * en dessous, une note basse ouvre les motifs de l'appel ([CallFeedbackPolicy.issues]) puis « Envoyer ». « Plus tard »
+ * ferme sans rien envoyer, et la carte se retire d'elle-même après [idleTimeoutMillis] sans geste.
+ * Autonome et prévisualisable : la note sort par [onSubmit], vers `CallFeedbackController.submit`.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -54,9 +58,25 @@ fun CallQualityFeedbackSheet(
     onSubmit: (CallQualityFeedback) -> Unit,
     onSkip: () -> Unit,
     modifier: Modifier = Modifier,
+    isVideo: Boolean = false,
+    idleTimeoutMillis: Long = CallFeedbackPolicy.IDLE_TIMEOUT_MS,
 ) {
-    var rating by rememberSaveable { mutableIntStateOf(0) }
-    var issues by remember { mutableStateOf(emptyList<CallFeedbackIssue>()) }
+    var pendingRating by rememberSaveable(callId) { mutableIntStateOf(0) }
+    var issues by remember(callId) { mutableStateOf(emptyList<CallFeedbackIssue>()) }
+
+    LaunchedEffect(callId, pendingRating) {
+        if (pendingRating != 0) return@LaunchedEffect
+        delay(idleTimeoutMillis)
+        onSkip()
+    }
+
+    fun rate(star: Int) {
+        if (star >= CallFeedbackPolicy.GOOD_RATING) {
+            CallFeedbackPolicy.feedback(callId, star, emptyList())?.let(onSubmit)
+        } else {
+            pendingRating = star
+        }
+    }
 
     Column(
         modifier = modifier.fillMaxWidth().padding(MeeshySpacing.lg),
@@ -69,33 +89,36 @@ fun CallQualityFeedbackSheet(
                 Icon(
                     imageVector = Icons.Filled.Star,
                     contentDescription = label,
-                    tint = if (star <= rating) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    tint = if (star <= pendingRating) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                     modifier = Modifier
                         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .padding(MeeshySpacing.sm)
-                        .selectable(selected = star == rating, role = Role.RadioButton, onClick = { rating = star }),
+                        .selectable(selected = star == pendingRating, role = Role.RadioButton, onClick = { rate(star) }),
                 )
             }
         }
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
-        ) {
-            CallFeedbackIssue.entries.forEach { issue ->
-                val selected = issue in issues
-                FilterChip(
-                    selected = selected,
-                    onClick = { issues = if (selected) issues - issue else issues + issue },
-                    label = { Text(stringResource(issue.labelRes())) },
-                )
+        if (pendingRating != 0) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
+            ) {
+                CallFeedbackPolicy.issues(isVideo).forEach { issue ->
+                    val selected = issue in issues
+                    FilterChip(
+                        selected = selected,
+                        onClick = { issues = if (selected) issues - issue else issues + issue },
+                        label = { Text(stringResource(issue.labelRes())) },
+                    )
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
             TextButton(onClick = onSkip) { Text(stringResource(R.string.call_feedback_skip)) }
-            Button(
-                onClick = { CallQualityFeedback.of(callId, rating, issues)?.let(onSubmit) },
-                enabled = rating in CallQualityFeedback.RATING_RANGE,
-            ) { Text(stringResource(R.string.call_feedback_send)) }
+            if (pendingRating != 0) {
+                Button(
+                    onClick = { CallFeedbackPolicy.feedback(callId, pendingRating, issues)?.let(onSubmit) },
+                ) { Text(stringResource(R.string.call_feedback_send)) }
+            }
         }
     }
 }
