@@ -74,6 +74,6 @@ extension ComposerDrawerSelection {
     /// La page que montre le panneau quand l'hôte sert des vues en ligne ; `nil` sinon (des portes, aucun envoi propre).
     func inlinePage(offer: ComposerAttachmentOffer, servesInline: Bool) -> ComposerDrawerTab? {
         guard servesInline else { return nil }
-        return MeeshyAddPanelRule.current(chosen: tab, order: ComposerDrawerTabs.tabs(offer: offer))
+        return MeeshyAddPanelRule.current(chosen: tab, order: ComposerDrawerTabs.tabs(offer: offer, asking: ComposerDrawerTabs.asked(tab)))
     }
 }
