@@ -63,19 +63,24 @@ struct CallParticipantVisual: View {
     }
 
     var body: some View {
-        Group {
-            if callManager.hasRemoteVideoTrack && callManager.isRemoteVideoEnabled {
-                CallVideoView(track: callManager.remoteVideoTrack, contentMode: .scaleAspectFill, rendererKey: rendererKey, takesOver: false)
-                    .frame(width: width, height: height)
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                    .accessibilityHidden(true)
-            } else {
-                avatarView
+        ZStack {
+            ForEach(CallParticipantLayers.resolve(showsRemoteVideo: callManager.hasRemoteVideoTrack && callManager.isRemoteVideoEnabled), id: \.self) { layer in
+                switch layer {
+                case .avatar: avatarView
+                case .video: remoteVideo
+                }
             }
         }
         .task(id: callManager.remoteUserId) {
             await resolveRemoteProfile(userId: callManager.remoteUserId)
         }
+    }
+
+    private var remoteVideo: some View {
+        CallVideoView(track: callManager.remoteVideoTrack, contentMode: .scaleAspectFill, rendererKey: rendererKey, takesOver: false)
+            .frame(width: width, height: height)
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .accessibilityHidden(true)
     }
 
     private var avatarView: some View {
@@ -117,5 +122,18 @@ struct CallParticipantVisual: View {
         case .expired, .empty:
             break
         }
+    }
+}
+
+enum CallParticipantLayer: Hashable, Sendable {
+    case avatar
+    case video
+}
+
+/// #24388 — l'avatar de l'autre reste SOUS sa vidéo : le rendu ne peint rien avant sa première image, et la vignette
+/// ne montrait alors que ma caméra, un petit carré flottant au bord.
+enum CallParticipantLayers {
+    static func resolve(showsRemoteVideo: Bool) -> [CallParticipantLayer] {
+        showsRemoteVideo ? [.avatar, .video] : [.avatar]
     }
 }

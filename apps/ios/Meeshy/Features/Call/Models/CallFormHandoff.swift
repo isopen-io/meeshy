@@ -28,3 +28,21 @@ final class CallFormHandoff: ObservableObject {
         isHandingOff = false
     }
 }
+
+/// #24388 — le relais du bouton vert : la carte de la bannière, posée au décroché, que la vignette reprend en paraissant.
+@MainActor
+final class CallBannerAnswerHandoff: ObservableObject {
+    nonisolated deinit {}
+    static let shared = CallBannerAnswerHandoff()
+
+    @Published private(set) var arrival: CallBannerArrival?
+
+    func post(_ arrival: CallBannerArrival) {
+        self.arrival = arrival
+    }
+
+    func clear() {
+        guard arrival != nil else { return }
+        arrival = nil
+    }
+}

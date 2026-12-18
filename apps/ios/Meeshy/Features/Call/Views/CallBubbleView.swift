@@ -53,6 +53,9 @@ struct CallBubbleView: View {
     @State private var lastLive: CallReducedSnapshot?
     @State private var isLeaving = false
     @State private var hasLeft = false
+    /// #24388 — la carte de la bannière décrochée par le bouton vert : la vignette en part (1) et se pose à sa place (0).
+    @State private var arrival: CallBannerArrival?
+    @State private var arrivalProgress: CGFloat = 0
 
     private let shareStopGap: CGFloat = 8
 
@@ -101,9 +104,14 @@ struct CallBubbleView: View {
                         .position(bubbleCenter(in: geometry, size: CallBubbleGestureResolver.interpolatedSize(progress: currentProgress)))
                 }
                 .ignoresSafeArea()
-                .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
+                .transition(arrivingFrom != nil ? .identity : reduceMotion ? .opacity : .scale.combined(with: .opacity))
                 .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.75), value: callManager.displayMode)
+                .onAppear { playArrival() }
             }
+        }
+        .onReceive(CallBannerAnswerHandoff.shared.$arrival) { posted in
+            arrival = posted
+            arrivalProgress = posted == nil ? 0 : 1
         }
         .onAppear { recordLive(liveSnapshot) }
         .adaptiveOnChange(of: liveSnapshot) { _, snapshot in
@@ -159,12 +167,12 @@ struct CallBubbleView: View {
     private func bubbleCluster(in geometry: GeometryProxy) -> some View {
         let progress = currentProgress
         let size = CallBubbleGestureResolver.interpolatedSize(progress: progress)
-        let docked = dockMorphFrame(in: geometry, size: size)
+        let docked = arrivalFrame(dockMorphFrame(in: geometry, size: size), in: geometry)
         let pillFrame = edgePillFrame(in: geometry, docked: docked)
         // #24371 — la vignette et la pilule sont UNE forme : la pose s'anime d'un bloc, cadre et coins compris.
         let pose = CallEdgePill.pose(
             vignette: docked, pill: pillFrame, edge: pillEdge(in: geometry, docked: docked),
-            vignetteRadius: CallDockMorph.cornerRadius(from: CallBubbleGestureResolver.rectangleCornerRadius, to: 0, progress: dockProgress),
+            vignetteRadius: arrivalRadius(CallDockMorph.cornerRadius(from: CallBubbleGestureResolver.rectangleCornerRadius, to: 0, progress: dockProgress)),
             progress: edgeMorph
         )
         let shown = reducedFrame
@@ -178,6 +186,7 @@ struct CallBubbleView: View {
                 CallEdgePillView(callManager: callManager, corners: corners)
             }
             .overlay { farewellFace(corners: pose.corners) }
+            .overlay { arrivalVeil(corners: pose.corners) }
         }
         .scaleEffect(isLeaving ? leavingExit.scale : 1, anchor: leavingExit.anchor)
         .opacity(isLeaving ? leavingExit.opacity : 1)
@@ -243,6 +252,46 @@ struct CallBubbleView: View {
                     .offset(x: -12, y: -12)
                 }
             }
+    }
+
+    // MARK: - #24388 L'arrivée : la carte de la bannière décrochée devient la vignette
+
+    private var arrivingFrom: CallBannerArrival? {
+        CallBannerAnswerMorph.accepts(arrival, currentCallId: callManager.currentCallId)
+    }
+
+    private func arrivalFrame(_ vignette: CGRect, in geometry: GeometryProxy) -> CGRect {
+        guard let form = arrivingFrom?.form else { return vignette }
+        let origin = geometry.frame(in: .global).origin
+        return CallBannerAnswerMorph.frame(vignette: vignette, banner: form.rect.offsetBy(dx: -origin.x, dy: -origin.y), progress: arrivalProgress)
+    }
+
+    private func arrivalRadius(_ vignette: CGFloat) -> CGFloat {
+        guard let form = arrivingFrom?.form else { return vignette }
+        return CallBannerAnswerMorph.cornerRadius(vignette: vignette, banner: form.cornerRadius, progress: arrivalProgress)
+    }
+
+    /// Le verre de la carte, qui se fond à mesure que la forme devient la vignette.
+    @ViewBuilder
+    private func arrivalVeil(corners: CallEdgeCorners) -> some View {
+        if arrivingFrom != nil {
+            Color.clear
+                .meeshyGlass(in: CallEdgeTabShape(corners: corners), tone: .deep)
+                .environment(\.colorScheme, .dark)
+                .opacity(CallBannerAnswerMorph.veilOpacity(progress: arrivalProgress))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// La vignette paraît sur la carte, dans la même image, puis se pose à sa place au ressort `morph` du kit.
+    private func playArrival() {
+        guard arrivingFrom != nil, arrivalProgress > 0 else { return }
+        withAnimation(MeeshyMotion.animation(CallBannerAnswerMorph.motion, reduce: reduceMotion)) { arrivalProgress = 0 }
+        Task { @MainActor in
+            _ = await cancellableSleep(for: .seconds(CallBannerAnswerMorph.seconds(reduce: reduceMotion)))
+            CallBannerAnswerHandoff.shared.clear()
+        }
     }
 
     // MARK: - #24389 La fin : « Appel terminé · durée », puis la vignette se résorbe vers son bord
