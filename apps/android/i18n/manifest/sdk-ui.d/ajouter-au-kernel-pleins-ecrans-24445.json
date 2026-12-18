@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "kernel.keep.action", "androidName": "viewer_keep_in_kernel", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.keep.audio.hint", "androidName": "viewer_keep_in_kernel_audio_hint", "status": "adopted" }
+      ]
+    }
+  }
+}

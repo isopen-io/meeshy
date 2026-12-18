@@ -28,6 +28,29 @@ class KernelKeepTest {
     private fun incoming(bytes: ByteArray, request: KernelKeepRequest) =
         KernelKeepIncoming.of(bytes, request, stamp = "2026-12-18 10.00.00", untitled = { words.getValue(it) })
 
+    /** Un média lu par blocs, qui compte ce qu'on lui relit : la garde n'en lit que la tête pour dire son type. */
+    private class CountingSource(private val bytes: ByteArray) : KernelPlainSource {
+        var readBytes = 0
+        override val size: Long = bytes.size.toLong()
+
+        override fun read(offset: Long, length: Int): ByteArray {
+            readBytes += length
+            return bytes.copyOfRange(offset.toInt(), offset.toInt() + length)
+        }
+    }
+
+    @Test
+    fun `a media read by blocks is kept as it is, only its head re-read to tell its type`() {
+        val body = pdf + ByteArray(4_096)
+        val source = CountingSource(body)
+
+        val kept = KernelKeepIncoming.of(source, request(), stamp = "2026-12-18 10.00.00", untitled = { words.getValue(it) })
+
+        assertThat(kept.mimeType).isEqualTo("application/pdf")
+        assertThat(kept.source).isSameInstanceAs(source)
+        assertThat(source.readBytes).isEqualTo(KernelMimeSniffer.HEAD)
+    }
+
     @Test
     fun `the category is deduced from the declared type, never asked`() {
         assertThat(incoming(jpeg, request(mimeType = "image/jpeg")).category).isEqualTo(KernelCategory.IMAGE)

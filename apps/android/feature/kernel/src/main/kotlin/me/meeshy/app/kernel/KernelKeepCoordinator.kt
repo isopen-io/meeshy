@@ -5,16 +5,15 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.keep.KernelKeepIncoming
 import me.meeshy.core.kernel.keep.KernelKeepOffer
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
@@ -33,20 +32,29 @@ class KernelKeepBatch(val items: List<KernelIncoming>)
 /** Où l'application mène l'utilisateur pour une garde : la feuille G6, ou le Kernel (« Ouvrir » du toast vert). */
 enum class KernelKeepNavigation { SHEET, KERNEL }
 
-/** Ce que l'application doit présenter pour une garde : l'hôte de navigation le lit, ce type ne sait rien des routes. */
+/**
+ * Ce que l'application doit présenter pour une garde : l'hôte de navigation le lit, ce type ne sait rien des routes. Un
+ * ÉTAT, jamais un événement (relecture de #24445) : une feuille demandée pendant que l'activité se recrée (thème, langue,
+ * taille de police) attend le prochain hôte au lieu de disparaître avec le lot qu'elle devait prendre.
+ */
 @Singleton
 class KernelKeepNavigator @Inject constructor() {
-    private val mutable = MutableSharedFlow<KernelKeepNavigation>(extraBufferCapacity = 1)
+    private val pending = MutableStateFlow<KernelKeepNavigation?>(null)
 
-    val navigation: SharedFlow<KernelKeepNavigation> = mutable.asSharedFlow()
+    val navigation: StateFlow<KernelKeepNavigation?> = pending.asStateFlow()
 
     fun sheet() {
-        mutable.tryEmit(KernelKeepNavigation.SHEET)
+        pending.value = KernelKeepNavigation.SHEET
     }
 
     /** « Ouvrir » du toast vert : le Kernel se présente par-dessus ce qui est à l'écran. */
     fun kernel() {
-        mutable.tryEmit(KernelKeepNavigation.KERNEL)
+        pending.value = KernelKeepNavigation.KERNEL
+    }
+
+    /** L'hôte a présenté [destination] : elle ne se représente pas. Une demande arrivée entre-temps reste. */
+    fun presented(destination: KernelKeepNavigation) {
+        pending.compareAndSet(destination, null)
     }
 }
 
@@ -68,12 +76,12 @@ object KernelKeepPreparation {
     suspend fun prepare(
         requests: List<KernelKeepRequest>,
         fetch: suspend (KernelKeepRequest) -> KernelKeepFetch,
-        build: (ByteArray, KernelKeepRequest) -> KernelIncoming,
+        build: (KernelPlainSource, KernelKeepRequest) -> KernelIncoming,
     ): Outcome {
         val items = mutableListOf<KernelIncoming>()
         for (request in requests) {
             when (val fetched = fetch(request)) {
-                is KernelKeepFetch.Read -> items += build(fetched.bytes, request)
+                is KernelKeepFetch.Read -> items += build(fetched.source, request)
                 is KernelKeepFetch.Refused -> {
                     KernelKeepRun.discard(items)
                     return Outcome.Refused(fetched.reason)
@@ -105,14 +113,22 @@ class KernelKeepCoordinator @Inject constructor(
     private val served = MutableStateFlow(KernelServed.UNKNOWN)
     private val refreshing = AtomicBoolean(false)
     private val hasClient = MutableStateFlow(false)
+    private val preparing = MutableStateFlow(false)
     private val lock = Any()
-    private var preparing = false
     private var showing = false
     private var pending: KernelKeepBatch? = null
 
     override val isAvailable: StateFlow<Boolean> =
         combine(account.owners, served, hasClient) { owner, verdict, client -> KernelKeepOffer.isAvailable(verdict, client, owner != null) }
             .stateIn(appScope, SharingStarted.Eagerly, false)
+
+    override val isPreparing: StateFlow<Boolean> = preparing.asStateFlow()
+
+    /**
+     * La reprise d'une garde arrêtée, telle que la garde en arrière-plan la tient : elle ne capture que ce coordinateur,
+     * jamais la feuille qui l'a remise — un ViewModel nettoyé ne survit pas dans un toast.
+     */
+    val resumer: (List<KernelIncoming>) -> Unit = { rest -> present(KernelKeepBatch(rest)) }
 
     init {
         appScope.launch {
@@ -151,25 +167,22 @@ class KernelKeepCoordinator @Inject constructor(
         served.value = KernelEntryAvailability.verdict(error)
     }
 
+    /**
+     * Lit les médias puis demande la feuille. [isPreparing] le dit de l'appui à la fin de la lecture, succès comme refus ;
+     * un second appui pendant ce temps est sans effet (comme iOS, `guard !isProcessing`), et l'indicateur le montre.
+     */
     override fun keep(requests: List<KernelKeepRequest>) {
         if (requests.isEmpty() || !isAvailable.value) return
-        synchronized(lock) {
-            if (preparing) return
-            preparing = true
-        }
+        if (!preparing.compareAndSet(expect = false, update = true)) return
         val owner = account.current()
         appScope.launch {
-            try {
-                val prepared = KernelKeepPreparation.prepare(requests, fetcher::fetch, ::incoming)
-                when {
-                    account.current() != owner -> (prepared as? KernelKeepPreparation.Outcome.Ready)?.let { KernelKeepRun.discard(it.items) }
-                    prepared is KernelKeepPreparation.Outcome.Ready -> present(KernelKeepBatch(prepared.items))
-                    prepared is KernelKeepPreparation.Outcome.Refused -> announcer.refused(prepared.reason)
-                }
-            } finally {
-                synchronized(lock) { preparing = false }
+            val prepared = KernelKeepPreparation.prepare(requests, fetcher::fetch, ::incoming)
+            when {
+                account.current() != owner -> (prepared as? KernelKeepPreparation.Outcome.Ready)?.let { KernelKeepRun.discard(it.items) }
+                prepared is KernelKeepPreparation.Outcome.Ready -> present(KernelKeepBatch(prepared.items))
+                prepared is KernelKeepPreparation.Outcome.Refused -> announcer.refused(prepared.reason) { keep(requests) }
             }
-        }
+        }.invokeOnCompletion { preparing.value = false }
     }
 
     /**
@@ -202,6 +215,6 @@ class KernelKeepCoordinator @Inject constructor(
         KernelKeepRun.discard(batch.items)
     }
 
-    private fun incoming(bytes: ByteArray, request: KernelKeepRequest): KernelIncoming =
-        KernelKeepIncoming.of(bytes, request, stamp = labels.stamp(clock.now()), untitled = labels::untitled)
+    private fun incoming(source: KernelPlainSource, request: KernelKeepRequest): KernelIncoming =
+        KernelKeepIncoming.of(source, request, stamp = labels.stamp(clock.now()), untitled = labels::untitled)
 }
