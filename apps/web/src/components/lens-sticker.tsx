@@ -73,7 +73,7 @@ export const SECTION_TOGGLE_MIN_HEIGHT = 44;
  * (`targets/lentille.scrolled.{light,dark}.png`).
  *
  * IL COLLE SOUS LE CHROME, BANDE COMPRISE (#24573). Sa ligne d'épinglage
- * n'est plus `top-0` : c'est `--pinned-band-inset`, que l'écran pose à la
+ * n'est plus `top-0` : c'est `--pinned-band-inset`, que l'écran publie à la
  * hauteur de la bande du rail quand elle est révélée et à zéro sinon
  * (`lib/lens/pinned-rail.ts`). La bande se pose PAR-DESSUS le haut du
  * scrollport ; collé à zéro, l'en-tête de section passerait dessous. Miroir

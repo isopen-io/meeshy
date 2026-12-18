@@ -38,7 +38,7 @@ import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
  *
  * `topPx` est la cote de l'hôte, sous la rangée d'en-tête. Depuis que le rail
  * compact se révèle SOUS cette rangée, la pilule passerait sur ses anneaux :
- * elle descend donc de `--pinned-band-inset`, que l'écran pose
+ * elle descend donc de `--pinned-band-inset`, que l'écran publie
  * (`lib/lens/pinned-rail.ts`). Par `translate`, jamais par `top` — le
  * décalage glisse sans recalculer la mise en page, et ne glisse pas du tout
  * sous « Réduire les animations ».

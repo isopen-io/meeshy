@@ -26,7 +26,7 @@ import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
  *   elle se pose PAR-DESSUS le haut du scrollport. Aucune rangée du contenu ne
  *   change d'`offsetTop` quand elle paraît ou se retire (`check-lens.mjs`), et
  *   ce qui se colle sous l'en-tête descend d'autant par
- *   `--pinned-band-inset`, que l'écran pose depuis le même booléen ;
+ *   `--pinned-band-inset`, que l'écran publie depuis le même booléen ;
  * - **elle n'existe que révélée** : démontée au repos, donc ni tabulable ni
  *   lue — aucun anneau fantôme dans l'ordre de tabulation. `useLayerPresence`
  *   la tient montée le temps de sa sortie, et `layerMotion` la rend `inert`

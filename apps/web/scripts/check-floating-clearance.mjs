@@ -415,6 +415,34 @@ for (const bandeau of BANDEAUX) for (const scheme of ['light', 'dark']) {
       pinnedListe.avatar === pinnedFlux.avatar && pinnedListe.anneau === pinnedFlux.anneau,
       `${tagListe} : la bande de la liste n'a pas la cote de celle du Flux (${JSON.stringify(pinnedListe)} ≠ ${JSON.stringify(pinnedFlux)})`,
     );
+    /* BANDE RÉVÉLÉE, AUCUN DISQUE SUR L'EN-TÊTE DE SECTION COLLANT (#24573).
+       La bande repousse de sa hauteur la ligne d'épinglage des en-têtes de
+       section ; le couloir des disques descend d'autant (`--float-top` lit
+       `--pinned-band-inset`). Resté à 126, il posait le disque de gauche sur
+       le libellé et celui de droite sur le chevron — mesuré, trois points sur
+       cinq. Un en-tête collé se reconnaît à son bord haut : celui de la bande. */
+    const collant = await page.evaluate(() => {
+      const band = document.querySelector('header [data-pinned-band]')?.getBoundingClientRect();
+      if (band === undefined) return null;
+      const colle = [...document.querySelectorAll('[data-sticker]')].find((s) => Math.abs(s.getBoundingClientRect().top - band.bottom) < 1);
+      if (colle === undefined) return null;
+      const box = colle.getBoundingClientRect();
+      const y = box.top + box.height / 2;
+      const couverts = [0.05, 0.1, 0.15, 0.2, 0.5, 0.8, 0.85, 0.9, 0.95]
+        .map((f) => Math.round(box.left + box.width * f))
+        .filter((x) => (document.elementFromPoint(x, y)?.closest('.floating-menus') ?? null) !== null);
+      const disques = [...document.querySelectorAll('.floating-disc')].map((d) => Math.round(d.getBoundingClientRect().top));
+      return { haut: Math.round(box.top), bas: Math.round(box.bottom), couverts, disques };
+    });
+    constate(collant !== null, `${tagListe} : défilé, aucun en-tête de section n'est collé sous la bande — le relevé n'a rien mesuré`);
+    constate(
+      collant === null || collant.couverts.length === 0,
+      `${tagListe} : bande révélée, un disque flottant recouvre l'en-tête de section collant (${JSON.stringify(collant)})`,
+    );
+    constate(
+      collant === null || collant.disques.every((haut) => haut >= collant.bas),
+      `${tagListe} : bande révélée, un disque garé en haut commence au-dessus du bas de l'en-tête de section collant (${JSON.stringify(collant)})`,
+    );
     await capture(page, `list-scrolled.${fichier}`);
 
     await context.close();

@@ -46,10 +46,11 @@ export const PINNED_BAND_HEIGHT = 48;
 
 /**
  * **CE QUI SE COLLE SOUS L'EN-TÊTE COMPTE LA BANDE PAR UNE VARIABLE, JAMAIS
- * PAR UN 48 RECOPIÉ.** L'écran la POSE sur sa racine (`pinnedBandInset`) ; les
- * en-têtes de section collants (`top`), le scrollport (`scroll-padding-top`)
- * et la bannière flottante du fil (`translate`) la LISENT par
- * `PINNED_BAND_INSET`. Elle vaut zéro tant que la bande n'est pas révélée :
+ * PAR UN 48 RECOPIÉ.** L'écran la PUBLIE à la racine du document
+ * (`usePinnedBandInset`, `lib/view/use-pinned-band-inset.ts`) ; les en-têtes
+ * de section collants (`top`), le scrollport (`scroll-padding-top`), la
+ * bannière flottante du fil (`translate`) et le couloir des disques flottants
+ * (`--float-top`) la LISENT par `PINNED_BAND_INSET`. Elle vaut zéro tant que la bande n'est pas révélée :
  * le chrome collant grandit AVEC elle, et seulement avec elle.
  *
  * La lecture porte son repli (`0px`) : un `calc` dont la variable manque sans

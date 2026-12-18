@@ -33,7 +33,8 @@ import { useSceneGallery } from '@/lib/feed/use-scene-gallery';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
-import { PINNED_BAND_INSET, PINNED_RAIL_RELEASE_RATIO, PINNED_RAIL_REVEAL_RATIO, pinnedBandInset } from '@/lib/lens/pinned-rail';
+import { PINNED_BAND_INSET, PINNED_RAIL_RELEASE_RATIO, PINNED_RAIL_REVEAL_RATIO } from '@/lib/lens/pinned-rail';
+import { usePinnedBandInset } from '@/lib/view/use-pinned-band-inset';
 import { READING_COLUMN_STYLE } from '@/lib/view/reading-column';
 import { useOnline } from '@/lib/net/online';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -81,7 +82,8 @@ import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
  * de défilement ; c'est le rail qui se réduit, en une bande révélée SOUS eux.
  * Ce qui flotte sous l'en-tête (la bannière des nouveautés) et ce que le
  * scrollport ramène en vue (`scroll-padding-top`) comptent la bande par
- * `--pinned-band-inset`, posée sur la racine de l'écran.
+ * `--pinned-band-inset`, publiée à la racine du document
+ * (`usePinnedBandInset`) pour que la couche des disques la lise aussi.
  *
  * CE QUI N'EST PAS REPRIS, ASSUMÉ (§ 1.5 de la spécification) : le bouton rond
  * « À proximité » de l'en-tête (celui des Réels l'a rejoint avec son lecteur,
@@ -319,6 +321,9 @@ export default function FeedScreen() {
     revealRatio: PINNED_RAIL_REVEAL_RATIO,
     releaseRatio: PINNED_RAIL_RELEASE_RATIO,
   });
+  /** La hauteur que la bande ajoute au chrome collant, publiée à la racine du
+   * document : la bannière, le scrollport et la couche des disques la lisent. */
+  usePinnedBandInset(pinned);
 
   const loading = feed.data === undefined && !feed.isError;
   const paginationState = paginationStateOf(feed);
@@ -397,9 +402,7 @@ export default function FeedScreen() {
   const language = currentInterfaceLanguage();
 
   return (
-    /* `pinnedBandInset` : la hauteur que la bande ajoute au chrome collant,
-       posée UNE fois sur la racine — la bannière et le scrollport la lisent. */
-    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe" style={pinnedBandInset(pinned)}>
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe">
       <FeedHeader pinned={pinned} railProps={railProps} />
       {/* ELLE FLOTTE — exception à D-50 arbitrée par le porteur le 2026-09-20 :
           dans le flux, elle n'aurait été visible qu'en haut du fil, là où son

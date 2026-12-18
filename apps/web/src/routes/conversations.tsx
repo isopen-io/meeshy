@@ -24,7 +24,8 @@ import { listBodyState } from '@/lib/view/list-body-state';
 import { PullIndicator } from '@/components/pull-indicator';
 import { useListReorderFlip, useScene } from '@/lib/lens/scene';
 import { useListDepartures } from '@/lib/view/list-departures';
-import { PINNED_BAND_INSET, PINNED_RAIL_RELEASE_RATIO, PINNED_RAIL_REVEAL_RATIO, pinnedBandInset } from '@/lib/lens/pinned-rail';
+import { PINNED_BAND_INSET, PINNED_RAIL_RELEASE_RATIO, PINNED_RAIL_REVEAL_RATIO } from '@/lib/lens/pinned-rail';
+import { usePinnedBandInset } from '@/lib/view/use-pinned-band-inset';
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
 import { publicWebOrigin } from '@/lib/links/public-origin';
 import { apiDeps } from '@/lib/api/deps';
@@ -227,6 +228,7 @@ export default function ConversationsScreen() {
     revealRatio: PINNED_RAIL_REVEAL_RATIO,
     releaseRatio: PINNED_RAIL_RELEASE_RATIO,
   });
+  usePinnedBandInset(pinned);
   const { focus, level } = useScene(frame);
   const online = useOnline();
   /**
@@ -520,10 +522,11 @@ export default function ConversationsScreen() {
        100dvh (box-sizing: border-box) — jamais par `<body>`, qui l'AJOUTAIT
        et poussait la barre de recherche hors du cadre (#5604, app.css).
 
-       `pinnedBandInset` (#24573) : la hauteur que la bande du rail ajoute au
-       chrome collant, posée UNE fois sur la racine de l'écran — les en-têtes
-       de section collants et le scrollport la lisent, jamais un 48 recopié. */
-    <div className="relative flex h-app flex-col overflow-hidden pt-safe" style={pinnedBandInset(pinned)}>
+       La hauteur que la bande du rail ajoute au chrome collant est publiée
+       par `usePinnedBandInset` (#24573), à la racine du document : les
+       en-têtes de section collants, le scrollport et la couche des disques
+       flottants la lisent, jamais un 48 recopié. */
+    <div className="relative flex h-app flex-col overflow-hidden pt-safe">
       <ListHeader pinned={pinned} railProps={railProps} conversations={conversations} viewerId={viewer.id ?? ''} />
       <PullIndicator phase={pull.phase} offsetPx={pull.offsetPx} reducedMotion={pull.reducedMotion} />
 
