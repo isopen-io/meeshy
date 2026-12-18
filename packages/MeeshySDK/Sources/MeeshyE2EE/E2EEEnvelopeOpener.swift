@@ -92,18 +92,21 @@ public final class E2EEEnvelopeOpener: E2EEEnvelopeOpening {
     private let directory: any E2EEDirectoryClientProviding
     private let approvals: any E2EEOwnDeviceApprovalProviding
     private let signals: (any E2EESignalInboxProviding)?
+    private let now: @Sendable () -> Date
     private let logger = MeeshyLog.logger(.e2ee, subsystem: .sdk)
 
     /// `signals` : la boîte des signaux, que l'ouvreur relit avant de
     /// déchiffrer une enveloppe déjà ouverte (#13142). Sans elle, un signal
     /// s'ouvre et se range quand même ; seule sa copie croisée se juge illisible.
+    /// `now` : l'heure LOCALE qui date la réception d'un signal.
     public init(
         local: E2EELocalDevice,
         cipher: any E2EESessionCipherProviding,
         plaintexts: any E2EEPlaintextStoring,
         directory: any E2EEDirectoryClientProviding,
         approvals: any E2EEOwnDeviceApprovalProviding,
-        signals: (any E2EESignalInboxProviding)? = nil
+        signals: (any E2EESignalInboxProviding)? = nil,
+        now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.local = local
         self.cipher = cipher
@@ -111,6 +114,7 @@ public final class E2EEEnvelopeOpener: E2EEEnvelopeOpening {
         self.directory = directory
         self.approvals = approvals
         self.signals = signals
+        self.now = now
     }
 
     /// Ce que l'appareil sait déjà de cette enveloppe : un message rangé, ou un signal reçu.
@@ -155,6 +159,7 @@ public final class E2EEEnvelopeOpener: E2EEEnvelopeOpening {
         if fromMyAccount, (try? approvals.approvedIdentity(of: sender.deviceId)) == .some(nil) {
             return .deferred(envelopeId: envelope.id)
         }
+        let receivedAt = now()
         do {
             guard let body = Data(base64Encoded: envelope.body) else { throw E2EESessionCipherError.unknownMessageType(envelope.type) }
             let opened = try cipher.decrypt(E2EECiphertext(type: envelope.type, body: body), from: sender) { plaintext, transaction -> Opened in
@@ -169,7 +174,7 @@ public final class E2EEEnvelopeOpener: E2EEEnvelopeOpening {
                         throw E2EEOpenError.unapprovedOwnDevice
                     }
                 }
-                return try Self.read(plaintext, in: envelope, transaction: transaction)
+                return try Self.read(plaintext, in: envelope, receivedAt: receivedAt, transaction: transaction)
             }
             switch opened {
             case .message(let content): return outcome(of: .readable(content, senderUserId: envelope.senderUserId), envelope)
@@ -206,10 +211,12 @@ public final class E2EEEnvelopeOpener: E2EEEnvelopeOpening {
     /// le ratchet avance, le message suivant s'ouvre, et ce clair-ci se relit
     /// après la mise à jour (IOS-04, #18947 ; contrat #18940). Un clair mal
     /// placé reste un verdict : garder ce qu'un serveur a déplacé n'a pas de sens.
-    private static func read(_ plaintext: Data, in envelope: E2EEServedEnvelope, transaction: any E2EERecordTransaction) throws -> Opened {
+    private static func read(
+        _ plaintext: Data, in envelope: E2EEServedEnvelope, receivedAt: Date, transaction: any E2EERecordTransaction
+    ) throws -> Opened {
         if E2EEPayloadKind.of(plaintext) == .signal {
             do {
-                return .signal(try receivedSignal(plaintext, in: envelope, transaction: transaction))
+                return .signal(try receivedSignal(plaintext, in: envelope, receivedAt: receivedAt, transaction: transaction))
             } catch E2EESignalError.unsupportedVersion(let version) {
                 return .kept(try keep(plaintext, version: version, isSignal: true, of: envelope, in: transaction))
             }
@@ -242,8 +249,10 @@ public final class E2EEEnvelopeOpener: E2EEEnvelopeOpening {
 
     /// Un signal ne se range que s'il est à SA place : la conversation de
     /// l'enveloppe, et l'appareil que libsignal vient d'authentifier comme auteur.
+    /// Il se range avec l'heure LOCALE de sa réception : celle qu'il porte est
+    /// écrite par son expéditeur.
     private static func receivedSignal(
-        _ plaintext: Data, in envelope: E2EEServedEnvelope, transaction: any E2EERecordTransaction
+        _ plaintext: Data, in envelope: E2EEServedEnvelope, receivedAt: Date, transaction: any E2EERecordTransaction
     ) throws -> E2EEReceivedSignal {
         let signal = try E2EESignal.decoded(from: plaintext)
         guard signal.belongs(to: envelope.conversationId) else { throw E2EEContentError.misattributed }
@@ -253,7 +262,7 @@ public final class E2EEEnvelopeOpener: E2EEEnvelopeOpening {
         let received = E2EEReceivedSignal(
             signalId: envelope.messageId, conversationId: envelope.conversationId,
             senderUserId: envelope.senderUserId, senderDeviceId: envelope.senderDeviceId, signal: signal
-        )
+        ).received(at: receivedAt)
         try E2EESignalRecords.save(received, in: transaction)
         return received
     }

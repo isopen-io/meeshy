@@ -9,17 +9,21 @@ import me.meeshy.core.database.dao.ConversationDao
 import me.meeshy.core.database.dao.MessageDao
 import me.meeshy.core.database.dao.SearchIndexDao
 import me.meeshy.core.database.entity.ConversationEntity
+import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.lang.ReaderPrism
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.BridgeAnnouncement
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.MessageDeletedEvent
 import me.meeshy.sdk.model.ConversationUpdatedSocketEvent
+import me.meeshy.sdk.model.ConversationVaultErasure
+import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.ParticipantBannedEvent
 import me.meeshy.sdk.model.ParticipantJoinedEvent
 import me.meeshy.sdk.model.ParticipantLeftEvent
 import me.meeshy.sdk.model.ParticipantRoleUpdatedEvent
 import me.meeshy.sdk.model.ParticipantUnbannedEvent
+import me.meeshy.sdk.model.SealedCacheRetention
 import me.meeshy.sdk.model.conversationlist.ConversationLiveFacet
 import me.meeshy.sdk.model.conversationlist.ConversationLiveFacets
 import me.meeshy.sdk.model.conversationlist.ConversationLivePatch
@@ -60,6 +64,8 @@ class ConversationLivePatcher @Inject constructor(
     private val openConversations: OpenConversationLookup = OpenConversationLookup.None,
     /** #18926 — every live write is journaled for the list sweep in flight, so its page cannot undo it. */
     private val journal: ConversationLiveJournal = ConversationLiveJournal(),
+    /** Les conversations apprises chiffrées de bout en bout : une annonce ferme leur fil, elle n'en retire aucune ligne (#24493). */
+    private val regime: EndToEndRegimeLedger = EndToEndRegimeLedger.None,
 ) {
     private val discoveries: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
@@ -230,14 +236,35 @@ class ConversationLivePatcher @Inject constructor(
         if (removed) remove(conversationId)
     }
 
-    /** Retire la ligne ET invalide le cache de ses messages (supprimée, quittée, bannie, fermée). */
-    suspend fun remove(conversationId: String) {
+    /**
+     * Retire la conversation de la liste (supprimée, quittée, bannie, fermée) et invalide le cache de ses messages. Une
+     * ANNONCE de la passerelle, signée par personne, ferme le fil d'une conversation scellée sans retirer ses lignes : leur
+     * clair n'existe qu'au coffre de cet appareil ([SealedCacheRetention], même loi que [ConversationVaultErasure]). Le
+     * geste de CET appareil, accepté par la passerelle ([ConversationVaultErasure.Origin.OWN_GESTURE]), les retire.
+     */
+    suspend fun remove(
+        conversationId: String,
+        origin: ConversationVaultErasure.Origin = ConversationVaultErasure.Origin.SERVER_ANNOUNCEMENT,
+    ) {
         if (conversationId.isBlank()) return
         database.withTransaction {
+            val sealed = regime.isSealed(conversationId) || isCachedEndToEnd(conversationId) || holdsSealedRows(conversationId)
             conversationDao.deleteByIds(listOf(conversationId))
-            database.clearThreadCache(conversationId)
+            if (SealedCacheRetention.dropsThread(origin, sealed)) database.clearThreadCache(conversationId)
         }
     }
+
+    /** Le mode de la ligne en cache : une conversation servie e2ee avant que le registre ne l'apprenne est scellée aussi. */
+    private suspend fun isCachedEndToEnd(conversationId: String): Boolean =
+        conversationDao.find(conversationId)
+            ?.let { runCatching { MeeshyApi.json.decodeFromString<ApiConversation>(it.payload) }.getOrNull() }
+            ?.let { EndToEndRegime.isEndToEnd(it.encryptionMode) } == true
+
+    /** Sans registre ni mode : un fil dont une ligne récente est scellée, ou ne se relit pas, est tenu pour scellé. */
+    private suspend fun holdsSealedRows(conversationId: String): Boolean =
+        messageDao.recentForConversation(conversationId, SEALED_LOOKBACK).any { row ->
+            runCatching { EndToEndRegime.sealsRow(row.toLocalMessage().message) }.getOrDefault(true)
+        }
 
     /**
      * Chemin FCM : une notification qui nomme une conversation encore inconnue la fait apparaître
@@ -306,6 +333,7 @@ class ConversationLivePatcher @Inject constructor(
 
     private companion object {
         const val ROLLBACK_LOOKBACK = 8
+        const val SEALED_LOOKBACK = 32
         val DISCOVERY_PUSH_TYPES = setOf("new_conversation_direct", "new_conversation_group", "added_to_conversation")
     }
 }

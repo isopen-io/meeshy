@@ -109,25 +109,35 @@ final class EndToEndSignalApplierTests: XCTestCase {
     private static let unreadChange = EndToEndPeerStanding(devicesKnown: true, hasUnreadChange: true)
     private static let unknownDevices = EndToEndPeerStanding(devicesKnown: false, hasUnreadChange: false)
 
-    private func received(_ action: E2EESignalAction, from sender: String, id: String = "s1", sentAt: Date = Date()) -> E2EEReceivedSignal {
+    private func received(
+        _ action: E2EESignalAction, from sender: String, id: String = "s1", sentAt: Date = Date(),
+        device: UInt32 = 1, receivedAt: Date = Date()
+    ) -> E2EEReceivedSignal {
         E2EEReceivedSignal(
-            signalId: id, conversationId: conversation, senderUserId: sender, senderDeviceId: 1,
-            signal: E2EESignal(conversationId: conversation, sentAt: sentAt, action: action).authored(by: sender, deviceId: 1)
+            signalId: id, conversationId: conversation, senderUserId: sender, senderDeviceId: device,
+            signal: E2EESignal(conversationId: conversation, sentAt: sentAt, action: action).authored(by: sender, deviceId: device),
+            receivedAt: Int64((receivedAt.timeIntervalSince1970 * 1000).rounded())
         )
     }
 
-    private func message(by author: String) -> E2EEPlaintextEntry {
-        .readable(E2EEContent(text: "bonjour", language: nil, replyTo: nil, conversationId: conversation, clientMessageId: nil, sentAt: Date()), senderUserId: author)
+    /// Un clair écrit par l'appareil `device` de `author` ; `nil` : un client
+    /// plus ancien, qui ne signait pas son appareil.
+    private func message(by author: String, device: UInt32? = 1) -> E2EEPlaintextEntry {
+        let content = E2EEContent(text: "bonjour", language: nil, replyTo: nil, conversationId: conversation, clientMessageId: nil, sentAt: Date())
+        return .readable(device.map { content.authored(by: author, deviceId: $0) } ?? content, senderUserId: author)
     }
 
     private func applier(
         _ signals: SignalingStub, vault: [String: E2EEPlaintextEntry], persistence: PersistenceSpy,
         typing: @escaping @MainActor @Sendable (EndToEndTypingSignal) -> Void = { _ in },
-        peerSecurity: PeerSecurityStub = PeerSecurityStub()
+        peerSecurity: PeerSecurityStub = PeerSecurityStub(),
+        now: @escaping @Sendable () -> Date = { Date() }
     ) -> EndToEndSignalApplier {
         let plaintexts = MockEndToEndMessaging()
         vault.forEach { plaintexts.store($0.value, for: $0.key) }
-        return EndToEndSignalApplier(signaling: signals, plaintexts: plaintexts, persistence: { persistence }, typing: typing, peerSecurity: peerSecurity)
+        return EndToEndSignalApplier(
+            signaling: signals, plaintexts: plaintexts, persistence: { persistence }, typing: typing, peerSecurity: peerSecurity, now: now
+        )
     }
 
     // MARK: - Une suppression signée d'une clé pas encore lue (#13196, #24342)
@@ -185,7 +195,7 @@ final class EndToEndSignalApplierTests: XCTestCase {
 
     func test_drain_retainedDeletion_olderThanTheRetention_isForgotten_vaultUntouched() async {
         let old = Date().addingTimeInterval(-EndToEndSignalApplier.awaitLimit - 60)
-        let signals = SignalingStub([received(.deleteForEveryone(target: "m1"), from: peer, sentAt: old)])
+        let signals = SignalingStub([received(.deleteForEveryone(target: "m1"), from: peer, receivedAt: old)])
         let spy = PersistenceSpy()
 
         await applier(signals, vault: ["m1": message(by: peer)], persistence: spy, peerSecurity: PeerSecurityStub([peer: Self.unreadChange]))
@@ -234,10 +244,117 @@ final class EndToEndSignalApplierTests: XCTestCase {
     }
 
     func test_erasureOrigin_isAuthenticatedOnlyForKnownDevicesWithNothingUnread() {
-        XCTAssertEqual(EndToEndSignalErasure.origin(.settled), .authenticated)
-        XCTAssertEqual(EndToEndSignalErasure.origin(Self.unreadChange), .announced)
-        XCTAssertEqual(EndToEndSignalErasure.origin(Self.unknownDevices), .announced)
-        XCTAssertEqual(EndToEndSignalErasure.origin(.unknown), .announced)
+        let deletion = received(.deleteForEveryone(target: "m1"), from: peer)
+        let origin = { (standing: EndToEndPeerStanding?) in
+            EndToEndSignalErasure.origin(of: deletion, target: self.message(by: self.peer), sender: standing, localUserId: self.me)
+        }
+
+        XCTAssertEqual(origin(.settled), .authenticated)
+        XCTAssertEqual(origin(Self.unreadChange), .announced)
+        XCTAssertEqual(origin(Self.unknownDevices), .announced)
+        XCTAssertEqual(origin(.unknown), .announced)
+        XCTAssertEqual(origin(nil), .announced, "un contact dont rien n'est su n'efface rien")
+    }
+
+    // MARK: - L'appareil qui supprime est celui qui a écrit, ou un appareil vérifié (#24493)
+
+    func test_drain_deletionFromAnotherUnverifiedDeviceOfTheAuthor_masksWithoutEmptyingTheVault_andWaits() async {
+        let signals = SignalingStub([received(.deleteForEveryone(target: "m1"), from: peer, device: 2)])
+        let spy = PersistenceSpy()
+
+        await applier(signals, vault: ["m1": message(by: peer, device: 1)], persistence: spy).drain(as: me)
+
+        let calls = await spy.calls
+        XCTAssertEqual(calls, ["deleted:m1:announced"], "un appareil entré sans alerte ne vide pas le coffre")
+        XCTAssertEqual(signals.settledIds, [], "il attend que l'appareil soit vérifié")
+    }
+
+    func test_drain_deletionFromAVerifiedDeviceOfTheAuthor_emptiesTheVault() async {
+        let signals = SignalingStub([received(.deleteForEveryone(target: "m1"), from: peer, device: 2)])
+        let spy = PersistenceSpy()
+        let verified = EndToEndPeerStanding(devicesKnown: true, hasUnreadChange: false, verifiedDevices: [2])
+
+        await applier(signals, vault: ["m1": message(by: peer, device: 1)], persistence: spy, peerSecurity: PeerSecurityStub([peer: verified]))
+            .drain(as: me)
+
+        let calls = await spy.calls
+        XCTAssertEqual(calls, ["deleted:m1:auth"])
+        XCTAssertEqual(signals.settledIds, ["s1"])
+    }
+
+    func test_drain_deletionFromAVerifiedDevice_whileAChangeIsUnread_stillOnlyMasks() async {
+        let signals = SignalingStub([received(.deleteForEveryone(target: "m1"), from: peer, device: 2)])
+        let spy = PersistenceSpy()
+        let unread = EndToEndPeerStanding(devicesKnown: true, hasUnreadChange: true, verifiedDevices: [2])
+
+        await applier(signals, vault: ["m1": message(by: peer, device: 1)], persistence: spy, peerSecurity: PeerSecurityStub([peer: unread]))
+            .drain(as: me)
+
+        let calls = await spy.calls
+        XCTAssertEqual(calls, ["deleted:m1:announced"])
+    }
+
+    func test_drain_deletionOfAPlaintextWithoutAuthorDevice_masksUnlessTheDeviceIsVerified() async {
+        let signals = SignalingStub([received(.deleteForEveryone(target: "m1"), from: peer)])
+        let spy = PersistenceSpy()
+
+        await applier(signals, vault: ["m1": message(by: peer, device: nil)], persistence: spy).drain(as: me)
+
+        let calls = await spy.calls
+        XCTAssertEqual(calls, ["deleted:m1:announced"], "sans appareil auteur, rien ne dit que c'est le même")
+        XCTAssertEqual(signals.settledIds, [])
+    }
+
+    func test_erasureOrigin_myOwnDeletion_isNotBoundToTheAuthorDevice() {
+        let mine = received(.deleteForEveryone(target: "m1"), from: me, device: 3)
+
+        XCTAssertEqual(
+            EndToEndSignalErasure.origin(of: mine, target: message(by: me, device: 1), sender: nil, localUserId: me), .authenticated,
+            "mes appareils passent par l'épingle"
+        )
+    }
+
+    // MARK: - L'attente se compte à l'horloge de CET appareil (#24493)
+
+    func test_drain_retainedDeletion_datedInTheFutureByItsSender_isForgottenOnLocalReceptionTime() async {
+        let deletion = received(
+            .deleteForEveryone(target: "m1"), from: peer, sentAt: Date(timeIntervalSinceNow: 3650 * 86_400),
+            receivedAt: Date(timeIntervalSinceNow: -EndToEndSignalApplier.awaitLimit - 60)
+        )
+        let signals = SignalingStub([deletion])
+        let spy = PersistenceSpy()
+
+        await applier(signals, vault: ["m1": message(by: peer)], persistence: spy, peerSecurity: PeerSecurityStub([peer: Self.unreadChange]))
+            .drain(as: me)
+
+        XCTAssertEqual(signals.settledIds, ["s1"], "un `sentAt` futur ne prolonge pas l'attente")
+    }
+
+    func test_drain_retainedDeletion_datedLongAgoByItsSender_stillWaitsFromLocalReception() async {
+        let deletion = received(
+            .deleteForEveryone(target: "m1"), from: peer, sentAt: Date(timeIntervalSinceNow: -EndToEndSignalApplier.awaitLimit - 60)
+        )
+        let signals = SignalingStub([deletion])
+        let spy = PersistenceSpy()
+
+        await applier(signals, vault: ["m1": message(by: peer)], persistence: spy, peerSecurity: PeerSecurityStub([peer: Self.unreadChange]))
+            .drain(as: me)
+
+        XCTAssertEqual(signals.settledIds, [], "un `sentAt` ancien n'abrège pas l'attente")
+    }
+
+    func test_drain_signalAheadOfItsMessage_waitsOnTheInjectedLocalClock() async {
+        let reception = Date(timeIntervalSince1970: 1_800_000_000)
+        let signals = SignalingStub([received(.deleteForEveryone(target: "m9"), from: peer, receivedAt: reception)])
+        let clock = SignalClock(reception.addingTimeInterval(EndToEndSignalApplier.awaitLimit - 60))
+        let sut = applier(signals, vault: [:], persistence: PersistenceSpy(), now: { clock.now })
+
+        await sut.drain(as: me)
+        XCTAssertEqual(signals.settledIds, [])
+
+        clock.advance(by: 120)
+        await sut.drain(as: me)
+        XCTAssertEqual(signals.settledIds, ["s1"])
     }
 
     func test_theAuthorsDeletion_erasesTheMessage_authenticated() async {
@@ -278,7 +395,7 @@ final class EndToEndSignalApplierTests: XCTestCase {
 
     func test_aSignalAheadOfItsMessage_waits_andIsDroppedAfterTheRetention() async {
         let fresh = SignalingStub([received(.deleteForEveryone(target: "m9"), from: peer)])
-        let stale = SignalingStub([received(.deleteForEveryone(target: "m9"), from: peer, sentAt: Date(timeIntervalSinceNow: -EndToEndSignalApplier.awaitLimit - 60))])
+        let stale = SignalingStub([received(.deleteForEveryone(target: "m9"), from: peer, receivedAt: Date(timeIntervalSinceNow: -EndToEndSignalApplier.awaitLimit - 60))])
         let spy = PersistenceSpy()
 
         await applier(fresh, vault: [:], persistence: spy).drain(as: me)
@@ -346,4 +463,14 @@ final class EndToEndSignalApplierTests: XCTestCase {
 @MainActor
 private final class TypingBox {
     var signals: [EndToEndTypingSignal] = []
+}
+
+private nonisolated final class SignalClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var date: Date
+
+    init(_ date: Date) { self.date = date }
+
+    var now: Date { lock.withLock { date } }
+    func advance(by interval: TimeInterval) { lock.withLock { date = date.addingTimeInterval(interval) } }
 }
