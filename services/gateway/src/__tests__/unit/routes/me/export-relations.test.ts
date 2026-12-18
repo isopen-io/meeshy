@@ -69,9 +69,9 @@ function relationTables() {
       { userLowId: THIRD, userHighId: STRANGER, grantedByLow: 'FRIEND', grantedByHigh: 'FRIEND', origin: 'request', createdAt: BORN, transitions: [] },
     ]),
     pairInteractionDay: table([
-      interactionDay({ userLowId: ME, userHighId: OTHER, low: { byLowMessage: 3, byLowCall: 1 }, high: { byHighMessage: 777, byHighPostView: 888 } }),
-      interactionDay({ userLowId: THIRD, userHighId: ME, low: { byLowReaction: 999 }, high: { byHighReaction: 2 } }),
-      interactionDay({ userLowId: THIRD, userHighId: STRANGER, low: { byLowMessage: 555 } }),
+      interactionDay({ userLowId: ME, userHighId: OTHER, low: { byLowMessage: 3, byLowCall: 1 }, high: { byHighMessage: 77777, byHighPostView: 88888 } }),
+      interactionDay({ userLowId: THIRD, userHighId: ME, low: { byLowReaction: 99999 }, high: { byHighReaction: 2 } }),
+      interactionDay({ userLowId: THIRD, userHighId: STRANGER, low: { byLowMessage: 55555 } }),
     ]),
     relationFeatureSetting: table([
       { ownerId: ME, otherId: OTHER, listeningTitleShared: true, locationShared: false, locationHistoryShared: false, proximityShared: true, consentedAt: ROSE, locationWithdrawnAt: WITHDRAWN, ghostAt: GHOSTED, proximityRadiusMeters: 250, bloodBundleAcceptedAt: ROSE, bloodBundleVersion: '2026-11-22', callAvailabilityShared: false },
@@ -173,7 +173,7 @@ describe('GET /export?types=relations', () => {
     const data = (await app.inject({ method: 'GET', url: '/export?types=relations&format=csv' })).json().data;
     const served = JSON.stringify(data);
 
-    ['BLOOD', 'ATOM', OTHER_DROP.toISOString(), '777', '888', '999', '555', STRANGER].forEach((leak) => expect(served).not.toContain(leak));
+    ['BLOOD', 'ATOM', OTHER_DROP.toISOString(), '77777', '88888', '99999', '55555', STRANGER].forEach((leak) => expect(served).not.toContain(leak));
     expect(data.csv['relations.links'].split('\n')[0]).toBe('userId,grantedByMe,origin,createdAt,myTransitions');
     expect(data.csv['relations.interactionDays'].split('\n')[0]).toBe(
       'userId,day,message,reaction,postView,comment,share,storyReply,mention,call,audio',
