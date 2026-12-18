@@ -54,6 +54,10 @@ import me.meeshy.sdk.model.composer.ComposerPanelHeightLaw
 import me.meeshy.sdk.model.waveform.VoiceRecordingSession
 import me.meeshy.sdk.recording.AudioRecordingProviding
 import me.meeshy.sdk.recording.AudioRecordingResult
+import me.meeshy.sdk.model.MessageSticker
+import me.meeshy.ui.component.composer.ComposerStickerPick
+import me.meeshy.ui.component.composer.ComposerStickerSheet
+import me.meeshy.ui.component.composer.LocalComposerStickerSheet
 import me.meeshy.ui.haptics.LocalMeeshyHapticSink
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
@@ -100,9 +104,11 @@ class ChatComposerParityTest {
         configuration: ComposerConfiguration = ComposerConfiguration.CONVERSATION,
         haptics: HapticSink? = null,
         voiceAutoStart: Boolean = false,
+        stickerSheet: ComposerStickerSheet? = null,
+        onSendSticker: ((ComposerStickerPick) -> Unit)? = null,
     ) {
         MeeshyTheme(darkTheme = false) {
-            CompositionLocalProvider(LocalMeeshyHapticSink provides haptics) { ChatComposer(
+            CompositionLocalProvider(LocalMeeshyHapticSink provides haptics, LocalComposerStickerSheet provides stickerSheet) { ChatComposer(
                 draft = draft, draftRevision = 0, canSend = draft.isNotBlank(), isEditing = isEditing,
                 affordances = affordances, slowMode = slowMode, replyBanner = replyBanner,
                 clipboardContent = null, languageCode = "fr", accentColor = Color.Blue,
@@ -115,6 +121,7 @@ class ChatComposerParityTest {
                 onPanelOpenChange = onPanelOpenChange,
                 configuration = configuration,
                 voiceAutoStart = voiceAutoStart,
+                onSendSticker = onSendSticker,
             ) }
         }
     }
@@ -586,6 +593,40 @@ class ChatComposerParityTest {
         assertThat(take.session.isRecording).isTrue()
         assertThat(sent).isEqualTo(0)
         assertThat(haptics.vibratedError).isTrue()
+    }
+
+    /**
+     * Le sticker d'une conversation part SEUL (`ChatComposerController.sendSticker` : `content = ""`, iOS
+     * `sendStickerImage`) et laisse le brouillon au champ : aucune limite de longueur ne le concerne.
+     */
+    @Test
+    fun `#24432 in a conversation past the limit the sticker, which leaves without the text, still opens and goes`() {
+        val sent = mutableListOf<ComposerStickerPick>()
+        var opened = 0
+        val haptics = HapticLog()
+        val png = java.io.File.createTempFile("sticker", ".png")
+        val pick = ComposerStickerPick(png, "image/png", MessageSticker(emoji = "🔥"), 512, 512)
+        compose.setContent {
+            Composer(
+                draft = "a".repeat(2_012),
+                haptics = haptics,
+                onSendSticker = { sent += it },
+                stickerSheet = { onPick, _ ->
+                    opened += 1
+                    androidx.compose.runtime.LaunchedEffect(Unit) { onPick(pick) }
+                },
+            )
+        }
+        compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(string(UiR.string.composer_attach_sticker_tile)).performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { sent.isNotEmpty() }
+        assertThat(opened).isAtLeast(1)
+        assertThat(sent).hasSize(1)
+        assertThat(haptics.vibratedError).isFalse()
+        png.delete()
     }
 
     @Test

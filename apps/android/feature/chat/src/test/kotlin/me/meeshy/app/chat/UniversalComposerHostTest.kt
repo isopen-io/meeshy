@@ -126,7 +126,7 @@ class UniversalComposerHostTest {
         var opened = 0
         val png = java.io.File.createTempFile("sticker", ".png")
         val pick = ComposerStickerPick(png, "image/png", MessageSticker(emoji = "🔥"), 512, 512)
-        val base = spec(ComposerConfiguration.COMMENT, draft = "a".repeat(2_012)).copy(onSendSticker = { sent += it })
+        val base = spec(ComposerConfiguration.COMMENT, draft = "a".repeat(2_012)).copy(onSendSticker = { sent += it }, stickerCarriesDraft = true)
         showWithStickers(base) { onPick, _ ->
             opened += 1
             androidx.compose.runtime.LaunchedEffect(Unit) { onPick(pick) }

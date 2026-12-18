@@ -144,6 +144,11 @@ internal fun ChatComposer(
      * choisi d'un geste, avec sa recette ; `null` : son image rejoint les pièces.
      */
     onSendSticker: ((ComposerStickerPick) -> Unit)? = null,
+    /**
+     * #24432 — le sticker que [onSendSticker] envoie emporte le texte en cours (un commentaire) : au-delà de la limite, il
+     * est refusé comme Envoyer. `false` (une conversation, `content = ""`) : il part seul, et aucune limite ne le touche.
+     */
+    stickerCarriesDraft: Boolean = false,
     /** #16341 — la barre s'ouvre repliée si on l'a laissée ainsi dans cette conversation ; chaque repli ou dépliage est remonté. */
     startsMinimized: Boolean = false,
     onMinimizedChange: (Boolean) -> Unit = {},
@@ -421,9 +426,10 @@ internal fun ChatComposer(
         }
     }
     var stickerSheetOpen by rememberSaveable { mutableStateOf(false) }
-    // Un sticker qu'un hôte ENVOIE d'un geste est un envoi : au-delà de la limite, sa porte vibre et la feuille ne s'ouvre
-    // pas (iOS : le sticker éteint, `isEnabled: !blocksSend`) ; un sticker qui rejoint les pièces, lui, ne part pas.
-    fun stickerRefused(): Boolean = onSendSticker != null && refusedOverLimit()
+    // Seul un sticker qui EMPORTE le texte en est l'envoi : au-delà de la limite, sa porte vibre et la feuille ne s'ouvre pas.
+    // Celui d'une conversation part seul, et celui qui rejoint les pièces part plus tard par Envoyer. iOS n'éteint de même
+    // qu'Envoyer et la coche (`isEnabled: !blocksSend`) ; son sticker de commentaire rejoint les pièces, puis `handleSend`.
+    fun stickerRefused(): Boolean = stickerCarriesDraft && onSendSticker != null && refusedOverLimit()
     val openStickers: (() -> Unit)? = if (offersStickers) {
         {
             interact()
