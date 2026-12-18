@@ -1121,4 +1121,75 @@ final class DeviceTranslationCoordinatorTests: XCTestCase {
         XCTAssertTrue(rig.source.applied.isEmpty)
         XCTAssertTrue(rig.engine.translateCalls.isEmpty)
     }
+
+    // MARK: - « Traduire » à la demande (#12628)
+
+    func test_translateOnDemand_inAnEndToEndEncryptedConversation_translatesOnTheDeviceInMemoryOnly() async {
+        let rig = makeRig(messages: [makeMessage(age: 120, decryptedOnDevice: true)])
+        defer { rig.coordinator.stop() }
+        rig.coordinator.start(source: rig.source, encryptionMode: "e2ee")
+
+        let language = await rig.coordinator.translateOnDemand(messageId: Ids.messageA)
+
+        XCTAssertEqual(language, "fr")
+        XCTAssertFalse(rig.engine.translateCalls.isEmpty)
+        XCTAssertEqual(rig.source.applied.last?.messageId, Ids.messageA)
+        XCTAssertEqual(rig.source.applied.last?.persisting, false)
+        XCTAssertTrue(rig.sharing.shareCalls.isEmpty)
+        XCTAssertTrue(rig.sharing.fetchCalls.isEmpty)
+    }
+
+    func test_translateOnDemand_anUnknownMessage_asksNothingOfTheEngine() async {
+        let rig = makeRig(messages: [makeMessage(decryptedOnDevice: true)])
+        defer { rig.coordinator.stop() }
+        rig.coordinator.start(source: rig.source, encryptionMode: "e2ee")
+
+        let language = await rig.coordinator.translateOnDemand(messageId: Ids.unknownMessage)
+
+        XCTAssertNil(language)
+        XCTAssertTrue(rig.engine.translateCalls.isEmpty)
+    }
+
+    func test_translateOnDemand_whenTheEngineCannotTranslate_returnsNilAndShowsNothing() async {
+        let rig = makeRig(messages: [makeMessage(age: 120, decryptedOnDevice: true)])
+        defer { rig.coordinator.stop() }
+        rig.engine.fallbackAvailability = .unsupported
+        rig.coordinator.start(source: rig.source, encryptionMode: "e2ee")
+
+        let language = await rig.coordinator.translateOnDemand(messageId: Ids.messageA)
+
+        XCTAssertNil(language)
+        XCTAssertTrue(rig.source.applied.isEmpty)
+    }
+
+    func test_offersOnDemand_aMessageDecryptedOnThisDevice_isOffered() {
+        let rig = makeRig(messages: [makeMessage(age: 120, decryptedOnDevice: true)])
+        defer { rig.coordinator.stop() }
+        rig.coordinator.start(source: rig.source, encryptionMode: "e2ee")
+
+        XCTAssertTrue(rig.coordinator.offersOnDemand(messageId: Ids.messageA))
+    }
+
+    func test_offersOnDemand_aCiphertextNotDecryptedHere_isNotOffered() {
+        let rig = makeRig(messages: [makeMessage(age: 120, decryptedOnDevice: false)])
+        defer { rig.coordinator.stop() }
+        rig.coordinator.start(source: rig.source, encryptionMode: "e2ee")
+
+        XCTAssertFalse(rig.coordinator.offersOnDemand(messageId: Ids.messageA))
+    }
+
+    func test_offersOnDemand_beforeStart_isNotOffered() {
+        let rig = makeRig(messages: [makeMessage(decryptedOnDevice: true)])
+
+        XCTAssertFalse(rig.coordinator.offersOnDemand(messageId: Ids.messageA))
+    }
+
+    func test_translateOnDemand_beforeStart_doesNothing() async {
+        let rig = makeRig(messages: [makeMessage(decryptedOnDevice: true)])
+
+        let language = await rig.coordinator.translateOnDemand(messageId: Ids.messageA)
+
+        XCTAssertNil(language)
+        XCTAssertTrue(rig.engine.translateCalls.isEmpty)
+    }
 }
