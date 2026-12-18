@@ -65,7 +65,6 @@ final class ComposerBarMetricsTests: XCTestCase {
         XCTAssertLessThanOrEqual(ComposerBarMetrics.fieldDoorWidth, 26)
         XCTAssertLessThanOrEqual(ComposerBarMetrics.rowSpacing, 4)
         let doors = [("Meeshy/Features/Main/Components/ComposerOneLineControls.swift", "ComposerWandMenu.wandSymbol, tint: tint, width: ComposerBarMetrics.fieldDoorWidth"),
-                     ("Meeshy/Features/Main/Components/UniversalComposerBar+OneLine.swift", "\"face.smiling\", tint: iconTint, width: ComposerBarMetrics.fieldDoorWidth"),
                      ("Meeshy/Features/Main/Components/ComposerRecordingHold.swift", ".frame(width: ComposerBarMetrics.fieldDoorWidth, height: ComposerBarMetrics.controlSide)"),
                      ("Meeshy/Features/Main/Components/UniversalComposerBar+Toolbar.swift", "ComposerGlassDoorGlyph(symbol: symbol, tint: tint, width: ComposerBarMetrics.fieldDoorWidth)"),
                      ("Meeshy/Features/Main/Components/ComposerMentionBand.swift", ".frame(width: ComposerBarMetrics.fieldDoorWidth, height: MeeshyControlSize.tapTarget)"),

@@ -131,9 +131,10 @@ extension UniversalComposerBar {
             // mentions (#22484), le détail d'une protection (#22489), les emojis
             // du texte (#22483) — une chose à la fois, rien quand (+) s'ouvre ; une prise y pose son onde (I1, I2).
             if effectiveIsRecording { voiceBand }
-            ComposerFieldBand(text: text, reading: textReading, fallbackEmojis: quickSendEmojis, armed: armedProtections, reduceMotion: reduceMotion,
+            ComposerFieldBand(text: text, reading: textReading, fallbackEmojis: quickSendEmojis, armed: armedProtections, effectTint: servedAccent, reduceMotion: reduceMotion,
                               recording: effectiveIsRecording, panelOpen: showAttachOptions, optionsOpen: ephemeralRailOpen,
                               mentions: mentionSource, emojisAtRest: emojiBandAtRest || oneLine.emojiRail, engaged: isFocused || hasText || oneLine.emojiRail, railOpen: oneLine.emojiRail,
+                              keyboard: ownKeyboard.observer(host: hostKeyboard),
                               onMoreEmojis: openLargeEmojis, onInsertEmoji: insertAtCaret) {
                 ephemeralDurationPicker.padding(.top, Self.railTopInset)
             }
@@ -176,7 +177,7 @@ extension UniversalComposerBar {
         }
         .adaptiveLiquidGlass(in: Self.panelShape, tint: panelGlassTint)
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { panelKeyboard.probe.observe(barMaxY: $0) }
-        .padding(.horizontal, MeeshySpacing.sm)
+        .padding(.horizontal, ComposerPanelSpan.horizontalInset(panelOpen: showAttachOptions, resting: MeeshySpacing.sm)) // toute la largeur, #24592
         .padding(.bottom, MeeshySpacing.xs)
         .modifier(ComposerOneLineMotion(state: oneLine))
         .meeshyMotion(.rise, value: dominantProtection)

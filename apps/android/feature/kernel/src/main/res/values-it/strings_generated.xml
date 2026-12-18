@@ -1,5 +1,9 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
+    <string name="kernel_add_name_audio">Audio</string>
+    <string name="kernel_add_name_document">Documento</string>
+    <string name="kernel_add_name_photo">Foto</string>
+    <string name="kernel_add_name_video">Video</string>
     <string name="kernel_category_audio">Musica</string>
     <string name="kernel_category_document">Documenti</string>
     <string name="kernel_category_empty">Niente qui per ora</string>
@@ -38,6 +42,17 @@
     <string name="kernel_home_exit">Esci</string>
     <string name="kernel_home_recents">Recenti</string>
     <string name="kernel_home_settings">Impostazioni</string>
+    <string name="kernel_keep_action">Aggiungi al Kernel</string>
+    <string name="kernel_keep_done">Conservato in %1$s</string>
+    <string name="kernel_keep_done_many">%1$d media conservati nel Kernel</string>
+    <string name="kernel_keep_filedByType">Ogni media viene archiviato in base al tipo.</string>
+    <string name="kernel_keep_filedIn">Viene archiviato in %1$s.</string>
+    <string name="kernel_keep_interrupted">Conservazione interrotta: sei uscito dal Kernel.</string>
+    <string name="kernel_keep_mediaCount">%1$d media</string>
+    <string name="kernel_keep_open">Apri</string>
+    <string name="kernel_keep_partial">%1$d su %2$d già conservati</string>
+    <string name="kernel_keep_tooLarge">Questo file è troppo grande per il Kernel.</string>
+    <string name="kernel_keep_unreadable">File non trovato</string>
     <string name="kernel_loading">Apertura del Kernel</string>
     <string name="kernel_pause_body">%1$d tentativi falliti di fila. Ti è stata inviata un\'e-mail con l\'ora, il luogo e il dispositivo.</string>
     <string name="kernel_pause_notMe">Non ero io: elimina tutto</string>
