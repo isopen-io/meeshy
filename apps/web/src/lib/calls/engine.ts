@@ -201,7 +201,6 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const { store } = deps;
   let session = emptySession();
   let localStream: MediaStream | null = null;
-  let ringStream: MediaStream | null = null;
   let endedTimer: unknown = null;
   let generation = 0;
   const joinFlights = createJoinFlights();
@@ -258,7 +257,6 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     extras.releaseShareCamera();
     stopStream(localStream);
     localStream = null;
-    ringStream = null;
   };
 
   /** Le micro obtenu par un appel déjà raccroché : rendu aussitôt, jamais adopté (#3575). */
@@ -426,7 +424,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     if (existing !== undefined) return existing;
     const call = read();
     const held = call?.phase.kind === 'incoming';
-    const stream = held ? (ringStream ??= deps.createStream([])) : localStream;
+    const stream = held ? ring.heldStream() : localStream;
     if (call === null || call.callId === null || stream === null) return null;
     const callId = call.callId;
     const token = generation;
@@ -442,10 +440,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       },
       onRemoteStream: (remote) => {
         if (token !== generation) return;
-        if (held && read()?.phase.kind === 'incoming') {
-          session.heldRemote.set(userId, remote);
-          return;
-        }
+        if (held && read()?.phase.kind === 'incoming') return void session.heldRemote.set(userId, remote);
         update((current) => ({ ...current, remoteStreams: { ...current.remoteStreams, [userId]: deps.createStream(remote.getTracks()) } }));
       },
       onState: (state) => {
@@ -906,6 +901,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     generation: () => generation,
     bump: () => (generation += 1),
     request,
+    emit,
     resetToIdle,
     leaveServer,
     acquire,
@@ -917,23 +913,6 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     mediaSettings,
     remember,
     ringing: preview.ringing,
-    warm: {
-      enabled: deps.ringWarmup !== false,
-      emit,
-      acquireQuietly: (video) => acquire(video, 'user', true),
-      ...(deps.mediaGranted === undefined ? {} : { mediaGranted: deps.mediaGranted }),
-      heldLink: () => {
-        const stream = ringStream;
-        const link = session.links.get(read()?.initiatorId ?? '');
-        return stream === null || link === undefined ? null : { stream, answer: link.answer };
-      },
-      createStream: deps.createStream,
-      discard: releaseStale,
-      setIceServers: (servers) => {
-        session.iceServers = servers;
-        for (const link of session.links.values()) link.setIceServers(servers);
-      },
-    },
   });
   const { incoming, accept, decline, answerWaiting, declineWaiting } = ring;
 

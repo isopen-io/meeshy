@@ -2,7 +2,6 @@ import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names'
 
 import { decodeIceServers, type DecodedInitiated, type decodeAck } from './call-decode';
 import type { ActiveCall } from './call-store';
-import type { AcceptOptions } from './engine';
 import type { Session } from './engine-session';
 import type { EffetDuRefus, JoinSettings } from './join-flights';
 
@@ -42,18 +41,17 @@ export type RingWarmDeps = {
   readonly acquireQuietly: (video: boolean) => Promise<MediaStream | null>;
   /** Le micro et la caméra sont-ils DÉJÀ accordés ? Ne demande jamais rien ; absent = non. */
   readonly mediaGranted?: (video: boolean) => Promise<boolean>;
-  /** Le lien retenu de l'appelant, créé à la réception de son offre. */
-  readonly heldLink: () => { readonly stream: MediaStream; readonly answer: () => Promise<void> } | null;
   readonly createStream: (tracks: readonly MediaStreamTrack[]) => MediaStream;
   /** Rend un média ouvert pour une sonnerie qui n'est plus : pistes arrêtées, caméra relâchée. */
   readonly discard: (stream: MediaStream) => void;
-  readonly setIceServers: (servers: readonly RTCIceServer[]) => void;
 };
 
 export type RingWarm = {
   readonly start: (event: DecodedInitiated) => void;
   /** Un `call:signal` de l'appelant en sonnerie : à garder ? */
   readonly holds: (call: ActiveCall, from: string) => boolean;
+  /** Le flux local du lien RETENU : vide pendant la sonnerie, il reçoit les pistes au décroché. */
+  readonly heldStream: () => MediaStream;
   /**
    * Le média ouvert pendant CETTE sonnerie, s'il y en a un ; `null` : le décroché l'ouvre lui-même.
    * Une caméra attendue mais absente (son échec était muet) rend `null` : le décroché la retente et
@@ -61,7 +59,7 @@ export type RingWarm = {
    */
   readonly media: (video: boolean) => Promise<MediaStream | null>;
   /** Décroché : pistes sur le lien retenu, réponse partie, flux distants montrés. */
-  readonly pickUp: (stream: MediaStream, options: AcceptOptions | undefined) => void;
+  readonly pickUp: (stream: MediaStream) => void;
   /** Ce que le décroché doit corriger auprès de la ligne que la sonnerie a déjà annoncée. */
   readonly corrections: (callId: string, stream: MediaStream, micMuted: boolean) => void;
 };
@@ -70,6 +68,7 @@ export function createRingWarm(deps: RingWarmDeps): RingWarm {
   let warmCallId: string | null = null;
   let joined = false;
   let pending: Promise<MediaStream | null> | null = null;
+  let held: MediaStream | null = null;
 
   const openMedia = async (callId: string, token: number, video: boolean): Promise<MediaStream | null> => {
     const granted = await deps.mediaGranted?.(video).catch(() => false);
@@ -86,7 +85,9 @@ export function createRingWarm(deps: RingWarmDeps): RingWarm {
     if (ack === null || !ack.ok || token !== deps.generation() || warmCallId !== callId) return;
     joined = true;
     const servers = decodeIceServers(ack.data.iceServers);
-    if (servers !== null) deps.setIceServers(servers);
+    if (servers === null) return;
+    deps.session().iceServers = servers;
+    for (const link of deps.session().links.values()) link.setIceServers(servers);
   };
 
   return {
@@ -94,6 +95,7 @@ export function createRingWarm(deps: RingWarmDeps): RingWarm {
       warmCallId = null;
       joined = false;
       pending = null;
+      held = null;
       if (!deps.enabled || event.isGroup) return;
       warmCallId = event.callId;
       const token = deps.generation();
@@ -103,6 +105,8 @@ export function createRingWarm(deps: RingWarmDeps): RingWarm {
     },
 
     holds: (call, from) => deps.enabled && call.callId !== null && call.callId === warmCallId && !call.isGroup && from === call.initiatorId,
+
+    heldStream: () => (held ??= deps.createStream([])),
 
     media: async (video) => {
       const opened = await pending;
@@ -119,15 +123,15 @@ export function createRingWarm(deps: RingWarmDeps): RingWarm {
       return opened;
     },
 
-    pickUp: (stream, options) => {
-      const held = deps.heldLink();
-      const wanted = options?.audioOnly === true ? stream.getAudioTracks() : stream.getTracks();
-      if (held !== null) for (const track of wanted) held.stream.addTrack(track);
+    pickUp: (stream) => {
+      const link = deps.session().links.get(deps.read()?.initiatorId ?? '');
+      if (held !== null) for (const track of stream.getTracks()) held.addTrack(track);
+      held = null;
       for (const [userId, remote] of deps.session().heldRemote) {
         deps.update((call) => ({ ...call, remoteStreams: { ...call.remoteStreams, [userId]: deps.createStream(remote.getTracks()) } }));
       }
       deps.session().heldRemote.clear();
-      if (held !== null) void held.answer().catch(() => undefined);
+      if (link !== undefined) void link.answer().catch(() => undefined);
     },
 
     corrections: (callId, stream, micMuted) => {
