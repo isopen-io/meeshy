@@ -427,7 +427,6 @@ struct StoryActionSidebarView: View {
                 isActive: bookmark.isBookmarked,
                 activeTint: MeeshyColors.warning
             ) {
-                HapticFeedback.light()
                 bookmarkStore.toggle(story)
             }
             .mediaChromeGlyph()
