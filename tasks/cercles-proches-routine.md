@@ -3730,3 +3730,19 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   `BringSendControlTest`) : preuve par la CI de la PR ; gardes iOS vertes.
 - Prochain : #23954 (sonnerie reçue après son arrêt sur iOS et Android — vérifier `BringCenter.seen` et
   `BringRingLedger`, peut-être une fermeture par preuve).
+
+## 2026-12-18 — réveil de 13 h UTC : une sonnerie de Bring arrivée après son arrêt ne sonne pas (#23954)
+
+- Reprise : #23993 (#23953) fusionnée le 2026-12-15 (04 h 29), #23953 fermée. Aucune PR de la routine ouverte. Lot pris :
+  #23954 (`lot-libre.mjs` : LIBRE).
+- Constat, iOS : la mémoire existe déjà. `BringCenter.didStop` passe par `end`, qui inscrit le `bringId` dans `seen`
+  même sans sonnerie préalable, et `receive` refuse un `bringId` déjà vu ; socket et push partagent la même file
+  ordonnée (`OrderedEventLane`). L'extension de notification a ses pierres tombales depuis #23343. Il manquait le
+  témoin d'ordre inversé : trois ajoutés à `BringCenterTests` (arrêt direct, socket `bring:stopped` puis `bring:ring`,
+  push `bring_stopped` puis `bring` en arrière-plan sans alarme posée).
+- Constat, Android : la sonnerie ne vient que du push FCM (aucun abonné à `bring:ring` dans l'app), et `BringRingLedger`
+  retient l'arrêt ; témoin déjà présent (`BringPushRouterTest` « un arrêt arrivé avant sa sonnerie la fait taire »).
+  Rien à changer.
+- Gardes iOS (`check_house_rules`, `check_cohesion_budget`, `check_test_registration`, accent) vertes ; les témoins
+  tournent sur la CI iOS de la PR.
+- Prochain : relire la file du jalon 2 (#215) pour le lot suivant ; les suivis Bring sont soldés.
