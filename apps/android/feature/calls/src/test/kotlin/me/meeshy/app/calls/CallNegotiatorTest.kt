@@ -33,7 +33,11 @@ class CallNegotiatorTest {
             coEvery { createOffer() } returns SessionDescription(SessionDescription.Type.OFFER, "v=0 local-offer")
             coEvery { createAnswer() } returns SessionDescription(SessionDescription.Type.ANSWER, "v=0 local-answer")
         }
-        val signals: CallSignalManager = mockk(relaxed = true) { every { incomingSignals } returns incoming }
+        val signals: CallSignalManager = mockk(relaxed = true) {
+            every { incomingSignals } returns incoming
+            coEvery { emitOfferAcked(any(), any(), any(), any(), any()) } returns true
+            coEvery { emitAnswerAcked(any(), any(), any(), any(), any()) } returns true
+        }
         val negotiator = CallNegotiator(engine, signals).also {
             it.begin("c1", peer, self, isCaller)
             it.observe(scope)
@@ -55,7 +59,7 @@ class CallNegotiatorTest {
         h.incoming.emit(h.remote("offer", 0))
 
         coVerify(exactly = 0) { h.engine.setRemoteDescription(any()) }
-        verify(exactly = 0) { h.signals.emitAnswer(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { h.signals.emitAnswerAcked(any(), any(), any(), any(), any()) }
         cs.cancel()
     }
 
@@ -69,7 +73,7 @@ class CallNegotiatorTest {
 
         coVerify(exactly = 1) { h.engine.setLocalDescription(match { it.type == SessionDescription.Type.ROLLBACK }) }
         coVerify(exactly = 1) { h.engine.setRemoteDescription(match { it.description == "v=0 remote" }) }
-        verify(exactly = 1) { h.signals.emitAnswer("c1", "v=0 local-answer", any(), any(), any()) }
+        coVerify(exactly = 1) { h.signals.emitAnswerAcked("c1", "v=0 local-answer", any(), any(), any()) }
         cs.cancel()
     }
 
@@ -83,7 +87,7 @@ class CallNegotiatorTest {
 
         coVerify(exactly = 1) { h.engine.setRemoteDescription(any()) }
         coVerify(exactly = 1) { h.engine.createAnswer() }
-        verify(exactly = 2) { h.signals.emitAnswer("c1", "v=0 local-answer", any(), any(), 2) }
+        coVerify(exactly = 2) { h.signals.emitAnswerAcked("c1", "v=0 local-answer", any(), any(), 2) }
         cs.cancel()
     }
 
@@ -108,6 +112,72 @@ class CallNegotiatorTest {
         h.incoming.emit(h.remote("offer", 1, sdp = "v=0 new-link"))
 
         coVerify(exactly = 1) { h.engine.setRemoteDescription(match { it.description == "v=0 new-link" }) }
+        cs.cancel()
+    }
+
+    @Test
+    fun `a lost offer is resent three times with the same epoch then stops`() = runTest {
+        val cs = callScope()
+        val h = Harness(self = "me", peer = "peer", isCaller = true, scope = cs)
+        coEvery { h.signals.emitOfferAcked(any(), any(), any(), any(), any()) } returns false
+
+        h.negotiator.onParticipantJoined(cs, "peer")
+        testScheduler.advanceTimeBy(10_000)
+
+        coVerify(exactly = 3) { h.signals.emitOfferAcked("c1", "v=0 local-offer", "peer", "me", 0) }
+        cs.cancel()
+    }
+
+    @Test
+    fun `an acknowledged offer is not resent`() = runTest {
+        val cs = callScope()
+        val h = Harness(self = "me", peer = "peer", isCaller = true, scope = cs)
+
+        h.negotiator.onParticipantJoined(cs, "peer")
+        testScheduler.advanceTimeBy(10_000)
+
+        coVerify(exactly = 1) { h.signals.emitOfferAcked(any(), any(), any(), any(), any()) }
+        cs.cancel()
+    }
+
+    @Test
+    fun `the end of the call cancels the resends`() = runTest {
+        val cs = callScope()
+        val h = Harness(self = "me", peer = "peer", isCaller = true, scope = cs)
+        coEvery { h.signals.emitOfferAcked(any(), any(), any(), any(), any()) } returns false
+        h.negotiator.onParticipantJoined(cs, "peer")
+
+        h.negotiator.release()
+        testScheduler.advanceTimeBy(10_000)
+
+        coVerify(exactly = 1) { h.signals.emitOfferAcked(any(), any(), any(), any(), any()) }
+        cs.cancel()
+    }
+
+    @Test
+    fun `the remote answer stops the offer resends`() = runTest {
+        val cs = callScope()
+        val h = Harness(self = "me", peer = "peer", isCaller = true, scope = cs)
+        coEvery { h.signals.emitOfferAcked(any(), any(), any(), any(), any()) } returns false
+        h.negotiator.onParticipantJoined(cs, "peer")
+
+        h.incoming.emit(h.remote("answer", 0))
+        testScheduler.advanceTimeBy(10_000)
+
+        coVerify(exactly = 1) { h.signals.emitOfferAcked(any(), any(), any(), any(), any()) }
+        cs.cancel()
+    }
+
+    @Test
+    fun `a lost answer is resent up to four times with the same epoch`() = runTest {
+        val cs = callScope()
+        val h = Harness(self = "me", peer = "peer", isCaller = false, scope = cs)
+        coEvery { h.signals.emitAnswerAcked(any(), any(), any(), any(), any()) } returns false
+
+        h.incoming.emit(h.remote("offer", 2))
+        testScheduler.advanceTimeBy(10_000)
+
+        coVerify(exactly = 4) { h.signals.emitAnswerAcked("c1", "v=0 local-answer", "peer", "me", 2) }
         cs.cancel()
     }
 }

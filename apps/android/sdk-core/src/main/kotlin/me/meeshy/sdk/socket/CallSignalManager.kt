@@ -315,6 +315,32 @@ class CallSignalManager internal constructor(
     fun emitOffer(callId: String, sdp: String, to: String, from: String, negotiationId: Int) =
         emitSignal(callId, sdpSignal("offer", sdp, to, from, negotiationId))
 
+    /**
+     * Comme [emitOffer], avec l'accusé de la passerelle (iOS `emitCallSignalWithAck`, 3 s) : `true` quand elle a pris
+     * l'offre en compte. `false` : socket fermée, refus ou accusé absent (une ancienne passerelle) — l'appelant renvoie
+     * selon `CallSignalRetryPolicy`, avec le MÊME `negotiationId`.
+     */
+    suspend fun emitOfferAcked(callId: String, sdp: String, to: String, from: String, negotiationId: Int): Boolean =
+        emitSignalAcked(callId, sdpSignal("offer", sdp, to, from, negotiationId))
+
+    /** Comme [emitOfferAcked], pour la réponse. */
+    suspend fun emitAnswerAcked(callId: String, sdp: String, to: String, from: String, negotiationId: Int): Boolean =
+        emitSignalAcked(callId, sdpSignal("answer", sdp, to, from, negotiationId))
+
+    private suspend fun emitSignalAcked(callId: String, signal: JSONObject): Boolean {
+        if (!socketManager.isConnected) return false
+        val payload = JSONObject().put("callId", callId).put("signal", signal)
+        return withTimeoutOrNull(SIGNAL_ACK_TIMEOUT_MS) {
+            suspendCancellableCoroutine { continuation ->
+                socketManager.emit(SocketEventNames.CALL_SIGNAL, payload) { args ->
+                    if (continuation.isActive) {
+                        continuation.resume((args.firstOrNull() as? JSONObject)?.optBoolean("success", false) == true)
+                    }
+                }
+            }
+        } == true
+    }
+
     /** Send the local SDP answer (callee, in response to the remote offer). */
     fun emitAnswer(callId: String, sdp: String, to: String, from: String, negotiationId: Int) =
         emitSignal(callId, sdpSignal("answer", sdp, to, from, negotiationId))
@@ -526,6 +552,9 @@ class CallSignalManager internal constructor(
     private companion object {
         /** Matches the iOS `emitCallInitiate` 10 s ACK budget. */
         const val INITIATE_ACK_TIMEOUT_MS = 10_000L
+
+        /** Budget d'accusé d'un `call:signal` d'offre/réponse : iOS `MessageSocketManager+CallSignaling` (3 s). */
+        const val SIGNAL_ACK_TIMEOUT_MS = 3_000L
 
         /** ACK budget for `call:join`; a bit above the iOS 3 s to tolerate the emulator. */
         const val JOIN_ACK_TIMEOUT_MS = 5_000L
