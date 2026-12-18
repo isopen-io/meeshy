@@ -118,3 +118,32 @@ durablement transformée rejoint la classe).
 **Ce qui reste**, et qui devient une issue plutôt qu'une ligne ici : la deuxième
 famille du tableau (la boîte rendue mesurée sans attendre le repos), et #21683
 qui tient déjà la troisième.
+
+### Ce que la voie de parité a attrapé, et qui était bien de ce lot
+
+Le premier verdict de CI a rendu **un** rouge imputable à ce lot, et il n'était
+dans aucun des fichiers qu'il vient de corriger : le fichier de LEÇON lui-même.
+`journal-one-file-per-entry-guard.test.ts` exige qu'une entrée de journal commence
+par `## ` et ne porte **qu'un seul** titre hors bloc de code ; la leçon était
+écrite avec un `# ` et trois sous-titres.
+
+> **On écrit un document d'après la forme qu'on croit qu'il a, pas d'après son
+> voisin.** La leçon de ce cycle dit qu'une règle ne voyage pas avec un nom — et
+> elle a été rédigée en ignorant la règle de format de son propre dossier, qu'un
+> `head -1` sur le fichier d'à côté aurait donnée. Le remède tient en une
+> habitude : avant d'ajouter un fichier à un dossier qui en contient déjà
+> cinquante, en lire un.
+
+C'est aussi la démonstration de ce que la **voie de parité** sert à attraper : le
+témoin qui a rougi est une suite de la PASSERELLE qui lit `tasks/`. Aucun gate du
+web ne l'aurait vu, et la suite entière de `apps/web` était verte.
+
+**Le reste du verdict est INHÉRITÉ, et c'est prouvé sur `dev` nu** : `Qualité TS`
+rougit sur `check-test-singleton-restoration` (trois écritures de magasin non
+rendues dans `src/components/call-screen.test.tsx`, lignes 292 / 897 / 901), avec
+un exit 1 **identique** sur un export de `origin/dev` sans un octet de ce lot. Ce
+rouge est suivi par **#24607** et corrigé par la **PR #24590**, qui écrit déjà ce
+fichier — donc ce lot CÈDE, par le corollaire d'asymétrie : celui qui n'a rien
+écrit cède. Conséquence à connaître : `test` et `build` déclarent
+`needs: [quality, changes]`, donc ce rouge-là **saute** toute la matrice des
+suites en aval, sur chaque branche du dépôt.

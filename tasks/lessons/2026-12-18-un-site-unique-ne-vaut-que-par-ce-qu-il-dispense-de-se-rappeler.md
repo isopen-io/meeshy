@@ -1,4 +1,4 @@
-# Un site unique ne vaut que par ce qu'il DISPENSE de se rappeler (2026-12-18, #24563)
+## Un site unique ne vaut que par ce qu'il DISPENSE de se rappeler (2026-12-18, #24563)
 
 **Le fait.** Trois choses décident si une cible de 44 px est bien jugée par un
 gate de peau :
@@ -16,13 +16,13 @@ site ne les tenait ensemble. Un gate qui n'en connaît que deux est vert à tort
 rouge à tort — et on ne sait pas lequel sans relire les trois issues.
 
 **Ce que ça a coûté.** #24558 : quatre invariants rompus sur `dev` par la règle 1.
-#18607 : une tranche rouge une passe sur deux par la règle 3, « corrigée » par un
+Et #18607 : une tranche rouge une passe sur deux par la règle 3, « corrigée » par un
 `TAP_FLOOR - 0.5` recopié dans deux fichiers. Et `TAP_FLOOR = 44` est redéclaré
 dans **19 fichiers**, sous un vingtième nom (`CIBLE_MIN`) dans un de plus —
 `lib/check-media-transport.mjs:140` le dit lui-même : *« la règle n'a pas voyagé
 avec le nom »*.
 
-## La règle
+**La règle.**
 
 > **Un nombre partagé n'est pas un site unique.** Ce qui doit voyager, c'est la
 > DÉCISION — l'attente, la mesure, la tolérance — pas la constante. Dix-neuf
@@ -38,7 +38,7 @@ Corollaire opératoire, et c'est celui qui attrape le défaut avant la CI :
 > ce sont les trois règles attachées qui divergent, parce qu'elles ne sont écrites
 > dans aucun des sites qui les ignorent.
 
-## Le signe qui l'annonce
+**Le signe qui l'annonce.**
 
 Une tolérance, une attente ou un contournement **recopié dans un second fichier
 avec son commentaire d'explication**. `check-calls-effects.mjs:732` et
@@ -47,7 +47,7 @@ avec son commentaire d'explication**. `check-calls-effects.mjs:732` et
 unique qui manque : la deuxième copie est la preuve que la première n'était pas
 atteignable.
 
-## Ce qu'on fait à la place
+**Ce qu'on fait à la place.**
 
 Exporter la COMPOSITION, pas la constante — `ciblesAuRepos(page, selecteur)` rend
 un verdict, pas une hauteur —, garder le verdict PUR pour qu'il ait des témoins
