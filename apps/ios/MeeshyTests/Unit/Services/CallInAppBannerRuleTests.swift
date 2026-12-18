@@ -231,4 +231,126 @@ final class CallInAppBannerRuleTests: XCTestCase {
         XCTAssertTrue(CallInAppBannerMotion.slides(reduceMotion: false))
         XCTAssertFalse(CallInAppBannerMotion.slides(reduceMotion: true))
     }
+    // MARK: - #24396 Un appel entrant rangé reste un appel ENTRANT
+
+    func test_stowedIncoming_isIncoming_onlyWhileTheCallRingsAtMe() {
+        XCTAssertTrue(CallStowedIncomingRule.isIncoming(.ringing(isOutgoing: false)))
+        XCTAssertFalse(CallStowedIncomingRule.isIncoming(.ringing(isOutgoing: true)))
+        XCTAssertFalse(CallStowedIncomingRule.isIncoming(.connecting))
+        XCTAssertFalse(CallStowedIncomingRule.isIncoming(.connected))
+    }
+
+    func test_stowedControls_incoming_hearTheCallerThenAnswer_neverHangUp() {
+        let controls = CallStowedIncomingRule.controls(callState: .ringing(isOutgoing: false))
+        XCTAssertEqual(controls, [.callerSound, .answer])
+        XCTAssertFalse(controls.contains(.hangUp), "rangé, un appel qui sonne ne se raccroche pas : il se décroche")
+        XCTAssertFalse(controls.contains(.microphone), "avant le décroché, le micro ne coupe pas le mien")
+    }
+
+    func test_stowedControls_answered_keepMicSpeakerHangUp() {
+        let live = [CallStowedControl.microphone, .speaker, .hangUp]
+        XCTAssertEqual(CallStowedIncomingRule.controls(callState: .connected), live)
+        XCTAssertEqual(CallStowedIncomingRule.controls(callState: .connecting), live)
+        XCTAssertEqual(CallStowedIncomingRule.controls(callState: .ringing(isOutgoing: true)), live)
+    }
+
+    func test_stowedTitle_incoming_saysIncomingCall_answeredSaysNothing() {
+        XCTAssertEqual(
+            CallStowedIncomingRule.title(callState: .ringing(isOutgoing: false), isVideo: true),
+            CallInAppBannerCopy.status(phase: .incoming, isVideo: true, duration: "")
+        )
+        XCTAssertEqual(
+            CallStowedIncomingRule.title(callState: .ringing(isOutgoing: false), isVideo: false),
+            CallInAppBannerCopy.status(phase: .incoming, isVideo: false, duration: "")
+        )
+        XCTAssertNotEqual(
+            CallStowedIncomingRule.title(callState: .ringing(isOutgoing: false), isVideo: true),
+            CallStowedIncomingRule.title(callState: .ringing(isOutgoing: false), isVideo: false)
+        )
+        XCTAssertNil(CallStowedIncomingRule.title(callState: .connected, isVideo: true))
+    }
+
+    func test_pullTarget_incoming_bringsBackTheBanner_answeredDetachesTheVignette() {
+        XCTAssertEqual(CallStowedIncomingRule.pullTarget(callState: .ringing(isOutgoing: false)), .banner)
+        XCTAssertEqual(CallStowedIncomingRule.pullTarget(callState: .connected), .bubble)
+        XCTAssertEqual(CallStowedIncomingRule.pullTarget(callState: .ringing(isOutgoing: true)), .bubble)
+    }
+
+    func test_mayCollapseToBubble_incoming_never_answeredUnlessSharing() {
+        XCTAssertFalse(CallStowedIncomingRule.mayCollapseToBubble(callState: .ringing(isOutgoing: false), isSharing: false))
+        XCTAssertTrue(CallStowedIncomingRule.mayCollapseToBubble(callState: .connected, isSharing: false))
+        XCTAssertFalse(CallStowedIncomingRule.mayCollapseToBubble(callState: .connected, isSharing: true))
+    }
+
+    func test_stowedHint_incoming_isNotTheFullScreenHint() {
+        let incoming = CallStowedIncomingRule.hint(callState: .ringing(isOutgoing: false))
+        XCTAssertFalse(incoming.isEmpty)
+        XCTAssertNotEqual(incoming, CallStowedIncomingRule.hint(callState: .connected))
+    }
+
+    // MARK: - #24396 La bannière revient du bandeau par un morphe
+
+    func test_returnMorph_startsOnTheBand_endsOnTheCard() {
+        let card = CGRect(x: 8, y: 60, width: 386, height: 200)
+        let band = CGRect(x: 0, y: 54, width: 402, height: 64)
+        XCTAssertEqual(CallBannerReturnMorph.frame(card: card, band: band, progress: 1), band)
+        XCTAssertEqual(CallBannerReturnMorph.frame(card: card, band: band, progress: 0), card)
+        let half = CallBannerReturnMorph.frame(card: card, band: band, progress: 0.5)
+        XCTAssertEqual(half.height, 132, accuracy: 0.001)
+    }
+
+    func test_returnMorph_transform_scalesAndMovesTheCardOntoTheBand() {
+        let card = CGRect(x: 8, y: 60, width: 386, height: 200)
+        let band = CGRect(x: 0, y: 54, width: 402, height: 64)
+        let start = CallBannerReturnMorph.transform(card: card, band: band, progress: 1)
+        XCTAssertEqual(start.scale.width, 402.0 / 386.0, accuracy: 0.0001)
+        XCTAssertEqual(start.scale.height, 64.0 / 200.0, accuracy: 0.0001)
+        XCTAssertEqual(start.offset.width, -8, accuracy: 0.0001)
+        XCTAssertEqual(start.offset.height, -6, accuracy: 0.0001)
+        let rest = CallBannerReturnMorph.transform(card: card, band: band, progress: 0)
+        XCTAssertEqual(rest.scale, CGSize(width: 1, height: 1))
+        XCTAssertEqual(rest.offset, .zero)
+    }
+
+    func test_returnMorph_unmeasuredCard_staysAtRest() {
+        let rest = CallBannerReturnMorph.transform(card: .zero, band: CGRect(x: 0, y: 0, width: 402, height: 64), progress: 1)
+        XCTAssertEqual(rest.scale, CGSize(width: 1, height: 1))
+        XCTAssertEqual(rest.offset, .zero)
+    }
+
+    func test_returnMorph_fades_bandOutAsItIsPulled_cardInAsItSettles() {
+        XCTAssertEqual(CallBannerReturnMorph.bandOpacity(pullProgress: 0), 1)
+        XCTAssertLessThan(CallBannerReturnMorph.bandOpacity(pullProgress: 1), 1)
+        XCTAssertEqual(CallBannerReturnMorph.cardOpacity(progress: 0), 1)
+        XCTAssertEqual(CallBannerReturnMorph.cardOpacity(progress: 1), CallBannerReturnMorph.bandOpacity(pullProgress: 1), accuracy: 0.0001,
+                       "la carte reprend le bandeau là où il s'effaçait : aucun saut d'opacité")
+    }
+
+    func test_returnMorph_usesTheKitMorphToken() {
+        XCTAssertEqual(CallBannerReturnMorph.motion, .morph)
+    }
+
+    func test_returnMorph_servesOnlyTheCallItWasPostedFor() {
+        let arrival = CallBannerArrival(callId: "c1", form: CallForm(rect: CGRect(x: 0, y: 0, width: 10, height: 10), cornerRadius: 0, container: CGSize(width: 10, height: 10)))
+        XCTAssertEqual(CallBannerReturnMorph.accepts(arrival, currentCallId: "c1"), arrival)
+        XCTAssertNil(CallBannerReturnMorph.accepts(arrival, currentCallId: "c2"))
+        XCTAssertNil(CallBannerReturnMorph.accepts(nil, currentCallId: "c1"))
+    }
+
+    // MARK: - #24396 Les choix d'avant le décroché suivent l'appel dans le bandeau
+
+    func test_preAnswerMemory_remembersTheChoiceOfThisCallOnly() {
+        let memory = IncomingPreAnswerMemory()
+        let chosen = IncomingPreAnswer(microphoneOn: false, cameraOn: false)
+        memory.remember(chosen, for: "c1")
+        XCTAssertEqual(memory.choice(for: "c1"), chosen)
+        XCTAssertEqual(memory.choice(for: "c2"), IncomingPreAnswer())
+        XCTAssertEqual(memory.choice(for: nil), IncomingPreAnswer())
+    }
+
+    func test_preAnswerMemory_aCallWithoutIdentity_isNotRemembered() {
+        let memory = IncomingPreAnswerMemory()
+        memory.remember(IncomingPreAnswer(microphoneOn: false, cameraOn: true), for: nil)
+        XCTAssertEqual(memory.choice(for: nil), IncomingPreAnswer())
+    }
 }

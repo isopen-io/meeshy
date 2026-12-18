@@ -28,6 +28,11 @@ struct CallInAppBannerView: View {
     @State private var handoffPhase: CallInAppBannerPhase?
     /// #24388 — décrochée par le bouton vert, la carte devient la vignette : elle ne glisse ni ne s'efface.
     @State private var isHandingToVignette = false
+    /// #24396 — le bandeau d'un appel qui sonne, d'où la carte revient (1) jusqu'à sa place (0).
+    @State private var returnArrival: CallBannerArrival?
+    @State private var returnProgress: CGFloat = 0
+    /// La carte au repos — ni tirée, ni en train de revenir : la forme que vise le retour du bandeau.
+    @State private var restingCardFrame: CGRect = .zero
 
     private var actions: CallInAppBannerActions { CallInAppBannerActions(call: CallInAppBannerLiveCall(callManager)) }
 
@@ -48,10 +53,22 @@ struct CallInAppBannerView: View {
                     .opacity(CallBannerAnswerMorph.cardOpacity(isShowing: isShowing))
                     .animation(nil, value: isShowing)
                     .transition(transition)
+                    .onAppear(perform: playReturn)
             }
         }
         .frame(maxWidth: .infinity, alignment: .top)
         .onReceive(CallFormHandoff.shared.$holder) { endHandoff(stillHandingOff: $0 == .banner) }
+        .onReceive(CallBannerReturnHandoff.shared.$arrival) { posted in
+            returnArrival = posted
+            returnProgress = posted == nil ? 0 : 1
+        }
+        .onAppear { preAnswer = IncomingPreAnswerMemory.shared.choice(for: callManager.currentCallId) }
+        .adaptiveOnChange(of: callManager.currentCallId) { _, callId in
+            preAnswer = IncomingPreAnswerMemory.shared.choice(for: callId)
+        }
+        .adaptiveOnChange(of: preAnswer) { _, choice in
+            IncomingPreAnswerMemory.shared.remember(choice, for: callManager.currentCallId)
+        }
         .adaptiveOnChange(of: isShowing) { _, showing in
             guard !showing, isHandingToVignette else { return }
             var instant = Transaction()
@@ -65,6 +82,7 @@ struct CallInAppBannerView: View {
     }
 
     private var transition: AnyTransition {
+        if returningFrom != nil { return .asymmetric(insertion: .identity, removal: .opacity) }
         switch CallBannerAnswerMorph.bannerExit(handingOff: isHandingToVignette, reduceMotion: reduceMotion) {
         case .slide: return .move(edge: .top).combined(with: .opacity)
         case .fade: return .opacity
@@ -98,7 +116,8 @@ struct CallInAppBannerView: View {
         .meeshyGlass(in: cardShape, tone: .deep)
         .environment(\.colorScheme, .dark)
         .shadow(color: Color.black.opacity(MeeshyOpacity.medium), radius: 18, y: 8)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { cardFrame = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { recordCardFrame($0) }
+        .modifier(CallBannerReturnShaping(card: restingCardFrame, band: returningFrom?.form.rect, progress: returnProgress))
         .padding(.horizontal, MeeshySpacing.sm * CallInAppBannerStretch.marginScale(progress: stretchProgress))
         .padding(.top, MeeshySpacing.xs * CallInAppBannerStretch.marginScale(progress: stretchProgress))
         .offset(y: CallInAppBannerRule.dragOffset(translation: dragTranslation))
@@ -114,6 +133,28 @@ struct CallInAppBannerView: View {
         .dismissOnEscape { stow() }
         .onAppear {
             UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        }
+    }
+
+    // MARK: - #24396 Le retour du bandeau d'un appel qui sonne
+
+    private var returningFrom: CallBannerArrival? {
+        CallBannerReturnMorph.accepts(returnArrival, currentCallId: callManager.currentCallId)
+    }
+
+    private func recordCardFrame(_ frame: CGRect) {
+        cardFrame = frame
+        guard returningFrom == nil, dragTranslation == 0, stretchRoom == nil else { return }
+        restingCardFrame = frame
+    }
+
+    /// La carte paraît sur le bandeau, dans la même image, puis se pose à sa place au ressort `morph` du kit.
+    private func playReturn() {
+        guard returningFrom != nil, returnProgress > 0 else { return }
+        withAnimation(MeeshyMotion.animation(CallBannerReturnMorph.motion, reduce: reduceMotion)) { returnProgress = 0 }
+        Task { @MainActor in
+            _ = await cancellableSleep(for: .seconds(CallBannerReturnMorph.seconds(reduce: reduceMotion)))
+            CallBannerReturnHandoff.shared.clear()
         }
     }
 
@@ -415,6 +456,26 @@ struct CallInAppBannerView: View {
 
     private var callerName: String {
         callManager.remoteUsername ?? String(localized: "call.incoming.unknown_caller", defaultValue: "Inconnu", bundle: .main)
+    }
+}
+
+/// #24396 — la carte posée sur le cadre du bandeau d'où elle revient, image par image.
+private struct CallBannerReturnShaping: ViewModifier, Animatable {
+    let card: CGRect
+    let band: CGRect?
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let shape = band.map { CallBannerReturnMorph.transform(card: card, band: $0, progress: progress) }
+        content
+            .scaleEffect(x: shape?.scale.width ?? 1, y: shape?.scale.height ?? 1, anchor: .topLeading)
+            .offset(shape?.offset ?? .zero)
+            .opacity(band == nil ? 1 : CallBannerReturnMorph.cardOpacity(progress: progress))
     }
 }
 

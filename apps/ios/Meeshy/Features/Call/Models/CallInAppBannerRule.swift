@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import MeeshyUI
 
 /// **Au premier plan, un appel paraît dans une grande bannière, pas en plein écran** (#23183,
 /// demande du porteur).
@@ -171,5 +172,96 @@ enum CallInAppBannerMetrics {
 enum CallInAppBannerMotion {
     static func slides(reduceMotion: Bool) -> Bool {
         !reduceMotion
+    }
+}
+
+// MARK: - #24396 Un appel entrant rangé reste un appel ENTRANT
+
+/// Les boutons du bandeau d'un appel rangé, de gauche à droite.
+enum CallStowedControl: Hashable, Sendable {
+    /// Avant le décroché : entendre l'appelant, ou non (l'aperçu, `CallPreviewCoordinator`).
+    case callerSound
+    case answer
+    case microphone
+    case speaker
+    case hangUp
+}
+
+/// **#24396 — pousser la bannière vers le haut ne refuse ni n'accepte : l'appel rangé SONNE ENCORE** (directive
+/// porteur, #24396).
+///
+/// Tant qu'on n'a pas décroché, le bandeau dit « Appel entrant » (ou « Appel vidéo entrant »), décroche et règle le
+/// son de l'appelant ; il ne raccroche pas, et le tirer ramène la BANNIÈRE, jamais la vignette. Décroché, il redevient
+/// le bandeau d'un appel en cours.
+enum CallStowedIncomingRule {
+    static func isIncoming(_ callState: CallState) -> Bool {
+        guard case .ringing(isOutgoing: false) = callState else { return false }
+        return true
+    }
+
+    static func controls(callState: CallState) -> [CallStowedControl] {
+        isIncoming(callState) ? [.callerSound, .answer] : [.microphone, .speaker, .hangUp]
+    }
+
+    /// Ce que dit le bandeau sous le nom : l'appel entrant et sa nature ; `nil` une fois décroché.
+    static func title(callState: CallState, isVideo: Bool) -> String? {
+        guard isIncoming(callState) else { return nil }
+        return CallInAppBannerCopy.status(phase: .incoming, isVideo: isVideo, duration: "")
+    }
+
+    /// Le bandeau tiré vers le bas : la bannière tant que ça sonne, la vignette ensuite.
+    static func pullTarget(callState: CallState) -> CallDisplayMode {
+        isIncoming(callState) ? .banner : .bubble
+    }
+
+    /// Un appel qui sonne ne se replie pas en vignette : elle le dirait décroché.
+    static func mayCollapseToBubble(callState: CallState, isSharing: Bool) -> Bool {
+        !isIncoming(callState) && CallReturnPoint.mayCollapseToBubble(isSharing: isSharing)
+    }
+
+    static func hint(callState: CallState) -> String {
+        isIncoming(callState)
+            ? String(localized: "call.pill.incoming.hint", defaultValue: "Touchez ou tirez vers le bas pour revoir l'appel entrant", bundle: .main)
+            : String(localized: "call.pill.tapToReturn", defaultValue: "Touchez pour revenir à l'appel en plein écran", bundle: .main)
+    }
+}
+
+/// **#24396 — le bandeau d'un appel qui sonne, tiré ou touché, REDEVIENT la bannière, en morphe et fondu.**
+///
+/// La carte paraît sur le cadre du bandeau (1) et se pose à sa place (0) au ressort `morph` du kit ; le bandeau
+/// s'efface à mesure qu'on le tire, et la carte reprend à l'opacité où il l'a laissée.
+enum CallBannerReturnMorph {
+    static let motion: MeeshyMotionToken = .morph
+    /// L'opacité du bandeau tiré jusqu'au seuil, et celle d'où la carte repart.
+    static let handoffOpacity: Double = 0.5
+
+    static func frame(card: CGRect, band: CGRect, progress: CGFloat) -> CGRect {
+        CallDockMorph.frame(from: card, to: band, progress: progress)
+    }
+
+    /// L'échelle et le déplacement, ancrés au coin haut-gauche de la carte, qui la posent sur `frame`.
+    static func transform(card: CGRect, band: CGRect, progress: CGFloat) -> (scale: CGSize, offset: CGSize) {
+        guard card.width > 0, card.height > 0 else { return (CGSize(width: 1, height: 1), .zero) }
+        let shown = frame(card: card, band: band, progress: progress)
+        return (
+            CGSize(width: shown.width / card.width, height: shown.height / card.height),
+            CGSize(width: shown.minX - card.minX, height: shown.minY - card.minY)
+        )
+    }
+
+    static func bandOpacity(pullProgress: CGFloat) -> Double {
+        1 - (1 - handoffOpacity) * Double(min(max(pullProgress, 0), 1))
+    }
+
+    static func cardOpacity(progress: CGFloat) -> Double {
+        bandOpacity(pullProgress: progress)
+    }
+
+    static func accepts(_ arrival: CallBannerArrival?, currentCallId: String?) -> CallBannerArrival? {
+        CallBannerAnswerMorph.accepts(arrival, currentCallId: currentCallId)
+    }
+
+    static func seconds(reduce: Bool) -> TimeInterval {
+        Double(MeeshyMotionRecipe.resolve(token: motion, reduce: reduce).effectiveDurationMilliseconds) / 1000
     }
 }

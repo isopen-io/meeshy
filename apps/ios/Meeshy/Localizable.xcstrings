@@ -98216,6 +98216,53 @@
         }
       }
     },
+    "call.pill.incoming.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المس أو اسحب للأسفل لرؤية المكالمة الواردة مجددًا"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippen oder nach unten ziehen, um den eingehenden Anruf wieder anzuzeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap or pull down to see the incoming call again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca o desliza hacia abajo para volver a ver la llamada entrante"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touchez ou tirez vers le bas pour revoir l'appel entrant"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tocca o trascina in basso per rivedere la chiamata in arrivo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toque ou puxe para baixo para ver de novo a chamada recebida"
+          }
+        }
+      }
+    },
     "call.pill.hangup": {
       "extractionState": "manual",
       "localizations": {

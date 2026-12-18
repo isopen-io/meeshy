@@ -202,23 +202,23 @@ struct FloatingCallPillView: View {
                     .adaptiveOnChange(of: proxy.frame(in: .global)) { _, frame in CallBandGeometry.shared.frame = frame }
             }
         }
-        .offset(x: pillDragOffset)
-        .opacity(pullProgress > 0 ? 0 : 1)
+        .offset(x: pillDragOffset, y: isIncoming ? pillPullOffset : 0)
+        .opacity(pullFaceOpacity)
         .background(alignment: .topLeading) {
-            if pullProgress > 0 { pullMorphFace }
+            if pullProgress > 0, !isIncoming { pullMorphFace }
         }
         .opacity(pillDragOpacity)
-        .simultaneousGesture(collapseDragGesture, including: mayCollapseToBubble ? .all : .subviews)
+        .simultaneousGesture(collapseDragGesture, including: mayCollapseToBubble || isIncoming ? .all : .subviews)
         .contentShape(Rectangle())
         .onTapGesture {
             expandToFullScreen()
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(
-            String(localized: "call.pill.ongoing", defaultValue: "Appel en cours")
+            (incomingTitle ?? String(localized: "call.pill.ongoing", defaultValue: "Appel en cours"))
             + (reducedTitle.map { " — \($0)" } ?? "")
         )
-        .accessibilityHint(String(localized: "call.pill.tapToReturn", defaultValue: "Touchez pour revenir à l'appel en plein écran"))
+        .accessibilityHint(CallStowedIncomingRule.hint(callState: callManager.callState))
         .accessibilityAddTraits(.isButton)
         .accessibilityActions {
             if mayCollapseToBubble {
@@ -330,23 +330,32 @@ struct FloatingCallPillView: View {
     /// pour VoiceOver.
     private var statusLine: some View {
         CallDurationClock {
-            HStack(spacing: MeeshySpacing.xs) {
-                if pillStatus.isConnected {
-                    TransientCallSignalGlyph(strength: signalStrength, errorTint: CallBannerContrast.errorStateTint)
-                    // Blanc, pas success : #34D399 ne tient que 3.3:1 contre
-                    // l'arrêt haut de l'aplat indigo — sous le seuil 4.5:1 du
-                    // texte courant (CallBannerContrastTests). L'état « établi »
-                    // reste porté par le glyphe signal.
-                    durationLabel
-                } else {
-                    if let glyph = pillStatus.glyphSystemName, let color = pillStatus.glyphColor {
-                        Image(systemName: glyph)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(color)
+            VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
+                HStack(spacing: MeeshySpacing.xs) {
+                    if pillStatus.isConnected {
+                        TransientCallSignalGlyph(strength: signalStrength, errorTint: CallBannerContrast.errorStateTint)
+                        // Blanc, pas success : #34D399 ne tient que 3.3:1 contre
+                        // l'arrêt haut de l'aplat indigo — sous le seuil 4.5:1 du
+                        // texte courant (CallBannerContrastTests). L'état « établi »
+                        // reste porté par le glyphe signal.
+                        durationLabel
+                    } else {
+                        if let glyph = pillStatus.glyphSystemName, let color = pillStatus.glyphColor {
+                            Image(systemName: glyph)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(color)
+                        }
+                        if !callManager.screenShare.isSharing {
+                            reducedLabel
+                        }
                     }
-                    if !callManager.screenShare.isSharing {
-                        reducedLabel
-                    }
+                }
+                // #24396 — rangé, l'appel qui sonne le dit sous le nom.
+                if let incomingTitle {
+                    Text(incomingTitle)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.white)
+                        .lineLimit(1)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -356,7 +365,7 @@ struct FloatingCallPillView: View {
             // pre-connection states keep their spoken status ("Sonnerie…").
             .accessibilityLabel(pillStatus.isConnected
                 ? String(localized: "a11y.call.pill.duration", defaultValue: "Durée d'appel", bundle: .main)
-                : pillStatus.label)
+                : incomingTitle ?? pillStatus.label)
             .accessibilityValue(pillStatus.isConnected ? spokenDuration : "")
             .accessibilityAddTraits(.updatesFrequently)
         }
@@ -392,12 +401,61 @@ struct FloatingCallPillView: View {
             stopShareButton.transition(CallShareCapsuleMotion.swapTransition(reduceMotion: reduceMotion))
         } else {
             HStack(spacing: MeeshySpacing.sm) {
-                muteButton
-                speakerButton
-                hangupButton
+                ForEach(CallStowedIncomingRule.controls(callState: callManager.callState), id: \.self, content: stowedControl)
             }
             .transition(CallShareCapsuleMotion.swapTransition(reduceMotion: reduceMotion))
         }
+    }
+
+    @ViewBuilder
+    private func stowedControl(_ control: CallStowedControl) -> some View {
+        switch control {
+        case .callerSound: CallPreviewSoundButton(preview: .shared, style: .glyph)
+        case .answer: answerButton
+        case .microphone: muteButton
+        case .speaker: speakerButton
+        case .hangUp: hangupButton
+        }
+    }
+
+    // MARK: - #24396 Un appel entrant rangé : « Appel entrant », décrocher, entendre l'appelant
+
+    private var isIncoming: Bool {
+        CallStowedIncomingRule.isIncoming(callManager.callState)
+    }
+
+    private var incomingTitle: String? {
+        CallStowedIncomingRule.title(callState: callManager.callState, isVideo: callManager.isVideoEnabled)
+    }
+
+    /// Décroché depuis le bandeau, avec les choix posés dans la bannière : la forme d'un appel décroché ensuite.
+    private var answerButton: some View {
+        let choice = IncomingPreAnswerMemory.shared.choice(for: callManager.currentCallId)
+        let glyph = IncomingCallChoices.acceptGlyph(isVideoCall: callManager.isVideoEnabled, route: choice.route(isVideoCall: callManager.isVideoEnabled))
+        return Button {
+            HapticFeedback.medium()
+            IncomingCallAnswer.answer(callManager, choice: choice, landing: CallInAppBannerRule.answeredMode(isVideo:))
+        } label: {
+            Image(systemName: glyph)
+                .font(MeeshyFont.fixedGlyph(18, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .frame(width: 44, height: 44)
+                .meeshyGlass(in: Circle(), tint: MeeshyColors.success, isInteractive: true)
+        }
+        .buttonStyle(CallPressButtonStyle(glassPressesItself: true))
+        .accessibilityLabel(CallInAppBannerCopy.label(for: .answer, isOn: true))
+    }
+
+    /// La bannière revient du bandeau tel qu'on le voit, tiré compris.
+    private func postBannerReturn(pulledBy offset: CGFloat) {
+        let band = CallDockMorph.band(
+            measured: CallBandGeometry.shared.frame,
+            fallback: CallFormMorph.pillForm(container: DeviceLayout.windowSize, top: topInset, height: pillHeight).rect
+        )
+        CallBannerReturnHandoff.shared.post(CallBannerArrival(
+            callId: callManager.currentCallId,
+            form: CallForm(rect: band.offsetBy(dx: 0, dy: offset), cornerRadius: 0, container: DeviceLayout.windowSize)
+        ))
     }
 
     /// #16664 — je partage mon écran : la capsule offre l'écran et « Arrêter ».
@@ -492,7 +550,13 @@ struct FloatingCallPillView: View {
 
     /// P18.10 — pendant mon partage, la capsule ne se replie pas en bulle.
     private var mayCollapseToBubble: Bool {
-        CallReturnPoint.mayCollapseToBubble(isSharing: callManager.screenShare.isSharing)
+        CallStowedIncomingRule.mayCollapseToBubble(callState: callManager.callState, isSharing: callManager.screenShare.isSharing)
+    }
+
+    /// #24396 — un appel qui sonne, tiré, s'efface en descendant vers la bannière ; décroché, il cède à la vignette.
+    private var pullFaceOpacity: Double {
+        guard isIncoming else { return pullProgress > 0 ? 0 : 1 }
+        return CallBannerReturnMorph.bandOpacity(pullProgress: pullProgress)
     }
 
     /// #24309 — tiré vers le bas, le bandeau devient la vignette sous le doigt : son visage s'efface sur l'image
@@ -539,6 +603,7 @@ struct FloatingCallPillView: View {
                 case .pull:
                     pillPullOffset = CallReducedForm.pillPullOffset(value.translation.height)
                 case .swipe:
+                    guard mayCollapseToBubble else { return }
                     // Sample BEFORE updating pillDragOffset, so onEnded can diff
                     // against the second-to-last position — an instantaneous
                     // velocity estimate, not one diluted by a slow start earlier
@@ -560,6 +625,23 @@ struct FloatingCallPillView: View {
     /// #24156 — tiré assez bas, le bandeau se détache en vignette juste sous le haut ;
     /// sinon il remonte d'un ressort.
     private func endPull(_ value: DragGesture.Value) {
+        guard CallReducedForm.pillRelease(
+            translation: value.translation.height,
+            predicted: value.predictedEndTranslation.height
+        ) == .undock, CallStowedIncomingRule.pullTarget(callState: callManager.callState) == .banner else {
+            return endPullIntoVignette(value)
+        }
+        HapticFeedback.success()
+        postBannerReturn(pulledBy: pillPullOffset)
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) {
+            callManager.displayMode = .banner
+            pillPullOffset = 0
+        }
+    }
+
+    private func endPullIntoVignette(_ value: DragGesture.Value) {
         guard mayCollapseToBubble, CallReducedForm.pillRelease(
             translation: value.translation.height,
             predicted: value.predictedEndTranslation.height
@@ -580,6 +662,7 @@ struct FloatingCallPillView: View {
     }
 
     private func endSwipe(_ value: DragGesture.Value) {
+        guard mayCollapseToBubble else { return }
         // iOS 16 floor — `DragGesture.Value.velocity` is iOS 17+, so
         // velocity is approximated from elapsed wall-clock time
         // instead (no existing precedent in this codebase uses the
@@ -635,6 +718,7 @@ struct FloatingCallPillView: View {
 
     private func expandToFullScreen() {
         HapticFeedback.medium()
+        if isIncoming { postBannerReturn(pulledBy: 0) }
         // #24303 — le bandeau lui-même s'étire jusqu'au plein écran : le
         // mouvement inverse de collapseIntoPip, partagé avec la vignette.
         let band = CallFormMorph.pillForm(container: DeviceLayout.windowSize, top: topInset, height: pillHeight)

@@ -46,3 +46,44 @@ final class CallBannerAnswerHandoff: ObservableObject {
         arrival = nil
     }
 }
+
+/// #24396 — le relais du bandeau d'un appel qui sonne : son cadre, posé quand on le tire ou le touche, que la
+/// bannière reprend en paraissant.
+@MainActor
+final class CallBannerReturnHandoff: ObservableObject {
+    nonisolated deinit {}
+    static let shared = CallBannerReturnHandoff()
+
+    @Published private(set) var arrival: CallBannerArrival?
+
+    func post(_ arrival: CallBannerArrival) {
+        self.arrival = arrival
+    }
+
+    func clear() {
+        guard arrival != nil else { return }
+        arrival = nil
+    }
+}
+
+/// #24396 — les choix d'avant le décroché (`IncomingPreAnswer`) d'UN appel : la bannière les pose, le bandeau où on
+/// la range décroche avec eux. Un autre appel repart des choix par défaut.
+@MainActor
+final class IncomingPreAnswerMemory {
+    nonisolated deinit {}
+    static let shared = IncomingPreAnswerMemory()
+
+    private var callId: String?
+    private var choice = IncomingPreAnswer()
+
+    func remember(_ choice: IncomingPreAnswer, for callId: String?) {
+        guard let callId else { return }
+        self.callId = callId
+        self.choice = choice
+    }
+
+    func choice(for callId: String?) -> IncomingPreAnswer {
+        guard let callId, callId == self.callId else { return IncomingPreAnswer() }
+        return choice
+    }
+}
