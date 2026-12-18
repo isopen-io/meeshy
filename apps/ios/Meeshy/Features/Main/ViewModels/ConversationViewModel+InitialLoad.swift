@@ -166,7 +166,7 @@ extension ConversationViewModel {
         await historyLoader.mergeIntoMessageCache(freshMessages, placement: .authoritative)
     }
 
-    /// Purge par conversation après un 403 : le reste du cache des autres conversations reste chaud.
+    /// Accès annoncé retiré : le fil se ferme ; seule une conversation en clair est oubliée (#24409, `RevokedAccessStore`).
     func handleAccessRevoked(reason: String?) async {
         await historyLoader.forgetConversation()
         error = reason ?? "Vous n'avez plus acces a cette conversation"

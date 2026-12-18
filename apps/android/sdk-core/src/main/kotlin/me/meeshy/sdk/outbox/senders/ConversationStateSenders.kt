@@ -12,6 +12,7 @@ import me.meeshy.core.database.entity.OutboxEntity
 import me.meeshy.sdk.conversation.ConversationRemovalEvents
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.model.ApiConversation
+import me.meeshy.sdk.model.ConversationVaultErasure
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.outbox.OutboxKind
@@ -57,15 +58,7 @@ public abstract class ConversationRemovalHandler(
         events.emit(row.targetId, kind)
     }
 
-    private fun alreadyApplied(error: ApiError): Boolean {
-        val status = error.httpStatus ?: return false
-        return status == HTTP_GONE || (status == HTTP_NOT_FOUND && error.code != null && error.code != "HTTP_$HTTP_NOT_FOUND")
-    }
-
-    private companion object {
-        const val HTTP_GONE = 410
-        const val HTTP_NOT_FOUND = 404
-    }
+    private fun alreadyApplied(error: ApiError): Boolean = ConversationVaultErasure.alreadyApplied(error.httpStatus, error.code)
 }
 
 /** `LEAVE_CONVERSATION` : quitte la conversation. */
