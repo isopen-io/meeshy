@@ -6,9 +6,12 @@ import me.meeshy.sdk.model.composer.ComposerConfiguration
 
 /**
  * Les tuiles de l'onglet « Plus » du tiroir du (+), dans l'ordre d'iOS (`ComposerAttachmentTileKind`) : photothèque,
- * caméra, fichier, contact, sondage, position, sticker. Dans une conversation, une feature, une porte (#22113, loi 1) : ni
- * caméra, à l'angle de la plaque, ni vocal, au micro du champ, ni emoji, qui a son onglet, ni sticker, à sa porte de la
- * rangée d'outils — [ComposerAttachmentLadder.tiles] ne les rend donc jamais. Sur une scène, le tiroir est la porte
+ * caméra, fichier, contact, sondage, position, sticker. Dans une conversation, ni vocal, au micro du champ, ni emoji, qui
+ * a son onglet (#22113). La caméra, elle, garde trois chemins (G5 de la planche du 2026-12-17) : l'icône photo du champ,
+ * l'appui long de (+) et sa tuile ici, quand l'hôte l'ouvre — c'est le seul chemin VISIBLE quand l'icône photo cède sa
+ * place au texte d'une ligne étroite ou à la langue du champ en focus, et un appui long n'est jamais le seul (loi 1).
+ * Le sticker n'a plus d'autre porte depuis que la barre tient sur une ligne (#24429) : sa tuile ferme l'échelle quand
+ * l'hôte sert la feuille de stickers (iOS : l'onglet Stickers du tiroir). Sur une scène, le tiroir est la porte
  * « Ajouter » elle-même (#23034) : [ComposerAttachmentLadder.sceneTiles] y sert la caméra et le sticker.
  */
 public enum class AttachmentTileKind { Photo, Camera, File, Contact, Poll, Location, Sticker }
@@ -41,13 +44,17 @@ public object ComposerAttachmentLadder {
         showContact: Boolean = true,
         showLocation: Boolean = true,
         showPoll: Boolean = false,
+        showSticker: Boolean = false,
         configuration: ComposerConfiguration = ComposerConfiguration.CONVERSATION,
+        showCamera: Boolean = false,
     ): List<AttachmentTile> {
         val canCapture = affordances.canSendImages || affordances.canSendVideos
         val offered = TILE_CAPABILITY.filterValues(configuration::offers).keys
         return listOfNotNull(
             AttachmentTile(AttachmentTileKind.Photo, COLOR_PHOTO)
                 .takeIf { canCapture && !hasRecentMediaStrip },
+            AttachmentTile(AttachmentTileKind.Camera, COLOR_CAMERA)
+                .takeIf { canCapture && showCamera },
             AttachmentTile(AttachmentTileKind.File, COLOR_FILE)
                 .takeIf { affordances.canSendFiles },
             AttachmentTile(AttachmentTileKind.Contact, COLOR_CONTACT)
@@ -56,6 +63,8 @@ public object ComposerAttachmentLadder {
                 .takeIf { affordances.canSendText && showPoll },
             AttachmentTile(AttachmentTileKind.Location, COLOR_LOCATION)
                 .takeIf { affordances.canSendLocations && showLocation },
+            AttachmentTile(AttachmentTileKind.Sticker, COLOR_STICKER)
+                .takeIf { affordances.canSendImages && showSticker },
         ).filter { it.kind in offered }
     }
 
@@ -75,10 +84,12 @@ public object ComposerAttachmentLadder {
     /** La porte du réglage (#14265) qui ouvre chaque tuile : une tuile dont le réglage ferme la porte ne s'affiche pas. */
     private val TILE_CAPABILITY: Map<AttachmentTileKind, ComposerCapability> = mapOf(
         AttachmentTileKind.Photo to ComposerCapability.PHOTO_LIBRARY,
+        AttachmentTileKind.Camera to ComposerCapability.CAMERA,
         AttachmentTileKind.File to ComposerCapability.FILE,
         AttachmentTileKind.Contact to ComposerCapability.CONTACT,
         AttachmentTileKind.Poll to ComposerCapability.POLL,
         AttachmentTileKind.Location to ComposerCapability.LOCATION,
+        AttachmentTileKind.Sticker to ComposerCapability.STICKER,
     )
 
     private const val COLOR_PHOTO = "9B59B6"
@@ -90,14 +101,16 @@ public object ComposerAttachmentLadder {
     private const val COLOR_STICKER = "6C5CE7"
 }
 
-/** Un onglet du tiroir du (+) (iOS `ComposerDrawerTab`, #22111). Pas d'onglet Caméra : la caméra vit à l'angle de la plaque. */
+/**
+ * Un onglet du tiroir du (+) (iOS `ComposerDrawerTab`, #22111). Pas d'onglet Caméra : la caméra a sa tuile dans l'onglet
+ * Plus, l'icône photo du champ et l'appui long de (+) (G5).
+ */
 public enum class ComposerDrawerTab { Recents, Emoji, Plus }
 
 /**
  * **Les onglets du tiroir du (+)** (iOS `ComposerDrawerTabs`) : Récents · Emoji · Plus, chacun servi seulement si sa
  * porte est câblée. L'onglet Stickers d'iOS n'a pas encore de jumeau : la feuille de stickers d'Android est une feuille
- * modale, donc le sticker garde sa porte dans la rangée d'outils (iOS `offersStickerDoor`, quand le tiroir ne sert pas
- * les stickers).
+ * modale, ouverte par la tuile Sticker de l'onglet Plus ([ComposerAttachmentLadder.tiles]).
  */
 public object ComposerDrawerTabs {
     public fun tabs(recentMedia: Boolean, emoji: Boolean, plusTiles: List<AttachmentTile>): List<ComposerDrawerTab> =
