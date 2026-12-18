@@ -645,6 +645,19 @@ describe('masquer son adresse IP : le relais TURN devient obligatoire (#11507)',
     expect(sent).toEqual([]);
   });
 
+  test('un rafraîchissement ICE ne rend jamais les routes directes à un lien masqué, quelle que soit la configuration relue', () => {
+    const { peer, fake } = link({ transport: 'relay', iceServers: TURN });
+    peer.setIceServers(TURN);
+    expect(fake.calls).toContain('config:2:relay');
+    expect(fake.calls).not.toContain('config:2');
+  });
+
+  test('un lien non masqué rafraîchi ne s\'impose pas le relais', () => {
+    const { peer, fake } = link({ iceServers: TURN });
+    peer.setIceServers(TURN);
+    expect(fake.calls).toContain('config:2');
+  });
+
   test('non masqué, sans TURN, rien ne change : on négocie', async () => {
     const { peer, sent } = link({ iceServers: STUN_ONLY });
     await peer.offer();

@@ -473,7 +473,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
     setIceServers: (next) => {
       if (closed) return;
       servers = next;
-      pc.setConfiguration({ ...pc.getConfiguration(), iceServers: [...next] });
+      pc.setConfiguration({ ...pc.getConfiguration(), iceServers: [...next], ...(transport === 'relay' || relayForced ? { iceTransportPolicy: 'relay' as const } : {}) });
     },
 
     restartIce: () => {
