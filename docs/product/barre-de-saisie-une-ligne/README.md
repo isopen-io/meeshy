@@ -74,7 +74,7 @@ Trois paliers, comptés sur le texte du champ :
 
 ### I. Le vocal (écrans 25 à 29)
 
-- I1. **Maintenir le micro** : la **bande** au-dessus du champ devient une **onde en miroir**, le **compteur au centre** avec un point rouge ; **relâcher envoie aussitôt** ; glisser hors du micro annule.
+- I1. **Maintenir le micro** : la **rangée entière** ((+), champ, bouton de droite) devient **une longue capsule translucide** qui scintille sous le doigt, avec le point rouge, le compteur et l'onde ; **relâcher envoie aussitôt** ; **glisser jusqu'au bord droit annule** (indice « Glisser pour annuler » au bord, une haptique au franchissement) ; glisser vers le haut verrouille en mains libres, et la rangée revient. *(Retour porteur, #24624 : remplace « la bande devient une onde en miroir, glisser hors du micro annule » pour la phase de MAINTIEN seulement ; la prise mains libres garde la bande d'I2.)*
 - I2. **Toucher le micro** : la **même vue** dans la bande, sans tenir. Le micro **quitte le champ** ; le **point rouge du compteur devient ■**.
 - I3. Pendant l'enregistrement, **(+) devient ×** et **annule** l'enregistrement.
 - I4. Le champ reste **libre** : on y écrit pendant l'enregistrement (placeholder « Écrire… »).
