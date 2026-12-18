@@ -169,4 +169,17 @@ final class ComposerVoiceBandTests: XCTestCase {
         let oneLine = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.oneLinePath))
         XCTAssertTrue(oneLine.contains("audioAttached: hostHoldsVoice ||"), "le vocal de la zone de l'hôte compte pour I9")
     }
+
+    /// I8 — le texte écrit pendant la prise part AVEC le vocal, chez chaque hôte qui l'envoie.
+    func test_everyHost_sendsTheWrittenTextWithTheTake() throws {
+        let hosts = [
+            ("Meeshy/Features/Main/Views/FeedCommentsSheet+Composer.swift", "submitComment(text: composerText"),
+            ("Meeshy/Features/Main/Views/PostDetailView+CommentComposer.swift", "submitComment(text: composerText"),
+            ("Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift", "submitStoryComment(text: commentText)"),
+        ]
+        for (path, send) in hosts {
+            let host = AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
+            XCTAssertTrue(host.contains(send), "\(path) : le vocal part sans le texte écrit pendant la prise")
+        }
+    }
 }
