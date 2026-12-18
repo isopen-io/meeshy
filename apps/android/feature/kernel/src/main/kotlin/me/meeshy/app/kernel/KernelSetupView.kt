@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.screen.KernelCodeRejection
 import me.meeshy.core.kernel.screen.KernelConfirmLaw
-import me.meeshy.core.kernel.screen.KernelNewCodeFlow
+import me.meeshy.core.kernel.screen.KernelNewCodeEntry
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.component.kit.MeeshyButton
@@ -48,46 +48,31 @@ private enum class SetupStep { WELCOME, CODE, CONSENT, CREATING }
 
 /**
  * L'assistant de création du Kernel, miroir resserré de `KernelSetupView` d'iOS : l'accueil et ses trois promesses,
- * le code puis sa confirmation ([KernelNewCodeFlow]), le consentement « personne ne peut récupérer mon code », puis la
+ * le code puis sa confirmation ([KernelNewCodeEntry]), le consentement « personne ne peut récupérer mon code », puis la
  * création. Rien n'est créé avant la dernière étape ; le code ne vit qu'en mémoire de composition, jamais sur le disque.
  */
 @Composable
 internal fun KernelSetup(onCreate: suspend (String) -> KernelCreateOutcome, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var step by remember { mutableStateOf(SetupStep.WELCOME) }
-    var flow by remember { mutableStateOf(KernelNewCodeFlow()) }
-    var confirming by remember { mutableStateOf(false) }
-    var rejection by remember { mutableStateOf<KernelCodeRejection?>(null) }
-    var rejections by remember { mutableStateOf(0) }
+    var entry by remember { mutableStateOf(KernelNewCodeEntry()) }
     var chosen by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
 
     when (step) {
         SetupStep.WELCOME -> SetupWelcome(onStart = { step = SetupStep.CODE }, onClose = onClose)
         SetupStep.CODE -> KernelPinPad(
-            title = stringResource(if (confirming) R.string.kernel_setup_confirm_title else R.string.kernel_setup_code_title),
-            subtitle = stringResource(if (confirming) R.string.kernel_setup_confirm_hint else R.string.kernel_setup_code_digitsHint),
-            warning = rejection?.let { rejectionLine(it) },
-            rejection = rejections,
+            title = stringResource(if (entry.confirming) R.string.kernel_setup_confirm_title else R.string.kernel_setup_code_title),
+            subtitle = stringResource(if (entry.confirming) R.string.kernel_setup_confirm_hint else R.string.kernel_setup_code_digitsHint),
+            warning = entry.rejection?.let { rejectionLine(it) },
+            rejection = entry.rejections,
             modifier = Modifier.fillMaxSize(),
             onSubmit = { code ->
-                val received = flow.receive(code)
-                flow = received.flow
-                when (val next = received.step) {
-                    KernelNewCodeFlow.Step.Confirm -> {
-                        rejection = null
-                        confirming = true
-                    }
-                    is KernelNewCodeFlow.Step.Rejected -> {
-                        rejection = next.reason
-                        confirming = next.reason != KernelCodeRejection.MISMATCH && confirming
-                        rejections += 1
-                    }
-                    is KernelNewCodeFlow.Step.Save -> {
-                        chosen = next.code
-                        rejection = null
-                        step = SetupStep.CONSENT
-                    }
+                val next = entry.receive(code)
+                entry = next.entry
+                next.saved?.let { saved ->
+                    chosen = saved
+                    step = SetupStep.CONSENT
                 }
             },
         )
@@ -109,8 +94,7 @@ internal fun KernelSetup(onCreate: suspend (String) -> KernelCreateOutcome, onCl
             },
             onRestart = {
                 chosen = null
-                flow = KernelNewCodeFlow()
-                confirming = false
+                entry = KernelNewCodeEntry(rejections = entry.rejections)
                 failed = false
                 step = SetupStep.CODE
             },
@@ -120,7 +104,7 @@ internal fun KernelSetup(onCreate: suspend (String) -> KernelCreateOutcome, onCl
 }
 
 @Composable
-private fun rejectionLine(reason: KernelCodeRejection): String = stringResource(
+internal fun rejectionLine(reason: KernelCodeRejection): String = stringResource(
     when (reason) {
         KernelCodeRejection.TOO_SHORT -> R.string.kernel_code_tooShort
         KernelCodeRejection.REPEATED -> R.string.kernel_code_repeated

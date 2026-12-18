@@ -3,6 +3,7 @@ package me.meeshy.core.kernel.vault
 import java.time.Instant
 import java.time.format.DateTimeParseException
 import me.meeshy.core.kernel.KernelBase64Url
+import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.core.kernel.service.KernelStatus
@@ -49,6 +50,12 @@ public class KernelCategoryClosed(public val category: KernelCategory) : Excepti
 
 /** Le Kernel a été quitté pendant l'opération : ce qu'elle rapporte est jeté. */
 public class KernelLeftDuringOperation : Exception("kernel left during operation")
+
+/** Le journal lu (N13) : ses lignes, ou ce qui a empêché de le lire — que l'écran du journal tient lui-même. */
+public sealed interface KernelAttemptsRead {
+    public data class Rows(val rows: List<KernelAttemptRow>) : KernelAttemptsRead
+    public data class Failed(val problem: KernelProblem) : KernelAttemptsRead
+}
 
 /** `kernel:state` reçu : sa raison et l'origine que l'appareil auteur avait jointe à sa requête. */
 public data class KernelStateEvent(val reason: String, val origin: String?)
