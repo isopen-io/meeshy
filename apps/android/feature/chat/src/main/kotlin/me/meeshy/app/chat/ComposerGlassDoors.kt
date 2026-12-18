@@ -147,7 +147,8 @@ internal fun ephemeralChoiceA11y(choice: EphemeralChoice?): String = when (choic
 /**
  * Le sélecteur de l'éphémère, DANS la plaque — miroir de iOS `ephemeralDurationPicker`
  * (#8303) : « Désactivé », la flamme-œil « Après lecture », puis 15 s et les durées. Un
- * toucher arme (ou désarme) l'éphémère avec ce choix.
+ * toucher arme (ou désarme) l'éphémère avec ce choix. Ses puces se fondent aux bords comme les emojis de la bande
+ * (retour porteur du 2026-12-18) ; le verre et son liseré, eux, restent entiers.
  */
 @Composable
 internal fun ComposerEphemeralRail(
@@ -166,6 +167,7 @@ internal fun ComposerEphemeralRail(
             .background(if (dark) Color.Black.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.9f))
             .border(0.5.dp, tint.copy(alpha = 0.2f), railShape)
             .testTag(EPHEMERAL_RAIL_TAG)
+            .composerBandEdgeFade()
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),

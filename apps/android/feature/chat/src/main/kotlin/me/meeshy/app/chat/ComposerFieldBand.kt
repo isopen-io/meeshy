@@ -1,0 +1,227 @@
+package me.meeshy.app.chat
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import me.meeshy.feature.chat.R
+import me.meeshy.sdk.model.EphemeralChoice
+import me.meeshy.sdk.model.MessageEffects
+import me.meeshy.sdk.model.composer.ComposerFieldBandOccupant
+import me.meeshy.sdk.model.composer.ComposerProtectionNotice
+import me.meeshy.ui.accessibility.AccessibilityAnnouncer
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.appearance.rememberPowerSaver
+import me.meeshy.ui.component.protection.FlameEyeGlyph
+import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionRecipe
+import me.meeshy.ui.theme.MeeshyMotionToken
+import me.meeshy.ui.theme.MeeshySpacing
+
+/**
+ * **La bande unique au-dessus de la rangée de saisie** (lois 9, 10 et 12 de `docs/product/barre-de-saisie-vue-finale.md`,
+ * #24430 — miroir d'iOS `ComposerFieldBand`). UNE chose l'occupe à la fois, que [occupant] a déjà tranchée : les options
+ * de la baguette, puis le détail d'une protection qui vient d'être armée, puis les emojis tirés du texte. Ce qui l'occupe
+ * entre et sort par le rebond Meeshy, en fondu sous « Réduire les animations » ou l'économie d'énergie.
+ *
+ * Les emojis du texte gardent leur place pendant la frappe : la liste change, la rangée ne rejoue pas son entrée.
+ */
+@Composable
+internal fun ComposerFieldBand(
+    occupant: ComposerFieldBandOccupant,
+    notice: ComposerProtectionNotice?,
+    accentColor: Color,
+    onInsertEmoji: (String) -> Unit,
+    onMoreEmojis: () -> Unit,
+    toolOptions: @Composable () -> Unit,
+) {
+    val still = LocalReduceMotion.current || rememberPowerSaver()
+    AnimatedContent(
+        targetState = BandFrame(occupant, notice),
+        contentKey = BandFrame::key,
+        transitionSpec = { bandTransform(still) },
+        label = "composerFieldBand",
+    ) { frame ->
+        when (val shown = frame.occupant) {
+            ComposerFieldBandOccupant.ToolOptions -> toolOptions()
+            ComposerFieldBandOccupant.ProtectionNotice -> frame.notice?.let { ComposerProtectionNoticeChip(it, accentColor) }
+            is ComposerFieldBandOccupant.TextEmojis -> ComposerEmojiRail(shown.emojis, onInsertEmoji, onMoreEmojis)
+            ComposerFieldBandOccupant.Mentions, ComposerFieldBandOccupant.Empty -> Unit
+        }
+    }
+}
+
+/**
+ * Le détail armé, tenu par la barre : il paraît quand [effects] arme une protection ou un effet, part seul après
+ * [ComposerProtectionNotice.DISPLAY_MILLIS], et tout autre changement (désarmer compris) le remplace aussitôt — miroir
+ * d'iOS `ComposerProtectionNoticeTimer`. Il n'y a aucun décompte (iOS #24574).
+ */
+@Composable
+internal fun rememberComposerProtectionNotice(effects: MessageEffects): ComposerProtectionNotice? {
+    var notice by remember { mutableStateOf<ComposerProtectionNotice?>(null) }
+    val previous = remember { EffectsMemory(effects) }
+    LaunchedEffect(effects) {
+        notice = ComposerProtectionNotice.announcing(previous.value, effects)
+        previous.value = effects
+    }
+    LaunchedEffect(notice) {
+        if (notice == null) return@LaunchedEffect
+        delay(ComposerProtectionNotice.DISPLAY_MILLIS)
+        notice = null
+    }
+    return notice
+}
+
+/** Le dernier état d'effets vu : la comparaison se fait hors composition, aucune relecture n'en dépend. */
+private class EffectsMemory(var value: MessageEffects)
+
+/** Ce que la bande montre, et ce qui en fait un AUTRE occupant : une nouvelle annonce rejoue l'entrée, une frappe non. */
+private data class BandFrame(val occupant: ComposerFieldBandOccupant, val notice: ComposerProtectionNotice?) {
+    fun key(): Any = when (occupant) {
+        is ComposerFieldBandOccupant.TextEmojis -> TextEmojisSlot
+        ComposerFieldBandOccupant.ProtectionNotice -> notice ?: occupant
+        else -> occupant
+    }
+}
+
+private object TextEmojisSlot
+
+private fun bandTransform(still: Boolean): ContentTransform = meeshyContentTransform(
+    still,
+    (fadeIn(rise()) + slideInVertically(rise()) { it / 2 }) togetherWith (fadeOut(rise()) + slideOutVertically(rise()) { it / 2 }) using
+        SizeTransform(clip = false) { _, _ -> rise() },
+)
+
+private fun <T> rise(): SpringSpec<T> = MeeshyMotionRecipe.resolve(MeeshyMotionToken.Rise, reduce = false).let { values ->
+    MeeshyMotion.springFor(requireNotNull(values.response), requireNotNull(values.damping))
+}
+
+/**
+ * Le détail lui-même, dans la teinte de sa protection (l'accent de la conversation pour un effet) — miroir d'iOS
+ * `ComposerProtectionNoticeChip`. Il s'annonce à TalkBack une fois, à son arrivée.
+ */
+@Composable
+private fun ComposerProtectionNoticeChip(notice: ComposerProtectionNotice, accentColor: Color) {
+    val tint = notice.protection?.let { composerProtectionColor(it, forIcon = true) } ?: accentColor
+    val text = composerProtectionNoticeText(notice)
+    val view = LocalView.current
+    LaunchedEffect(notice) { AccessibilityAnnouncer.forView(view).announce(text) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = MeeshySpacing.md, end = MeeshySpacing.md, top = MeeshySpacing.xs),
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(tint.copy(alpha = NOTICE_WASH_ALPHA))
+                .semantics(mergeDescendants = true) {}
+                .testTag(COMPOSER_PROTECTION_NOTICE_TAG)
+                .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ComposerProtectionNoticeGlyph(notice, tint)
+            Text(
+                text = text,
+                color = tint,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ComposerProtectionNoticeGlyph(notice: ComposerProtectionNotice, tint: Color) {
+    when (notice) {
+        is ComposerProtectionNotice.Ephemeral -> if (notice.choice == EphemeralChoice.AfterRead) {
+            FlameEyeGlyph(size = 13.dp, tint = tint)
+        } else {
+            Icon(MeeshyIcons.FlameFilled, contentDescription = null, tint = tint, modifier = Modifier.size(NOTICE_GLYPH))
+        }
+        ComposerProtectionNotice.ViewOnce -> ViewOnceGlyph(filled = true, color = tint)
+        ComposerProtectionNotice.Blurred ->
+            Icon(MeeshyIcons.EyeOffFilled, contentDescription = null, tint = tint, modifier = Modifier.size(NOTICE_GLYPH))
+        is ComposerProtectionNotice.Effect ->
+            Icon(effectIcon(notice.option, checked = true), contentDescription = null, tint = tint, modifier = Modifier.size(NOTICE_GLYPH))
+    }
+}
+
+/** Le texte du détail (iOS `ComposerProtectionNotice.text`) : « Vue unique armée », « Éphémère armé · 1 h », « Effet armé · Secousse ». */
+@Composable
+private fun composerProtectionNoticeText(notice: ComposerProtectionNotice): String = when (notice) {
+    is ComposerProtectionNotice.Ephemeral -> stringResource(R.string.composer_protection_notice_ephemeral, ephemeralChoiceLabel(notice.choice))
+    ComposerProtectionNotice.ViewOnce -> stringResource(R.string.composer_protection_notice_view_once)
+    ComposerProtectionNotice.Blurred -> stringResource(R.string.composer_protection_notice_blurred)
+    is ComposerProtectionNotice.Effect -> stringResource(R.string.composer_effect_notice, stringResource(panelEffectLabel(notice.option)))
+}
+
+/**
+ * **Toute rangée qui défile dans la bande se fond à ses bords** (retour porteur du 2026-12-18, iOS
+ * `ComposerFieldBandEmojiRow.edgeFade`) : emojis et durées de l'éphémère — un seul fondu, celui-ci. C'est un masque posé
+ * sur le dessin : il ne prend aucun toucher et ne change rien à l'accessibilité.
+ */
+internal fun Modifier.composerBandEdgeFade(): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        drawRect(brush = Brush.horizontalGradient(*EDGE_FADE_STOPS), blendMode = BlendMode.DstIn)
+    }
+
+/** La marge de début et de fin de la rangée d'emojis dépasse le rayon de la plaque : un emoji ne bute jamais contre un coin. */
+internal val COMPOSER_BAND_EDGE_INSET = MeeshySpacing.xxl + MeeshySpacing.xs
+
+internal const val COMPOSER_PROTECTION_NOTICE_TAG: String = "composer-protection-notice"
+
+private val EDGE_FADE_STOPS: Array<Pair<Float, Color>> = arrayOf(
+    0f to Color.Transparent,
+    0.07f to Color.Black,
+    0.93f to Color.Black,
+    1f to Color.Transparent,
+)
+
+private const val NOTICE_WASH_ALPHA = 0.15f
+private val NOTICE_GLYPH = 13.dp

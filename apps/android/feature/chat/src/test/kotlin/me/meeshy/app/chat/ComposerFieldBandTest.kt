@@ -1,9 +1,9 @@
 package me.meeshy.app.chat
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -103,55 +103,64 @@ class ComposerFieldBandTest {
         compose.onNodeWithTag(COMPOSER_EMOJI_RAIL_TAG).assertIsDisplayed()
     }
 
+    /** La minuterie du détail est une attente réelle : l'horloge avance à la main, comme `HeaderFlameReplayTest`. */
+    private fun composeWithEffects(draft: String = ""): MutableState<MessageEffects> {
+        val effects = mutableStateOf(MessageEffects())
+        compose.mainClock.autoAdvance = false
+        compose.setContent { Composer(draft = draft, effects = effects.value) }
+        compose.mainClock.advanceTimeBy(FRAME_SETTLE_MILLIS)
+        return effects
+    }
+
+    private fun serve(effects: MutableState<MessageEffects>, value: MessageEffects) {
+        Snapshot.withMutableSnapshot { effects.value = value }
+        compose.mainClock.advanceTimeBy(ANIMATION_SETTLE_MILLIS)
+    }
+
     @Test
     fun `arming view once shows its detail for three seconds, then the detail leaves on its own`() {
-        var effects by mutableStateOf(MessageEffects())
-        compose.setContent { Composer(effects = effects) }
+        val effects = composeWithEffects()
 
-        effects = armed(MessageEffectFlags.VIEW_ONCE)
-        compose.waitForIdle()
+        serve(effects, armed(MessageEffectFlags.VIEW_ONCE))
         compose.onNodeWithText(string(R.string.composer_protection_notice_view_once)).assertIsDisplayed()
 
-        compose.mainClock.advanceTimeBy(ComposerProtectionNotice.DISPLAY_MILLIS + 1_000)
-        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(ComposerProtectionNotice.DISPLAY_MILLIS + ANIMATION_SETTLE_MILLIS)
         compose.onNodeWithText(string(R.string.composer_protection_notice_view_once)).assertDoesNotExist()
     }
 
     @Test
     fun `the detail takes the band from the text's emojis while it shows`() {
-        var effects by mutableStateOf(MessageEffects())
-        compose.setContent { Composer(draft = "Joyeux anniversaire", effects = effects) }
+        val effects = composeWithEffects(draft = "Joyeux anniversaire")
         compose.onNodeWithTag(COMPOSER_EMOJI_RAIL_TAG).assertIsDisplayed()
 
-        effects = armed(MessageEffectFlags.BLURRED)
-        compose.waitForIdle()
+        serve(effects, armed(MessageEffectFlags.BLURRED))
 
         compose.onNodeWithText(string(R.string.composer_protection_notice_blurred)).assertIsDisplayed()
         compose.onNodeWithTag(COMPOSER_EMOJI_RAIL_TAG).assertDoesNotExist()
     }
 
     @Test
-    fun `disarming removes the detail at once`() {
-        var effects by mutableStateOf(MessageEffects())
-        compose.setContent { Composer(effects = effects) }
-        effects = armed(MessageEffectFlags.VIEW_ONCE)
-        compose.waitForIdle()
+    fun `disarming removes the detail at once, well before its three seconds`() {
+        val effects = composeWithEffects()
+        serve(effects, armed(MessageEffectFlags.VIEW_ONCE))
 
-        effects = MessageEffects()
-        compose.waitForIdle()
+        serve(effects, MessageEffects())
 
         compose.onNodeWithText(string(R.string.composer_protection_notice_view_once)).assertDoesNotExist()
     }
 
     @Test
     fun `an armed appearance effect says its name`() {
-        var effects by mutableStateOf(MessageEffects())
-        compose.setContent { Composer(effects = effects) }
+        val effects = composeWithEffects()
 
-        effects = armed(MessageEffectFlags.SHAKE)
-        compose.waitForIdle()
+        serve(effects, armed(MessageEffectFlags.SHAKE))
 
         compose.onNodeWithText(string(R.string.composer_effect_notice, string(R.string.chat_effects_panel_shake)))
             .assertIsDisplayed()
+    }
+
+    private companion object {
+        const val FRAME_SETTLE_MILLIS = 100L
+        const val ANIMATION_SETTLE_MILLIS = 1_000L
     }
 }

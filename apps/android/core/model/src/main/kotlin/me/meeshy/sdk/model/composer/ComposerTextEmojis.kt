@@ -86,7 +86,8 @@ public object UnicodeEmojiNames {
         0x2600..0x27BF, 0x1F300..0x1F5FF, 0x1F600..0x1F64F, 0x1F680..0x1F6FF, 0x1F900..0x1F9FF, 0x1FA70..0x1FAFF,
     )
 
-    public val index: Map<String, List<String>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    /** Construite une fois ; la barre la prépare hors du fil principal, et une frappe qui la devance attend cette construction. */
+    public val index: Map<String, List<String>> by lazy {
         EmojiCatalog.searchableCategories
             .flatMap { it.emojis }
             .distinct()

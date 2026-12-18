@@ -6,7 +6,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -248,12 +247,15 @@ internal fun ComposerSaveEditButton(accentColor: Color, enabled: Boolean, onSave
 }
 
 /**
- * **La rangée d'emojis** (F1) : posée dans la bande au-dessus du champ par l'icône emoji ; toucher un emoji l'insère au
- * curseur, le (+) fixe à droite ouvre le panneau d'emojis en grand. Chaque cellule tient le plancher tactile d'Android.
+ * **La rangée d'emojis** (F1, loi 9) : posée dans la bande au-dessus du champ par l'icône emoji, ou par un mot du texte
+ * qui appelle un emoji (#24430) — ceux du texte en tête, puis les habituels. Toucher un emoji l'insère au curseur, le (+)
+ * fixe à droite ouvre le panneau d'emojis en grand. Chaque cellule tient le plancher tactile d'Android ; la rangée se fond
+ * à ses bords et sa marge dépasse le rayon de la plaque (iOS `ComposerFieldBandEmojiRow`).
  */
 @Composable
 internal fun ComposerEmojiRail(emojis: List<String>, onInsert: (String) -> Unit, onMore: () -> Unit) {
     val moreLabel = stringResource(R.string.composer_emoji_large)
+    val rowLabel = stringResource(R.string.composer_text_emojis_row)
     val shape = RoundedCornerShape(MeeshyRadius.lg)
     val shown = remember(emojis) { emojis.distinct() }
     Row(
@@ -266,20 +268,24 @@ internal fun ComposerEmojiRail(emojis: List<String>, onInsert: (String) -> Unit,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LazyRow(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
+            modifier = Modifier
+                .weight(1f)
+                .composerBandEdgeFade()
+                .semantics { contentDescription = rowLabel },
             verticalAlignment = Alignment.CenterVertically,
-            contentPadding = PaddingValues(horizontal = MeeshySpacing.sm),
+            contentPadding = PaddingValues(horizontal = COMPOSER_BAND_EDGE_INSET),
         ) {
             items(shown, key = { it }) { emoji ->
+                val insertLabel = stringResource(R.string.composer_text_emojis_insert, emoji)
                 Box(
                     modifier = Modifier
                         .size(RAIL_CELL)
                         .clip(CircleShape)
-                        .clickable(role = Role.Button) { onInsert(emoji) },
+                        .clickable(role = Role.Button) { onInsert(emoji) }
+                        .semantics { contentDescription = insertLabel },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(text = emoji, fontSize = 22.sp)
+                    Text(text = emoji, fontSize = RAIL_EMOJI_SIZE)
                 }
             }
         }
@@ -302,6 +308,7 @@ internal const val COMPOSER_EMOJI_RAIL_TAG: String = "composer-emoji-rail"
 private val DOOR_SIZE = ComposerOneLineGeometry.FIELD_DOOR_DP.dp
 private val RAIL_CELL = MeeshyControlSize.minTouchTarget
 private val GLYPH_SIZE = 19.dp
+private val RAIL_EMOJI_SIZE = 26.sp
 private val SAVE_GLYPH_SIZE = 30.dp
 private const val MENTION_INK_ALPHA = 0.28f
 private const val DISABLED_ALPHA = 0.4f
