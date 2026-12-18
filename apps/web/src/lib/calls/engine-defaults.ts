@@ -14,12 +14,12 @@ import type { CaptionsContext, CaptionsPort } from './call-captions-controller';
 import { callLensStore } from './call-lens-store';
 import { createCameraEffects } from './camera-effects';
 import { repairEndedCall } from './ended-call-repair';
-import { browserConnection, dataProfileOf, opusShapeFor, type DataProfile } from './call-data-profile';
+import { browserConnection, dataProfileOf, negotiatedProfile, opusShapeFor, type PathProfile } from './call-data-profile';
 import { browserPreferenceStorage, preferredInputs, writeDevicePreference } from './call-devices';
 import { acquireCallMedia, acquireCamera, acquireChosenInput, acquireDisplay } from './call-media';
 import { createJournalRecorder, type JournalRecorder } from './call-network-journal-recorder';
 import { createCallJournalStore } from './call-network-journal-store';
-import { shapeOpusSdp } from './call-opus-sdp';
+import { shapeOpusSdp, type OpusShape } from './call-opus-sdp';
 import { shapeVideoSdp, videoShapeFor } from './call-video-sdp';
 import type { QualityLoop, QualityLoopDeps } from './call-quality-loop';
 import { callStore } from './call-store';
@@ -55,7 +55,10 @@ function watchBrowserNetwork(onChange: () => void): () => void {
 }
 
 /** Le profil de données du moment (#8697) : relu à chaque négociation, capture et relevé. */
-const currentProfile = (): DataProfile => dataProfileOf(browserConnection());
+const currentProfile = (): PathProfile => dataProfileOf(browserConnection());
+
+/** La voix demandée au pair : le profil dégradé que la boucle tient passe dans la description suivante (#24467). */
+const negotiatedOpus = (): OpusShape => opusShapeFor(negotiatedProfile({ path: currentProfile(), live: callStore.getState().call?.quality?.profile }));
 
 const viewerId = (): string => resolveViewer({ source: apiDeps.source, session: sessionStore.getState().session }).id ?? '';
 
@@ -171,7 +174,7 @@ export function loadDefaultEngineDeps(): Omit<CallEngineDeps, 'store'> {
     acquireCameraDevice: (deviceId) => acquireChosenInput({ kind: 'camera', deviceId, profile: currentProfile() }),
     rememberCamera: (deviceId) => void writeDevicePreference(browserPreferenceStorage(), 'camera', deviceId),
     acquireDisplay: () => acquireDisplay(),
-    createLink: (link) => createPeerLink({ ...link, shapeSdp: (sdp) => shapeVideoSdp(shapeOpusSdp(sdp, opusShapeFor(currentProfile())), videoShapeFor(currentProfile())) }),
+    createLink: (link) => createPeerLink({ ...link, shapeSdp: (sdp) => shapeVideoSdp(shapeOpusSdp(sdp, negotiatedOpus()), videoShapeFor(currentProfile())) }),
     cameraEffects,
     createStream: defaultCreateStream,
     now: Date.now,

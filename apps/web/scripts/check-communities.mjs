@@ -638,7 +638,8 @@ try {
         (await page.getAttribute('[data-community-new-members-chosen="u-bruno"]', 'aria-label')) === 'Retirer Bruno Laurent',
         `${label} : et sa pastille dit comment la retirer`,
       );
-      const memberTargets = await page.$$eval('[data-community-new-members] button', (els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
+      // offsetHeight : la taille de mise en page, que l'entrée en ressort de la pastille (CHIP_POP, #18318) ne fait pas varier — getBoundingClientRect mesurait l'image transformée (37 au lieu de 44).
+      const memberTargets = await page.$$eval('[data-community-new-members] button', (els) => els.map((el) => el.offsetHeight));
       check(memberTargets.every((h) => h >= 44), `${label} : chaque cible d'« Ajouter des membres » fait au moins 44 — ${JSON.stringify(memberTargets)}`);
       await capture(page, `communaute-creation-membres-${slug}`);
       await page.click('[data-community-submit]');

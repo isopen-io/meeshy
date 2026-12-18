@@ -1,6 +1,7 @@
 import type { ConnectionQualityLevel } from '@meeshy/shared/types/video-call';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
+import type { DataProfile } from './call-data-profile';
 import type { CallCaption, CaptionsMode, TranscriptionState } from './call-captions';
 import type { CallFeedbackPrompt } from './call-feedback';
 import type { CallJournalNote } from './call-journal-notes';
@@ -58,6 +59,9 @@ export type CallQuality = {
   readonly audioKbps: number;
   readonly videoKbps: number;
   readonly survival: SurvivalStage;
+  /** Le profil de données que la boucle a retenu (`degraded` compris) et le débit Opus qu'elle a posé (#24467) ; absents avant le premier relevé. */
+  readonly profile?: DataProfile;
+  readonly audioBitrate?: number;
 };
 
 /** `full` : l'écran d'appel ; `pill` : la pastille du haut ; `bubble` : la bulle déplaçable (`CallBubbleView.swift`). */
