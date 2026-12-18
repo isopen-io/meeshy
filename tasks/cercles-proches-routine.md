@@ -3808,3 +3808,8 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Témoins : `bring-paire-evincee-23426` (14, 10 rouges avant) et `bring-registre-vrai-redis-23426` (6, sur un vrai
   Redis en `volatile-lru` saturée : la paire part, le registre reste). 27 suites Bring + blocages (311) et `tsc` verts.
 - Prochain : la décision d'échéance de #23359, puis le jalon 2 (écoute + titre défilant, position temporaire #14109).
+
+## 2026-12-18 — réveil de 23 h 13 UTC : le partage de position porte l'heure d'arrivée (#24706 ⊂ #14109)
+
+- Reprise : #24680 (#23426) fusionnée à 22 h 20 (200c95f37), aucune PR cercles ouverte. Lot pris : #24706 (sous-lot
+  serveur de « jusqu'à l'arrivée »), branche `claude/cercles-arrivee-eta`. En cours.
