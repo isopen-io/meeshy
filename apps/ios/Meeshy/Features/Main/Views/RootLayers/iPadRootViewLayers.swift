@@ -188,6 +188,7 @@ struct iPadSheetsLayer: ViewModifier {
                         }
                     }, dependencies: .live
                 )
+                .onAppear { ContentOpenTrace.shared.noteShown(.profile) }
             }
             .sheet(isPresented: $showSharePicker) {
                 if let shared = router.pendingShareContent {

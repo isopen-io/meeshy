@@ -425,6 +425,7 @@ final class Router: ObservableObject {
     /// réel, l'expéditeur d'une notification : elle monte une fois la surface
     /// partie, jamais dessous.
     func presentProfileSheet(_ user: ProfileSheetUser) {
+        ContentOpenTrace.shared.noteLink(.profile)
         present(afterPresentedSurfacesLeave: { [weak self] in self?.deepLinkProfileUser = user })
     }
 
@@ -436,6 +437,7 @@ final class Router: ObservableObject {
 
     /// La carte unifiée demandée par-dessus une surface (#21326) : elle monte une fois la surface partie.
     func presentUnifiedMap(_ opening: UnifiedMapOpening) {
+        ContentOpenTrace.shared.noteLink(.map)
         present(afterPresentedSurfacesLeave: { [weak self] in self?.presentedUnifiedMap = opening })
     }
 
@@ -774,6 +776,7 @@ final class Router: ObservableObject {
     /// `User.id` ; un visiteur entré par lien n'en a aucun, et son identité
     /// vit dans la conversation, demandée par `(conversationId, participantId)`.
     func openProfile(_ user: ProfileSheetUser, inConversation conversationId: String?) {
+        ContentOpenTrace.shared.noteLink(.profile)
         if user.isAnonymous, let participantId = user.participantId, let conversationId {
             participantProfileTarget = ParticipantProfileTarget(
                 conversationId: conversationId,
