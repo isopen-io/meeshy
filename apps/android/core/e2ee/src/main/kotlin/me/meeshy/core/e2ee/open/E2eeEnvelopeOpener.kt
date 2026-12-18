@@ -17,6 +17,8 @@ import me.meeshy.core.e2ee.session.E2eeCipherFormatException
 import me.meeshy.core.e2ee.session.E2eeCiphertext
 import me.meeshy.core.e2ee.session.E2eeSessionCipher
 import me.meeshy.core.e2ee.store.E2eeDeviceAddress
+import me.meeshy.core.e2ee.store.E2eeIdentityChanges
+import me.meeshy.core.e2ee.store.E2eeIdentityLearning
 import me.meeshy.core.e2ee.store.E2eeLocalDevice
 import me.meeshy.core.e2ee.store.E2eeOwnDeviceApprovals
 import me.meeshy.core.e2ee.store.E2eePlaintextEntry
@@ -167,7 +169,10 @@ public class E2eeEnvelopeOpener(
         val origin = E2eeEnvelopeOrigin(envelope.conversationId, envelope.senderUserId, envelope.senderDeviceId)
         return cipher.decrypt(E2eeCiphertext(envelope.type, body), sender) { plaintext, transaction ->
             // L'épingle se relit DANS la transaction : une clé qui n'est pas l'épinglée annule tout (le ratchet n'avance pas).
+            // Une enveloppe d'un CONTACT s'ouvre : sa liste d'appareils est arrêtée EN RÉCEPTION, après le `saveIdentity` de
+            // cette ouverture (son premier appareil ne se dit pas), et avec elle ou pas du tout (#24342).
             if (local.isMe(sender.userId)) requirePinned(sender, transaction)
+            else E2eeIdentityChanges.settle(sender.userId, E2eeIdentityLearning.RECEIVING, transaction)
             when (val opening = E2eePlaintextReader.open(plaintext, origin)) {
                 is E2eeOpening.Message -> {
                     val entry = E2eePlaintextEntry.Readable(opening.content, envelope.senderUserId)

@@ -6,6 +6,8 @@ import me.meeshy.core.e2ee.content.E2eeSignal
 import me.meeshy.core.e2ee.device.E2eeDirectoryClient
 import me.meeshy.core.e2ee.session.E2eeSessionCipher
 import me.meeshy.core.e2ee.store.E2eeDeviceAddress
+import me.meeshy.core.e2ee.store.E2eeIdentityChanges
+import me.meeshy.core.e2ee.store.E2eeIdentityLearning
 import me.meeshy.core.e2ee.store.E2eeLocalDevice
 import me.meeshy.core.e2ee.store.E2eeOwnDeviceApprovals
 import me.meeshy.core.e2ee.store.base64
@@ -49,15 +51,17 @@ public sealed class E2eeSealException(message: String) : Exception(message) {
  * manquante ou d'une autre génération s'ouvre depuis le bundle de l'appareil (PQXDH) ; un 409 `E2EE_DEVICES_MISMATCH`
  * rechiffre sur la liste relue. Aucune session n'est jamais EFFACÉE (#18979) : libsignal archive l'état courant quand une
  * neuve s'ouvre, et un appareil `extra` voit sa session archivée — un message encore en vol sous elle reste lisible.
+ * Le premier envoi ACCEPTÉ arrête la liste des appareils du correspondant : un appareil ajouté ensuite se dit (#24342).
  *
  * Modèle de menace : serveur compromis. Il ne reçoit que des chiffrés ; il peut annoncer un appareil de trop sur le
- * compte du CORRESPONDANT (TOFU, jusqu'à la vérification du numéro de sécurité), jamais sur le mien.
+ * compte du CORRESPONDANT (TOFU au premier envoi, puis une trace que le fil dit), jamais sur le mien.
  */
 public class E2eeMessageSealer(
     private val local: E2eeLocalDevice,
     private val cipher: E2eeSessionCipher,
     private val directory: E2eeDirectoryClient,
     private val vault: RecordVault,
+    private val onDevicesNotSettled: (Throwable) -> Unit = {},
 ) {
 
     public suspend fun seal(content: E2eeContent, peerUserId: String): E2eeSealedMessage =
@@ -76,7 +80,7 @@ public class E2eeMessageSealer(
         repeat(MAX_ATTEMPTS) {
             val sealed = seal(plaintext, peerUserId)
             try {
-                return deliver(sealed)
+                return deliver(sealed).also { settleDevices(peerUserId) }
             } catch (error: E2eeRemoteException) {
                 retire(error.mismatch ?: throw error)
             }
@@ -105,6 +109,14 @@ public class E2eeMessageSealer(
      */
     private fun retire(mismatch: E2eeDevicesMismatch) {
         mismatch.extra.forEach { cipher.archiveSession(E2eeDeviceAddress(it.userId, it.deviceId)) }
+    }
+
+    /**
+     * Cet envoi a été accepté : la liste des appareils du correspondant est arrêtée, un appareil ajouté ensuite se dira
+     * (#24342). Un coffre qui refuse cette écriture ne défait pas un envoi déjà parti, et le dit à [onDevicesNotSettled].
+     */
+    private fun settleDevices(peerUserId: String) {
+        runCatching { vault.write { E2eeIdentityChanges.settle(peerUserId, E2eeIdentityLearning.SENDING, it) } }.onFailure(onDevicesNotSettled)
     }
 
     private class Target(val address: E2eeDeviceAddress, val registrationId: Int)

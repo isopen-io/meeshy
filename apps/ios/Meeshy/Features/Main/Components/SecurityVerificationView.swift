@@ -1,164 +1,168 @@
 import SwiftUI
-import CoreImage.CIFilterBuiltins
+import MeeshyE2EE
 import MeeshyUI
 
+/// Le numéro de sécurité du contact d'un tête-à-tête chiffré de bout en bout
+/// (#12520) : les 60 chiffres et le QR de chaque appareil du contact, calculés
+/// sur les clés que CET appareil utilise, et la lecture de son code. « Vérifié »
+/// ne s'affiche qu'après un code lu qui correspond.
 struct SecurityVerificationView: View {
-    let conversationName: String
-    let safetyNumber: String?
-    let theme = ThemeManager.shared
+    let accentColor: String
 
+    @StateObject private var model: SafetyNumberVerificationModel
     @Environment(\.dismiss) private var dismiss
-    @State private var qrImage: UIImage?
+    @State private var showsScanner = false
+    private var theme: ThemeManager { ThemeManager.shared }
+
+    init(accentColor: String, peerUserId: String, account: String) {
+        self.accentColor = accentColor
+        _model = StateObject(wrappedValue: SafetyNumberVerificationModel(peerUserId: peerUserId, account: account))
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: MeeshySpacing.xxl) {
-                    // Hero glyph ≥40pt : décoratif, le titre adjacent porte le sens — masqué VoiceOver (doctrine 74i/86i)
-                    Image(systemName: "lock.shield.fill")
-                        .font(MeeshyFont.relative(64))
-                        .foregroundStyle(MeeshyColors.indigo400)
-                        .padding(.top, MeeshySpacing.xxxl + MeeshySpacing.sm)
-                        .accessibilityHidden(true)
-
-                    Text(String(localized: "security.verify.title", defaultValue: "Chiffrement de bout en bout", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .bold))
-                        .foregroundStyle(theme.textPrimary)
-                        .accessibilityAddTraits(.isHeader)
-
-                    Text(String(localized: "security.verify.description", defaultValue: "Les messages avec \(conversationName) sont chiffrés de bout en bout.", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.subheadSize))
-                        .foregroundStyle(theme.textSecondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, MeeshySpacing.xxxl)
-
-                    if let safetyNumber {
-                        verifiedSection(safetyNumber: safetyNumber)
-                    } else {
-                        pendingSection
-                    }
+                VStack(spacing: MeeshySpacing.xl) {
+                    SafetyNumberStandingBadge(standing: model.standing, isLoading: model.loadState == .loading)
+                    content
                 }
-                .padding(.bottom, MeeshySpacing.xxxl + MeeshySpacing.sm)
+                .padding(MeeshySpacing.lg)
             }
             .background(theme.backgroundPrimary.ignoresSafeArea())
+            .navigationTitle(String(localized: "security.verify.safetyNumber.label", defaultValue: "Numéro de sécurité", bundle: .main))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(action: { dismiss() }) {
-                        Text(String(localized: "common.done", defaultValue: "Terminé", bundle: .main)).bold()
-                            .foregroundStyle(MeeshyColors.indigo400)
-                    }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(String(localized: "common.done", defaultValue: "Terminé", bundle: .main)) { dismiss() }
+                        .tint(Color(hex: accentColor))
                 }
             }
         }
-        // Generate the safety-number QR once, after appear — not on every body
-        // re-render (it is deterministic and was rebuilding a fresh CIContext
-        // each time).
-        .task {
-            guard let safetyNumber, qrImage == nil else { return }
-            qrImage = Self.generateQRCode(from: safetyNumber)
+        .task { await model.load() }
+        .onReceive(model.revisions) { _ in Task { await model.load() } }
+        .sheet(isPresented: $showsScanner) {
+            SafetyNumberScannerSheet(model: model)
         }
     }
 
-    // MARK: - Verified (real Signal keys available)
+    @ViewBuilder
+    private var content: some View {
+        switch model.loadState {
+        case .loading:
+            ProgressView().padding(.top, MeeshySpacing.xxl)
+        case .unavailable:
+            Text(String(localized: "security.verify.unavailable.description", defaultValue: "La vérification du numéro de sécurité sera disponible une fois que les deux participants auront échangé leurs clés de chiffrement.", bundle: .main))
+                .font(MeeshyFont.relative(MeeshyFont.subheadSize))
+                .foregroundStyle(theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        case .loaded:
+            ForEach(model.numbers) { number in
+                SafetyNumberCard(number: number, showsDevice: model.numbers.count > 1)
+            }
+            scanButton
+        }
+    }
+
+    private var scanButton: some View {
+        Button {
+            HapticFeedback.light()
+            showsScanner = true
+        } label: {
+            Label(String(localized: "security.verify.scan", defaultValue: "Lire son code", bundle: .main), systemImage: "qrcode.viewfinder")
+                .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
+                .frame(maxWidth: .infinity, minHeight: MeeshyControlSize.tapTarget)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(Color(hex: accentColor))
+        .accessibilityIdentifier("security.verify.scan")
+    }
+}
+
+/// L'état de vérification du contact, tous appareils confondus.
+private struct SafetyNumberStandingBadge: View {
+    let standing: E2EEPeerVerificationStanding
+    let isLoading: Bool
+    private var theme: ThemeManager { ThemeManager.shared }
+
+    private var isVerified: Bool { standing == .verified }
+
+    var body: some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            Image(systemName: isVerified ? "checkmark.shield.fill" : "shield")
+                .foregroundStyle(isVerified ? MeeshyColors.success : theme.textMuted)
+                .accessibilityHidden(true)
+            Text(SafetyNumberStandingText.label(standing))
+                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+                .foregroundStyle(theme.textPrimary)
+        }
+        .opacity(isLoading ? 0 : 1)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("security.verify.standing")
+    }
+}
+
+/// Le numéro d'UN appareil du contact : le QR que cet appareil montre, et les
+/// 60 chiffres en 12 groupes, les mêmes sur l'écran du contact.
+private struct SafetyNumberCard: View {
+    let number: E2EESafetyNumber
+    /// Le contact a plusieurs appareils : chacun a son numéro, on dit lequel.
+    let showsDevice: Bool
+
+    @State private var image: UIImage?
+    private var theme: ThemeManager { ThemeManager.shared }
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: MeeshySpacing.sm), count: 4)
+
+    var body: some View {
+        VStack(spacing: MeeshySpacing.lg) {
+            if showsDevice { deviceLine }
+            qr
+            LazyVGrid(columns: columns, spacing: MeeshySpacing.sm) {
+                ForEach(Array(number.groups.enumerated()), id: \.offset) { _, group in
+                    Text(group)
+                        .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(theme.textPrimary)
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(1)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(String(
+                format: String(localized: "e2ee.devices.code.digits.a11y", defaultValue: "Chiffres du code : %@", bundle: .main),
+                number.groups.joined().map(String.init).joined(separator: " ")
+            ))
+        }
+        .frame(maxWidth: .infinity)
+        .task(id: number.qrPayload) { image = PairingQRImage.make(from: number.qrPayload) }
+    }
+
+    private var deviceLine: some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            Text(String(format: String(localized: "e2ee.devices.numbered", defaultValue: "Appareil n° %d", bundle: .main), Int(number.deviceId)))
+                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+                .foregroundStyle(theme.textPrimary)
+            if number.isVerified {
+                Image(systemName: "checkmark.shield.fill")
+                    .foregroundStyle(MeeshyColors.success)
+                    .accessibilityLabel(String(localized: "security.verify.standing.verified", defaultValue: "Vérifié", bundle: .main))
+            }
+        }
+    }
 
     @ViewBuilder
-    private func verifiedSection(safetyNumber: String) -> some View {
-        if let qrCode = qrImage {
-            Image(uiImage: qrCode)
+    private var qr: some View {
+        if let image {
+            Image(uiImage: image)
                 .interpolation(.none)
                 .resizable()
                 .scaledToFit()
-                .frame(width: 200, height: 200)
+                .frame(maxWidth: 220, maxHeight: 220)
                 .padding(MeeshySpacing.lg)
                 .background(Color.white)
                 .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
-                .shadow(color: theme.textPrimary.opacity(0.1), radius: 10)
                 .accessibilityLabel(String(localized: "security.verify.qr.a11y", defaultValue: "QR code du numéro de sécurité, à scanner sur l'autre appareil", bundle: .main))
+        } else {
+            ProgressView().frame(width: 220, height: 220)
         }
-
-        // Libellé + numéro fusionnés en un seul élément VoiceOver, avec les
-        // chiffres espacés pour une lecture digit-par-digit (comparaison à voix
-        // haute lors de la vérification), plutôt que lus comme de grands nombres.
-        VStack(spacing: MeeshySpacing.sm) {
-            Text(String(localized: "security.verify.safetyNumber.label", defaultValue: "Numéro de sécurité", bundle: .main))
-                .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .medium))
-                .foregroundStyle(theme.textMuted)
-                .textCase(.uppercase)
-
-            Text(formatSafetyNumber(safetyNumber))
-                .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold, design: .monospaced))
-                .foregroundStyle(theme.textPrimary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, MeeshySpacing.xxl)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            String(localized: "security.verify.safetyNumber.label", defaultValue: "Numéro de sécurité", bundle: .main)
-                + ", " + spelledSafetyNumber(safetyNumber)
-        )
-
-        Text(String(localized: "security.verify.howto", defaultValue: "Pour vérifier, comparez ce nombre avec celui affiché sur l'appareil de \(conversationName), ou scannez son code QR.", bundle: .main))
-            .font(MeeshyFont.relative(MeeshyFont.captionSize))
-            .foregroundStyle(theme.textMuted)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, MeeshySpacing.xxl)
-            .padding(.top, MeeshySpacing.lg)
-    }
-
-    // MARK: - Pending (no real Signal keys yet)
-
-    private var pendingSection: some View {
-        VStack(spacing: MeeshySpacing.lg) {
-            // Glyphe d'état ≥40pt : décoratif, le titre adjacent porte le sens — masqué VoiceOver (doctrine 74i/86i)
-            Image(systemName: "hourglass.circle")
-                .font(MeeshyFont.relative(40))
-                .foregroundStyle(theme.textMuted)
-                .accessibilityHidden(true)
-
-            Text(String(localized: "security.verify.unavailable.title", defaultValue: "Vérification indisponible", bundle: .main))
-                .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .bold))
-                .foregroundStyle(theme.textSecondary)
-                .accessibilityAddTraits(.isHeader)
-
-            Text(String(localized: "security.verify.unavailable.description", defaultValue: "La vérification du numéro de sécurité sera disponible une fois que les deux participants auront échangé leurs clés de chiffrement.", bundle: .main))
-                .font(MeeshyFont.relative(MeeshyFont.captionSize))
-                .foregroundStyle(theme.textMuted)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, MeeshySpacing.xxl)
-        }
-        .padding(.top, MeeshySpacing.lg)
-    }
-
-    private func formatSafetyNumber(_ number: String) -> String {
-        let cleanNumber = number.filter { $0.isNumber }
-        var result = ""
-        for (index, char) in cleanNumber.enumerated() {
-            if index > 0 && index % 5 == 0 { result += " " }
-            result += String(char)
-        }
-        return result.isEmpty ? number : result
-    }
-
-    // Chaque chiffre isolé par une espace pour que VoiceOver le lise
-    // individuellement ("1 2 3 4 5") au lieu de le regrouper en grand nombre —
-    // indispensable pour comparer un safety number à voix haute.
-    private func spelledSafetyNumber(_ number: String) -> String {
-        let cleanNumber = number.filter { $0.isNumber }
-        guard !cleanNumber.isEmpty else { return number }
-        return cleanNumber.map(String.init).joined(separator: " ")
-    }
-
-    // CIContext is expensive to create (it sets up the Core Image / GPU
-    // pipeline) and is documented as safe to share — build one and reuse it
-    // instead of a fresh context on every QR generation.
-    private static let qrContext = CIContext()
-
-    private static func generateQRCode(from string: String) -> UIImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(string.utf8)
-        guard let outputImage = filter.outputImage,
-              let cgimg = qrContext.createCGImage(outputImage, from: outputImage.extent) else { return nil }
-        return UIImage(cgImage: cgimg)
     }
 }

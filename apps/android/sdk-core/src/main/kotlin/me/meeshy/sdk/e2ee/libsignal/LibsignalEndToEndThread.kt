@@ -119,19 +119,16 @@ internal class LibsignalEndToEndThread @Inject constructor(
     }
 
     /**
-     * Le clair de chaque message à sa place, ou la raison pour laquelle il n'est pas là (#18983) ; et le clair d'un message
-     * parti (échu, vue unique ouverte) quitte le coffre au passage — une ligne relue le dit même quand l'événement temps
-     * réel a manqué. Une pierre tombale n'efface rien ici (#14656) : la suppression CONFIRMÉE passe par la file durable
-     * ([PlaintextErasureLedger]).
+     * Le clair de chaque message à sa place, ou la raison pour laquelle il n'est pas là (#18983). La projection LIT le
+     * coffre et n'en retire rien (#24341) : l'échéance et le `consumedByMe` d'une ligne viennent de la passerelle, qui
+     * ferait sinon effacer un clair en les déclarant. Un clair ne part que par la file durable ([PlaintextErasureLedger]),
+     * sur un geste de cet appareil ou un signal authentifié.
      */
     private suspend fun projected(userId: String, conversationId: String, messages: List<LocalMessage>): List<LocalMessage> {
-        val now = clock.nowMillis()
-        val gone = messages.flatMap { EndToEndPlaintextOverlay.erasableKeys(it.message, userId, now) }.toSet()
         val candidates = messages.filter { EndToEndPlaintextOverlay.isCandidate(it.message) }
-        val keys = (candidates.flatMap { EndToEndPlaintextOverlay.keysOf(it.message, userId) } + gone).distinct()
+        val keys = candidates.flatMap { EndToEndPlaintextOverlay.keysOf(it.message, userId) }.distinct()
         if (keys.isEmpty()) return messages
         val entries = runtime.plaintexts(userId, keys)
-        entries.keys.filter { it in gone }.takeIf { it.isNotEmpty() }?.let { runtime.erase(userId, it) }
         return messages.map { local -> local.copy(message = EndToEndPlaintextOverlay.apply(local.message, entries, conversationId, userId)) }
     }
 }

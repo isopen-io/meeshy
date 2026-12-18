@@ -134,7 +134,9 @@ object PendingRowEventReplay {
 
     fun apply(message: ApiMessage, events: PendingRowEvents): PendingRowReplay {
         var next = events.edit?.let { applyEdit(message, it) } ?: message
-        for (reaction in events.reactions) {
+        // Une réaction gardée ici vient d'une annonce en clair : elle ne se rejoue pas sur une ligne chiffrée (#24341).
+        val reactions = if (EndToEndRegime.sealsRow(next)) emptyList() else events.reactions
+        for (reaction in reactions) {
             val summary = ReactionSummaryShift.shifted(next.reactionSummary, reaction.emoji, reaction.delta)
             if (summary != next.reactionSummary) next = next.copy(reactionSummary = summary)
         }

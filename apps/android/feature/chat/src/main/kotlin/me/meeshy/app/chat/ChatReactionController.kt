@@ -16,6 +16,7 @@ import me.meeshy.sdk.model.EmojiUsageRanker
 import me.meeshy.sdk.model.ReactionAnimationGate
 import me.meeshy.sdk.model.ReactionLedger
 import me.meeshy.sdk.model.ReactionUpdateEvent
+import me.meeshy.sdk.model.ServedSignalAdmission
 import me.meeshy.sdk.model.isOwnEcho
 import me.meeshy.sdk.outbox.OutboxFlushWorker
 import me.meeshy.sdk.reaction.EmojiUsageStore
@@ -103,9 +104,13 @@ internal class ChatReactionController(
      * The echo lands in the persisted rows first (who reacted, offline): my own add already has its optimistic row,
      * so it never counts twice; the same echo coming from ANOTHER device of mine finds no row and moves the summary
      * once. A peer's echo moves the summary as before.
+     *
+     * A reaction announced in clear never reaches an end-to-end row, nor any row of an end-to-end thread (#24341): there
+     * a reaction only comes as an encrypted signal, so the gateway would have made this one up.
      */
     private suspend fun applyPeerReactionEvent(event: ReactionUpdateEvent, delta: Int) {
         if (event.conversationId != conversationId) return
+        if (!admitsServedEcho(event.messageId)) return
         val me = sessionRepository.currentUser.value?.id
         val rowsMoved = rowStore?.record(
             messageId = event.messageId,
@@ -122,6 +127,11 @@ internal class ChatReactionController(
         }
         if (delta > 0) animationGate.markAdded(event.messageId, event.emoji)
         messageRepository.applyReactionDelta(event.messageId, event.emoji, delta)
+    }
+
+    private suspend fun admitsServedEcho(messageId: String): Boolean {
+        val sealed = state.value.isEndToEnd
+        return rowStore?.admitsServedEcho(messageId, sealed) ?: ServedSignalAdmission.applies(sealed, row = null)
     }
 
     /**

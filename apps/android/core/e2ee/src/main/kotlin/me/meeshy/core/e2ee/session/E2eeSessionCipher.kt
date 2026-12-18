@@ -2,6 +2,7 @@ package me.meeshy.core.e2ee.session
 
 import me.meeshy.core.e2ee.E2eeWire
 import me.meeshy.core.e2ee.store.E2eeDeviceAddress
+import me.meeshy.core.e2ee.store.E2eeIdentityLearning
 import me.meeshy.core.e2ee.store.E2eeLocalIdentity
 import me.meeshy.core.e2ee.store.MeeshySignalProtocolStore
 import me.meeshy.core.e2ee.store.unbase64
@@ -35,8 +36,8 @@ public class E2eeSessionCipher(
     private val identity: E2eeLocalIdentity,
     private val vault: RecordVault,
 ) {
-    private fun store(transaction: RecordTransaction): MeeshySignalProtocolStore =
-        MeeshySignalProtocolStore(identity, transaction, ownUserId = local.userId)
+    private fun store(transaction: RecordTransaction, learning: E2eeIdentityLearning = E2eeIdentityLearning.RECEIVING): MeeshySignalProtocolStore =
+        MeeshySignalProtocolStore(identity, transaction, ownUserId = local.userId, learning = learning)
 
     private val ours: SignalProtocolAddress get() = local.protocolAddress()
 
@@ -46,12 +47,13 @@ public class E2eeSessionCipher(
     /**
      * PQXDH (spec § 4.1) : libsignal vérifie les signatures XEdDSA de la pré-clé signée et de la Kyber avant d'ouvrir. La
      * session courante, s'il y en a une, est ARCHIVÉE par libsignal, jamais effacée (#18979) : un message encore en vol sous
-     * elle s'ouvre sur cet état archivé.
+     * elle s'ouvre sur cet état archivé. L'identité du bundle s'apprend à l'ENVOI (#24342) : sans trace tant qu'aucun envoi
+     * vers ce contact n'a été accepté.
      */
     public fun startSession(bundle: E2eeDeviceBundle, userId: String) {
         val preKeyBundle = preKeyBundle(bundle)
         val remote = E2eeDeviceAddress(userId, bundle.deviceId).protocolAddress()
-        vault.write { transaction -> unwrapped { SessionBuilder(store(transaction), remote, ours).process(preKeyBundle) } }
+        vault.write { transaction -> unwrapped { SessionBuilder(store(transaction, E2eeIdentityLearning.SENDING), remote, ours).process(preKeyBundle) } }
     }
 
     /** La `registrationId` avec laquelle la session courante a été ouverte ; `null` sans session (Sesame § 3). */
@@ -88,7 +90,7 @@ public class E2eeSessionCipher(
     }
 
     public fun encrypt(plaintext: ByteArray, address: E2eeDeviceAddress): E2eeCiphertext = vault.write { transaction ->
-        val message = unwrapped { SessionCipher(store(transaction), ours, address.protocolAddress()).encrypt(plaintext) }
+        val message = unwrapped { SessionCipher(store(transaction, E2eeIdentityLearning.SENDING), ours, address.protocolAddress()).encrypt(plaintext) }
         E2eeCiphertext(message.type, message.serialize())
     }
 

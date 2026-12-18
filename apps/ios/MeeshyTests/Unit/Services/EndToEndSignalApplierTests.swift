@@ -82,26 +82,32 @@ final class EndToEndSignalApplierTests: XCTestCase {
         }
     }
 
-    /// Ce que le coffre dit des changements non lus d'un contact : `unsettled`
-    /// nomme ceux dont un changement n'est pas lu (ou que le coffre ne sait pas dire).
+    /// Ce que le coffre sait d'un contact : appareils connus, changement non lu.
     nonisolated final class PeerSecurityStub: EndToEndPeerSecurityProviding, @unchecked Sendable {
         private let lock = NSLock()
-        private let unsettled: Set<String>
+        private var standings: [String: EndToEndPeerStanding]
         private var asked: [String] = []
 
-        init(unsettled: Set<String> = []) { self.unsettled = unsettled }
+        init(_ standings: [String: EndToEndPeerStanding] = [:]) { self.standings = standings }
 
         func unreadSecurityChanges(of peerUserId: String, as account: String) async -> [E2EEPeerIdentityChange] { [] }
         func markSecurityChangesRead(_ ids: Set<String>, of peerUserId: String, as account: String) async {}
 
-        func hasUnsettledSecurityChange(of peerUserId: String, as account: String) async -> Bool {
-            lock.withLock { asked.append(peerUserId) }
-            return unsettled.contains(peerUserId)
+        func securityStanding(of peerUserId: String, as account: String) async -> EndToEndPeerStanding {
+            lock.withLock {
+                asked.append(peerUserId)
+                return standings[peerUserId] ?? .settled
+            }
         }
+
+        func settle(_ peerUserId: String) { lock.withLock { standings[peerUserId] = .settled } }
 
         var securityRevisions: AnyPublisher<Void, Never> { Empty().eraseToAnyPublisher() }
         var askedPeers: [String] { lock.withLock { asked } }
     }
+
+    private static let unreadChange = EndToEndPeerStanding(devicesKnown: true, hasUnreadChange: true)
+    private static let unknownDevices = EndToEndPeerStanding(devicesKnown: false, hasUnreadChange: false)
 
     private func received(_ action: E2EESignalAction, from sender: String, id: String = "s1", sentAt: Date = Date()) -> E2EEReceivedSignal {
         E2EEReceivedSignal(
@@ -124,21 +130,73 @@ final class EndToEndSignalApplierTests: XCTestCase {
         return EndToEndSignalApplier(signaling: signals, plaintexts: plaintexts, persistence: { persistence }, typing: typing, peerSecurity: peerSecurity)
     }
 
-    // MARK: - Une suppression signée d'une clé pas encore lue (#13196)
+    // MARK: - Une suppression signée d'une clé pas encore lue (#13196, #24342)
 
-    func test_drain_deletionFromAPeerWhoseKeyChangeIsUnread_masksWithoutEmptyingTheVault() async {
+    func test_drain_deletionFromAPeerWhoseKeyChangeIsUnread_masksWithoutEmptyingTheVault_andWaits() async {
         let signals = SignalingStub([received(.deleteForEveryone(target: "m1"), from: peer)])
         let spy = PersistenceSpy()
 
-        await applier(signals, vault: ["m1": message(by: peer)], persistence: spy, peerSecurity: PeerSecurityStub(unsettled: [peer]))
+        await applier(signals, vault: ["m1": message(by: peer)], persistence: spy, peerSecurity: PeerSecurityStub([peer: Self.unreadChange]))
             .drain(as: me)
 
         let calls = await spy.calls
         XCTAssertEqual(calls, ["deleted:m1:announced"], "la ligne se masque, le clair reste au coffre")
+        XCTAssertEqual(signals.settledIds, [], "le signal retenu attend que l'alerte soit lue")
+    }
+
+    func test_drain_deletionFromAPeerWhoseDevicesAreNotKnown_masksWithoutEmptyingTheVault() async {
+        let signals = SignalingStub([received(.deleteForEveryone(target: "m1"), from: peer)])
+        let spy = PersistenceSpy()
+
+        await applier(signals, vault: ["m1": message(by: peer)], persistence: spy, peerSecurity: PeerSecurityStub([peer: Self.unknownDevices]))
+            .drain(as: me)
+
+        let calls = await spy.calls
+        XCTAssertEqual(calls, ["deleted:m1:announced"], "sans appareils connus, aucune trace n'aurait pu naître : rien ne s'efface")
+        XCTAssertEqual(signals.settledIds, [])
+    }
+
+    func test_drain_retainedDeletion_onceTheAlertIsRead_emptiesTheVault_andIsSettled() async {
+        let signals = SignalingStub([received(.deleteForEveryone(target: "m1"), from: peer)])
+        let spy = PersistenceSpy()
+        let security = PeerSecurityStub([peer: Self.unreadChange])
+        let sut = applier(signals, vault: ["m1": message(by: peer)], persistence: spy, peerSecurity: security)
+        await sut.drain(as: me)
+
+        security.settle(peer)
+        await sut.drain(as: me)
+
+        let calls = await spy.calls
+        XCTAssertEqual(calls, ["deleted:m1:announced", "deleted:m1:auth"], "« Compris » rend la suppression légitime à son effet")
         XCTAssertEqual(signals.settledIds, ["s1"])
     }
 
-    func test_drain_deletionFromAPeerWithNothingUnread_stillEmptiesTheVault() async {
+    func test_drain_retainedDeletion_whileTheAlertStaysUnread_isMaskedOnlyOnce() async {
+        let signals = SignalingStub([received(.deleteForEveryone(target: "m1"), from: peer)])
+        let spy = PersistenceSpy()
+        let sut = applier(signals, vault: ["m1": message(by: peer)], persistence: spy, peerSecurity: PeerSecurityStub([peer: Self.unreadChange]))
+
+        await sut.drain(as: me)
+        await sut.drain(as: me)
+
+        let calls = await spy.calls
+        XCTAssertEqual(calls, ["deleted:m1:announced"])
+    }
+
+    func test_drain_retainedDeletion_olderThanTheRetention_isForgotten_vaultUntouched() async {
+        let old = Date().addingTimeInterval(-EndToEndSignalApplier.awaitLimit - 60)
+        let signals = SignalingStub([received(.deleteForEveryone(target: "m1"), from: peer, sentAt: old)])
+        let spy = PersistenceSpy()
+
+        await applier(signals, vault: ["m1": message(by: peer)], persistence: spy, peerSecurity: PeerSecurityStub([peer: Self.unreadChange]))
+            .drain(as: me)
+
+        let calls = await spy.calls
+        XCTAssertEqual(calls, ["deleted:m1:announced"])
+        XCTAssertEqual(signals.settledIds, ["s1"])
+    }
+
+    func test_drain_deletionFromASettledPeer_stillEmptiesTheVault() async {
         let signals = SignalingStub([received(.deleteForEveryone(target: "m1"), from: peer)])
         let spy = PersistenceSpy()
         let security = PeerSecurityStub()
@@ -153,7 +211,7 @@ final class EndToEndSignalApplierTests: XCTestCase {
     func test_drain_myOwnDeletionFromAnotherDevice_isNeverHeldByAPeerAlert() async {
         let signals = SignalingStub([received(.deleteForEveryone(target: "m1"), from: me)])
         let spy = PersistenceSpy()
-        let security = PeerSecurityStub(unsettled: [me, peer])
+        let security = PeerSecurityStub([me: .unknown, peer: .unknown])
 
         await applier(signals, vault: ["m1": message(by: me)], persistence: spy, peerSecurity: security).drain(as: me)
 
@@ -165,18 +223,21 @@ final class EndToEndSignalApplierTests: XCTestCase {
     func test_drain_reactionFromAPeerWhoseKeyChangeIsUnread_appliesAsBefore() async {
         let signals = SignalingStub([received(.reaction(target: "m1", emoji: "👍", removed: false), from: peer)])
         let spy = PersistenceSpy()
-        let security = PeerSecurityStub(unsettled: [peer])
+        let security = PeerSecurityStub([peer: Self.unreadChange])
 
         await applier(signals, vault: ["m1": message(by: me)], persistence: spy, peerSecurity: security).drain(as: me)
 
         let calls = await spy.calls
         XCTAssertEqual(calls, ["react:m1:👍:\(peer)"])
         XCTAssertEqual(security.askedPeers, [], "seule la suppression pour tous est gardée")
+        XCTAssertEqual(signals.settledIds, ["s1"])
     }
 
-    func test_erasureOrigin_unsettledChange_isAnnounced_otherwiseAuthenticated() {
-        XCTAssertEqual(EndToEndSignalErasure.origin(senderHasUnsettledChange: true), .announced)
-        XCTAssertEqual(EndToEndSignalErasure.origin(senderHasUnsettledChange: false), .authenticated)
+    func test_erasureOrigin_isAuthenticatedOnlyForKnownDevicesWithNothingUnread() {
+        XCTAssertEqual(EndToEndSignalErasure.origin(.settled), .authenticated)
+        XCTAssertEqual(EndToEndSignalErasure.origin(Self.unreadChange), .announced)
+        XCTAssertEqual(EndToEndSignalErasure.origin(Self.unknownDevices), .announced)
+        XCTAssertEqual(EndToEndSignalErasure.origin(.unknown), .announced)
     }
 
     func test_theAuthorsDeletion_erasesTheMessage_authenticated() async {

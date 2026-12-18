@@ -38,7 +38,7 @@ import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
-/** Au-dessus du compositeur : la clé de sécurité du contact a changé (#18982), jusqu'à « Compris ». */
+/** Au-dessus du compositeur : la clé de sécurité du contact a changé (#18982) ou il a un appareil de plus (#24342), jusqu'à « Compris ». */
 @Composable
 internal fun PeerSecurityKeyBannerHost(controller: PeerSecurityKeyController?, accentColor: Color) {
     val banner by (controller?.banner ?: NO_BANNER).collectAsStateWithLifecycle()
@@ -52,8 +52,8 @@ internal fun PeerSecurityKeyBannerHost(controller: PeerSecurityKeyController?, a
 
 @Composable
 private fun PeerSecurityKeyBannerRow(banner: PeerSecurityKeyBanner, accentColor: Color, onRead: () -> Unit) {
-    val title = if (banner.peerFirstName.isEmpty()) stringResource(R.string.chat_security_key_changed_anonymous)
-    else stringResource(R.string.chat_security_key_changed, banner.peerFirstName)
+    val wording = banner.wording
+    val title = if (banner.peerFirstName.isEmpty()) stringResource(wording.anonymous) else stringResource(wording.named, banner.peerFirstName)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -67,7 +67,7 @@ private fun PeerSecurityKeyBannerRow(banner: PeerSecurityKeyBanner, accentColor:
         Column(modifier = Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
             Text(title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MeeshyTheme.tokens.textPrimary)
             Text(
-                text = stringResource(R.string.chat_security_key_changed_detail),
+                text = stringResource(wording.detail),
                 style = MaterialTheme.typography.bodySmall,
                 color = MeeshyTheme.tokens.textSecondary,
             )
