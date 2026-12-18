@@ -83,10 +83,11 @@ class ComposerConfigurationTest {
         assertThat(ComposerConfiguration.COMMENT.without(ComposerCapability.FOLD).offersFold(folded = false, isComposing = false)).isFalse()
     }
 
-    @Test fun `le commentaire borne le texte au budget d'iOS`() {
+    @Test fun `le commentaire a la limite d'iOS et depasser ne tronque rien`() {
         assertThat(ComposerConfiguration.COMMENT.maxLength).isEqualTo(ComposerMode.COMMENT.maxLength)
-        assertThat(ComposerConfiguration.COMMENT.bounded("a".repeat(2_500))).hasLength(2_000)
-        assertThat(ComposerConfiguration.CONVERSATION.bounded("a".repeat(2_500))).hasLength(2_500)
+        assertThat(ComposerConfiguration.COMMENT.exceeds("a".repeat(2_000))).isFalse()
+        assertThat(ComposerConfiguration.COMMENT.exceeds("a".repeat(2_001))).isTrue()
+        assertThat(ComposerConfiguration.CONVERSATION.exceeds("a".repeat(2_500))).isFalse()
     }
 
     @Test fun `un hôte qui ne sait pas joindre ferme les portes de pièces, garde le texte et l'emoji`() {
