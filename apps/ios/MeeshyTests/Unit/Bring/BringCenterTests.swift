@@ -123,6 +123,28 @@ final class BringCenterTests: XCTestCase {
         XCTAssertEqual(rig.sut.incoming?.id, "b1")
     }
 
+    func test_aStopReceivedBeforeItsRing_onTheSocket_neverRings() async {
+        let rig = makeRig()
+
+        rig.stops.send(BringStopped(bringId: "b1", fromUserId: "alice", toUserId: "me", reason: .sender))
+        rig.rings.send(ring(clock: rig.clock))
+        await settle()
+
+        XCTAssertNil(rig.sut.incoming)
+        XCTAssertEqual(rig.ringer.starts, 0)
+    }
+
+    func test_aStopReceivedBeforeItsRing_leavesAnotherBringFreeToRing() async {
+        let rig = makeRig()
+
+        rig.stops.send(BringStopped(bringId: "b1", fromUserId: "alice", toUserId: "me", reason: .sender))
+        rig.rings.send(ring("b2", clock: rig.clock))
+        await settle()
+
+        XCTAssertEqual(rig.sut.incoming?.id, "b2")
+        XCTAssertEqual(rig.ringer.starts, 1)
+    }
+
     func test_theRinging_stopsAlone_atExpiresAt_withoutAnyEvent() {
         let rig = makeRig()
         rig.sut.receive(ring(in: 120, clock: rig.clock))
