@@ -32,9 +32,11 @@
  */
 
 import { videoCodecProbe, type VideoCodecFamily } from './call-codec-probe';
-import { MAX_BUFFERED_REMOTE_CANDIDATES } from './call-decode';
 
 export type LinkState = 'connecting' | 'connected' | 'reconnecting' | 'failed';
+
+/** Candidats distants tenus avant la description du pair : au-delà, le plus ancien sort (iOS `QualityThresholds.iceCandidateBufferCap`). */
+export const MAX_BUFFERED_REMOTE_CANDIDATES = 200;
 
 export type OutgoingSignal =
   | { readonly type: 'offer' | 'answer'; readonly sdp: string; readonly negotiationId: number }
