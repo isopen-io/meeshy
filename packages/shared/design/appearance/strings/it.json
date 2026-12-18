@@ -2,7 +2,7 @@
   "packs": {
     "essentiels": {
       "name": "Essenziali",
-      "description": "I motivi e le sfumature di base."
+      "description": "I motivi e le sfumature di base, e gli undici sfondi firma di Meeshy."
     },
     "heritages": {
       "name": "Eredità",
@@ -331,7 +331,18 @@
     "fond-artifice-vif": "Scoppi lontani",
     "fond-confettis-vif": "Coriandoli che cadono",
     "fond-minuit-vif": "Mezzanotte stellata",
-    "fond-champagne-vif": "Bollicine che salgono"
+    "fond-champagne-vif": "Bollicine che salgono",
+    "signature-prisme": "Prisma",
+    "signature-alphabets": "Alfabeti",
+    "signature-facettes": "Sfaccettature",
+    "signature-bulles": "Bolle",
+    "signature-voix": "Voci",
+    "signature-trame": "Trama",
+    "signature-constellation": "Costellazione",
+    "signature-plume": "Piuma",
+    "signature-routes": "Rotte",
+    "signature-aurore": "Alba",
+    "signature-diffusion": "Diffusione"
   },
   "rings": {
     "filet": "Filetto",

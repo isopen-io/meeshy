@@ -29,19 +29,34 @@ sealed interface ConversationBackgroundResolution {
         /** « Réduire la transparence » force un voile d'au moins 0,6 : le texte des bulles reste lisible sur la photo. */
         const val REDUCED_TRANSPARENCY_VEIL_FLOOR: Double = 0.6
 
-        fun resolve(appearance: ConversationAppearance?, isDark: Boolean, catalog: AppearanceCatalog): ConversationBackgroundResolution {
-            val background = appearance?.background ?: return Signature
+        /**
+         * Le fond à peindre. [typeSignature] est le fond signature du TYPE de la conversation
+         * (`AppearanceCatalog.conversationDefaultWallpaper`, #24350) : il se peint sans choix, et à la place d'un modèle
+         * inconnu ou d'une couleur hors gamme. Sans lui (type pas encore lu, catalogue qui ne le déclare pas), Signature.
+         */
+        fun resolve(
+            appearance: ConversationAppearance?,
+            isDark: Boolean,
+            catalog: AppearanceCatalog,
+            typeSignature: AppearanceDesign? = null,
+        ): ConversationBackgroundResolution {
+            val signature = signatureOf(typeSignature)
+            val background = appearance?.background ?: return signature
             return when (background) {
-                ConversationBackground.Signature -> Signature
+                ConversationBackground.Signature -> signature
                 is ConversationBackground.Design -> when (val found = catalog.wallpaper(background.pack, background.design)) {
                     is WallpaperDesign.Designed -> Designed(found.design)
-                    WallpaperDesign.Signature -> Signature
+                    WallpaperDesign.Signature -> signature
                 }
                 is ConversationBackground.Solid ->
-                    catalog.gamut.surface(background.color, AppearanceScheme.of(isDark))?.let(::Solid) ?: Signature
+                    catalog.gamut.surface(background.color, AppearanceScheme.of(isDark))?.let(::Solid) ?: signature
                 is ConversationBackground.Photo -> Photo(background.attachmentId, background.veil, background.blur)
             }
         }
+
+        /** Ce qui se peint quand le choix ne se peint pas (une photo disparue comprise) : le fond du type, sinon Signature. */
+        fun signatureOf(typeSignature: AppearanceDesign?): ConversationBackgroundResolution =
+            typeSignature?.let(::Designed) ?: Signature
 
         /** Quand la couche Lottie d'un fond joue : le réglage « Animer » de la conversation, sauf en économie d'énergie. */
         fun animatesLottieLayer(appearance: ConversationAppearance?, lowPower: Boolean): Boolean =
