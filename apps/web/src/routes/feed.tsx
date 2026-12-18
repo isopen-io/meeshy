@@ -33,8 +33,8 @@ import { useSceneGallery } from '@/lib/feed/use-scene-gallery';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
-import { PINNED_BAND_INSET, PINNED_RAIL_RELEASE_RATIO, PINNED_RAIL_REVEAL_RATIO } from '@/lib/lens/pinned-rail';
-import { usePinnedBandInset } from '@/lib/view/use-pinned-band-inset';
+import { PINNED_BAND_INSET } from '@/lib/lens/pinned-rail';
+import { usePinnedRail } from '@/lib/view/use-pinned-rail';
 import { READING_COLUMN_STYLE } from '@/lib/view/reading-column';
 import { useOnline } from '@/lib/net/online';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -48,7 +48,6 @@ import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
 import { CommentsSheetPortal } from '@/components/publication-comments-sheet-lazy';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useMinute } from '@/lib/view/use-minute';
-import { useOutOfView } from '@/lib/view/use-out-of-view';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
 import { useReaderLanguages } from '@/lib/view/use-reader';
@@ -83,7 +82,7 @@ import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
  * Ce qui flotte sous l'en-tête (la bannière des nouveautés) et ce que le
  * scrollport ramène en vue (`scroll-padding-top`) comptent la bande par
  * `--pinned-band-inset`, publiée à la racine du document
- * (`usePinnedBandInset`) pour que la couche des disques la lise aussi.
+ * (`usePinnedRail`) pour que la couche des disques la lise aussi.
  *
  * CE QUI N'EST PAS REPRIS, ASSUMÉ (§ 1.5 de la spécification) : le bouton rond
  * « À proximité » de l'en-tête (celui des Réels l'a rejoint avec son lecteur,
@@ -314,16 +313,11 @@ export default function FeedScreen() {
   const viewer = useMemo(() => resolveViewer({ source: apiDeps.source, session }), [session]);
   const railProps = useStoryRailProps(viewer.id ?? undefined, viewer.avatar, viewer.displayName);
   /** La bande épinglée se révèle SOUS la rangée d'en-tête quand le grand
-   * plateau est SORTI du scrollport — mêmes seuils que la liste
-   * (`lib/lens/pinned-rail.ts`). Le titre, lui, ne bouge plus (#24573). */
-  const { pinned, observe: observeGrandRail } = useOutOfView({
-    root: frame,
-    revealRatio: PINNED_RAIL_REVEAL_RATIO,
-    releaseRatio: PINNED_RAIL_RELEASE_RATIO,
-  });
-  /** La hauteur que la bande ajoute au chrome collant, publiée à la racine du
-   * document : la bannière, le scrollport et la couche des disques la lisent. */
-  usePinnedBandInset(pinned);
+   * plateau est SORTI du scrollport ET qu'elle a au moins un anneau à peindre
+   * — le même crochet que la liste (`usePinnedRail`), qui publie aussi la
+   * hauteur qu'elle ajoute au chrome collant : la bannière, le scrollport et
+   * la couche des disques la lisent. Le titre, lui, ne bouge plus (#24573). */
+  const { pinned, observe: observeGrandRail } = usePinnedRail({ root: frame, ringCount: railProps.groups.length });
 
   const loading = feed.data === undefined && !feed.isError;
   const paginationState = paginationStateOf(feed);

@@ -37,6 +37,27 @@ export const PINNED_RAIL_REVEAL_RATIO = 0;
 export const PINNED_RAIL_RELEASE_RATIO = 0.25;
 
 /**
+ * **UNE BANDE SANS ANNEAU NE SE RÉVÈLE PAS** (#24573). La bande compacte ne
+ * porte pas ma cellule (#6150, `components/story-rail.tsx`) : quand personne
+ * n'a publié, elle n'a rien à peindre, alors que le grand rail existe encore
+ * (ma cellule) et finit par sortir du scrollport. Mesuré avant cette loi : une
+ * rangée opaque VIDE de 48 px sous l'en-tête, et les en-têtes de section comme
+ * les disques flottants repoussés d'autant.
+ *
+ * `ringCount` est le nombre d'anneaux que la bande peindrait. Les écrans ne
+ * l'appellent pas : ils passent par `usePinnedRail`
+ * (`lib/view/use-pinned-rail.ts`), qui tient ensemble l'observation, cette loi
+ * et la publication du retrait.
+ */
+export const pinnedBandReveals = ({
+  railOutOfView,
+  ringCount,
+}: {
+  readonly railOutOfView: boolean;
+  readonly ringCount: number;
+}): boolean => railOutOfView && ringCount > 0;
+
+/**
  * **LA HAUTEUR DE LA BANDE** — `CollapsibleHeaderMetrics.pinnedBandHeight` :
  * un avatar de 36, son anneau de 42, une cible tactile de 44, et l'air qui
  * reste. La bande ne pousse rien : elle se pose PAR-DESSUS le haut du
@@ -47,7 +68,7 @@ export const PINNED_BAND_HEIGHT = 48;
 /**
  * **CE QUI SE COLLE SOUS L'EN-TÊTE COMPTE LA BANDE PAR UNE VARIABLE, JAMAIS
  * PAR UN 48 RECOPIÉ.** L'écran la PUBLIE à la racine du document
- * (`usePinnedBandInset`, `lib/view/use-pinned-band-inset.ts`) ; les en-têtes
+ * (`usePinnedRail`, qui appelle `usePinnedBandInset`) ; les en-têtes
  * de section collants (`top`), le scrollport (`scroll-padding-top`), la
  * bannière flottante du fil (`translate`) et le couloir des disques flottants
  * (`--float-top`) la LISENT par `PINNED_BAND_INSET`. Elle vaut zéro tant que la bande n'est pas révélée :

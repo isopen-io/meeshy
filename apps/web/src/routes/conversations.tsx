@@ -24,8 +24,8 @@ import { listBodyState } from '@/lib/view/list-body-state';
 import { PullIndicator } from '@/components/pull-indicator';
 import { useListReorderFlip, useScene } from '@/lib/lens/scene';
 import { useListDepartures } from '@/lib/view/list-departures';
-import { PINNED_BAND_INSET, PINNED_RAIL_RELEASE_RATIO, PINNED_RAIL_REVEAL_RATIO } from '@/lib/lens/pinned-rail';
-import { usePinnedBandInset } from '@/lib/view/use-pinned-band-inset';
+import { PINNED_BAND_INSET } from '@/lib/lens/pinned-rail';
+import { usePinnedRail } from '@/lib/view/use-pinned-rail';
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
 import { publicWebOrigin } from '@/lib/links/public-origin';
 import { apiDeps } from '@/lib/api/deps';
@@ -58,7 +58,6 @@ import { useSectionFolds } from '@/lib/view/use-section-folds';
 import { pinWorldWide } from '@/lib/lens/world-pin';
 import { useOnline } from '@/lib/net/online';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
-import { useOutOfView } from '@/lib/view/use-out-of-view';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { searchBarHidden, searchCommunitiesShown, useSearchBarScrolledAway } from '@/lib/view/search-bar-reveal';
 import { usePrefersReducedMotion } from '@/lib/lottie/use-reduced-motion';
@@ -188,47 +187,6 @@ export default function ConversationsScreen() {
     setSearchBarHeight(node.offsetHeight);
   }, []);
 
-  /**
-   * **LA BANDE ÉPINGLÉE SE RÉVÈLE SOUS LA RANGÉE D'EN-TÊTE QUAND LE GRAND RAIL
-   * EST SORTI DU SCROLLPORT** (#6103, géographie retournée par #24573 : elle
-   * prenait la place du titre, elle a désormais sa rangée) — voir
-   * `PinnedRailBand` et `StoryRail` pour la géographie complète, et
-   * `pinned-rail.ts` pour les deux seuils et la hauteur. `useOutOfView`
-   * délègue la mesure à un `IntersectionObserver` : aucun `scrollTop` lu à la
-   * main ici, contrairement à `useScene` juste en dessous, qui a besoin d'une
-   * valeur CONTINUE (la perspective) là où cette bascule n'est qu'un booléen.
-   *
-   * `observeGrandRail` est une réf de RAPPEL, jamais un `RefObject` : le grand
-   * rail QUITTE le DOM sur le chemin d'échec (cache vide + erreur) et y
-   * REVIENT à la reprise — voir le doc-comment de `useOutOfView` pour les deux
-   * défauts que le `RefObject` laissait passer.
-   *
-   * **LA COMPACTION SUR PLACE EST RETIRÉE, ET LES DEUX LOTS L'AVAIENT CONCLU**
-   * (fusion #6080 ↔ #6103, 2026-09-12). Le rail passait de 72 à 30 px en
-   * défilant, ce qui poussait les neuf cases du dessous : le gate de la
-   * Lentille relève `offsetTop` à cinq paliers et exige qu'aucune ne bouge — il
-   * était rouge sur `dev` depuis #5946, donc sur TOUTE PR du dépôt, y compris
-   * purement iOS. #6080 avait mesuré ce rouge et nommé la bonne cause : « là-bas
-   * ce ne sont pas les mêmes tuiles qui rétrécissent — `StoryTrayView` (88 pt)
-   * vit DANS la zone défilante et sort du champ ; `PinnedStoryTrailBand` (36 pt)
-   * est une AUTRE vue, montée dans l'en-tête replié ». Il en avait tiré une
-   * issue compagnon pour la bande ; #6103 l'a livrée. Les deux branches
-   * disaient la même chose, l'une en la constatant, l'autre en la construisant.
-   *
-   * **ET LA RANGÉE SOUS LE TITRE EST REVENUE, PAR DIRECTIVE** (porteur,
-   * 2026-12-18, #24573) : « la barre header où on lit Chats et Feeds avec les
-   * boutons à droite doit toujours rester visible. C'est la barre des stories
-   * qui doit se réduire. » La bande est une seconde rangée SOUS un titre qui
-   * reste, sur iOS comme ici. Ce que #6103 avait retiré ne revient pas pour
-   * autant : la bande ne réserve aucune hauteur dans le flux (elle se pose
-   * par-dessus le haut du scrollport), donc aucune rangée ne bouge.
-   */
-  const { pinned, observe: observeGrandRail } = useOutOfView({
-    root: frame,
-    revealRatio: PINNED_RAIL_REVEAL_RATIO,
-    releaseRatio: PINNED_RAIL_RELEASE_RATIO,
-  });
-  usePinnedBandInset(pinned);
   const { focus, level } = useScene(frame);
   const online = useOnline();
   /**
@@ -374,6 +332,46 @@ export default function ConversationsScreen() {
    * de six entrées vit dans le rail, avec sa porte « tout voir ».
    */
   const railProps = useStoryRailProps(viewer.id ?? undefined, viewer.avatar, viewer.displayName);
+
+  /**
+   * **LA BANDE ÉPINGLÉE SE RÉVÈLE SOUS LA RANGÉE D'EN-TÊTE QUAND LE GRAND RAIL
+   * EST SORTI DU SCROLLPORT** (#6103, géographie retournée par #24573 : elle
+   * prenait la place du titre, elle a désormais sa rangée) — voir
+   * `PinnedRailBand` et `StoryRail` pour la géographie complète, et
+   * `pinned-rail.ts` pour les deux seuils et la hauteur. `usePinnedRail` tient
+   * ensemble l'observation (`useOutOfView`, un `IntersectionObserver` : aucun
+   * `scrollTop` lu à la main, contrairement à `useScene`, qui a besoin d'une
+   * valeur CONTINUE là où cette bascule n'est qu'un booléen), la loi « une
+   * bande sans anneau ne se révèle pas » et la publication du retrait du
+   * chrome collant. La bande ne porte pas ma cellule (#6150) : son compte
+   * d'anneaux est celui des groupes du rail.
+   *
+   * `observeGrandRail` est une réf de RAPPEL, jamais un `RefObject` : le grand
+   * rail QUITTE le DOM sur le chemin d'échec (cache vide + erreur) et y
+   * REVIENT à la reprise — voir le doc-comment de `useOutOfView` pour les deux
+   * défauts que le `RefObject` laissait passer.
+   *
+   * **LA COMPACTION SUR PLACE EST RETIRÉE, ET LES DEUX LOTS L'AVAIENT CONCLU**
+   * (fusion #6080 ↔ #6103, 2026-09-12). Le rail passait de 72 à 30 px en
+   * défilant, ce qui poussait les neuf cases du dessous : le gate de la
+   * Lentille relève `offsetTop` à cinq paliers et exige qu'aucune ne bouge — il
+   * était rouge sur `dev` depuis #5946, donc sur TOUTE PR du dépôt, y compris
+   * purement iOS. #6080 avait mesuré ce rouge et nommé la bonne cause : « là-bas
+   * ce ne sont pas les mêmes tuiles qui rétrécissent — `StoryTrayView` (88 pt)
+   * vit DANS la zone défilante et sort du champ ; `PinnedStoryTrailBand` (36 pt)
+   * est une AUTRE vue, montée dans l'en-tête replié ». Il en avait tiré une
+   * issue compagnon pour la bande ; #6103 l'a livrée. Les deux branches
+   * disaient la même chose, l'une en la constatant, l'autre en la construisant.
+   *
+   * **ET LA RANGÉE SOUS LE TITRE EST REVENUE, PAR DIRECTIVE** (porteur,
+   * 2026-12-18, #24573) : « la barre header où on lit Chats et Feeds avec les
+   * boutons à droite doit toujours rester visible. C'est la barre des stories
+   * qui doit se réduire. » La bande est une seconde rangée SOUS un titre qui
+   * reste, sur iOS comme ici. Ce que #6103 avait retiré ne revient pas pour
+   * autant : la bande ne réserve aucune hauteur dans le flux (elle se pose
+   * par-dessus le haut du scrollport), donc aucune rangée ne bouge.
+   */
+  const { pinned, observe: observeGrandRail } = usePinnedRail({ root: frame, ringCount: railProps.groups.length });
 
   /**
    * LES SECTIONS (#5694, écart 6) — `resolveLensSections` re-partitionne le
@@ -523,7 +521,7 @@ export default function ConversationsScreen() {
        et poussait la barre de recherche hors du cadre (#5604, app.css).
 
        La hauteur que la bande du rail ajoute au chrome collant est publiée
-       par `usePinnedBandInset` (#24573), à la racine du document : les
+       par `usePinnedRail` (#24573), à la racine du document : les
        en-têtes de section collants, le scrollport et la couche des disques
        flottants la lisent, jamais un 48 recopié. */
     <div className="relative flex h-app flex-col overflow-hidden pt-safe">

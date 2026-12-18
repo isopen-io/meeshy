@@ -8,6 +8,7 @@ import {
   PINNED_RAIL_RELEASE_RATIO,
   PINNED_RAIL_REVEAL_RATIO,
   pinnedBandInset,
+  pinnedBandReveals,
 } from './pinned-rail';
 
 describe('pinned-rail — révélé quand le grand rail est SORTI, relâché à un quart', () => {
@@ -56,5 +57,28 @@ describe('pinned-rail — la bande épinglée a sa rangée, et le chrome collant
 
   test('la lecture porte son repli : hors d’un écran qui pose la variable, rien ne se décale', () => {
     expect(PINNED_BAND_INSET).toBe(`var(${PINNED_BAND_INSET_VAR}, 0px)`);
+  });
+});
+
+/**
+ * **UNE BANDE SANS ANNEAU NE SE RÉVÈLE PAS** (#24573). La bande compacte ne
+ * porte pas ma cellule (#6150) : quand personne n'a publié, elle n'a rien à
+ * peindre. Mesuré avant cette loi : une rangée opaque VIDE de 48 px sous
+ * l'en-tête, et les en-têtes de section comme les disques flottants repoussés
+ * d'autant.
+ */
+describe('pinned-rail — une bande sans anneau ne se révèle pas (#24573)', () => {
+  test('grand rail sorti et au moins un anneau : la bande se révèle', () => {
+    expect(pinnedBandReveals({ railOutOfView: true, ringCount: 1 })).toBe(true);
+    expect(pinnedBandReveals({ railOutOfView: true, ringCount: 6 })).toBe(true);
+  });
+
+  test('grand rail sorti sans aucun anneau : ni rangée vide, ni retrait', () => {
+    expect(pinnedBandReveals({ railOutOfView: true, ringCount: 0 })).toBe(false);
+  });
+
+  test('grand rail encore à l’écran : rien ne se révèle, quel que soit le nombre d’anneaux', () => {
+    expect(pinnedBandReveals({ railOutOfView: false, ringCount: 0 })).toBe(false);
+    expect(pinnedBandReveals({ railOutOfView: false, ringCount: 4 })).toBe(false);
   });
 });
