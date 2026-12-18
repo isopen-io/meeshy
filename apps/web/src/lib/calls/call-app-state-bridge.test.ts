@@ -74,6 +74,7 @@ describe('le pont de l’onglet en arrière-plan', () => {
     const lifecycle = () => emitted.filter((e) => e.event === CLIENT_EVENTS.CALL_BACKGROUNDED || e.event === CLIENT_EVENTS.CALL_FOREGROUNDED);
     expect(lifecycle()).toEqual([{ event: CLIENT_EVENTS.CALL_BACKGROUNDED, payload: { callId: CALL, participantId: 'u-moi' } }]);
     detach();
+    await settled();
     setVisibility('visible');
     expect(lifecycle()).toHaveLength(1);
   });

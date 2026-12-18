@@ -79,15 +79,7 @@ export function bridgeCallEvents(socket: SocketClient, { loadLiveFrame = () => i
   });
   const unwatchSignaling = watchCallSignaling(socket);
   /* L'onglet caché le dit à la passerelle (#24474) — module hors chunk du moteur. */
-  let detached = false;
-  let detachAppState: () => void = noDetach;
-  void import('./call-app-state-live').then(
-    ({ attachCallAppState }) => {
-      if (detached) return;
-      detachAppState = attachCallAppState(socket);
-    },
-    () => undefined,
-  );
+  const appState = import('./call-app-state-live').then(({ attachCallAppState }) => attachCallAppState(socket), () => noDetach);
   const handlers = CALL_SERVER_EVENTS.map((event) => {
     const history = CALL_HISTORY_EVENTS.has(event) ? queryClient : undefined;
     const handler = (payload: unknown): void => {
@@ -134,8 +126,7 @@ export function bridgeCallEvents(socket: SocketClient, { loadLiveFrame = () => i
     for (const [event, handler] of [...handlers, ...recordingHandlers]) socket.off(event, handler);
     socket.off(SERVER_EVENTS.AUTHENTICATED, onAuthenticated);
     void liveFrame?.then((detach) => detach());
-    detached = true;
-    detachAppState();
+    void appState.then((detach) => detach());
     unwatchSignaling();
     binding.detach();
   };
