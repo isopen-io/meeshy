@@ -1874,11 +1874,11 @@ export class CallService {
       wasPreAnswered,
       effectiveReason: leaveEffectiveReason(endReasonHint),
       pickup: {
-        // TAUTOLOGIE assumée, et c'est ce qui rend la loi juste ici : on
-        // n'atteint cette branche QUE si le `findFirst` du haut a rendu la
-        // ligne VIVANTE de l'émetteur. Un appelé qui n'a jamais décroché n'a
-        // aucune ligne, donc il part par la branche idempotente, où la preuve
-        // est fausse — par la même tautologie, dans l'autre sens.
+        // On n'atteint cette branche QUE si le `findFirst` du haut a rendu la
+        // ligne VIVANTE de l'émetteur. Cette ligne ne prouve le décroché que
+        // si elle n'est pas une jointure de SONNERIE déclarée (`onRing`,
+        // #24453) : iOS rejoint la room dès la sonnerie, donc « avoir une
+        // ligne » ne vaut plus « avoir décroché » pour un client qui le dit.
         reporterHoldsLiveRow: true,
         reporterIsRingJoinOnly: isRingJoinOnly(callParticipant),
         reporterIsInitiator: reporterIsCallInitiator({ participants: call.participants, participantId }),

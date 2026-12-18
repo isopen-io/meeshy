@@ -10,6 +10,7 @@ import { describe, it, expect, jest } from '@jest/globals';
 import { CallService } from '../../../services/CallService';
 import { unrespondedParticipantUserIds } from '../../../services/calls/unrespondedParticipants';
 import { preAnswerEndOutcome } from '../../../services/calls/preAnswerPickup';
+import { clearRingJoin } from '../../../services/calls/ringJoin';
 import { socketJoinCallSchema } from '../../../validation/call-schemas';
 import { CallEndReason, CallStatus, ParticipantRole } from '@meeshy/shared/prisma/client';
 
@@ -221,6 +222,27 @@ describe('une fin pré-réponse d’un appelé qui n’a fait que REJOINDRE LA S
   });
 });
 
+describe('un appel de GROUPE est inchangé par le marqueur', () => {
+  const THIRD: Row = { id: 'row-third', participantId: 'part-third', role: ParticipantRole.participant, leftAt: null };
+
+  it('le départ d’un appelé en sonnerie seule laisse l’appel ouvert aux autres', async () => {
+    const { prisma, state } = fakePrisma(ringingCall([CALLER, ringingCallee(), THIRD]), 'group');
+
+    await serviceOver(prisma).endCall('call-24453', 'user-callee', 'part-callee');
+
+    expect(state.session.status).toBe(CallStatus.ringing);
+    expect(state.session.endedAt).toBeNull();
+    expect(callee(state)?.leftAt).toBeInstanceOf(Date);
+  });
+
+  it('la loi ne lit jamais la preuve de décroché hors tête-à-tête, marqueur ou non', () => {
+    const groupPickup = { reporterHoldsLiveRow: true, reporterIsInitiator: false, isDirectCall: false };
+    const base = { wasPreAnswered: true, effectiveReason: CallEndReason.completed };
+    expect(preAnswerEndOutcome({ ...base, pickup: groupPickup }).isMissed).toBe(true);
+    expect(preAnswerEndOutcome({ ...base, pickup: { ...groupPickup, reporterIsRingJoinOnly: true } }).isMissed).toBe(true);
+  });
+});
+
 describe('la jointure écrit le marqueur sur la LIGNE', () => {
   it('`onRing: true` pose `ringJoinedAt` à la création', async () => {
     const { prisma, state } = fakePrisma(ringingCall([CALLER]), 'direct');
@@ -275,5 +297,25 @@ describe('la loi pure et son relevé de destinataires', () => {
     expect(socketJoinCallSchema.safeParse({ callId, onRing: true }).success).toBe(true);
     expect(socketJoinCallSchema.safeParse({ callId }).success).toBe(true);
     expect(socketJoinCallSchema.safeParse({ callId, extra: 1 }).success).toBe(true);
+  });
+});
+
+describe('le décroché efface le marqueur sans jamais faire échouer la jointure', () => {
+  const marked = { id: 'row-callee', ringJoinedAt: new Date(), answeredAt: null };
+
+  it('une panne d’écriture se journalise et la jointure continue', async () => {
+    const prisma = { callParticipant: { updateMany: jest.fn(async () => { throw new Error('write conflict'); }) } };
+
+    await expect(clearRingJoin(prisma as never, marked, undefined)).resolves.toBeUndefined();
+    expect(prisma.callParticipant.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('n’écrit rien pour une jointure marquée ni pour une ligne sans marqueur', async () => {
+    const prisma = { callParticipant: { updateMany: jest.fn(async () => ({ count: 1 })) } };
+
+    await clearRingJoin(prisma as never, marked, true);
+    await clearRingJoin(prisma as never, { id: 'row-old', answeredAt: null }, undefined);
+
+    expect(prisma.callParticipant.updateMany).not.toHaveBeenCalled();
   });
 });
