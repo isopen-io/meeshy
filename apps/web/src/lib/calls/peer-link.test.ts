@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
+import { writeHideIpAddress } from './call-address-privacy';
 import { createPeerLink, ICE_DISCONNECT_GRACE_MS, ICE_RESTART_MAX_ATTEMPTS, ICE_RESTART_WATCHDOG_MS, isPolitePeer, isStaleEpoch, orderVideoCodecs, peerConfiguration, restartBackoffMs, type LinkState, type OutgoingSignal } from './peer-link';
 
 /**
@@ -68,7 +69,8 @@ function fakeConnection(options: { readonly codecPreferences?: boolean } = {}) {
   return { pc, calls, setState };
 }
 
-function link(options: { readonly local?: string; readonly remote?: string; readonly video?: boolean; readonly receiveOnly?: boolean; readonly shapeSdp?: (sdp: string) => string; readonly codecPreferences?: boolean; readonly iceServers?: readonly RTCIceServer[] } = {}) {
+function link(options: { readonly local?: string; readonly remote?: string; readonly video?: boolean; readonly receiveOnly?: boolean; readonly shapeSdp?: (sdp: string) => string; readonly codecPreferences?: boolean; readonly iceServers?: readonly RTCIceServer[]; readonly transport?: 'all' | 'relay'; readonly onRelayMissing?: () => void } = {}) {
+  const configs: RTCConfiguration[] = [];
   const fake = fakeConnection(options.codecPreferences === undefined ? {} : { codecPreferences: options.codecPreferences });
   const sent: OutgoingSignal[] = [];
   const states: LinkState[] = [];
@@ -81,13 +83,18 @@ function link(options: { readonly local?: string; readonly remote?: string; read
     localUserId: options.local ?? 'u-a',
     remoteUserId: options.remote ?? 'u-b',
     iceServers: options.iceServers ?? [],
+    ...(options.transport === undefined ? {} : { transport: options.transport }),
+    ...(options.onRelayMissing === undefined ? {} : { onRelayMissing: options.onRelayMissing }),
     localStream,
     ...(options.receiveOnly === true ? { receiveOnly: true } : {}),
     ...(options.shapeSdp === undefined ? {} : { shapeSdp: options.shapeSdp }),
     send: (signal) => void sent.push(signal),
     onRemoteStream: () => undefined,
     onState: (state) => void states.push(state),
-    createConnection: () => fake.pc as unknown as RTCPeerConnection,
+    createConnection: (config) => {
+      configs.push(config);
+      return fake.pc as unknown as RTCPeerConnection;
+    },
     createStream: () => remoteStream,
     schedule: (fn, ms) => {
       const timer = { fn, ms, active: true };
@@ -99,7 +106,7 @@ function link(options: { readonly local?: string; readonly remote?: string; read
   const runTimers = () => {
     for (const timer of timers.splice(0)) if (timer.active) timer.fn();
   };
-  return { peer, fake, sent, states, timers, runTimers, remoteTracks };
+  return { peer, fake, sent, states, timers, runTimers, remoteTracks, configs };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -561,5 +568,108 @@ describe('configuration et codecs de la négociation (#11319)', () => {
     await withCodecCapabilities(() => peer.setVideoTrack({ kind: 'video' } as unknown as MediaStreamTrack));
     expect(fake.calls).toContain('add:video:sendrecv');
     expect(fake.calls).toContain('codecs:video:video/H264,video/VP8,video/VP9,video/rtx');
+  });
+});
+
+describe('masquer son adresse IP : le relais TURN devient obligatoire (#11507)', () => {
+  const TURN: readonly RTCIceServer[] = [{ urls: 'stun:stun.example.test' }, { urls: 'turn:relay.example.test:3478', username: 'u', credential: 'c' }];
+  const STUN_ONLY: readonly RTCIceServer[] = [{ urls: 'stun:stun.example.test' }];
+
+  test('par défaut, aucune politique de transport n\'est posée (toutes les routes)', () => {
+    expect('iceTransportPolicy' in peerConfiguration(TURN)).toBe(false);
+    expect('iceTransportPolicy' in peerConfiguration(TURN, 'all')).toBe(false);
+  });
+
+  test('masqué, peerConfiguration pose iceTransportPolicy relay, le reste inchangé', () => {
+    expect(peerConfiguration(TURN, 'relay')).toEqual({ iceServers: [...TURN], bundlePolicy: 'max-bundle', rtcpMuxPolicy: 'require', iceCandidatePoolSize: 4, iceTransportPolicy: 'relay' });
+  });
+
+  test('le lien masqué crée sa connexion en relay dès l\'origine', () => {
+    const { configs } = link({ transport: 'relay', iceServers: TURN });
+    expect(configs[0]?.iceTransportPolicy).toBe('relay');
+  });
+
+  test('sans transport explicite, le lien suit le réglage de l\'appareil, relu à chaque création (appel et aperçu)', () => {
+    writeHideIpAddress(true);
+    try {
+      expect(link({ iceServers: TURN }).configs[0]?.iceTransportPolicy).toBe('relay');
+    } finally {
+      writeHideIpAddress(false);
+    }
+    expect(link({ iceServers: TURN }).configs[0]?.iceTransportPolicy).toBeUndefined();
+  });
+
+  test('un lien non masqué ne force rien avant la dernière chance', () => {
+    const { configs } = link({ iceServers: TURN });
+    expect(configs[0]?.iceTransportPolicy).toBeUndefined();
+  });
+
+  test('sans URL TURN, un lien masqué n\'offre pas : l\'échec est dit, aucune négociation ne part', async () => {
+    let missing = 0;
+    const { peer, fake, sent, states } = link({ transport: 'relay', iceServers: STUN_ONLY, onRelayMissing: () => void (missing += 1) });
+    await peer.offer();
+    expect(missing).toBe(1);
+    expect(sent).toEqual([]);
+    expect(fake.calls.some((call) => call.startsWith('add:') || call.startsWith('setLocal:'))).toBe(false);
+    expect(states).toEqual([]);
+  });
+
+  test('sans URL TURN, un lien masqué qui REÇOIT une offre refuse aussi de répondre', async () => {
+    let missing = 0;
+    const { peer, fake, sent } = link({ transport: 'relay', iceServers: [], onRelayMissing: () => void (missing += 1) });
+    await peer.receiveDescription({ type: 'offer', sdp: 'remote-offer' }, 1);
+    expect(missing).toBe(1);
+    expect(sent).toEqual([]);
+    expect(fake.calls).not.toContain('setRemote:offer');
+  });
+
+  test('sans rappel d\'échec fourni (aperçu), le lien masqué sans TURN passe en failed, jamais en clair', async () => {
+    const { peer, sent, states } = link({ transport: 'relay', iceServers: STUN_ONLY });
+    await peer.offer();
+    expect(states).toEqual(['failed']);
+    expect(sent).toEqual([]);
+  });
+
+  test('avec un TURN, le lien masqué négocie normalement', async () => {
+    const { peer, sent } = link({ transport: 'relay', iceServers: TURN });
+    await peer.offer();
+    expect(sent.map((signal) => signal.type)).toEqual(['offer']);
+  });
+
+  test('un rafraîchissement ICE livre le TURN : le lien masqué en attente peut négocier', async () => {
+    let missing = 0;
+    const { peer, sent } = link({ transport: 'relay', iceServers: STUN_ONLY, onRelayMissing: () => void (missing += 1) });
+    peer.setIceServers(TURN);
+    await peer.offer();
+    expect(missing).toBe(0);
+    expect(sent.map((signal) => signal.type)).toEqual(['offer']);
+  });
+
+  test('un lien masqué déjà fermé ne rappelle plus l\'échec : l\'appel est fini, on ne le refinit pas', async () => {
+    let missing = 0;
+    const { peer, sent } = link({ transport: 'relay', iceServers: STUN_ONLY, onRelayMissing: () => void (missing += 1) });
+    peer.close();
+    await peer.offer();
+    expect(missing).toBe(0);
+    expect(sent).toEqual([]);
+  });
+
+  test('un rafraîchissement ICE ne rend jamais les routes directes à un lien masqué, quelle que soit la configuration relue', () => {
+    const { peer, fake } = link({ transport: 'relay', iceServers: TURN });
+    peer.setIceServers(TURN);
+    expect(fake.calls).toContain('config:2:relay');
+    expect(fake.calls).not.toContain('config:2');
+  });
+
+  test('un lien non masqué rafraîchi ne s\'impose pas le relais', () => {
+    const { peer, fake } = link({ iceServers: TURN });
+    peer.setIceServers(TURN);
+    expect(fake.calls).toContain('config:2');
+  });
+
+  test('non masqué, sans TURN, rien ne change : on négocie', async () => {
+    const { peer, sent } = link({ iceServers: STUN_ONLY });
+    await peer.offer();
+    expect(sent.map((signal) => signal.type)).toEqual(['offer']);
   });
 });

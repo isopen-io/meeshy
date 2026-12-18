@@ -97,6 +97,10 @@ final class ComposerWandMenuTests: XCTestCase {
         let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift"))
         XCTAssertTrue(layout.contains("optionsOpen: ephemeralRailOpen"))
         XCTAssertTrue(layout.contains("ephemeralDurationPicker.padding(.top, Self.railTopInset)"))
+        let rail = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerEphemeralDurationRail.swift"))
+        XCTAssertTrue(rail.contains("choice.wrappedValue = duration; onChosen()"), "#24592 : un choix referme le rail")
+        let protections = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Protections.swift"))
+        XCTAssertTrue(protections.contains("oneLine.ephemeralRail = false"))
     }
 
     /// Retour porteur du 2026-12-18 : la baguette ouvre le MENU SYSTÈME, comme la langue, et le dit à la barre.
