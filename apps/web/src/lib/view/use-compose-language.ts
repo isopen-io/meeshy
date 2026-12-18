@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   COMPOSE_CONFIDENCE_FLOOR,
+  COMPOSE_LOCK_WORDS,
   COMPOSE_MIN_LETTERS,
   composeLanguage,
+  composeWordCount,
   letterCount,
   normalizedSupportedCode,
   type DetectedLanguage,
@@ -27,8 +29,8 @@ export type ComposeLanguageSource = 'chosen' | 'detected' | 'sticky' | 'preferre
 
 /** `TextAnalyzer.swift:82` — le débounce avant d'interroger le détecteur. */
 export const COMPOSE_DETECT_DEBOUNCE_MS = 300;
-/** `TextAnalyzer.swift:99` — au-delà, la langue détectée est DÉFINITIVE pour ce message. */
-export const COMPOSE_LOCK_WORDS = 10;
+/** `TextAnalyzer.swift:99` — au-delà, la langue détectée est DÉFINITIVE pour ce message (site unique : la loi pure). */
+export { COMPOSE_LOCK_WORDS };
 
 /**
  * LE RANG « COURANT » D'iOS, en un seul état (revue-correction #5828).
@@ -47,11 +49,6 @@ export const COMPOSE_LOCK_WORDS = 10;
  * aucune détection ne la déplace tant qu'il n'a pas envoyé.
  */
 type ComposeSticky = { readonly code: string; readonly pinned: boolean };
-
-function wordCount(text: string): number {
-  const trimmed = text.trim();
-  return trimmed === '' ? 0 : trimmed.split(/\s+/u).length;
-}
 
 export function useComposeLanguage(params: {
   readonly preferred: readonly string[];
@@ -151,7 +148,7 @@ export function useComposeLanguage(params: {
           if (!mountedRef.current || generationRef.current !== generation) return; // Périmé.
           if (result === null) return; // Silencieux : la pastille garde sa valeur actuelle.
           setDetected(result);
-          if (wordCount(value) >= COMPOSE_LOCK_WORDS) setLocked(true);
+          if (composeWordCount(value) >= COMPOSE_LOCK_WORDS) setLocked(true);
           // UN VERDICT ADOPTÉ DÉPLACE LA LANGUE COURANTE — c'est ce que fait
           // `applyDetectedLanguage` en posant `currentLanguage = detected`
           // (`UniversalComposerBar+Layout.swift:340-347`) : la pastille ne

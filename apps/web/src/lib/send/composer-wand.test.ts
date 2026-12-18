@@ -182,3 +182,10 @@ describe('les combinaisons récentes, gardées sur l’appareil, par conversatio
     expect(store.recents('conv-4')).toEqual([combo({ flags: 2 })]);
   });
 });
+
+describe('les dix effets de la baguette sont ceux du site unique (`lib/effects.ts`)', () => {
+  test('Apparition puis En continu, dans l’ordre d’iOS', async () => {
+    const { DECORATIVE_EFFECTS } = await import('@/lib/effects');
+    expect([...WAND_APPEARANCES, ...WAND_CONTINUOUS].map((effect) => effect.flag)).toEqual(DECORATIVE_EFFECTS.map((effect) => effect.flag));
+  });
+});
