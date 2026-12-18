@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -58,7 +59,8 @@ class KernelPageMotionTest {
         compose.waitForIdle()
 
         compose.mainClock.autoAdvance = false
-        compose.runOnUiThread { page = KernelSettingsPage.ChangeCode }
+        page = KernelSettingsPage.ChangeCode
+        Snapshot.sendApplyNotifications()
         compose.mainClock.advanceTimeBy(ENTERING_MILLIS)
         val entering = keyX()
         compose.mainClock.advanceTimeBy(SETTLED_MILLIS)
