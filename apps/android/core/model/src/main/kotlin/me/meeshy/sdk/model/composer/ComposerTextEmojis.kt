@@ -27,7 +27,12 @@ public object ComposerTextEmojis {
     public val EVERYDAY: List<String> = listOf("👍", "❤️", "😂", "😮", "😢", "🙏", "🔥", "🎉", "😍", "👀", "✨", "💯")
 
     private val COMBINING_MARKS = Regex("\\p{Mn}+")
-    private val WORD_SEPARATORS = Regex("[^\\p{L}]+")
+    private val WORD_SEPARATORS = Regex("[^\\p{L}\\p{M}]+")
+    private val MARK_TYPES: Set<Int> = setOf(
+        Character.NON_SPACING_MARK.toInt(),
+        Character.COMBINING_SPACING_MARK.toInt(),
+        Character.ENCLOSING_MARK.toInt(),
+    )
     private const val MIN_WORD = 2
 
     /** La bande, depuis une lecture déjà faite : les emojis du texte EN TÊTE, puis la rangée habituelle. */
@@ -96,7 +101,8 @@ public object ComposerTextEmojis {
         return index
     }
 
-    private fun isWordCodePoint(codePoint: Int): Boolean = Character.isLetter(codePoint)
+    /** Une lettre, ou une marque combinante qui reste avec sa lettre (voyelles courtes arabes, accent décomposé). */
+    private fun isWordCodePoint(codePoint: Int): Boolean = Character.isLetter(codePoint) || Character.getType(codePoint) in MARK_TYPES
 
     private fun fold(text: String): String =
         COMBINING_MARKS.replace(Normalizer.normalize(text, Normalizer.Form.NFD), "").lowercase(Locale.ROOT)

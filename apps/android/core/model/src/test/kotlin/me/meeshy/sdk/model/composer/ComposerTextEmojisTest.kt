@@ -111,6 +111,17 @@ class ComposerTextEmojisTest {
         assertThat(reading.cues.map { it.word }).doesNotContain("gâteau")
     }
 
+    /** Une marque combinante reste avec sa lettre (iOS découpe par grappe de graphèmes) : elle ne coupe jamais un mot. */
+    @Test
+    fun `a word written with its arabic short vowels still finds its emoji`() {
+        assertThat(ComposerTextReading.of("\u0643\u064E\u0639\u0643\u0629").emojis).contains("🍰")
+    }
+
+    @Test
+    fun `a decomposed accent does not cut the word`() {
+        assertThat(ComposerTextReading.of("un ga\u0302teau").emojis).contains("🍰")
+    }
+
     @Test
     fun `the emojis of the text come first, then the usual row, never replaced`() {
         val emojis = suggestions("joyeux anniversaire", defaults = ComposerTextEmojis.EVERYDAY)
