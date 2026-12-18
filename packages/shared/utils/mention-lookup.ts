@@ -33,7 +33,25 @@ export function mentionLookupStage(input: { readonly query: string; readonly loc
  */
 export type MentionableScope = 'interlocutor' | 'members' | 'directory';
 
-export function mentionableScope(conversationType: string | null | undefined): MentionableScope | null {
+export type MentionableScopeContext = {
+  /**
+   * Le salon appartient à une communauté NON PRIVÉE et vivante (#24377, décision
+   * porteur 2026-12-17) : une communauté ouverte est un contexte public, donc un
+   * groupe qui y est rattaché descend jusqu'à l'annuaire. Seule la portée
+   * `members` s'élargit ; une conversation directe reste à son interlocuteur.
+   */
+  readonly openCommunity?: boolean | undefined;
+};
+
+export function mentionableScope(
+  conversationType: string | null | undefined,
+  context: MentionableScopeContext = {}
+): MentionableScope | null {
+  const scope = scopeOfType(conversationType);
+  return scope === 'members' && context.openCommunity === true ? 'directory' : scope;
+}
+
+function scopeOfType(conversationType: string | null | undefined): MentionableScope | null {
   switch (conversationType) {
     case 'direct':
       return 'interlocutor';
@@ -60,11 +78,12 @@ export type MentionReach = {
 
 export function mentionReachOf(input: {
   readonly type: string | null | undefined;
+  readonly openCommunity?: boolean | undefined;
   readonly isMember?: boolean;
   readonly memberIds: readonly string[];
 }): MentionReach {
   return {
-    scope: input.isMember === false ? null : mentionableScope(input.type),
+    scope: input.isMember === false ? null : mentionableScope(input.type, { openCommunity: input.openCommunity }),
     memberIds: input.memberIds,
   };
 }

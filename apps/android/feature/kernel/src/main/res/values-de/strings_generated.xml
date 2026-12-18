@@ -1,5 +1,9 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
+    <string name="kernel_add_name_audio">Audio</string>
+    <string name="kernel_add_name_document">Dokument</string>
+    <string name="kernel_add_name_photo">Foto</string>
+    <string name="kernel_add_name_video">Video</string>
     <string name="kernel_category_audio">Musik</string>
     <string name="kernel_category_document">Dokumente</string>
     <string name="kernel_category_empty">Hier ist noch nichts</string>
@@ -38,6 +42,17 @@
     <string name="kernel_home_exit">Verlassen</string>
     <string name="kernel_home_recents">Zuletzt</string>
     <string name="kernel_home_settings">Einstellungen</string>
+    <string name="kernel_keep_action">Zum Kernel hinzufügen</string>
+    <string name="kernel_keep_done">Behalten in %1$s</string>
+    <string name="kernel_keep_done_many">%1$d Medien im Kernel behalten</string>
+    <string name="kernel_keep_filedByType">Jedes Medium wird nach seinem Typ abgelegt.</string>
+    <string name="kernel_keep_filedIn">Wird unter %1$s abgelegt.</string>
+    <string name="kernel_keep_interrupted">Behalten unterbrochen: Du hast deinen Kernel verlassen.</string>
+    <string name="kernel_keep_mediaCount">%1$d Medien</string>
+    <string name="kernel_keep_open">Öffnen</string>
+    <string name="kernel_keep_partial">%1$d von %2$d bereits behalten</string>
+    <string name="kernel_keep_tooLarge">Diese Datei ist zu groß für den Kernel.</string>
+    <string name="kernel_keep_unreadable">Datei nicht gefunden</string>
     <string name="kernel_loading">Kernel wird geöffnet</string>
     <string name="kernel_pause_body">%1$d fehlgeschlagene Versuche in Folge. Dir wurde eine E-Mail mit Uhrzeit, Ort und Gerät gesendet.</string>
     <string name="kernel_pause_notMe">Das war nicht ich: alles löschen</string>

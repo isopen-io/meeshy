@@ -98,7 +98,21 @@ class KernelLeaveAndCountHostTest {
 
     private fun shows(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 
-    private fun type(code: String) = code.forEach { compose.onNodeWithContentDescription(it.toString()).performClick() }
+    /** Le dernier point se remplit sous les yeux avant que le code parte : l'horloge passe ce battement, comme N12. */
+    private fun type(code: String) {
+        code.forEach { compose.onNodeWithContentDescription(it.toString()).performClick() }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+    }
+
+    /**
+     * Une écriture faite HORS composition n'atteint le recomposeur qu'au repos du fil principal : sous Robolectric,
+     * `waitUntil` seul avance l'horloge sans jamais l'y laisser (run 50351846369).
+     */
+    private fun settle(condition: () -> Boolean) = compose.waitUntil(timeoutMillis = 5_000) {
+        compose.waitForIdle()
+        condition()
+    }
 
     @Test
     fun `a folder code reads the attempts left on the Kernel itself`() {
@@ -115,7 +129,7 @@ class KernelLeaveAndCountHostTest {
 
         type("135792")
 
-        compose.waitUntil(timeoutMillis = 5_000) { shows("1 more attempt(s) before a pause of 12 h.") }
+        settle { shows("1 more attempt(s) before a pause of 12 h.") }
         assertThat(taps.tried).containsExactly(KernelCategory.IMAGE)
         assertThat(shows("Incorrect code.")).isTrue()
     }
@@ -128,7 +142,7 @@ class KernelLeaveAndCountHostTest {
 
         compose.onNodeWithText("Cancel").performScrollTo().performClick()
 
-        compose.waitUntil(timeoutMillis = 5_000) { shows("Nothing here yet") }
+        settle { shows("Nothing here yet") }
         assertThat(shows("One more failure will permanently destroy your Kernel")).isFalse()
         assertThat(shows("Images code")).isFalse()
         assertThat(taps.exits.get()).isEqualTo(0)
@@ -155,7 +169,7 @@ class KernelLeaveAndCountHostTest {
         }
         val closes = AtomicInteger(0)
         screen(gateway, closes)
-        compose.waitUntil(timeoutMillis = 5_000) { shows("One more failure will permanently destroy your Kernel") }
+        settle { shows("One more failure will permanently destroy your Kernel") }
 
         compose.onNodeWithText("Cancel").performScrollTo().performClick()
 

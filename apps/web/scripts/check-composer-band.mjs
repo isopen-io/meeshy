@@ -289,7 +289,7 @@ const teinteDesIcones = async (page, scheme) => {
   const lire = (jeton) =>
     page.evaluate((jeton) => {
       const racine = document.querySelector('[data-composer]');
-      const barre = document.querySelector('[data-composer-toolbar]');
+      const barre = document.querySelector('[data-composer-field]');
       if (racine === null || barre === null) return null;
       const sonde = document.createElement('span');
       sonde.style.color = `var(${jeton})`;
@@ -365,28 +365,37 @@ const teinteDesIcones = async (page, scheme) => {
     const m = await lire(jeton);
     expect(
       m !== null && m.icones >= 3 && m.ecarts.length === 0,
-      `${scheme} · ${etat} : les ${m?.icones ?? 0} icônes de la rangée haute peignent ${jeton} (${m?.attendu}) — écarts : ${m?.ecarts.join(' ; ') || 'aucun'}`,
+      `${scheme} · ${etat} : les ${m?.icones ?? 0} portes du champ peignent ${jeton} (${m?.attendu}) — écarts : ${m?.ecarts.join(' ; ') || 'aucun'}`,
     );
     const c = await contraste();
     expect(c !== null && c.ratio >= 3, `${scheme} · ${etat} : la pastille de langue tient ${c?.ratio}:1 sur son fond ${c?.fond} (≥ 3:1)`);
     await page.screenshot({ path: join(CAPTURES, `composeur-teinte-${etat}-${scheme}.png`), clip: await page.evaluate(() => {
-      const r = document.querySelector('[data-composer-toolbar]').getBoundingClientRect();
+      const r = document.querySelector('[data-composer-line]').getBoundingClientRect();
       return { x: r.x, y: r.y, width: r.width, height: r.height };
     }) });
   };
 
-  /* Les outils sont rangés derrière le « + » (épure #18361) : on l'ouvre comme la personne le ferait. */
-  await page.locator('button[aria-label="Ouvrir le menu des pièces jointes"]').click();
-  await page.waitForSelector('[data-composer-effects]');
-
+  /* LA LIGNE (#24424) : les portes vivent dans le champ, la pastille de langue y paraît au focus, et les protections
+     s'arment dans le menu de la baguette — on les arme comme la personne, puis on rend le focus au champ. */
+  const champ = page.locator('[aria-label="Écrire un message"]');
+  const armer = async (geste) => {
+    await page.locator('[data-composer-door="wand"]').click();
+    await page.waitForSelector('[data-composer-wand-menu]');
+    await geste();
+    await page.keyboard.press('Escape');
+    await champ.focus();
+  };
+  await champ.focus();
   await constater('repos', '--color-ios-ink-2');
 
-  await page.locator('[data-composer-view-once]').click();
+  await armer(() => page.locator('[data-composer-view-once]').click());
   await attendre('--ios-state-view-once');
   await constater('vue-unique', '--ios-state-view-once');
 
-  await page.locator('[data-composer-ephemeral]').click();
-  await page.locator('[data-composer-ephemeral-picker] button').nth(1).click();
+  await armer(async () => {
+    await page.locator('[data-composer-ephemeral]').click();
+    await page.locator('[data-composer-ephemeral-picker] button').nth(1).click();
+  });
   await attendre('--color-error');
   await constater('ephemere-sur-vue-unique', '--color-error');
 };

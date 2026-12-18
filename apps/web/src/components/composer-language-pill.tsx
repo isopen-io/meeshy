@@ -58,10 +58,14 @@ export function ComposerLanguagePill({
   code,
   onOpen,
   buttonRef,
+  inField = false,
 }: {
   code: string;
   onOpen: () => void;
   buttonRef?: Ref<HTMLButtonElement>;
+  /** Au bout du champ de la ligne (#24424, § A3) : un lavis plus léger sur le verre teinté du champ, et le seul
+   * drapeau sous 360 px — le nom complet reste dit par `aria-label`. */
+  inField?: boolean;
 }) {
   const flag = getLanguageInfo(code).flag;
   const name = spokenLanguageName(code);
@@ -77,14 +81,14 @@ export function ComposerLanguagePill({
       className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center"
     >
       <span
-        className="flex items-center gap-1 rounded-chip px-2 text-[var(--composer-icon,var(--color-ios-ink))] bg-[color-mix(in_srgb,white_15%,transparent)] light:bg-[color-mix(in_srgb,var(--accent)_15%,transparent)]"
+        className={`flex items-center gap-1 rounded-chip px-2 text-[var(--composer-icon,var(--color-ios-ink))] bg-[color-mix(in_srgb,white_15%,transparent)] ${inField ? 'light:bg-[color-mix(in_srgb,var(--accent)_6%,transparent)]' : 'light:bg-[color-mix(in_srgb,var(--accent)_15%,transparent)]'}`}
         style={{ height: 24 }}
       >
         <span aria-hidden>{flag}</span>
-        <span className="text-title font-semibold" aria-hidden>
+        <span className={`text-title font-semibold${inField ? ' max-[359px]:hidden' : ''}`} aria-hidden>
           {code.toUpperCase()}
         </span>
-        <Glyph name="caretDown" size={12} />
+        <Glyph name="caretDown" size={12} {...(inField ? { className: 'max-[359px]:hidden' } : {})} />
       </span>
     </button>
   );
