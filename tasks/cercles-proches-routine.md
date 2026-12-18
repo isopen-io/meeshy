@@ -3744,3 +3744,20 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   puis `bring`, app à l'arrière-plan, aucune alarme AlarmKit posée). Aucun code de production.
 - Prochain : issue suivante du jalon 2 selon la spec (écoute + titre défilant, position temporaire), après relevé des
   issues ouvertes de #215.
+
+## 2026-12-18 — réveil de 15 h 13 UTC : un seul geste « filtre puis retrait » pour les alertes de paire (#23359, en partie)
+
+- Reprise : #24495 (#23954) fusionnée à 13 h 48 (33538a6bc), aucune PR cercles ouverte. Lot pris : #23359
+  (`lot-libre.mjs` : LIBRE), points 2 et 3 de son critère de fin.
+- Maintenabilité : `retractNotificationsMatching` (`services/notifications/retractNotificationsMatching.ts`) est
+  désormais le geste unique « relire par filtre brut, supprimer, annoncer » ; `retractBloodProximityNotices` et
+  `retractPairNotifications` (téléphone injoignable, inactivité, bien-être) y délèguent. Comportement inchangé
+  (ligne fraîchement écrite révoquée sans lire `pushSent`, panne de base qui lève, panne d'annonce avalée).
+  Distinct de `retractNotificationRows` (borné à un destinataire, lots, ne lève jamais) : pas une jumelle.
+- Témoin de course de `withdrawSharesTheLinkDoesNotOpen` ajouté : une alerte écrite pendant l'écriture du réglage
+  est rattrapée par le second retrait (rouge si on retire ce second retrait).
+- Reste sur #23359 : la bannière d'une alerte ÉCHUE (2 h) survit sur l'écran verrouillé. L'index TTL supprime la
+  ligne en silence, donc un balayage serveur qui annonce ne verrait rien là où l'index est posé : la voie client
+  (expiration portée par la charge, NSE / service worker / Android) semble la bonne, à trancher.
+- Prochain : l'échéance de #23359 (décision), puis #23353 (re-confirmation du rituel, témoin du vrai producteur,
+  décision écrite), puis #23347 (sans doute soldée par #23343 : fermeture par preuve).
