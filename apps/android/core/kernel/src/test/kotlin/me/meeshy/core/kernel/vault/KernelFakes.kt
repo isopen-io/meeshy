@@ -59,6 +59,8 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     var onCodeFinish: suspend () -> Unit = {}
     /** Posé : une destruction laisse sa trace, et l'état relu dit « détruit » plutôt que « aucun coffre ». */
     var destroyedAt: String? = null
+    /** La fin de la pause N4 que la passerelle sert, en ISO ; `null` ⇒ aucune pause. */
+    var lockedUntil: String? = null
     private var sessions = 0
     private var logins = mutableMapOf<String, String>()
     private var clock = 0
@@ -79,7 +81,7 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
             ?: KernelStatus(state = KernelStatus.State.NO_VAULT)
         else KernelStatus(
             state = KernelStatus.State.ACTIVE, ready = true, epoch = 1, consecutiveFailures = failures,
-            attemptsBeforeNextConsequence = 3 - failures % 3,
+            lockedUntil = lockedUntil, attemptsBeforeNextConsequence = 3 - failures % 3,
             categories = KernelCategory.entries.map { c ->
                 KernelStatus.Category(c, categories[c]?.first ?: KernelCategoryMode.INHERITED, items.count { it.category == c })
             },

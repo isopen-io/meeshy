@@ -42,6 +42,7 @@ class KernelViewModel @Inject constructor(
     private val stateEvents: KernelStateEvents,
     private val foreground: KernelForeground,
     @KernelAppScope private val appScope: CoroutineScope,
+    private val clock: KernelClock,
 ) : ViewModel() {
 
     private val mutableHost = MutableStateFlow<KernelHost>(KernelHost.Probing)
@@ -55,7 +56,7 @@ class KernelViewModel @Inject constructor(
 
     private suspend fun start() {
         val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
-        val vault = KernelVault(service, client, appScope)
+        val vault = KernelVault(service, client, appScope, clock = clock::now)
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(onBackground = { vault.wentToBackground() }, onForeground = vault::becameActive)
         viewModelScope.launch { stateEvents.events.collect { vault.stateChanged(it) } }
@@ -66,7 +67,7 @@ class KernelViewModel @Inject constructor(
     /** Un dossier à code propre quitté reste lisible une minute ; passée, sa clé s'oublie sans fermer le coffre. */
     private suspend fun expireGrace(vault: KernelVault) {
         while (viewModelScope.isActive) {
-            val wait = vault.nextGraceDeadline()?.let { (it - System.currentTimeMillis()).coerceIn(GRACE_MIN_TICK_MS, GRACE_TICK_MS) }
+            val wait = vault.nextGraceDeadline()?.let { (it - clock.now()).coerceIn(GRACE_MIN_TICK_MS, GRACE_TICK_MS) }
             delay(wait ?: GRACE_TICK_MS)
             vault.expireCategoryGrace()
         }
@@ -78,8 +79,9 @@ class KernelViewModel @Inject constructor(
         viewModelScope.launch { vault?.refresh() }
     }
 
-    suspend fun refresh() {
-        vault?.refresh()
+    /** N4 : l'échéance de la pause est passée ; le pavé revient, même hors ligne. */
+    suspend fun pauseElapsed() {
+        vault?.pauseElapsed()
     }
 
     /**
