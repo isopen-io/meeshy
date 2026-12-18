@@ -31,6 +31,34 @@ struct CallEdgePillView: View {
     }
 }
 
+/// #24389 — la fin d'un appel réduit, dite sur la vignette ou sur la pilule de bord : le motif de la carte de fin du
+/// plein écran et la durée, sur le verre du kit, avant que la forme se résorbe.
+struct CallReducedFarewellFace: View {
+    let title: String
+    let duration: String?
+    let corners: CallEdgeCorners
+
+    var body: some View {
+        VStack(spacing: MeeshySpacing.xxs) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.primary)
+            if let duration {
+                Text(duration)
+                    .font(.caption2.weight(.medium).monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .lineLimit(2)
+        .minimumScaleFactor(0.6)
+        .padding(MeeshySpacing.xs)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .meeshyGlass(in: CallEdgeTabShape(corners: corners), tone: .theme)
+        .accessibilityHidden(true)
+    }
+}
+
 /// #24366 — la forme à coins individuels de la vignette qui devient l'onglet collé au bord.
 nonisolated struct CallEdgeTabShape: Shape {
     var corners: CallEdgeCorners
