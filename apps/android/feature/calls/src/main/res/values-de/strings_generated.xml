@@ -12,6 +12,10 @@
     <string name="call_actions_label">Anrufaktionen</string>
     <string name="call_actions_my_image">Mein Bild</string>
     <string name="call_actions_the_call">Der Anruf</string>
+    <string name="call_banner_answer_label">Anruf annehmen</string>
+    <string name="call_banner_decline_label">Anruf ablehnen</string>
+    <string name="call_banner_stow">Anruf einklappen</string>
+    <string name="call_banner_stow_hint">Nach unten ziehen zum Annehmen im Vollbild, nach oben zum Einklappen</string>
     <string name="call_captions_journal">Verlauf</string>
     <string name="call_capture_alert_recording">%1$s zeichnet den Bildschirm auf</string>
     <string name="call_capture_alert_screenshot">%1$s hat einen Screenshot gemacht</string>
