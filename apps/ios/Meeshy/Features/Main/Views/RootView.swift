@@ -180,7 +180,7 @@ struct RootView: View {
 
             // 2. Main content -- NavigationStack
             NavigationStack(path: $router.path) {
-                CoveredFreeze(isCovered: ConversationListCover.isCovered(reelsCoverScreen: reelsCoverScreen, routeIsEmpty: router.path.isEmpty)) { ConversationListView(
+                CoveredFreeze(isCovered: conversationListIsCovered) { ConversationListView(
                     isScrollingDown: $isScrollingDown,
                     feedIsVisible: $showFeed,
                     onSelect: { conversation in
