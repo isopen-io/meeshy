@@ -56,7 +56,8 @@ import { createEnginePreview } from './engine-preview';
 import { loadDefaultEngineDeps } from './engine-defaults';
 import { baseCall, emptySession } from './engine-session';
 import { endedScreenMs, voicemailOfferOf } from './call-actions';
-import type { LinkState, OutgoingSignal, PeerLink, PeerLinkDeps, SignalDelivery } from './peer-link';
+import type { LinkState, OutgoingSignal, PeerLink, PeerLinkDeps } from './peer-link';
+import { deliverDescription } from './signal-delivery';
 
 /**
  * **LE MOTEUR D'APPEL DU WEB** (#6382, #3721) — la machine de
@@ -80,8 +81,6 @@ import type { LinkState, OutgoingSignal, PeerLink, PeerLinkDeps, SignalDelivery 
 export const OUTGOING_RING_TIMEOUT_MS = 45_000;
 export { INCOMING_RING_SAFETY_MS } from './engine-ring';
 export const ACK_TIMEOUT_MS = 10_000;
-/** L'accusé d'une description SDP (iOS `emitCallSignalWithAck`, 3 s) : au-delà, le lien la renvoie. */
-export const SIGNAL_ACK_TIMEOUT_MS = 3_000;
 
 /** Décrocher (P17) : caméra coupée (« Sans vidéo »), micro coupé — choisis AVANT de décrocher, rien ne part avant. */
 export type AcceptOptions = { readonly audioOnly?: boolean; readonly micMuted?: boolean };
@@ -221,16 +220,6 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       return await transport.request(event, payload, ACK_TIMEOUT_MS);
     } catch {
       return null;
-    }
-  };
-
-  const deliverDescription = async (payload: unknown): Promise<SignalDelivery> => {
-    const transport = deps.transport();
-    if (transport === null) return 'lost';
-    try {
-      return (await transport.request(CLIENT_EVENTS.CALL_SIGNAL, payload, SIGNAL_ACK_TIMEOUT_MS)) == null ? 'lost' : 'acked';
-    } catch {
-      return 'lost';
     }
   };
 
@@ -450,7 +439,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
         if (token !== generation) return;
         const payload = { callId, signal: { ...signal, from: deps.viewerId(), to: userId } };
         if (signal.type === 'ice-candidate') return emit(CLIENT_EVENTS.CALL_SIGNAL, payload);
-        return deliverDescription(payload);
+        return deliverDescription(deps.transport(), payload);
       },
       onRemoteStream: (remote) => {
         if (token !== generation) return;

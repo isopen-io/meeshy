@@ -43,12 +43,16 @@ export type OutgoingSignal =
   | { readonly type: 'offer' | 'answer'; readonly sdp: string; readonly negotiationId: number }
   | { readonly type: 'ice-candidate'; readonly candidate: string; readonly sdpMid?: string; readonly sdpMLineIndex?: number; readonly negotiationId: number };
 
-/** Ce que la passerelle a dit d'une description émise : `acked` (relayée ou refusée net), `lost` (rien en 3 s : on renvoie). */
+/** Ce que la passerelle a dit d'une description émise : `acked` (`success: true`, relayée), `lost` (refus, silence en 3 s ou aucune connexion : on renvoie). */
 export type SignalDelivery = 'acked' | 'lost';
 
-/** Renvois bornés d'une description non acquittée (iOS `CallSdpSignaler`) : 3 pour l'offre, 4 pour la réponse. */
-export const OFFER_RESEND_DELAYS_MS: readonly number[] = [500, 1_000, 2_000];
-export const ANSWER_RESEND_DELAYS_MS: readonly number[] = [500, 1_000, 2_000, 2_000];
+/**
+ * Les pauses entre deux envois d'une description non acquittée, miroir de `QualityThresholds` d'iOS :
+ * l'offre part TROIS fois en tout (`signalOfferMaxAttempts`), la réponse QUATRE (`signalAnswerTotalAttempts`),
+ * la pause doublant depuis 0,5 s (`signalRetryInitialDelaySeconds`).
+ */
+export const OFFER_RESEND_DELAYS_MS: readonly number[] = [500, 1_000];
+export const ANSWER_RESEND_DELAYS_MS: readonly number[] = [500, 1_000, 2_000];
 
 export type PeerLinkDeps = {
   readonly localUserId: string;
@@ -270,18 +274,20 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
     resendTimers = [];
   };
 
-  /** Émet une description et, faute d'accusé, la renvoie à cadence bornée tant que le lien et l'époque tiennent. */
+  /** Une description reste à livrer tant que le lien vit, que son époque est la courante et, pour une offre, qu'elle attend encore sa réponse. */
+  const stillDue = (signal: OutgoingSignal): boolean =>
+    !closed && signal.negotiationId === epoch && (signal.type !== 'offer' || pc.signalingState === 'have-local-offer');
+
+  /** Émet une description et, faute d'accusé, la renvoie à cadence bornée tant qu'elle reste à livrer. */
   const deliver = (signal: OutgoingSignal, delays: readonly number[], attempt: number): void => {
     const outcome = deps.send(signal);
     if (outcome === undefined || typeof outcome.then !== 'function') return;
     const lost = (): void => {
       const delay = delays[attempt];
-      if (delay === undefined || closed || signal.negotiationId !== epoch) return;
-      if (signal.type === 'offer' && pc.signalingState !== 'have-local-offer') return;
+      if (delay === undefined || !stillDue(signal)) return;
       const timer = schedule(() => {
         resendTimers = resendTimers.filter((entry) => entry !== timer);
-        if (closed || signal.negotiationId !== epoch) return;
-        deliver(signal, delays, attempt + 1);
+        if (stillDue(signal)) deliver(signal, delays, attempt + 1);
       }, delay);
       resendTimers = [...resendTimers, timer];
     };

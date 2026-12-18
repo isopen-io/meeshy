@@ -751,7 +751,7 @@ describe('descriptions acquittées (#24461)', () => {
     expect(sent).toHaveLength(1);
   });
 
-  test('offre perdue : trois renvois à 0,5 / 1 / 2 s puis rien', async () => {
+  test('offre perdue : trois envois en tout (iOS signalOfferMaxAttempts), espacés de 0,5 puis 1 s, puis rien', async () => {
     const { peer, sent, timers, runTimers } = link({ delivery: async () => 'lost' });
     await peer.offer();
     const cadence: number[] = [];
@@ -761,20 +761,25 @@ describe('descriptions acquittées (#24461)', () => {
       runTimers();
     }
     await flush();
-    expect(cadence).toEqual([...OFFER_RESEND_DELAYS_MS]);
-    expect(sent.map((signal) => signal.type)).toEqual(['offer', 'offer', 'offer', 'offer']);
+    expect(cadence).toEqual([500, 1_000]);
+    expect(OFFER_RESEND_DELAYS_MS).toEqual([500, 1_000]);
+    expect(sent.map((signal) => signal.type)).toEqual(['offer', 'offer', 'offer']);
     expect(new Set(sent.map((signal) => signal.negotiationId)).size).toBe(1);
   });
 
-  test('réponse perdue : quatre renvois', async () => {
+  test('réponse perdue : quatre envois en tout (iOS signalAnswerTotalAttempts), espacés de 0,5 / 1 / 2 s', async () => {
     const { peer, sent, timers, runTimers } = link({ delivery: async () => 'lost' });
     await peer.receiveDescription(remoteOffer, 1);
+    const cadence: number[] = [];
     for (let i = 0; i < 6; i += 1) {
       await flush();
+      cadence.push(...timers.filter((timer) => timer.active).map((timer) => timer.ms));
       runTimers();
     }
     await flush();
-    expect(sent.filter((signal) => signal.type === 'answer')).toHaveLength(1 + ANSWER_RESEND_DELAYS_MS.length);
+    expect(cadence).toEqual([500, 1_000, 2_000]);
+    expect(ANSWER_RESEND_DELAYS_MS).toEqual([500, 1_000, 2_000]);
+    expect(sent.filter((signal) => signal.type === 'answer')).toHaveLength(4);
     expect(timers.filter((timer) => timer.active)).toEqual([]);
   });
 
@@ -802,6 +807,18 @@ describe('descriptions acquittées (#24461)', () => {
     await flush();
     expect(sent.filter((signal) => signal.negotiationId === 1)).toHaveLength(1);
     expect(sent.some((signal) => signal.negotiationId === 2)).toBe(true);
+  });
+
+  test('collision à la même époque : le pair poli qui cède ne renvoie plus son offre abandonnée', async () => {
+    const { peer, sent, runTimers } = link({ delivery: async () => 'lost' });
+    await peer.offer();
+    await flush();
+    await peer.receiveDescription(remoteOffer, 1);
+    await flush();
+    runTimers();
+    await flush();
+    expect(sent.filter((signal) => signal.type === 'offer')).toHaveLength(1);
+    expect(sent.some((signal) => signal.type === 'answer')).toBe(true);
   });
 
   test('la réponse du pair arrête les renvois de l’offre', async () => {

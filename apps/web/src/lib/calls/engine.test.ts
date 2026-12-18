@@ -57,6 +57,13 @@ describe('appel sortant', () => {
     expect(h.emitted.some(([event]) => event === CLIENT_EVENTS.CALL_SIGNAL)).toBe(false);
   });
 
+  test('une offre refusée net par la passerelle (pair sans socket) est rendue perdue : le lien la renverra', async () => {
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_SIGNAL]: { success: false, error: { code: 'TARGET_NOT_FOUND' } } } });
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina' } });
+    expect(await h.links[0]?.deps.send({ type: 'offer', sdp: 'v=0', negotiationId: 1 })).toBe('lost');
+  });
+
   test('un candidat part par emit sans accusé', async () => {
     const h = harness();
     await h.engine.start(DIRECT);
