@@ -2,6 +2,7 @@ package me.meeshy.app.chat
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -24,11 +25,12 @@ import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
- * Le champ de saisie, capsule de VERRE (iOS `textInputField`) : rayon 22, 44 dp au minimum, 1 à 5
- * lignes en police 16. Le micro vit DANS le champ, à gauche, et s'efface au focus. Au repos le
- * liseré liquide, au focus la bordure 1,5 en dégradé accent -> indigo 600 et une échelle 1,02.
- * La touche Retour envoie jusqu'à sept mots, puis redevient un retour à la ligne.
- * La capsule elle-même est [MessageComposerCapsule] (:sdk-ui), partagée avec les commentaires (#13988).
+ * Le champ de saisie, capsule de VERRE (iOS `textInputField`) : rayon 22, 44 dp au minimum, 1 à 5 lignes en police
+ * 16. Il PORTE les portes de la ligne (planche du 2026-12-17, A1) : à gauche le micro (au repos seulement) et la
+ * baguette, à droite l'emoji, (@) et la photo ou la langue — ce que [ComposerOneLineLayout] y place. Au repos le
+ * liseré liquide, au focus la bordure 1,5 en dégradé accent -> indigo 600 et une échelle 1,02. La touche Retour
+ * envoie toujours (décision 16). La capsule elle-même est [MessageComposerCapsule] (:sdk-ui), partagée avec les
+ * commentaires (#13988).
  */
 @Composable
 internal fun ComposerInputCapsule(
@@ -38,6 +40,8 @@ internal fun ComposerInputCapsule(
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
     showMic: Boolean = false,
+    fieldWand: (@Composable () -> Unit)? = null,
+    fieldTrailing: (@Composable () -> Unit)? = null,
     iconTint: Color = MeeshyTheme.tokens.textSecondary,
     protectionTint: Color? = null,
     onRequestVoice: () -> Unit = {},
@@ -55,22 +59,29 @@ internal fun ComposerInputCapsule(
         onSend = onSend,
         modifier = modifier,
         protectionTint = protectionTint,
-        leading = if (showMic) {
+        leading = if (showMic || fieldWand != null) {
             {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button, onClick = onRequestVoice)
-                        .semantics { contentDescription = micLabel },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(MeeshyIcons.Mic, contentDescription = null, tint = iconTint, modifier = Modifier.size(19.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (showMic) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button, onClick = onRequestVoice)
+                                .semantics { contentDescription = micLabel },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(MeeshyIcons.Mic, contentDescription = null, tint = iconTint, modifier = Modifier.size(19.dp))
+                        }
+                    }
+                    fieldWand?.invoke()
                 }
             }
         } else {
             null
         },
+        hidesLeadingOnFocus = false,
+        trailing = fieldTrailing,
         focusRequester = focusRequester,
         onFocusChange = onFocusChange,
         fieldModifier = fieldModifier,

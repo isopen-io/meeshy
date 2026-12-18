@@ -73,4 +73,29 @@ class CallVideoEncodingLadderTest {
         assertThat(off.frozenChanged).isTrue()
         assertThat(off.ladder.isFrozen).isFalse()
     }
+
+    @Test
+    fun `a bandwidth-bounded tier on a healthy link never freezes the video, and still bounds the encoder (#21044)`() {
+        val bandwidthBound = VideoQualityLevel.from(availableOutgoingBitrateBps = 200_000)
+        val healthy = VideoQualityLevel.from(rttMs = 40.0, packetLoss = 0.0)
+        var ladder = CallVideoEncodingLadder()
+        var froze = false
+        (0..60).map { it * 5.0 }.forEach { seconds ->
+            val step = ladder.recording(bandwidthBound, ThermalState.NOMINAL, seconds, userWantsVideo = true, survivalSample = healthy)
+            froze = froze || step.ladder.isFrozen
+            ladder = step.ladder
+        }
+        assertThat(froze).isFalse()
+        assertThat(ladder.budget).isEqualTo(CallVideoEncodingLadder.forLevel(bandwidthBound, ThermalState.NOMINAL))
+    }
+
+    @Test
+    fun `a degraded heuristic still freezes the video whatever the bandwidth estimate says (#21044)`() {
+        val ladder = CallVideoEncodingLadder()
+            .recording(VideoQualityLevel.EXCELLENT, ThermalState.NOMINAL, 0.0, userWantsVideo = true, survivalSample = VideoQualityLevel.POOR)
+            .ladder
+        val frozen = ladder.recording(VideoQualityLevel.EXCELLENT, ThermalState.NOMINAL, 6.0, userWantsVideo = true, survivalSample = VideoQualityLevel.POOR)
+        assertThat(frozen.frozenChanged).isTrue()
+        assertThat(frozen.ladder.budget).isEqualTo(CallVideoBudget.SURVIVAL_FLOOR)
+    }
 }
