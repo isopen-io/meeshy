@@ -78,4 +78,22 @@ public enum E2EELiveLocationEpochPolicy {
     static func isNearingItsEnd(_ usage: E2EELiveLocationEpochUsage, now: Int64) -> Bool {
         now - usage.distributedAt >= maxAgeMs - leadMs || usage.sealedPoints >= maxIterations - leadIterations
     }
+
+    // MARK: - La rétention chez un destinataire (#25000)
+
+    /// Les époques d'un partage qu'un destinataire garde au plus, au registre comme au coffre. Une époque plus ancienne
+    /// ne s'efface qu'au premier point admis sous une époque plus récente : une clé suivante qui a atteint le destinataire
+    /// alors que sa remise a échoué chez l'émetteur ne lui fait plus perdre les points qu'il scelle encore sous la
+    /// courante. Trois couvrent l'époque scellée, une clé réputée perdue et la clé reprise.
+    public static let receiverEpochsKept = 3
+
+    /// Ce qu'une clé neuve évince parmi les époques PLUS ANCIENNES gardées (`older`, de la plus ancienne à la plus
+    /// récente) quand il n'en reste de place que pour `room`. La plus ancienne reste : tant qu'aucun point n'est admis sous
+    /// une plus récente, c'est celle que l'auteur scelle encore. Celles du milieu partent d'abord : l'émetteur ne scelle
+    /// jamais sous une clé qu'il a remplacée avant de la promouvoir.
+    static func evictedOnOverflow<Element>(_ older: [Element], room: Int) -> [Element] {
+        guard older.count > room else { return [] }
+        guard room > 0 else { return older }
+        return Array(older[1..<(older.count - room + 1)])
+    }
 }

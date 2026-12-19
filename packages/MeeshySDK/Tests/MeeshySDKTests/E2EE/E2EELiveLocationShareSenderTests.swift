@@ -41,7 +41,7 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         func nextEpoch(of shareId: String, by author: LiveLocationAuthor) throws -> UInt32? {
             lock.withLock { highest.map { $0 + 1 } ?? 0 }
         }
-        func distribution(for epoch: E2EELiveLocationEpochKey) throws -> Data {
+        func distribution(for epoch: E2EELiveLocationEpochKey, keeping sealing: E2EELiveLocationEpochKey?) throws -> Data {
             lock.withLock { highest = max(highest ?? epoch.epoch, epoch.epoch) }
             return Data((epoch.distributionId + String(repeating: "-", count: 100)).utf8)
         }
@@ -58,6 +58,7 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
             journal.append("forget:\(author.userId).\(author.deviceId):\(shareId)")
         }
         func forget(shareId: String, of author: LiveLocationAuthor, in transaction: any E2EERecordTransaction) throws {}
+        func forget(shareId: String, of author: LiveLocationAuthor, before epoch: UInt32) throws {}
         func purgeExpired() throws {}
     }
 
@@ -66,6 +67,7 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         private let lock = NSLock()
         private var failures = 0
         private var delivered: [E2EELiveLocationSignal] = []
+        private var duringKey: (@Sendable () async -> Void)?
         static let audience = E2EELiveLocationAudience(
             recipients: [E2EELiveLocationRecipient(userId: String(repeating: "b2", count: 12), deviceId: 1, registrationId: 11)],
             unapprovedOwnDevices: [7]
@@ -74,6 +76,8 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         init(journal: Journal) { self.journal = journal }
 
         func failNext() { lock.withLock { failures += 1 } }
+        /// Ce qui se passe PENDANT la remise de la prochaine clé : l'émetteur est suspendu, son acteur reste ouvert.
+        func duringNextKey(_ action: @escaping @Sendable () async -> Void) { lock.withLock { duringKey = action } }
         var signals: [E2EELiveLocationSignal] { lock.withLock { delivered } }
 
         func deliver(_ signal: E2EELiveLocationSignal, conversationId: String, to peerUserId: String) async throws -> E2EELiveLocationAudience {
@@ -83,6 +87,12 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
                 return true
             }
             if fails { throw URLError(.notConnectedToInternet) }
+            if case .key = signal, let action = lock.withLock({ () -> (@Sendable () async -> Void)? in
+                defer { duringKey = nil }
+                return duringKey
+            }) {
+                await action()
+            }
             lock.withLock { delivered.append(signal) }
             switch signal {
             case .key(let key): journal.append("key:\(key.distributionId)")
@@ -229,6 +239,49 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         XCTAssertTrue(bench.journal.all.contains("forget-key:\(dropped.distributionId)"),
                       "la clé suivante jetée par la rotation reste au coffre")
         XCTAssertEqual(bench.journal.all.last, "seal:\(keys(bench)[2].distributionId)")
+    }
+
+    /// #24997 : un changement de membres noté PENDANT la remise de la clé tournée fait tourner de nouveau, et aucun point ne
+    /// part sous la clé dont l'audience précède ce changement. Mutation qui le fait tomber : remettre le drapeau à zéro
+    /// après l'`await` de la remise (le changement est effacé, le point part sous la clé 1).
+    func test_aMembershipChangeNotedWhileTheRotatedKeyIsInFlight_rotatesOnceMore_beforeAnyPointIsSealed() async throws {
+        let bench = makeBench()
+        _ = try await bench.sender.send(point(bench, seq: 1))
+        let sender = bench.sender
+        bench.courier.duringNextKey { await sender.noteMembersChanged() }
+        await bench.sender.noteMembersChanged()
+
+        let outcome = try await bench.sender.send(point(bench, seq: 2))
+
+        XCTAssertEqual(outcome, .sent(recipients: 1))
+        let distributed = keys(bench)
+        XCTAssertEqual(distributed.map(\.epoch), [0, 1, 2], "le changement noté pendant la remise fait tourner de nouveau")
+        XCTAssertFalse(bench.journal.all.contains("seal:\(distributed[1].distributionId)"),
+                       "aucun point sous la clé dont l'audience précède le changement")
+        XCTAssertEqual(bench.journal.all.last, "seal:\(distributed[2].distributionId)")
+    }
+
+    /// #24997 : relever le drapeau avant la remise ne doit pas le perdre quand la remise échoue. Mutation qui le fait
+    /// tomber : le remettre à zéro avant l'`await` sans le rétablir en cas d'échec (le point 3 partirait sous la clé 0,
+    /// que l'appareil retiré lit encore).
+    func test_aMembershipRotationWhoseKeyIsNotDelivered_stillRotatesAtTheNextPoint() async throws {
+        let bench = makeBench()
+        _ = try await bench.sender.send(point(bench, seq: 1))
+        await bench.sender.noteMembersChanged()
+        bench.courier.failNext()
+
+        do {
+            _ = try await bench.sender.send(point(bench, seq: 2))
+            XCTFail("une clé tournée non remise ne laisse partir aucun point")
+        } catch {
+            XCTAssertEqual(bench.points.relayed.count, 1)
+        }
+        let outcome = try await bench.sender.send(point(bench, seq: 3))
+
+        XCTAssertEqual(outcome, .sent(recipients: 1))
+        let distributed = keys(bench)
+        XCTAssertEqual(distributed.map(\.epoch), [0, 2], "le numéro 1, consommé par la remise ratée, ne sert plus")
+        XCTAssertEqual(bench.journal.all.last, "seal:\(distributed[1].distributionId)")
     }
 
     func test_aSesameRefusalOfThePoint_rotatesTheKey_andResendsTheSamePointOnce() async throws {
