@@ -3,6 +3,5 @@
     <string name="poll_tile">Sondaggio</string>
     <string name="composer_drawer_tab_recents">Recenti</string>
     <string name="composer_drawer_tab_emoji">Emoji</string>
-    <string name="composer_drawer_tab_plus">Altro</string>
     <string name="composer_drawer_tabs">Schede del cassetto</string>
 </resources>
