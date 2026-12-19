@@ -156,6 +156,8 @@ public struct APIPostComment: Decodable, Sendable {
     public let createdAt: Date
     public internal(set) var author: APIAuthor
     public let currentUserReactions: [String]?
+    /// Le compte de réactions par emoji (#24713). `nil` d'un serveur antérieur.
+    public var reactionSummary: [String: Int]? = nil
     /// Média unique attaché au commentaire (image/vidéo/audio). Réutilise le modèle
     /// `APIPostMedia` (mêmes champs Prisme : transcription/translations). Un commentaire
     /// ne porte qu'un seul média ; le tableau reste pour parité avec les posts.
@@ -717,6 +719,7 @@ extension APIPost {
                         trackedLinkMap: c.trackedLinkMap,
                         sticker: c.postedSticker)
             comment.authorRing = c.author.avatarRing
+            comment.reactionSummary = c.reactionSummary
             return comment
         }
     }
