@@ -8,6 +8,9 @@
 const frCommentRow = {
   'comments.action.like': 'J’aime',
   'comments.action.unlike': 'Je n’aime plus',
+  'comments.reaction.laugh': 'Ça me fait rire',
+  'comments.reaction.thumbs_up': 'Pouce levé',
+  'comments.reaction.thumbs_down': 'Pouce baissé',
   'comments.action.edit': 'Modifier',
   'comments.action.delete': 'Supprimer',
   'comments.edit.label': 'Modifier le commentaire',
