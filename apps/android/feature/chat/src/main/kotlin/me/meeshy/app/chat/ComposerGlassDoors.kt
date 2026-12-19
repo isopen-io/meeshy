@@ -96,25 +96,54 @@ private fun Modifier.composerDoorTarget(): Modifier = this
  * l'appui long la photothèque — sans rouvrir la caméra au relâcher — et TalkBack a l'action nommée « Ouvrir toute la
  * photothèque ».
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ComposerCameraDoor(tint: Color, onCamera: () -> Unit, onLibrary: (() -> Unit)?) {
+    ComposerPhotoDoor(
+        tint = tint,
+        label = stringResource(R.string.composer_attach_camera),
+        onTap = onCamera,
+        holdLabel = stringResource(R.string.composer_panel_handle_open_library),
+        onHold = onLibrary,
+    )
+}
+
+/**
+ * La même photo pendant une prise vocale (iOS `ComposerCameraDoorButton(symbol: "photo")`, I5, #24433) : la caméra
+ * prendrait le micro, l'image vient donc de la photothèque, au toucher comme à l'appui long.
+ */
+@Composable
+internal fun ComposerLibraryDoor(tint: Color, onLibrary: () -> Unit) {
+    ComposerPhotoDoor(
+        tint = tint,
+        label = stringResource(R.string.composer_recording_add_image),
+        onTap = onLibrary,
+        onHold = onLibrary,
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ComposerPhotoDoor(
+    tint: Color,
+    label: String,
+    onTap: () -> Unit,
+    holdLabel: String? = null,
+    onHold: (() -> Unit)? = null,
+) {
     val haptics = rememberMeeshyHaptics()
-    val label = stringResource(R.string.composer_attach_camera)
-    val libraryLabel = stringResource(R.string.composer_panel_handle_open_library)
     Box(
         modifier = Modifier
             .composerDoorTarget()
             .combinedClickable(
                 role = Role.Button,
-                onClick = onCamera,
-                onLongClickLabel = onLibrary?.let { libraryLabel },
-                onLongClick = onLibrary?.let { open -> { haptics.medium(); open() } },
+                onClick = onTap,
+                onLongClickLabel = holdLabel.takeIf { onHold != null },
+                onLongClick = onHold?.let { open -> { haptics.medium(); open() } },
             )
             .semantics {
                 contentDescription = label
-                if (onLibrary != null) {
-                    customActions = listOf(CustomAccessibilityAction(libraryLabel) { onLibrary(); true })
+                if (onHold != null && holdLabel != null) {
+                    customActions = listOf(CustomAccessibilityAction(holdLabel) { onHold(); true })
                 }
             },
         contentAlignment = Alignment.Center,

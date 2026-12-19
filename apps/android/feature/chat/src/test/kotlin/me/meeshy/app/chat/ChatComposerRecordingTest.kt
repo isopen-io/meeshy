@@ -2,6 +2,7 @@ package me.meeshy.app.chat
 
 import android.Manifest
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.google.common.truth.Truth.assertThat
 import java.io.File
@@ -62,6 +63,7 @@ class ChatComposerRecordingTest {
     private class Harness {
         var handle: ComposerVoiceHandle? = null
         val picked = mutableListOf<String>()
+        var compositions = 0
     }
 
     @Composable
@@ -69,8 +71,51 @@ class ChatComposerRecordingTest {
         MeeshyTheme(darkTheme = false) {
             val voice = rememberComposerVoice(null, { _, name, _ -> harness.picked += name }, newRecorder = { recorder })
             harness.handle = voice
+            SideEffect { harness.compositions += 1 }
             PermissionFlowHost(voice.permissions)
         }
+    }
+
+    /**
+     * La barre entière est l'hôte de la poignée (`ChatComposer`) : si la lire la recomposait à chaque tick du métronome,
+     * le champ, la ligne et leurs lectures du texte se rejoueraient dix fois par seconde pendant qu'on écrit (I4).
+     */
+    @Test
+    fun `la poignee ne recompose son hote qu'au debut et a la fin de la prise, jamais a chaque tick`() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val harness = Harness()
+        val recorder = FakeRecorder(2.0)
+        compose.setContent { Host(harness, recorder) }
+        compose.runOnUiThread { harness.handle!!.request() }
+        compose.waitUntil(ASYNC_MS) { harness.handle!!.isRecording }
+        compose.waitForIdle()
+        val settled = harness.compositions
+        val before = harness.handle!!.session().elapsedSeconds
+
+        compose.mainClock.advanceTimeBy(TEN_TICKS_MS)
+        compose.waitForIdle()
+
+        assertThat(harness.handle!!.session().elapsedSeconds).isGreaterThan(before)
+        assertThat(harness.compositions).isEqualTo(settled)
+    }
+
+    @Test
+    fun `la prise montree garde la derniere prise vivante une fois finie`() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val harness = Harness()
+        val recorder = FakeRecorder(2.0)
+        compose.setContent { Host(harness, recorder) }
+        compose.runOnUiThread { harness.handle!!.request() }
+        compose.waitUntil(ASYNC_MS) { harness.handle!!.isRecording }
+        compose.mainClock.advanceTimeBy(TEN_TICKS_MS)
+        compose.waitForIdle()
+        val lastLive = harness.handle!!.session()
+
+        compose.runOnUiThread { harness.handle!!.finish() }
+        compose.waitForIdle()
+
+        assertThat(harness.handle!!.session().isRecording).isFalse()
+        assertThat(harness.handle!!.shownSession()).isEqualTo(lastLive)
     }
 
     @Test
@@ -121,5 +166,6 @@ class ChatComposerRecordingTest {
 
     private companion object {
         const val ASYNC_MS = 5_000L
+        const val TEN_TICKS_MS = 1_000L
     }
 }
