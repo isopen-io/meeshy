@@ -1,5 +1,8 @@
 package me.meeshy.ui.component.recording
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
@@ -72,6 +75,30 @@ class ComposerVoiceBandTest {
         band(recordedFor(2.0), mark = ComposerVoiceBandLaw.Mark.DOT)
 
         compose.onNodeWithContentDescription("Stop and attach the voice message").assertDoesNotExist()
+    }
+
+    /** iOS `.meeshyMotion(.rise, value: mark)` : la marque qui change est le seul signal du passage en mains libres. */
+    @Test
+    fun `au verrou, le carre prend la place du point rouge par un fondu, jamais d'un coup`() {
+        var mark by mutableStateOf(ComposerVoiceBandLaw.Mark.DOT)
+        compose.setContent {
+            MeeshyTheme(darkTheme = false) { ComposerVoiceBand(session = recordedFor(2.0), mark = mark, onStop = {}) }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+
+        mark = ComposerVoiceBandLaw.Mark.STOP
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+
+        compose.onNodeWithTag(COMPOSER_RECORDING_DOT_TAG).assertExists()
+        compose.onNodeWithContentDescription("Stop and attach the voice message").assertExists()
+
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        compose.onNodeWithTag(COMPOSER_RECORDING_DOT_TAG).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Stop and attach the voice message").assertIsDisplayed()
     }
 
     @Test
