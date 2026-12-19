@@ -85,7 +85,17 @@ async function appWith(register: (app: FastifyInstance) => void): Promise<Fastif
 type Cas = {
   readonly nom: string;
   readonly monter: (app: FastifyInstance) => void;
-  readonly requete: Parameters<FastifyInstance['inject']>[0];
+  /**
+   * `Parameters<FastifyInstance['inject']>[0]` ne marche PAS : `inject` est
+   * surchargée, et TypeScript en choisit une variante sans paramètre, si bien
+   * que l'indexation `[0]` rend `TS2493` et que le type dérivé devient
+   * `undefined`. La requête se déclare donc par sa FORME.
+   */
+  readonly requete: {
+    readonly method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+    readonly url: string;
+    readonly payload?: Record<string, unknown>;
+  };
   readonly libelle: string;
 };
 
