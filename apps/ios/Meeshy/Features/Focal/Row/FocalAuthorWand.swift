@@ -111,31 +111,6 @@ struct FocalAuthorWandMenu: View {
         }
     }
 
-    private var separatorTint: Color {
-        isDark ? .white.opacity(FocalMetrics.MetaText.darkOpacity) : .black.opacity(FocalMetrics.MetaText.lightOpacity)
-    }
-
-    var body: some View {
-        FocalRevealedDetail(isHeld: isMenuOpen) {
-            HStack(spacing: 0) {
-                separator
-                ForEach(FocalAuthorWand.glyphs(of: actions)) { action in
-                    FocalAuthorWandGlyph(action: action, accentColor: accentColor)
-                        .padding(.vertical, -overflow)
-                        .padding(.horizontal, -FocalAuthorWand.glyphTrim)
-                }
-                ForEach(Array(FocalAuthorWand.verbs(of: actions).enumerated()), id: \.element.action.id) { index, entry in
-                    if index > 0 { separator.padding(.horizontal, MeeshySpacing.xxs) }
-                    FocalBlockVerbButton(verb: entry.verb, action: entry.action, accentColor: accentColor, offer: block) {
-                        isMenuOpen = $0
-                    }
-                    .padding(.vertical, -overflow)
-                    .modifier(MessageAvatarPressClaim(hasMenu: true, claimant: .wand))
-                }
-            }
-        }
-    }
-
     private var separator: some View {
         Text(verbatim: "·")
             .font(MeeshyFont.relative(nameSize, weight: FocalMetrics.Name.weight))
