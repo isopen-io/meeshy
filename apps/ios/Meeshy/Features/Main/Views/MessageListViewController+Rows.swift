@@ -194,7 +194,9 @@ extension MessageListViewController {
             inputs: inputs,
             isFirstInGroup: isFirstInGroup
         )
+        let wand = isFirstInGroup ? FocalAuthorWand.entries(for: message, callbacks: callbacks) : []
         let focalActions = focalRowActions(localId: localId, message: message, inputs: inputs, handlers: handlers, callbacks: callbacks)
+            .withWand(wand)
         return EquatableFocalRow(row: FocalRow(input: focalInput, actions: focalActions))
     }
 

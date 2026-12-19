@@ -137,6 +137,8 @@ graduationcap
 hand.raised.fill
 hand.raised.slash.fill
 hand.tap
+hand.thumbsdown.fill
+hand.thumbsup.fill
 heart
 heart.fill
 hourglass
