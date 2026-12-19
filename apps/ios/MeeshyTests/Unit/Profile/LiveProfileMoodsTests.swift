@@ -16,6 +16,23 @@ final class LiveProfileMoodsTests: XCTestCase {
         XCTAssertNil(sut.mood(of: "u-alice"))
     }
 
+    func test_moodTap_followedSource_servesItsTap_andNothingWithoutAMood() {
+        let sut = LiveProfileMoods()
+        var touched: CGPoint?
+        sut.follow(mood: { $0 == "u-bob" ? "🎉" : nil },
+                   tap: { $0 == "u-bob" ? { touched = $0 } : nil },
+                   changes: Empty().eraseToAnyPublisher())
+
+        sut.moodTap(of: "u-bob")?(CGPoint(x: 3, y: 4))
+
+        XCTAssertEqual(touched, CGPoint(x: 3, y: 4), "toucher l'humeur d'une fiche ouverte la déplie comme partout")
+        XCTAssertNil(sut.moodTap(of: "u-alice"))
+    }
+
+    func test_moodTap_noSourceYet_isNil() {
+        XCTAssertNil(LiveProfileMoods().moodTap(of: "u-bob"))
+    }
+
     func test_moodChanges_sourceDeclaredAfterTheSheetSubscribed_isHeard() {
         let sut = LiveProfileMoods()
         var heard = 0
