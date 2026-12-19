@@ -455,19 +455,20 @@ try {
       check((await page.$('[data-community-members-failure]')) === null, `${label} : le retrait part sans erreur, et la ligne disparaît`);
       await page.click('[data-community-members-back]');
       await page.waitForSelector('[data-community-hero]');
-      // INVITER (#6376) : le détail ouvre la feuille, les amis y sont avant toute frappe,
+      // INVITER (#6376, #18318 N5) : le détail POUSSE l'écran (comme iOS), les amis y sont avant toute frappe,
       // le choix se dit sur le bouton, et l'issue se lit sous « Membres ».
       await page.click('[data-community-invite-open]');
       await page.waitForSelector('[data-community-invite-candidate="u-bruno"]');
+      check(new URL(page.url()).pathname.endsWith('/invite') && (await page.$('dialog [data-community-invite], [data-community-invite] dialog, dialog[data-community-invite]')) === null, `${label} : « Inviter » pousse un écran à son adresse, pas une feuille modale`);
       const inviteRest = await reachAtRest(page, { controls: '[data-community-invite] button', texts: '[data-community-invite] .text-body' });
       const inviteBlocked = inviteRest.controls.filter((c) => !c.ok || c.hauteur < TAP_FLOOR);
-      check(inviteRest.controls.length >= 2 && inviteBlocked.length === 0, `${label} : chaque contrôle de la feuille « Inviter » s'atteint, 44 au moins — ${JSON.stringify(inviteBlocked)}`);
+      check(inviteRest.controls.length >= 2 && inviteBlocked.length === 0, `${label} : chaque contrôle de l'écran « Inviter » s'atteint, 44 au moins — ${JSON.stringify(inviteBlocked)}`);
       const inviteInks = {
         nom: await contrastOf(page, '[data-community-invite-candidate="u-bruno"] .text-body'),
         pseudo: await contrastOf(page, '[data-community-invite-candidate="u-bruno"] .text-caption'),
       };
       const inviteFaibles = Object.entries(inviteInks).filter(([, ratio]) => ratio === null || ratio < WCAG_AA);
-      check(inviteFaibles.length === 0, `${label} : chaque texte de la feuille « Inviter » tient AA — ${JSON.stringify(inviteInks)}`);
+      check(inviteFaibles.length === 0, `${label} : chaque texte de l'écran « Inviter » tient AA — ${JSON.stringify(inviteInks)}`);
       await page.click('[data-community-invite-candidate="u-bruno"]');
       check((await textOf(page, '[data-community-invite-submit]')) === 'Inviter 1 personne', `${label} : le choix se dit sur le bouton`);
       await capture(page, `communaute-inviter-${slug}`);
@@ -475,8 +476,8 @@ try {
       const invitedSaid = await page
         .waitForFunction(() => document.querySelector('[data-community-detail-announce]')?.textContent === '1 personne a rejoint la communauté.', null, { timeout: 5000 })
         .then(() => true, () => false);
-      check(invitedSaid, `${label} : l'invitation se dit dans la pastille, la feuille se ferme`);
-      check((await page.$('[data-community-invite]')) === null, `${label} : la feuille est fermée après l'envoi`);
+      check(invitedSaid, `${label} : l'invitation se dit dans la pastille du détail, où l'écran est revenu`);
+      check((await page.$('[data-community-invite]')) === null, `${label} : l'écran « Inviter » est quitté après l'envoi`);
       // AJOUTER UNE CONVERSATION (#21932) : le créateur l'ouvre par sa tuile, la feuille liste les
       // conversations qu'il administre, s'atteint à 44 px, tient AA, et le bilan se dit au détail.
       const addTile = await reachAtRest(page, { controls: '[data-community-tile]', texts: '[data-community-tile] .font-semibold' });
