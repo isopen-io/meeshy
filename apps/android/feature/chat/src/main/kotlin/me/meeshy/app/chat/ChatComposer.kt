@@ -187,10 +187,13 @@ internal fun ChatComposer(
     val voice = rememberComposerVoice(onStageVoiceFile, onPickFile, conversationTitle = conversationTitle)
     val hold = rememberComposerHold(voice.isRecording)
     val reportVoiceAutoStarted by rememberUpdatedState(onVoiceAutoStarted)
+    // Un composeur FERMÉ (conversation terminée, E2EE, lecture seule) n'enverra pas la prise : la messagerie n'en démarre
+    // aucune, et l'avis dit pourquoi.
+    val composerOpen = closure == null && !isEndToEnd && !affordances.isReadOnly
     LaunchedEffect(voiceAutoStart) {
         if (!voiceAutoStart) return@LaunchedEffect
         reportVoiceAutoStarted()
-        if (!voice.isRecording) voice.request()
+        if (!voice.isRecording && composerOpen) voice.request()
     }
     me.meeshy.ui.component.permission.PermissionFlowHost(voice.permissions, accent = accentColor)
     var minimized by rememberSaveable { mutableStateOf(startsMinimized) }
@@ -628,145 +631,139 @@ internal fun ChatComposer(
                         }
                     }
                 }
-                // Une prise en cours garde la ligne, quoi qu'il arrive à la conversation : ×, ■ et Envoyer restent à portée.
-                val lineShown = voice.isRecording || (closure == null && !isEndToEnd && !affordances.isReadOnly)
-                when {
-                    !lineShown && closure != null -> ComposerClosureNotice(
-                        closure = closure,
-                        accentColor = accentColor,
-                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.md),
-                    )
-                    !lineShown && isEndToEnd -> ComposerEndToEndNotice(
-                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.md),
-                    )
-                    !lineShown -> ComposerReadOnlyNotice(
-                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.md),
-                    )
-                    else -> {
-                        if (!isEditing && slowMode.isActive && !slowMode.canSend) {
-                            ComposerSlowModeNotice(
-                                remainingSeconds = slowMode.remainingSeconds,
-                                modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs),
-                            )
+                if (!composerOpen) {
+                    // Fermé pendant une prise (une fermeture qui arrive) : seuls la bande (compteur, ■) et × restent, au-dessus
+                    // de l'avis — rien de ce que l'avis dit fermé (champ, @, baguette, photothèque, Envoyer) n'est rouvert.
+                    if (voice.isRecording) {
+                        ComposerVoiceLine(voice = voice, hold = hold, accentColor = accentColor, onHoldEffect = onHoldEffect, formatBar = {}) {
+                            ComposerClosedRecordingRow(onCancel = voice.cancel)
                         }
-                        ComposerVoiceLine(
-                            voice = voice,
-                            hold = hold,
-                            accentColor = accentColor,
-                            onHoldEffect = onHoldEffect,
-                            formatBar = {
-                                if (fieldFocused && !fieldValue.selection.collapsed) {
-                                    ComposerFormatBar(
-                                        accentColor = accentColor,
-                                        onFormat = { style ->
-                                            interact()
-                                            haptics.light()
-                                            applyEmphasis(style)
-                                        },
-                                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
-                                    )
-                                }
-                            },
-                        ) {
-                            // C1 : le sticker ne paraît à droite qu'au palier long, où l'emoji du champ y est monté.
-                            val hasSticker = line.placement.stickerOnRight
-                            ComposerInputRow(
-                                fieldValue = fieldValue,
-                                placement = line.placement,
-                                trailing = ComposerTrailingSlot.visible(
-                                    items = ComposerTrailingSlot.items(
-                                        isRecording = voice.isRecording,
-                                        hasSticker = hasSticker,
-                                        isEditing = isEditing,
-                                        canSend = if (voice.isRecording) {
-                                            ComposerVoiceBandLaw.sendsWhileRecording(fieldValue.text.isNotBlank(), pendingAttachmentCount)
-                                        } else {
-                                            hasContent
-                                        },
-                                    ),
-                                    softwareKeyboardShown = imeVisible,
+                    }
+                    ComposerClosedNotice(closure = closure, isEndToEnd = isEndToEnd, accentColor = accentColor)
+                } else {
+                    if (!isEditing && slowMode.isActive && !slowMode.canSend) {
+                        ComposerSlowModeNotice(
+                            remainingSeconds = slowMode.remainingSeconds,
+                            modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs),
+                        )
+                    }
+                    ComposerVoiceLine(
+                        voice = voice,
+                        hold = hold,
+                        accentColor = accentColor,
+                        onHoldEffect = onHoldEffect,
+                        formatBar = {
+                            if (fieldFocused && !fieldValue.selection.collapsed) {
+                                ComposerFormatBar(
+                                    accentColor = accentColor,
+                                    onFormat = { style ->
+                                        interact()
+                                        haptics.light()
+                                        applyEmphasis(style)
+                                    },
+                                    modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
+                                )
+                            }
+                        },
+                    ) {
+                        // C1 : le sticker ne paraît à droite qu'au palier long, où l'emoji du champ y est monté.
+                        val hasSticker = line.placement.stickerOnRight
+                        ComposerInputRow(
+                            fieldValue = fieldValue,
+                            placement = line.placement,
+                            trailing = ComposerTrailingSlot.visible(
+                                items = ComposerTrailingSlot.items(
+                                    isRecording = voice.isRecording,
                                     hasSticker = hasSticker,
-                                    emojiKeyboard = emojiPickerOpen,
-                                ),
-                                showsPlus = joinsPieces && drawerTabs.isNotEmpty(),
-                                attachmentCount = ComposerPlusBadge.count(pendingAttachmentCount),
-                                attachmentTrayOpen = attachmentTrayOpen,
-                                sendEnabled = canSend && !overLimit && (isEditing || slowMode.canSend),
-                                accentColor = accentColor,
-                                secondaryColor = secondaryColor,
-                                iconTint = iconTint,
-                                protectionTint = protectionTint,
-                                languageCode = languageCode,
-                                wandCount = ComposerWandMenu.count(effects),
-                                wandOpen = wandPage != null,
-                                counter = configuration.counter(fieldValue.text),
-                                actions = ComposerLineActions(
-                                    onToggleTray = {
-                                        interact()
-                                        if (attachmentTrayOpen) {
-                                            dock.closePanels()
-                                            runCatching { focusRequester.requestFocus() }
-                                        } else {
-                                            focusManager.clearFocus()
-                                            dock.toggleAttachmentPanel()
-                                        }
-                                    },
-                                    onRequestVoice = {
-                                        interact()
-                                        voice.request()
-                                    },
-                                    onWand = {
-                                        interact()
-                                        haptics.light()
-                                        emojiRailOpen = false
-                                        wandPage = if (wandPage == null) ComposerWandMenu.Page.ROOT else null
-                                    },
-                                    onMention = {
-                                        interact()
-                                        haptics.light()
-                                        val opened = MentionComposer.opening(fieldValue.text)
-                                        fieldValue = TextFieldValue(opened, TextRange(opened.length))
-                                        onDraftChange(opened)
-                                        runCatching { focusRequester.requestFocus() }
-                                    },
-                                    onEmojiRail = toggleEmojiRail,
-                                    onLargeEmojis = openLargeEmojis,
-                                    onPickLanguage = onPickLanguage,
-                                    onSend = { if (voice.isRecording) sendRecording() else sendNow() },
-                                    onCamera = openCamera,
-                                    onLibrary = if (offersLibrary) {
-                                        { interact(); openPhotos() }
+                                    isEditing = isEditing,
+                                    canSend = if (voice.isRecording) {
+                                        ComposerVoiceBandLaw.sendsWhileRecording(fieldValue.text.isNotBlank(), pendingAttachmentCount)
                                     } else {
-                                        null
+                                        hasContent
                                     },
-                                    reduce = reduce,
-                                    onReturn = { sendFromLine() },
-                                    onCancelRecording = voice.cancel,
                                 ),
-                                focusRequester = focusRequester,
-                                placeholder = placeholder,
-                                recording = voice.isRecording,
-                                holdState = hold,
-                                onFocusChange = { focused ->
-                                    fieldFocused = focused
-                                    if (focused) {
-                                        interact()
-                                        dock.fieldFocused()
+                                softwareKeyboardShown = imeVisible,
+                                hasSticker = hasSticker,
+                                emojiKeyboard = emojiPickerOpen,
+                            ),
+                            showsPlus = joinsPieces && drawerTabs.isNotEmpty(),
+                            attachmentCount = ComposerPlusBadge.count(pendingAttachmentCount),
+                            attachmentTrayOpen = attachmentTrayOpen,
+                            sendEnabled = canSend && !overLimit && (isEditing || slowMode.canSend),
+                            accentColor = accentColor,
+                            secondaryColor = secondaryColor,
+                            iconTint = iconTint,
+                            protectionTint = protectionTint,
+                            languageCode = languageCode,
+                            wandCount = ComposerWandMenu.count(effects),
+                            wandOpen = wandPage != null,
+                            counter = configuration.counter(fieldValue.text),
+                            actions = ComposerLineActions(
+                                onToggleTray = {
+                                    interact()
+                                    if (attachmentTrayOpen) {
+                                        dock.closePanels()
+                                        runCatching { focusRequester.requestFocus() }
+                                    } else {
+                                        focusManager.clearFocus()
+                                        dock.toggleAttachmentPanel()
                                     }
                                 },
-                                onFieldChange = { typed ->
-                                    val resolved = returnKey.resolve(fieldValue, typed)
-                                    val kept = resolved.value
-                                    val newValue = kept
-                                    if (newValue.text != fieldValue.text && dock.state.isPanelOpen) dock.fieldFocused()
-                                    if (newValue.text != fieldValue.text) awaitingHostEmpty = false
-                                    fieldValue = newValue
-                                    onDraftChange(newValue.text)
-                                    if (resolved.sends) sendFromLine()
+                                onRequestVoice = {
+                                    interact()
+                                    voice.request()
                                 },
-                                fieldModifier = returnKey.hardwareKeys { sendFromLine() },
-                            )
-                        }
+                                onWand = {
+                                    interact()
+                                    haptics.light()
+                                    emojiRailOpen = false
+                                    wandPage = if (wandPage == null) ComposerWandMenu.Page.ROOT else null
+                                },
+                                onMention = {
+                                    interact()
+                                    haptics.light()
+                                    val opened = MentionComposer.opening(fieldValue.text)
+                                    fieldValue = TextFieldValue(opened, TextRange(opened.length))
+                                    onDraftChange(opened)
+                                    runCatching { focusRequester.requestFocus() }
+                                },
+                                onEmojiRail = toggleEmojiRail,
+                                onLargeEmojis = openLargeEmojis,
+                                onPickLanguage = onPickLanguage,
+                                onSend = { if (voice.isRecording) sendRecording() else sendNow() },
+                                onCamera = openCamera,
+                                onLibrary = if (offersLibrary) {
+                                    { interact(); openPhotos() }
+                                } else {
+                                    null
+                                },
+                                reduce = reduce,
+                                onReturn = { sendFromLine() },
+                                onCancelRecording = voice.cancel,
+                            ),
+                            focusRequester = focusRequester,
+                            placeholder = placeholder,
+                            recording = voice.isRecording,
+                            holdState = hold,
+                            onFocusChange = { focused ->
+                                fieldFocused = focused
+                                if (focused) {
+                                    interact()
+                                    dock.fieldFocused()
+                                }
+                            },
+                            onFieldChange = { typed ->
+                                val resolved = returnKey.resolve(fieldValue, typed)
+                                val kept = resolved.value
+                                val newValue = kept
+                                if (newValue.text != fieldValue.text && dock.state.isPanelOpen) dock.fieldFocused()
+                                if (newValue.text != fieldValue.text) awaitingHostEmpty = false
+                                fieldValue = newValue
+                                onDraftChange(newValue.text)
+                                if (resolved.sends) sendFromLine()
+                            },
+                            fieldModifier = returnKey.hardwareKeys { sendFromLine() },
+                        )
                     }
                 }
                 if (attachmentTrayOpen && joinsPieces && drawerTabs.isNotEmpty() && !voice.isRecording && !affordances.isReadOnly) {

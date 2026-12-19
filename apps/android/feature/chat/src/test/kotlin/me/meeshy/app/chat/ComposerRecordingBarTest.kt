@@ -36,6 +36,7 @@ import me.meeshy.sdk.composer.SlowModeState
 import me.meeshy.sdk.feedback.HapticKind
 import me.meeshy.sdk.feedback.HapticSink
 import me.meeshy.sdk.feedback.HapticSurfacing
+import me.meeshy.sdk.model.ComposerClosure
 import me.meeshy.sdk.model.composer.ComposerConfiguration
 import me.meeshy.sdk.model.composer.ComposerOneLineGeometry
 import me.meeshy.sdk.model.composer.ComposerVoiceBandLaw
@@ -160,6 +161,8 @@ class ComposerRecordingBarTest {
         configuration: ComposerConfiguration = ComposerConfiguration.CONVERSATION,
         tray: TrayGateway? = null,
         direction: LayoutDirection = LayoutDirection.Ltr,
+        isEndToEnd: Boolean = false,
+        closure: ComposerClosure? = null,
     ) {
         MeeshyTheme(darkTheme = false) {
             CompositionLocalProvider(
@@ -181,6 +184,8 @@ class ComposerRecordingBarTest {
                     hasPendingAttachments = (tray?.pieces ?: 0) > 0,
                     pendingAttachmentCount = tray?.pieces ?: 0,
                     pendingPreparing = tray?.preparing ?: false,
+                    isEndToEnd = isEndToEnd,
+                    closure = closure,
                 )
             }
         }
@@ -478,6 +483,60 @@ class ComposerRecordingBarTest {
         assertThat(take.finished).isEqualTo(0)
         assertThat(take.session.isRecording).isTrue()
         assertThat(haptics.vibratedError).isTrue()
+    }
+
+    /**
+     * Le composeur se FERME pendant la prise (la conversation se termine, l'E2EE la ferme sur Android) : l'avis dit que
+     * rien ne part, donc la ligne ne rouvre ni champ, ni @, ni baguette, ni photothèque, ni Envoyer ; seuls la bande
+     * (compteur, ■) et × restent, pour finir ou jeter la prise.
+     */
+    private fun assertOnlyBandAndCrossAboveTheNotice(take: ScriptedTake, notice: Int) {
+        compose.onNodeWithText(string(notice)).assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(R.string.chat_send)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(R.string.chat_record_voice)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_stop)).assertIsDisplayed()
+
+        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_cancel)).performClick()
+        compose.waitForIdle()
+
+        assertThat(take.cancelled).isEqualTo(1)
+    }
+
+    @Test
+    fun `a take running when the end-to-end closure arrives keeps only the band and the cross above the notice`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        var endToEnd by mutableStateOf(false)
+        compose.setContent { Composer(take, draft = "Salut", voiceAutoStart = true, isEndToEnd = endToEnd) }
+        recordHandsFree(take)
+
+        endToEnd = true
+        compose.waitForIdle()
+
+        assertOnlyBandAndCrossAboveTheNotice(take, R.string.chat_composer_end_to_end)
+    }
+
+    @Test
+    fun `a take running when the conversation ends keeps only the band and the cross above the notice`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        var closure by mutableStateOf<ComposerClosure?>(null)
+        compose.setContent { Composer(take, draft = "Salut", voiceAutoStart = true, closure = closure) }
+        recordHandsFree(take)
+
+        closure = ComposerClosure.ENDED
+        compose.waitForIdle()
+
+        assertOnlyBandAndCrossAboveTheNotice(take, R.string.chat_composer_closed)
+    }
+
+    @Test
+    fun `Leave a message does not start a take in a closed composer`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take, voiceAutoStart = true, closure = ComposerClosure.ENDED) }
+        compose.waitForIdle()
+
+        assertThat(take.session.isRecording).isFalse()
+        compose.onNodeWithText(string(R.string.chat_composer_closed)).assertIsDisplayed()
     }
 
     @Test
