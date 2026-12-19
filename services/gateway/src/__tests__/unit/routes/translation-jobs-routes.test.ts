@@ -138,12 +138,15 @@ describe('GET /translate/jobs/:jobId — with ZMQ client', () => {
     expect(body.code).toBe('JOB_NOT_FOUND');
   });
 
-  it('returns 500 when service throws', async () => {
+  it('rend 500 SANS le texte de l’exception quand le service lève (#24770)', async () => {
     mockGetTranslationStatus.mockRejectedValue(new Error('unexpected failure'));
     const res = await app.inject({ method: 'GET', url: `/translate/jobs/${JOB_ID}`, headers: AUTH });
     expect(res.statusCode).toBe(500);
     const body = res.json();
     expect(body.code).toBe('STATUS_FAILED');
+    expect(body.error).toBe('Error getting translation status');
+    // La sentinelle ne part nulle part dans la charge — `error` comme `message`.
+    expect(res.body).not.toContain('unexpected failure');
   });
 });
 
@@ -201,11 +204,13 @@ describe('DELETE /translate/jobs/:jobId — with ZMQ client', () => {
     expect(body.code).toBe('JOB_NOT_CANCELLABLE');
   });
 
-  it('returns 500 when service throws', async () => {
+  it('rend 500 SANS le texte de l’exception quand le service lève (#24770)', async () => {
     mockCancelTranslation.mockRejectedValue(new Error('unexpected failure'));
     const res = await app.inject({ method: 'DELETE', url: `/translate/jobs/${JOB_ID}`, headers: AUTH });
     expect(res.statusCode).toBe(500);
     const body = res.json();
     expect(body.code).toBe('CANCEL_FAILED');
+    expect(body.error).toBe('Error cancelling translation');
+    expect(res.body).not.toContain('unexpected failure');
   });
 });

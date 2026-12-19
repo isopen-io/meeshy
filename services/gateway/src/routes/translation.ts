@@ -416,22 +416,22 @@ export async function translationRoutes(fastify: FastifyInstance) {
       });
 
     } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       logError(request.log, 'Translation error:', error);
 
-      // Determine appropriate status code based on error type
-      let statusCode = 500;
-      let errorCode = 'TRANSLATION_ERROR';
-
+      // Une SAISIE à corriger rend sa phrase — elle est écrite pour l'appelant.
+      // Tout le reste est une exception INTERNE : son texte reste au journal.
       if (error instanceof z.ZodError) {
-        statusCode = 400;
-        errorCode = 'VALIDATION_ERROR';
+        return reply.status(400).send({
+          success: false,
+          error: 'VALIDATION_ERROR',
+          message: error.message
+        });
       }
 
-      return reply.status(statusCode).send({
+      return reply.status(500).send({
         success: false,
-        error: errorCode,
-        message: errorMessage
+        error: 'TRANSLATION_ERROR',
+        message: 'Translation failed'
       });
     }
   });
@@ -554,8 +554,7 @@ export async function translationRoutes(fastify: FastifyInstance) {
       });
 
     } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown translation test error';
-      return sendError(reply, 500, 'TEST_FAILED', { message: errorMessage });
+      return sendError(reply, 500, 'TEST_FAILED', { message: 'Translation service test failed' });
     }
   });
 }

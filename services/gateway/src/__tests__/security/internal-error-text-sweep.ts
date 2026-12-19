@@ -39,6 +39,20 @@ import { stripComments } from '../../routes/__tests__/response-schema-sweep';
  * `routes/attachments/metadata.ts` servait un `error` parfaitement fixe
  * (`'METADATA_FETCH_FAILED'`) avec le texte de l'exception dans son `message`.
  *
+ * ## TROIS portes, pas deux
+ *
+ * `sendInternalError` et `sendError(reply, 500, …)` sont les producteurs
+ * DÉCLARÉS. La troisième porte ne passe par aucun des deux : un
+ * `reply.status(500).send({ … })` écrit à la main, qui compose l'enveloppe
+ * lui-même. Elle a été trouvée en posant au relevé de ce cliquet la question
+ * qu'il pose aux autres — *de quoi cette énumération est-elle l'énumération ?*
+ * — et elle portait DEUX fuites, dont une dans `validation/helpers.ts`, le
+ * valideur PARTAGÉ par des dizaines de routes d'administration et de messages.
+ *
+ * Un `reply.status(x).send(…)` dont le statut est une VARIABLE n'est pas
+ * décidable au balayage : il est rapporté, comme tout ce qui n'est pas un
+ * libellé fixe, et sa résolution s'écrit dans l'inventaire.
+ *
  * ## La portée est le PAQUET, pas un répertoire
  *
  * Le balayage lit tout `services/gateway/src`, moins `utils/response.ts` (le
@@ -192,6 +206,25 @@ export function scanInternalErrorTexts(source: string, file: string): ReadonlyAr
     if (isFixedLabel(judged)) return;
     sites.push({ file, line: lineOf(code, index), channel, expression });
   };
+
+  const rawRe = /\breply\s*\.\s*(?:status|code)\s*\(\s*([^)]*?)\s*\)\s*\.\s*send\s*\(/g;
+  let raw: RegExpExecArray | null;
+  while ((raw = rawRe.exec(code)) !== null) {
+    const statusArgument = raw[1].trim();
+    if (/^[1-9]\d{2}$/.test(statusArgument) && statusArgument !== '500') continue;
+
+    const open = raw.index + raw[0].length - 1;
+    const close = matchDelimiter(code, open);
+    const body = splitArguments(code.slice(open + 1, close))[0];
+    if (body === undefined || !body.startsWith('{')) continue;
+
+    const entries = splitArguments(body.slice(1, matchDelimiter(body, 0)));
+    for (const channel of ['error', 'message'] as const) {
+      const entry = entries.find((e) => new RegExp(`^${channel}\\s*:`).test(e));
+      if (entry === undefined) continue;
+      report(raw.index, channel, entry.replace(new RegExp(`^${channel}\\s*:\\s*`), ''));
+    }
+  }
 
   const callRe = /\b(sendInternalError|sendError)\s*\(/g;
   let m: RegExpExecArray | null;

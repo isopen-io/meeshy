@@ -35,7 +35,7 @@ export function createValidator(
       return reply.status(500).send({
         success: false,
         message: 'Validation error',
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: 'Validation error'
       });
     }
   };

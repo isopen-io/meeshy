@@ -30,11 +30,10 @@ function errorResponse(reply: FastifyReply, error: unknown, statusCode: number =
     });
   }
 
-  const message = error instanceof Error ? error.message : 'Internal server error';
   return reply.status(statusCode).send({
     success: false,
     error: 'INTERNAL_ERROR',
-    message: message
+    message: 'Internal server error'
   });
 }
 
