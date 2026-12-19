@@ -94,6 +94,16 @@ struct E2EELiveLocationChannelTests {
         #expect(!E2EEJSONDuplicateKeys.appear(in: Data(#"{"a":{"b":1},"c":{"b":2},"d":["b","b"]}"#.utf8)))
         #expect(!E2EEJSONDuplicateKeys.appear(in: Data(#"{"a":"\"b\":","b":1}"#.utf8)))
         #expect(E2EEJSONDuplicateKeys.appear(in: Data(#"{"a":[{"b":1,"b":2}]}"#.utf8)))
+        #expect(!E2EEJSONDuplicateKeys.appear(in: Data(#"{"a":"b","b":1}"#.utf8)))
+    }
+
+    /// Un champ d'un AUTRE genre est une clé étrangère : il ne se lit pas, même mal typé, comme en TypeScript.
+    @Test func aFieldOfAnotherKind_isCopiedOut_likeTheContract() {
+        let stop = Data(#"{"authorDeviceId":3,"authorUserId":"64f0c0ffee0000000000aaaa","conversationId":"64f0c0ffee00000000000c01","kind":"live-location-stop","s":1,"sentAt":1790000000000,"seq":"x","shareId":"q1w2e3r4t5y6u7i8o9p0AQ","startedAt":"y"}"#.utf8)
+        guard case .stop = E2EELiveLocationReader.openPairwise(stop, from: Self.origin) else {
+            Issue.record("arrêt refusé pour un champ du point")
+            return
+        }
     }
 
     // MARK: - La distribution confrontée (libsignal)
@@ -137,6 +147,7 @@ struct E2EELiveLocationChannelTests {
         (5e-324, "5e-324"), (Double.greatestFiniteMagnitude, "1.7976931348623157e+308"), (-0.0, "0"), (0.1, "0.1"),
         (48.8566, "48.8566"), (999_999_999.9, "999999999.9"), (1.5e21, "1.5e+21"), (-89.1234568, "-89.1234568"),
         (9_007_199_254_740_991.0, "9007199254740991"), (0.0000015, "0.0000015"), (1.23456e-8, "1.23456e-8"),
+        (Double.nan, "NaN"), (Double.infinity, "Infinity"), (-Double.infinity, "-Infinity"),
     ])
     func aDouble_isWrittenLikeJavaScriptWritesIt(value: Double, written: String) {
         #expect(E2EEJavaScriptNumber.format(value) == written)

@@ -296,6 +296,25 @@ final class LiveLocationKeyLedgerTests: XCTestCase {
         XCTAssertEqual(bench.ledger.admitKey(key()), .refused(.stopped))
     }
 
+    func test_admitStop_beforeTheKey_stillRefusesAKeyWithheldAnHour() {
+        let bench = makeBench()
+        XCTAssertEqual(bench.ledger.admitStop(stop()), .stoppedBeforeSeen)
+        bench.move(to: Fixture.start + Fixture.hour)
+        XCTAssertEqual(bench.ledger.admitKey(key()), .refused(.stopped))
+    }
+
+    /// Une clé peut ouvrir sa fenêtre une minute APRÈS son envoi : l'arrêt reçu avant elle doit couvrir cette minute.
+    func test_admitStop_beforeTheKey_coversAWindowOpenedWithinTheClockTolerance() {
+        let bench = makeBench()
+        let tolerance = E2EELiveLocationContract.clockToleranceMs
+        let late = E2EELiveLocationWindow(
+            startedAt: Fixture.start + tolerance, expiresAt: Fixture.start + tolerance + E2EELiveLocationContract.maxWindowMs
+        )
+        XCTAssertEqual(bench.ledger.admitStop(stop()), .stoppedBeforeSeen)
+        bench.move(to: late.expiresAt + E2EELiveLocationContract.keyRetentionMs)
+        XCTAssertEqual(bench.ledger.admitKey(key(window: late)), .refused(.stopped))
+    }
+
     func test_admitStop_beyondTheStopsOfAnAuthor_forgetsOnlyItsOwnOldest() throws {
         let bench = makeBench(limits: LiveLocationKeyLedger.Limits(stopsPerAuthor: 1))
         XCTAssertEqual(bench.ledger.admitStop(stop(shareId: Fixture.share)), .stoppedBeforeSeen)

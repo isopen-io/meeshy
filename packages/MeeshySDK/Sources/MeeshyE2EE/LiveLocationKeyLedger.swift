@@ -83,8 +83,9 @@ public enum LiveLocationStopAdmission: Equatable, Sendable {
     case outsideContract
 }
 
-/// LE REGISTRE des partages de position en direct reçus (#24660, lot 3b), en mémoire : un point est éphémère, et une
-/// clé rangée se relit par la boîte des signaux.
+/// LE REGISTRE des partages de position en direct reçus (#24660, lot 3b), en MÉMOIRE SEULEMENT : un relancement
+/// l'efface, et les clés reçues avant sont perdues avec lui. Le persister est l'affaire de l'application (lot 4) —
+/// la boîte des signaux ne relit PAS une clé déjà remise.
 ///
 /// Les entrées viennent des lecteurs : une clé et un arrêt ADMIS par `E2EELiveLocationReader.openPairwise` (leur
 /// en-tête est donc l'auteur que libsignal a authentifié), un point ADMIS par `openSealedPoint` sous l'auteur du lien.
@@ -243,7 +244,7 @@ struct LiveLocationLedgerState: Sendable {
         let shareKey = ShareKey(author: LiveLocationAuthor(stop.header), shareId: stop.shareId)
         let known = shares[shareKey]
         let until = known.map { $0.window.expiresAt + Self.retention }
-            ?? now + E2EELiveLocationContract.maxWindowMs + Self.retention
+            ?? now + E2EELiveLocationContract.maxWindowMs + Self.retention + Self.tolerance
         forget(shareKey)
         stops[shareKey] = max(stops[shareKey] ?? until, until)
         boundStops(of: shareKey.author)

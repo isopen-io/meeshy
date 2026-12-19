@@ -117,6 +117,8 @@ enum E2EELiveLocationJSON {
 /// se refait ici.
 enum E2EEJavaScriptNumber {
     static func format(_ value: Double) -> String {
+        guard !value.isNaN else { return "NaN" }
+        guard value.isFinite || value < 0 else { return "Infinity" }
         guard value != 0 else { return "0" }
         guard value > 0 else { return "-" + format(-value) }
         let (digits, exponent) = decimal(value.description)
@@ -187,6 +189,8 @@ enum E2EELiveLocationWire {
             case latitude, longitude, accuracy, altitude, speed, heading, device, distributionId, epoch, distribution
         }
 
+        /// Seuls les champs du GENRE annoncé se lisent : un champ d'un autre genre est une clé étrangère, que le
+        /// contrat ne recopie pas — un arrêt qui porte un `seq` mal typé reste un arrêt, comme en TypeScript.
         init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             kind = try c.decode(String.self, forKey: .kind)
@@ -195,19 +199,26 @@ enum E2EELiveLocationWire {
             authorUserId = try c.decodeIfPresent(String.self, forKey: .authorUserId)
             authorDeviceId = try c.decodeIfPresent(UInt32.self, forKey: .authorDeviceId)
             shareId = try c.decodeIfPresent(String.self, forKey: .shareId)
-            seq = try c.decodeIfPresent(Int64.self, forKey: .seq)
-            startedAt = try c.decodeIfPresent(Int64.self, forKey: .startedAt)
-            expiresAt = try c.decodeIfPresent(Int64.self, forKey: .expiresAt)
-            latitude = try c.decodeIfPresent(Double.self, forKey: .latitude)
-            longitude = try c.decodeIfPresent(Double.self, forKey: .longitude)
-            accuracy = try c.decodeIfPresent(Double.self, forKey: .accuracy)
-            altitude = try c.decodeIfPresent(Double.self, forKey: .altitude)
-            speed = try c.decodeIfPresent(Double.self, forKey: .speed)
-            heading = try c.decodeIfPresent(Double.self, forKey: .heading)
-            device = try? c.decodeIfPresent(Device.self, forKey: .device)
-            distributionId = try c.decodeIfPresent(String.self, forKey: .distributionId)
-            epoch = try c.decodeIfPresent(UInt32.self, forKey: .epoch)
-            distribution = try c.decodeIfPresent(String.self, forKey: .distribution)
+            let isPoint = kind == E2EELiveLocationContract.pointKind
+            let isKey = kind == E2EELiveLocationContract.keyKind
+            let windowed = isPoint || isKey
+            func read<T: Decodable>(_ type: T.Type, _ key: CodingKeys, if owned: Bool) throws -> T? {
+                guard owned else { return nil }
+                return try c.decodeIfPresent(type, forKey: key)
+            }
+            seq = try read(Int64.self, .seq, if: isPoint)
+            startedAt = try read(Int64.self, .startedAt, if: windowed)
+            expiresAt = try read(Int64.self, .expiresAt, if: windowed)
+            latitude = try read(Double.self, .latitude, if: isPoint)
+            longitude = try read(Double.self, .longitude, if: isPoint)
+            accuracy = try read(Double.self, .accuracy, if: isPoint)
+            altitude = try read(Double.self, .altitude, if: isPoint)
+            speed = try read(Double.self, .speed, if: isPoint)
+            heading = try read(Double.self, .heading, if: isPoint)
+            device = try? read(Device.self, .device, if: isPoint)
+            distributionId = try read(String.self, .distributionId, if: isKey)
+            epoch = try read(UInt32.self, .epoch, if: isKey)
+            distribution = try read(String.self, .distribution, if: isKey)
         }
 
         var signal: E2EELiveLocationSignal? {

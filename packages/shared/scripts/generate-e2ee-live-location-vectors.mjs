@@ -229,6 +229,11 @@ const signalReadings = [
     FROM_ALICE,
     { verdict: 'admitted', signal: KEY },
   ),
+  ...[
+    ['stop-carrying-a-foreign-seq', "Un arrêt qui porte un `seq` et un `startedAt` mal typés : ce sont des champs d'un autre genre, donc des clés étrangères, et l'arrêt reste admis.", STOP, { seq: 'x', startedAt: 'y' }],
+    ['point-carrying-a-foreign-epoch', "Un point qui porte une `epoch` négative et une `distribution` numérique : des champs de la clé, étrangers au point.", POINT_MINIMAL, { epoch: -1, distribution: 5 }],
+    ['key-carrying-a-foreign-seq', "Une clé qui porte un `seq` et une `latitude` mal typés : des champs du point, étrangers à la clé.", KEY, { seq: 'x', latitude: 'nord' }],
+  ].map(([name, description, signal, patch]) => reading(name, description, { ...signal, ...patch }, FROM_ALICE, { verdict: 'admitted', signal })),
   reading('key-foreign-author', "Une clé signée d'un autre compte que l'enveloppe par paire : l'ouverture ordinaire la refuse.", { ...KEY, authorUserId: BOB }, FROM_ALICE, {
     verdict: 'other',
     opening: { payload: 'signal', verdict: 'misattributed-author' },
