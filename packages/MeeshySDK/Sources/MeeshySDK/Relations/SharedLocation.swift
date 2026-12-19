@@ -292,6 +292,9 @@ public struct SharedLocationOwnSnapshot: Decodable, Sendable, Equatable {
     /// La passerelle accepte-t-elle qu'un démarrage nomme le partage qu'il remplace (`expectedStartedAt`, #20249) ?
     /// Absent ou autre chose qu'un booléen vrai : non — une passerelle d'avant refuserait la clé (`INVALID`).
     public let acceptsExpectedStart: Bool
+    /// La passerelle accepte-t-elle `position.arrival` (#24706) ? Absent ou autre chose qu'un booléen vrai : non — une
+    /// passerelle d'avant refuserait la clé (`INVALID`), et « Jusqu'à l'arrivée » n'est pas proposé.
+    public let acceptsArrival: Bool
 
     public init(
         recipients: [SharedLocationOwnRecipient],
@@ -300,8 +303,10 @@ public struct SharedLocationOwnSnapshot: Decodable, Sendable, Equatable {
         acceptsUntilStopped: Bool = false,
         startedAt: String? = nil,
         source: SharedLocationPositionSource? = nil,
-        acceptsExpectedStart: Bool = false
+        acceptsExpectedStart: Bool = false,
+        acceptsArrival: Bool = false
     ) {
+        self.acceptsArrival = acceptsArrival
         self.source = source
         self.acceptsExpectedStart = acceptsExpectedStart
         self.recipients = recipients
@@ -311,7 +316,7 @@ public struct SharedLocationOwnSnapshot: Decodable, Sendable, Equatable {
         self.startedAt = startedAt
     }
 
-    private enum CodingKeys: String, CodingKey { case recipients, shareBattery, acceptsManualSource, acceptsUntilStopped, startedAt, source, acceptsExpectedStart }
+    private enum CodingKeys: String, CodingKey { case recipients, shareBattery, acceptsManualSource, acceptsUntilStopped, startedAt, source, acceptsExpectedStart, acceptsArrival }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -322,6 +327,7 @@ public struct SharedLocationOwnSnapshot: Decodable, Sendable, Equatable {
         startedAt = (try? c.decodeIfPresent(String.self, forKey: .startedAt)) ?? nil
         source = Self.servedSource(in: c)
         acceptsExpectedStart = ((try? c.decodeIfPresent(Bool.self, forKey: .acceptsExpectedStart)) ?? nil) ?? false
+        acceptsArrival = ((try? c.decodeIfPresent(Bool.self, forKey: .acceptsArrival)) ?? nil) ?? false
     }
 
     /// Une clé absente ou nulle ne dit rien ; une clé présente mais illisible (autre chaîne, autre type) dit un point

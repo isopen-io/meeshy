@@ -20,7 +20,8 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { safeBroadcast } from '../../socketio/serverEmit';
 import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendForbidden, sendInternalError, sendConflict } from '../../utils/response';
 import { ConflictError } from '../../errors/custom-errors';
-import { resolveMentionedUsers, MentionService, UNVALIDATED_POST_TEXT } from '../../services/MentionService';
+import { MentionService } from '../../services/MentionService';
+import { servedCommentMentions } from '../../services/posts/commentMentions';
 import { createPostRouteRateLimitConfig } from '../../middleware/rate-limiter';
 import { createSocialTranslateRateLimitConfig } from './socialRateLimit';
 import { withMutationLog, withMutationVerdict } from '../../utils/withMutationLog';
@@ -113,12 +114,7 @@ export function registerCommentRoutes(
 
       const result = await commentService.getComments(commentThreadOf(target), cursor, limit, currentUserId);
 
-      const commentContents = result.items
-        .map((c: any) => c.content as string)
-        .filter(Boolean);
-      const mentionedUsers = commentContents.length > 0
-        ? await resolveMentionedUsers(prisma, commentContents, UNVALIDATED_POST_TEXT)
-        : [];
+      const mentionedUsers = await servedCommentMentions(prisma, result.items);
 
       reply.header('Cache-Control', 'private, no-cache');
       // #6578 — la citation d'un média : l'ancre FIGÉE hissée en top-level, et
@@ -170,12 +166,7 @@ export function registerCommentRoutes(
 
       const result = await commentService.getReplies(commentId, cursor, limit, currentUserId);
 
-      const replyContents = result.items
-        .map((c: any) => c.content as string)
-        .filter(Boolean);
-      const replyMentionedUsers = replyContents.length > 0
-        ? await resolveMentionedUsers(prisma, replyContents, UNVALIDATED_POST_TEXT)
-        : [];
+      const replyMentionedUsers = await servedCommentMentions(prisma, result.items);
 
       reply.header('Cache-Control', 'private, no-cache');
       const reponsesServies = await serveCitedPostMedia(
@@ -348,7 +339,7 @@ export function registerCommentRoutes(
       if (replayed) {
         return sendSuccess(reply, commentCite, {
           statusCode: 201,
-          meta: { mentionedUsers: written.content ? await resolveMentionedUsers(prisma, [written.content], UNVALIDATED_POST_TEXT) : [] },
+          meta: { mentionedUsers: await servedCommentMentions(prisma, [{ id: comment.id, content: written.content }]) },
         });
       }
 
@@ -460,9 +451,7 @@ export function registerCommentRoutes(
         post,
       }).catch((err) => enhancedLogger.warn('[POST /posts/:postId/comments]: comment game facts failed', { err }));
 
-      const newCommentMentionedUsers = written.content
-        ? await resolveMentionedUsers(prisma, [written.content], UNVALIDATED_POST_TEXT)
-        : [];
+      const newCommentMentionedUsers = await servedCommentMentions(prisma, [{ id: comment.id, content: written.content }]);
 
       return sendSuccess(reply, commentCite, { statusCode: 201, meta: { mentionedUsers: newCommentMentionedUsers } });
     } catch (error) {

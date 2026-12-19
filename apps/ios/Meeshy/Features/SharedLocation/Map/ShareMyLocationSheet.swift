@@ -22,6 +22,8 @@ nonisolated struct ShareMyLocationRecipient: Identifiable, Equatable, Sendable {
 struct ShareMyLocationSheet: View {
     let recipients: [ShareMyLocationRecipient]
     private let recentStore: ShareRecentRecipientsProviding
+    /// Le trajet du compte (#24709) : posé au geste « Partager », jamais avant.
+    private let journeys: SharedLocationJourneyStore
 
     @ObservedObject private var center: SharedLocationSharingCenter
     @State private var chosen: Set<String>
@@ -44,6 +46,9 @@ struct ShareMyLocationSheet: View {
     @State private var askedReplacement: SharedLocationPointReplacement?
     /// Ma position déjà connue, pour la seule pilule « De passage à » (#19560) : jamais un relevé de plus.
     @State private var me: SharedLocationFix?
+    /// « Jusqu'à l'arrivée » (#24709) : la destination choisie, qui ne quitte jamais l'appareil.
+    @State private var destination: SharedLocationJourney?
+    @State private var choosingDestination = false
     @StateObject private var places = LocationPlaceNamer()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -53,8 +58,11 @@ struct ShareMyLocationSheet: View {
 
     init(recipients: [ShareMyLocationRecipient], center: SharedLocationSharingCenter = SharedLocationSharingHolder.center(),
          recents: ShareRecentRecipientsProviding = ShareRecentRecipientsStore.current(),
-         origin: SharedLocationShareOrigin = .spontaneous) {
+         origin: SharedLocationShareOrigin = .spontaneous,
+         journeys: SharedLocationJourneyStore = SharedLocationSharingHolder.journeys()) {
         self.recipients = recipients
+        self.journeys = journeys
+        _destination = State(initialValue: journeys.current)
         _precision = State(initialValue: origin.preselectedPrecision)
         self.recentStore = recents
         _recents = State(initialValue: recipients.count > 1 ? recents.recent() : [])
@@ -82,6 +90,12 @@ struct ShareMyLocationSheet: View {
                 ShareMyLocationSettingsSheet(precision: $precision, notify: $notify, battery: $battery,
                                              chosenNames: chosenNames, offersOptions: offersOptions)
             }
+            .sheet(isPresented: $choosingDestination) {
+                LocationPickerView(accentColor: MeeshyColors.brandPrimaryHex) { place in
+                    destination = SharedLocationJourney(place: place, now: Date())
+                    choosingDestination = false
+                }
+            }
             .confirmationDialog(ShareMyLocationCopy.replacePointTitle, isPresented: asksToReplacePoint,
                                 titleVisibility: .visible, presenting: askedReplacement) { asked in
                 Button(ShareMyLocationCopy.replacePointConfirm) { Task { await share(replacing: asked) } }
@@ -105,17 +119,27 @@ struct ShareMyLocationSheet: View {
                 ShareMyLocationRecipientPicker(recipients: recipients, recents: recents, chosen: chosen,
                                                onToggle: { chosen.formSymmetricDifference([$0]) }) {
                     if choosingPoint { ShareMyLocationPointCard(precision: precision, viewport: $pointViewport) }
+                    arrivalNote
                 }
             }
         case .form(listsPeople: false):
             scrolling {
                 if choosingPoint { ShareMyLocationPointCard(precision: precision, viewport: $pointViewport) }
+                arrivalNote
                 MeeshyNote(ShareMyLocationCopy.visibleWithin(names: chosenNames,
                                                              meters: LocationMapRules.visibleRadiusMeters(for: precision),
                                                              locale: locale),
                            lead: .systemImage("eye"))
                 MeeshyNote(ShareMyLocationCopy.footnote, lead: MeeshyNoteLead.none)
             }
+        }
+    }
+
+    /// L'heure d'arrivée ne se sert qu'en précision exacte : la feuille le dit quand la précision choisie la cache.
+    @ViewBuilder
+    private var arrivalNote: some View {
+        if ShareMyLocationArrivalChip.warnsExactOnly(destination: destination, precision: precision) {
+            MeeshyNote(ShareMyLocationArrivalCopy.exactOnly, lead: .systemImage("flag.checkered"))
         }
     }
 
@@ -190,10 +214,17 @@ struct ShareMyLocationSheet: View {
             shareTitle: ShareMyLocationCopy.send(count: recipients.count > 1 ? chosen.count : 0),
             isPending: center.isBusy,
             disabledReason: shareDisabledReason,
-            onDuration: { chosenTerm = $0 },
+            arrival: offersArrival ? ShareMyLocationArrivalChip.chip(destination: destination) : nil,
+            onDuration: {
+                chosenTerm = $0
+                destination = nil
+            },
             onSettings: { showsSettings = true },
             onShare: {
                 if choosingPoint { sharePoint() } else { Task { await share() } }
+            },
+            onArrival: {
+                if destination == nil { choosingDestination = true } else { destination = nil }
             }
         )
     }
@@ -201,7 +232,12 @@ struct ShareMyLocationSheet: View {
     /// Le terme choisi tant que la règle l'autorise : un « jusqu'à ce que j'arrête » que la sélection ne permet plus
     /// (une personne non-Sang ajoutée) redevient 1 heure.
     private var duration: SharedLocationShareTerm {
-        ShareMyLocationTermRule.effective(chosenTerm, opens: opensUntilStopped)
+        ShareMyLocationArrivalChip.term(ShareMyLocationTermRule.effective(chosenTerm, opens: opensUntilStopped),
+                                        destination: offersArrival ? destination : nil)
+    }
+
+    private var offersArrival: Bool {
+        ShareMyLocationArrivalChip.isOffered(served: center.servesArrival, choosingPoint: choosingPoint)
     }
 
     private var opensUntilStopped: Bool {
@@ -249,6 +285,8 @@ struct ShareMyLocationSheet: View {
     }
 
     private func share(replacing asked: SharedLocationPointReplacement? = nil) async {
+        let previousJourney = journeys.current
+        beginJourney()
         let targets = recipients.filter { chosen.contains($0.userId) }
         let offers = center.servesShareOptions != false
         var sent: [String] = []
@@ -256,6 +294,7 @@ struct ShareMyLocationSheet: View {
             if let problem = await center.share(with: target.userId, precision: precision, term: duration,
                                                 notify: offers && notify, battery: offers ? battery : nil,
                                                 replacing: asked) {
+                restoreJourney(previousJourney)
                 recentStore.record(sent)
                 guard problem != .locationDenied else {
                     denial = ShareMyLocationDenial(isDenied: true)
@@ -279,6 +318,21 @@ struct ShareMyLocationSheet: View {
         dismiss()
     }
 
+    /// La feuille montre le trajet en cours, et « Partager » le pose tel qu'elle le montre AVANT le premier envoi : sa
+    /// position part avec l'arrivée. Retirer la destination puis partager clôt le trajet pour tout le partage.
+    private func beginJourney() {
+        if offersArrival, let destination {
+            journeys.begin(destination)
+        } else {
+            journeys.end()
+        }
+    }
+
+    /// Un partage refusé ne laisse aucun trajet que personne n'a obtenu : celui d'avant revient, s'il reste un partage.
+    private func restoreJourney(_ previous: SharedLocationJourney?) {
+        if let previous, center.roster.hasRecipients { journeys.begin(previous) } else { journeys.end() }
+    }
+
     /// Le point se partage d'un geste, en mise à jour optimiste : la feuille se ferme aussitôt, et un refus revient en
     /// message. Aucun relevé n'est demandé à l'appareil.
     private func sharePoint() {
@@ -290,6 +344,7 @@ struct ShareMyLocationSheet: View {
         let memory = self.recentStore
         let precision = self.precision
         let duration = self.duration
+        journeys.end()
         HapticFeedback.success()
         dismiss()
         Task { @MainActor in
@@ -352,7 +407,10 @@ struct ShareMyLocationSettingsSheet: View {
 
     private var precisionSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
-            MeeshySectionHeader(title: ShareMyLocationCopy.precisionTitle)
+            MeeshyInfoNoted(note: ShareMyLocationNotes.visibility(names: chosenNames, precision: precision, locale: locale),
+                            openNoteID: $openNoteID) {
+                MeeshySectionHeader(title: ShareMyLocationCopy.precisionTitle)
+            }
             MeeshyStepper(
                 value: Self.precisions.firstIndex(of: precision) ?? 0,
                 range: 0...(Self.precisions.count - 1),
@@ -370,9 +428,6 @@ struct ShareMyLocationSettingsSheet: View {
                     precision = Self.precisions[index]
                 }
             )
-            MeeshyNote(ShareMyLocationCopy.visibleWithin(names: chosenNames, meters: LocationMapRules.visibleRadiusMeters(for: precision),
-                                                         locale: locale),
-                       lead: .systemImage("eye"))
             if let name = chosenNames.first, chosenNames.count == 1 {
                 MeeshyInfoNoted(note: ShareLocationWording.explainNote, openNoteID: $openNoteID) {
                     MeeshyNote(ShareLocationWording.explain(name: name), lead: MeeshyNoteLead.none)
@@ -383,15 +438,82 @@ struct ShareMyLocationSettingsSheet: View {
 
     private var optionsSection: some View {
         MeeshyGroupCard(surface: .glass, layout: .group) {
-            MeeshyToggleRow(ShareMyLocationCopy.notify(names: chosenNames), systemImage: "bell",
-                            subtitle: ShareMyLocationCopy.notifyDetail(count: chosenNames.count),
-                            accessory: .toggle(isOn: notify), action: { notify.toggle() })
-                .accessibilityIdentifier("sharedLocation.share.notify")
-            MeeshyToggleRow(ShareMyLocationCopy.battery, systemImage: "battery.50",
-                            subtitle: ShareMyLocationCopy.batteryDetail, accessory: .toggle(isOn: battery),
-                            showsDivider: true, action: { battery.toggle() })
-                .accessibilityIdentifier("sharedLocation.share.battery")
+            ShareMyLocationNotedToggle(note: ShareMyLocationNotes.notify(count: chosenNames.count), openNoteID: $openNoteID) {
+                MeeshyToggleRow(ShareMyLocationCopy.notify(names: chosenNames), systemImage: "bell",
+                                accessory: .toggle(isOn: notify), action: { notify.toggle() })
+                    .accessibilityIdentifier("sharedLocation.share.notify")
+            }
+            ShareMyLocationNotedToggle(note: ShareMyLocationNotes.battery, openNoteID: $openNoteID) {
+                MeeshyToggleRow(ShareMyLocationCopy.battery, systemImage: "battery.50", accessory: .toggle(isOn: battery),
+                                showsDivider: true, action: { battery.toggle() })
+                    .accessibilityIdentifier("sharedLocation.share.battery")
+            }
         }
+    }
+}
+
+/// Une option du partage et son (i) au bout de la ligne (#24855) : la ligne se touche tout entière, le (i) reste un
+/// bouton à côté d'elle — jamais dedans —, et la note se déplie sous la ligne.
+struct ShareMyLocationNotedToggle<Row: View>: View {
+    let note: MeeshyInfoNote
+    @Binding var openNoteID: String?
+    @ViewBuilder let row: () -> Row
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+
+    var body: some View {
+        let isExpanded = openNoteID == note.id
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                row()
+                MeeshyInfoNoteButton(note: note, isExpanded: isExpanded) {
+                    let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+                    meeshyWithAnimation(MeeshyAnimation.springFast, reduceMotion: reduce) {
+                        openNoteID = MeeshyInfoNote.toggled(open: openNoteID, tapped: note.id)
+                    }
+                }
+                .padding(.trailing, MeeshySpacing.xs)
+            }
+            if isExpanded {
+                Text(verbatim: note.text)
+                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .regular))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, MeeshySpacing.lg)
+                    .padding(.bottom, MeeshySpacing.sm)
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+            }
+        }
+        .accessibilityAction(.escape) {
+            openNoteID = MeeshyInfoNote.closed(open: openNoteID, closing: note.id)
+        }
+    }
+}
+
+/// Les explications des réglages du partage, derrière leur (i) (#24855). Le nom accessible du (i) est la QUESTION :
+/// trois (i) sur la feuille se distinguent à l'oreille.
+enum ShareMyLocationNotes {
+    static func visibility(names: [String], precision: SharedLocationPrecision, locale: Locale) -> MeeshyInfoNote {
+        MeeshyInfoNote(
+            question: String(localized: "locationMap.share.precision.question", defaultValue: "Que verra-t-on de ma position ?", bundle: .main),
+            text: ShareMyLocationCopy.visibleWithin(names: names, meters: LocationMapRules.visibleRadiusMeters(for: precision), locale: locale)
+        )
+    }
+
+    static func notify(count: Int) -> MeeshyInfoNote {
+        MeeshyInfoNote(
+            question: String(localized: "locationMap.share.notify.question", defaultValue: "Comment sont-ils prévenus ?", bundle: .main),
+            text: ShareMyLocationCopy.notifyDetail(count: count)
+        )
+    }
+
+    static var battery: MeeshyInfoNote {
+        MeeshyInfoNote(
+            question: String(localized: "locationMap.share.battery.question", defaultValue: "Combien de temps ma batterie est-elle partagée ?",
+                             bundle: .main),
+            text: ShareMyLocationCopy.batteryDetail
+        )
     }
 }
 

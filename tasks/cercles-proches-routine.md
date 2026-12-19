@@ -3871,3 +3871,54 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   couleurs d'accent, vertes.
 - Prochain : #24709 émetteur (feuille « Jusqu'à l'arrivée », `MKDirections`, envoi sur `acceptsArrival`), puis sa
   Live Activity et le push APNs `liveactivity` ; #24710 Android ; #23359 attend sa décision d'échéance.
+
+## 2026-12-19 — reprise de 10 h 30 UTC (demande de Jacques) : un Bring arrêté en silence se tait jusqu'au bout (#22460)
+
+- #24709 et #24710 étaient réservées par des branches vivantes (10 h 23 et 10 h 25) : lot pris, #22460
+  (`lot-libre.mjs` : LIBRE). Son point 3 (une sonnerie arrivée après son arrêt ne sonne pas) est déjà soldé par #23954
+  sur iOS et Android et par le `ended` du web.
+- Point 1 : après un arrêt silencieux (blocage par le destinataire, réception coupée), l'annulation de l'expéditeur
+  rendait 404 et lui apprenait donc qu'il s'était passé quelque chose. Une marque `bring:silence:<id>`, posée par
+  `settle` et lisible par l'expéditeur seul jusqu'à `expiresAt`, lui rend 200 sans rien annoncer ; le destinataire et
+  un tiers gardent 404 ; une marque illisible se sert comme son absence (404) ; un arrêt annoncé ne la pose pas.
+- Point 2 : une lecture de « Recevoir des Bring » en panne ferme toujours, et se journalise
+  (`Bring reception preferences unreadable`).
+- Serveur seul : les trois clients traitent déjà 200 et 404 de la même façon. Témoins : 9 cas
+  (`bring-arret-silencieux-22460.test.ts`), deux suites voisines nomment la marque au lieu de la taire.
+- Audit adversarial : deux oracles trouvés et fermés dans le lot — la marque se CONSOMME (une seconde annulation
+  rend 404 comme à l'ordinaire) et porte « a sonné » (les appareils de l'expéditeur reçoivent le même `bring:stopped`
+  qu'à l'ordinaire) ; posée AVANT l'effacement de l'état, jamais sur un Bring échu. Hors lot : le renvoi révèle encore
+  le blocage (#24869) ; trois courses à la milliseconde restent à fermer (#24876).
+- Prochain : #24869, #24876 ; #24709 / #24710 si leurs branches se taisent ; #23359 attend sa décision d'échéance.
+
+## 2026-12-19 — 10 h 30 UTC, à la demande de Jacques : Android lit l'heure d'arrivée d'un proche (#24710, moitié lecteur)
+
+- Moitié LECTEUR de #24710 sur Android, iso de #24806 iOS. L'émetteur iOS (#24709) est mené par une autre session.
+- `:core:model` : `SharedLocationArrival` (bornée comme la passerelle, lue depuis un `JsonElement` brut pour qu'une
+  arrivée illisible ne fasse jamais tomber la position) et sa règle `shown` (minute entamée, jamais négative, rien sur
+  une position de cinq minutes ou plus). Le magasin remplace l'entrée entière : un envoi sans `arrival` l'efface.
+- Fiche de la carte : pastille « 12 min » (ou « Arrive ») après le temps restant ; TalkBack lit « Arrive dans 12 min ·
+  850 m » sur la fiche et sur l'épingle. Cinq clés iOS adoptées, sept langues.
+- Témoins : `SharedLocationArrivalTest` (5) et trois cas de `PersonLocationCardTest` (Robolectric, prouvés par la CI).
+  `jvm-check` relation : 224 témoins, 0 échec.
+- Reste de #24710 : l'émetteur (« Jusqu'à l'arrivée », ETA sur l'appareil) et le Live Update Android 16.
+
+## 2026-12-19 — réveil de 09 h 13 UTC (repris à 10 h 23 à la demande de Jacques) : iOS partage « jusqu'à l'arrivée » (#24709)
+
+- Reprise : #24823 (garde SDK qui ne connaissait pas `arrival`) fusionnée à 10 h 14 par une autre session. Lot pris
+  à la demande de Jacques (« Complète et crée les PRs liées ») : la moitié ÉMETTEUR de #24709 ; #24710 (Android) est
+  tenu par une autre branche (`claude/cercles-arrivee-android`), cédé.
+- SDK : `SharedLocationArrivalEstimate` (entiers arrondis et plafonnés comme le schéma), porté par `SharedLocationFix`
+  et `SharedLocationStartRequest` ; `acceptsArrival` lu sur `/locations/mine`.
+- App : `SharedLocationArrivalTaggingEmitter`, posé devant l'émetteur du mouvement, joint l'ETA MapKit calculée sur
+  l'appareil ; `INVALID` ⇒ le relevé repart sans la clé ; arrivée vécue et précise (relevé vu hors du rayon, précision
+  sous 100 m) ⇒ chaque personne est arrêtée par « Arrêter » (retrait en attente rejoué hors ligne). Le trajet se clôt
+  dès que l'appareil cesse de suivre sa position. Feuille : puce « Jusqu'à l'arrivée » sur `acceptsArrival`, 8 h au
+  plus, note « position exacte seulement ». Sept clés, sept langues.
+- Audit adversarial : deux bloquants (trajet périmé réutilisé ; arrêt raté à l'arrivée jamais rejoué) et trois
+  constats (fausse arrivée, MapKit attendu sous le verrou, aucun recul après échec) corrigés dans le lot. Restent :
+  arrêter TOUT le partage à l'arrivée (lecture du critère de l'issue) et la destination envoyée à Apple par MapKit.
+- `ios-xcodegen-sync.yml` est désactivé : les quatre fichiers neufs sont inscrits au pbxproj à la main (gardes
+  d'inscription vertes). Swift ne compile pas en conteneur : la preuve est `ios.yml` + `sdk-tests.yml` sur la PR.
+- Prochain : la Live Activity de #24709 (lecteur + push APNs `liveactivity`), issue de suivi ; #24710 Android chez
+  l'autre branche ; #23359 attend sa décision d'échéance.
