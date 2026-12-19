@@ -483,6 +483,12 @@ struct StoryReaderCover: ViewModifier {
         // la conversation, restée à sa place sous le plein écran.
         .modifier(StoryEdgeReturn(isEnabled: ContentFlowReturn.storyReturnsByEdge(
             coversConversation: coversConversation, routeIsEmpty: router.path.isEmpty)) { request = nil })
+        // #24812 — rien ne bouge pendant la lecture ; à la fermeture, les stories vues passent en fin de bandeau.
+        .onDisappear { [storyViewModel] in
+            if let settled = StoryTrayRules.settledOrder(storyViewModel.storyGroups, currentUserId: AuthManager.shared.currentUser?.id) {
+                storyViewModel.storyGroups = settled
+            }
+        }
     }
 
     private var replyHandler: ((ReplyContext) -> Void)? {
