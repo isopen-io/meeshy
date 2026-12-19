@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
@@ -152,9 +154,14 @@ class ComposerRecordingBarTest {
         haptics: HapticSink? = null,
         configuration: ComposerConfiguration = ComposerConfiguration.CONVERSATION,
         tray: TrayGateway? = null,
+        direction: LayoutDirection = LayoutDirection.Ltr,
     ) {
         MeeshyTheme(darkTheme = false) {
-            CompositionLocalProvider(LocalMeeshyHapticSink provides haptics, LocalComposerVoiceRecorder provides { take }) {
+            CompositionLocalProvider(
+                LocalMeeshyHapticSink provides haptics,
+                LocalComposerVoiceRecorder provides { take },
+                LocalLayoutDirection provides direction,
+            ) {
                 ChatComposer(
                     draft = draft, draftRevision = 0, isEditing = false,
                     // La porte de la passerelle (`ChatBottomBarHost`) : le texte suffit, même quand une pièce se prépare.
@@ -246,6 +253,40 @@ class ComposerRecordingBarTest {
         assertThat(take.finished).isEqualTo(0)
         assertThat(take.session.isRecording).isFalse()
         compose.onNodeWithTag(COMPOSER_HOLD_CAPSULE_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `I1 right to left, the cancel hint sits at the end edge and sliding there cancels, the release sending nothing`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take, direction = LayoutDirection.Rtl) }
+        holdMic(take)
+
+        val plate = compose.onNodeWithTag(COMPOSER_HOLD_CAPSULE_TAG).getBoundsInRoot()
+        val hint = compose.onNodeWithContentDescription(string(UiR.string.composer_recording_slide_to_cancel)).getBoundsInRoot()
+        assertThat(hint.right.value).isLessThan((plate.left.value + plate.right.value) / 2f)
+
+        compose.onRoot().performTouchInput { moveBy(Offset(-width.toFloat(), 0f)) }
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+
+        assertThat(take.cancelled).isEqualTo(1)
+        assertThat(take.finished).isEqualTo(0)
+    }
+
+    @Test
+    fun `I1 right to left, sliding toward the start edge does not cancel, and the release sends`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take, direction = LayoutDirection.Rtl) }
+        holdMic(take)
+
+        compose.onRoot().performTouchInput { moveBy(Offset(width.toFloat(), 0f)) }
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+
+        assertThat(take.cancelled).isEqualTo(0)
+        assertThat(take.finished).isEqualTo(1)
     }
 
     @Test

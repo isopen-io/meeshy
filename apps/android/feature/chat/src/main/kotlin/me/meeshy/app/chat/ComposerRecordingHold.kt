@@ -31,11 +31,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.LayoutDirection
 import kotlin.coroutines.cancellation.CancellationException
 import me.meeshy.sdk.model.composer.ComposerHoldCapsuleLaw
 import me.meeshy.sdk.model.composer.ComposerVoiceBandLaw
 import me.meeshy.sdk.model.composer.RecordingGestureEffect
+import me.meeshy.sdk.model.accessibility.ReadingDirection
 import me.meeshy.sdk.model.composer.RecordingGestureTrack
 import me.meeshy.sdk.model.waveform.VoiceRecordingSession
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -76,7 +79,8 @@ internal fun Modifier.composerMicHoldDoor(state: ComposerHoldState?): Modifier =
  * le micro quitte le champ dès que la prise démarre, et un geste posé sur un nœud retiré s'arrêterait sans jamais rendre
  * son relâcher. Un appui parti du micro, hors prise, est pris dès la passe initiale ([RecordingGestureTrack.claims]) ; tout
  * autre doigt est laissé au champ et aux boutons. Le système qui reprend le geste (annulation) verrouille la prise plutôt
- * que de l'envoyer.
+ * que de l'envoyer. Le doigt se lit dans le sens de la LECTURE : en RTL, le bord de fin — celui qui annule, où la plaque
+ * pose « Glisser pour annuler » — est le bord gauche.
  */
 @Composable
 internal fun rememberComposerHoldArea(
@@ -88,6 +92,7 @@ internal fun rememberComposerHoldArea(
     val recording by rememberUpdatedState(isRecording)
     val recorded by rememberUpdatedState(recordedSeconds)
     val play by rememberUpdatedState(onEffect)
+    val rtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
     return remember(state) {
         fun advance(step: RecordingGestureTrack.Step) {
             state.track = step.track
@@ -106,13 +111,15 @@ internal fun rememberComposerHoldArea(
                     if (!RecordingGestureTrack.claims(startsOnMic = startsOnMic, isRecording = recording)) return@awaitEachGesture
                     down.consume()
                     val left = state.rowOrigin.x
-                    advance(state.track.press(startX = at.x / density, rowStart = left / density, rowEnd = (left + state.rowWidth) / density))
+                    val right = left + state.rowWidth
+                    val startX = RecordingGestureTrack.readingX(screenX = at.x, rowStart = left, rowEnd = right, rtl = rtl)
+                    advance(state.track.press(startX = startX / density, rowStart = left / density, rowEnd = right / density))
                     val lifted = try {
                         followUntilLift(down.id) { moved ->
                             // En coordonnées de fenêtre : la bande qui monte au-dessus de la rangée déplace son origine
                             // sous le doigt, et un repère local mangerait la translation du verrou (iOS : espace global).
                             val delta = moved + state.rowOrigin - at
-                            advance(state.track.drag(dx = delta.x / density, dy = delta.y / density))
+                            advance(state.track.drag(dx = ReadingDirection.readingDelta(delta.x, rtl) / density, dy = delta.y / density))
                         }
                     } catch (cancelled: CancellationException) {
                         advance(state.track.interrupt())
