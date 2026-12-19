@@ -62,6 +62,7 @@ struct ShareMyLocationSheet: View {
          journeys: SharedLocationJourneyStore = SharedLocationSharingHolder.journeys()) {
         self.recipients = recipients
         self.journeys = journeys
+        _destination = State(initialValue: journeys.current)
         _precision = State(initialValue: origin.preselectedPrecision)
         self.recentStore = recents
         _recents = State(initialValue: recipients.count > 1 ? recents.recent() : [])
@@ -284,8 +285,8 @@ struct ShareMyLocationSheet: View {
     }
 
     private func share(replacing asked: SharedLocationPointReplacement? = nil) async {
+        let previousJourney = journeys.current
         beginJourney()
-        defer { if !center.roster.hasRecipients { journeys.end() } }
         let targets = recipients.filter { chosen.contains($0.userId) }
         let offers = center.servesShareOptions != false
         var sent: [String] = []
@@ -293,6 +294,7 @@ struct ShareMyLocationSheet: View {
             if let problem = await center.share(with: target.userId, precision: precision, term: duration,
                                                 notify: offers && notify, battery: offers ? battery : nil,
                                                 replacing: asked) {
+                restoreJourney(previousJourney)
                 recentStore.record(sent)
                 guard problem != .locationDenied else {
                     denial = ShareMyLocationDenial(isDenied: true)
@@ -316,14 +318,19 @@ struct ShareMyLocationSheet: View {
         dismiss()
     }
 
-    /// « Partager » avec une destination pose le trajet AVANT le premier envoi : sa position part avec l'arrivée. Sans
-    /// destination, un trajet en cours continue pour la personne ajoutée ; sans partage en cours, il n'en reste aucun.
+    /// La feuille montre le trajet en cours, et « Partager » le pose tel qu'elle le montre AVANT le premier envoi : sa
+    /// position part avec l'arrivée. Retirer la destination puis partager clôt le trajet pour tout le partage.
     private func beginJourney() {
         if offersArrival, let destination {
             journeys.begin(destination)
-        } else if !center.roster.hasRecipients {
+        } else {
             journeys.end()
         }
+    }
+
+    /// Un partage refusé ne laisse aucun trajet que personne n'a obtenu : celui d'avant revient, s'il reste un partage.
+    private func restoreJourney(_ previous: SharedLocationJourney?) {
+        if let previous, center.roster.hasRecipients { journeys.begin(previous) } else { journeys.end() }
     }
 
     /// Le point se partage d'un geste, en mise à jour optimiste : la feuille se ferme aussitôt, et un refus revient en

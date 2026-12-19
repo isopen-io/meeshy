@@ -152,13 +152,34 @@ final class SharedLocationArrivalEmitterTests: XCTestCase {
 
     func test_reachingTheDestination_sendsTheLastFixWithoutArrival_endsTheJourney_andStopsTheShare() async throws {
         let rig = makeRig()
+        _ = await rig.sut.update(try fix())
 
         _ = await rig.sut.update(try fix(48.8740, 2.2952))
 
-        XCTAssertEqual(rig.inner.updates, [try fix(48.8740, 2.2952)])
+        XCTAssertEqual(rig.inner.updates.map { $0.arrival != nil }, [true, false])
+        XCTAssertEqual(rig.inner.updates.last, try fix(48.8740, 2.2952))
         XCTAssertNil(rig.journeys.current)
         XCTAssertEqual(rig.arrivals.count, 1)
-        XCTAssertTrue(rig.estimator.asked.isEmpty)
+    }
+
+    func test_aDestinationChosenWhereIAlreadyAm_neverStopsTheShare() async throws {
+        let rig = makeRig()
+
+        _ = await rig.sut.update(try fix(48.8740, 2.2952))
+        _ = await rig.sut.update(try fix(48.8739, 2.2951))
+
+        XCTAssertEqual(rig.arrivals.count, 0)
+        XCTAssertNotNil(rig.journeys.current)
+    }
+
+    func test_anImpreciseFixNearTheDestination_isNotAnArrival() async throws {
+        let rig = makeRig()
+        _ = await rig.sut.update(try fix())
+
+        _ = await rig.sut.update(try XCTUnwrap(SharedLocationFix(latitude: 48.8740, longitude: 2.2952, accuracy: 800)))
+
+        XCTAssertEqual(rig.arrivals.count, 0)
+        XCTAssertNotNil(rig.journeys.current)
     }
 
     func test_aJourneyOlderThanEightHours_isOver_andNoArrivalLeaves() async throws {

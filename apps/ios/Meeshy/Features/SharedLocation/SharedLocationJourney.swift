@@ -25,7 +25,13 @@ nonisolated struct SharedLocationJourney: Equatable, Sendable {
         self.until = now.addingTimeInterval(Self.longest)
     }
 
+    /// Arrivé : un relevé assez PRÉCIS pour l'affirmer, dans le rayon. Un relevé flou dont le centre tombe près de la
+    /// destination ne coupe jamais le partage.
     func isReached(by fix: SharedLocationFix) -> Bool {
+        isNear(fix) && (fix.accuracy ?? .infinity) <= Self.reachedWithinMeters
+    }
+
+    func isNear(_ fix: SharedLocationFix) -> Bool {
         fix.distance(to: destination) <= Self.reachedWithinMeters
     }
 
@@ -99,11 +105,15 @@ protocol SharedLocationArrivalEstimating: AnyObject {
 }
 
 /// L'estimation par `MKDirections.calculateETA`, calculée sur l'appareil : ni ma position ni ma destination ne passent
-/// par la passerelle pour cela. Un échec (hors ligne, aucun itinéraire) rend l'estimation précédente vieillie, sinon rien.
+/// par la passerelle pour cela (l'itinéraire, lui, se demande à Apple, comme le sélecteur de lieu). Seul le PREMIER
+/// itinéraire d'un trajet s'attend, au geste « Partager » ; les suivants se rafraîchissent à côté, sans retenir l'envoi
+/// (ni donc « Arrêter », qui attend le même verrou). Un échec se retient une minute avant de redemander.
 @MainActor
 final class MapKitSharedLocationArrivalEstimator: SharedLocationArrivalEstimating {
     private let now: () -> Date
     private var last: SharedLocationArrivalRoutePolicy.Routed?
+    private var lastAttempt: Date?
+    private var refreshing: Task<Void, Never>?
 
     nonisolated deinit {}
 
@@ -114,12 +124,26 @@ final class MapKitSharedLocationArrivalEstimator: SharedLocationArrivalEstimatin
     func estimate(from fix: SharedLocationFix, to journey: SharedLocationJourney) async -> SharedLocationArrivalEstimate? {
         let at = now()
         let known = last?.journey == journey ? last : nil
-        guard SharedLocationArrivalRoutePolicy.needsRoute(from: fix, to: journey, now: at, last: known) else {
-            return known.flatMap { SharedLocationArrivalRoutePolicy.aged($0, now: at) }
+        let aged = known.flatMap { SharedLocationArrivalRoutePolicy.aged($0, now: at) }
+        guard SharedLocationArrivalRoutePolicy.needsRoute(from: fix, to: journey, now: at, last: known),
+              !recentlyAttempted(at), refreshing == nil else { return aged }
+        lastAttempt = at
+        guard known != nil else { return await settle(route(from: fix, to: journey), from: fix, to: journey, at: at) }
+        refreshing = Task { [weak self] in
+            guard let self else { return }
+            _ = self.settle(await self.route(from: fix, to: journey), from: fix, to: journey, at: at)
+            self.refreshing = nil
         }
-        guard let routed = await route(from: fix, to: journey) else {
-            return known.flatMap { SharedLocationArrivalRoutePolicy.aged($0, now: at) }
-        }
+        return aged
+    }
+
+    private func recentlyAttempted(_ at: Date) -> Bool {
+        lastAttempt.map { at.timeIntervalSince($0) < SharedLocationArrivalRoutePolicy.refreshAfter } ?? false
+    }
+
+    private func settle(_ routed: SharedLocationArrivalEstimate?, from fix: SharedLocationFix, to journey: SharedLocationJourney,
+                        at: Date) -> SharedLocationArrivalEstimate? {
+        guard let routed else { return nil }
         last = .init(estimate: routed, at: at, from: fix, journey: journey)
         return routed
     }

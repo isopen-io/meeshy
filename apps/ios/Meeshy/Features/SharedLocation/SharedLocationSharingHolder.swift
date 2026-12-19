@@ -48,7 +48,7 @@ enum SharedLocationSharingHolder {
         current?.center.abandon()
         current?.journeys.end()
         let journeys = SharedLocationJourneyStore()
-        let arrival = SharedLocationArrivalStop()
+        let arrival = SharedLocationArrivalStop(journeys: journeys)
         let center = SharedLocationSharingCenter(
             emitter: SharedLocationArrivalTaggingEmitter(
                 inner: SharedLocationMotionTaggingEmitter(inner: SharedLocationSocketEmitter.shared, motion: SharedLocationMotionSource()),
@@ -67,7 +67,8 @@ enum SharedLocationSharingHolder {
                 .map { _ in () }
                 .eraseToAnyPublisher(),
             ownChanged: SharedLocationEvents.ownChanged,
-            served: { try await SharedLocationServedRead.answer { try await RelationsService.shared.ownSharedLocation() } }
+            served: { try await SharedLocationServedRead.answer { try await RelationsService.shared.ownSharedLocation() } },
+            stoppedFollowing: { journeys.end() }
         )
         arrival.center = center
         current = (userId, center, journeys)
@@ -75,39 +76,28 @@ enum SharedLocationSharingHolder {
     }
 }
 
-/// L'arrivée arrête le partage HORS du verrou du centre : elle est constatée pendant un envoi qui le tient encore.
+/// L'arrivée arrête le partage HORS du verrou du centre : elle est constatée pendant un envoi qui le tient encore. Un
+/// nouveau trajet posé entre-temps (un « Partager » passé avant elle) n'est jamais arrêté par l'arrivée du précédent.
 @MainActor
 final class SharedLocationArrivalStop {
     weak var center: SharedLocationSharingCenter?
+    private let journeys: SharedLocationJourneyStore
 
     nonisolated deinit {}
 
+    init(journeys: SharedLocationJourneyStore) {
+        self.journeys = journeys
+    }
+
     func fire() {
         guard let center else { return }
+        let journeys = self.journeys
         Task {
-            guard await center.stopForArrival() == nil else { return }
-            FeedbackToastManager.shared.showSuccess(ShareMyLocationArrivalCopy.arrived)
+            guard journeys.current == nil else { return }
+            switch await center.stopForArrival() {
+            case nil: FeedbackToastManager.shared.showSuccess(ShareMyLocationArrivalCopy.arrived)
+            case let problem?: FeedbackToastManager.shared.showNotice(ShareLocationWording.problem(problem))
+            }
         }
-    }
-}
-
-/// La relecture du partage servi a TROIS issues (#19928) : une réponse, une passerelle d'avant `GET /locations/mine`
-/// (`nil`), ou une panne (toute autre erreur, relevée). Seules les deux premières lèvent l'attente d'un appareil
-/// relancé : réduire la panne à « rien » le laissait publier toute la session à côté de l'appareil qui a repris.
-/// Une passerelle d'avant se reconnaît au « route inconnue » de Fastify (`Route GET:… not found`) : un 404 d'un
-/// intermédiaire (Traefik pendant un redéploiement, portail captif, proxy) est une panne (#20029).
-enum SharedLocationServedRead {
-    static func answer(_ read: () async throws -> SharedLocationOwnSnapshot) async throws -> SharedLocationOwnSnapshot? {
-        do {
-            return try await read()
-        } catch MeeshyError.server(404, let served) where isUnknownRoute(served) {
-            return nil
-        } catch APIError.serverError(404, let served?) where isUnknownRoute(served) {
-            return nil
-        }
-    }
-
-    private static func isUnknownRoute(_ served: String) -> Bool {
-        served.hasPrefix("Route GET:") && served.hasSuffix("not found")
     }
 }
