@@ -1,4 +1,5 @@
 import Foundation
+import MeeshySDK
 import MeeshyUI
 
 /// Ce que la carte sert à l'instant, hors du geste : le repos, la fiche d'une personne, ma fiche, une zone ouverte, une
