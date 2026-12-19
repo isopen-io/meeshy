@@ -1,9 +1,7 @@
 import XCTest
 @testable import MeeshySDK
 
-/// **Un genre d'outbox déclaré doit être ENFILÉ par un site de production**
-/// (#24817) — c'est la règle 8 des effets de message (`apps/ios/CLAUDE.md`,
-/// « un effet déclaré doit être MONTÉ ») portée à la file durable.
+/// **L'enfileur de la réaction d'un commentaire est NOMMÉ** (#24817).
 ///
 /// `OutboxKind.toggleLikeComment` a vécu déclaré, avec son payload et son
 /// dispatcher, et **aucun site de production ne l'enfilait** : hors ligne
@@ -17,10 +15,12 @@ import XCTest
 /// > chose. La question n'est pas « le dispatcher est-il juste ? » mais
 /// > **« qui ENFILE ce qu'il dispatche ? »**.
 ///
-/// **Limite ÉCRITE** : ce témoin ne garde que CE genre. Le balayage de la
-/// classe entière — chaque `OutboxKind` confronté à ses enfileurs de
-/// production, avec un inventaire DÉCLARÉ pour les genres qu'un autre chemin
-/// enfile — est un lot à lui seul : #24895.
+/// **Ce que ce témoin garde, et lui seul** : que l'enfileur est CE site-là —
+/// le dernier repli du transport, après le socket et le REST. La propriété de
+/// CLASSE — chaque `OutboxKind` confronté à ses enfileurs, avec deux
+/// inventaires déclarés pour ceux qu'un autre chemin sert et ceux que personne
+/// ne sert — est tenue par `OutboxKindEnqueuerInventoryGuardTests` (#24895),
+/// qui partage le même balayage (`OutboxEnqueuerSweep`).
 final class CommentReactionOutboxMountingGuardTests: XCTestCase {
 
     /// Le site attendu, nommé : c'est le dernier repli du transport, après le
@@ -28,7 +28,7 @@ final class CommentReactionOutboxMountingGuardTests: XCTestCase {
     private static let expectedHost = "apps/ios/Meeshy/Features/Main/Views/CommentHeartTransport.swift"
 
     func test_aProductionSiteEnqueuesTheCommentReactionKind() throws {
-        let hosts = try productionEnqueuers(of: "toggleLikeComment")
+        let hosts = try OutboxEnqueuerSweep().productionEnqueuers(of: "toggleLikeComment")
 
         XCTAssertFalse(
             hosts.isEmpty,
@@ -38,59 +38,5 @@ final class CommentReactionOutboxMountingGuardTests: XCTestCase {
             hosts.contains(Self.expectedHost),
             "l'enfileur attendu est \(Self.expectedHost) ; trouvés : \(hosts.sorted())"
         )
-    }
-
-    /// Le balayage PROUVE d'abord qu'il voit quelque chose : une garde
-    /// négative dont le corpus est vide reste verte, et « aucun site » aurait
-    /// alors la forme d'un verdict (`scripts/ci/lot-libre.mjs`, même leçon).
-    func test_theSweepSeesTheKindThatIsKnownToBeEnqueued() throws {
-        XCTAssertFalse(
-            try productionEnqueuers(of: "toggleLikePost").isEmpty,
-            "`.toggleLikePost` a des enfileurs connus : si le balayage n'en voit aucun, c'est LUI qui est cassé"
-        )
-    }
-
-    // MARK: - Balayage
-
-    /// Les fichiers de PRODUCTION de l'app iOS qui passent `kind` à un
-    /// `enqueue(`. Les commentaires sont dépouillés : un cycle précédent
-    /// retrouvait les commentaires des cycles antérieurs au lieu des sites.
-    private func productionEnqueuers(of kind: String) throws -> [String] {
-        try swiftSources(in: "apps/ios/Meeshy")
-            .filter { file in
-                file.source
-                    .split(separator: "\n", omittingEmptySubsequences: false)
-                    .filter { line in
-                        let trimmed = line.trimmingCharacters(in: .whitespaces)
-                        return !trimmed.hasPrefix("//") && !trimmed.hasPrefix("*") && !trimmed.hasPrefix("///")
-                    }
-                    .joined(separator: "\n")
-                    .range(of: "enqueue\\(\\s*\\.\(kind)\\b", options: .regularExpression) != nil
-            }
-            .map(\.relative)
-    }
-
-    private func repoRoot() -> URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-    }
-
-    private func swiftSources(in tree: String) throws -> [(relative: String, source: String)] {
-        let root = repoRoot()
-        guard let walker = FileManager.default.enumerator(
-            at: root.appendingPathComponent(tree),
-            includingPropertiesForKeys: nil
-        ) else { return [] }
-        return try walker.compactMap { $0 as? URL }
-            .filter { $0.pathExtension == "swift" }
-            .map { url in
-                (url.path.replacingOccurrences(of: root.path + "/", with: ""),
-                 try String(contentsOf: url, encoding: .utf8))
-            }
     }
 }
