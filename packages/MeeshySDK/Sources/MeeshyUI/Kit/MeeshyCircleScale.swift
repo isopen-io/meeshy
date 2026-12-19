@@ -282,14 +282,19 @@ extension MeeshyCircleScale {
                 AsyncRenderRow(id: $0, content: ladderRow(index: $0, recipe: recipe, rowHeight: rowHeight))
             }, content: asyncRenderRowContent)
         }
-        .background(alignment: .leading) {
-            Rectangle()
-                .fill(.quaternary)
-                .frame(width: CGFloat(MeeshyCircleScaleRecipe.ladderLineWidth))
-                .padding(.vertical, CGFloat(rowHeight / 2))
-                .padding(.leading, CGFloat((MeeshyCircleScaleRecipe.ladderNodeDiameter
-                                            - MeeshyCircleScaleRecipe.ladderLineWidth) / 2))
-                .accessibilityHidden(true)
+        .background(alignment: .topLeading) {
+            let link = MeeshyCircleScaleRecipe.ladderLink(rowHeight: rowHeight)
+            VStack(spacing: CGFloat(MeeshyCircleScaleRecipe.ladderNodeDiameter)) {
+                ForEach(0..<max(levels.count - 1, 0), id: \.self) { _ in
+                    Capsule()
+                        .fill(.quaternary)
+                        .frame(width: CGFloat(MeeshyCircleScaleRecipe.ladderLineWidth), height: CGFloat(link.length))
+                }
+            }
+            .padding(.top, CGFloat(link.firstOffset))
+            .padding(.leading, CGFloat((MeeshyCircleScaleRecipe.ladderNodeDiameter
+                                        - MeeshyCircleScaleRecipe.ladderLineWidth) / 2))
+            .accessibilityHidden(true)
         }
         return Group {
             if onSelect == nil {
@@ -343,7 +348,6 @@ extension MeeshyCircleScale {
                 Circle().fill(.quaternary)
                 Image(meeshySymbol: level.systemImage).foregroundStyle(.secondary)
             case .ahead:
-                Circle().fill(.background)
                 Circle().strokeBorder(.tertiary, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
                 Image(meeshySymbol: level.systemImage).foregroundStyle(.tertiary)
             }

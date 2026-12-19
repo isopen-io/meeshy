@@ -29,6 +29,15 @@ struct UnifiedMapPersonFace: Equatable {
         return Dictionary(finished + located, uniquingKeysWith: { _, sharing in sharing })
     }
 
+    /// Les visages des amis dont je ne connais que la dernière position (#24949) : VoiceOver dit depuis quand.
+    static func known(_ pins: [LocationKnownPin], now: Date) -> [String: UnifiedMapPersonFace] {
+        Dictionary(pins.map { pin in
+            (pin.id, UnifiedMapPersonFace(
+                name: pin.name, avatarURL: pin.avatarURL, ring: pin.ring,
+                spoken: LocationKnownWording.spoken(name: pin.name, age: LocationKnownAge.text(since: pin.at, now: now))))
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// Le contour de story d'une personne (#21406) : celui que l'hôte sert quand il en sert un, sinon celui du rail de
     /// stories de l'application. Aucune porte n'a à le connaître pour qu'il paraisse.
     static func storyState(given: @escaping (String) -> StoryRingState,

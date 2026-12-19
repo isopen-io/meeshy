@@ -113,7 +113,7 @@ enum LiveLocationAlsoInConversationsCopy {
             question: String(localized: "locationMap.share.alsoInConversations.question",
                              defaultValue: "Qu'arrive-t-il dans nos conversations ?", bundle: .main),
             text: String(localized: "locationMap.share.alsoInConversations.answer",
-                         defaultValue: "La carte en direct, pour la durée choisie, sauf en conversation chiffrée.",
+                         defaultValue: "La carte en direct arrive dans vos conversations, sauf si elles sont chiffrées.",
                          bundle: .main)
         )
     }

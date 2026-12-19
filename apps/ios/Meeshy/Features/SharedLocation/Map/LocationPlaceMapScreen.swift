@@ -7,7 +7,44 @@ import MeeshyUI
 /// une publication, un réel, un commentaire — s'ouvre sur la base `LocationMapCanvas`, avec ma position, les contrôles
 /// de toutes les cartes (fond, ma position, boussole) et la fiche du lieu : son nom, son adresse, ses coordonnées,
 /// « Ouvrir dans Plans » et « Itinéraire » (qui propose les apps de navigation, comme la carte d'une personne).
+///
+/// Depuis #24950, ce lieu s'ouvre sur LA CARTE UNIFIÉE : la même que le bouton carte du Feed et de Chats, posée sur le
+/// lieu, avec le rail des amis, les boutons de la carte et « ma position ». La porte décide ; l'écran d'avant reste le
+/// repli (`LocationPlaceLegacyMap`).
 struct LocationPlaceMapScreen: View {
+    let latitude: Double
+    let longitude: Double
+    var placeName: String?
+    var address: String?
+    var accentColor: String = MeeshyColors.brandPrimaryHex
+    var senderName: String?
+
+    init(latitude: Double, longitude: Double, placeName: String? = nil, address: String? = nil,
+         accentColor: String = MeeshyColors.brandPrimaryHex, senderName: String? = nil) {
+        self.latitude = latitude
+        self.longitude = longitude
+        self.placeName = placeName
+        self.address = address
+        self.accentColor = accentColor
+        self.senderName = senderName
+    }
+
+    var body: some View {
+        let opening = UnifiedMapOpening.sharedPlace(
+            UnifiedMapSharedPlace(latitude: latitude, longitude: longitude, name: placeName, address: address,
+                                  senderName: senderName, accentColor: accentColor))
+        let context = UnifiedMapDoorContext(isUnified: UnifiedMapDoor.isUnified())
+        if UnifiedMapDoor.destination(opening, context: context) == .legacy {
+            LocationPlaceLegacyMap(latitude: latitude, longitude: longitude, placeName: placeName, address: address,
+                                   accentColor: accentColor, senderName: senderName)
+        } else {
+            UnifiedMapScreen(opening: opening, isPresented: true)
+        }
+    }
+}
+
+/// Le lieu sur la base `LocationMapCanvas`, tel qu'il s'ouvrait avant la carte unifiée : le repli de la porte.
+struct LocationPlaceLegacyMap: View {
     let latitude: Double
     let longitude: Double
     var placeName: String?
