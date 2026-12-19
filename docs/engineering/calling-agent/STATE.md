@@ -4998,3 +4998,32 @@ socket jusqu'au client.
 3. #23569 et #23558 attendent une décision produit.
 4. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
 5. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 153 — 2026-12-19 (#24815 : le pool ZMQ du traducteur ne journalise plus le texte d'une exception)
+
+- **Base** : `origin/dev` @ `7c6c8c670` (pas d'avance de `dev` avant la PR). **Branche** : `claude/determined-volta-1c7fhz`. `lot-libre.mjs 24815` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 152 (#24900) est fusionnée et #24828 est fermée. `dev-verte` est VERT (`9e6f6d57`).
+- **Livré** (`services/translator/src/services/zmq_pool/zmq_pool_manager.py`) :
+  - Les deux boucles de worker journalisent `type(e).__name__`. Elles tournent hors de toute tâche, et `shown()` y tairait tout.
+  - `_process_task` journalise `shown(str(e))`, évalué sous `_task_regime(task)`. C'est un `batch_scope` sur les membres du lot (ou sur la tâche seule), parce que la tâche externe d'un lot ne recopie pas `at_rest`.
+  - Compteurs, flux de contrôle et charges publiées sont inchangés.
+- **Tests** :
+  - `tests/test_zmq_pool_log_error_detail.py` : 7 témoins avec la sentinelle `SENTINELLE-24815-POOL`.
+  - `tests/test_zmq_pool_log_error_detail_qa.py` (QA) : 6 témoins (lots au repos, lot vide, contextvar qui ne survit pas à sa tâche).
+  - Rouge `a05b34e78` (5 failed / 2 passed), vert `778e4114b`, QA `e98063330`.
+  - Rejoué par l'orchestrateur : 5 rouges sur la source de `dev`, puis 22 passed sur la branche (lot + QA + `test_zmq_translation_error_detail`).
+- **QA** (`qa-regression`) : **favorable avec réserves mineures**, sans issue ouverte.
+  - Mutations : 14 sur 14 tuées avec les témoins QA. Sans eux, « `at_rest` lu sur la tâche externe » survivait.
+  - Un `at_rest` non booléen est jugé ordinaire : c'est la même règle que dans `translation_processor`, et on ne peut pas l'atteindre aujourd'hui.
+  - Si `str(e)` lève, `tasks_failed` n'est pas compté : c'était déjà le cas avant le lot.
+  - Les 2 rouges de `test_shutdown_report_bounded_after_cancel.py` viennent du Python 3.13 du conteneur. Ils sont verts en CI (Python 3.10, run 50490311368).
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR de ce cycle et la fermeture de #24815.
+1. #24796 (texte vide sur `/translate` : 400 au lieu de 500), #24795 (fixture de `test_23`), puis #24770 (même fuite côté passerelle).
+2. #24899 (mesure sous réseau lent), #24898.
+3. #23569 et #23558 attendent une décision produit.
+4. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+5. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
