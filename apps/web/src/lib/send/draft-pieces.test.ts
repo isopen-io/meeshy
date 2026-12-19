@@ -34,11 +34,11 @@ const recordsOf = (rows: Rows = new Map()): DeviceRecords & { readonly rows: Row
   },
 });
 
-const quotaRefusing = (rows: Rows = new Map()): DeviceRecords & { readonly rows: Rows } => ({
+const quotaRefusing = (errorName = 'QuotaExceededError', rows: Rows = new Map()): DeviceRecords & { readonly rows: Rows } => ({
   rows,
   load: async (key) => rows.get(key),
   save: async (key, value) => {
-    if (value !== undefined && key.startsWith('composer-draft-pieces:')) throw new DOMException('plein', 'QuotaExceededError');
+    if (value !== undefined && key.startsWith('composer-draft-pieces:')) throw new DOMException('plein', errorName);
     if (value === undefined) rows.delete(key);
     else rows.set(key, value);
   },
@@ -156,9 +156,21 @@ describe('aucune pièce d’un compte ne reparaît sous un autre (#19626)', () =
   test('un lecteur qui n’est plus connecté n’écrit rien sous sa portée', async () => {
     const records = recordsOf();
 
-    expect(await createDraftPiecesStore({ records, mayWrite: () => false }).save('u_ada', 'c-1', [photo()], OPEN)).toBe('withheld');
+    expect(await createDraftPiecesStore({ records, mayWrite: () => false }).save('u_ada', 'c-1', [photo()], OPEN)).toBe('unavailable');
 
     expect([...records.rows.keys()]).toEqual([]);
+  });
+
+  test('un rangement en vol qui s’exécute après un changement de compte ne touche pas au brouillon du compte quitté', async () => {
+    const records = recordsOf();
+    await createDraftPiecesStore({ records }).save('u_ada', 'c-1', [photo()], OPEN);
+
+    const afterSwitch = createDraftPiecesStore({ records, mayWrite: (scope) => scope === 'u_bob' });
+
+    expect(await afterSwitch.save('u_ada', 'c-1', [photo(), notes()], OPEN)).toBe('unavailable');
+
+    expect((await createDraftPiecesStore({ records }).load('u_ada', 'c-1')).map((piece) => piece.name)).toEqual(['plage.jpg']);
+    expect(records.rows.get(draftPiecesIndexKey('u_ada'))).toEqual({ 'c-1': 4 });
   });
 });
 
@@ -271,6 +283,14 @@ describe('le magasin est BORNÉ, et ce qui ne tient pas est dit', () => {
 
   test('le navigateur plein (QuotaExceededError) : dit, et rien de partiel ne reste', async () => {
     const records = quotaRefusing();
+
+    expect(await createDraftPiecesStore({ records }).save('u_1', 'c-1', [photo()], OPEN)).toBe('too-heavy');
+
+    expect([...records.rows.keys()].filter((key) => key.startsWith('composer-draft-pieces'))).toEqual([]);
+  });
+
+  test('le refus de place sous son nom historique (Firefox, `NS_ERROR_DOM_QUOTA_REACHED`) est un refus de place', async () => {
+    const records = quotaRefusing('NS_ERROR_DOM_QUOTA_REACHED');
 
     expect(await createDraftPiecesStore({ records }).save('u_1', 'c-1', [photo()], OPEN)).toBe('too-heavy');
 
