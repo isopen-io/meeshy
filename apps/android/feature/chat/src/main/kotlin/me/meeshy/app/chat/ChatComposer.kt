@@ -427,7 +427,7 @@ internal fun ChatComposer(
     // En prise, Envoyer et Retour emportent la prise, le texte et les pièces ENSEMBLE (I8, iOS `handleSend`) ; sous la
     // durée minimale rien ne part et l'appareil vibre (I11).
     fun sendRecording() {
-        if (!ComposerVoiceBandLaw.outlasts(voice.session.elapsedSeconds)) return haptics.error()
+        if (!ComposerVoiceBandLaw.outlasts(voice.session().elapsedSeconds)) return haptics.error()
         sendVoice()
     }
     fun sendFromLine() = if (voice.isRecording) sendRecording() else sendFromKeyboard()
