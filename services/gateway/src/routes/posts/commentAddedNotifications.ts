@@ -9,6 +9,11 @@
  * auteur du parent, auteur du post) passe par lui avant que rien ne parte, une
  * mention refusée n'est pas même persistée, et l'éventail des stories — dont
  * les destinataires ne sont pas énumérables ici — ne part pas.
+ *
+ * Une mention ne nomme que ce que `reachablePostMentions` admet pour le
+ * commentateur (#24762) : ni un compte en relation de blocage avec lui, ni un
+ * compte caché hors du contexte du post. Rend les comptes ÉCRITS — la seule
+ * liste dont la route puisse servir les noms.
  */
 
 import type { FastifyInstance } from 'fastify';
@@ -17,22 +22,27 @@ import type { MentionService } from '../../services/MentionService';
 import type { ThreadAudience } from '../../services/posts/commentHome';
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import type { PostMentionReachPrisma } from '../../services/posts/postMentionReach';
+import { nameableInComment } from '../../services/posts/commentMentions';
 
 type CommentedPost = Pick<Post, 'authorId' | 'type' | 'createdAt' | 'expiresAt' | 'visibility' | 'visibilityUserIds' | 'communityId'>;
 
 export async function notifyCommentAdded(params: {
   readonly fastify: FastifyInstance;
-  readonly mentionService: MentionService;
+  readonly prisma: PostMentionReachPrisma;
+  readonly mentionService: Pick<MentionService, 'extractMentions' | 'resolveUsernames' | 'createCommentMentions'>;
   readonly commenterId: string;
   readonly commentId: string;
   readonly postId: string;
   readonly post: CommentedPost | null | undefined;
+  /** Les auteurs du fil (post rangé, original d'une republication) : mentionnables même cachés. */
+  readonly contextAuthorIds: readonly (string | null | undefined)[];
   readonly content: string | undefined;
   readonly parentId: string | undefined;
   readonly audience?: ThreadAudience;
   /** #23325 — le sticker RANGÉ du commentaire : chaque bannière dit « Sticker ». */
   readonly sticker?: MessageSticker | null;
-}): Promise<void> {
+}): Promise<readonly string[]> {
   const { fastify, mentionService, commenterId, commentId, postId, post, content, parentId } = params;
   const commentSticker = params.sticker ?? null;
   const audience = params.audience ?? null;
@@ -58,39 +68,45 @@ export async function notifyCommentAdded(params: {
   // ne peut pas établir qui a le droit d'être prévenu — donc on ne prévient
   // personne, plutôt que de pousser un extrait à l'aveugle.
   if (content && notifService && post) {
-    const mentionedUsernames = mentionService.extractMentions(content);
-    if (mentionedUsernames.length > 0) {
-      const resolvedUsers = await mentionService.resolveUsernames(mentionedUsernames);
-      const named = Array.from(resolvedUsers.values()).map(u => u.id);
-      const admitted = await Promise.all(named.map((id) => mayReceive(id)));
-      mentionedUserIds = named.filter((_id, index) => admitted[index]);
+    const named = await nameableInComment({
+      prisma: params.prisma,
+      mentionService,
+      postId,
+      authorId: commenterId,
+      content,
+      contextAuthorIds: params.contextAuthorIds,
+    }).catch((error: unknown): readonly string[] => {
+      enhancedLogger.warn('[notifyCommentAdded] mention reach unreadable — naming nobody', { error });
+      return [];
+    });
+    const admitted = await Promise.all(named.map((id) => mayReceive(id)));
+    mentionedUserIds = named.filter((_id, index) => admitted[index]);
 
-      if (mentionedUserIds.length > 0) {
-        mentionService.createCommentMentions(commentId, mentionedUserIds)
-          .catch(err => enhancedLogger.error('comment mention persistence failed', err));
+    if (mentionedUserIds.length > 0) {
+      await mentionService.createCommentMentions(commentId, mentionedUserIds)
+        .catch(err => enhancedLogger.error('comment mention persistence failed', err));
 
-        notifService.createCommentMentionNotificationsBatch({
-          commentId,
-          postId,
-          commenterId,
-          mentionedUserIds,
-          commentExcerpt: content || undefined,
-          commentSticker,
-          // Discriminant d'entité → surface ouverte au tap côté client.
-          postType: post?.type as 'POST' | 'STORY' | 'MOOD' | 'STATUS' | 'REEL' | undefined,
-          // Un commentaire n'a pas d'audience propre : il hérite de celle du
-          // post. Sans ce passage, nommer quelqu'un hors audience lui
-          // poussait un extrait du commentaire — donc du fil d'un post qu'il
-          // n'a pas le droit d'ouvrir.
-          postAuthorId: post.authorId,
-          visibility: post.visibility,
-          visibilityUserIds: post.visibilityUserIds ?? [],
-          communityId: post.communityId ?? null,
-          directlyAddressedUserIds: parentId
-            ? (parentComment?.authorId ? [parentComment.authorId] : [])
-            : [post.authorId],
-        }).catch(err => enhancedLogger.error('comment mention notification failed', err));
-      }
+      notifService.createCommentMentionNotificationsBatch({
+        commentId,
+        postId,
+        commenterId,
+        mentionedUserIds,
+        commentExcerpt: content || undefined,
+        commentSticker,
+        // Discriminant d'entité → surface ouverte au tap côté client.
+        postType: post?.type as 'POST' | 'STORY' | 'MOOD' | 'STATUS' | 'REEL' | undefined,
+        // Un commentaire n'a pas d'audience propre : il hérite de celle du
+        // post. Sans ce passage, nommer quelqu'un hors audience lui
+        // poussait un extrait du commentaire — donc du fil d'un post qu'il
+        // n'a pas le droit d'ouvrir.
+        postAuthorId: post.authorId,
+        visibility: post.visibility,
+        visibilityUserIds: post.visibilityUserIds ?? [],
+        communityId: post.communityId ?? null,
+        directlyAddressedUserIds: parentId
+          ? (parentComment?.authorId ? [parentComment.authorId] : [])
+          : [post.authorId],
+      }).catch(err => enhancedLogger.error('comment mention notification failed', err));
     }
   }
 
@@ -160,4 +176,6 @@ export async function notifyCommentAdded(params: {
       communityId: post.communityId ?? null,
     }).catch(err => enhancedLogger.error('story comment notification fan-out failed', err));
   }
+
+  return mentionedUserIds;
 }
