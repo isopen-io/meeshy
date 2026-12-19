@@ -233,8 +233,16 @@ struct MentionSuggestionRuleTests {
         let expected: Bool
     }
 
+    private struct OpenCommunityVector: Decodable {
+        let _label: String
+        let type: String?
+        let openCommunity: Bool
+        let expected: String?
+    }
+
     private struct ScopeVectors: Decodable {
         let scopes: [ScopeVector]
+        let openCommunity: [OpenCommunityVector]
         let admits: [AdmitVector]
     }
 
@@ -251,6 +259,30 @@ struct MentionSuggestionRuleTests {
         #expect(vectors.count > 10)
         let failures = vectors.filter { MentionableScope(conversationType: $0.input)?.rawValue != $0.expected }.map(\._label)
         #expect(failures.isEmpty, "divergences : \(failures)")
+    }
+
+    @Test func test_openCommunityVectors_onlyMembersWidensToTheDirectory() throws {
+        let vectors = try Self.loadScopeVectors().openCommunity
+        #expect(vectors.count >= 6)
+        let failures = vectors.filter {
+            MentionableScope(conversationType: $0.type, openCommunity: $0.openCommunity)?.rawValue != $0.expected
+        }.map(\._label)
+        #expect(failures.isEmpty, "divergences : \(failures)")
+    }
+
+    @Test func test_reach_groupOfAnOpenCommunity_admitsANonMember() {
+        let reach = MentionReach(conversationType: "group", openCommunity: true, memberIds: ["me"])
+        #expect(reach.admits("stranger", selfId: "me"))
+    }
+
+    @Test func test_reach_groupWithoutServedOpenness_staysOnItsMembers() {
+        let reach = MentionReach(conversationType: "group", openCommunity: nil, memberIds: ["me"])
+        #expect(!reach.admits("stranger", selfId: "me"))
+    }
+
+    @Test func test_reach_nonMemberOfAnOpenCommunitySalon_hasNoScope() {
+        let reach = MentionReach(conversationType: "group", openCommunity: true, isMember: false, memberIds: ["a"])
+        #expect(reach.scope == nil)
     }
 
     @Test func test_admitVectors_everyReaderAdmitsWhatTheGatewayKeeps() throws {
