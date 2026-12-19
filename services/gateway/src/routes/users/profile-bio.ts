@@ -33,8 +33,7 @@ import { profileViewerId } from './profile-block-gate';
 
 const RELANCE_VERROU_S = 1800;
 
-async function readerLanguages(fastify: FastifyInstance, request: FastifyRequest): Promise<readonly string[]> {
-  const viewerId = profileViewerId(request);
+async function readerLanguages(fastify: FastifyInstance, viewerId: string | undefined): Promise<readonly string[]> {
   if (!viewerId) return [];
   const reader = await fastify.prisma.user.findUnique({ where: { id: viewerId }, select: RECIPIENT_LANG_SELECT });
   return recipientLanguages(reader);
@@ -78,13 +77,20 @@ function requestMissingTranslations(
 export async function withServedBio<
   T extends BioColumns & { readonly id: string; readonly bioTranslations?: unknown },
 >(fastify: FastifyInstance, request: FastifyRequest, row: T, fields: FieldSet = null): Promise<Omit<T, 'bioTranslations'>> {
+  return withServedBioFor(fastify, profileViewerId(request), row, fields);
+}
+
+/** La bio dans le Prisme d'un lecteur NOMMÉ, hors requête (#24912) ; `undefined` = un lecteur sans compte. */
+export async function withServedBioFor<
+  T extends BioColumns & { readonly id: string; readonly bioTranslations?: unknown },
+>(fastify: FastifyInstance, viewerId: string | undefined, row: T, fields: FieldSet = null): Promise<Omit<T, 'bioTranslations'>> {
   const { bioTranslations: _raw, bioLanguage: _rawLanguage, ...rest } = row;
   const wantsLanguage = isFieldServed(fields, 'bioLanguage');
   const wantsTranslation = isFieldServed(fields, 'bioTranslation');
   if (!wantsLanguage && !wantsTranslation) return rest as Omit<T, 'bioTranslations'>;
   if (typeof row.bio !== 'string' || row.bio.trim() === '' || row.deactivatedAt) return rest as Omit<T, 'bioTranslations'>;
 
-  const languages = wantsTranslation ? await readerLanguages(fastify, request) : [];
+  const languages = wantsTranslation ? await readerLanguages(fastify, viewerId) : [];
   const served = servedBioFields(row, languages);
   if (wantsTranslation && languages.length > 0) {
     requestMissingTranslations(fastify, String(row.id), row as BioColumns & { readonly bio: string }, languages);

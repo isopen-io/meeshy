@@ -302,7 +302,7 @@ struct ParticipantsView: View {
                 presenceState: presence,
                 isHere: presenceManager.here(userId: participant.viewingKey, conversationId: conversationId),
                 // LE CONTOUR DU MEMBRE (#10713) — l'avatar le pose dans son empreinte (#10946).
-                ring: participant.avatarRing,
+                ring: participant.avatarRing, personId: participant.personId,
                 onMoodTap: statusViewModel.moodTapHandler(for: participant.viewingKey)
             )
             .countsImpression(of: statusViewModel.statusForUser(userId: participant.viewingKey)?.id) {

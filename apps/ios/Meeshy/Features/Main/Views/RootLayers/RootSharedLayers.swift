@@ -573,7 +573,7 @@ struct RootIntentRoutingLayer: ViewModifier {
                 guard let info = notification.object as? [String: String],
                       let userId = info["userId"] else { return }
                 let username = info["username"] ?? userId
-                router.deepLinkProfileUser = ProfileSheetUser(userId: userId, username: username)
+                router.deepLinkProfileUser = ProfileSheetUser(userId: userId, username: username, displayName: info["displayName"])
             }
             // Phase H — `StoryExpiredContent` posts `.openStoryComposer` from the
             // notification flow when the underlying story is gone. Routing the

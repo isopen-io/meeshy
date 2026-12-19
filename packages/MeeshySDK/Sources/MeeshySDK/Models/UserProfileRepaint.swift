@@ -20,6 +20,8 @@ import Foundation
 ///     `User.displayName` tel que servi : effacé, il reste effacé.
 /// - Le PORTRAIT est tri-état : clé absente ⇒ rien ne bouge ; `null` ⇒ photo
 ///   RETIRÉE.
+/// - La FICHE (#24912) ne repeint que l'objet COMPTE : c'est la seule copie qui la porte, et elle se remplace en
+///   groupe (`ProfileFicheChange`).
 /// - Chaque fonction rend `nil` quand rien ne change : l'appelant n'écrit ni ne
 ///   republie une copie intacte.
 extension UserUpdatedEvent {
@@ -156,14 +158,16 @@ extension UserUpdatedEvent {
             banner: banner.applied(to: user.banner),
             profileAccentColor: profileAccentColor.applied(to: user.profileAccentColor)
         )
-        let unchanged = repainted.username == user.username
+        let withFiche = fiche.map(repainted.applyingFiche) ?? repainted
+        let unchanged = withFiche.showsSameFiche(as: user)
+            && repainted.username == user.username
             && repainted.firstName == user.firstName
             && repainted.lastName == user.lastName
             && repainted.displayName == user.displayName
             && repainted.avatar == user.avatar
             && repainted.banner == user.banner
             && repainted.profileAccentColor == user.profileAccentColor
-        return unchanged ? nil : repainted
+        return unchanged ? nil : withFiche
     }
 
     private static func nonBlank(_ value: String?) -> String? {
@@ -194,6 +198,7 @@ extension UserUpdatedEvent: Equatable {
             && lhs.avatar == rhs.avatar
             && lhs.banner == rhs.banner
             && lhs.profileAccentColor == rhs.profileAccentColor
+            && lhs.fiche == rhs.fiche
     }
 }
 

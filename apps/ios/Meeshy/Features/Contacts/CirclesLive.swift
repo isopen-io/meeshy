@@ -67,7 +67,8 @@ extension ProfileCircleViewModel {
 }
 
 /// Le magasin des positions qu'on me partage, UN par compte connecté : un autre compte sur le même appareil repart d'un
-/// magasin vide, jamais de celui du précédent (une position servie à A ne s'affiche jamais chez B).
+/// magasin vide, jamais de celui du précédent (une position servie à A ne s'affiche jamais chez B). Son disque chiffré
+/// (#24912) est rangé sous le compte, et purgé avec le cache à la déconnexion.
 enum SharedLocationsLiveHolder {
     private static var current: (userId: String, live: SharedLocationsLive)?
 
@@ -79,7 +80,8 @@ enum SharedLocationsLiveHolder {
             served: { bounds in try await RelationsService.shared.sharedLocationsSnapshot(within: bounds) },
             connected: MessageSocketManager.shared.$connectionState
                 .map { $0 == .connected }
-                .eraseToAnyPublisher()
+                .eraseToAnyPublisher(),
+            keeper: userId.isEmpty ? nil : SharedLocationsDiskKeeper(userId: userId)
         )
         current = (userId, live)
         return live
