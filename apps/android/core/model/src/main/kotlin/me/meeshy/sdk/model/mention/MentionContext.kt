@@ -100,6 +100,22 @@ data class MentionContext(
          */
         fun servedOpenness(served: Boolean?, known: Boolean?): Boolean? = served ?: known
 
+        /**
+         * Le salon de communauté d'un membre dont l'ouverture n'est pas encore connue la demande au détail, au
+         * premier « @ » (#24605, miroir d'iOS) : jamais une directe, un groupe hors communauté, ni un invité de lien.
+         */
+        fun readsOpenness(
+            conversation: ApiConversation,
+            currentUserId: String?,
+            isGuest: Boolean,
+            knownOpenCommunity: Boolean?,
+        ): Boolean =
+            !isGuest &&
+                conversation.type == "group" &&
+                conversation.communityId != null &&
+                servedOpenness(conversation.openCommunity, knownOpenCommunity) == null &&
+                conversation.isActiveMember(currentUserId)
+
         fun post(id: String?): MentionContext? {
             val key = id?.trim()?.takeIf { it.isNotEmpty() } ?: return null
             return MentionContext(key, MentionContextType.POST)
