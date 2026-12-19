@@ -4,20 +4,20 @@ import MeeshyUI
 
 /// **La baguette en face de l'auteur** (#24725) — sur la ligne du nom d'une tête
 /// de groupe, après un « · ». La baguette lance « Picture it » d'un toucher, et
-/// Transférer se pose à sa droite (#24827), quand la loi de la rangée le permet.
+/// Répondre (icône seule) et Transférer (icône et légende) se posent à sa droite.
 ///
 /// Elle ne DÉCIDE de rien : ses entrées sont celles du menu système du double
 /// toucher (`MessageEditMenuAction.primaires`), elles-mêmes lues dans la loi du
 /// message (`MessageRowOffer`, `MessageExitOffer`), et leurs rappels sont ceux
-/// du menu du message (`ConversationMessageActions`). Elle n'en garde que deux,
-/// dans cet ordre (#24927). Une entrée que la loi refuse n'y est pas, et sans aucune
+/// du menu du message (`ConversationMessageActions`). Elle n'en garde que trois,
+/// dans cet ordre. Une entrée que la loi refuse n'y est pas, et sans aucune
 /// entrée la baguette n'existe pas : une fonction fermée est absente.
 enum FocalAuthorWand {
     /// Les identifiants des entrées du menu système que la baguette reprend.
     /// « imagine » n'y est qu'à la troisième place du menu système, celle
     /// qu'Imager prend quand le message s'image ; un message qui ne s'image pas
     /// la donne à Composer ou Post it, que la baguette n'offre pas.
-    static let offeredIds = ["imagine", "forward"]
+    static let offeredIds = ["imagine", "reply", "forward"]
 
     /// Côté de la zone de toucher (HIG).
     static let hitSide: CGFloat = 44
@@ -57,7 +57,7 @@ extension FocalRowActions {
     }
 }
 
-/// « · », la baguette, puis « ↪ Transférer » (#24827, #24913), qui
+/// « · », la baguette, puis « ↩ · ↪ Transférer » (#24827, #24913), qui
 /// paraissent PENDANT le défilement et s'effacent avec l'heure, les coches et
 /// l'icône « traduire » : la même fenêtre, `FocalRevealedDetail`, jamais une
 /// horloge à elle.

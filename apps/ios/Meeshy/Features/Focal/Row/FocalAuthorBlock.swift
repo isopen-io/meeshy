@@ -12,6 +12,9 @@ struct FocalBlockMember: Equatable {
 /// Les deux verbes de la ligne de l'auteur qui visent un message du bloc.
 enum FocalBlockVerb: Equatable {
     case reply, forward
+
+    /// Répondre n'est qu'une icône ; seul Transférer porte sa légende.
+    var showsLegend: Bool { self == .forward }
 }
 
 /// Une entrée de l'appui long : un message, ou « Tout » pour le bloc entier.

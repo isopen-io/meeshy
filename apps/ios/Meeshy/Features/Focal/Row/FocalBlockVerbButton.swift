@@ -74,7 +74,7 @@ struct FocalBlockVerbButton: UIViewRepresentable {
         configuration.imagePlacement = .leading
         configuration.imagePadding = MeeshySpacing.xs
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: MeeshySpacing.xxs, bottom: 0, trailing: MeeshySpacing.xxs)
-        configuration.attributedTitle = AttributedString(action.title, attributes: AttributeContainer([.font: font]))
+        if verb.showsLegend { configuration.attributedTitle = AttributedString(action.title, attributes: AttributeContainer([.font: font])) }
         configuration.baseForegroundColor = UIColor(Color(hex: accentColor))
         return configuration
     }
