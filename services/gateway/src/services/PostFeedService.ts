@@ -567,7 +567,7 @@ export class PostFeedService {
 
     const hasMore = statuses.length > limit;
     const items = (hasMore ? statuses.slice(0, limit) : statuses)
-      .map((p) => withMentions(hoistLocationDeep(withAudienceListFor(p, userId)), reader));
+      .map((p) => withMentions(hoistLocationDeep(withAudienceListFor(p, userId)), { ...reader, viewerId: userId }));
     const nextCursor = hasMore && items.length > 0
       ? encodeCursor(items[items.length - 1].createdAt, items[items.length - 1].id)
       : null;

@@ -19,6 +19,7 @@ import { withoutSeparatedCompanions } from './separatedCompanions';
 import { withCopyMarkers } from './copyMarker';
 import { servedPerson } from '../appearance/authorProfileDecor';
 import { withServedPostMedia } from './servedPostMedia';
+import { withViewStatsFor } from './viewStats';
 
 export type { WireReader } from './storyEffectsV3';
 
@@ -155,7 +156,17 @@ export function withMentions<T extends { postMentions?: unknown; mentions?: unkn
   post: T,
   reader?: WireReader
 ): Omit<T, 'postMentions' | 'mentions'> & { mentions: PostReference[] } {
-  return servedWithMentions(withCopyMarkers(post), reader);
+  return withReaderViewStats(servedWithMentions(withCopyMarkers(post), reader), reader);
+}
+
+/**
+ * #24775 — les compteurs de lecture ne partent qu'à l'auteur (`viewStats.ts`).
+ * Une charge de DIFFUSION les garde : elle part vers une audience hétérogène,
+ * et `emitPostToAudience` décide par destinataire, l'auteur compris. Toute
+ * autre charge est SERVIE à son lecteur — absent, elle part muette.
+ */
+function withReaderViewStats<T extends object>(post: T, reader?: WireReader): T {
+  return reader?.broadcast === true ? post : withViewStatsFor(post, reader?.viewerId);
 }
 
 function servedWithMentions<T extends { postMentions?: unknown; mentions?: unknown }>(

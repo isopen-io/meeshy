@@ -395,6 +395,11 @@ describe('#24775 — les compteurs de LECTURE ne partent qu’à l’auteur', ()
     return scenario().map((ligne) => ({
       ...ligne,
       ...VUES,
+      // Un auteur ACTIF : la fiche d'un visiteur sans compte passe d'abord par
+      // `anonymousPostGate`, qui refuse un auteur dont l'état n'est pas dit.
+      ...(ligne.id === PUBLIC_POST
+        ? { author: { ...(ligne.author as Record<string, unknown>), isActive: true, deletedAt: null, deactivatedAt: null } }
+        : {}),
       ...(ligne.id === REPUBLICATION
         ? { repostOf: { id: EXCEPT_POST, type: 'POST', author: { id: AUTEUR, username: 'auteur', displayName: 'Auteur', avatar: null }, viewCount: 41, impressionCount: 120 } }
         : {}),
