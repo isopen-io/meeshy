@@ -79,17 +79,20 @@ export function withCommentReaction(comment: PostComment, emoji: string, on: boo
   return { ...comment, ...withMine(comment, emoji, on), reactionSummary, likeCount: totalOf(reactionSummary) };
 }
 
-/** La réponse REST (`{ likeCount, reactionSummary }`) : ABSOLUE, elle remplace l'estimation ; ma marque reste. */
+/**
+ * La réponse REST (`{ likeCount, reactionSummary }`) : ABSOLUE, elle remplace
+ * l'estimation ; ma marque reste. Une réponse SANS résumé (ancienne
+ * passerelle) ne porte que le total : son écart va à l'emoji touché, comme
+ * pour `comment:liked` — sinon le compte peint resterait l'estimation.
+ */
 export function withServedReactions(
   comment: PostComment,
   served: { readonly likeCount: number; readonly reactionSummary?: Summary | null | undefined },
+  emoji: string,
 ): PostComment {
   const summary = served.reactionSummary;
-  return {
-    ...comment,
-    likeCount: countOf(served.likeCount),
-    ...(summary !== null && typeof summary === 'object' ? { reactionSummary: summary } : {}),
-  };
+  if (summary === null || typeof summary !== 'object') return withReactionTotal(comment, { emoji, likeCount: served.likeCount });
+  return { ...comment, likeCount: countOf(served.likeCount), reactionSummary: summary };
 }
 
 /**

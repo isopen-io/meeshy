@@ -361,7 +361,7 @@ export async function performCommentLike(
       if (served !== undefined) {
         writeComments(deps, params, (data) => {
           const current = siteOf(data, commentId);
-          return current === undefined ? data : replaceCommentAt(data, current, withServedReactions(current.comment, served));
+          return current === undefined ? data : replaceCommentAt(data, current, withServedReactions(current.comment, served, emoji));
         });
       }
       return { ok: true };

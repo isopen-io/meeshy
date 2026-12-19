@@ -106,16 +106,17 @@ describe('le basculement optimiste', () => {
 describe('ce que la passerelle rend', () => {
   test('la réponse REST remplace le total et le résumé, la marque reste', () => {
     const optimistic = withCommentReaction(comment({ likeCount: 0 }), '🤣', true);
-    const served = withServedReactions(optimistic, { likeCount: 7, reactionSummary: { '🤣': 4, '❤️': 3 } });
+    const served = withServedReactions(optimistic, { likeCount: 7, reactionSummary: { '🤣': 4, '❤️': 3 } }, '🤣');
     expect(served.likeCount).toBe(7);
     expect(served.reactionSummary).toEqual({ '🤣': 4, '❤️': 3 });
     expect(served.currentUserReactions).toEqual(['🤣']);
   });
 
-  test('une réponse sans résumé ne garde que le total servi', () => {
-    const served = withServedReactions(comment({ likeCount: 1, reactionSummary: { '❤️': 1 } }), { likeCount: 2 });
-    expect(served.likeCount).toBe(2);
-    expect(served.reactionSummary).toEqual({ '❤️': 1 });
+  test('une réponse sans résumé porte l’écart du total servi sur l’emoji touché', () => {
+    const optimistic = withCommentReaction(comment({ likeCount: 4, reactionSummary: { '❤️': 4 } }), '❤️', true);
+    const served = withServedReactions(optimistic, { likeCount: 6 }, '❤️');
+    expect(served.likeCount).toBe(6);
+    expect(served.reactionSummary).toEqual({ '❤️': 6 });
   });
 
   test('l’agrégat d’un emoji (socket) est ABSOLU : il remplace son compte et recompose le total', () => {
