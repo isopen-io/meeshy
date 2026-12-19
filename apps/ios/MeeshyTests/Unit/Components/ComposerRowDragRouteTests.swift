@@ -74,11 +74,12 @@ final class ComposerRowDragRouteTests: XCTestCase {
     }
 
     /// #24360 — la rangée RESTE pendant la prise : la zone de maintien ne perd jamais la vue qui la porte,
-    /// et (+) devient × qui annule (I3).
-    func test_theRowStaysDuringATake_andPlusBecomesCancel() throws {
+    /// et (+) reste (+) : le ■ du spectre arrête déjà la prise (#24927).
+    func test_theRowStaysDuringATake_andPlusStaysPlus() throws {
         let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
         XCTAssertFalse(layout.contains("recordingPlate"), "aucune plaque ne remplace plus la rangée")
-        XCTAssertTrue(layout.contains("ComposerRecordingCancelDoor(onCancel: cancelRecording"), "(+) devient × et annule")
+        XCTAssertFalse(layout.contains("ComposerRecordingCancelDoor"), "aucun × ne remplace (+) pendant la prise")
+        XCTAssertTrue(layout.contains("isRecording: effectiveIsRecording"), "Envoyer reste pendant la prise, clavier présent ou non")
         XCTAssertTrue(layout.contains("if effectiveIsRecording { voiceBand }"), "l'onde vit dans la bande au-dessus du champ")
     }
 

@@ -28,7 +28,6 @@ export type ComposerLineProps = {
     readonly count: number;
     readonly onPress: () => void;
     readonly onCamera: (() => void) | null;
-    readonly onCancelRecording: () => void;
   };
   readonly reduce: ReduceSwipeHandlers | null;
   readonly wand: ReactNode;
@@ -67,13 +66,13 @@ function MentionDoor({ language, onMention }: { readonly language: InterfaceLang
 }
 
 function PlusDoor({ language, plus, recording, reduce }: Pick<ComposerLineProps, 'language' | 'plus' | 'recording' | 'reduce'>) {
-  const turned = plus.open || recording;
+  const turned = plus.open;
   return (
     <span className="shrink-0" {...reduceHandle(reduce)} {...(reduce === null ? {} : { style: { touchAction: 'none' } })}>
       <MeeshyBadgeAnchor
         badgeSize={18}
         badge={
-          plus.count === 0 || recording ? null : (
+          plus.count === 0 ? null : (
             <span aria-hidden data-composer-plus-count={plus.count}>
               <MeeshyBadge content={{ count: plus.count }} surface="solid" kind="accent" size={18} />
             </span>
@@ -87,10 +86,9 @@ function PlusDoor({ language, plus, recording, reduce }: Pick<ComposerLineProps,
           glyphTint="var(--composer-icon)"
           haptic="light"
           kind="normal"
-          {...(recording ? { data: { 'data-composer-plus-cancel': '' } } : { activation: { expanded: plus.open } })}
-          label={recording ? translate(language, 'composer.recording.cancel') : plus.label}
-          {...(recording ? { hint: translate(language, 'composer.recording.cancel.hint') } : {})}
-          onPress={recording ? plus.onCancelRecording : plus.onPress}
+          activation={{ expanded: plus.open }}
+          label={plus.label}
+          onPress={plus.onPress}
           {...(recording || plus.onCamera === null ? {} : { onLongPress: plus.onCamera, longPressLabel: translate(language, 'composer.line.plus.hold') })}
           glyph={
             <span

@@ -199,9 +199,8 @@ extension UniversalComposerBar {
     /// Ce que montre la droite du champ (loi 11, retours porteur 10 et 26) : le sticker, ou l'envoi clavier caché.
     var trailingItems: [ComposerTrailingSlot.Item] {
         ComposerTrailingSlot.items(isRecording: effectiveIsRecording, hasSticker: shownSticker != nil || linePlacement.stickerOnRight,
-                                   isEditing: isEditMode && hasText, canSend: effectiveIsRecording
-                                       ? ComposerVoiceBandLaw.sendsWhileRecording(hasText: hasText, pieces: allAttachments.count + hostAttachmentCount)
-                                       : hasContent)
+                                   isEditing: isEditMode && hasText,
+                                   canSend: ComposerVoiceBandLaw.sendsWhileRecording(recording: effectiveIsRecording) || hasContent)
     }
 
     /// Le ↑ est l'unique envoi, panneau ouvert compris : parti, il referme le panneau comme le faisait son verbe.
