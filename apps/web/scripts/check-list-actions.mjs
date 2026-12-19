@@ -1035,8 +1035,31 @@ for (let i = 0; i < 40; i += 1) {
 }
 await bottomPage.waitForTimeout(500);
 /** Le bouton n'est peint QU'AU SURVOL/FOCUS d'une rangée non magnifiée (§2 ci-
- *  dessus) — le survoler d'abord est la même précaution que la section 2. */
-await bottomPage.locator('[data-row]').last().hover();
+ *  dessus) — le survoler d'abord est la même précaution que la section 2.
+ *
+ *  LE SURVOL VISE CE QUE LE CHROME COLLANT DU HAUT LAISSE VOIR (#24573). Selon
+ *  la hauteur du pied de liste, la dernière rangée s'arrête tout en haut du
+ *  scrollport, sous l'en-tête de section collant — et, depuis que le rail
+ *  compact a sa rangée sous l'en-tête, sous cette bande aussi. Son CENTRE y
+ *  est alors recouvert, et `locator.hover()` répond à un centre recouvert en
+ *  FAISANT DÉFILER la liste (mesuré : 4071 → 3481) : la mesure n'était plus
+ *  prise au bas maximal, et la rangée se retrouvait sous la barre. On cherche
+ *  donc, de bas en haut, le premier point de la rangée qui la touche encore,
+ *  et on y pose le pointeur sans rien faire défiler. */
+const survol = await bottomPage.evaluate(() => {
+  const rows = [...document.querySelectorAll('[data-row]')];
+  const last = rows[rows.length - 1];
+  if (last === undefined) return null;
+  const box = last.getBoundingClientRect();
+  const x = box.left + box.width / 2;
+  for (let y = box.bottom - 4; y > box.top; y -= 4) {
+    const hit = document.elementFromPoint(x, y);
+    if (hit !== null && last.contains(hit)) return { x, y };
+  }
+  return null;
+});
+check(survol !== null, 'au bas MAXIMAL du défilement, la dernière rangée garde au moins un point atteignable (ni toute sous le chrome collant, ni sous la barre)');
+if (survol !== null) await bottomPage.mouse.move(survol.x, survol.y);
 await bottomPage.waitForTimeout(150);
 
 const bottomOverlap = await bottomPage.evaluate(() => {
@@ -1046,9 +1069,15 @@ const bottomOverlap = await bottomPage.evaluate(() => {
   const btn = last?.querySelector('button[aria-label="Actions de conversation"]');
   /* Les disques flottants passent au-dessus d'un contenu qui DÉFILE, par construction (`check-floating-clearance.mjs`
      ne les juge qu'au repos) : selon la hauteur du pied de liste, la dernière rangée peut s'arrêter sous l'un d'eux.
-     Ce relevé juge la BARRE DE RECHERCHE ; les disques sont rendus transparents au doigt le temps de la mesure. */
+     Ce relevé juge la BARRE DE RECHERCHE ; les disques sont rendus transparents au doigt le temps de la mesure.
+
+     LE CHROME COLLANT DU HAUT AUSSI (#24573) — l'en-tête de section collant et la bande du rail passent, eux aussi par
+     construction, au-dessus du contenu qui défile ; c'est `check-lens.mjs` (balayage des en-têtes collants) qui les
+     juge. Au bas maximal, la dernière rangée de ce corpus s'arrête à 36 px du haut du scrollport : son centre est sous
+     eux, pas sous la barre. */
   const transparence = document.createElement('style');
-  transparence.textContent = '.floating-menus, .floating-menus * { pointer-events: none !important; }';
+  transparence.textContent =
+    '.floating-menus, .floating-menus *, [data-sticker], [data-sticker] *, [data-pinned-band], [data-pinned-band] * { pointer-events: none !important; }';
   document.head.append(transparence);
   const centerHitsSelf = (el) => {
     if (el === null || el === undefined) return null;

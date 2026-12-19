@@ -35,8 +35,7 @@ import me.meeshy.ui.component.avatar.AvatarContextMenuItem
 import me.meeshy.ui.component.avatar.AvatarGestures
 import me.meeshy.ui.component.avatar.avatarCircleSpoken
 import me.meeshy.ui.component.avatar.rememberAvatarCircle
-import me.meeshy.ui.component.battery.BatteryAvatarBadge
-import me.meeshy.ui.component.phonereachability.PhoneReachabilityAvatarBadge
+import me.meeshy.ui.component.phonereachability.AvatarDeviceCorner
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.theme.LentilleMetrics
 import me.meeshy.ui.R as UiR
@@ -62,6 +61,11 @@ internal val ROW_AVATAR_MIN_TARGET = 48.dp
  *
  * [decorRing] est le contour que le PAIR a équipé (#15984, direct seulement, `null` pour un groupe) : décoratif, posé
  * par l'atome sous l'anneau de story, figé sous « Réduire les animations », muet pour TalkBack.
+ *
+ * Le coin haut côté début porte le téléphone injoignable du pair (#18737) ou, quand il répond, sa batterie pendant un
+ * épisode servi (#14147) : l'un OU l'autre, posé dans la couche de badges de l'atome, à la taille et au débord que la
+ * loi des ornements donne à l'empreinte de 44 dp. Le bas côté début est au niveau de cercle (#20178), le bas côté fin à
+ * la présence.
  */
 @Composable
 internal fun ConversationRowAvatar(
@@ -116,14 +120,9 @@ internal fun ConversationRowAvatar(
                 gestures = gestures?.let { rememberAvatarGestures(it, storyRing) },
                 circleUserId = peerUserId,
                 modifier = gestures?.let { avatarSpeech(it, name, moodEmoji, here, storyRing, circle) } ?: Modifier,
+                badges = { AvatarDeviceCorner(userId = peerUserId, name = name) },
             )
             LastSeenTooltip(lastSeen.tip)
-            // La batterie du pair (#14147) : EN HAUT À GAUCHE, par-dessus l'avatar, le niveau écrit dans l'icône
-            // (spec 2026-12-06 § 3) ; rien hors épisode ni sans réponse à « Tu as la charge ? ». Le bas à gauche est au
-            // niveau de cercle (posé par l'atome, #20178), le bas à droite à la présence.
-            BatteryAvatarBadge(userId = peerUserId, name = name, modifier = Modifier.align(Alignment.TopStart))
-            // Son téléphone injoignable (#18737) : rien quand il répond — en haut à droite, le haut gauche est à la batterie.
-            PhoneReachabilityAvatarBadge(userId = peerUserId, name = name, modifier = Modifier.align(Alignment.TopEnd))
         }
     }
 }

@@ -5,12 +5,14 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { LIST_HEADER_DOORS, ListHeader } from './list-header';
 import { StoryRail } from './story-rail';
+import { PINNED_BAND_HEIGHT } from '@/lib/lens/pinned-rail';
 import { HIDDEN_CHROME_EASE_OUT_MS } from '@/lib/reading-mode/metrics';
 import type { StoryTrayGroup } from '@/lib/view/story-tray';
 
 /**
- * `ListHeader` — la bande épinglée prend la place du titre (#6103).
- * Voir le doc-comment du module pour le miroir iOS (`PinnedStoryTrailBand`).
+ * `ListHeader` — la rangée d'en-tête ne cède rien, la bande épinglée a sa
+ * rangée sous elle (#24573, qui retourne #6103). Voir le doc-comment du module
+ * et celui de `PinnedRailBand` pour le miroir iOS (`PinnedStoryTrailBand`).
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
@@ -92,26 +94,68 @@ function rerender(el: HTMLDivElement, pinned: boolean): void {
   });
 }
 
-describe('ListHeader — la bande épinglée prend la place du titre', () => {
+const DOORS = 'header > a, header > button';
+
+describe('ListHeader — la rangée d’en-tête ne cède rien, la bande a sa rangée (#24573)', () => {
   test('non épinglé : le titre est visible, aucune bande dans le document', () => {
     const el = mount(false);
     const h1 = el.querySelector('h1');
     expect(h1).not.toBeNull();
     expect(h1?.getAttribute('aria-hidden')).toBeNull();
     expect(el.querySelector('[data-rail="pinned"]')).toBeNull();
+    expect(el.querySelector('[data-pinned-band]')).toBeNull();
   });
 
-  test('épinglé : le titre cède (aria-hidden), la bande occupe SA fente', () => {
+  test('épinglé : le titre RESTE lisible et annoncé, la bande se pose dans SA rangée, hors du créneau du titre', () => {
     const el = mount(true);
     const h1 = el.querySelector('h1') as HTMLElement;
-    expect(h1.getAttribute('aria-hidden')).toBe('true');
+    expect(h1.textContent).toBe('Chats');
+    expect(h1.getAttribute('aria-hidden')).toBeNull();
+    expect(h1.closest('[inert]')).toBeNull();
+    expect(h1.style.opacity).toBe('');
     const bande = el.querySelector('[data-rail="pinned"]');
     expect(bande).not.toBeNull();
-    // La bande vit dans le MÊME parent que le titre — la fente du titre,
-    // jamais une seconde ligne ajoutée sous elle.
-    const titleSlot = h1.parentElement;
-    expect(titleSlot?.contains(bande)).toBe(true);
-    expect(titleSlot?.className).toContain('relative');
+    // La bande ne vit PLUS dans le créneau du titre : elle a sa rangée, enfant
+    // direct de l'en-tête, posée sous lui sans rien pousser.
+    expect(h1.parentElement?.contains(bande)).toBe(false);
+    const rangee = bande?.closest('[data-pinned-band]') as HTMLElement | null;
+    expect(rangee?.parentElement?.tagName).toBe('HEADER');
+    expect(rangee?.style.height).toBe(`${PINNED_BAND_HEIGHT}px`);
+    const classes = rangee?.className.split(' ') ?? [];
+    ['absolute', 'inset-x-0', 'top-full'].forEach((classe) => expect(classes).toContain(classe));
+    expect((el.querySelector('header') as HTMLElement).className.split(' ')).toContain('relative');
+  });
+
+  test('épinglé ou non, les quatre portes restent dans l’arbre, ni inertes ni masquées', () => {
+    for (const pinned of [false, true]) {
+      const el = mount(pinned);
+      const doors = [...el.querySelectorAll(DOORS)];
+      expect(doors).toHaveLength(LIST_HEADER_DOORS);
+      doors.forEach((door) => {
+        expect(door.closest('[inert]')).toBeNull();
+        expect(door.closest('[aria-hidden="true"]')).toBeNull();
+      });
+      act(() => {
+        root!.unmount();
+      });
+      container?.remove();
+    }
+    mount(false);
+  });
+
+  test('la bande suit les portes dans le document : le clavier lit la rangée d’en-tête, puis la bande', () => {
+    const el = mount(true);
+    const doors = [...el.querySelectorAll(DOORS)];
+    const tuile = el.querySelector('[data-rail="pinned"] a[data-story-author]') as HTMLElement;
+    const apres = (a: Element, b: Element): boolean => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(doors.every((door) => apres(door, tuile))).toBe(true);
+  });
+
+  test('la bande pleine largeur ne garde aucun dégagement de fin : elle ne passe plus sous les portes', () => {
+    const el = mount(true);
+    const rail = el.querySelector('[data-rail="pinned"]') as HTMLElement;
+    expect(rail.style.paddingInline).toBe('16px');
+    expect(rail.style.paddingInlineEnd).toBe('');
   });
 
   test('aucune porte Ma Légende dans l’en-tête : l’échelle flottante la porte déjà', () => {

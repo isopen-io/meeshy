@@ -32,5 +32,6 @@ nonisolated extension FeedComment {
             sticker: c.postedSticker
         )
         self.authorRing = c.author.avatarRing
+        self.reactionSummary = c.reactionSummary
     }
 }

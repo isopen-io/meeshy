@@ -88,7 +88,7 @@ struct OnboardingProfileCard: View {
                 .disabled(profile.banner.isUploading)
                 .accessibilityLabel(String(localized: "onboarding.profile.banner.pick", bundle: .main))
                 .accessibilityIdentifier("onboarding.profile.banner")
-                .padding(.bottom, OnboardingProfileAvatarTile.size / 2)
+                .padding(.bottom, EntityBannerLayout.avatarOverlap(footprint: OnboardingProfileAvatarTile.size))
                 PhotosPicker(selection: $avatarItem, matching: .images) {
                     OnboardingProfileAvatarTile(name: name, avatarURL: avatarURL, image: avatar,
                                                 isUploading: avatarUploading, isDark: dark)
@@ -147,7 +147,7 @@ private struct OnboardingProfileBannerTile: View {
     var body: some View {
         RoundedRectangle(cornerRadius: MeeshyRadius.lg)
             .fill(MeeshyColors.brandGradient)
-            .aspectRatio(3, contentMode: .fit)
+            .entityBanner(.card)
             .overlay {
                 if let image {
                     Image(uiImage: image).resizable().scaledToFill()
@@ -161,7 +161,6 @@ private struct OnboardingProfileBannerTile: View {
                 if isUploading { OnboardingProfileProgress().padding(MeeshySpacing.sm) }
             }
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
-            .frame(maxWidth: .infinity, minHeight: 44)
             .contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
     }
 }

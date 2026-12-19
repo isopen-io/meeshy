@@ -1,4 +1,5 @@
 import type { FriendSuggestion } from '@meeshy/shared/types/friend-suggestions';
+import { entityBannerHeight } from '@/lib/view/entity-banner';
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 import { memo, useId, useRef, useState, type ReactNode } from 'react';
 
@@ -67,7 +68,8 @@ function useRowExit(): (element: HTMLElement | null) => void {
 /** La carte de verre d'une ligne : marge de liste, rayon de carte. */
 const GLASS_ROW = 'mx-3 rounded-card';
 /** La hauteur d'en-tête (bannière) d'une ligne de suggestion. */
-export const SUGGESTION_ROW_BANNER_HEIGHT = 44;
+/** Le ruban en tête d'une ligne : hauteur fixe, quelle que soit la largeur de la ligne (`ribbon`). */
+export const SUGGESTION_ROW_BANNER_HEIGHT = entityBannerHeight('ribbon');
 
 /** Ce que le contrat des suggestions sert pour dessiner la carte d'une personne. */
 export type SuggestionLook = Pick<FriendSuggestion, 'languages' | 'countryCode' | 'bannerUrl' | 'accentColor' | 'profileDecor'>;
