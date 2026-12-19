@@ -123,7 +123,7 @@ struct UnifiedMapRailCell: View, Equatable {
                             Circle().strokeBorder(MeeshyColors.brandPrimary, lineWidth: MeeshyBorder.strong)
                         } else if entry.kind == .known {
                             Circle().strokeBorder(ThemeManager.shared.textSecondary,
-                                                  style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                                                  style: StrokeStyle(lineWidth: MeeshyBorder.emphasis, dash: [4, 3]))
                         }
                     }
                 nameLabel
