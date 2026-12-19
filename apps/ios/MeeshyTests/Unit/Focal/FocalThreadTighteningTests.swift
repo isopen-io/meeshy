@@ -107,6 +107,13 @@ final class FocalThreadTighteningTests: XCTestCase {
                        [ComposerWandMenu.wandSymbol, "arrowshape.turn.up.left", "arrowshape.turn.up.right"])
     }
 
+    func test_replyIsAnIcon_andOnlyForwardCarriesItsLegend() throws {
+        XCTAssertFalse(FocalBlockVerb.reply.showsLegend, "Répondre : icône seule")
+        XCTAssertTrue(FocalBlockVerb.forward.showsLegend, "Transférer garde sa légende")
+        let button = try normalized("Meeshy/Features/Focal/Row/FocalBlockVerbButton.swift")
+        XCTAssertTrue(button.contains("if verb.showsLegend { configuration.attributedTitle"), "la légende se pose selon le verbe")
+    }
+
     // MARK: - La baguette paraît au défilement
 
     func test_wand_isWrappedInTheSharedReveal() throws {

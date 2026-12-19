@@ -4,7 +4,7 @@ import MeeshyUI
 
 /// **La baguette en face de l'auteur** (#24725) — sur la ligne du nom d'une tête
 /// de groupe, après un « · ». La baguette lance « Picture it » d'un toucher, et
-/// Répondre et Transférer se posent à sa droite (#24827).
+/// Répondre (icône seule) et Transférer (icône et légende) se posent à sa droite.
 ///
 /// Elle ne DÉCIDE de rien : ses entrées sont celles du menu système du double
 /// toucher (`MessageEditMenuAction.primaires`), elles-mêmes lues dans la loi du
@@ -57,7 +57,7 @@ extension FocalRowActions {
     }
 }
 
-/// « · », la baguette, puis « ↩ Répondre · ↪ Transférer » (#24827, #24913), qui
+/// « · », la baguette, puis « ↩ · ↪ Transférer » (#24827, #24913), qui
 /// paraissent PENDANT le défilement et s'effacent avec l'heure, les coches et
 /// l'icône « traduire » : la même fenêtre, `FocalRevealedDetail`, jamais une
 /// horloge à elle.
