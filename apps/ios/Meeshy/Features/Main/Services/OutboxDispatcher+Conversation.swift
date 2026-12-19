@@ -321,7 +321,7 @@ extension OutboxDispatcher {
         // son motif — sans quoi `decideContentRemoval` rend
         // `400 MODERATION_REASON_REQUIRED`, la ligne s'épuise, et le retrait
         // n'a jamais lieu : ni en base, ni dans l'audit, ni chez l'auteur.
-        let body = try payload.reason.map { try JSONEncoder().encode(ContentRemovalBody(reason: $0)) }
+        let body = try DeleteCommentBody.encoded(for: payload)
         do {
             let _: APIResponse<[String: AnyCodable]> = try await APIClient.shared.requestWithHeaders(
                 PostsEndpoint.byPostIdCommentsByCommentId(postId: postId, commentId: payload.commentId),

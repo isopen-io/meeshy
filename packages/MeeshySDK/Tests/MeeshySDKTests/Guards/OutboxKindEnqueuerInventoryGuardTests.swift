@@ -84,10 +84,6 @@ final class OutboxKindEnqueuerInventoryGuardTests: XCTestCase {
     }
 
     private static let noProductionEnqueuer: [OutboxKind: Orphan] = [
-        .deleteComment: Orphan(
-            issue: 24930,
-            reason: "les quatre sites qui suppriment un commentaire appellent `PostService.deleteComment` en direct ; hors ligne l'optimiste est rendu et le geste est PERDU — le même défaut que #24817 a fermé pour la réaction, un cran plus haut dans le même écran"
-        ),
         .createConversation: Orphan(
             issue: 24931,
             reason: "`NewConversationViewModel` DÉCLARE le choix sur place : l'écran a besoin de la `MeeshyConversation` créée SYNCHRONEMENT pour y naviguer, et le dispatcher jette le corps de la réponse. La raison est juste ; le genre reste à retirer avec sa migration"

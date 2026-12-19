@@ -72,6 +72,34 @@ nonisolated struct ToggleLikeCommentRequest {
     }
 }
 
+// MARK: - deleteComment wire body
+
+/// Corps de `DELETE /posts/:postId/comments/:commentId` quand la ligne porte un
+/// retrait par la MODÉRATION : `{ reason }` (#24930).
+///
+/// **Il a une variante SANS corps, et c'est la différence qui compte.** La
+/// passerelle lit deux gestes sur cette seule route : l'AUTEUR qui retire son
+/// propre commentaire (DELETE sans corps, à l'octet près celui d'avant ce lot
+/// — `deleteRemovingContent`, #11151) et un TIERS admis à modérer, qui DOIT
+/// joindre son motif. Sans lui, `decideContentRemoval` rend
+/// `400 MODERATION_REASON_REQUIRED` : un refus TERMINAL, donc une ligne qui
+/// s'épuise, un commentaire retiré sous les yeux du modérateur et jamais
+/// retiré en base, ni dans l'audit (`recordContentRemoval`), ni chez l'auteur
+/// (`notifyContentRemoved`).
+///
+/// La FORME du corps n'est pas redéclarée ici : c'est `ContentRemovalBody`
+/// (SDK), celle que le chemin direct émet déjà. Une jumelle du contrat d'un
+/// retrait de modération ne se verrait diverger depuis aucun des deux sites.
+nonisolated enum DeleteCommentBody {
+
+    /// SEUL site qui traduit un `DeleteCommentPayload` persisté en octets
+    /// HTTP. `nil` sans motif : le retrait d'un auteur ne change pas de forme
+    /// sur le fil.
+    static func encoded(for payload: DeleteCommentPayload) throws -> Data? {
+        try payload.reason.map { try JSONEncoder().encode(ContentRemovalBody(reason: $0)) }
+    }
+}
+
 // MARK: - createComment wire body
 
 /// Corps de `POST /posts/:postId/comments` — la forme que `CreateCommentSchema`
