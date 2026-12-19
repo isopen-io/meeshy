@@ -6,17 +6,18 @@ import Foundation
 /// requests and message detail.
 ///
 /// Two registered styles:
-/// - `.short` — dense lists (feed, comments, stories, notifications):
-///   `maintenant` / `45s` / `5 min` / `2h` / `3j` / `2sem` / `2 mois`, then the
-///   localized absolute date past three months.
+/// - `.short` — dense lists (feed, comments, stories, notifications,
+///   conversation list): `25sec` / `43min` / `12h` / `2j` / `12sem` / `11mois` /
+///   `1an` — one number and one unit at every age.
 /// - `.long` — detail surfaces (contacts, participants, friend requests,
 ///   message detail): `maintenant` / `il y a 45s` / `il y a 5 min` / `hier` /
 ///   `il y a 3j` / `il y a 2sem` / `il y a 2 mois`, then the localized absolute
 ///   date past three months.
 ///
 /// Fully localized: every label resolves through the app catalog
-/// (`time.short.*` / `time.long.*` keys, `Bundle.main`), translated into the
-/// five app languages (de/en/es/fr/pt-BR). The French `defaultValue` matches the
+/// (`time.compact.*` for the short style, `time.short.*` / `time.long.*` for
+/// the long frames, `Bundle.main`), translated into the seven app languages
+/// (ar/de/en/es/fr/it/pt-BR). The French `defaultValue` matches the
 /// catalog so SDK tests — which run without the app bundle — resolve to it. The
 /// absolute date past three months follows `Locale.current` (regional format +
 /// translated month name).
@@ -27,7 +28,7 @@ import Foundation
 /// distinct by design.
 public enum RelativeTimeFormatter {
     public enum Style: Sendable {
-        /// Dense lists: `5 min` / `2h` / `3j` / `2sem` / `2 mois` / date.
+        /// Dense lists: `43min` / `12h` / `2j` / `12sem` / `11mois` / `1an`.
         case short
         /// Detail surfaces: `il y a 5 min` / `hier` / `il y a 2 mois` / date.
         case long
@@ -45,42 +46,25 @@ public enum RelativeTimeFormatter {
         }
     }
 
-    // MARK: - Short — "maintenant" / "45s" / "5 min" / "2h" / "3j" / "2sem" / "2mois"
+    // MARK: - Short — "25sec" / "43min" / "12h" / "2j" / "12sem" / "11mois" / "1an"
 
     /// Built on the SDK's `RelativeTime` classification primitive (the single
-    /// source of truth for the ladder thresholds). Past three months it switches
-    /// to the localized absolute date.
+    /// source of truth for the ladder thresholds). One number and one unit at
+    /// every age — never "now", never an absolute date — so a dense row keeps a
+    /// constant, narrow width.
     public static func shortString(for date: Date, now: Date = Date()) -> String {
         switch RelativeTime.classify(date, reference: now) {
-        case .now: return nowLabel
-        case .seconds(let s): return secondsLabel(s)
-        case .minutes(let m): return minutesLabel(m)
-        case .hours(let h): return hoursLabel(h)
-        case .days(let d): return daysLabel(d)
-        case .weeks(let w): return weeksLabel(w)
-        case .months(let mo): return monthsLabel(mo)
-        case .date(let d): return absoluteDate(d, now: now, calendar: .current)
+        case .seconds(let s): return unit("time.compact.seconds", "%lldsec", s)
+        case .minutes(let m): return unit("time.compact.minutes", "%lldmin", m)
+        case .hours(let h): return unit("time.compact.hours", "%lldh", h)
+        case .days(let d): return unit("time.compact.days", "%lldj", d)
+        case .weeks(let w): return unit("time.compact.weeks", "%lldsem", w)
+        case .months(let mo): return unit("time.compact.months", "%lldmois", mo)
+        case .years(let y):
+            return y == 1
+                ? unit("time.compact.year", "%lldan", y)
+                : unit("time.compact.years", "%lldans", y)
         }
-    }
-
-    // MARK: - Compact — "25sec" / "43min" / "12h" / "2d" / "12w" / "11m" / "1y"
-
-    /// La forme la plus serrée, pour une ligne méta où chaque caractère compte
-    /// (commentaires, #24713). Un nombre et
-    /// une unité, jamais de date absolue : semaines jusqu'à trois mois, mois
-    /// jusqu'à un an, années ensuite. Les unités sont les MÊMES dans toutes les
-    /// langues — c'est un glyphe de densité, pas une phrase ; la voix lit
-    /// `shortString`, que les lignes gardent pour leur libellé d'accessibilité.
-    public static func compactString(for date: Date, now: Date = Date()) -> String {
-        let seconds = max(1, Int(now.timeIntervalSince(date)))
-        if seconds < 60 { return "\(seconds)sec" }
-        if seconds < 3_600 { return "\(seconds / 60)min" }
-        if seconds < 86_400 { return "\(seconds / 3_600)h" }
-        let days = seconds / 86_400
-        if days < 7 { return "\(days)d" }
-        if days < 90 { return "\(days / 7)w" }
-        if days < 365 { return "\(min(11, days / 30))m" }
-        return "\(days / 365)y"
     }
 
     // MARK: - Long — "maintenant" / "il y a 5 min" / "hier" / "4 nov."
