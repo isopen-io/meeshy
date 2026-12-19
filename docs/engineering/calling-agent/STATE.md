@@ -4958,9 +4958,19 @@ socket jusqu'au client.
   - La réserve « l'issue a d'autres sites » est écartée : ces sites ont été livrés aux cycles 148 et 150. **#24668 se ferme par ce lot.**
 - **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
 
-### Cycle suivant : par où reprendre
+- **P1 trouvé en cours de cycle : `dev` rouge sur un chunk d'appel.**
+  - Depuis le run 50466141557 (`190cda98f`), le job « Qualité TS (bun) » échoue sur `call_overlay` : 21.01 Ko pour un plafond de 21 Ko. Ce rouge bloquait #24816.
+  - Cause : l'`import()` de la feuille de refus avec message, écrit dans `call-screen.tsx`, laissait dans `call_overlay` la liste de préchargement de tout le chemin d'envoi. #24766 a ajouté deux chunks à ce chemin, sans changer une ligne d'appel.
+  - Correctif : un relais, `call-decline-relay.ts`. `call_overlay` mesure 20.37 Ko, le plafond n'est pas relevé. Le témoin `call-screen-cold-views` est rouge sans le correctif (5/1) et vert avec (6/0).
+  - Issue #24824, PR #24825, fusionnée en `8052c90a1` (run 50469088974 vert).
+  - QA favorable avec réserves : la marge n'est que de 0,63 Ko et les autres `import()` du chunk la menacent. Reporté dans **#24828**.
+  - La branche distante `claude/web-call-overlay-budget` n'a pas pu être supprimée : le proxy refuse `DELETE git/refs`.
+- **Agents (total)** : 4 (`ingenieur-application` ×2, `qa-regression` ×2).
 
-0. Vérifier la fusion de la PR de ce cycle et la fermeture de #24668.
+### Cycle suivant : par où reprendre (cycle 151)
+
+0. Vérifier la fusion de #24816 et la fermeture de #24668.
+1. bis. #24828 (marge du chunk `call_overlay`) : P2 de performance, à prendre tôt, car le prochain découpage du composeur fera rerougir `dev`.
 1. #24815 (journaux du pool ZMQ), #24796 (texte vide sur `/translate` : 400 au lieu de 500), #24795 (fixture de `test_23`), puis #24770 (même fuite côté passerelle).
 2. #23569 et #23558 attendent une décision produit.
 3. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
