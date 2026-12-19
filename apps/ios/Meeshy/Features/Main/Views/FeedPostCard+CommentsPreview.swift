@@ -215,10 +215,10 @@ extension FeedPostCard {
 
                         Spacer()
 
-                        // Timestamp
-                        Text(RelativeTimeFormatter.shortString(for: comment.timestamp))
+                        Text(RelativeTimeFormatter.compactString(for: comment.timestamp))
                             .font(.caption2)
                             .foregroundStyle(theme.textMuted)
+                            .accessibilityLabel(RelativeTimeFormatter.shortString(for: comment.timestamp))
                     }
                     .padding(.top, MeeshySpacing.xxs)
                 }

@@ -63,6 +63,26 @@ public enum RelativeTimeFormatter {
         }
     }
 
+    // MARK: - Compact — "25sec" / "43min" / "12h" / "2d" / "12w" / "11m" / "1y"
+
+    /// La forme la plus serrée, pour une ligne méta où chaque caractère compte
+    /// (commentaires, #24713). Un nombre et
+    /// une unité, jamais de date absolue : semaines jusqu'à trois mois, mois
+    /// jusqu'à un an, années ensuite. Les unités sont les MÊMES dans toutes les
+    /// langues — c'est un glyphe de densité, pas une phrase ; la voix lit
+    /// `shortString`, que les lignes gardent pour leur libellé d'accessibilité.
+    public static func compactString(for date: Date, now: Date = Date()) -> String {
+        let seconds = max(1, Int(now.timeIntervalSince(date)))
+        if seconds < 60 { return "\(seconds)sec" }
+        if seconds < 3_600 { return "\(seconds / 60)min" }
+        if seconds < 86_400 { return "\(seconds / 3_600)h" }
+        let days = seconds / 86_400
+        if days < 7 { return "\(days)d" }
+        if days < 90 { return "\(days / 7)w" }
+        if days < 365 { return "\(min(11, days / 30))m" }
+        return "\(days / 365)y"
+    }
+
     // MARK: - Long — "maintenant" / "il y a 5 min" / "hier" / "4 nov."
 
     /// Wraps the short unit label in the localized "ago" frame (`il y a %@` fr,

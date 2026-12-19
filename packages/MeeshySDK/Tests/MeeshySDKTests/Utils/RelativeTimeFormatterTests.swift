@@ -15,6 +15,56 @@ struct RelativeTimeFormatterTests {
         cal.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
     }
 
+    // MARK: - Compact — 25sec / 43min / 12h / 2d / 12w / 11m / 1y (#24713)
+
+    private func compact(_ seconds: TimeInterval) -> String {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        return RelativeTimeFormatter.compactString(for: now.addingTimeInterval(-seconds), now: now)
+    }
+
+    @Test func compact_seconds() {
+        #expect(compact(25) == "25sec")
+        #expect(compact(59) == "59sec")
+    }
+
+    @Test func compact_justPosted_neverReadsZero() {
+        #expect(compact(0) == "1sec")
+    }
+
+    @Test func compact_futureClockSkew_collapsesToOneSecond() {
+        #expect(compact(-120) == "1sec")
+    }
+
+    @Test func compact_minutes() {
+        #expect(compact(60) == "1min")
+        #expect(compact(43 * 60 + 12) == "43min")
+    }
+
+    @Test func compact_hours() {
+        #expect(compact(12 * 3_600) == "12h")
+        #expect(compact(23 * 3_600 + 3_599) == "23h")
+    }
+
+    @Test func compact_days() {
+        #expect(compact(2 * 86_400) == "2d")
+        #expect(compact(6 * 86_400) == "6d")
+    }
+
+    @Test func compact_weeks_runUntilThreeMonths() {
+        #expect(compact(7 * 86_400) == "1w")
+        #expect(compact(89 * 86_400) == "12w")
+    }
+
+    @Test func compact_months_runUntilAYear() {
+        #expect(compact(90 * 86_400) == "3m")
+        #expect(compact(364 * 86_400) == "11m")
+    }
+
+    @Test func compact_years() {
+        #expect(compact(365 * 86_400) == "1y")
+        #expect(compact(800 * 86_400) == "2y")
+    }
+
     // MARK: - Short
 
     @Test func short_underThirtySeconds_isJustNow() {

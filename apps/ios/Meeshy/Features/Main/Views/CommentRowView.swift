@@ -196,7 +196,7 @@ struct CommentRowView: View, Equatable {
                     comment: comment, readerLanguages: readerLanguages, showOriginal: $showOriginal,
                     metrics: .overlay, spacing: MeeshySpacing.xs,
                     separatorFont: MeeshyFont.relative(MeeshyFont.smallSize), separatorColor: theme.textMuted,
-                    time: Text(RelativeTimeFormatter.shortString(for: comment.timestamp))
+                    time: Text(RelativeTimeFormatter.compactString(for: comment.timestamp))
                         .font(MeeshyFont.relative(MeeshyFont.smallSize))
                         .foregroundColor(theme.textMuted)
                         .accessibilityHidden(true),

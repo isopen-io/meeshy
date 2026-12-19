@@ -173,11 +173,12 @@ struct StoryCommentRowView: View, Equatable {
             metrics: .overlay, spacing: MeeshySpacing.xsPlus,
             separatorFont: MeeshyFont.relative(MeeshyFont.captionSize),
             separatorColor: overlayColor.opacity(MeeshyOpacity.strong),
-            time: Text(RelativeTimeFormatter.shortString(for: comment.timestamp))
+            time: Text(RelativeTimeFormatter.compactString(for: comment.timestamp))
                 .font(MeeshyFont.relative(MeeshyFont.captionSize))
                 .foregroundColor(overlayColor.opacity(MeeshyOpacity.heavy))
                 .lineLimit(1)
-                .fixedSize(),
+                .fixedSize()
+                .accessibilityLabel(RelativeTimeFormatter.shortString(for: comment.timestamp)),
             hugsText: true
         ) {
             Text(comment.author)
