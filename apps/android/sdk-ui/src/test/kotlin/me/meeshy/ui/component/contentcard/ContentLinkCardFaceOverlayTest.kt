@@ -71,7 +71,12 @@ class ContentLinkCardFaceOverlayTest {
 
     private val events = mutableListOf<String>()
 
-    private fun show(card: ContentCard, viewers: Boolean = false, engagement: ContentLinkCardEngagement = ContentLinkCardEngagement.of(card)) {
+    private fun show(
+        card: ContentCard,
+        viewers: Boolean = false,
+        engagement: ContentLinkCardEngagement = ContentLinkCardEngagement.of(card),
+        author: Boolean = true,
+    ) {
         compose.setContent {
             MeeshyTheme(darkTheme = true) {
                 ContentLinkCardView(
@@ -84,6 +89,7 @@ class ContentLinkCardFaceOverlayTest {
                     onToggleLike = { events += "like" },
                     onToggleBookmark = { events += "bookmark" },
                     onSend = { events += "send" },
+                    showsViews = author,
                 )
             }
         }
@@ -117,12 +123,32 @@ class ContentLinkCardFaceOverlayTest {
     }
 
     @Test
-    fun `views are not a command on someone else's publication - a touch opens the card`() {
+    fun `views are not a command on my publication without viewers - a touch opens the card`() {
         show(card(photo))
 
         compose.onNodeWithTag(ViewsTag, useUnmergedTree = true).performClick()
 
         assertThat(events).containsExactly("open")
+    }
+
+    @Test
+    fun `someone else's publication shows and says no view count, and keeps its other counters`() {
+        show(card(photo, viewed = true), author = false)
+
+        compose.onAllNodes(androidx.compose.ui.test.hasTestTag(ViewsTag), useUnmergedTree = true).assertCountEquals(0)
+        compose.onNodeWithContentDescription("Post by Béa. Au marché. Seen").assertExists()
+        compose.onAllNodesWithContentDescription("views", substring = true, ignoreCase = true).assertCountEquals(0)
+        compose.onNodeWithContentDescription("Like").assertExists()
+        compose.onNodeWithContentDescription("Favorite").assertExists()
+    }
+
+    @Test
+    fun `viewers stay closed to a reader who is not the author, even with a viewers sheet`() {
+        show(card(photo), viewers = true, author = false)
+
+        val actions = compose.onNodeWithContentDescription("Post by Béa", substring = true)
+            .fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
+        assertThat(actions.map { it.label }).containsExactly("View profile", "Send").inOrder()
     }
 
     @Test

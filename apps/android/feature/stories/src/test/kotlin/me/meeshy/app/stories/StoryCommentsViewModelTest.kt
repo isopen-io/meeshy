@@ -26,6 +26,8 @@ import me.meeshy.sdk.model.SocketCommentUpdatedData
 import me.meeshy.sdk.model.StoryComment
 import me.meeshy.sdk.model.StoryCommentPage
 import me.meeshy.sdk.model.StoryCommentStatus
+import me.meeshy.sdk.model.likedByMe
+import me.meeshy.sdk.model.reactionCount
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.post.PostModerationRepository
@@ -137,29 +139,63 @@ class StoryCommentsViewModelTest {
     @Test
     fun `le coeur est optimiste puis rejoue en arriere si le serveur refuse`() = runTest {
         coEvery { repository.roots("s1", null, any(), any()) } returns NetworkResult.Success(page(row("r")))
-        coEvery { repository.like("s1", "r") } returns NetworkResult.Failure(ApiError("non"))
+        coEvery { repository.like("s1", "r", "❤️") } returns NetworkResult.Failure(ApiError("non"))
         val vm = viewModel()
         vm.begin("s1")
 
-        vm.toggleLike("r")
+        vm.react("r", "❤️")
 
         val after = vm.state.value.comments.find("r")!!
         assertThat(after.likedByMe).isFalse()
-        assertThat(after.likeCount).isEqualTo(0)
-        assertThat(vm.state.value.comments.likesInFlight).isEmpty()
+        assertThat(after.reactionCount("❤️")).isEqualTo(0)
+        assertThat(vm.state.value.comments.reactionsInFlight).isEmpty()
     }
 
     @Test
     fun `le coeur accepte reste pose`() = runTest {
         coEvery { repository.roots("s1", null, any(), any()) } returns NetworkResult.Success(page(row("r")))
-        coEvery { repository.like("s1", "r") } returns NetworkResult.Success(Unit)
+        coEvery { repository.like("s1", "r", "❤️") } returns NetworkResult.Success(Unit)
         val vm = viewModel()
         vm.begin("s1")
 
-        vm.toggleLike("r")
+        vm.react("r", "❤️")
 
         assertThat(vm.state.value.comments.find("r")!!.likedByMe).isTrue()
-        coVerify(exactly = 1) { repository.like("s1", "r") }
+        coVerify(exactly = 1) { repository.like("s1", "r", "❤️") }
+    }
+
+    @Test
+    fun `une autre reaction part avec son emoji et se retire avec lui`() = runTest {
+        coEvery { repository.roots("s1", null, any(), any()) } returns NetworkResult.Success(page(row("r")))
+        coEvery { repository.like("s1", "r", THUMB_UP) } returns NetworkResult.Success(Unit)
+        coEvery { repository.unlike("s1", "r", THUMB_UP) } returns NetworkResult.Success(Unit)
+        val vm = viewModel()
+        vm.begin("s1")
+
+        vm.react("r", THUMB_UP)
+        assertThat(vm.state.value.comments.find("r")!!.reactionCount(THUMB_UP)).isEqualTo(1)
+        assertThat(vm.state.value.comments.find("r")!!.likedByMe).isFalse()
+        vm.react("r", THUMB_UP)
+
+        assertThat(vm.state.value.comments.find("r")!!.myReactions).isEmpty()
+        coVerify(exactly = 1) { repository.like("s1", "r", THUMB_UP) }
+        coVerify(exactly = 1) { repository.unlike("s1", "r", THUMB_UP) }
+        coVerify(exactly = 0) { repository.like("s1", "r", "❤️") }
+    }
+
+    @Test
+    fun `un agregat d'un autre emoji du socket fixe son compte seul`() = runTest {
+        coEvery { repository.roots("s1", null, any(), any()) } returns NetworkResult.Success(page(row("r")))
+        val vm = viewModel()
+        vm.begin("s1")
+
+        reactionAdded.emit(
+            SocketCommentReactionUpdateData("r", "s1", "autre", THUMB_UP, aggregation = SocketCommentReactionAggregation(THUMB_UP, 2)),
+        )
+
+        val row = vm.state.value.comments.find("r")!!
+        assertThat(row.reactionCount(THUMB_UP)).isEqualTo(2)
+        assertThat(row.myReactions).isEmpty()
     }
 
     @Test
@@ -190,7 +226,7 @@ class StoryCommentsViewModelTest {
             SocketCommentReactionUpdateData("r", "s1", "me", "❤️", aggregation = SocketCommentReactionAggregation("❤️", 4)),
         )
 
-        assertThat(vm.state.value.comments.find("r")!!.likeCount).isEqualTo(4)
+        assertThat(vm.state.value.comments.find("r")!!.reactionCount("❤️")).isEqualTo(4)
         assertThat(vm.state.value.comments.find("r")!!.likedByMe).isTrue()
     }
 

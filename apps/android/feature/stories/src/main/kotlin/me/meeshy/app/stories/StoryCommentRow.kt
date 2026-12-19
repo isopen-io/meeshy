@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,18 +32,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import androidx.compose.ui.platform.testTag
+import me.meeshy.app.feed.CommentMediaStrip
+import me.meeshy.app.feed.CommentProjection
+import me.meeshy.sdk.model.CommentReactionEntry
+import me.meeshy.sdk.model.stickerPart
+import me.meeshy.sdk.util.resolveMediaUrl
+import me.meeshy.ui.component.LocalMediaBaseUrl
+import me.meeshy.ui.component.comments.CommentReactionBar
+import me.meeshy.ui.sticker.MessageStickerArtwork
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.model.StoryComment
 import me.meeshy.sdk.model.StoryCommentMenuAction
@@ -56,7 +60,6 @@ import me.meeshy.ui.profile.opensProfile
 import me.meeshy.sdk.model.profile.ProfileSheetUser
 import me.meeshy.sdk.model.profile.ofAuthor
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
-import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.hexColor
 import me.meeshy.ui.icons.MeeshyIcons
@@ -65,7 +68,8 @@ import me.meeshy.ui.icons.MeeshyIcons
 @Immutable
 internal class StoryCommentRowCallbacks(
     val onReply: (StoryComment) -> Unit,
-    val onToggleLike: (String) -> Unit,
+    /** Une des quatre réactions (#24721) : l'id du commentaire et l'EMOJI, la valeur qui voyage. */
+    val onReact: (commentId: String, emoji: String) -> Unit,
     val onToggleOriginal: (String) -> Unit,
     val onCommitEdit: (commentId: String, text: String) -> Unit,
     val onDelete: (String) -> Unit,
@@ -74,12 +78,18 @@ internal class StoryCommentRowCallbacks(
 )
 
 private val LegibleShadow = Shadow(color = Color.Black.copy(alpha = 0.55f), blurRadius = 6f)
+private val StoryCommentStickerSide = 96.dp
+internal const val StoryCommentAuthorTag = "story-comment-author"
+internal const val StoryCommentTextTag = "story-comment-text"
+internal const val StoryCommentEmojiTag = "story-comment-emoji"
 private const val SWIPE_TO_REPLY_DP = 56
 
 /**
  * La ligne d'un commentaire de story (iOS `StoryCommentRowView`) : PLATE, sans boîte — un liseré de 3 dp à la couleur
- * de l'auteur, son avatar, puis l'en-tête, le corps (texte, média unique, lieu) et la rangée d'actions. Un glissé vers
- * la droite répond, comme le bouton.
+ * de l'auteur, son avatar, puis l'en-tête, le corps et la rangée d'actions. Un glissé vers la droite répond, comme le
+ * bouton. Le corps lit TOUS les types (#24744) : emojis seuls agrandis comme dans une bulle, texte à la taille choisie
+ * par l'auteur à demi-écart (#24745), sticker, vocal jouable, photo et vidéo qui s'ouvrent, fichier, lieu. Les quatre
+ * réactions se dessinent en glyphes ([reactions], #24721, #24746).
  */
 @Composable
 internal fun StoryCommentRow(
@@ -88,6 +98,8 @@ internal fun StoryCommentRow(
     menu: List<StoryCommentMenuAction>,
     callbacks: StoryCommentRowCallbacks,
     modifier: Modifier = Modifier,
+    reactions: List<CommentReactionEntry> = emptyList(),
+    readerLanguages: List<String> = emptyList(),
 ) {
     val authorColor = remember(comment.authorName) { hexColor(DynamicColorGenerator.colorForName(comment.authorName)) }
     var editing by remember(comment.id) { mutableStateOf(false) }
@@ -132,16 +144,11 @@ internal fun StoryCommentRow(
                     },
                 )
             } else {
-                Text(
-                    text = comment.displayedText(showOriginal),
-                    style = TextStyle(color = MeeshyMediaChromeColors.OnMedia, fontSize = 13.5.sp, shadow = LegibleShadow),
-                    maxLines = 6,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                StoryCommentBody(comment.displayedText(showOriginal), comment.effectFlags)
             }
-            StoryCommentMedia(comment)
+            StoryCommentPieces(comment, readerLanguages)
             comment.location?.let { place -> StoryCommentPlace(place.name ?: place.address.orEmpty()) }
-            StoryCommentActions(comment, menu, authorColor, callbacks, onEdit = { editing = true })
+            StoryCommentActions(comment, reactions, menu, authorColor, callbacks, onEdit = { editing = true })
         }
     }
 }
@@ -154,7 +161,7 @@ private fun StoryCommentHeader(comment: StoryComment, showOriginal: Boolean, aut
             style = TextStyle(color = legibleAuthorColor(authorColor), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, shadow = LegibleShadow),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 160.dp).opensProfile(
+            modifier = Modifier.weight(1f, fill = false).testTag(StoryCommentAuthorTag).opensProfile(
                 comment.authorId?.let { ProfileSheetUser.ofAuthor(it, displayName = comment.authorName, avatarUrl = comment.avatarUrl) },
                 minTarget = false,
             ),
@@ -184,20 +191,42 @@ private fun StoryCommentHeader(comment: StoryComment, showOriginal: Boolean, aut
     }
 }
 
+/**
+ * Le texte du commentaire : des emojis seuls (un à quatre) grossissent comme dans une bulle de message ([EmojiDetector]) ;
+ * sinon la base de 13,5 sp suit le palier de taille de l'auteur, à DEMI-ÉCART ([MessageTextScale.commentFactorOf]).
+ */
 @Composable
-private fun StoryCommentMedia(comment: StoryComment) {
-    val media = comment.media.firstOrNull() ?: return
-    val url = media.thumbnailUrl ?: media.fileUrl.takeIf { media.mimeType?.startsWith("image") == true } ?: return
-    AsyncImage(
-        model = url,
-        contentDescription = media.alt ?: stringResource(R.string.stories_comments_overlay_media),
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-            .padding(top = MeeshySpacing.xxs)
-            .widthIn(max = 220.dp)
-            .heightIn(max = 180.dp)
-            .clip(RoundedCornerShape(12.dp)),
+private fun StoryCommentBody(text: String, effectFlags: Int?) {
+    if (text.isBlank()) return
+    val emojiSize = remember(text) { StoryCommentText.emojiFontSizeSp(text) }
+    if (emojiSize != null) {
+        Text(text = text, style = TextStyle(fontSize = emojiSize.sp, lineHeight = (emojiSize + 8).sp), modifier = Modifier.testTag(StoryCommentEmojiTag))
+        return
+    }
+    val size = StoryCommentText.fontSizeSp(effectFlags)
+    Text(
+        text = text,
+        style = TextStyle(color = MeeshyMediaChromeColors.OnMedia, fontSize = size.sp, lineHeight = (size * 1.3f).sp, shadow = LegibleShadow),
+        maxLines = 6,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.testTag(StoryCommentTextTag),
     )
+}
+
+/**
+ * Les pièces du commentaire, lues par les composants du fil (#24744) : le sticker par la loi des bulles (son image de
+ * repli ne se redessine pas en photo), puis vocal jouable, fichier, et photos ou vidéos qui s'ouvrent en plein écran.
+ */
+@Composable
+private fun StoryCommentPieces(comment: StoryComment, readerLanguages: List<String>) {
+    val base = LocalMediaBaseUrl.current
+    val sticker = remember(comment.sticker, comment.media, base) { comment.stickerPart { resolveMediaUrl(it, base) } }
+    val pieces = remember(comment.media, comment.originalLanguage, base, readerLanguages, sticker?.pictureMediaId) {
+        CommentProjection.mediaPreviews(comment.media, comment.originalLanguage, base, readerLanguages)
+            .filterNot { it.id == sticker?.pictureMediaId }
+    }
+    sticker?.let { MessageStickerArtwork(it.spec, Modifier.padding(top = MeeshySpacing.xxs), side = StoryCommentStickerSide) }
+    if (pieces.isNotEmpty()) Column(Modifier.widthIn(max = 260.dp)) { CommentMediaStrip(pieces) }
 }
 
 @Composable
@@ -220,51 +249,34 @@ private fun StoryCommentPlace(name: String) {
 @Composable
 private fun StoryCommentActions(
     comment: StoryComment,
+    reactions: List<CommentReactionEntry>,
     menu: List<StoryCommentMenuAction>,
     authorColor: Color,
     callbacks: StoryCommentRowCallbacks,
     onEdit: () -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.lg)) {
-        val likeLabel = stringResource(if (comment.likedByMe) R.string.stories_comments_overlay_unlike else R.string.stories_comments_overlay_like)
-        Row(
-            Modifier
-                .heightIn(min = 48.dp)
-                .semantics { stateDescription = comment.likeCount.toString() }
-                .clickable(role = Role.Button, onClickLabel = likeLabel) { callbacks.onToggleLike(comment.id) },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
-        ) {
-            Icon(
-                imageVector = if (comment.likedByMe) MeeshyIcons.HeartFilled else MeeshyIcons.FavoriteBorder,
-                contentDescription = likeLabel,
-                tint = if (comment.likedByMe) MeeshyPalette.Error else MeeshyMediaChromeColors.OnMediaSecondary,
-                modifier = Modifier.size(16.dp),
-            )
-            if (comment.likeCount > 0) {
-                Text(
-                    comment.likeCount.toString(),
-                    style = TextStyle(
-                        color = if (comment.likedByMe) MeeshyPalette.Error else MeeshyMediaChromeColors.OnMediaSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        shadow = LegibleShadow,
-                    ),
-                )
-            }
-        }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
         val replyLabel = stringResource(R.string.stories_comments_overlay_reply)
-        Row(
+        Box(
             Modifier
                 .heightIn(min = 48.dp)
-                .clickable(role = Role.Button) { callbacks.onReply(comment) },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
+                .widthIn(min = 36.dp)
+                .clickable(role = Role.Button, onClickLabel = replyLabel) { callbacks.onReply(comment) },
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(MeeshyIcons.Reply, contentDescription = null, tint = MeeshyMediaChromeColors.OnMediaSecondary, modifier = Modifier.size(14.dp))
-            Text(replyLabel, style = TextStyle(color = MeeshyMediaChromeColors.OnMediaSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, shadow = LegibleShadow))
+            Icon(MeeshyIcons.Reply, contentDescription = replyLabel, tint = MeeshyMediaChromeColors.OnMediaSecondary, modifier = Modifier.size(14.dp))
         }
         Spacer(Modifier.weight(1f))
+        CommentReactionBar(
+            entries = reactions,
+            accent = legibleAuthorColor(authorColor),
+            countColor = MeeshyMediaChromeColors.OnMediaSecondary,
+            likeLabel = stringResource(R.string.stories_comments_overlay_like),
+            unlikeLabel = stringResource(R.string.stories_comments_overlay_unlike),
+            onReact = { emoji -> callbacks.onReact(comment.id, emoji) },
+            glyphSize = 14.dp,
+            shadow = LegibleShadow,
+        )
         StoryCommentMoreMenu(comment = comment, actions = menu, callbacks = callbacks, onEdit = onEdit)
     }
 }
