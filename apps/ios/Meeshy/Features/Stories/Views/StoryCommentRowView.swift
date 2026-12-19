@@ -17,11 +17,11 @@ import MeeshyUI
 struct StoryCommentRowView: View, Equatable {
     let comment: FeedComment
     let readerLanguages: [String]
-    let isLiked: Bool
-    let likeCount: Int
-    var isInFlight: Bool = false
+    /// Les quatre réactions de la ligne (#24713), telles que le registre les rend.
+    let reactions: CommentReactionTally
     let onReply: () -> Void
-    let onToggleLike: () -> Void
+    /// Bascule la réaction portée par cet emoji.
+    let onReact: (String) -> Void
     /// La racine d'une réponse — « Imager » l'emporte en citation (#8709).
     var root: FeedComment? = nil
     /// Les réponses chargées d'une racine — « Imager » peut en emporter une.
@@ -44,9 +44,7 @@ struct StoryCommentRowView: View, Equatable {
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.comment.id == rhs.comment.id &&
-        lhs.isLiked == rhs.isLiked &&
-        lhs.likeCount == rhs.likeCount &&
-        lhs.isInFlight == rhs.isInFlight &&
+        lhs.reactions == rhs.reactions &&
         lhs.comment.effectFlags == rhs.comment.effectFlags &&
         lhs.comment.content == rhs.comment.content &&
         lhs.comment.trackedLinkMap == rhs.comment.trackedLinkMap &&
@@ -84,18 +82,18 @@ struct StoryCommentRowView: View, Equatable {
     /// (user spec 2026-05-28 : « les commentaires ne doivent pas être dans
     /// des box mais alignés et séparés par des ---- uniquement »).
     var body: some View {
-        HStack(alignment: .top, spacing: MeeshySpacing.smPlus) {
+        HStack(alignment: .top, spacing: MeeshySpacing.sm) {
             // Sliver vertical d'accent : identité couleur de l'auteur,
             /// extrait du background pour ne pas avoir à wrapper la row.
             Capsule(style: .continuous)
                 .fill(bubbleColor)
                 .frame(width: 3)
                 .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 3)
-                .padding(.vertical, MeeshySpacing.xsPlus)
+                .padding(.vertical, MeeshySpacing.xxs)
 
             avatar
 
-            VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+            VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 headerRow
                 // Le CORPS — texte + média — porte les effets du commentaire, voile
                 // du flou compris (#8582), comme dans la feuille et le fil.
@@ -141,7 +139,7 @@ struct StoryCommentRowView: View, Equatable {
         // lecteur ne pagine pas sous ce geste : né dans la liste, il revient à la
         // surface défilante (`StoryReaderDragStartZone.yieldsToScrollableSurface`).
         .commentSwipeToReply(onReply: onReply)
-        .padding(.vertical, MeeshySpacing.sm)
+        .padding(.vertical, MeeshySpacing.xs)
         .padding(.trailing, MeeshySpacing.md)
         .fullScreenCover(item: $rowFullscreenPlace) { item in
             LocationFullscreenView(
@@ -175,13 +173,18 @@ struct StoryCommentRowView: View, Equatable {
             metrics: .overlay, spacing: MeeshySpacing.xsPlus,
             separatorFont: MeeshyFont.relative(MeeshyFont.captionSize),
             separatorColor: overlayColor.opacity(MeeshyOpacity.strong),
-            time: Text(comment.timestamp, style: .relative)
+            time: Text(RelativeTimeFormatter.shortString(for: comment.timestamp))
                 .font(MeeshyFont.relative(MeeshyFont.captionSize))
                 .foregroundColor(overlayColor.opacity(MeeshyOpacity.heavy))
+                .lineLimit(1)
+                .fixedSize()
+                .accessibilityLabel(RelativeTimeFormatter.fullString(for: comment.timestamp)),
+            hugsText: true
         ) {
             Text(comment.author)
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
                 .foregroundColor(Self.legibleAuthorColor(hex: comment.authorColor))
+                .lineLimit(1)
         } translationOffer: {
             EmptyView()
         }
@@ -219,34 +222,31 @@ struct StoryCommentRowView: View, Equatable {
 
     private var actionRow: some View {
         let overlayColor = Self.legibleOverlayColor(for: colorScheme)
-        return HStack(spacing: MeeshySpacing.lg) {
-            // Le contour à l'accent de l'auteur — « c'est MOI qui ai aimé ce
-            // commentaire » ; posé sur un média, l'ombre porte la lisibilité.
-            CommentLikeButton(
-                isLiked: isLiked, likeCount: likeCount, isInFlight: isInFlight,
-                look: CommentLikeButton.Look(
-                    accentHex: comment.authorColor, inactiveTint: overlayColor.opacity(0.92),
-                    countColor: isLiked ? MeeshyColors.error : overlayColor.opacity(MeeshyOpacity.intense),
-                    countFont: MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold),
-                    glyphSize: 13, likedScale: 1.15, spacing: MeeshySpacing.xxs,
-                    shadowed: true, showsZeroCount: false),
-                action: onToggleLike
-            )
-            .buttonStyle(.plain)
-
+        return HStack(spacing: MeeshySpacing.xs) {
             // La flèche seule (#18808) : le mot passait à la ligne et coupait la rangée.
             Button(action: onReply) {
                 Image(systemName: "arrowshape.turn.up.left")
                     .font(MeeshyFont.relative(MeeshyIconSize.xxs, weight: .semibold))
                     .foregroundColor(overlayColor.opacity(MeeshyOpacity.intense))
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
+                    .frame(minHeight: 44)
+                    .meeshyTouchMargin(horizontal: MeeshySpacing.sm)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(String(localized: "story.viewer.reply", defaultValue: "Répondre", bundle: .main))
 
-            Spacer()
+            Spacer(minLength: 0)
 
+            // Les quatre réactions serrées (#24713) — la mienne à l'accent de
+            // l'auteur ; posée sur un média, l'ombre porte la lisibilité.
+            CommentReactionBar(
+                reactions: reactions,
+                look: CommentReactionBar.Look(
+                    accentColor: comment.authorColor, countColor: overlayColor.opacity(MeeshyOpacity.intense),
+                    glyphSize: 13, shadowed: true),
+                onReact: onReact
+            )
+
+            HStack(spacing: -MeeshySpacing.md) {
             // « Imager » en icône seule, comme sur un commentaire de post
             // (#16541) — il a quitté le menu « … ».
             CommentImagerButton(
@@ -268,8 +268,10 @@ struct StoryCommentRowView: View, Equatable {
                 glyphSize: 13,
                 glyphColor: overlayColor.opacity(MeeshyOpacity.intense)
             )
+            }
+            .padding(.trailing, -MeeshySpacing.md)
         }
-        .padding(.top, MeeshySpacing.xxs)
+        .padding(.vertical, -CommentReactionBar.rowTrim)
         // Halo lisibilité sur la rangée d'actions (cœur + Répondre).
         .storyOverlayLegible(isLightText: colorScheme == .dark)
     }

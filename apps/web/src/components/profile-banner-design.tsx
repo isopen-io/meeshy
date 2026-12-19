@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ENTITY_BANNER_LAW } from '@meeshy/shared/utils/entity-banner';
 
 import type { AppearanceDesign } from '@meeshy/shared/types/appearance-design';
 import type { BannerFrameDesign } from '@meeshy/shared/types/banner-frame-design';
@@ -30,7 +31,7 @@ export function bannerPaint({ image, design }: { readonly image: string | null; 
 }
 
 const BANNER_WIDTH = 600;
-const BANNER_HEIGHT = 200;
+const BANNER_HEIGHT = BANNER_WIDTH / ENTITY_BANNER_LAW.frame.aspect;
 
 export function bannerSvgMarkup(args: { readonly design: AppearanceDesign; readonly scheme: AppearanceScheme; readonly accent: string }): string {
   return designToSvg({ ...args, width: BANNER_WIDTH, height: BANNER_HEIGHT }).replace('<svg ', '<svg preserveAspectRatio="xMidYMid slice" ');

@@ -35,29 +35,41 @@
  *    PLACE, hors flux, dans la même boîte qu'une réserve fantôme (l'ANCIENNE
  *    forme, #5946) ; (b) reprendre la GÉOGRAPHIE iOS — le grand rail vit
  *    DANS le flux qui défile et en SORT normalement
- *    (`ConversationListView.swift:1659-1671`), une bande épinglée
- *    compacte le remplaçant dans la fente du TITRE de l'en-tête
- *    (`PinnedStoryTrailBand`, `StoryTrayView.swift:656-671`,
- *    `CollapsibleHeader.swift:108-112`). **C'est (b) qui est retenue** :
+ *    (`ConversationListView.swift`), une bande épinglée compacte le relayant
+ *    dans l'en-tête (`PinnedStoryTrailBand`). **C'est (b) qui est retenue** :
  *    (a) tenait l'invariant de MISE EN PAGE mais créait une réserve VIDE
  *    entre l'en-tête et les filtres une fois défilé — un défaut visible que
  *    (b) supprime en ne peignant JAMAIS les deux rails au même endroit à la
- *    fois. Quatre faces mesurées :
+ *    fois.
+ *
+ *    **ET LA BANDE A SA RANGÉE, SOUS CELLE DU TITRE** (#24573, directive
+ *    porteur du 2026-12-18 : « la barre header où on lit Chats et Feeds avec
+ *    les boutons à droite doit toujours rester visible. C'est la barre des
+ *    stories qui doit se réduire »). De #6103 à ce lot elle prenait la FENTE
+ *    DU TITRE, qui s'effaçait (`opacity: 0`, `aria-hidden`) : ce gate
+ *    l'exigeait, il exige désormais l'inverse. Six faces mesurées :
  *      · le grand rail (`[data-rail="grande"]`) ne compacte PLUS jamais
  *        lui-même — sa tuile reste à la cote GRANDE tout le défilement ;
  *      · il SORT normalement du scrollport (son rect passe sous le haut du
  *        scrollport) — c'est du flux ordinaire, rien de plus ;
- *      · une bande compacte (`[data-rail="pinned"]`) apparaît DANS l'en-tête
- *        une fois le grand rail sorti, et DISPARAÎT quand il revient ;
+ *      · une bande compacte (`[data-rail="pinned"]`) apparaît dans SA rangée
+ *        (`[data-pinned-band]`), collée SOUS la rangée d'en-tête et pleine
+ *        largeur, une fois le grand rail sorti, et DISPARAÎT quand il revient ;
+ *      · le titre reste peint et annoncé, les portes restent atteignables au
+ *        pointeur, à TOUTE position de défilement ;
  *      · ni l'en-tête ni le scrollport ne changent de géométrie quand la
- *        bande se révèle — elle est `position: absolute` DANS la fente du
- *        titre, jamais un flux qui pousserait quoi que ce soit.
+ *        bande se révèle — elle est `position: absolute` SOUS l'en-tête, posée
+ *        par-dessus le haut du scrollport, jamais un flux qui pousserait quoi
+ *        que ce soit ;
+ *      · ce qui se colle sous l'en-tête (les en-têtes de section) se colle
+ *        SOUS la bande quand elle est révélée, jamais dessous.
  *
  * 8.  LE GRAND RAIL HORS CHAMP NE DOUBLE PAS LA BANDE (#6103, revue-
  *     correction) — pendant que la bande est active, un SEUL nœud porte
- *     l'`aria-label` « Stories », et deux `Tab` depuis sa dernière tuile ne
- *     rejoignent ni le grand rail ni ne déplacent le `scrollTop` du scrollport
- *     (`inert={pinned}`, `components/story-rail.tsx`).
+ *     l'`aria-label` « Stories », et le clavier lit la rangée d'en-tête, PUIS
+ *     la bande, sans jamais rejoindre le grand rail ni déplacer le `scrollTop`
+ *     du scrollport (`inert={pinned}`, `components/story-rail.tsx`). Au repos,
+ *     la bande n'existe pas : aucun anneau fantôme dans l'ordre de tabulation.
  *
  *     L'ÉTIQUETTE ET LA PRISE ONT CHANGÉ DE NOM À LA FUSION DE #6080 (2026-09-
  *     12) : ce rail peignait des CONVERSATIONS sous un anneau qui promettait
@@ -97,10 +109,12 @@ import { join } from 'node:path';
 
 import { conversationPreviewString } from '@meeshy/shared/utils/conversation-preview-strings';
 
+import { awaitCondition } from './lib/await-fact.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { listedRowCount, revealRow } from './lib/reveal-row.mjs';
 import { INSTANT } from './lib/instant.mjs';
+import { topBandSettled } from './lib/screen-top.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
 /* Le serveur vit dans `lib/` depuis #6988 : celui qui était écrit ici
@@ -498,15 +512,37 @@ const stickySweep = await stickyPage.evaluate(async () => {
   let currentRun = 0;
   const sliverBreaches = [];
   const opaqueBreaches = [];
+  const bandBreaches = [];
+  let bandSteps = 0;
+  let stuckUnderBand = 0;
   for (let y = 0; y <= scrollport.scrollHeight - scrollport.clientHeight; y += 24) {
     scrollport.scrollTo({ top: y });
     await settle();
     const rect = scrollport.getBoundingClientRect();
-    const anchor = rect.top;
+    /* LA LIGNE D'ÉPINGLAGE COMPTE LA BANDE (#24573) — révélée, la bande du rail
+       se pose par-dessus le haut du scrollport : un en-tête de section doit
+       coller SOUS elle. L'ancre se lit donc sur la BOÎTE de la bande (sa mise
+       en page, `offsetTop`/`offsetHeight` contre l'en-tête — jamais son rect,
+       que son mouvement d'entrée décale de quelques pixels), pas sur la
+       variable qui la déclare : c'est ce que l'utilisateur voit qui tranche. */
+    const band = document.querySelector('[data-pinned-band]:not([data-leaving])');
+    const headerRect = document.querySelector('header')?.getBoundingClientRect() ?? null;
+    const bandBox = band === null || headerRect === null ? null : { top: headerRect.top + band.offsetTop, height: band.offsetHeight };
+    const anchor = bandBox === null ? rect.top : bandBox.top + bandBox.height;
+    const declaredInset = parseFloat(getComputedStyle(scrollport).getPropertyValue('--pinned-band-inset')) || 0;
+    if (bandBox !== null) {
+      bandSteps += 1;
+      if (Math.abs(bandBox.top - rect.top) > 1) bandBreaches.push({ y, quoi: 'la bande ne touche pas le bas de la rangée d’en-tête', bandTop: bandBox.top, scrollportTop: rect.top });
+      if (alphaOf(getComputedStyle(band).backgroundColor) < 1) bandBreaches.push({ y, quoi: 'la bande n’est pas opaque : le contenu défile à travers elle' });
+    }
+    if (Math.abs(declaredInset - (bandBox?.height ?? 0)) > 0.5) {
+      bandBreaches.push({ y, quoi: 'le retrait déclaré ne vaut pas la hauteur de la bande peinte', declaredInset, bande: bandBox?.height ?? 0 });
+    }
     const stickers = [...document.querySelectorAll('[data-sticker]')];
     const stuck = stickers.filter((el) => Math.abs(el.getBoundingClientRect().top - anchor) <= 1);
     const near = stickers.filter((el) => Math.abs(el.getBoundingClientRect().top - anchor) <= NEAR_CLIP_PX);
     if (stuck.length > maxStuck) maxStuck = stuck.length;
+    if (stuck.length > 0 && bandBox !== null) stuckUnderBand += 1;
     if (stuck.length > 0) {
       stuckSteps += 1;
       currentRun += 1;
@@ -538,6 +574,9 @@ const stickySweep = await stickyPage.evaluate(async () => {
     bestRun,
     sliverBreaches,
     opaqueBreaches,
+    bandBreaches,
+    bandSteps,
+    stuckUnderBand,
     scrollportPaddingTop: getComputedStyle(scrollport).paddingTop,
   };
 });
@@ -554,6 +593,22 @@ constate(
 constate(
   stickySweep !== null && stickySweep.maxStuck <= 1,
   `${stickySweep?.maxStuck} en-têtes de section collent EN MÊME TEMPS au haut du scrollport — la cible iOS n'en montre qu'un`,
+);
+/* LA BANDE EST BIEN PASSÉE PAR LÀ (#24573) — sans ces deux comptes, l'ancre
+   ci-dessus retomberait sur le haut du scrollport le jour où la bande ne se
+   révélerait plus, et le balayage resterait vert en ne mesurant plus rien de
+   ce lot. */
+constate(
+  stickySweep !== null && stickySweep.bandSteps >= 3,
+  `la bande épinglée n'a été révélée que sur ${stickySweep?.bandSteps} palier(s) du balayage — la ligne d'épinglage sous la bande n'est pas mesurée`,
+);
+constate(
+  stickySweep !== null && stickySweep.stuckUnderBand >= 3,
+  `un en-tête de section n'a collé SOUS la bande révélée que sur ${stickySweep?.stuckUnderBand} palier(s) — il doit se poser sous elle, jamais passer dessous`,
+);
+constate(
+  stickySweep !== null && stickySweep.bandBreaches.length === 0,
+  `la bande épinglée ne tient pas sa rangée sous l'en-tête — ${JSON.stringify(stickySweep?.bandBreaches.slice(0, 3))}`,
 );
 constate(
   stickySweep !== null && stickySweep.sliverBreaches.length === 0,
@@ -657,35 +712,113 @@ constate(
 await layoutPage.close();
 await layoutContext.close();
 
-// --------------------------------------- l'en-tête ne bouge JAMAIS (#6103)
+// ----------------- l'en-tête ne bouge JAMAIS et ne cède RIEN (#6103, #24573)
 /**
- * L'EN-TÊTE ET LE SCROLLPORT NE CHANGENT JAMAIS DE GÉOMÉTRIE quand la bande
- * épinglée se révèle (#6103, décision #6070) — elle est `position: absolute`
- * DANS la fente du titre, jamais un flux qui pousserait quoi que ce soit
- * (miroir `accessoryCollapsedHeight < expandedHeight` : « the header only
- * ever shrinks », jamais ne grandit). Et LE TITRE CÈDE PUIS REPREND SA
- * PLACE dans les DEUX sens — la bascule `pinned: true → false` retire la
- * bande ET aucune rangée de la Lentille n'a bougé pendant l'aller-retour
- * (G1 rejoué sur ce palier de RETOUR).
+ * LA RANGÉE D'EN-TÊTE NE CÈDE RIEN, ET NI ELLE NI LE SCROLLPORT NE CHANGENT DE
+ * GÉOMÉTRIE quand la bande épinglée se révèle (#24573, qui retourne #6103).
+ *
+ * Ce témoin exigeait l'inverse jusqu'au 2026-12-18 : le titre devait S'EFFACER
+ * (`opacity: 0`, `aria-hidden="true"`) derrière une bande montée dans sa
+ * fente. Directive porteur : « la barre header où on lit Chats et Feeds avec
+ * les boutons à droite doit toujours rester visible. C'est la barre des
+ * stories qui doit se réduire. » Il mesure donc, bande révélée :
+ *
+ *  · le titre reste PEINT (opacité 1) et ANNONCÉ (ni `aria-hidden` ni
+ *    ancêtre `inert`), et c'est bien lui qu'on touche à son centre ;
+ *  · chaque porte de l'en-tête reste atteignable au pointeur — le point à son
+ *    centre retombe sur elle, jamais sur la bande ni sur autre chose ;
+ *  · la bande vit dans SA rangée (`[data-pinned-band]`), enfant direct de
+ *    l'en-tête et hors du créneau du titre, collée sous l'en-tête, de sa
+ *    largeur, sans dépasser sa hauteur déclarée ;
+ *  · l'en-tête et le scrollport n'ont pas bougé d'un pixel — la bande est
+ *    `position: absolute`, posée par-dessus le haut du scrollport, jamais un
+ *    flux qui pousserait quoi que ce soit ;
+ *  · dans les DEUX sens : la bascule `pinned: true → false` retire la bande ET
+ *    aucune rangée de la Lentille n'a bougé pendant l'aller-retour (G1 rejoué
+ *    sur ce palier de RETOUR).
  */
 const headerContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
 const headerPage = await headerContext.newPage();
 await headerPage.clock.setFixedTime(INSTANT);
 await headerPage.goto(`${BASE}/chats`, { waitUntil: 'load' });
 await headerPage.waitForSelector('[data-row]');
-await headerPage.waitForTimeout(200);
+/* La rangée d'en-tête est lue quand elle a FINI d'entrer (#24573) : le bandeau du
+   haut assis (la bannière du joueur arrive après le premier rendu et descend la
+   colonne de sa hauteur, `lib/screen-top.mjs`), puis le titre posé et opaque et
+   ses quatre portes montées. Expirée, la seconde attente rend la main et
+   `rangeeTenue` nomme ce qui manque, au lieu d'un délai fixe qui jugeait la machine. */
+await topBandSettled(headerPage);
+await awaitCondition(headerPage, () => {
+  const h1 = document.querySelector('h1');
+  return (
+    h1 !== null &&
+    h1.textContent === 'Chats' &&
+    Number(getComputedStyle(h1).opacity) === 1 &&
+    document.querySelectorAll('header > a, header > button').length === 4
+  );
+});
 
-const headerBefore = await headerPage.evaluate(() => ({
-  headerHeight: document.querySelector('header')?.getBoundingClientRect().height ?? null,
-  contenuTop: document.getElementById('contenu')?.getBoundingClientRect().top ?? null,
-  h1Opacity: Number(getComputedStyle(document.querySelector('h1')).opacity),
-  h1AriaHidden: document.querySelector('h1')?.getAttribute('aria-hidden'),
-  pinnedPresent: document.querySelector('[data-rail="pinned"]') !== null,
-}));
+/** Ce que la rangée d'en-tête montre et laisse toucher — relevé au repos, bande révélée, puis au retour. */
+const rangeeDEnTete = (page) =>
+  page.evaluate(() => {
+    const header = document.querySelector('header');
+    const h1 = document.querySelector('h1');
+    const touche = (el) => {
+      const box = el.getBoundingClientRect();
+      const dessus = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return dessus !== null && el.contains(dessus);
+    };
+    const portes = [...document.querySelectorAll('header > a, header > button')];
+    const band = document.querySelector('[data-pinned-band]');
+    const headerRect = header?.getBoundingClientRect() ?? null;
+    return {
+      headerHeight: headerRect?.height ?? null,
+      contenuTop: document.getElementById('contenu')?.getBoundingClientRect().top ?? null,
+      h1Texte: h1?.textContent ?? null,
+      h1Opacity: h1 === null ? null : Number(getComputedStyle(h1).opacity),
+      h1AriaHidden: h1?.getAttribute('aria-hidden') ?? null,
+      h1Inerte: h1 === null ? null : h1.closest('[inert]') !== null,
+      h1Touche: h1 === null ? null : touche(h1),
+      portes: portes.length,
+      portesHorsDePortee: portes.filter((porte) => !touche(porte) || porte.closest('[inert]') !== null).map((porte) => porte.getAttribute('aria-label')),
+      pinnedPresent: document.querySelector('[data-rail="pinned"]') !== null,
+      band:
+        band === null || headerRect === null
+          ? null
+          : {
+              parent: band.parentElement?.tagName ?? null,
+              dansLeTitre: band.closest('[data-title-slot]') !== null,
+              opacity: Number(getComputedStyle(band).opacity),
+              /* La boîte de MISE EN PAGE, jamais le rect : le mouvement d'entrée la décale de quelques pixels. */
+              top: headerRect.top + band.offsetTop,
+              height: band.offsetHeight,
+              width: band.offsetWidth,
+              headerBottom: headerRect.bottom,
+              headerWidth: headerRect.width,
+              railInside: band.querySelector('[data-rail="pinned"]') !== null,
+              railScrollHeight: band.querySelector('[data-rail="pinned"]')?.scrollHeight ?? null,
+              railClientHeight: band.querySelector('[data-rail="pinned"]')?.clientHeight ?? null,
+            },
+    };
+  });
+
+const rangeeTenue = (etat, quand) => {
+  constate(etat.h1Texte === 'Chats', `${quand} : le titre ne se lit plus « Chats » (${etat.h1Texte})`);
+  constate(etat.h1Opacity === 1, `${quand} : le titre n'est pas pleinement opaque (${etat.h1Opacity}) — la rangée d'en-tête ne cède rien`);
+  constate(etat.h1AriaHidden === null, `${quand} : le titre est aria-hidden (${etat.h1AriaHidden}) — il doit rester annoncé`);
+  constate(etat.h1Inerte === false, `${quand} : le titre vit sous un ancêtre \`inert\``);
+  constate(etat.h1Touche === true, `${quand} : le centre du titre est recouvert par autre chose que lui`);
+  constate(etat.portes === 4, `${quand} : l'en-tête porte ${etat.portes} porte(s), quatre attendues`);
+  constate(
+    etat.portesHorsDePortee.length === 0,
+    `${quand} : ${etat.portesHorsDePortee.length} porte(s) de l'en-tête ne sont plus atteignables au pointeur — ${JSON.stringify(etat.portesHorsDePortee)}`,
+  );
+};
+
+const headerBefore = await rangeeDEnTete(headerPage);
 constate(headerBefore.headerHeight !== null, 'aucun <header> trouvé');
-constate(headerBefore.h1AriaHidden === null, `le titre est aria-hidden AVANT tout défilement (${headerBefore.h1AriaHidden})`);
-constate(headerBefore.h1Opacity === 1, `le titre n'est pas pleinement opaque au repos (${headerBefore.h1Opacity})`);
-constate(!headerBefore.pinnedPresent, 'la bande épinglée existe déjà au repos');
+rangeeTenue(headerBefore, 'au repos');
+constate(!headerBefore.pinnedPresent && headerBefore.band === null, 'la bande épinglée existe déjà au repos — un anneau fantôme dans l’ordre de tabulation');
 
 const headerGeoDuring = [];
 for (const y of [40, 120, 240, 400, 600]) {
@@ -709,54 +842,54 @@ for (const { headerHeight, contenuTop } of headerGeoDuring) {
   );
 }
 
-// Attend que le fondu (HIDDEN_CHROME_EASE_OUT_MS = 250 ms) soit VRAIMENT
-// terminé — un délai FIXE rendait ce gate instable sous charge CI (revue-
-// correction : opacité relevée à 0.198… ou 0.954… selon la lenteur de la
-// machine, jamais 0 ni 1) ; on attend la CONDITION cible, avec un plafond
-// large en filet de sécurité, jamais un raccourcissement de l'attente.
+// Attend que la révélation (HIDDEN_CHROME_EASE_OUT_MS, étirée par le ressort
+// d'entrée des couches) soit VRAIMENT terminée — un délai FIXE rendait ce gate
+// instable sous charge CI (revue-correction : opacité relevée à 0.198… ou
+// 0.954… selon la lenteur de la machine, jamais 0 ni 1) ; on attend la
+// CONDITION cible, avec un plafond large en filet de sécurité, jamais un
+// raccourcissement de l'attente.
 await headerPage
   .waitForFunction(
     () => {
-      const h1 = document.querySelector('h1');
-      return h1 !== null && Number(getComputedStyle(h1).opacity) === 0 && document.querySelector('[data-rail="pinned"]') !== null;
+      const band = document.querySelector('[data-pinned-band]');
+      return band !== null && Number(getComputedStyle(band).opacity) === 1 && band.getAnimations().every((animation) => animation.playState === 'finished');
     },
     undefined,
     { timeout: 3_000 },
   )
   .catch(() => {});
-const headerAfter = await headerPage.evaluate(() => ({
-  headerHeight: document.querySelector('header')?.getBoundingClientRect().height ?? null,
-  h1Opacity: Number(getComputedStyle(document.querySelector('h1')).opacity),
-  h1AriaHidden: document.querySelector('h1')?.getAttribute('aria-hidden'),
-  pinnedPresent: document.querySelector('[data-rail="pinned"]') !== null,
-}));
+const headerAfter = await rangeeDEnTete(headerPage);
+rangeeTenue(headerAfter, 'bande révélée');
 constate(headerAfter.headerHeight === headerBefore.headerHeight, "la hauteur de l'en-tête a changé une fois la bande révélée");
-constate(headerAfter.h1Opacity === 0, `le titre ne s'est pas effacé derrière la bande (opacité ${headerAfter.h1Opacity})`);
-constate(headerAfter.h1AriaHidden === 'true', "le titre effacé n'est pas aria-hidden");
+constate(headerAfter.contenuTop === headerBefore.contenuTop, 'le haut du scrollport a bougé une fois la bande révélée');
 constate(headerAfter.pinnedPresent, "la bande épinglée n'est pas apparue après défilement");
+constate(headerAfter.band !== null, "la bande épinglée n'a pas sa rangée (`[data-pinned-band]`)");
+if (headerAfter.band !== null) {
+  const band = headerAfter.band;
+  constate(band.parent === 'HEADER', `la rangée de la bande n'est pas une enfant directe de l'en-tête (${band.parent})`);
+  constate(!band.dansLeTitre, 'la bande est montée DANS le créneau du titre — elle doit avoir sa rangée, sous lui');
+  constate(band.railInside, 'la rangée de la bande ne contient pas le rail compact');
+  constate(band.opacity === 1, `la bande révélée n'est pas pleinement opaque (${band.opacity})`);
+  constate(Math.abs(band.top - band.headerBottom) <= 1, `la bande n'est pas collée sous la rangée d'en-tête (haut ${band.top}, bas de l'en-tête ${band.headerBottom})`);
+  constate(Math.abs(band.width - band.headerWidth) <= 1, `la bande n'a pas la largeur de l'en-tête (${band.width} contre ${band.headerWidth})`);
+  constate(band.height >= 44, `la rangée de la bande est plus basse qu'une cible tactile (${band.height})`);
+  constate(
+    band.railScrollHeight !== null && band.railScrollHeight <= band.railClientHeight,
+    `le rail compact déborde de sa rangée et devient défilant en hauteur (${band.railScrollHeight} > ${band.railClientHeight})`,
+  );
+}
 
 /** LE RETOUR : la bascule fonctionne dans les DEUX sens, et aucune rangée
  * n'a bougé pendant l'aller-retour complet (G1 rejoué sur ce palier). */
 const rowGeoBeforeRoundTrip = await geometrie(headerPage);
 await headerPage.evaluate(() => document.getElementById('contenu')?.scrollTo({ top: 0 }));
 await headerPage
-  .waitForFunction(
-    () => {
-      const h1 = document.querySelector('h1');
-      return h1 !== null && Number(getComputedStyle(h1).opacity) === 1 && document.querySelector('[data-rail="pinned"]') === null;
-    },
-    undefined,
-    { timeout: 3_000 },
-  )
+  .waitForFunction(() => document.querySelector('[data-pinned-band]') === null, undefined, { timeout: 3_000 })
   .catch(() => {});
-const headerReturned = await headerPage.evaluate(() => ({
-  h1Opacity: Number(getComputedStyle(document.querySelector('h1')).opacity),
-  h1AriaHidden: document.querySelector('h1')?.getAttribute('aria-hidden'),
-  pinnedPresent: document.querySelector('[data-rail="pinned"]') !== null,
-}));
-constate(!headerReturned.pinnedPresent, 'la bande épinglée ne se retire pas quand le grand rail revient');
-constate(headerReturned.h1Opacity === 1, `le titre ne reprend pas sa place (opacité ${headerReturned.h1Opacity})`);
-constate(headerReturned.h1AriaHidden === null, 'le titre reste aria-hidden après le retour du grand rail');
+const headerReturned = await rangeeDEnTete(headerPage);
+rangeeTenue(headerReturned, 'au retour');
+constate(!headerReturned.pinnedPresent && headerReturned.band === null, 'la bande épinglée ne se retire pas quand le grand rail revient');
+constate(headerReturned.headerHeight === headerBefore.headerHeight, "la hauteur de l'en-tête a changé après le retour du grand rail");
 const rowGeoAfterRoundTrip = await geometrie(headerPage);
 const movedByRoundTrip = movedBetween(rowGeoBeforeRoundTrip, rowGeoAfterRoundTrip);
 constate(
@@ -787,12 +920,19 @@ await headerContext.close();
  *    premier passage de #6080 l'enveloppe `<section>` du grand plateau
  *    portait l'étiquette, hors de portée de `inert` posé sur son enfant, et
  *    le doublon se reformait sur le seul nœud que la garde ne couvrait pas ;
- *  · un premier `Tab` depuis la dernière tuile de la bande rejoint
- *    « Progression » SANS bouger le scrollport — elle vit dans l'en-tête,
- *    jamais dans le flux qui défile ;
- *  · un second `Tab` ne retombe PLUS dans le grand rail hors champ — il
- *    poursuit dans l'ordre du DOM jusqu'au prochain contrôle RÉEL (les
- *    filtres), pas jusqu'à un doublon des NEUF mêmes conversations.
+ *  · le clavier lit la rangée d'en-tête, PUIS la bande, SANS bouger le
+ *    scrollport — les deux vivent dans l'en-tête, jamais dans le flux qui
+ *    défile ;
+ *  · le `Tab` qui QUITTE la bande ne retombe PLUS dans le grand rail hors
+ *    champ — il poursuit dans l'ordre du DOM jusqu'au prochain contrôle RÉEL
+ *    (les filtres), pas jusqu'à un doublon des mêmes stories.
+ *
+ * L'ORDRE A CHANGÉ AVEC LA GÉOGRAPHIE (#24573). La bande occupait la fente du
+ * titre, donc elle précédait les portes dans le document : la chaîne était
+ * bande → portes. Elle a désormais sa rangée SOUS l'en-tête et vient en
+ * DERNIER dans celui-ci : la chaîne est portes → bande → contenu, l'ordre
+ * qu'on lit à l'écran. Le témoin part donc de la première porte, et il
+ * traverse la bande tuile par tuile avant d'en sortir.
  *
  * CE QUE CE TÉMOIN NE PROUVE PAS, ET POURQUOI CE N'EST PAS UN DÉFAUT : le
  * dernier `Tab` de la chaîne fait tout de même sauter le `scrollTop` à 0 —
@@ -818,10 +958,9 @@ await headerContext.close();
  * attendait encore « Progression » au PREMIER `Tab` : il rougissait pour la
  * même raison que la ligne 62 ci-dessus documente déjà pour une autre paire
  * de sélecteurs — deux morceaux d'un même lot qui divergent parce que l'un
- * décrit un DOM que l'autre vient de changer. La chaîne réelle est donc
- * bande → partage → nouvelle conversation → progression, et chacun des TROIS
- * arrêts doit éviter le grand rail hors champ et toute tuile de story — pas
- * seulement le dernier.
+ * décrit un DOM que l'autre vient de changer. Chaque arrêt de la chaîne doit
+ * éviter le grand rail hors champ — pas seulement le dernier — et, hors de la
+ * bande, toute tuile de story.
  */
 const kbdContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
 const kbdPage = await kbdContext.newPage();
@@ -844,23 +983,47 @@ constate(
   `${kbdBefore.regions} nœud(s) portent l'aria-label « Stories » en même temps — un seul le devrait`,
 );
 
-await kbdPage.evaluate(() => {
-  const liens = [...document.querySelectorAll('[data-rail="pinned"] a[data-story-author]')];
-  (liens[liens.length - 1])?.focus();
-});
-const scrollTopAvantTab = await kbdPage.evaluate(() => document.getElementById('contenu')?.scrollTop ?? null);
+/* AU REPOS, LA BANDE N'EST PAS DANS L'ORDRE DE TABULATION (#24573) — mesuré
+   sur une page à part, jamais défilée : aucune tuile compacte n'y existe, donc
+   aucun anneau fantôme à traverser entre les portes et le contenu. */
+const reposContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+const reposPage = await reposContext.newPage();
+await reposPage.clock.setFixedTime(INSTANT);
+await reposPage.goto(`${BASE}/chats`, { waitUntil: 'load' });
+await reposPage.waitForSelector('[data-row]');
+await reposPage.evaluate(() => document.querySelector('header > a[data-list-map]')?.focus());
+const reposChaine = [];
+for (let i = 0; i < 4; i += 1) {
+  await reposPage.keyboard.press('Tab');
+  reposChaine.push(
+    await reposPage.evaluate(() => ({
+      dansBande: document.activeElement?.closest('[data-pinned-band], [data-rail="pinned"]') !== null,
+      dansEnTete: document.activeElement?.closest('header') !== null,
+    })),
+  );
+}
+constate(
+  reposChaine.every((arret) => !arret.dansBande),
+  'au repos, un `Tab` atteint une tuile de la bande épinglée — elle ne doit exister ni au clavier ni au lecteur d’écran tant qu’elle n’est pas révélée',
+);
+constate(
+  reposChaine[3]?.dansEnTete === false,
+  'au repos, le `Tab` qui suit la dernière porte reste dans l’en-tête — rien d’autre que les portes ne doit y être tabulable',
+);
+await reposPage.close();
+await reposContext.close();
 
-/* Les quatre arrêts réels de la chaîne, dans l'ordre du DOM de
-   `list-header.tsx` : « Carte des amis », « Amis » (#21315), « Créer un lien
-   de partage », « Nouvelle conversation » — « Ma Légende » a quitté l'en-tête,
-   l'échelle flottante la porte (#21704). Chacun doit éviter le grand rail hors
-   champ ET toute tuile de story — jamais seulement le dernier arrêt. */
-const CHAINE = ['Carte des amis', 'Amis', 'Créer un lien de partage', 'Nouvelle conversation'];
-for (const [index, attendu] of CHAINE.entries()) {
-  await kbdPage.keyboard.press('Tab');
-  const apres = await kbdPage.evaluate(() => ({
+await kbdPage.evaluate(() => document.querySelector('header > a[data-list-map]')?.focus());
+const scrollTopAvantTab = await kbdPage.evaluate(() => document.getElementById('contenu')?.scrollTop ?? null);
+const tuilesDeLaBande = await kbdPage.evaluate(() => document.querySelectorAll('[data-rail="pinned"] a[data-story-author]').length);
+constate(tuilesDeLaBande > 0, 'la bande épinglée ne porte aucune tuile tabulable — la chaîne clavier ne peut pas être mesurée');
+
+const arret = () =>
+  kbdPage.evaluate(() => ({
     ariaLabel: document.activeElement?.getAttribute('aria-label') ?? null,
     scrollTop: document.getElementById('contenu')?.scrollTop ?? null,
+    dansBande: document.activeElement?.closest('[data-pinned-band]') !== null,
+    dansEnTete: document.activeElement?.closest('header') !== null,
     dansGrandRail: document.activeElement?.closest('[data-rail="grande"]') !== null,
     /* L'ENVELOPPE, PAS SEULEMENT LE `<ul>` : les portes flottantes d'hier vivaient
        DANS la `<section>` du grand plateau, à CÔTÉ du rail, et tabulaient hors champ.
@@ -869,30 +1032,62 @@ for (const [index, attendu] of CHAINE.entries()) {
     dansEnveloppeDuPlateau: document.activeElement?.closest('section:has([data-rail="grande"])') !== null,
     storyAuthor: document.activeElement?.getAttribute('data-story-author') ?? null,
   }));
+
+const horsDuGrandRail = (apres, quoi) => {
+  constate(!apres.dansGrandRail, `${quoi} entre dans le grand rail hors champ — il devrait être \`inert\``);
+  constate(
+    !apres.dansEnveloppeDuPlateau,
+    `${quoi} atteint une porte flottante du grand plateau hors champ (« Créer une story » / « Voir toutes ») — ` +
+      "l'enveloppe doit être `inert` avec son rail",
+  );
+};
+
+/* LA RANGÉE D'EN-TÊTE D'ABORD — les quatre portes, dans l'ordre du DOM de
+   `list-header.tsx` : « Carte des amis » (d'où part le témoin), « Amis »
+   (#21315), « Créer un lien de partage », « Nouvelle conversation » — « Ma
+   Légende » a quitté l'en-tête, l'échelle flottante la porte (#21704). Aucune
+   n'est une tuile de story, aucune ne déplace le scrollport. */
+const depart = await arret();
+constate(depart.ariaLabel?.startsWith('Carte des amis') === true, `la première porte de l'en-tête n'a pas pris le focus (${depart.ariaLabel})`);
+const PORTES_SUIVANTES = ['Amis', 'Créer un lien de partage', 'Nouvelle conversation'];
+for (const [index, attendu] of PORTES_SUIVANTES.entries()) {
+  await kbdPage.keyboard.press('Tab');
+  const apres = await arret();
   const rang = index + 1;
   constate(
     apres.ariaLabel?.startsWith(attendu) === true,
-    `le ${rang}e \`Tab\` depuis la dernière tuile de la bande ne rejoint pas « ${attendu} » (${apres.ariaLabel})`,
+    `le ${rang}e \`Tab\` depuis la première porte ne rejoint pas « ${attendu} » (${apres.ariaLabel})`,
   );
-  constate(
-    apres.scrollTop === scrollTopAvantTab,
-    `le ${rang}e \`Tab\` a déplacé le scrollport (${scrollTopAvantTab} → ${apres.scrollTop})`,
-  );
-  constate(
-    !apres.dansGrandRail,
-    `le ${rang}e \`Tab\` entre dans le grand rail hors champ — il devrait être \`inert\``,
-  );
-  constate(
-    !apres.dansEnveloppeDuPlateau,
-    `le ${rang}e \`Tab\` atteint une porte flottante du grand plateau hors champ (« Créer une story » / « Voir toutes ») — ` +
-      "l'enveloppe doit être `inert` avec son rail",
-  );
-  constate(
-    apres.storyAuthor === null,
-    `le ${rang}e \`Tab\` atterrit sur une tuile de story (${apres.storyAuthor}) — un doublon de la bande, ` +
-      'jamais un contrôle nouveau',
-  );
+  constate(apres.scrollTop === scrollTopAvantTab, `le ${rang}e \`Tab\` a déplacé le scrollport (${scrollTopAvantTab} → ${apres.scrollTop})`);
+  constate(apres.storyAuthor === null, `le ${rang}e \`Tab\` atterrit sur une tuile de story (${apres.storyAuthor}) avant la fin des portes`);
+  horsDuGrandRail(apres, `le ${rang}e \`Tab\``);
 }
+
+/* PUIS LA BANDE, TUILE PAR TUILE — elle suit les portes dans le document comme
+   à l'écran. Chaque arrêt vit dans `[data-pinned-band]`, donc dans l'en-tête :
+   le scrollport ne bouge pas, la position de lecture est gardée. */
+for (let rang = 1; rang <= tuilesDeLaBande; rang += 1) {
+  await kbdPage.keyboard.press('Tab');
+  const apres = await arret();
+  constate(
+    apres.dansBande && apres.storyAuthor !== null,
+    `après les portes, le ${rang}e \`Tab\` n'est pas sur une tuile de la bande épinglée (${apres.ariaLabel})`,
+  );
+  constate(apres.scrollTop === scrollTopAvantTab, `parcourir la bande au clavier a déplacé le scrollport (${scrollTopAvantTab} → ${apres.scrollTop})`);
+  horsDuGrandRail(apres, `le ${rang}e \`Tab\` dans la bande`);
+}
+
+/* ET LA SORTIE DE LA BANDE — le prochain contrôle RÉEL du contenu, jamais un
+   doublon des stories qu'on vient de lire (voir « ce que ce témoin ne prouve
+   pas » : ce contrôle vit dans le flux, le navigateur peut y faire défiler). */
+await kbdPage.keyboard.press('Tab');
+const sortie = await arret();
+constate(!sortie.dansBande && !sortie.dansEnTete, `le \`Tab\` qui suit la dernière tuile de la bande ne quitte pas l'en-tête (${sortie.ariaLabel})`);
+constate(
+  sortie.storyAuthor === null,
+  `le \`Tab\` qui quitte la bande atterrit sur une tuile de story (${sortie.storyAuthor}) — un doublon de la bande, jamais un contrôle nouveau`,
+);
+horsDuGrandRail(sortie, 'le `Tab` qui quitte la bande');
 
 await kbdPage.close();
 await kbdContext.close();
@@ -910,21 +1105,31 @@ await pageReduite.evaluate(() => document.getElementById('contenu')?.scrollTo({ 
 await pageReduite.waitForTimeout(300);
 
 /**
- * LA BASCULE TITRE ↔ BANDE EST INSTANTANÉE SOUS MOUVEMENT RÉDUIT (#6103) —
- * `motion-reduce:transition-none` (ListHeader) coupe le fondu de
- * `HIDDEN_CHROME_EASE_OUT_MS` : l'opacité du titre doit déjà valoir 0 sans
- * attendre la fin d'une transition qui n'existe plus, et la bande doit déjà
- * être présente — on perd l'animation, jamais le résultat.
+ * LA RÉVÉLATION DE LA BANDE EST INSTANTANÉE SOUS MOUVEMENT RÉDUIT (#6103,
+ * #24573) — la feuille des couches ne joue rien hors de
+ * `prefers-reduced-motion: no-preference` : la bande doit déjà être là,
+ * pleinement opaque, sans aucune animation en cours, et le titre n'a pas
+ * bougé — on perd l'animation, jamais le résultat.
  */
-const reducedHeader = await pageReduite.evaluate(() => ({
-  h1Opacity: Number(getComputedStyle(document.querySelector('h1')).opacity),
-  pinnedPresent: document.querySelector('[data-rail="pinned"]') !== null,
-}));
+const reducedHeader = await pageReduite.evaluate(() => {
+  const band = document.querySelector('[data-pinned-band]');
+  return {
+    h1Opacity: Number(getComputedStyle(document.querySelector('h1')).opacity),
+    h1AriaHidden: document.querySelector('h1')?.getAttribute('aria-hidden') ?? null,
+    pinnedPresent: document.querySelector('[data-rail="pinned"]') !== null,
+    bandOpacity: band === null ? null : Number(getComputedStyle(band).opacity),
+    bandAnimations: band === null ? null : band.getAnimations().length,
+  };
+});
 constate(
-  reducedHeader.h1Opacity === 0,
-  `mouvement réduit : le titre ne s'efface pas immédiatement (opacité ${reducedHeader.h1Opacity})`,
+  reducedHeader.h1Opacity === 1 && reducedHeader.h1AriaHidden === null,
+  `mouvement réduit : le titre ne reste pas lisible et annoncé (opacité ${reducedHeader.h1Opacity}, aria-hidden ${reducedHeader.h1AriaHidden})`,
 );
 constate(reducedHeader.pinnedPresent, "mouvement réduit : la bande épinglée n'est pas apparue");
+constate(
+  reducedHeader.bandOpacity === 1 && reducedHeader.bandAnimations === 0,
+  `mouvement réduit : la bande n'est pas posée d'un coup (opacité ${reducedHeader.bandOpacity}, ${reducedHeader.bandAnimations} animation(s) en cours)`,
+);
 
 const reducedApp = await apparence(pageReduite);
 constate(

@@ -3808,3 +3808,23 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Témoins : `bring-paire-evincee-23426` (14, 10 rouges avant) et `bring-registre-vrai-redis-23426` (6, sur un vrai
   Redis en `volatile-lru` saturée : la paire part, le registre reste). 27 suites Bring + blocages (311) et `tsc` verts.
 - Prochain : la décision d'échéance de #23359, puis le jalon 2 (écoute + titre défilant, position temporaire #14109).
+
+## 2026-12-18 — réveil de 23 h 13 UTC : le partage de position porte l'heure d'arrivée (#24706 ⊂ #14109)
+
+- Reprise : #24680 (#23426) fusionnée à 22 h 20 (200c95f37), aucune PR cercles ouverte. Lot pris : #24706 (sous-lot
+  serveur de « jusqu'à l'arrivée »), branche `claude/cercles-arrivee-eta`. « Jusqu'à l'arrivée » n'existait nulle part
+  (mesuré : aucun `eta`/`arrival` dans le dépôt) ; le titre défilant de l'écoute (#16733) est déjà livré web + iOS.
+- Contrat : `position.arrival = { etaSeconds, remainingMeters }` (entiers bornés), calculés sur l'appareil vers une
+  destination qui ne voyage jamais ; `acceptsArrival` sur `/relations/locations/mine` ; servi `arrival: { arrivesAt,
+  remainingMeters }` (minute entamée, 10 m). Même forme et même place que `motion` (#19887) : aucun événement, store ni
+  route neufs. Scellé avec la position ; servi au SEUL lecteur exact (un ETA qui bouge trahirait le rythme que la maille
+  cache) ; une mise à jour sans arrivée l'efface ; un point manuel n'en a pas.
+- Audit adversarial : un constat bloquant (une liste seule rejouait `share-changed` au lecteur exact, l'arrivée étant
+  comparée par référence dans `sameProjection`), corrigé avec son témoin. Suivis clients : #24709 (iOS + Live
+  Activity), #24710 (Android Live Update), #24711 (web), avec les exigences de l'audit (arrondi, repli sur `INVALID`,
+  effacement sur un événement sans arrivée).
+- Témoins : `sharedLocationRelay.arrivee-24706` (15, rouges avant ; deux mutations prouvées rouges). 54 suites
+  position + relations (668) et `tsc` passerelle/shared verts ; `gates-transverses gateway` PARTIEL (seuls rouges : la
+  famille des binaires absents), `shared` vert (14 085).
+- Prochain : #24709 (iOS « jusqu'à l'arrivée » + Live Activity), puis #24711 web, #24710 Android ; #23359 attend sa
+  décision d'échéance.

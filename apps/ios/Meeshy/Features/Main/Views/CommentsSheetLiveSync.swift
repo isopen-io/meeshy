@@ -66,9 +66,9 @@ struct CommentsSheetLiveSync: ViewModifier {
                     .receive(on: DispatchQueue.main)
                     .filter { [postId = post.id] in $0.postId == postId }
             ) { event in
-                guard event.emoji == StoryViewerView.heartEmoji else { return }
                 applyCommentReactionAggregate(
                     commentId: event.commentId,
+                    emoji: event.emoji,
                     count: event.aggregation.count,
                     wireAction: event.action,
                     actorUserId: event.userId
@@ -79,9 +79,9 @@ struct CommentsSheetLiveSync: ViewModifier {
                     .receive(on: DispatchQueue.main)
                     .filter { [postId = post.id] in $0.postId == postId }
             ) { event in
-                guard event.emoji == StoryViewerView.heartEmoji else { return }
                 applyCommentReactionAggregate(
                     commentId: event.commentId,
+                    emoji: event.emoji,
                     count: event.aggregation.count,
                     wireAction: event.action,
                     actorUserId: event.userId
@@ -195,19 +195,20 @@ struct CommentsSheetLiveSync: ViewModifier {
     /// pose `likes = count` (top-level ou réponse) et laisse le registre décider
     /// de « mon cœur », depuis l'ACTEUR et la DIRECTION du geste (#20410).
     /// Miroir de `PostDetailViewModel.applyCommentReactionAggregate`.
-    private func applyCommentReactionAggregate(commentId: String, count: Int, wireAction: String, actorUserId: String) {
-        let resolvedCount = hearts.reconcile(commentId: commentId, count: count,
+    private func applyCommentReactionAggregate(commentId: String, emoji: String, count: Int,
+                                               wireAction: String, actorUserId: String) {
+        let resolvedCount = hearts.reconcile(commentId: commentId, emoji: emoji, count: count,
                                              change: CommentHeartLedger.HeartChange(wireAction: wireAction),
                                              actorUserId: actorUserId, myUserId: AuthManager.shared.currentUser?.id)
         var current = liveComments ?? post.comments
         if let idx = current.firstIndex(where: { $0.id == commentId }) {
-            current[idx].likes = resolvedCount
+            current[idx].setReactionCount(resolvedCount, of: emoji)
             liveComments = current
             return
         }
         for (key, var replies) in repliesMap {
             if let idx = replies.firstIndex(where: { $0.id == commentId }) {
-                replies[idx].likes = resolvedCount
+                replies[idx].setReactionCount(resolvedCount, of: emoji)
                 repliesMap[key] = replies
                 return
             }

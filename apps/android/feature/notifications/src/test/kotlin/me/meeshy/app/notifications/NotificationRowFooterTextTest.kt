@@ -27,8 +27,8 @@ class NotificationRowFooterTextTest {
 
     private companion object {
         val STRINGS = RelativeTimeStrings(
-            now = "now", secondsAgo = "%d s", minutesAgo = "%d min", hoursAgo = "%d h",
-            daysAgo = "%d d", weeksAgo = "%d w", monthsAgo = "%d mo",
+            secondsAgo = "%dsec", minutesAgo = "%dmin", hoursAgo = "%dh",
+            daysAgo = "%dd", weeksAgo = "%dw", monthsAgo = "%dm", yearAgo = "%dy", yearsAgo = "%dy",
         )
     }
 }

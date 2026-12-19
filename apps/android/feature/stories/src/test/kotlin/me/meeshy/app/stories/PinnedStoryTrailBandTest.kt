@@ -4,7 +4,12 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
@@ -111,5 +116,22 @@ class PinnedStoryTrailBandTest {
         mount(reveal = 0.55f, tray = tray(group("me"), group("u2")), opened = opened)
         compose.onNodeWithContentDescription("Open user-u2's story").performClick()
         assertThat(opened).isEmpty()
+    }
+
+    @Test
+    fun `la marge de fin de la bande est sa marge de debut, plus rien ne la couvre (#24573)`() {
+        val others = (2..6).map { "u$it" }
+        mount(reveal = 1f, tray = tray(group("me"), *others.map { group(it) }.toTypedArray()))
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+        val startMargin = compose.onNodeWithContentDescription("Open Your story's story").getUnclippedBoundsInRoot().left - root.left
+
+        compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+
+        val lastRight = others.maxOf {
+            compose.onNodeWithContentDescription("Open user-$it's story").getUnclippedBoundsInRoot().right.value
+        }
+        assertThat(startMargin.value).isGreaterThan(0f)
+        assertThat(root.right.value - lastRight).isWithin(1f).of(startMargin.value)
     }
 }

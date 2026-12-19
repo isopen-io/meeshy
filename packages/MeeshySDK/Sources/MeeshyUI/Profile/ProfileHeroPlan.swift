@@ -15,7 +15,8 @@ public nonisolated enum ProfileHeroBanner: Equatable, Sendable {
 /// à `topInset`, et la barre repliée les tient.
 public nonisolated enum ProfileHeroPlan {
     public static let topInset: Double = 12
-    public static let expandedHeight: Double = MeeshyCollapsingHeroRecipe.expandedHeight
+    /// Le héros déplié : la hauteur que la loi des bannières donne à la surface `hero`, fixe — celle de K28 (#22624).
+    public static let expandedHeight: Double = Double(EntityBannerLayout.maxHeight(.hero))
     public static let collapsedHeight: Double = topInset + MeeshyCollapsingHeroRecipe.controlTarget + 12
     /// Où commence ce qui défile : sous l'identité du héros déplié, qui déborde de la bannière.
     public static let contentTop: Double = expandedHeight + MeeshyCollapsingHeroRecipe.identityOverflow

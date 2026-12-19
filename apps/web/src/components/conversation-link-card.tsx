@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { entityBannerAvatarOverlap, entityBannerBox } from '@/lib/view/entity-banner';
 import { useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 
 import type { ConversationCard, ConversationCardInviter } from '@meeshy/shared/types/conversation-card';
@@ -62,7 +63,7 @@ import { GLYPHS } from './glyphs';
  * reviennent en arrière et le disent si la passerelle refuse.
  */
 
-const BANNER_HEIGHT = 76;
+const BANNER_BOX = entityBannerBox('link');
 const AVATAR_SIDE = 52;
 const VISIBLE_LANGUAGES = 4;
 const MIN_TARGET = 44;
@@ -239,7 +240,7 @@ function CardSkeleton({ language }: { readonly language: InterfaceLanguage }) {
       className="mt-1.5 grid gap-2 pb-3"
       style={cardShell}
     >
-      <div style={{ height: BANNER_HEIGHT, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 18%, transparent)' }} />
+      <div style={{ ...BANNER_BOX, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 18%, transparent)' }} />
       <div className="grid gap-2 px-3">
         <div style={bar('60%')} />
         <div style={bar('85%')} />
@@ -395,7 +396,7 @@ function Banner({ src, accent }: { readonly src: string | null; readonly accent:
       data-conversation-card-banner
       className="relative overflow-hidden"
       style={{
-        height: BANNER_HEIGHT,
+        ...BANNER_BOX,
         backgroundColor: accent,
         backgroundImage: `linear-gradient(135deg, ${accent}, color-mix(in srgb, ${accent} 55%, var(--color-ios-card)))`,
       }}
@@ -429,7 +430,7 @@ function GroupBody({
   return (
     <div className="grid gap-1.5 pb-3">
       <Banner src={card.bannerUrl} accent={accent} />
-      <div className="flex items-end gap-2.5 px-3" style={{ marginTop: -AVATAR_SIDE / 2 }}>
+      <div className="flex items-end gap-2.5 px-3" style={{ marginTop: -entityBannerAvatarOverlap(AVATAR_SIDE) }}>
         <Portrait src={card.avatarUrl} name={card.title} accent={accent} size={AVATAR_SIDE} radius={14} ring="var(--color-ios-card)" />
         <h3 className="m-0 min-w-0 pb-0.5 text-title font-extrabold" style={{ overflowWrap: 'anywhere' }}>
           {card.title}

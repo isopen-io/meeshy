@@ -76,9 +76,7 @@ private struct TalkieSpectrumDrawing: View {
     let stage: any TalkieVoiceStageProviding
     let isStill: Bool
 
-    nonisolated private static let spectrum = Gradient(colors: [
-        MeeshyColors.orange500, MeeshyColors.amber500, MeeshyColors.info, MeeshyColors.blue500,
-    ])
+    nonisolated private static let spectrum = VoiceSpectrumPalette.gradient
 
     var body: some View {
         if isStill {

@@ -6,32 +6,32 @@ import MeeshyUI
 /// L'icône d'état de la batterie d'une personne (#14147) — feuille Equatable : elle ne reçoit que la phase et le
 /// niveau servis. Pas d'état hors épisode : la vue n'existe alors pas. Le niveau s'écrit DANS l'icône, sans « % »,
 /// l'éclair d'abord en charge (spec « Tu as la charge ? » § 3) ; un téléphone éteint garde son symbole.
+///
+/// Sa taille n'est pas libre (#22622) : elle reçoit la loi des badges projetée sur l'EMPREINTE de l'avatar qui la
+/// porte (`AvatarBadgeLayout`), ou son plafond hors d'un avatar (`.legend`). Sous le seuil de la loi, la capsule ne
+/// se dessine pas : la batterie reste DITE à VoiceOver.
 struct BatteryGlyph: View, Equatable {
     let state: BatteryReaderState
-    let size: CGFloat
+    let layout: AvatarBadgeLayout
 
     var body: some View {
         Group {
-            if state.phase == .off {
+            if !layout.drawsCornerBadge {
+                AvatarUndrawnBadge()
+            } else if state.phase == .off {
                 Image(systemName: BatteryAnnouncementWording.iconName(for: state))
                     .resizable()
                     .scaledToFit()
                     .foregroundStyle(Self.tint(for: state))
-                    .frame(height: Self.iconHeight(size: size))
+                    .avatarBatteryPlate(layout)
             } else {
-                MeeshyBatteryLevelIcon(level: state.level, charging: state.charging, tint: Self.tint(for: state),
-                                       height: Self.iconHeight(size: size)).equatable()
+                AvatarBatteryBadge(level: state.level, charging: state.charging, tint: Self.tint(for: state),
+                                   layout: layout).equatable()
             }
         }
-        .padding(.horizontal, size * 0.12)
-        .frame(height: size)
-        .background(Capsule().fill(Color.black.opacity(0.55)))
         .accessibilityElement()
         .accessibilityLabel(BatteryAnnouncementWording.spoken(state))
     }
-
-    /// La hauteur de la batterie dessinée dans sa capsule.
-    static func iconHeight(size: CGFloat) -> CGFloat { size * 0.74 }
 
     /// La teinte dit la phase ; un niveau joint hors épisode (« Tu as la charge ? ») au-dessus du seuil bas est sain.
     static func tint(for state: BatteryReaderState) -> Color {
@@ -41,9 +41,6 @@ struct BatteryGlyph: View, Equatable {
         case .low: return state.level > BatteryContract.lowThreshold ? MeeshyColors.success : MeeshyColors.warning
         }
     }
-
-    /// La taille de la capsule posée en haut à gauche d'un avatar : assez grande pour que le chiffre se lise.
-    static func size(onAvatar avatarSize: CGFloat) -> CGFloat { max(14, avatarSize * 0.36) }
 }
 
 /// L'état d'une personne, vivant : la valeur du cache tout de suite, puis chacun de ses changements.
@@ -83,7 +80,7 @@ struct BatteryLiveGlyph: View {
     var body: some View {
         Group {
             if let state {
-                BatteryGlyph(state: state, size: BatteryGlyph.size(onAvatar: avatarSize)).equatable()
+                BatteryGlyph(state: state, layout: AvatarBadgeLayout(footprint: avatarSize)).equatable()
             }
         }
         .task(id: userId) {
@@ -96,29 +93,19 @@ struct BatteryLiveGlyph: View {
     }
 }
 
-/// L'icône posée au coin haut d'un avatar, en élément à part pour que l'avatar garde son libellé.
+/// L'icône posée au coin haut, côté début, de l'EMPREINTE d'un avatar — au débord que la loi des badges donne —, en
+/// élément à part pour que l'avatar garde son libellé, et sans prendre le toucher.
 struct AvatarBatteryOverlay: ViewModifier {
     let userId: String?
     let avatarSize: CGFloat
 
     func body(content: Content) -> some View {
-        content.overlay(alignment: .topLeading) {
+        content.overlay {
             if userId != nil {
                 BatteryLiveGlyph(userId: userId, avatarSize: avatarSize)
-                    .modifier(AvatarBatteryPlacement(avatarSize: avatarSize))
+                    .avatarBadge(in: .topLeading, of: AvatarBadgeLayout(footprint: avatarSize))
+                    .allowsHitTesting(false)
             }
         }
-    }
-}
-
-/// La place de l'icône sur un avatar : le coin haut de début, débordant un peu du cercle, sans prendre le toucher.
-/// Partagée par l'icône qui s'abonne elle-même et par celle d'une ligne qui reçoit l'état en valeur (ligne d'ami).
-struct AvatarBatteryPlacement: ViewModifier {
-    let avatarSize: CGFloat
-
-    func body(content: Content) -> some View {
-        content
-            .offset(x: -avatarSize * 0.08, y: -avatarSize * 0.04)
-            .allowsHitTesting(false)
     }
 }
