@@ -1,6 +1,7 @@
 import type { CallErrorCode } from '@meeshy/shared/types/video-call';
 
 import type { InterfaceCatalogKey } from '@/lib/i18n-catalog';
+import type { CallControlsCatalogKey } from '@/lib/i18n-call-controls-catalog';
 
 import { RELAY_REQUIRED } from './call-address-privacy';
 import { type ActiveCall, type CallEndReason, type CallMember } from './call-store';
@@ -37,13 +38,27 @@ const REFUSAL_KEYS: ReadonlyMap<string, PlainCallKey> = new Map<CallErrorCode | 
 
 const refusalKeyOf = (detail: string | null): PlainCallKey | null => (detail === null ? null : (REFUSAL_KEYS.get(detail) ?? null));
 
+type StatusInput = Pick<ActiveCall, 'phase' | 'media' | 'callId' | 'direction'> & Partial<Pick<ActiveCall, 'members' | 'waitedLong'>>;
+
+/** Appelant (#24240, `CallOutgoingStatus.of`) : l'autre appareil sonne dès que son `participant-joined` est là ; sinon « Appel… », puis « En attente… » après six secondes. */
+const outgoingKey = (call: Pick<ActiveCall, 'callId'> & Partial<Pick<ActiveCall, 'members' | 'waitedLong'>>): PlainCallKey => {
+  if (Object.values(call.members ?? {}).some((member) => member.link === 'connecting')) return 'call.outgoing.peerRinging';
+  return call.callId !== null && call.waitedLong === true ? 'call.outgoing.waiting' : 'call.outgoing.ringing';
+};
+
+type StatusHintKey = Extract<CallControlsCatalogKey, 'callControls.outgoing.waiting.hint'>;
+
+/** L'indice sous « En attente du correspondant… », et sous lui seul (`CallOutgoingStatus.hint`, iOS). */
+export const callStatusHintKey = (call: StatusInput): StatusHintKey | null =>
+  call.phase.kind === 'outgoing' && outgoingKey(call) === 'call.outgoing.waiting' ? 'callControls.outgoing.waiting.hint' : null;
+
 /** Le libellé sous le nom — `nil` une fois connecté : c'est la durée qui parle. */
-export function callStatusKey(call: Pick<ActiveCall, 'phase' | 'media' | 'callId' | 'direction'>): PlainCallKey | null {
+export function callStatusKey(call: StatusInput): PlainCallKey | null {
   switch (call.phase.kind) {
     case 'incoming':
       return call.media === 'video' ? 'call.incoming.title.video' : 'call.incoming.title.audio';
     case 'outgoing':
-      return call.callId === null ? 'call.outgoing.ringing' : 'call.outgoing.waiting';
+      return outgoingKey(call);
     case 'connecting':
       return 'call.connecting';
     case 'reconnecting':

@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -46,6 +47,9 @@ internal class ComposerVoiceHandle(
     val limitSeconds: Double = CaptureLimits.VOICE_RECORDING_MAX_SECONDS,
 )
 
+/** L'enregistreur de la barre : `null` (le défaut) = celui du dépôt ; un témoin y pose un faux pour piloter une prise. */
+internal val LocalComposerVoiceRecorder = staticCompositionLocalOf<(() -> AudioRecordingProviding)?> { null }
+
 /**
  * Le cycle de vie complet de l'enregistrement (permission micro, prise, métronome, sortie
  * de l'écran : la prise continue si le service de premier plan la tient, sinon elle est posée dans le tiroir), sorti de `ChatComposer` pour que la barre ne soit qu'un assemblage. Une prise
@@ -55,7 +59,7 @@ internal class ComposerVoiceHandle(
 internal fun rememberComposerVoice(
     onStageVoiceFile: ((File) -> Unit)?,
     onPickFile: (file: File, fileName: String, mimeType: String?) -> Unit,
-    newRecorder: (() -> AudioRecordingProviding)? = null,
+    newRecorder: (() -> AudioRecordingProviding)? = LocalComposerVoiceRecorder.current,
     conversationTitle: String = "",
 ): ComposerVoiceHandle {
     val context = LocalContext.current

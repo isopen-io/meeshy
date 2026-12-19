@@ -180,6 +180,8 @@
     <string name="composer_attach_camera">Fotocamera</string>
     <string name="composer_attach_sticker">Sticker</string>
     <string name="composer_chip_kind_location">LUOGO</string>
+    <string name="composer_counter_exceeded_spoken">%1$d caratteri in eccesso, invio disattivato</string>
+    <string name="composer_counter_remaining_spoken">%1$d caratteri rimanenti</string>
     <string name="composer_drop_unnamedItem">elemento senza nome</string>
     <string name="composer_effect_notice">Effetto attivo · %1$s</string>
     <plurals name="composer_effects_active">

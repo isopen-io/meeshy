@@ -1142,11 +1142,11 @@ describe('MessageHandler', () => {
 
     it('resolves mentions when content present', async () => {
       mockResolveMentionedUsers.mockResolvedValue([{ id: 'user-2', username: 'bob' }]);
-      const msg = makeMessage({ content: '@bob hello' });
+      const msg = makeMessage({ content: '@bob hello', validatedMentions: ['bob'] });
 
       await handler.broadcastNewMessage(msg as any, VALID_CONV_ID, socket);
 
-      expect(mockResolveMentionedUsers).toHaveBeenCalledWith(deps.prisma, ['@bob hello']);
+      expect(mockResolveMentionedUsers).toHaveBeenCalledWith(deps.prisma, ['@bob hello'], { validated: ['bob'] });
     });
 
     it('emits mention:created to each mentioned user\'s personal room (WS path parity with REST)', async () => {
