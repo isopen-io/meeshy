@@ -221,6 +221,14 @@ const communityMembersScreen = () =>
     import('@/lib/i18n-community-membership-catalog').then((m) => m.loadCommunityMembershipCatalog(currentInterfaceLanguage())),
   ]).then(([screen]) => screen);
 
+/* L'INVITATION (#6376, #18318 N5) — écran poussé, miroir `Route.communityInvite` ;
+   le catalogue `community.invite.*` vit avec `community.membership.*`. */
+const communityInviteScreen = () =>
+  Promise.all([
+    import('@/routes/community-invite'),
+    import('@/lib/i18n-community-membership-catalog').then((m) => m.loadCommunityMembershipCatalog(currentInterfaceLanguage())),
+  ]).then(([screen]) => screen);
+
 /* LES RÉGLAGES D'UNE COMMUNAUTÉ (#6377) — leur propre catalogue
    (`community.settings.*`), chargé avec cet écran seulement. */
 const communitySettingsScreen = () =>
@@ -631,6 +639,8 @@ export const ROUTES = {
   communityMembers: { pattern: '/communities/$community/members', screen: communityMembersScreen },
   /* LES RÉGLAGES (#6377) — miroir `Route.communitySettings` ; avant le détail, comme les membres. */
   communitySettings: { pattern: '/communities/$community/settings', screen: communitySettingsScreen },
+  /* INVITER (#18318 N5) — miroir `Route.communityInvite` ; avant le détail, comme les membres. */
+  communityInvite: { pattern: '/communities/$community/invite', screen: communityInviteScreen },
   community: { pattern: '/communities/$community', screen: communityScreen },
   settings: { pattern: '/settings', screen: () => import('@/routes/settings') },
   profile: { pattern: '/me', screen: () => import('@/routes/profile') },

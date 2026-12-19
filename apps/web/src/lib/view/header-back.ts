@@ -1,4 +1,5 @@
 import { currentHistory, reelsExitOf } from '@/lib/reels/exit';
+import { navigate } from '@/lib/router';
 
 /**
  * **LE CHEVRON D'EN-TÊTE REVIENT À L'ÉCRAN D'ORIGINE** (#18318, constat N3) —
@@ -13,4 +14,17 @@ export function returnToOrigin(event: { readonly preventDefault: () => void }): 
   if (reelsExitOf(currentHistory()) !== 'back') return;
   event.preventDefault();
   window.history.back();
+}
+
+/**
+ * La même sortie, sans geste sur un lien (#18318, constat N5) : un écran poussé
+ * qui se referme de lui-même — « Inviter » après l'envoi — revient à l'écran
+ * d'origine quand il est dans Meeshy, et sinon REMPLACE son adresse par le parent.
+ */
+export function leaveToOrigin(parentUrl: string): void {
+  if (reelsExitOf(currentHistory()) === 'back') {
+    window.history.back();
+    return;
+  }
+  navigate(parentUrl, true);
 }

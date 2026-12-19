@@ -1,10 +1,11 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 
 import { communityConversationsQueryKey } from '@/lib/api/communities';
 import { communityMembersQueryKey, type CommunityMember } from '@/lib/api/community-members';
 import { friendRequestsQueryKey, type FriendRequestRecord } from '@/lib/api/friend-requests';
 import { appQueryClient } from '@/lib/api/query-client';
 import { communityFixture, setupCommunityScreenTests, tick, VIEWER_ID } from '@/test-support/community-screen-harness';
+import { stubGlobal } from '@/test-support/global-patch';
 import type { RoutedReply } from '@/test-support/routed-transport';
 
 /**
@@ -15,6 +16,10 @@ import type { RoutedReply } from '@/test-support/routed-transport';
  */
 
 const { mounter, mountAt, waitFor } = setupCommunityScreenTests();
+
+const undo: (() => void)[] = [];
+const afterThis = (restore: () => void) => undo.push(restore);
+afterEach(() => undo.splice(0).reverse().forEach((restore) => restore()));
 
 const owner: CommunityMember = { id: 'row-owner', userId: VIEWER_ID, role: 'admin', name: 'Owner', username: 'owner', avatar: null, online: false };
 
@@ -73,6 +78,7 @@ describe('« Inviter » pousse un écran, comme iOS', () => {
   });
 
   test('depuis Membres, envoyer revient à Membres, qui dit le bilan', async () => {
+    afterThis(stubGlobal(window, 'navigation', { canGoBack: true }));
     const { host } = await mount('/communities/m-club/members', '[data-community-members-back]');
     await mounter.click(host.querySelector<HTMLElement>('[data-community-members-invite]'));
     expect(await waitUntil(() => window.location.pathname === '/communities/m-club/invite')).toBe(true);

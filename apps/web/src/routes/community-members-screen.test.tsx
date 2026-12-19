@@ -8,6 +8,7 @@ import { friendRequestsQueryKey, type FriendRequestRecord } from '@/lib/api/frie
 import { appQueryClient } from '@/lib/api/query-client';
 import { ANNOUNCEMENT_DURATION_MS } from '@/lib/view/use-live-announcer';
 import { communityFixture, setupCommunityScreenTests, tick, VIEWER_ID } from '@/test-support/community-screen-harness';
+import { stubGlobal } from '@/test-support/global-patch';
 import type { RoutedReply } from '@/test-support/routed-transport';
 
 const { mounter, mountAt, waitFor } = setupCommunityScreenTests();
@@ -60,19 +61,25 @@ const announced = (host: ParentNode) => (host.querySelector('[data-community-mem
 
 describe('l’écran Membres annonce chaque geste, puis se tait', () => {
   test('après une invitation, une demande acceptée s’annonce encore ; la pastille se vide ensuite', async () => {
-    const { host } = await open([member({})], [request]);
-    await mounter.click(host.querySelector<HTMLElement>('[data-community-members-invite]'));
-    const candidate = await waitFor(document, '[data-community-invite-candidate]:not([disabled])');
-    await mounter.click(candidate);
-    await mounter.click(document.querySelector<HTMLElement>('[data-community-invite-submit]'));
-    await tick();
-    expect(announced(host)).toContain('a rejoint la communauté');
-    await mounter.click(host.querySelector<HTMLElement>('[data-community-join-request-accept]'));
-    await tick();
-    expect(announced(host)).toContain('Léa fait désormais partie de la communauté.');
-    await tick(ANNOUNCEMENT_DURATION_MS + 100);
-    await tick(400);
-    expect(announced(host)).toBe('');
+    const restore = stubGlobal(window, 'navigation', { canGoBack: true });
+    try {
+      const { host } = await open([member({})], [request]);
+      await mounter.click(host.querySelector<HTMLElement>('[data-community-members-invite]'));
+      const candidate = await waitFor(document, '[data-community-invite-candidate]:not([disabled])');
+      await mounter.click(candidate);
+      await mounter.click(document.querySelector<HTMLElement>('[data-community-invite-submit]'));
+      await waitFor(host, '[data-community-join-request-accept]');
+      await tick();
+      expect(announced(host)).toContain('a rejoint la communauté');
+      await mounter.click(host.querySelector<HTMLElement>('[data-community-join-request-accept]'));
+      await tick();
+      expect(announced(host)).toContain('Léa fait désormais partie de la communauté.');
+      await tick(ANNOUNCEMENT_DURATION_MS + 100);
+      await tick(400);
+      expect(announced(host)).toBe('');
+    } finally {
+      restore();
+    }
   }, 10000);
 });
 

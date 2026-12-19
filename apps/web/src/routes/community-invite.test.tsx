@@ -9,10 +9,10 @@ import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-
 import { createActMounter, typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import CommunityInviteSheet from './community-invite';
+import { CommunityInvitePanel } from './community-invite';
 
 /**
- * LA FEUILLE « INVITER » (#6376) — les amis d'abord, une personne déjà membre
+ * L’ÉCRAN « INVITER » (#6376) — les amis d'abord, une personne déjà membre
  * ne se choisit pas, et l'invitation choisie paraît dans les membres.
  */
 
@@ -46,7 +46,7 @@ async function mountSheet({ members }: { readonly members: readonly CommunityMem
   const deps = { source: 'fixtures' as const, transport: {} as HttpTransport, queryClient, isOnline: () => true };
   const done: string[] = [];
   const host = await mounter.mount(
-    <CommunityInviteSheet community={community} deps={deps} language="fr" onClose={() => undefined} onDone={(status) => done.push(status)} />,
+    <CommunityInvitePanel community={community} deps={deps} language="fr" onClose={() => undefined} onDone={(status) => done.push(status)} />,
   );
   await mounter.settleUntil(() => candidate('u-bruno') !== null, 'les amis sont proposés');
   const rows = () => queryClient.getQueryData<InfiniteData<CommunityMemberPage, number>>(communityMembersQueryKey(community.id))?.pages.flatMap((page) => page.members) ?? [];
@@ -55,7 +55,7 @@ async function mountSheet({ members }: { readonly members: readonly CommunityMem
 
 const candidate = (userId: string) => document.querySelector<HTMLButtonElement>(`[data-community-invite-candidate="${userId}"]`);
 
-describe('CommunityInviteSheet', () => {
+describe('CommunityInvitePanel', () => {
   test('les amis sont proposés avant toute frappe', async () => {
     await mountSheet({ members: [] });
     expect(candidate('u-bruno')).not.toBeNull();
@@ -118,7 +118,7 @@ describe('CommunityInviteSheet', () => {
       isOnline: () => true,
     };
     const events: string[] = [];
-    await mounter.mount(<CommunityInviteSheet community={community} deps={deps} language="fr" onClose={() => events.push('fermée')} onDone={(status) => events.push(status)} />);
+    await mounter.mount(<CommunityInvitePanel community={community} deps={deps} language="fr" onClose={() => events.push('fermée')} onDone={(status) => events.push(status)} />);
     await mounter.settleUntil(() => candidate('u-bruno') !== null, 'les amis sont proposés');
     await mounter.click(candidate('u-bruno'));
     gateway.reached = true;

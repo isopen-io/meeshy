@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query';
-import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { ChromeActionDisc, CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
@@ -16,6 +16,7 @@ import { communityMembersQueryOptions, memberGesturesOf, memberSectionsOf, type 
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
+import { useHandedInviteStatus } from '@/lib/communities/invite-status';
 import { canInviteOf, findCachedCommunity } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
 import { translateMembership } from '@/lib/i18n-community-membership-catalog';
@@ -76,7 +77,6 @@ const failureOf = (outcome: MemberGestureOutcome): GestureFailure | null =>
 const requestFailureOf = (outcome: JoinRequestOutcome): GestureFailure | null =>
   outcome.status === 'offline' || outcome.status === 'error' ? outcome.status : null;
 
-const CommunityInviteSheet = lazy(() => import('@/routes/community-invite'));
 
 export default function CommunityMembersScreen() {
   const { community: communityId } = useParams<'/communities/$community/members'>();
@@ -91,8 +91,8 @@ export default function CommunityMembersScreen() {
   const [removing, setRemoving] = useState<CommunityMember | null>(null);
   const [rejecting, setRejecting] = useState<CommunityJoinRequest | null>(null);
   const [deciding, setDeciding] = useState<ReadonlySet<string>>(new Set());
-  const [inviting, setInviting] = useState(false);
   const announcer = useLiveAnnouncer();
+  useHandedInviteStatus(communityId, announcer.announce);
 
   const detail = useQuery(
     {
@@ -196,7 +196,7 @@ export default function CommunityMembersScreen() {
 
   const failedRow = failure === null ? null : rowFailureOf(failure.targetId);
 
-  const openInvite = community !== undefined && canInviteOf(community) ? () => setInviting(true) : undefined;
+  const mayInvite = community !== undefined && canInviteOf(community);
 
   const refused =
     (detail.error instanceof ApiError && (detail.error.status === 403 || detail.error.status === 404)) ||
@@ -281,7 +281,7 @@ export default function CommunityMembersScreen() {
             )}
           </h1>
         </div>
-        {openInvite === undefined ? null : <MembersInviteAction language={language} onInvite={openInvite} />}
+        {mayInvite ? <MembersInviteAction language={language} communityId={communityId} /> : null}
       </header>
       <PullIndicator phase={pull.phase} offsetPx={pull.offsetPx} reducedMotion={pull.reducedMotion} />
       <main id="contenu" ref={scroller} className="flex-1 overflow-y-auto overscroll-contain pb-safe" style={pullTransform(pull.phase, pull.offsetPx)}>
@@ -291,11 +291,6 @@ export default function CommunityMembersScreen() {
         </div>
       </main>
       <LiveAnnouncement text={announcer.text} tone={announcer.tone} marker="communityMembers" />
-      {inviting && community !== undefined ? (
-        <Suspense fallback={null}>
-          <CommunityInviteSheet community={community} deps={actionDeps} language={language} onClose={() => setInviting(false)} onDone={(status) => announcer.announce(status)} />
-        </Suspense>
-      ) : null}
       {removing === null ? null : (
         <ConfirmDialog
           name="community-member-remove"

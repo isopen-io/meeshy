@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+
 import type { InviteOutcome } from '@/lib/api/community-invite';
 import { translateMembership as t } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -25,13 +27,21 @@ export function inviteStatusOf(language: InterfaceLanguage, outcome: InviteOutco
 }
 
 const handed = new Map<string, string>();
+const listeners = new Map<string, Set<(status: string) => void>>();
 
 /**
- * La création NAVIGUE vers le détail une fois la communauté créée : la phrase
- * de l'invitation y est remise une fois, puis oubliée — un retour au détail
- * plus tard ne la redit pas.
+ * La création NAVIGUE vers le détail une fois la communauté créée, et l'écran
+ * « Inviter » revient à l'écran d'origine dès l'envoi (#18318 N5) : la phrase
+ * de l'invitation est remise à l'écran de la communauté qui l'écoute, ou
+ * gardée pour celui qui montera ensuite. Elle se dit une fois, puis s'oublie —
+ * un retour au détail plus tard ne la redit pas.
  */
 export function handInviteStatus(communityId: string, status: string): void {
+  const heard = listeners.get(communityId);
+  if (heard !== undefined && heard.size > 0) {
+    heard.forEach((listener) => listener(status));
+    return;
+  }
   handed.set(communityId, status);
 }
 
@@ -39,4 +49,19 @@ export function takeInviteStatus(communityId: string): string | null {
   const status = handed.get(communityId) ?? null;
   handed.delete(communityId);
   return status;
+}
+
+/** L'écran d'une communauté dit le bilan remis avant sa montée, puis chaque bilan remis pendant qu'il est là. */
+export function useHandedInviteStatus(communityId: string, announce: (status: string) => void): void {
+  useEffect(() => {
+    const pending = takeInviteStatus(communityId);
+    if (pending !== null) announce(pending);
+    const heard = listeners.get(communityId) ?? new Set<(status: string) => void>();
+    heard.add(announce);
+    listeners.set(communityId, heard);
+    return () => {
+      heard.delete(announce);
+      if (heard.size === 0) listeners.delete(communityId);
+    };
+  }, [communityId, announce]);
 }

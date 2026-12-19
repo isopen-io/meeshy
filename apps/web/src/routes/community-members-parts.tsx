@@ -16,6 +16,7 @@ import { initialsOf } from '@/lib/view/conversation';
 import { useExitMotion } from '@/lib/view/exit-presence';
 import { INFORM_FADE, layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
+import { Link } from '@/routes/route-table';
 
 /**
  * **LES PIÈCES DE L'ÉCRAN MEMBRES** (#6375) — miroir `CommunityMembersScreen`
@@ -272,11 +273,11 @@ export function MembersEmpty({ language }: { readonly language: InterfaceLanguag
 }
 
 /** « Inviter » en action principale de l'en-tête (miroir `person.badge.plus` de `CommunityMembersScreen`). */
-export function MembersInviteAction({ language, onInvite }: { readonly language: InterfaceLanguage; readonly onInvite: () => void }) {
+export function MembersInviteAction({ language, communityId }: { readonly language: InterfaceLanguage; readonly communityId: string }) {
   return (
-    <button
-      type="button"
-      onClick={onInvite}
+    <Link
+      to="communityInvite"
+      params={{ community: communityId }}
       aria-label={translateMembership(language, 'community.invite.open')}
       data-community-members-invite
       className={`${PRESS_FEEDBACK} ${CHROME_ACTION_HIT_CLASS} ms-auto focus-visible:outline-2 focus-visible:outline-offset-2`}
@@ -285,7 +286,7 @@ export function MembersInviteAction({ language, onInvite }: { readonly language:
       <ChromeActionDisc>
         <Glyph name="userPlus" size={18} />
       </ChromeActionDisc>
-    </button>
+    </Link>
   );
 }
 

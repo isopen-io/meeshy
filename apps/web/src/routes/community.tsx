@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { LiveAnnouncement } from '@/components/live-announcement';
@@ -16,7 +16,7 @@ import { performJoinCommunity, performLeaveCommunity } from '@/lib/api/community
 import { reportCommunity } from '@/lib/api/reports';
 import { canEditSettingsOf } from '@/lib/api/community-settings';
 import { sessionStore } from '@/lib/api/session';
-import { takeInviteStatus } from '@/lib/communities/invite-status';
+import { useHandedInviteStatus } from '@/lib/communities/invite-status';
 import { arrivesThroughLink, canAddConversationsTo, canInviteOf, canPublishIn, canReportCommunity, findCachedCommunity, membershipActionOf, membershipNoticeOf } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -94,7 +94,6 @@ import { href, navigate } from '@/routes/route-table';
  * communauté privée existe.
  */
 
-const CommunityInviteSheet = lazy(() => import('@/routes/community-invite'));
 const CommunityAddConversationSheet = lazy(() => import('@/routes/community-add-conversation'));
 const CommunityPostsPanel = lazy(() => import('@/routes/community-posts'));
 const CommunityMoreSheet = lazy(() => import('@/routes/community-report'));
@@ -111,16 +110,12 @@ export default function CommunityScreen() {
   const viewerId = useStore(sessionStore, (state) => (state.session.status === 'authenticated' ? state.session.user.id : null));
   const [membershipPending, setMembershipPending] = useState<MembershipGesture | null>(null);
   const [membershipFailure, setMembershipFailure] = useState<MembershipFailure | null>(null);
-  const [inviting, setInviting] = useState(false);
   const [addingConversation, setAddingConversation] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [tab, setTab] = useState<CommunityDetailTab>('channels');
-  const [handedStatus] = useState<string | null>(() => takeInviteStatus(communityId));
   const announcer = useLiveAnnouncer();
   const { announce } = announcer;
-  useEffect(() => {
-    if (handedStatus !== null) announce(handedStatus);
-  }, [handedStatus, announce]);
+  useHandedInviteStatus(communityId, announce);
   const [search] = useSearch();
   const throughLink = arrivesThroughLink(search);
   const enabled = apiDeps.source === 'fixtures' || signedIn;
@@ -224,7 +219,7 @@ export default function CommunityScreen() {
               <CommunityActionTiles
                 language={language}
                 communityId={community.id}
-                onInvite={canInviteOf(community) ? () => setInviting(true) : null}
+                canInvite={canInviteOf(community)}
                 onAddConversation={addConversation}
                 canEditSettings={canEditSettingsOf(community, viewerId)}
                 membership={{ action: membershipAction, pending: membershipPending, online, onJoin: () => void changeMembership('join') }}
@@ -255,17 +250,6 @@ export default function CommunityScreen() {
           </>
         )}
       </main>
-      {inviting && community !== undefined ? (
-        <Suspense fallback={null}>
-          <CommunityInviteSheet
-            community={community}
-            deps={actionDeps}
-            language={language}
-            onClose={() => setInviting(false)}
-            onDone={(status) => announce(status)}
-          />
-        </Suspense>
-      ) : null}
       {addingConversation && community !== undefined ? (
         <Suspense fallback={null}>
           <CommunityAddConversationSheet

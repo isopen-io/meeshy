@@ -30,7 +30,7 @@ const tiles = (action: 'join' | 'request' | 'requested' | 'declined' | 'leave' |
     <CommunityActionTiles
       language="fr"
       communityId="m-club"
-      onInvite={null}
+      canInvite={false}
       onAddConversation={null}
       canEditSettings={false}
       membership={{ action, pending: over.pending ?? null, online: over.online ?? true, onJoin: noop }}
@@ -263,7 +263,7 @@ describe('quitter pendant l’envoi', () => {
     const action = membershipActionOf(shown, 'u-me');
     const html = renderToStaticMarkup(
       <>
-        <CommunityActionTiles language="fr" communityId="m-club" onInvite={null} onAddConversation={null} canEditSettings={false} membership={{ action, pending: 'leave', online: true, onJoin: noop }} />
+        <CommunityActionTiles language="fr" communityId="m-club" canInvite={false} onAddConversation={null} canEditSettings={false} membership={{ action, pending: 'leave', online: true, onJoin: noop }} />
         <CommunityMembershipAction language="fr" action={action} {...base} community={shown} pending="leave" />
       </>,
     );

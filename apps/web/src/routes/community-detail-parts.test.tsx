@@ -42,13 +42,13 @@ describe('la rangée de tuiles du détail', () => {
   });
 
   test('un membre ordinaire n’a que Membres', () => {
-    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" onInvite={null} onAddConversation={null} canEditSettings={false} />);
+    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" canInvite={false} onAddConversation={null} canEditSettings={false} />);
     expect(tiles(html)).toEqual(['members']);
     expect(html).toContain('href="/communities/m-club/members"');
   });
 
   test('l’administrateur créateur a les quatre, dans l’ordre d’iOS', () => {
-    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" onInvite={noop} onAddConversation={noop} canEditSettings />);
+    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" canInvite onAddConversation={noop} canEditSettings />);
     expect(tiles(html)).toEqual(['members', 'invite', 'add-conversation', 'settings']);
     expect(seen(html)).toBe('Membres Inviter Conversation Réglages');
     expect(html).toMatch(/aria-label="Ajouter une conversation"[^>]*data-community-tile="add-conversation"|data-community-tile="add-conversation"[^>]*aria-label="Ajouter une conversation"/u);
@@ -56,14 +56,14 @@ describe('la rangée de tuiles du détail', () => {
   });
 
   test('chaque tuile est une cible d’au moins 64 px, rangées dans une même grille', () => {
-    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" onInvite={noop} onAddConversation={noop} canEditSettings />);
+    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" canInvite onAddConversation={noop} canEditSettings />);
     expect(html).toMatch(/data-community-tiles[^>]*class="flex gap-2"/u);
     expect(html.match(/min-height:64px/g)?.length).toBe(4);
     expect(html.match(/flex-basis:0[^"]*min-width:0/g)?.length).toBe(4);
   });
 
   test('quatre tuiles à 320 px : le libellé tient sur une ligne, sa taille suit la tuile, jamais de césure', () => {
-    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" onInvite={noop} onAddConversation={noop} canEditSettings />);
+    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" canInvite onAddConversation={noop} canEditSettings />);
     expect(html).not.toContain('hyphens');
     expect(html).not.toContain('break-words');
     expect(html).toContain('gap-2');
@@ -75,7 +75,7 @@ describe('la rangée de tuiles du détail', () => {
   });
 
   test('la tuile d’ajout de conversation porte une bulle marquée d’un plus, pas le glyphe d’une liste', () => {
-    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" onInvite={null} onAddConversation={noop} canEditSettings={false} />);
+    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" canInvite={false} onAddConversation={noop} canEditSettings={false} />);
     const tile = html.slice(html.indexOf('data-community-tile="add-conversation"'));
     expect(tile).toContain('data-tile-glyph-badge');
     expect(tile).not.toContain(COMMUNITIES_GLYPHS.chatsCircle.body);
@@ -89,7 +89,7 @@ describe('la rangée de tuiles du détail', () => {
         <CommunityActionTiles
           language="fr"
           communityId="m-club"
-          onInvite={null}
+          canInvite={false}
           onAddConversation={null}
           canEditSettings={false}
           membership={{ action, pending: null, online: true, onJoin: noop }}
@@ -101,7 +101,7 @@ describe('la rangée de tuiles du détail', () => {
   });
 
   test('la tuile Membres ne redit pas le compte : la carte des compteurs le porte', () => {
-    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" onInvite={null} onAddConversation={null} canEditSettings={false} />);
+    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" canInvite={false} onAddConversation={null} canEditSettings={false} />);
     expect(html).not.toContain('data-community-members-count');
     expect(seen(html)).toBe('Membres');
   });

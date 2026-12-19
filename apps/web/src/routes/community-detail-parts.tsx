@@ -75,14 +75,14 @@ function AddConversationGlyph() {
 export function CommunityActionTiles({
   language,
   communityId,
-  onInvite,
+  canInvite,
   onAddConversation,
   canEditSettings,
   membership,
 }: {
   readonly language: InterfaceLanguage;
   readonly communityId: string;
-  readonly onInvite: (() => void) | null;
+  readonly canInvite: boolean;
   readonly onAddConversation: (() => void) | null;
   readonly canEditSettings: boolean;
   readonly membership?: TileMembership;
@@ -99,11 +99,11 @@ export function CommunityActionTiles({
         <TileFace icon={<Glyph name="users" size={20} />} label={labels.members} />
       </Link>
       {membership === undefined ? null : <MembershipTile language={language} membership={membership} />}
-      {onInvite === null ? null : (
-        <button type="button" onClick={onInvite} data-community-tile="invite" data-community-invite-open className={`${PRESS_FEEDBACK} ${TILE_CLASS}`} style={tileStyle(labels.invite)}>
+      {canInvite ? (
+        <Link to="communityInvite" params={{ community: communityId }} data-community-tile="invite" data-community-invite-open className={`${PRESS_FEEDBACK} ${TILE_CLASS}`} style={tileStyle(labels.invite)}>
           <TileFace icon={<Glyph name="userPlus" size={20} />} label={labels.invite} />
-        </button>
-      )}
+        </Link>
+      ) : null}
       {onAddConversation === null ? null : (
         <button
           type="button"

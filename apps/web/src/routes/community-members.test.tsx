@@ -165,7 +165,7 @@ describe('l’écran Membres', () => {
 
 
   test('l’en-tête porte « Inviter » en action principale quand le lecteur peut inviter', () => {
-    const offered = renderToStaticMarkup(<MembersInviteAction language="fr" onInvite={noop} />);
+    const offered = renderToStaticMarkup(<MembersInviteAction language="fr" communityId="m-club" />);
     expect(offered).toContain('data-community-members-invite');
     expect(offered).toContain('aria-label="Inviter"');
   });
@@ -178,7 +178,7 @@ describe('l’écran Membres', () => {
   });
 
   test('le détail mène aux membres de SA communauté', () => {
-    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-deploiement" onInvite={null} onAddConversation={null} canEditSettings={false} />);
+    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-deploiement" canInvite={false} onAddConversation={null} canEditSettings={false} />);
     expect(html).toContain('href="/communities/m-deploiement/members"');
     expect(html).toContain('Membres');
   });

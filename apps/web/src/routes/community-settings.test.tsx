@@ -75,7 +75,7 @@ describe('les réglages d’une communauté', () => {
   });
 
   test('l’entrée « Réglages » du détail mène à l’écran des réglages', () => {
-    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" onInvite={null} onAddConversation={null} canEditSettings />);
+    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" canInvite={false} onAddConversation={null} canEditSettings />);
     expect(html).toContain('href="/communities/m-club/settings"');
     expect(html).toContain('Réglages');
   });
