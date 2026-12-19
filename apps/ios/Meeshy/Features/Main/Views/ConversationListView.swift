@@ -647,9 +647,9 @@ struct ConversationListView: View {
             .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: [isScrollingDown, showSearchOverlay])
         }
         // Layer 3: Collapsible header overlay — pinned to top, respects safe area.
-        // La trail compacte prend la PLACE DU TITRE dans la barre et se révèle à
-        // mesure que la grande trail passe sous le header : une fois scrollé, on
-        // ne lit plus « Meeshy Chats » mais la trail.
+        // Le titre « Chats » et ses boutons restent toujours en place (#24573).
+        // La bande compacte se révèle dans sa rangée, SOUS la barre, à mesure
+        // que le grand rail passe sous le header : c'est le rail qui se réduit.
         .overlay(alignment: .top) {
             ConversationListHeaderOverlay(
                 scrollRelay: scrollOffsetRelay,
@@ -662,7 +662,7 @@ struct ConversationListView: View {
                 // Paramétré par l'offset (fourni par le header, seul abonné
                 // au relay) — capturer le @State CGFloat d'antan depuis cette
                 // closure liait le body entier de la liste au tick de scroll.
-                titleAccessory: { offset in
+                pinnedBand: { offset in
                     AnyView(
                         PinnedStoryTrailBand(
                             viewModel: storyViewModel,

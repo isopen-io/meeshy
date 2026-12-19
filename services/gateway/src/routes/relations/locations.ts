@@ -17,7 +17,7 @@ import { errorResponses, relationLimiter } from './shared';
  * Une position servie, déclarée CHAMP PAR CHAMP : le sérialiseur retire tout champ non
  * déclaré, et rien de plus riche que la précision du lecteur ne peut partir à côté.
  * `circle` est le cercle d'où vient l'émetteur pour CE lecteur (#17966) ; `startedAt`, le
- * début du partage en cours (#19458) ; `motion`, le mouvement à la précision exacte (#19887).
+ * début du partage en cours (#19458) ; `motion`, le mouvement à la précision exacte (#19887) ; `arrival`, l'heure d'arrivée à la précision exacte (#24706).
  */
 export const sharedLocationItemSchema = {
   type: 'object',
@@ -32,6 +32,7 @@ export const sharedLocationItemSchema = {
     expiresAt: { type: 'string' },
     startedAt: { type: 'string' },
     motion: { type: 'string', enum: [...SHARED_LOCATION_MOTIONS] },
+    arrival: { type: 'object', properties: { arrivesAt: { type: 'string' }, remainingMeters: { type: 'number' } } },
   },
 } as const;
 
@@ -107,6 +108,7 @@ export const ownSharedLocationSchema = {
     source: { type: 'string', enum: ['device', 'manual'] },
     acceptsManualSource: { type: 'boolean' },
     acceptsExpectedStart: { type: 'boolean' },
+    acceptsArrival: { type: 'boolean' },
   },
 } as const;
 
@@ -115,10 +117,11 @@ export const ownSharedLocationSchema = {
  * choisi à la main (`source: 'manual'`, #19557). C'est le seul signal qu'un client lit pour proposer « Choisir sur
  * la carte » ; il est servi avec ou sans partage en cours, puisque le client le lit AVANT de partager. Elle annonce
  * aussi `expectedStartedAt` au démarrage (#20249) : une confirmation de remplacement n'y nomme le partage montré que
- * si la passerelle sait le refuser.
+ * si la passerelle sait le refuser. Et `position.arrival` (#24706) : l'heure d'arrivée ne part que vers une passerelle
+ * qui la sait servir.
  */
 export function servedOwnSharedLocation(own: SharedLocationOwnSnapshot): SharedLocationOwnSnapshot {
-  return { ...own, acceptsManualSource: true, acceptsExpectedStart: true };
+  return { ...own, acceptsManualSource: true, acceptsExpectedStart: true, acceptsArrival: true };
 }
 
 /** `minLongitude,minLatitude,maxLongitude,maxLatitude` ; absent = toute la carte ; illisible = `null`. */

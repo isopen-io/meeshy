@@ -1,6 +1,8 @@
 package me.meeshy.sdk.model.media
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.banner.EntityBannerLayout
+import me.meeshy.sdk.model.banner.EntityBannerSurface
 import org.junit.Test
 
 class ImageCropGeometryTest {
@@ -9,10 +11,18 @@ class ImageCropGeometryTest {
     private val banner = CropFrameSize(400f, 130f)
 
     @Test
-    fun `le cadre de banniere prend la largeur de l'ecran sur 130 dp`() {
-        val frame = ImageCropGeometry.bannerFrame(screenWidthPx = 1080f, densityScale = 2f)
-        assertThat(frame).isEqualTo(CropFrameSize(1080f, 260f))
+    fun `le cadre de banniere prend la largeur de l'ecran au rapport ou la loi recadre une banniere`() {
+        val frame = ImageCropGeometry.bannerFrame(screenWidthPx = 1080f)
+        assertThat(frame).isEqualTo(CropFrameSize(1080f, 360f))
         assertThat(frame.circular).isFalse()
+        assertThat(frame.widthPx / frame.heightPx).isEqualTo(EntityBannerLayout.FRAME_ASPECT)
+    }
+
+    @Test
+    fun `sur un telephone de 390 dp le cadre de banniere a la hauteur de la banniere de la fiche`() {
+        val density = 2.75f
+        val frame = ImageCropGeometry.bannerFrame(screenWidthPx = 390f * density)
+        assertThat(frame.heightPx / density).isWithin(1e-3f).of(EntityBannerLayout.height(EntityBannerSurface.CARD, 390f))
     }
 
     @Test

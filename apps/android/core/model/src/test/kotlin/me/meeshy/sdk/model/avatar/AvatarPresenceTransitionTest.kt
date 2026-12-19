@@ -50,9 +50,11 @@ class AvatarPresenceTransitionTest {
     }
 
     @Test
-    fun `le diametre suit 0,26 et 0,30 avec un plancher de 6`() {
-        assertThat(online.diameter(100f)).isWithin(0.001f).of(26f)
-        assertThat(AvatarPresenceDot.Here.diameter(100f)).isWithin(0.001f).of(30f)
+    fun `le diametre suit 0,26 et 0,30 de l'echelle percue avec un plancher de 6`() {
+        assertThat(online.diameter(44f)).isWithin(0.001f).of(11.44f)
+        assertThat(AvatarPresenceDot.Here.diameter(44f)).isWithin(0.001f).of(13.2f)
+        assertThat(online.diameter(100f)).isWithin(0.001f).of(19.708f)
+        assertThat(AvatarPresenceDot.Here.diameter(100f)).isWithin(0.001f).of(22.74f)
         assertThat(online.diameter(20f)).isEqualTo(6f)
         assertThat(AvatarPresenceDot.Here.diameter(20f)).isEqualTo(6f)
     }
@@ -66,8 +68,9 @@ class AvatarPresenceTransitionTest {
 
     @Test
     fun `le centre du point tombe sur le cercle de l'avatar`() {
-        val offset = AvatarPresenceDot.centerOffset(avatarSize = 44f, frameSize = 44f, dotDiameter = 11.44f)
-        assertThat(offset).isWithin(0.01f).of(22f + 22f * 0.70710678f - (44f - 5.72f))
+        val dot = AvatarBadgeLayout(44f).presence()
+        assertThat(dot.centerX).isWithin(0.01f).of(22f + 22f * 0.70710678f)
+        assertThat(dot.centerY).isWithin(0.01f).of(22f + 22f * 0.70710678f)
     }
 
     @Test

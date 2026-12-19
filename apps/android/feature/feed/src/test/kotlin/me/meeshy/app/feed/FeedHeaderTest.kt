@@ -1,22 +1,40 @@
 package me.meeshy.app.feed
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.feature.feed.R
+import me.meeshy.sdk.model.chrome.CollapsibleHeaderMetrics
 import me.meeshy.sdk.model.game.FriendsAttention
 import me.meeshy.sdk.model.relation.CircleAttention
 import me.meeshy.sdk.model.relation.CircleSignal
 import me.meeshy.sdk.model.relation.CircleSignalCause
 import me.meeshy.sdk.model.relation.RelationLevel
+import me.meeshy.sdk.model.story.PinnedBandReveal
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.chrome.friendsCircleMarkTag
 import me.meeshy.ui.theme.MeeshyTheme
@@ -26,7 +44,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** L'en-tête « Feed » : boutons Réels, carte et Amis (#21316), bande de stories en accessoire du titre. */
+/**
+ * L'en-tête « Feed » : boutons Réels, carte et Amis (#21316). Le titre et les trois boutons restent affichés, lus et
+ * touchables à tout instant du défilement, et la bande de stories a sa rangée sous eux (#24573).
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class FeedHeaderTest {
@@ -178,7 +199,7 @@ class FeedHeaderTest {
     }
 
     @Test
-    fun `au repos le titre tient la place et la bande de stories epinglee n'est pas montee`() {
+    fun `au repos le titre est affiche et la rangee de la bande de stories n'est pas montee`() {
         compose.setContent {
             MeeshyTheme {
                 FeedHeader(
@@ -192,5 +213,99 @@ class FeedHeaderTest {
 
         compose.onNodeWithText("bande-stories").assertDoesNotExist()
         compose.onNodeWithText(string(R.string.feed_title)).assertIsDisplayed()
+    }
+
+    private val headerButtons = listOf(R.string.feed_header_reels, R.string.feed_header_map, R.string.feed_header_friends)
+
+    private fun feedOverAList(
+        onOpenReels: () -> Unit = {},
+        pinnedBand: (@Composable (reveal: Float) -> Unit)? = null,
+    ) {
+        compose.setContent {
+            MeeshyTheme {
+                val listState = rememberLazyListState()
+                Column {
+                    FeedHeader(listState = listState, onOpenReels = onOpenReels, onOpenNearby = {}, pinnedBand = pinnedBand)
+                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag(LIST_TAG)) {
+                        items(40) { Box(Modifier.fillMaxWidth().height(120.dp)) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun revealedBand(): @Composable (reveal: Float) -> Unit = { reveal ->
+        Box(Modifier.fillMaxWidth().height((PinnedBandReveal.BAND_HEIGHT_DP * reveal).dp).testTag(BAND_TAG))
+    }
+
+    @Test
+    fun `pendant que la liste defile sous le doigt, le titre et les trois boutons restent affiches et actifs (#24573)`() {
+        feedOverAList()
+
+        compose.onNodeWithTag(LIST_TAG).performTouchInput {
+            down(center)
+            repeat(6) { moveBy(Offset(0f, -height * 0.05f)) }
+        }
+        compose.waitForIdle()
+
+        headerButtons.forEach { label ->
+            compose.onNodeWithContentDescription(string(label)).assertIsDisplayed().assertIsEnabled()
+        }
+        compose.onNodeWithText(string(R.string.feed_title)).assertIsDisplayed()
+
+        compose.onNodeWithTag(LIST_TAG).performTouchInput { up() }
+    }
+
+    @Test
+    fun `liste defilee, le titre reste lu dans la barre et un bouton s'y touche encore (#24573)`() {
+        var reels = 0
+        feedOverAList(onOpenReels = { reels++ }, pinnedBand = revealedBand())
+
+        compose.onNodeWithTag(LIST_TAG).performTouchInput { swipeUp() }
+        compose.waitForIdle()
+
+        compose.onNodeWithText(string(R.string.feed_title)).assertIsDisplayed()
+        headerButtons.forEach { label ->
+            compose.onNodeWithContentDescription(string(label)).assertIsDisplayed().assertIsEnabled()
+        }
+        compose.onNodeWithContentDescription(string(R.string.feed_header_reels)).performClick()
+        assertThat(reels).isEqualTo(1)
+    }
+
+    @Test
+    fun `liste defilee, la bande de stories a sa rangee sous le titre, d'un bord a l'autre (#24573)`() {
+        feedOverAList(pinnedBand = revealedBand())
+
+        compose.onNodeWithTag(LIST_TAG).performTouchInput { swipeUp() }
+        compose.waitForIdle()
+
+        val title = compose.onNodeWithText(string(R.string.feed_title)).getUnclippedBoundsInRoot()
+        val band = compose.onNodeWithTag(BAND_TAG).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+
+        assertThat(band.top.value).isAtLeast(title.bottom.value)
+        assertThat(band.left.value).isWithin(PIXEL_DP).of(root.left.value)
+        assertThat(band.right.value).isWithin(PIXEL_DP).of(root.right.value)
+        assertThat((band.bottom - band.top).value).isWithin(PIXEL_DP).of(CollapsibleHeaderMetrics.PINNED_BAND_HEIGHT)
+    }
+
+    @Test
+    fun `liste defilee, le chrome epingle fait la barre repliee plus la rangee de la bande (#24573)`() {
+        feedOverAList(pinnedBand = revealedBand())
+        val listTopAtRest = compose.onNodeWithTag(LIST_TAG).getUnclippedBoundsInRoot().top
+
+        compose.onNodeWithTag(LIST_TAG).performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        val listTopScrolled = compose.onNodeWithTag(LIST_TAG).getUnclippedBoundsInRoot().top
+
+        assertThat((listTopScrolled - listTopAtRest).value)
+            .isWithin(PIXEL_DP)
+            .of(CollapsibleHeaderMetrics.PINNED_CHROME_HEIGHT - CollapsibleHeaderMetrics.EXPANDED_HEIGHT)
+    }
+
+    private companion object {
+        const val LIST_TAG = "feed-liste"
+        const val BAND_TAG = "bande-stories"
+        const val PIXEL_DP = 1f
     }
 }

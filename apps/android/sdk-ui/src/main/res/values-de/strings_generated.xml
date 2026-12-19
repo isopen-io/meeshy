@@ -176,8 +176,13 @@
     <string name="composer_attach_photo">Fotos</string>
     <string name="composer_attach_sticker_tile">Sticker</string>
     <string name="composer_recording_cancel">Aufnahme abbrechen</string>
+    <string name="composer_recording_in_progress">Aufnahme läuft</string>
     <string name="composer_recording_send">Sprachnachricht senden</string>
+    <string name="composer_recording_slide_to_cancel">Zum Abbrechen wischen</string>
+    <string name="composer_recording_slide_up_to_keep">Nach oben wischen zum Halten</string>
+    <string name="composer_recording_stop">Beenden und Sprachnachricht anhängen</string>
     <string name="composer_recording_stop_and_attach">Stoppen und zu den Anhängen hinzufügen</string>
+    <string name="composer_recording_stop_and_attach_hint">Fügt die Sprachnachricht den Anhängen hinzu, um sie vor dem Senden zu bearbeiten</string>
     <string name="connection_a11y_with_user">%1$s — %2$s</string>
     <string name="connection_action_accept">Annehmen</string>
     <string name="connection_action_add">Hinzufügen</string>

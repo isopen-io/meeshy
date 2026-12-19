@@ -4,21 +4,22 @@ import MeeshySDK
 import MeeshyUI
 
 /// Le glyphe « chute détectée » d'une personne (#18748) — feuille Equatable : elle ne reçoit que l'état servi. Hors
-/// épisode, la vue n'existe pas.
+/// épisode, la vue n'existe pas. Sa taille vient de la loi des badges projetée sur l'EMPREINTE de l'avatar qui le
+/// porte (`AvatarBadgeLayout`, #22622), ou de son plafond hors d'un avatar (`.legend`) ; sous le seuil de la loi il ne
+/// se dessine pas, et reste DIT à VoiceOver.
 struct FallStateGlyph: View, Equatable {
     let state: FallState
-    let size: CGFloat
+    let layout: AvatarBadgeLayout
 
     var body: some View {
-        Image(systemName: FallDetectionWording.stateIconName)
-            .resizable()
-            .scaledToFit()
-            .foregroundStyle(MeeshyColors.error)
-            .padding(size * 0.16)
-            .frame(width: size, height: size)
-            .background(Circle().fill(Color.black.opacity(0.55)))
-            .accessibilityElement()
-            .accessibilityLabel(FallDetectionWording.spoken(state))
+        AvatarCornerDisc(layout: layout) {
+            Image(systemName: FallDetectionWording.stateIconName)
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(MeeshyColors.error)
+        }
+        .accessibilityElement()
+        .accessibilityLabel(FallDetectionWording.spoken(state))
     }
 }
 
@@ -46,17 +47,18 @@ enum FallLiveState {
     }
 }
 
-/// Le glyphe posé au coin bas-droit d'un avatar d'en-tête (la batterie tient le haut-gauche, l'injoignable le
-/// bas-gauche, l'inactivité le haut-droit) : rien hors épisode.
+/// Le glyphe posé au coin bas, côté fin, de l'EMPREINTE d'un avatar d'en-tête (la batterie tient le haut côté début,
+/// l'injoignable le bas côté début, l'inactivité le haut côté fin), au débord que la loi des badges donne : rien hors
+/// épisode.
 struct AvatarFallOverlay: ViewModifier {
     let userId: String?
     let avatarSize: CGFloat
 
     func body(content: Content) -> some View {
-        content.overlay(alignment: .bottomTrailing) {
+        content.overlay {
             if let userId, !userId.isEmpty {
                 FallLiveGlyph(userId: userId, avatarSize: avatarSize)
-                    .offset(x: avatarSize * 0.08, y: avatarSize * 0.04)
+                    .avatarBadge(in: .bottomTrailing, of: AvatarBadgeLayout(footprint: avatarSize))
                     .allowsHitTesting(false)
             }
         }
@@ -71,7 +73,7 @@ private struct FallLiveGlyph: View {
     var body: some View {
         Group {
             if let state {
-                FallStateGlyph(state: state, size: max(12, avatarSize * 0.32)).equatable()
+                FallStateGlyph(state: state, layout: AvatarBadgeLayout(footprint: avatarSize)).equatable()
             }
         }
         .task(id: userId) {
@@ -92,7 +94,7 @@ struct FallDetailCard: View, Equatable {
 
     var body: some View {
         HStack(alignment: .top, spacing: MeeshySpacing.md) {
-            FallStateGlyph(state: state, size: 22).equatable()
+            FallStateGlyph(state: state, layout: .legend).equatable()
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
                 Text(FallDetectionWording.headline(state, now: now))

@@ -1,5 +1,6 @@
 
 import { MeeshyButton } from '@/components/kit/meeshy-button';
+import { entityBannerAvatarOverlap, entityBannerBox } from '@/lib/view/entity-banner';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import {   SECTION_CARD_STYLE } from '@/components/grouped-section';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
@@ -55,8 +56,8 @@ export function ProfileSkeleton({ language }: { readonly language: InterfaceLang
   return (
     <div data-profile-skeleton aria-busy="true" aria-label={translate(language, 'userProfile.loading')} className="grid gap-6">
       <div className="grid justify-items-center">
-        <span className="block w-full rounded-card" style={{ ...SECTION_CARD_STYLE, height: 120 }} />
-        <span className="block rounded-chip" style={{ marginTop: -45, width: 98, height: 98, backgroundColor: 'var(--color-ios-card)' }} />
+        <span className="block w-full rounded-card" style={{ ...SECTION_CARD_STYLE, ...entityBannerBox('card') }} />
+        <span className="block rounded-chip" style={{ marginTop: -entityBannerAvatarOverlap(90), width: 98, height: 98, backgroundColor: 'var(--color-ios-card)' }} />
         <span className="mt-3 block h-4 w-32 rounded-chip" style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 25%, transparent)' }} />
         <span className="mt-2 block h-3 w-24 rounded-chip" style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 25%, transparent)' }} />
       </div>

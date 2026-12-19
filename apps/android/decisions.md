@@ -1384,3 +1384,41 @@ l'ajout d'une empreinte), et ce choix passerait par l'agent `auditeur-adversaria
 
 **Statut.** accepté par le lot ; à trancher par l'agent `auditeur-adversarial` avant la fusion du lot dans `dev` (lot
 sensible : cryptographie). Cet ADR n'est pas un audit cryptographique tiers.
+
+## ADR-046 — L'en-tête Chats / Feed ne cède rien au défilement : la bande de stories a sa rangée sous lui (2026-12-18, #24573, jumelle iOS)
+
+**Contexte.** La bande d'anneaux compacte (`PinnedStoryTrailBand`) se révélait DANS la rangée de l'en-tête : elle prenait
+la place du titre (opacité à zéro, retiré de l'arbre d'accessibilité), la barre repliée montait de 44 à 60 dp pour la
+loger, et les boutons de droite se masquaient et se désactivaient tant que la liste bougeait. Directive du porteur du
+2026-12-18 : « La barre header où on lit Chats et Feeds avec les boutons à droite doit toujours rester visible. C'est la
+barre des stories qui doit se réduire. » Elle remplace la clause F4 de #15537 et la directive du 2026-08-13.
+
+**Décision.**
+- **La rangée de l'en-tête ne cède rien.** Sur Chats et sur le Feed, le titre et tous ses boutons restent affichés, lus
+  par TalkBack et touchables à tout instant du défilement. Le titre rétrécit toujours avec le repli (64 → 44 dp), son
+  opacité reste à 1. L'en-tête d'une conversation ouverte n'est pas concerné.
+- **La bande a SA rangée, sous la barre, d'un bord à l'autre.** Même courbe qu'avant (78 → 148 dp de défilement), hauteur
+  = 48 × révélation, gestes au-delà de 0,6. Sa marge de fin est sa marge de début : plus rien ne la couvre.
+- **La barre repliée fait 44 dp, bande ou non.** Le chrome épinglé une fois la liste défilée fait donc 44 + 48 = 92 dp.
+
+**Loi** (`:core:model`, miroir de `CollapsibleHeaderMetrics` du SDK Swift, mêmes noms) : `PINNED_BAND_REVEAL_START` (78),
+`PINNED_BAND_REVEAL_END` (148), `PINNED_BAND_HEIGHT` (48), `PINNED_CHROME_HEIGHT` (replié + bande),
+`pinnedBandReveal(scrollOffsetDp)`. `effectiveCollapsedHeight` ne connaît plus que le slot central. Sont retirés :
+`INLINE_ACCESSORY_*`, `ACCESSORY_COLLAPSED_HEIGHT` (60), `ACCESSORY_TRAILING_CLEARANCE`, `inlineAccessoryReveal`.
+`PinnedBandReveal` et `LentilleMetrics.Rail.pinnedChromeHeight` lisent ces cotes, ils ne les recopient pas.
+
+**Montage.** Le slot de `CollapsibleHeader` s'appelle `pinnedBand` (ex `titleAccessory`) et se pose dans la colonne de
+l'en-tête, entre la barre et `accessory`. Chats et Feed montent l'en-tête dans le `topBar` de leur `Scaffold` : la marge
+du contenu et la ligne d'épinglage des en-têtes de section suivent la hauteur mesurée, donc la somme de la loi, sans
+qu'aucun écran la recopie. L'entrée historique de `CollapsibleHeader` (celle de Chats et du Feed) n'a plus de paramètre
+`actionsVisible` : ces deux écrans n'ont aucun moyen de masquer leurs actions. La forme complète le garde pour les écrans
+qui masquent une action selon leur ÉTAT (`NotificationListHeader`), jamais selon le mouvement.
+
+**Ce qui le tient.**
+- `CollapsibleHeaderMetricsTest` et `PinnedBandRevealTest` (`:core:model`, rejouables par `./meeshy.sh jvm-check`) : la
+  courbe, 44 dp repliés quelle que soit la révélation, 92 dp de chrome épinglé.
+- `PinnedHeaderRowSourceGuardTest` (`:core:model`, garde de source, hôtes dérivés) : aucun écran à rail ne relit le
+  mouvement pour masquer son en-tête, l'en-tête ne retire jamais son titre, la bande n'a pas de marge de fin à elle,
+  aucune cote de l'ancien montage ne revient.
+- Témoins Robolectric, prouvés par la CI seulement : `CollapsibleHeaderPinnedBandTest` (`:sdk-ui`), `FeedHeaderTest`,
+  `FeedHeaderCollapseStateTest`, `ConversationListScreenScrollTest`, `PinnedStoryTrailBandTest`.

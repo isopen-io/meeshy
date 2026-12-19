@@ -1,25 +1,29 @@
 package me.meeshy.app.feed
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.chrome.CollapsibleHeaderMetrics
 import org.junit.Test
 
 class FeedHeaderCollapseStateTest {
 
-    private fun state(index: Int = 0, offset: Int = 0, scrolling: Boolean = false, quiet: Long = 1_000L) =
+    private fun state(index: Int = 0, offset: Int = 0) =
         FeedHeaderCollapseState.of(
             firstVisibleItemIndex = index,
             firstVisibleItemScrollOffsetPx = offset,
             thresholdPx = 100,
-            isScrollInProgress = scrolling,
-            quietMillis = quiet,
         )
 
+    private fun barHeight(state: FeedHeaderCollapseState) = CollapsibleHeaderMetrics.headerHeight(
+        state.progress,
+        CollapsibleHeaderMetrics.effectiveCollapsedHeight(hasCenterReveal = false),
+    )
+
     @Test
-    fun `at rest the title is shown and the actions are visible`() {
+    fun `at rest the bar is unfolded and the title has its full height`() {
         val s = state()
         assertThat(s.progress).isEqualTo(0f)
         assertThat(s.isCollapsed).isFalse()
-        assertThat(s.actionsVisible).isTrue()
+        assertThat(barHeight(s)).isEqualTo(CollapsibleHeaderMetrics.EXPANDED_HEIGHT)
     }
 
     @Test
@@ -30,9 +34,10 @@ class FeedHeaderCollapseStateTest {
     }
 
     @Test
-    fun `past the threshold the title yields to the compact story strip`() {
+    fun `past the threshold the bar is folded to 44 dp and the title stays in it`() {
         assertThat(state(offset = 100).isCollapsed).isTrue()
         assertThat(state(offset = 900).progress).isEqualTo(1f)
+        assertThat(barHeight(state(offset = 900))).isEqualTo(CollapsibleHeaderMetrics.COLLAPSED_HEIGHT)
     }
 
     @Test
@@ -41,13 +46,14 @@ class FeedHeaderCollapseStateTest {
     }
 
     @Test
-    fun `the actions hide while the list is moving`() {
-        assertThat(state(scrolling = true, quiet = 0L).actionsVisible).isFalse()
+    fun `the actions stay while the list is moving - the fold is the only thing the state carries`() {
+        assertThat(state(offset = 40)).isEqualTo(FeedHeaderCollapseState(progress = 0.4f))
+        assertThat(state(index = 2, offset = 40)).isEqualTo(FeedHeaderCollapseState(progress = 1f))
     }
 
     @Test
-    fun `the actions wait for the stillness delay before coming back`() {
-        assertThat(state(scrolling = false, quiet = 50L).actionsVisible).isFalse()
-        assertThat(state(scrolling = false, quiet = 160L).actionsVisible).isTrue()
+    fun `the actions never wait for a stillness delay - the same geometry gives the same header`() {
+        assertThat(state(offset = 50)).isEqualTo(state(offset = 50))
+        assertThat(state(offset = 50)).isNotEqualTo(state(offset = 51))
     }
 }
