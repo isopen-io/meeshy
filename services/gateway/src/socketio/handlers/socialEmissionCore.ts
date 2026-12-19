@@ -11,7 +11,6 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { communityIdOfPost, communityPostAudienceIds, communityPostAudienceIdsOf, type CommunityPostRef } from '../../services/posts/communityVisibility';
 import { emitServerEvent, type ServerEventName, type ServerEventPayload } from '../serverEmit';
 import { withAudienceListFor, withoutAudienceList } from '../../services/posts/audienceList';
-import { withViewStatsFor } from '../../services/posts/viewStats';
 import { withServedPostMedia } from '../../services/posts/servedPostMedia';
 import { withoutBlockedRecipients } from '../../utils/blocking';
 import { createSeparatedRoomsResolver, type SeparatedRoomsResolver, type SeparationPairs } from '../separatedRooms';
@@ -388,15 +387,6 @@ export class SocialEmissionCore {
   ): Promise<void> {
     const post = withServedPostMedia(loaded);
     const authorRoom = ROOMS.feed(authorId);
-    /* Les deux formes d'une même publication, et il n'en existe pas de
-       troisième : l'AUTEUR garde sa liste d'audience (#7407) et ses compteurs
-       de lecture (#24775) ; tout autre lecteur — ami, spectateur, lecteur
-       séparé — reçoit la publication sans liste et ses compteurs muets. Une
-       charge composée pour l'audience arrive ici compteurs intacts
-       (`withMentions` les lui laisse) : c'est ce site, et lui seul, qui
-       décide par destinataire. */
-    const forAuthor = withViewStatsFor(withAudienceListFor(post, authorId), authorId);
-    const forReader = withViewStatsFor(withoutAudienceList(post), undefined);
     /* **TOUTE charge sortante passe par ICI**, et c'est structurel (audit
        adversarial de #20711, constat F1). La loi fait deux choses : elle retire
        les compagnons séparés du lecteur, et elle retire `repostOf.snapshotAuthorId`
@@ -419,7 +409,7 @@ export class SocialEmissionCore {
        secret que l'auteur a lui-même hébergé. */
     const authorHidden = companions === null ? undefined : new Set(companions.get(authorId) ?? []);
     const emitToAuthor = () =>
-      emitServerEvent(this.io.to(authorRoom), event, served(forAuthor, authorHidden));
+      emitServerEvent(this.io.to(authorRoom), event, served(withAudienceListFor(post, authorId), authorHidden));
 
     /* FERMÉ (#20711) — `null` ⇒ la séparation des COMPAGNONS n'a pas pu être
        lue. On ne sert alors AUCUNE adresse d'audience : le raisonnement est
@@ -443,7 +433,7 @@ export class SocialEmissionCore {
     const servedApart = [...companions.keys()];
     const companionSilenced = servedApart.map((id) => ROOMS.user(id));
     const apart = new Set(servedApart);
-    const audiencePayload = served(forReader, undefined);
+    const audiencePayload = served(withoutAudienceList(post), undefined);
     const audienceRooms = recipients
       .filter((id) => id !== authorId && !apart.has(id))
       .map((id) => ROOMS.feed(id));
@@ -457,7 +447,7 @@ export class SocialEmissionCore {
     for (const readerId of recipients) {
       if (readerId === authorId || !apart.has(readerId)) continue;
       const hidden = new Set(companions.get(readerId) ?? []);
-      emitServerEvent(this.io.to(ROOMS.feed(readerId)), event, served(forReader, hidden));
+      emitServerEvent(this.io.to(ROOMS.feed(readerId)), event, served(withoutAudienceList(post), hidden));
     }
     /* #20430 — la room du post et la séparation qui la gouverne voyagent
        ENSEMBLE. `null` ⇒ on ne l'adresse pas, et les feed rooms partent seules.
@@ -557,14 +547,13 @@ export class SocialEmissionCore {
       closedRooms: postRoom.separated,
     });
     for (const { socketId, readerId } of spectateurs) {
-      /* `forReader` : un spectateur n'est pas l'auteur, et la liste
-         d'audience (#7407) comme les compteurs de lecture (#24775) ne partent
-         qu'à la salle de celui-ci. La charge passe
+      /* `withoutAudienceList` : un spectateur n'est pas l'auteur, et la liste
+         d'audience ne part qu'à la salle de celui-ci (#7407). La charge passe
          par la MÊME fabrique `served` que les trois autres chemins — c'est elle
          qui applique la loi ET retire la colonne de décision (constat F1 de
          l'audit de #20711). */
       const hidden = new Set(companions.get(readerId) ?? []);
-      emitServerEvent(this.io.to(socketId), event, served(forReader, hidden));
+      emitServerEvent(this.io.to(socketId), event, served(withoutAudienceList(post), hidden));
     }
   }
 

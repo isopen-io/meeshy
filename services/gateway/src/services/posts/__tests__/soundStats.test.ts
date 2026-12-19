@@ -75,10 +75,6 @@ describe('foldSoundStats — dédoublonnage par publication', () => {
 });
 
 describe('loadSoundStats', () => {
-  // L'auteur des publications lit ses vues (#24840) : ce bloc garde la forme
-  // des requêtes, la règle par lecteur vit dans
-  // `sound-playcount-counts-only-the-readers-own-posts.test.ts`.
-  const AUTHOR_READER = { viewerId: 'u1' };
   const makePrisma = (overrides: any = {}) => ({
     soundUsage: { findMany: jest.fn().mockResolvedValue([]) },
     post: { findMany: jest.fn().mockResolvedValue([]) },
@@ -87,7 +83,7 @@ describe('loadSoundStats', () => {
 
   it('ne_touche_PAS_la_base_pour_une_page_vide', async () => {
     const prisma = makePrisma();
-    const stats = await loadSoundStats(prisma as any, [], AUTHOR_READER);
+    const stats = await loadSoundStats(prisma as any, []);
 
     expect(stats.size).toBe(0);
     expect(prisma.soundUsage.findMany).not.toHaveBeenCalled();
@@ -103,10 +99,10 @@ describe('loadSoundStats', () => {
           { soundId: 's2', postId: 'p2' },
         ]),
       },
-      post: { findMany: jest.fn().mockResolvedValue([{ id: 'p1', authorId: 'u1', viewCount: 5 }, { id: 'p2', authorId: 'u1', viewCount: 9 }]) },
+      post: { findMany: jest.fn().mockResolvedValue([{ id: 'p1', viewCount: 5 }, { id: 'p2', viewCount: 9 }]) },
     });
 
-    const stats = await loadSoundStats(prisma as any, ['s1', 's2', 's3'], AUTHOR_READER);
+    const stats = await loadSoundStats(prisma as any, ['s1', 's2', 's3']);
 
     expect(prisma.soundUsage.findMany).toHaveBeenCalledTimes(1);
     expect(prisma.post.findMany).toHaveBeenCalledTimes(1);
@@ -120,7 +116,7 @@ describe('loadSoundStats', () => {
       soundUsage: { findMany: jest.fn().mockResolvedValue([{ soundId: 's1', postId: 'p1' }]) },
     });
 
-    await loadSoundStats(prisma as any, ['s1'], AUTHOR_READER);
+    await loadSoundStats(prisma as any, ['s1']);
 
     const where = prisma.post.findMany.mock.calls[0][0].where;
     expect(where.visibility).toBe('PUBLIC');
@@ -142,17 +138,17 @@ describe('loadSoundStats', () => {
           { soundId: 's2', postId: 'p1' },
         ]),
       },
-      post: { findMany: jest.fn().mockResolvedValue([{ id: 'p1', authorId: 'u1', viewCount: 4 }]) },
+      post: { findMany: jest.fn().mockResolvedValue([{ id: 'p1', viewCount: 4 }]) },
     });
 
-    await loadSoundStats(prisma as any, ['s1', 's2'], AUTHOR_READER);
+    await loadSoundStats(prisma as any, ['s1', 's2']);
 
     expect(prisma.post.findMany.mock.calls[0][0].where.id.in).toEqual(['p1']);
   });
 
   it('court_circuite_la_requete_posts_quand_aucun_usage_n_existe', async () => {
     const prisma = makePrisma();
-    await loadSoundStats(prisma as any, ['s1'], AUTHOR_READER);
+    await loadSoundStats(prisma as any, ['s1']);
 
     expect(prisma.soundUsage.findMany).toHaveBeenCalledTimes(1);
     expect(prisma.post.findMany).not.toHaveBeenCalled();
@@ -160,7 +156,7 @@ describe('loadSoundStats', () => {
 
   it('dedoublonne_les_ids_de_sons_recus', async () => {
     const prisma = makePrisma();
-    await loadSoundStats(prisma as any, ['s1', 's1', 's1'], AUTHOR_READER);
+    await loadSoundStats(prisma as any, ['s1', 's1', 's1']);
 
     expect(prisma.soundUsage.findMany.mock.calls[0][0].where.soundId.in).toEqual(['s1']);
   });
@@ -173,7 +169,7 @@ describe('loadSoundStats', () => {
       soundUsage: { findMany: jest.fn().mockRejectedValue(new Error('mongo down')) },
     });
 
-    await expect(loadSoundStats(prisma as any, ['s1'], AUTHOR_READER)).resolves.toEqual(new Map());
+    await expect(loadSoundStats(prisma as any, ['s1'])).resolves.toEqual(new Map());
   });
 
   it('rend_une_map_vide_quand_la_SECONDE_requete_echoue', async () => {
@@ -182,6 +178,6 @@ describe('loadSoundStats', () => {
       post: { findMany: jest.fn().mockRejectedValue(new Error('mongo down')) },
     });
 
-    await expect(loadSoundStats(prisma as any, ['s1'], AUTHOR_READER)).resolves.toEqual(new Map());
+    await expect(loadSoundStats(prisma as any, ['s1'])).resolves.toEqual(new Map());
   });
 });
