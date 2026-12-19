@@ -58,6 +58,8 @@ export type NetworkRecoveryDeps = {
   /** Abandonner la socket de signalisation, peut-être morte, et rouvrir. */
   readonly reconnect: () => void;
   readonly links: () => Iterable<{ readonly restartIce: () => void }>;
+  /** Avant la reprise : demander des identifiants TURN frais (#24464) — les liens relancent avec ce que la configuration tient déjà. */
+  readonly beforeRestart?: () => void;
 };
 
 /** `online` et `change` arrivent souvent ensemble pour un même changement : une seule reprise par fenêtre. */
@@ -67,6 +69,7 @@ export function createNetworkRecovery(deps: NetworkRecoveryDeps): () => void {
     const now = deps.now();
     if (last !== null && now - last < NETWORK_RECOVERY_COOLDOWN_MS) return;
     last = now;
+    deps.beforeRestart?.();
     deps.reconnect();
     for (const link of deps.links()) link.restartIce();
   };
