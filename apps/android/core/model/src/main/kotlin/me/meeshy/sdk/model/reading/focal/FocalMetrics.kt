@@ -133,7 +133,7 @@ object FocalMetrics {
     object Glass {
         const val RADIUS: Double = 18.0
         const val HORIZONTAL_INSET: Double = 6.0
-        const val VERTICAL_INSET: Double = 3.0
+        const val VERTICAL_INSET: Double = 2.0
         const val LOUPE_MARGIN_VERTICAL: Double = 8.0
         const val LOUPE_MARGIN_HORIZONTAL: Double = 16.0
         const val NEIGHBOR_OPACITY: Double = 0.62
