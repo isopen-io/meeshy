@@ -81,11 +81,12 @@ private struct PendingSettingsBannerInline: View {
             // `CurrentValueSubject`) : aucune lecture initiale à part, donc
             // aucune fenêtre où le bandeau dirait zéro alors que la file porte
             // déjà quelque chose.
+            let settingsKinds = OutboxKind.userSettingsRawValues
             subscription = OfflineQueue.shared.pendingUIItemsPublisher
                 .map { items in
                     items.filter { item in
                         guard case .other(let rawKind) = item.kind else { return false }
-                        return OutboxKind.userSettingsRawValues.contains(rawKind)
+                        return settingsKinds.contains(rawKind)
                     }.count
                 }
                 .removeDuplicates()
