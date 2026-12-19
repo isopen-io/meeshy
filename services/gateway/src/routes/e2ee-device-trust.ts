@@ -38,7 +38,9 @@ function sendRefusal(reply: FastifyReply, error: unknown): void {
     if (error.retryAfter !== undefined) reply.header('Retry-After', String(error.retryAfter));
     return sendError(reply, error.status, error.message, { code: error.code });
   }
-  logger.error('e2ee device verification route failed', { error });
+  // #24814 — la cause en SECONDE position (voir `routes/e2ee.ts`). Sans cela,
+  // une panne du relais de confirmation d'appareil ne laisse aucune trace.
+  logger.error('e2ee device verification route failed', error);
   return sendInternalError(reply, 'Erreur interne du relais de confirmation');
 }
 

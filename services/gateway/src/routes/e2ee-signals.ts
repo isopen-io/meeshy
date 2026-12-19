@@ -53,7 +53,9 @@ function sendRefusal(reply: FastifyReply, error: unknown): void {
       ...(error.mismatch ? { details: { ...error.mismatch } } : {}),
     });
   }
-  logger.error('e2ee signal relay failed', { error });
+  // #24814 — la cause en SECONDE position (voir `routes/e2ee.ts`). Sans cela,
+  // une panne du relais chiffré ne laisse aucune trace.
+  logger.error('e2ee signal relay failed', error);
   return sendInternalError(reply, 'Erreur interne du relais chiffré');
 }
 

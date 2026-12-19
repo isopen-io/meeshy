@@ -126,7 +126,13 @@ function sendRefusal(reply: FastifyReply, error: unknown): void {
   if (error instanceof E2EEDirectoryError || error instanceof E2eeRelayRefusedError) {
     return sendError(reply, error.status, error.message, { code: error.code });
   }
-  logger.error('e2ee route failed', { error });
+  // #24814 — la cause en SECONDE position. Enveloppée dans le contexte
+  // (`{ error }`), elle n'était pas dépouillée : la signature de
+  // l'enhancedLogger attend la cause là, et `error instanceof Error` est faux
+  // pour l'enveloppe. Toute panne interne de l'annuaire chiffré était donc
+  // SANS TRACE — le client reçoit un libellé fixe, c'est voulu ; que
+  // l'exploitation ne reçoive rien ne l'était pas.
+  logger.error('e2ee route failed', error);
   return sendInternalError(reply, 'Erreur interne de l’annuaire chiffré');
 }
 
