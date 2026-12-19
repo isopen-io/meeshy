@@ -1524,7 +1524,7 @@ describe('adminPostRoutes — GET /posts sert ses lignes', () => {
     mockPrisma.post.count.mockResolvedValue(1);
   });
 
-  it('sert le contenu, les compteurs et l’auteur de chaque post', async () => {
+  it('sert le contenu, les compteurs d’engagement et l’auteur de chaque post — les compteurs de LECTURE se taisent pour un non-auteur (#24846)', async () => {
     const app = buildPostApp('ADMIN');
     await app.ready();
 
@@ -1535,10 +1535,10 @@ describe('adminPostRoutes — GET /posts sert ses lignes', () => {
     expect(row).toMatchObject({
       id: 'post-1', type: 'text', visibility: 'PUBLIC',
       content: 'Bonjour le monde', originalLanguage: 'fr',
-      likeCount: 5, commentCount: 2, viewCount: 40,
+      likeCount: 5, commentCount: 2, viewCount: 0,
     });
     expect(row.author).toMatchObject({ id: 'usr-1', username: 'alice' });
-    expect(row._count).toEqual({ comments: 2, views: 40, bookmarks: 1 });
+    expect(row._count).toEqual({ comments: 2, views: 0, bookmarks: 1 });
   });
 
   it('laisse passer le média entier — donnée d’inspection, pas contrat client', async () => {

@@ -330,7 +330,7 @@ export function registerSoundRoutes(fastify: FastifyInstance, prisma: PrismaClie
     // Deux requêtes pour TOUTE la page — cf. `soundStats.ts`. « Mes sons » en a
     // autant besoin que « Tendances » : sans titre, ces compteurs sont une part
     // de ce qui distingue deux lignes datées du même jour.
-    const stats = await loadSoundStats(prisma, page.map((s) => s.id));
+    const stats = await loadSoundStats(prisma, page.map((s) => s.id), { viewerId: ctx.registeredUser.id });
 
     return sendSuccess(reply, page.map((s) => toDTO(s as unknown as Record<string, unknown>, stats.get(s.id))), {
       pagination: { limit, hasMore, nextCursor: hasMore && last?.createdAt ? last.createdAt.toISOString() : null },
@@ -367,7 +367,7 @@ export function registerSoundRoutes(fastify: FastifyInstance, prisma: PrismaClie
     if ((sound as { deletedAt?: Date | null }).deletedAt) {
       return sendError(reply, 410, 'Sound was removed from the library', { code: 'SOUND_DELETED' });
     }
-    const stats = await loadSoundStats(prisma, [request.params.id]);
+    const stats = await loadSoundStats(prisma, [request.params.id], { viewerId: ctx.registeredUser.id });
     return sendSuccess(reply, toDTO(s, stats.get(request.params.id)));
   });
 
@@ -404,7 +404,7 @@ export function registerSoundRoutes(fastify: FastifyInstance, prisma: PrismaClie
     // Les compteurs repartent avec la réponse : le client remplace la ligne EN
     // PLACE après un renommage, donc un DTO sans eux ferait retomber « 12
     // utilisations · 340 lectures » à 0/0 sous les yeux de l'auteur.
-    const stats = await loadSoundStats(prisma, [request.params.id]);
+    const stats = await loadSoundStats(prisma, [request.params.id], { viewerId: ctx.registeredUser.id });
     return sendSuccess(reply, toDTO(updated as unknown as Record<string, unknown>, stats.get(request.params.id)));
   });
 
@@ -459,7 +459,7 @@ export function registerSoundRoutes(fastify: FastifyInstance, prisma: PrismaClie
       await completeModeratedSoundRemoval(prisma, { actorUserId: actor.id, authorUserId: sound.uploaderId, soundId: sound.id, reason: moderationReasonOf(request.body) });
     }
 
-    const stats = await loadSoundStats(prisma, [request.params.id]);
+    const stats = await loadSoundStats(prisma, [request.params.id], { viewerId: ctx.registeredUser.id });
     return sendSuccess(reply, {
       id: sound.id,
       deletedAt: deletedAt ? deletedAt.toISOString() : null,
