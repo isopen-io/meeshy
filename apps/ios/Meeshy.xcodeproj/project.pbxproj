@@ -2712,6 +2712,7 @@
 		7807D428E8456019B2F461FD /* NSEPreferencesGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A39C6068F33E49A5E85D7E /* NSEPreferencesGate.swift */; };
 		781783E4C29124DC817D2F9B /* CaptionContentCardWiringGuardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B54DEE120397CB9A11EB480 /* CaptionContentCardWiringGuardTests.swift */; };
 		7821F9E908FD44AE920CA62C /* ShareRecipientBoardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 165847C43987AAD9271540B4 /* ShareRecipientBoardTests.swift */; };
+		CB50EFB16CFA64BBAD39CCBC /* ShareMyLocationReachTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A817C7DBA797CE024E6E4C9C /* ShareMyLocationReachTests.swift */; };
 		7825CA6A1EAB331C07ABF58C /* CallResumePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAEF08A9E1FCDFA5417E303E /* CallResumePolicy.swift */; };
 		7832061C2572ACCE2178D7E8 /* ComposerPlusDrawerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 639968509300780C7784086B /* ComposerPlusDrawerTests.swift */; };
 		783893F670D6AAD84529EC9C /* ConversationView+MessageRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78EAF7CC9A8DE7F925DA7B46 /* ConversationView+MessageRow.swift */; };
@@ -6333,6 +6334,7 @@
 		164D3E10DF496099136FCDFB /* MessageGroupFlagCarrierTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageGroupFlagCarrierTests.swift; sourceTree = "<group>"; };
 		1654EA27DA7990B959619892 /* MessageListDormantRenderingSourceGuardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageListDormantRenderingSourceGuardTests.swift; sourceTree = "<group>"; };
 		165847C43987AAD9271540B4 /* ShareRecipientBoardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareRecipientBoardTests.swift; sourceTree = "<group>"; };
+		A817C7DBA797CE024E6E4C9C /* ShareMyLocationReachTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareMyLocationReachTests.swift; sourceTree = "<group>"; };
 		165D0E87BF8D92C26813C330 /* CallsTabAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallsTabAccessibilityTests.swift; sourceTree = "<group>"; };
 		165D29D64742D752D1775218 /* TalkieSpectrumAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TalkieSpectrumAnalyzer.swift; sourceTree = "<group>"; };
 		166EA3E08490E5F104EAF93E /* ConversationListViewModel+Subscriptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversationListViewModel+Subscriptions.swift"; sourceTree = "<group>"; };
@@ -13140,6 +13142,7 @@
 				555E70CAD0864DC3A5B3848C /* ShareMyLocationSheetLayoutTests.swift */,
 				2895AABDBAE8424007A8CF21 /* ShareMySeeingTests.swift */,
 				165847C43987AAD9271540B4 /* ShareRecipientBoardTests.swift */,
+				A817C7DBA797CE024E6E4C9C /* ShareMyLocationReachTests.swift */,
 			);
 			path = SharedLocation;
 			sourceTree = "<group>";
@@ -24669,6 +24672,7 @@
 				3790161728D1078C0DECC660 /* SharePendingShare.swift in Sources */,
 				62BA90304945B538294198B8 /* SharePendingShareTests.swift in Sources */,
 				7821F9E908FD44AE920CA62C /* ShareRecipientBoardTests.swift in Sources */,
+				CB50EFB16CFA64BBAD39CCBC /* ShareMyLocationReachTests.swift in Sources */,
 				763220A9F6065C9D7AC631E6 /* ShareRelayConsumerTests.swift in Sources */,
 				FEEE97B6F35353FED1F9F6CF /* ShareSender.swift in Sources */,
 				8E3056EF3114194ED2819F8E /* ShareSenderFanoutTests.swift in Sources */,

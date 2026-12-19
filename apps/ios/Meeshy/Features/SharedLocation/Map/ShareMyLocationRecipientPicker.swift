@@ -4,7 +4,8 @@ import MeeshyUI
 
 /// **La liste à cocher** de « Partager ma position » (#22733, #24829) : la recherche et le rail de tri restent en tête,
 /// et la liste est la SEULE zone qui défile — la barre d'action de la feuille reste visible sous elle. `leading` se pose
-/// en tête du défilement (la carte du point choisi à la main).
+/// en tête du défilement (la carte du point choisi à la main). Avec `searchesPlatform`, la recherche interroge aussi
+/// l'annuaire de la plateforme, sous mes cercles (#25032) ; ce qu'elle trouve remonte par `onFound`.
 struct ShareMyLocationRecipientPicker<Leading: View>: View {
     static var accessibilityIdentifier: String { ShareMyLocationRecipientPickerID.root }
 
@@ -12,22 +13,29 @@ struct ShareMyLocationRecipientPicker<Leading: View>: View {
     let recents: [String]
     let chosen: Set<String>
     let onToggle: (String) -> Void
+    private let searchesPlatform: Bool
+    private let onFound: ([ShareMyLocationRecipient]) -> Void
     private let leading: () -> Leading
 
     @State private var query = ""
     @State private var requested: MeeshySectionRailItem<ShareRecipientSection> = .all
+    @State private var found: [ShareMyLocationRecipient] = []
 
     init(recipients: [ShareMyLocationRecipient], recents: [String], chosen: Set<String>, onToggle: @escaping (String) -> Void,
+         searchesPlatform: Bool = false, onFound: @escaping ([ShareMyLocationRecipient]) -> Void = { _ in },
          @ViewBuilder leading: @escaping () -> Leading) {
         self.recipients = recipients
         self.recents = recents
         self.chosen = chosen
         self.onToggle = onToggle
+        self.searchesPlatform = searchesPlatform
+        self.onFound = onFound
         self.leading = leading
     }
 
     var body: some View {
-        let board = ShareRecipientBoard(recipients: recipients, recents: recents, requested: requested, query: query)
+        let board = ShareRecipientBoard(recipients: recipients, recents: recents, requested: requested, query: query,
+                                        found: found)
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             VStack(alignment: .leading, spacing: MeeshySpacing.md) {
                 MeeshyField(ShareMyLocationCopy.searchLabel, text: query, input: .search,
@@ -54,6 +62,24 @@ struct ShareMyLocationRecipientPicker<Leading: View>: View {
             .frame(maxHeight: .infinity)
         }
         .accessibilityIdentifier(Self.accessibilityIdentifier)
+        .task(id: query) { await searchPlatform(query) }
+    }
+
+    /// L'annuaire de la plateforme, une fois la frappe posée ; une recherche dépassée par la suivante ne sert rien.
+    private func searchPlatform(_ text: String) async {
+        guard searchesPlatform, ShareMyLocationPlatformSearch.searches(text) else {
+            found = []
+            return
+        }
+        do { try await Task.sleep(for: ShareMyLocationPlatformSearch.settle) } catch { return }
+        guard let users = try? await UserService.shared.searchUsers(
+                query: text.trimmingCharacters(in: .whitespacesAndNewlines),
+                limit: ShareMyLocationPlatformSearch.limit, offset: 0),
+              !Task.isCancelled else { return }
+        let me = AuthManager.shared.currentUser?.id ?? ""
+        let blocked = BlockService.shared.blockedUserIds
+        found = users.filter { !blocked.contains($0.id) }.compactMap { ShareMyLocationRecipient.platform($0, me: me) }
+        onFound(found)
     }
 }
 
@@ -176,7 +202,9 @@ private struct ShareMyLocationRecipientTile: View, Equatable {
                             .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
                             .foregroundStyle(isChosen ? tint : Color.primary)
                             .lineLimit(2)
-                        if let detail = ShareRecipientDetails.line(username: person.username, circleTitle: nil) {
+                        if let detail = ShareRecipientDetails.line(
+                            username: person.username,
+                            circleTitle: person.reach == .conversation ? ShareMyLocationRecipientTileCopy.inConversation : nil) {
                             Text(detail)
                                 .meeshyScaledFont(MeeshyFont.captionSize)
                                 .foregroundStyle(Color.secondary)
@@ -252,6 +280,12 @@ enum ShareMyLocationRecipientTileCopy {
     }
 
     static func sendTitle(name: String) -> String { send(name) }
+
+    /// Une personne de la plateforme, hors de mes cercles : ma position lui part dans notre conversation (#25032).
+    static var inConversation: String {
+        String(localized: "sharedLocation.share.tile.inConversation", defaultValue: "Dans votre conversation",
+               bundle: .main)
+    }
 
     static var sendMessage: String {
         String(localized: "sharedLocation.share.tile.sendMessage",

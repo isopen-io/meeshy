@@ -231,7 +231,7 @@ struct UnifiedMapStageView: View {
                     .accessibilityIdentifier("unifiedMap.close")
                 Spacer(minLength: 0)
                 if let count = UnifiedMapViewers.count(recipients: recipientIds.count, isGhost: ghost.isGhost) {
-                    UnifiedMapViewersCapsule(count: count, onOpen: { openSharing() })
+                    UnifiedMapViewersCapsule(count: count, onOpen: { openSharing(.viewers) })
                         .modifier(UnifiedMapChromePresenceModifier(presence: presence(.viewersCapsule, isMoving: isMoving)))
                 }
             }
@@ -369,7 +369,7 @@ struct UnifiedMapStageView: View {
 
     private var selfHandlers: UnifiedMapSelfHandlers {
         UnifiedMapSelfHandlers(
-            onManage: { openSharing() },
+            onManage: { openSharing(.manage) },
             onStopAll: { stopSharingWithEveryone() },
             onSettings: { actions.sheet = .settings },
             onFold: { foldCardRow() },
@@ -435,8 +435,9 @@ struct UnifiedMapStageView: View {
     @ViewBuilder
     private func presented(_ sheet: UnifiedMapScreenSheet) -> some View {
         switch sheet {
-        case .shareMine(let recipients):
-            ShareMyLocationSheet(recipients: recipients, isGhost: ghost.isGhost)
+        case .shareMine(let recipients, let door):
+            ShareMyLocationSheet(recipients: recipients, isGhost: ghost.isGhost, opening: door?.tab,
+                                 searchesPlatform: door?.searchesPlatform ?? false)
         case .history(let userId, let name):
             BloodLocationScreen(userId: userId, displayName: name)
         case .settings:
@@ -492,11 +493,12 @@ struct UnifiedMapStageView: View {
 
     // MARK: - Les gestes
 
-    /// La capsule « N personnes voient ta position » ouvre le partage de CELLES-LÀ : une seule, et « Arrêter » est à
-    /// un geste.
-    private func openSharing() {
+    /// UNE feuille, deux portes (#25032) : « Gérer » ouvre tout le monde — mes amis, et la plateforme par la recherche ;
+    /// l'œil ouvre ceux qui me voient déjà, où « Arrêter » est à un geste.
+    private func openSharing(_ door: UnifiedMapSharingDoor) {
         actions.sheet = .shareMine(
-            UnifiedMapShareCandidates.make(recipients: viewerRecipients, links: circleLinks, directory: viewerPeople))
+            UnifiedMapShareCandidates.make(recipients: viewerRecipients, links: circleLinks, directory: viewerPeople),
+            door: door)
     }
 
     /// Les personnes de ma fiche et de la feuille de partage : celles qui me voient, et mes cercles d'Ami au Sang,
@@ -633,7 +635,7 @@ struct UnifiedMapStageView: View {
         guard opening.opensSharing else { return }
         await loadSharingPeople()
         selfPanel = .open
-        openSharing()
+        openSharing(.manage)
     }
 
     private func settle(_ inputs: UnifiedMapCameraInputs) {
