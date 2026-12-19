@@ -65,6 +65,8 @@ export * from './message-sticker.js';
 export * from './sticker-definition.js';
 export * from './sticker-pack.js';
 export * from './sticker-ref.js';
+// Partage en direct attaché à un message de lieu (#24830) — `metadata.liveLocation`, échéance posée par le serveur
+export * from './message-live-location.js';
 export * from './sticker-pack-asset.js';
 export * from './sticker-zone-fonts.js';
 
