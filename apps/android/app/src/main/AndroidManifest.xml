@@ -136,6 +136,8 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="meeshy.me" android:pathPrefix="/u/" />
                 <data android:scheme="https" android:host="www.meeshy.me" android:pathPrefix="/u/" />
+                <data android:scheme="https" android:host="meeshy.me" android:pathPrefix="/@" />
+                <data android:scheme="https" android:host="www.meeshy.me" android:pathPrefix="/@" />
             </intent-filter>
             <!-- App Link : le lien d'invitation a une conversation ouvre l'app
                  directement. /chat/{identifier} est la forme CANONIQUE que
