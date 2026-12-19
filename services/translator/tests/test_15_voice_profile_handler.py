@@ -554,7 +554,8 @@ async def test_analyze_exception_handling(handler, sample_audio_base64):
     result = await handler.handle_analyze(request)
 
     assert result['success'] is False
-    assert 'Test error' in result['error']
+    assert 'Test error' not in result['error']
+    assert result['error'] == 'Voice profile analysis failed'
 
     logger.info("Exception handling works correctly")
 
