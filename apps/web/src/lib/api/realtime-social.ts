@@ -125,6 +125,12 @@ export function bindSocialRealtime(deps: SocialRealtimeDeps): () => void {
     };
   const onCommentLiked = onCommentLikeChanged(true);
   const onCommentUnliked = onCommentLikeChanged(false);
+  /* `comment:reaction-added` / `-removed` (#24720) : l'agrégat ABSOLU d'un emoji, émis quand le geste passe par le socket (iOS). */
+  const onCommentReaction = (payload: unknown): void => {
+    void import('./publication-comments').then(({ applyCommentReactionEvent }) => {
+      applyCommentReactionEvent(deps.queryClient, payload, deps.viewerId());
+    });
+  };
 
   /**
    * `comment:translation-updated` (#7394) — LE PRISME SUIT LE PIPELINE EN
@@ -366,6 +372,8 @@ export function bindSocialRealtime(deps: SocialRealtimeDeps): () => void {
     [SERVER_EVENTS.COMMENT_DELETED, onCommentDeleted],
     [SERVER_EVENTS.COMMENT_LIKED, onCommentLiked],
     [SERVER_EVENTS.COMMENT_UNLIKED, onCommentUnliked],
+    [SERVER_EVENTS.COMMENT_REACTION_ADDED, onCommentReaction],
+    [SERVER_EVENTS.COMMENT_REACTION_REMOVED, onCommentReaction],
     [SERVER_EVENTS.COMMENT_TRANSLATION_UPDATED, onCommentTranslationUpdated],
     [SERVER_EVENTS.COMMENT_MEDIA_UPDATED, onCommentMediaUpdated],
     [SERVER_EVENTS.STORY_CREATED, onStoryChanged],

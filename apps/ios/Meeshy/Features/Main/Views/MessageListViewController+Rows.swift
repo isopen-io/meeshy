@@ -188,13 +188,10 @@ extension MessageListViewController {
         )
         cell.tag = FocalScrollPerspective.cellTag(isFirstInGroup: isFirstInGroup, showsFocusDetails: focalDetailedLocalId == localId)
         let focalInput = focalRowInput(
-            localId: localId,
-            message: message,
-            row: row,
-            inputs: inputs,
-            isFirstInGroup: isFirstInGroup
+            localId: localId, message: message, row: row, inputs: inputs, isFirstInGroup: isFirstInGroup
         )
         let focalActions = focalRowActions(localId: localId, message: message, inputs: inputs, handlers: handlers, callbacks: callbacks)
+            .withWand(of: message, callbacks: callbacks, offered: isFirstInGroup)
         return EquatableFocalRow(row: FocalRow(input: focalInput, actions: focalActions))
     }
 

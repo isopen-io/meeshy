@@ -883,6 +883,7 @@ for (const scheme of ['light', 'dark']) {
     expect(chipRatio !== null && chipRatio >= 4.5, `${scheme} · un effet COCHÉ tient la barre AA (${chipRatio}:1)`);
     await page.screenshot({ path: join(CAPTURES, `thread-composer-wand-menu.${scheme}.png`) });
     await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-composer-wand-menu]', { state: 'detached', timeout: 2000 }).catch(() => {});
     expect((await page.locator('[data-composer-wand-menu]').count()) === 0, `${scheme} · Échap referme le menu de la baguette`);
 
     await context.close();

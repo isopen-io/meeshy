@@ -587,6 +587,17 @@ class ComposerRecordingBarTest {
         assertThat(take.session.isRecording).isFalse()
     }
 
+    /** Ne pas offrir le vocal ne FERME pas la barre : un tête-à-tête chiffré en texte seul garde son champ, sans l'avis. */
+    @Test
+    fun `a composer that does not offer the voice keeps its field and says nothing is closed`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take, affordances = ComposerAffordances.TEXT_ONLY) }
+        compose.waitForIdle()
+
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.chat_composer_closed)).assertDoesNotExist()
+    }
+
     @Test
     fun `I10 the old plate and its three buttons are gone`() {
         val take = ScriptedTake(startsAt = 1.0)

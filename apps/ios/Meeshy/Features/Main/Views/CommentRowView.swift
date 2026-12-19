@@ -144,6 +144,9 @@ struct CommentRowView: View, Equatable {
     private var avatarContext: AvatarContext { .postComment }
     private var readerLanguages: [String] { ReaderPrism.resolve(for: AuthManager.shared.currentUser) }
     private var contentFont: CGFloat { isReply ? 14 : 15 }
+    private var scaledContentFont: CGFloat {
+        CommentTextLaw.fontSize(base: contentFont, text: effectiveCommentContent, effectFlags: comment.effectFlags)
+    }
     private var authorFont: CGFloat { isReply ? 13 : 14 }
 
     private var effectiveCommentContent: String { comment.shownText(showOriginal: showOriginal) }
@@ -226,7 +229,7 @@ struct CommentRowView: View, Equatable {
                     // garde le Dynamic Type. Un commentaire-sticker sans texte n'a pas de ligne.
                     MessageTextRenderer.render(
                         effectiveCommentContent,
-                        fontSize: contentFont,
+                        fontSize: scaledContentFont,
                         color: theme.textPrimary,
                         mentionColor: MeeshyColors.mentionColor(isDark: theme.mode.isDark),
                         hashtagColor: MeeshyColors.hashtagColor(isDark: theme.mode.isDark),

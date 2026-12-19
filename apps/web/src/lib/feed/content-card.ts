@@ -365,3 +365,15 @@ export function contentCardModelOf(
     ...(scene === undefined ? {} : { scene }),
   };
 }
+
+/**
+ * **LE NOMBRE DE VUES N'APPARTIENT QU'À L'AUTEUR** (#24747, directive porteur
+ * du 2026-12-19 : « on ne voit le nombre de vues que si et seulement si on en
+ * est l'auteur ») — la loi UNE de la carte d'un contenu partagé : son compteur
+ * de vues et la liste des spectateurs qu'il ouvre. Un auteur inconnu ne se
+ * devine pas : sans `ownerId`, personne ne lit les vues. Miroirs iOS
+ * (`ContentLinkCard`) et Android (`ContentLinkCardFaceOverlay.kt`).
+ */
+export function seesContentViews(model: Pick<ContentCardModel, 'ownerId'>, viewerId: string | null | undefined): boolean {
+  return typeof viewerId === 'string' && viewerId !== '' && model.ownerId === viewerId;
+}

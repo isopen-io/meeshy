@@ -1,5 +1,6 @@
 import { memo, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
+import type { SharedLocationServedArrival } from '@meeshy/shared/types/shared-location';
 import type { SharedLocationMotion, SharedLocationPrecision } from '@meeshy/shared/types/shared-location-constants';
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
@@ -16,6 +17,7 @@ import type { PersonAction, RailDirection, UnifiedMapDistance } from '@/lib/map/
 import type { ListeningBand } from '@/lib/now-playing/listening-band';
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
 import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
+import { arrivalWords, shownArrival } from '@/lib/shared-locations/arrival';
 import { remainingWords } from '@/lib/shared-locations/position-card';
 import { whereStampOf, whereStampText } from '@/lib/shared-locations/where-stamp';
 import { initialsOf } from '@/lib/view/conversation';
@@ -58,6 +60,8 @@ export type PersonCardModel = {
   readonly updatedAt: string;
   readonly expiresAt: string;
   readonly motion: SharedLocationMotion | undefined;
+  /** « Jusqu'à l'arrivée » tel que servi (#24711, lecteur exact seulement) ; absent, rien n'est dit. */
+  readonly arrival?: SharedLocationServedArrival;
   readonly distance: UnifiedMapDistance;
   /** L'itinéraire vers sa position telle que servie (`directionsHref`). */
   readonly directions: string;
@@ -149,6 +153,7 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({
   const detailId = useId();
   const motion = shownMotion({ motion: model.motion, updatedAt: model.updatedAt, now });
   const left = remainingMinutes({ expiresAt: model.expiresAt, now });
+  const arriving = shownArrival({ arrival: model.arrival, updatedAt: model.updatedAt, now });
   const distance = distanceOf(language, model.distance);
   const stamp = whereStampOf(model.updatedAt, now);
   const directions = translateCircles(language, 'positions.card.directions');
@@ -272,6 +277,11 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({
             {translateCircles(language, 'map.card.authorizeShort')}
           </button>
         </div>
+      )}
+      {arriving === null ? null : (
+        <p data-unified-map-card-arrival="" className="text-body font-semibold tabular-nums" style={{ color: accent }}>
+          {arrivalWords(language, arriving).text}
+        </p>
       )}
       {motion === null && left === null && model.listening === undefined ? null : (
         <div data-unified-map-card-signals="" className="flex flex-wrap gap-2">

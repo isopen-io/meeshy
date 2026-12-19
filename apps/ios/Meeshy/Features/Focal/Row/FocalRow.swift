@@ -247,36 +247,8 @@ struct FocalRow: View {
             // place et s'efface, la hauteur de la rangée ne dépend jamais du
             // focus (instantané, zéro relayout).
             if input.isFirstInGroup {
-                FocalIdentityHeader(
-                    isMe: content.isMe,
-                    senderDisplayName: input.senderDisplayName,
-                    senderUsername: input.senderUsername,
-                    senderAvatarURL: input.senderAvatarURL,
-                    senderThumbHash: input.senderThumbHash,
-                    senderColorHex: input.senderColorHex,
-                    senderPresence: input.senderPresence,
-                    senderIsHere: input.senderIsHere,
-                    senderStoryRing: input.senderStoryRing,
-                    senderMoodEmoji: input.senderMoodEmoji,
-                    senderIsAnonymous: input.senderIsAnonymous, senderRing: input.senderRing,
-                    profileUser: input.profileSheetUser,
-                    isDark: input.isDark,
-                    // WS-10 (F-089) : `input.showsAgentGrammar` PORTE DÉJÀ la
-                    // décision finale (précalculée par le mux qui construit
-                    // `FocalRowInput`, contrat §3.6) — cette rangée ne relit
-                    // JAMAIS `MeeshyFeatureFlags.isAgentGrammarEnabled`
-                    // elle-même (garde « vue pure », même règle que
-                    // `input.density`). `AgentAuthoredStyle.resolve` re-gate
-                    // quand même sur ce booléen : `.human` tant qu'il reste
-                    // `false` (défaut de ce chantier).
-                    agentStyle: AgentAuthoredStyle.resolve(
-                        isAgentAuthored: input.isAgentAuthored,
-                        isAgentGrammarEnabled: input.showsAgentGrammar
-                    ),
-                    onOpenProfile: actions.onOpenProfile,
-                    onMoodTap: actions.onMoodTap
-                )
-                .opacity(input.isFocused ? 0 : 1)
+                identityHeader
+                    .opacity(input.isFocused ? 0 : 1)
             }
 
             // Matrice §5 « Éphémère / flou / vue unique » : le flou de
@@ -354,6 +326,41 @@ struct FocalRow: View {
         // une rangée courte se rétracterait sur son texte et sa date viendrait
         // se coller au mot, au lieu de tenir la marge droite comme les autres.
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// L'en-tête d'identité d'une tête de groupe, baguette comprise (#24725).
+    private var identityHeader: FocalIdentityHeader {
+        FocalIdentityHeader(
+            isMe: content.isMe,
+            senderDisplayName: input.senderDisplayName,
+            senderUsername: input.senderUsername,
+            senderAvatarURL: input.senderAvatarURL,
+            senderThumbHash: input.senderThumbHash,
+            senderColorHex: input.senderColorHex,
+            senderPresence: input.senderPresence,
+            senderIsHere: input.senderIsHere,
+            senderStoryRing: input.senderStoryRing,
+            senderMoodEmoji: input.senderMoodEmoji,
+            senderIsAnonymous: input.senderIsAnonymous, senderRing: input.senderRing,
+            profileUser: input.profileSheetUser,
+            isDark: input.isDark,
+            // WS-10 (F-089) : `input.showsAgentGrammar` PORTE DÉJÀ la
+            // décision finale (précalculée par le mux qui construit
+            // `FocalRowInput`, contrat §3.6) — cette rangée ne relit
+            // JAMAIS `MeeshyFeatureFlags.isAgentGrammarEnabled`
+            // elle-même (garde « vue pure », même règle que
+            // `input.density`). `AgentAuthoredStyle.resolve` re-gate
+            // quand même sur ce booléen : `.human` tant qu'il reste
+            // `false` (défaut de ce chantier).
+            agentStyle: AgentAuthoredStyle.resolve(
+                isAgentAuthored: input.isAgentAuthored,
+                isAgentGrammarEnabled: input.showsAgentGrammar
+            ),
+            onOpenProfile: actions.onOpenProfile,
+            onMoodTap: actions.onMoodTap,
+            wandActions: actions.wandActions,
+            wandAccentColor: input.accentHex
+        )
     }
 
     /// **La ligne basse se monte-t-elle ?** La règle est éprouvée dans

@@ -70,6 +70,8 @@ struct ContentLinkCard: View {
                                 viewsOpenViewers: ContentLinkCardViewModel.viewsOpenViewers(
                                     card: card, viewerId: AuthManager.shared.currentUser?.id,
                                     viewerRole: AuthManager.shared.currentUser?.role),
+                                showsViews: ContentLinkCardViewModel.showsViewCount(
+                                    card: card, viewerId: AuthManager.shared.currentUser?.id),
                                 onOpen: open,
                                 onSend: send,
                                 onOpenProfile: { router.openProfileSheet(.from(idOrUsername: card.author.id)) },

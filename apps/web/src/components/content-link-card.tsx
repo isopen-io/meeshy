@@ -24,7 +24,7 @@ import {
 } from '@/lib/api/content-card';
 import { performPostGesture, postGestureRefusalText } from '@/lib/api/feed-gestures';
 import { recordTrackingClick } from '@/lib/api/tracking-links';
-import { cardTextIn, contentCardModelOf, type ContentCardModel } from '@/lib/feed/content-card';
+import { cardTextIn, contentCardModelOf, seesContentViews, type ContentCardModel } from '@/lib/feed/content-card';
 import { FEED_FOCUS_PARAM } from '@/lib/feed/feed-focus';
 import type { PostToggleKind } from '@/lib/feed/interactions';
 import { translate } from '@/lib/i18n-catalog';
@@ -260,12 +260,12 @@ function ContentUnavailable({ type, language }: { readonly type: ContentKind | n
 const headOf = (model: ContentCardModel, language: InterfaceLanguage): string =>
   model.author.name === '' ? translate(language, TYPE_LABEL[model.type]) : HEAD_OF[model.type](language, model.author.name);
 
-/** Ce que la carte prononce : ce qu'elle peint, dans l'ordre où elle le peint ; le j'aime et le favori se disent sur leurs boutons. */
-function cardLabelOf(model: ContentCardModel, language: InterfaceLanguage): string {
+/** Ce que la carte prononce : ce qu'elle peint, dans l'ordre où elle le peint ; le j'aime et le favori se disent sur leurs boutons. Les vues, à l'auteur seul (#24747). */
+function cardLabelOf(model: ContentCardModel, language: InterfaceLanguage, seesViews: boolean): string {
   const head = headOf(model, language);
   const body = [model.moodEmoji, model.text?.full].filter((part): part is string => part !== undefined).join(' ');
   const views = translate(language, model.stats.views === 1 ? 'story.views.count.one' : 'story.views.count.other', { count: String(model.stats.views) });
-  const figures = [views, ...(model.viewed === true ? [translate(language, 'content.card.viewed')] : [])].join(', ');
+  const figures = seesViews ? [views, ...(model.viewed === true ? [translate(language, 'content.card.viewed')] : [])].join(', ') : '';
   return [head, body, figures].filter((part) => part !== '').join('. ');
 }
 
@@ -413,6 +413,7 @@ function ContentCard({
   const accent = model.author.accentColor;
   const { visual, text } = model;
   const signedIn = viewerId !== null;
+  const seesViews = seesContentViews(model, viewerId);
   const shownText = text === undefined ? undefined : cardTextIn(text, chosenLanguage);
   const page = (face: ReactNode) => (
     <OpenLink model={model} token={token} signedIn={signedIn} onTrackedOpen={onTrackedOpen} returnToMessage={returnToMessage} tabIndex={-1} aria-hidden="true" data-content-card-page-open="" className="block size-full">
@@ -448,7 +449,7 @@ function ContentCard({
       ref={ref}
       data-content-card="card"
       data-content-type={model.type}
-      aria-label={cardLabelOf(model, language)}
+      aria-label={cardLabelOf(model, language, seesViews)}
       className="content-card content-press mt-1.5"
       onClick={keepControlClicks}
     >
@@ -476,7 +477,7 @@ function ContentCard({
           actions={{
             onToggle,
             ...(onSend === undefined ? {} : { onSend }),
-            ...(viewerId !== null && model.ownerId === viewerId ? { onViewers: () => setViewersOpen(true) } : {}),
+            ...(seesViews ? { onViewers: () => setViewersOpen(true) } : {}),
           }}
         />
       </div>

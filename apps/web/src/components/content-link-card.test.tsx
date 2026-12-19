@@ -245,8 +245,8 @@ describe('la carte d’un contenu — ce qu’elle montre', () => {
     expect(text?.getAttribute('lang')).toBe('en');
   });
 
-  test('trois compteurs sur la face — vues, j’aime, favori — et plus de commentaires ; mon état se lit au liseré, jamais au chiffre', async () => {
-    const { host } = await mount({ candidates: [direct()], seed: seedPost(reel({ commentCount: 9 })) });
+  test('trois compteurs sur la face de l’AUTEUR — vues, j’aime, favori — et plus de commentaires ; mon état se lit au liseré, jamais au chiffre', async () => {
+    const { host } = await mount({ candidates: [direct()], seed: seedPost(reel({ commentCount: 9 })), viewerId: 'u-amani' });
     const stat = (name: string) => host.querySelector<HTMLElement>(`[data-content-card-stat="${name}"]`);
     expect(stat('views')?.textContent).toBe('1.2K');
     expect(stat('likes')?.textContent).toBe('12');
@@ -287,8 +287,8 @@ describe('la carte d’un contenu — ce qu’elle montre', () => {
     expect(host.querySelector('[data-content-card-stat="favorites"]')?.hasAttribute('data-on')).toBe(false);
   });
 
-  test('déjà vue : le compteur de vues porte le liseré, et la carte le dit', async () => {
-    const { host } = await mount({ candidates: [direct()], seed: seedPost(reel({ isViewedByMe: true })) });
+  test('déjà vue : le compteur de vues de l’auteur porte le liseré, et la carte le dit', async () => {
+    const { host } = await mount({ candidates: [direct()], seed: seedPost(reel({ isViewedByMe: true })), viewerId: 'u-amani' });
     expect(host.querySelector('[data-content-card-stat="views"]')?.hasAttribute('data-on')).toBe(true);
     expect(host.querySelector('article[data-content-card="card"]')?.getAttribute('aria-label')).toBe('Reel by Amani Diallo. Good morning everyone. 1234 views, viewed by you');
   });
@@ -323,9 +323,9 @@ describe('la carte d’un contenu — le geste et l’accessibilité', () => {
     expect(cardOf(unknown.host)?.getAttribute('href')).toBe(`/feeds/post/${POST_ID}?from=link_preview`);
   });
 
-  test('la carte se prononce une fois : type, auteur, texte, vues ; j’aime et favori se disent sur leurs boutons ; ni copier ni titre', async () => {
+  test('la carte se prononce une fois : type, auteur, texte ; j’aime et favori se disent sur leurs boutons ; ni copier ni titre', async () => {
     const { host } = await mount({ candidates: [direct()], seed: seedPost(reel()) });
-    expect(host.querySelector('article[data-content-card="card"]')?.getAttribute('aria-label')).toBe('Reel by Amani Diallo. Good morning everyone. 1234 views');
+    expect(host.querySelector('article[data-content-card="card"]')?.getAttribute('aria-label')).toBe('Reel by Amani Diallo. Good morning everyone');
     expect(host.querySelector('[data-content-card-copy]')).toBeNull();
     expect(host.querySelector('[data-content-card-title]')).toBeNull();
     const like = host.querySelector('button[data-content-card-stat="likes"]');
@@ -334,13 +334,22 @@ describe('la carte d’un contenu — le geste et l’accessibilité', () => {
     const favorite = host.querySelector('button[data-content-card-stat="favorites"]');
     expect(favorite?.getAttribute('aria-label')).toBe('Favorite, 4');
     expect(favorite?.getAttribute('aria-pressed')).toBe('true');
-    expect(host.querySelector('[data-content-card-stat="views"]')?.getAttribute('aria-hidden')).toBe('true');
+    expect(host.querySelector('[data-content-card-stat="views"]')).toBeNull();
     expect(host.querySelector('[data-content-card-text]')?.closest('[aria-hidden="true"]')).not.toBeNull();
   });
 
-  test('les vues d’un autre ne sont pas une commande ; sur MA publication, elles ouvrent la liste des spectateurs', async () => {
-    const other = await mount({ candidates: [direct()], seed: seedPost(reel()), viewerId: 'u-kofi' });
-    expect(other.host.querySelector('button[data-content-card-stat="views"]')).toBeNull();
+  /**
+   * **LES VUES N'APPARTIENENT QU'À L'AUTEUR** (#24747, directive porteur du
+   * 2026-12-19) — ni le chiffre, ni le glyphe, ni la phrase lue : pour un
+   * autre lecteur, la carte ne dit rien des vues. Les autres compteurs restent.
+   */
+  test('les vues d’un autre ne se montrent pas ; sur MA publication, elles se lisent et ouvrent la liste des spectateurs', async () => {
+    const other = await mount({ candidates: [direct()], seed: seedPost(reel({ isViewedByMe: true })), viewerId: 'u-kofi' });
+    expect(other.host.querySelector('[data-content-card-stat="views"]')).toBeNull();
+    expect(other.host.textContent).not.toContain('1.2K');
+    expect(other.host.querySelector('article[data-content-card="card"]')?.getAttribute('aria-label')).toBe('Reel by Amani Diallo. Good morning everyone');
+    expect(other.host.querySelector('[data-content-card-stat="likes"]')?.textContent).toBe('12');
+    expect(other.host.querySelector('[data-content-card-stat="favorites"]')?.textContent).toBe('4');
     const mine = await mount({ candidates: [direct()], seed: seedPost(reel()), viewerId: 'u-amani' });
     const views = mine.host.querySelector<HTMLButtonElement>('button[data-content-card-stat="views"]');
     expect(views?.getAttribute('aria-label')).toBe('See who viewed it, 1234');
@@ -657,7 +666,7 @@ describe('la carte d’un contenu — la zone du bas, Envoyer et les gestes de l
     const { host } = await mount({ candidates: [direct('REEL')], seed: seedPost(reel({ media: [video()] })), viewerId: 'u-kofi', onBubbleClick: () => (bubble += 1) });
     const band = host.querySelector('[data-band="stats"]');
     const order = [...(band?.querySelectorAll<HTMLElement>('[data-stat]') ?? [])].map((node) => node.getAttribute('data-stat'));
-    expect(order).toEqual(['views', 'likes', 'send', 'favorites']);
+    expect(order).toEqual(['likes', 'send', 'favorites']);
     const send = host.querySelector<HTMLButtonElement>('button[data-content-card-send]');
     expect(send?.getAttribute('aria-label')).toBe('Send');
     await act(async () => {

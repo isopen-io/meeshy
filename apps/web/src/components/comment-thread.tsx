@@ -415,8 +415,15 @@ export function CommentThread({
       canWrite
         ? {
             viewerId,
-            onLike: (commentId, on, parentId) =>
-              void runGesture({ kind: 'like', postId, commentId, on, ...(parentId === undefined ? {} : { parentId }) }),
+            onLike: (commentId, on, parentId, emoji) =>
+              void runGesture({
+                kind: 'like',
+                postId,
+                commentId,
+                on,
+                ...(emoji === undefined ? {} : { emoji }),
+                ...(parentId === undefined ? {} : { parentId }),
+              }),
             onDelete: (commentId, parentId) =>
               void runGesture({ kind: 'delete', postId, commentId, ...(parentId === undefined ? {} : { parentId }) }),
             ...(moderates
