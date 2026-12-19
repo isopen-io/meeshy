@@ -15,7 +15,9 @@ import type {
   E2EEOwnDeviceRetiredEventData,
   ServedDeviceVerification,
 } from '@meeshy/shared/types/e2ee-device-trust';
+import type { E2EELiveLocationPointServed } from '@meeshy/shared/types/e2ee-live-location-relay';
 import type { EnvelopeDelivery } from './E2EEEnvelopeRelay';
+import type { LiveLocationPointDelivery } from './E2EELiveLocationRelay';
 import { deviceRoomOf } from './device-room';
 
 /**
@@ -29,6 +31,7 @@ export type EnvelopeEmitter = {
     emit(event: typeof SERVER_EVENTS.E2EE_VERIFICATION, data: ServedDeviceVerification): unknown;
     emit(event: typeof SERVER_EVENTS.E2EE_OWN_DEVICE_ENROLLED, data: E2EEOwnDeviceEnrolledEventData): unknown;
     emit(event: typeof SERVER_EVENTS.E2EE_OWN_DEVICE_RETIRED, data: E2EEOwnDeviceRetiredEventData): unknown;
+    emit(event: typeof SERVER_EVENTS.E2EE_LIVE_LOCATION_POINT, data: E2EELiveLocationPointServed): unknown;
   };
   in(room: string): {
     fetchSockets(): Promise<readonly { join(room: string): unknown; readonly data?: unknown }[]>;
@@ -49,5 +52,18 @@ export function deliverEnvelopes(deliveries: readonly EnvelopeDelivery[]): void 
   if (!io) return;
   deliveries.forEach(({ recipient, envelope }) => {
     io.to(deviceRoomOf(recipient)).emit(SERVER_EVENTS.E2EE_ENVELOPE, envelope);
+  });
+}
+
+/**
+ * Un point de position chiffré (#24660) vers la room de chaque génération
+ * capable : rien n'est rangé, donc une émission perdue perd ce point-là, et le
+ * suivant le remplace.
+ */
+export function deliverLiveLocationPoints(deliveries: readonly LiveLocationPointDelivery[]): void {
+  const io = resolveIO();
+  if (!io) return;
+  deliveries.forEach(({ recipient, point }) => {
+    io.to(deviceRoomOf(recipient)).emit(SERVER_EVENTS.E2EE_LIVE_LOCATION_POINT, point);
   });
 }
