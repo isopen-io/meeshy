@@ -33,6 +33,7 @@ const deComposerLine = {
   'composer.line.plus.hold': 'Lange drücken oder Umschalt+F10: die Kamera',
   'composer.line.sticker': 'Emojis und Sticker',
   'composer.line.sticker.hold': 'Lange drücken oder Umschalt+F10: Emojis groß',
+  'composer.line.send.scale': 'Nach oben oder unten ziehen: größer oder kleiner senden (Umschalt+↑, Umschalt+↓)',
   'composer.line.mic.hold': 'Halten zum Aufnehmen, loslassen zum Senden, wegziehen zum Abbrechen; tippen zum freihändigen Aufnehmen',
   'composer.line.recording.placeholder': 'Schreiben…',
   'composer.line.pending': 'Eine Nachricht wartet',

@@ -40,7 +40,9 @@ final class AvatarCircleBadgeTests: XCTestCase {
     }
 
     func test_diameter_staysAPastille_fromTheRowToTheProfileHero() {
-        XCTAssertEqual(AvatarBadgeLayout(footprint: 28).circleDiameter, CGFloat(AvatarAdornments.Law.circleMinDiameter))
+        XCTAssertEqual(AvatarBadgeLayout(footprint: 28).circleDiameter, 28 * CGFloat(AvatarAdornments.Law.circleRatio),
+                       accuracy: 0.001, "#24850 : sur l'avatar d'un message, la pastille garde la proportion")
+        XCTAssertEqual(AvatarBadgeLayout(footprint: 20).circleDiameter, CGFloat(AvatarAdornments.Law.circleMinDiameter))
         XCTAssertEqual(AvatarBadgeLayout(footprint: 52).circleDiameter, 52 * CGFloat(AvatarAdornments.Law.circleRatio),
                        accuracy: 0.001)
         XCTAssertEqual(AvatarBadgeLayout(footprint: 160).circleDiameter, CGFloat(AvatarAdornments.Law.circleMaxDiameter))

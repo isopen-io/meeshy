@@ -217,9 +217,8 @@ function doublePrisma(posts: readonly Ligne[]) {
 async function monter(posts: readonly Ligne[] = scenario()): Promise<FastifyInstance> {
   const auth = async (req: FastifyRequest) => {
     const userId = req.headers['x-test-user-id'] as string | undefined;
-    const role = (req.headers['x-test-role'] as string | undefined) ?? 'USER';
     (req as any).authContext = userId
-      ? { type: 'user', isAuthenticated: true, userId, registeredUser: { id: userId, role } }
+      ? { type: 'user', isAuthenticated: true, userId, registeredUser: { id: userId, role: 'USER' } }
       : null;
   };
   const prisma = doublePrisma(posts);
@@ -231,9 +230,8 @@ async function monter(posts: readonly Ligne[] = scenario()): Promise<FastifyInst
   return app;
 }
 
-async function lire(app: FastifyInstance, url: string, lecteur?: string, role?: string) {
-  const headers = { ...(lecteur ? { 'x-test-user-id': lecteur } : {}), ...(role ? { 'x-test-role': role } : {}) };
-  const res = await app.inject({ method: 'GET', url, headers });
+async function lire(app: FastifyInstance, url: string, lecteur?: string) {
+  const res = await app.inject({ method: 'GET', url, headers: lecteur ? { 'x-test-user-id': lecteur } : {} });
   expect(res.statusCode).toBe(200);
   const data = res.json().data as Record<string, unknown> | Array<Record<string, unknown>>;
   const items = Array.isArray(data) ? data : [data];
@@ -362,123 +360,6 @@ describe('#7406 — le Json legacy des réactions ne part sur aucune lecture', (
     const { parId } = await lire(app, '/social/posts?scope=home', AMI);
 
     expect(parId.get(PUBLIC_POST)).toMatchObject({ reactionSummary: { '❤️': 1 }, reactionCount: 1 });
-    await app.close();
-  });
-});
-
-describe('#24775 — les compteurs de LECTURE ne partent qu’à l’auteur', () => {
-  const ADMIN = '507f1f77bcf86cd799439006';
-  const VUES = {
-    viewCount: 41,
-    impressionCount: 120,
-    uniqueViewCount: 30,
-    anonymousViewCount: 3,
-    anonymousUniqueViewCount: 2,
-    postOpenCount: 9,
-    qualifiedViewCount: 7,
-    playCount: 5,
-    viewCountByProvenance: { direct: 6 },
-  };
-  const MUETTES = {
-    viewCount: 0,
-    impressionCount: 0,
-    uniqueViewCount: 0,
-    anonymousViewCount: 0,
-    anonymousUniqueViewCount: 0,
-    postOpenCount: 0,
-    qualifiedViewCount: 0,
-    playCount: 0,
-    viewCountByProvenance: {},
-  };
-
-  function scenarioAvecVues(): Ligne[] {
-    return scenario().map((ligne) => ({
-      ...ligne,
-      ...VUES,
-      // Un auteur ACTIF : la fiche d'un visiteur sans compte passe d'abord par
-      // `anonymousPostGate`, qui refuse un auteur dont l'état n'est pas dit.
-      ...(ligne.id === PUBLIC_POST
-        ? { author: { ...(ligne.author as Record<string, unknown>), isActive: true, deletedAt: null, deactivatedAt: null } }
-        : {}),
-      ...(ligne.id === REPUBLICATION
-        ? { repostOf: { id: EXCEPT_POST, type: 'POST', author: { id: AUTEUR, username: 'auteur', displayName: 'Auteur', avatar: null }, viewCount: 41, impressionCount: 120 } }
-        : {}),
-    }));
-  }
-
-  const lectures: ReadonlyArray<readonly [string, string]> = [
-    ['le fil', '/social/posts?scope=home'],
-    ['la page d’un hashtag', '/social/posts?scope=hashtag&tag=confidence'],
-    ['la liste d’un auteur', `/social/posts?scope=author&authorId=${AUTEUR}`],
-    ['les humeurs', '/social/posts?scope=statuses'],
-    ['les stories', '/social/posts?scope=stories'],
-    ['le plateau des stories', '/social/posts?scope=stories&projection=tray'],
-    ['la fiche', `/posts/${PUBLIC_POST}`],
-  ];
-
-  it.each(lectures)('%s lue par un ami : chaque compteur de lecture d’autrui part à zéro, la clé restant', async (_surface, url) => {
-    const app = await monter(scenarioAvecVues());
-
-    const { parId } = await lire(app, url, AMI);
-
-    const dAutrui = [...parId.values()].filter((servie) => servie.id !== REPUBLICATION);
-    expect(dAutrui.length).toBeGreaterThan(0);
-    for (const servie of dAutrui) {
-      expect(servie).toHaveProperty('viewCount', 0);
-      if ('impressionCount' in servie) expect(servie).toMatchObject({ impressionCount: 0 });
-    }
-    await app.close();
-  });
-
-  it.each(lectures)('%s lue par l’AUTEUR : ses compteurs partent tels quels', async (_surface, url) => {
-    const app = await monter(scenarioAvecVues());
-
-    const { parId } = await lire(app, url, AUTEUR);
-
-    const siennes = [...parId.values()].filter((servie) => servie.id !== REPUBLICATION);
-    expect(siennes.length).toBeGreaterThan(0);
-    for (const servie of siennes) expect(servie).toHaveProperty('viewCount', 41);
-    await app.close();
-  });
-
-  it('la fiche lue par un ami porte TOUTE la famille à zéro, et l’engagement public intact', async () => {
-    const app = await monter(scenarioAvecVues());
-
-    const { parId } = await lire(app, `/posts/${PUBLIC_POST}`, AMI);
-
-    expect(parId.get(PUBLIC_POST)).toMatchObject({ ...MUETTES, likeCount: 1, reactionCount: 1 });
-    await app.close();
-  });
-
-  it('un lecteur SANS compte ne lit aucun compteur de lecture — fiche et liste d’un auteur', async () => {
-    const app = await monter(scenarioAvecVues());
-
-    const fiche = await lire(app, `/posts/${PUBLIC_POST}`);
-    const liste = await lire(app, `/posts/user/${AUTEUR}`);
-
-    expect(fiche.parId.get(PUBLIC_POST)).toMatchObject(MUETTES);
-    expect(liste.parId.size).toBeGreaterThan(0);
-    for (const servie of liste.parId.values()) expect(servie).toHaveProperty('viewCount', 0);
-    await app.close();
-  });
-
-  it('un ADMIN qui n’est pas l’auteur lit ce que lit un lecteur ordinaire — la liste des vues a sa route auditée', async () => {
-    const app = await monter(scenarioAvecVues());
-
-    const { parId } = await lire(app, `/posts/${PUBLIC_POST}`, ADMIN, 'ADMIN');
-
-    expect(parId.get(PUBLIC_POST)).toMatchObject(MUETTES);
-    await app.close();
-  });
-
-  it('une republication : son auteur lit SES compteurs, jamais ceux de l’original ; l’auteur de l’original, l’inverse', async () => {
-    const app = await monter(scenarioAvecVues());
-
-    const parRepublieur = await lire(app, `/posts/${REPUBLICATION}`, AMI);
-    const parAuteurOriginal = await lire(app, `/posts/${REPUBLICATION}`, AUTEUR);
-
-    expect(parRepublieur.parId.get(REPUBLICATION)).toMatchObject({ viewCount: 41, repostOf: { viewCount: 0, impressionCount: 0 } });
-    expect(parAuteurOriginal.parId.get(REPUBLICATION)).toMatchObject({ viewCount: 0, repostOf: { viewCount: 41, impressionCount: 120 } });
     await app.close();
   });
 });

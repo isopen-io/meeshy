@@ -81,7 +81,7 @@ extension UserProfileSheet {
             progress: progress,
             title: displayUser.resolvedDisplayName,
             subtitle: ProfileHandleLine.text(
-                username: displayUser.username, memberSince: displayUser.createdAt,
+                username: displayUser.username, memberSince: displayUser.createdAt, seen: heroSeenText,
                 locale: Locale(identifier: Bundle.main.preferredLocalizations.first ?? "fr"),
                 inBar: ProfileHeroPlan.barShowsRelation(progress: progress, topInset: heroTopInset)),
             alignment: .leading,
@@ -210,14 +210,13 @@ extension UserProfileSheet {
 
     // MARK: - Identity
 
-    /// Sous l'identité de K28 : sa ville déclarée et sa présence datée, telles que le serveur me les a servies
-    /// (planches `Autre-Inconnu`, `Etat-HorsLigne`), la pilule de relation, puis sa bio et ses puces (planche
-    /// `Autre-Vitrine`). Rien de servi ⇒ la ligne s'en passe ; grisée (bloqué), l'identité ne dit rien de plus.
+    /// Sous la ligne du pseudo : l'heure qu'il est chez la personne puis sa ville déclarée (#24850), puis sa bio et ses
+    /// puces (planche `Autre-Vitrine`). Le cercle commun n'y est pas : l'avatar le porte et la barre repliée le reprend.
+    /// Rien de servi ⇒ la ligne s'en passe ; grisée (bloqué), l'identité ne dit rien de plus.
     var heroDetails: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            heroStatusLine
-            relationPillSlot
             if !isIdentityMuted {
+                heroStatusLine
                 ProfileIdentityChips(user: displayUser)
                     .padding(.top, MeeshySpacing.xs)
             }
@@ -226,30 +225,38 @@ extension UserProfileSheet {
         .padding(.horizontal, MeeshySpacing.xl)
     }
 
-    /// Grisée (bloqué), l'identité ne dit ni sa ville ni sa présence datée.
+    /// « Vu il y a 5 min », le même état que le point de l'avatar (#19853), posé après l'ancienneté (#24850).
+    var heroSeenText: String? {
+        ProfileHeroPlan.presenceLine(state: ProfileHeroPlan.presence(resolvedPresence, isMuted: isIdentityMuted),
+                                     lastActiveAt: displayUser.lastActiveAt)
+            .map { ProfileHeroPlan.seenText($0, now: Date()) }
+    }
+
+    /// L'heure chez la personne, juste sous la ligne du pseudo, puis sa ville déclarée.
     @ViewBuilder
     var heroStatusLine: some View {
-        let presence = ProfileHeroPlan.presenceLine(state: ProfileHeroPlan.presence(resolvedPresence, isMuted: isIdentityMuted),
-                                                    lastActiveAt: displayUser.lastActiveAt)
-        if !isIdentityMuted, displayUser.city != nil || presence != nil {
+        if displayUser.timezone != nil || displayUser.city != nil {
             HStack(spacing: MeeshySpacing.xs) {
+                if let timezone = displayUser.timezone {
+                    TimelineView(.everyMinute) { context in
+                        Label(ProfileVitrineCopy.localTime(timezone: timezone, name: displayUser.resolvedDisplayName,
+                                                           now: context.date), systemImage: "clock")
+                            .lineLimit(1)
+                            .accessibilityIdentifier("profile.header.localTime")
+                    }
+                }
                 if let city = displayUser.city {
+                    if displayUser.timezone != nil {
+                        Text(verbatim: "·").accessibilityHidden(true)
+                    }
                     Image(meeshySymbol: MeeshySymbol.pin)
-                        .foregroundStyle(theme.textSecondary)
                         .accessibilityHidden(true)
                     Text(verbatim: city)
-                        .foregroundStyle(theme.textSecondary)
                         .lineLimit(1)
                         .accessibilityIdentifier("profile.header.city")
                 }
-                // La présence dit le MÊME état que le point de l'avatar (#19853) : rien de ce que le serveur n'a pas servi.
-                if let presence {
-                    if displayUser.city != nil {
-                        Text(verbatim: "·").foregroundStyle(theme.textSecondary).accessibilityHidden(true)
-                    }
-                    presenceText(presence)
-                }
             }
+            .foregroundStyle(theme.textSecondary)
             .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
             .accessibilityElement(children: .combine)
         }
@@ -393,19 +400,5 @@ extension UserProfileSheet {
             isOnline: displayUser.isOnline ?? false,
             lastActiveAt: displayUser.lastActiveAt
         ).state
-    }
-
-    /// Le texte et sa teinte viennent de l'état du point : vert « En ligne », sinon la date dans la couleur de l'état,
-    /// gris texte hors ligne. Miroir de `presenceColorClass` (web).
-    @ViewBuilder
-    func presenceText(_ line: ProfileHeroPlan.PresenceLine) -> some View {
-        switch line {
-        case .online:
-            Text(RelativeTimeFormatter.lastSeenString(for: Date()))
-                .foregroundStyle(PresenceState.online.dotColor)
-        case let .seen(date, state):
-            Text(RelativeTimeFormatter.lastSeenString(for: date))
-                .foregroundStyle(state == .offline ? theme.textSecondary : state.dotColor)
-        }
     }
 }

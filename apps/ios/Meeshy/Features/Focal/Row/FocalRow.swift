@@ -88,6 +88,8 @@ struct FocalRow: View {
         // n'a pas accusé. La rangée possède son opacité — `cell.alpha` n'a
         // pas d'autre écrivain.
         .opacity(input.isOptimistic ? 0.7 : 1)
+        // L'accusé du serveur se fond, il ne claque pas (#24827).
+        .meeshyMotion(.morph, value: input.isOptimistic)
         .environment(\.layoutDirection, input.isRightToLeft ? .rightToLeft : .leftToRight)
         // « 1 rangée = 1 élément VoiceOver » (critère §7) : combine tous les
         // enfants + libellé composé par le composeur partagé WS-1 (aucune

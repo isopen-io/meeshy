@@ -33,6 +33,10 @@ from .audio_fetcher import get_audio_fetcher
 from utils.audio_admission import AudioAdmission, audio_process_concurrency, audio_request_priority
 
 
+# #24668 — le libellé d'un health_check en échec : jamais le texte de l'exception.
+ZMQ_SERVER_HEALTH_CHECK_FAILED = 'ZMQ server health check failed'
+
+
 class ZMQTranslationServer:
     """
     Serveur ZMQ haute performance avec architecture modulaire
@@ -549,7 +553,8 @@ class ZMQTranslationServer:
                 'stats': stats
             }
         except Exception as e:
+            logger.error(f"[TRANSLATOR] ZMQ server health check failed: {type(e).__name__}")
             return {
                 'status': 'unhealthy',
-                'error': str(e)
+                'error': ZMQ_SERVER_HEALTH_CHECK_FAILED
             }

@@ -76,8 +76,8 @@ describe('ce que porte un avatar a la même taille avec ou sans contour (#22621)
     expect(bare.orbit).toBe(String(law.orbit.fontSize));
   });
 
-  test('sur l’avatar d’une cellule de frappe (22), l’humeur se pose encore (#9065), jamais sous 12', () => {
-    expect(styleOf(render({ size: 22, mood: '🌙', presence: 'online' }), 'data-mood=', 'width')).toBe('12px');
+  test('sur l’avatar d’une cellule de frappe (22), l’humeur se pose encore (#9065), à la proportion du visage (#24850)', () => {
+    expect(styleOf(render({ size: 22, mood: '🌙', presence: 'online' }), 'data-mood=', 'width')).toBe('9px');
   });
 
   test('un petit avatar ne porte que l’essentiel : ni batterie ni cercle ni orbite à 24', () => {
