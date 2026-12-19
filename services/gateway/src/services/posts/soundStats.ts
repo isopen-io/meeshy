@@ -1,7 +1,6 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { NOT_DELETED } from './postIncludes';
-import { mayReadViewStats } from './viewStats';
 
 /**
  * Compteurs affichés sous une ligne du sélecteur de sons.
@@ -27,29 +26,9 @@ import { mayReadViewStats } from './viewStats';
 export interface SoundStats {
   /** Publications DISTINCTES et visibles qui utilisent ce son. */
   postCount: number;
-  /**
-   * Somme des `viewCount` de celles de ces publications dont le LECTEUR est
-   * l'auteur (#24840) — jamais les vues d'autrui. Voir `SoundStatsReader`.
-   */
+  /** Somme des `viewCount` de ces mêmes publications. */
   playCount: number;
 }
-
-/**
- * QUI lit les compteurs d'un son (#24840). Requis à chaque appel : la règle
- * se décide par lecteur, et un appelant qui l'oublierait ne compile pas.
- *
- * La loi des compteurs de lecture (`viewStats.ts`, #24775) s'applique ici
- * publication par publication : `playCount` n'additionne que les vues des
- * publications dont le lecteur est l'auteur. Une SOMME servie à tous se
- * réduisait au `viewCount` exact d'un réel quand son son n'avait qu'un usage
- * — le cas de tout son extrait et pas encore repris —, et deux lectures
- * autour d'une reprise isolaient encore les vues d'autrui par différence.
- * Ni seuil d'agrégation (une différence le traverse), ni « au propriétaire du
- * son » (le propriétaire n'est pas l'auteur des reprises) : la loi, telle
- * quelle. `postCount` reste servi à tous — la page du son liste ces
- * publications publiques une à une.
- */
-export type SoundStatsReader = { readonly viewerId: string | null | undefined };
 
 export const EMPTY_SOUND_STATS: SoundStats = { postCount: 0, playCount: 0 };
 
@@ -121,7 +100,6 @@ export function foldSoundStats(
 export async function loadSoundStats(
   prisma: PrismaClient,
   soundIds: ReadonlyArray<string>,
-  reader: SoundStatsReader,
 ): Promise<Map<string, SoundStats>> {
   const unique = [...new Set(soundIds)].filter((id) => !!id);
   if (unique.length === 0) return new Map();
@@ -149,12 +127,10 @@ export async function loadSoundStats(
         // vues à son expiration par cette porte.
         OR: [{ expiresAt: { isSet: false } }, { expiresAt: null }, { expiresAt: { gt: now } }],
       },
-      select: { id: true, authorId: true, viewCount: true },
+      select: { id: true, viewCount: true },
     });
 
-    const readableViews = (post: { authorId: string; viewCount: number | null }): number =>
-      mayReadViewStats(post, reader.viewerId) ? post.viewCount ?? 0 : 0;
-    return foldSoundStats(usages, new Map(posts.map((p) => [p.id, readableViews(p)])));
+    return foldSoundStats(usages, new Map(posts.map((p) => [p.id, p.viewCount ?? 0])));
   } catch (error) {
     enhancedLogger.error(
       `[soundStats] compteurs indisponibles, la liste part sans eux: ${error instanceof Error ? error.message : String(error)}`,

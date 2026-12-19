@@ -15,7 +15,6 @@ import {
 } from '../../services/posts/soundFormats';
 import { createSoundRouteRateLimitConfig } from '../../middleware/rate-limiter';
 import { logError } from '../../utils/logger.js';
-import type { UnifiedAuthRequest } from '../../middleware/auth';
 
 // Volume DÉDIÉ, servi uniquement par la route authentifiée `/static/:filename`.
 //
@@ -98,8 +97,7 @@ export function registerStoryAudioRoutes(
     // Les compteurs AFFICHÉS sortent d'ailleurs et comptent des publications :
     // cf. `soundStats.ts` pour pourquoi les deux ne peuvent pas être le même
     // nombre.
-    const viewerId = (request as UnifiedAuthRequest).authContext?.registeredUser?.id;
-    const stats = await loadSoundStats(prisma, audios.map((a) => a.id), { viewerId });
+    const stats = await loadSoundStats(prisma, audios.map((a) => a.id));
 
     return sendSuccess(reply, audios.map((a) => toDTO(a as unknown as Record<string, unknown>, stats.get(a.id))));
   });

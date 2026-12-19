@@ -20,11 +20,7 @@ import { POST_BREAKDOWNS, POST_COUNTERS } from './postCounters';
  * `story:viewed` adressé à l'auteur seul). C'est chaque SORTIE vers un lecteur
  * qui passe par cette projection : `withMentions` pour toute charge servie
  * (fil, listes, fiche, stories, plateau, réponses d'écriture), `emitPostToAudience`
- * pour toute diffusion, `chargerPostsParSon` pour la page d'un son,
- * `servedToAdminReader` pour les routes d'administration (#24846) et
- * `loadSoundStats` pour le total de lectures d'un son (#24840). Un cliquet
- * (`read-counters-selected-only-by-declared-sites.test.ts`) refuse toute
- * sélection de la famille hors de ces sites déclarés.
+ * pour toute diffusion, `chargerPostsParSon` pour la page d'un son.
  *
  * ## Rétrocompatible (#9223)
  *
@@ -39,9 +35,8 @@ import { POST_BREAKDOWNS, POST_COUNTERS } from './postCounters';
  *
  * Lecteur sans compte, auteur inconnu : rien. La loi ne connaît aucun RÔLE — un
  * ADMIN non auteur lit ce que lit un lecteur ordinaire, comme pour la liste
- * d'audience (`audienceList.ts`). La liste des spectateurs ne part QUE de sa
- * route dédiée, auditée pour l'administrateur (`viewerListAccess`) — jamais
- * d'une fiche d'administration (#24846).
+ * d'audience (`audienceList.ts`). La liste des spectateurs garde sa route
+ * dédiée, auditée pour l'administrateur (`viewerListAccess`).
  *
  * ## Une republication porte DEUX auteurs
  *
