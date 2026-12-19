@@ -245,6 +245,9 @@ final class ComposerOneLineLayoutTests: XCTestCase {
         let line = try source("UniversalComposerBar+OneLine.swift")
         XCTAssertTrue(line.contains("onHold: resolvedOnCamera.map { open in { oneLine.plusHold.fire(); onAnyInteraction?(); open() } }"),
                       "G5 : la caméra directement")
+        XCTAssertTrue(line.contains("guard ComposerVoiceBandLaw.photoDoor(recording: effectiveIsRecording) == .camera else { return plusHoldLibrary }")
+                      && line.contains("onHold: onPhotoLibrary.map { open in { oneLine.plusHold.fire(); onAnyInteraction?(); open() } }"),
+                      "#24927 : pendant une prise, la caméra prendrait le micro, l'appui long ouvre la photothèque")
         let attachments = try source("UniversalComposerBar+Attachments.swift")
         guard let tap = attachments.range(of: "guard !oneLine.plusHold.consumesTap() else { return }"),
               let open = attachments.range(of: "showAttachmentCarousel(true)") else { return XCTFail("le toucher de (+) ne consulte pas la garde") }
