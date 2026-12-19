@@ -62,7 +62,7 @@ import me.meeshy.ui.R as UiR
  * **Pendant une prise vocale, la ligne reste vivante** (section I de `docs/product/barre-de-saisie-une-ligne/README.md`,
  * jumeau iOS #21961, #24624, #24717 ; Android #24433) : maintenir le micro enregistre sous UNE plaque qui couvre la
  * bande et la rangée, relâcher envoie, glisser jusqu'au bord droit annule, glisser vers le haut verrouille ; toucher le
- * micro enregistre mains libres ; (+) devient × ; le champ reste libre ; Envoyer et Retour emportent la prise avec le
+ * micro enregistre mains libres ; (+) reste (+) ; le champ reste libre ; Envoyer et Retour emportent la prise avec le
  * texte. L'ancienne plaque n'existe plus (I10).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -407,17 +407,15 @@ class ComposerRecordingBarTest {
     }
 
     @Test
-    fun `I3 the plus becomes a cross that cancels the take`() {
+    fun `the plus stays the plus during the take, no cross replaces it`() {
         val take = ScriptedTake(startsAt = 1.0)
         compose.setContent { Composer(take, voiceAutoStart = true) }
         recordHandsFree(take)
 
-        compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).assertDoesNotExist()
-        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_cancel)).performClick()
-        compose.waitForIdle()
-
-        assertThat(take.cancelled).isEqualTo(1)
-        assertThat(take.session.isRecording).isFalse()
+        compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).assertExists()
+        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_cancel)).assertDoesNotExist()
+        assertThat(take.cancelled).isEqualTo(0)
+        assertThat(take.session.isRecording).isTrue()
     }
 
     @Test
@@ -431,12 +429,17 @@ class ComposerRecordingBarTest {
     }
 
     @Test
-    fun `I6 without text or piece, Send does not appear during the take`() {
+    fun `I6 without text or piece, Send appears during the take and sends the take alone once it is ready`() {
         val take = ScriptedTake(startsAt = 1.0)
-        compose.setContent { Composer(take, voiceAutoStart = true) }
+        val tray = TrayGateway()
+        compose.setContent { Composer(take, voiceAutoStart = true, tray = tray) }
         recordHandsFree(take)
 
-        compose.onNodeWithContentDescription(string(R.string.chat_send)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(R.string.chat_send)).performClick()
+        compose.waitForIdle()
+
+        assertThat(take.finished).isEqualTo(1)
+        assertCarriedOnceReady(tray)
     }
 
     /**

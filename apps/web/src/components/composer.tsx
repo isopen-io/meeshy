@@ -718,10 +718,8 @@ export const Composer = memo(function Composer({
   });
   const keyboard = useVirtualKeyboard(focused);
   const touchPrimary = useMemo(primaryPointerIsCoarse, []);
-  const right: ComposerLineRight = isRecording
-    ? sendsWhileRecording({ hasText, pieces: pending.length })
-      ? 'send'
-      : 'none'
+  const right: ComposerLineRight = sendsWhileRecording(isRecording)
+    ? 'send'
     : sendVisible({ hasContent: sendTarget, softwareKeyboardShown: keyboard.open, touchPrimary, emojiPanelOpen: band.emojiRailOpen || emojiSheetOpen, text })
       ? 'send'
       : offersSticker({ suggested: false, placement })
@@ -856,7 +854,6 @@ export const Composer = memo(function Composer({
           count: pending.length,
           onPress: band.togglePanel,
           onCamera: canPhoto ? openCamera : null,
-          onCancelRecording: voice.cancel,
         }}
         reduce={reduce}
         wand={<ComposerWandButton count={wand.count} open={wand.open} menuId={wandMenuId} language={uiLanguage} onToggle={band.toggleWand} onReapply={wand.reapply} />}
@@ -959,7 +956,7 @@ export const Composer = memo(function Composer({
 
       {/* SOUS la rangée, à la place du clavier — `attachmentCarouselPanel`
           (`+Layout.swift:254-258`). */}
-      {!isRecording && panelOpen ? (
+      {panelOpen ? (
         <Suspense fallback={null}>
           <ComposerTray
             variant="panel"

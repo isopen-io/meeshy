@@ -382,7 +382,7 @@ extension MessageListViewController {
                     messageBubble.longMessageExpansion(longMessageExpansion).modifier(unencryptedMarking)
                 }
             }
-            .environmentObject(host).environmentObject(stories).environmentObject(statuses).modifier(AvatarCircleRelay(levels: AvatarCircleDirectory.shared.levels))
+            .environmentObject(host).environmentObject(stories).environmentObject(statuses).modifier(AvatarPersonRelay(levels: AvatarCircleDirectory.shared.levels, conversation: self.conversationViewModel?.currentConversation))
             .environment(\.bubbleSkin, scene.skin)
             .environment(\.pendingUploadProgress, self.conversationViewModel?.collaborators.uploadProgress.progress(for: messageId))
             .environment(\.bubbleContainerWidth, self.collectionView.bounds.width > 0 ? self.collectionView.bounds.width : nil)

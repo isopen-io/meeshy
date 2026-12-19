@@ -213,7 +213,9 @@ public object ComposerTrailingSlot {
         softwareKeyboardShown: Boolean,
         hasSticker: Boolean = false,
         emojiKeyboard: Boolean = false,
+        recording: Boolean = false,
     ): List<Item> {
+        if (ComposerVoiceBandLaw.sendsWhileRecording(recording)) return items
         val sendShown = ComposerOneLineLayout.sendVisible(
             hasContent = true,
             softwareKeyboardShown = softwareKeyboardShown,

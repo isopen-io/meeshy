@@ -17,6 +17,7 @@ extension MeeshyApp {
         drainOutboxAtBoot(session: bootSession)
         bootEngagementAndLiveActivities()
         SharedLocationSharingHolder.followAccounts()
+        OwnProfileCacheFollower.followAccounts()
         await resolveStoredSession()
         if AuthManager.shared.isAuthenticated {
             await bootAuthenticatedSession()

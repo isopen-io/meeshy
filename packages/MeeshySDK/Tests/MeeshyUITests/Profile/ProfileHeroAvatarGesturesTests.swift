@@ -36,9 +36,29 @@ final class ProfileHeroAvatarGesturesTests: XCTestCase {
         XCTAssertNil(gestures(hasPhoto: false, ring: .unread, hasStoryAction: false).tap)
     }
 
-    func test_longPress_offersThePhotoThenTheStories() {
-        XCTAssertEqual(gestures(ring: .unread).menu, [.photo, .story])
-        XCTAssertEqual(gestures(ring: .read).menu, [.photo, .story])
+    func test_longPress_offersTheStoriesThenThePhoto_likeEveryAvatar() {
+        XCTAssertEqual(gestures(ring: .unread).menu, [.story, .photo])
+        XCTAssertEqual(gestures(ring: .read).menu, [.story, .photo])
+    }
+
+    func test_longPress_canWrite_offersWriteLast() {
+        let menu = ProfileHeroAvatarGestures.resolve(hasPhoto: true, ring: .read, hasStoryAction: true, isMuted: false,
+                                                     canWrite: true, userId: "ama").menu
+        XCTAssertEqual(menu, [.story, .photo, .write])
+    }
+
+    func test_longPress_fromTheirDirectConversation_offersNoWrite() {
+        let scene = AvatarPersonScene.none.inDirectConversation(with: "ama")
+        let menu = ProfileHeroAvatarGestures.resolve(hasPhoto: true, ring: .none, hasStoryAction: true, isMuted: false,
+                                                     canWrite: true, scene: scene, userId: "ama").menu
+        XCTAssertEqual(menu, [.photo])
+    }
+
+    func test_longPress_fromAnotherConversation_stillOffersWrite() {
+        let scene = AvatarPersonScene.none.inDirectConversation(with: "kofi")
+        let menu = ProfileHeroAvatarGestures.resolve(hasPhoto: false, ring: .none, hasStoryAction: true, isMuted: false,
+                                                     canWrite: true, scene: scene, userId: "ama").menu
+        XCTAssertEqual(menu, [.write])
     }
 
     func test_longPress_withoutPhoto_offersOnlyTheStories() {

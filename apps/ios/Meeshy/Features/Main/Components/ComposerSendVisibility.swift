@@ -19,8 +19,10 @@ nonisolated enum ComposerSendVisibility {
     /// La place à droite du champ, Envoyer retiré tant que le clavier logiciel le remplace. Le sticker ne
     /// part que pour laisser sa place à Envoyer (retour porteur) : Envoyer caché, il revient.
     /// Le clavier d'emojis n'a pas de Retour qui envoie : Envoyer y paraît (#24353, A5, C2).
+    /// Pendant une prise, Envoyer reste, clavier présent ou non : il arrête la prise (#24927).
     static func visible(_ items: [ComposerTrailingSlot.Item], softwareKeyboardShown: Bool,
-                        hasSticker: Bool = false, emojiKeyboard: Bool = false) -> [ComposerTrailingSlot.Item] {
+                        hasSticker: Bool = false, emojiKeyboard: Bool = false, recording: Bool = false) -> [ComposerTrailingSlot.Item] {
+        guard !ComposerVoiceBandLaw.sendsWhileRecording(recording: recording) else { return items }
         guard items.contains(.send),
               !ComposerOneLineLayout.sendVisible(hasContent: true, softwareKeyboardShown: softwareKeyboardShown,
                                                  emojiKeyboard: emojiKeyboard) else { return items }

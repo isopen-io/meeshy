@@ -48,8 +48,13 @@ public struct SharedLocationEntry: Equatable, Sendable {
 /// - Une personne en pause par son mode fantôme (#19562) n'a plus de position chez moi : elle est dans `ghosts`, avec son
 ///   seul cercle. Le rattrapage du MONDE fait foi sur les fantômes ; une position reçue ou une fin efface le fantôme.
 ///
-/// Le serveur a déjà jugé (niveau, consentement, blocage, précision) : ce magasin ne rejuge rien, ne rend rien plus
-/// précis que servi, et ne garde rien sur le disque.
+/// Le serveur a déjà jugé (niveau, consentement, blocage, précision) : ce magasin ne rejuge rien et ne rend rien plus
+/// précis que servi.
+///
+/// - Les positions en direct se gardent par un `SharedLocationsKeeping` (#24912), CHIFFRÉ et vidé à la déconnexion :
+///   l'état entier à chaque changement, relu au lancement sans ce qui a passé son échéance. Une position reçue ou une
+///   fin arrivée avant la relecture gagne sur la gardée, et un rattrapage du monde fait avant elle la rend caduque. Les
+///   fantômes et les positions connues ne se gardent pas.
 @MainActor
 public final class SharedLocationsLive: ObservableObject {
 
@@ -71,6 +76,11 @@ public final class SharedLocationsLive: ObservableObject {
     private var knownArrivedAt: [String: Int] = [:]
     private var expiry: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
+    private let keeper: (any SharedLocationsKeeping)?
+    private var keeping: Task<Void, Never>?
+    private var restoring = false
+    private var settledBeforeRestore: Set<String> = []
+    private var worldServedBeforeRestore = false
 
     nonisolated deinit {}
 
@@ -81,11 +91,12 @@ public final class SharedLocationsLive: ObservableObject {
         changedEvents: AnyPublisher<SharedLocationChanged, Never> = SharedLocationEvents.changed,
         endedEvents: AnyPublisher<SharedLocationEnded, Never> = SharedLocationEvents.ended,
         connected: AnyPublisher<Bool, Never>,
-        now: @escaping () -> Date = { Date() }
+        now: @escaping () -> Date = { Date() },
+        keeper: (any SharedLocationsKeeping)? = nil
     ) {
         self.init(viewerId: viewerId,
                   served: { bounds in try await SharedLocationSnapshot(items: snapshot(bounds)) },
-                  changedEvents: changedEvents, endedEvents: endedEvents, connected: connected, now: now)
+                  changedEvents: changedEvents, endedEvents: endedEvents, connected: connected, now: now, keeper: keeper)
     }
 
     public init(
@@ -94,11 +105,14 @@ public final class SharedLocationsLive: ObservableObject {
         changedEvents: AnyPublisher<SharedLocationChanged, Never> = SharedLocationEvents.changed,
         endedEvents: AnyPublisher<SharedLocationEnded, Never> = SharedLocationEvents.ended,
         connected: AnyPublisher<Bool, Never>,
-        now: @escaping () -> Date = { Date() }
+        now: @escaping () -> Date = { Date() },
+        keeper: (any SharedLocationsKeeping)? = nil
     ) {
         self.viewerId = viewerId
         self.snapshot = snapshot
         self.now = now
+        self.keeper = keeper
+        restoreKept()
         let lane = OrderedEventLane()
         changedEvents
             .relay(through: lane) { [weak self] changed in await self?.receive(changed) }
@@ -118,6 +132,7 @@ public final class SharedLocationsLive: ObservableObject {
 
     public func receive(_ changed: SharedLocationChanged) {
         guard changed.userId != viewerId() else { return }
+        if restoring { settledBeforeRestore.insert(changed.userId) }
         if let kept = byUser[changed.userId], changed.updatedAt < kept.updatedAt { return }
         let instant = now()
         let deadline = min(instant.addingTimeInterval(changed.lifetime), changed.expiresAt)
@@ -127,6 +142,7 @@ public final class SharedLocationsLive: ObservableObject {
         }
         arrivals += 1
         arrivedAt[changed.userId] = arrivals
+        defer { persist() }
         byUser[changed.userId] = SharedLocationEntry(
             latitude: changed.latitude,
             longitude: changed.longitude,
@@ -143,11 +159,18 @@ public final class SharedLocationsLive: ObservableObject {
     }
 
     public func clear(_ userId: String) {
+        if restoring { settledBeforeRestore.insert(userId) }
         arrivedAt.removeValue(forKey: userId)
         if ghosts[userId] != nil { ghosts.removeValue(forKey: userId) }
         guard byUser[userId] != nil else { return }
         byUser.removeValue(forKey: userId)
         scheduleExpiry()
+        persist()
+    }
+
+    /// Attend que la relecture et les écritures déjà parties sur le disque soient faites.
+    public func settled() async {
+        await keeping?.value
     }
 
     // MARK: - La dernière position connue
@@ -194,6 +217,7 @@ public final class SharedLocationsLive: ObservableObject {
     /// réponse ne sert plus s'efface, sauf si elle est arrivée après le départ de la demande. Hors de l'emprise, rien
     /// ne bouge — la réponse ne dit rien de ce qu'elle ne couvrait pas.
     public func reconcile(_ items: [SharedLocationChanged], mark: Int, within bounds: SharedLocationBounds?) {
+        if restoring && bounds == nil { worldServedBeforeRestore = true }
         let served = Set(items.map(\.userId))
         byUser
             .filter { userId, entry in
@@ -237,6 +261,47 @@ public final class SharedLocationsLive: ObservableObject {
         guard let served = try? await snapshot(bounds) else { return false }
         reconcile(served, mark: mark, within: bounds)
         return true
+    }
+
+    // MARK: - Le disque
+
+    private func restoreKept() {
+        guard let keeper else { return }
+        restoring = true
+        keeping = Task { [weak self] in
+            let kept = await keeper.kept()
+            await self?.restore(kept)
+        }
+    }
+
+    private func restore(_ kept: [SharedLocationKept]) async {
+        restoring = false
+        let instant = now()
+        let viewer = viewerId()
+        let shown = worldServedBeforeRestore ? [] : kept.filter {
+            $0.deadline > instant && $0.id != viewer && !settledBeforeRestore.contains($0.id) && byUser[$0.id] == nil
+        }
+        shown.forEach { item in
+            guard let entry = item.entry else { return }
+            byUser[item.id] = entry
+        }
+        settledBeforeRestore = []
+        scheduleExpiry()
+        await keeper?.keep(keptNow())
+    }
+
+    private func persist() {
+        guard let keeper, !restoring else { return }
+        let previous = keeping
+        keeping = Task { [weak self] in
+            await previous?.value
+            guard let entries = self?.keptNow() else { return }
+            await keeper.keep(entries)
+        }
+    }
+
+    private func keptNow() -> [SharedLocationKept] {
+        byUser.map { SharedLocationKept(userId: $0.key, entry: $0.value) }.sorted { $0.id < $1.id }
     }
 
     // MARK: - Interne
