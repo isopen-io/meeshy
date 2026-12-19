@@ -190,6 +190,10 @@ describe('les exclusions de blocage du salon tiennent sur DEUX nœuds (#16800)',
   }
 
   const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
+  const until = async (ready: () => boolean, budgetMs = 5_000): Promise<void> => {
+    const deadline = Date.now() + budgetMs;
+    while (!ready() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
+  };
   const events = (received: readonly Received[]) => received.map((r) => r.event);
   const FAMILIES = [SERVER_EVENTS.TYPING_START, SERVER_EVENTS.VIEWING_START, SERVER_EVENTS.LOCATION_LIVE_STARTED];
 
@@ -202,6 +206,7 @@ describe('les exclusions de blocage du salon tiennent sur DEUX nœuds (#16800)',
     alice.socket.emit(CLIENT_EVENTS.TYPING_START, { conversationId: CONV });
     alice.socket.emit(CLIENT_EVENTS.VIEWING_START, { conversationId: CONV });
     alice.socket.emit(CLIENT_EVENTS.LOCATION_LIVE_START, { conversationId: CONV, latitude: 48.8566, longitude: 2.3522, durationMinutes: 60 });
+    await until(() => FAMILIES.every((event) => events(carol.received).includes(event)));
     await settle();
 
     expect(FAMILIES.filter((event) => events(carol.received).includes(event))).toEqual(FAMILIES);
