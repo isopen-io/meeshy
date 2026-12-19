@@ -3,7 +3,7 @@ import type { MediaQuality } from './call-analytics-stats';
 import { audioBitrateFor, DATA_PROFILES, profiledEncoding, resolveDataProfile, type DataProfile, type PathProfile } from './call-data-profile';
 import { aggregateQuality, initialTierState, linkTier, peerRate, readStats, sentTier, stepTier, TIER_ENCODING, type MediaPath, type PeerQuality, type StatsRead, type TierEncoding, type TierState, type VideoTier } from './call-quality';
 import { bweLevel, effectiveLevel, initialJitterCap, stepJitterCap, type JitterCap } from './call-quality-ladder';
-import { armHalfOpen, stepHalfOpen, type HalfOpenState } from './call-half-open';
+import { INITIAL_HALF_OPEN, stepHalfOpen, type HalfOpenState } from './call-half-open';
 import { initialSurvival, stepSurvival, type SurvivalStage, type SurvivalState } from './call-survival';
 
 /**
@@ -93,20 +93,25 @@ export function createQualityLoop(deps: QualityLoopDeps): QualityLoop {
   let startedAt: number | null = null;
   let halfOpen: ReadonlyMap<string, readonly [RTCPeerConnection, HalfOpenState]> = new Map();
 
-  /** La sonde du lien muet (iOS `superviseHalfOpen`) : une époque par connexion `connected`, une relance au plus par époque. */
-  const superviseHalfOpen = (reads: readonly (readonly [string, RTCPeerConnection, StatsRead, MediaQuality])[]): void => {
-    const next = new Map<string, readonly [RTCPeerConnection, HalfOpenState]>();
-    reads.forEach(([userId, pc, read]) => {
-      if (pc.connectionState !== 'connected') return;
-      const counts = { at: read.at, inbound: read.received, outbound: read.sent };
-      const known = halfOpen.get(userId);
-      const state = known !== undefined && known[0] === pc ? known[1] : armHalfOpen(counts);
-      if (deps.peerSilent?.(userId) === true) return void next.set(userId, [pc, armHalfOpen(counts)]);
-      const step = stepHalfOpen(state, counts);
-      next.set(userId, [pc, step.state]);
-      if (step.outcome === 'heal') deps.heal?.(userId);
+  /**
+   * La sonde du lien muet (iOS `superviseHalfOpen`) : une époque par passage en `connected`, une relance au plus par
+   * lien. Un relevé manqué ne dit rien du lien : son état est gardé, jamais oublié — l'oublier rendrait la relance.
+   */
+  const superviseHalfOpen = (links: readonly (readonly [string, RTCPeerConnection])[], reads: readonly (readonly [string, RTCPeerConnection, StatsRead, MediaQuality])[]): void => {
+    const known = (userId: string, pc: RTCPeerConnection): HalfOpenState | null => {
+      const entry = halfOpen.get(userId);
+      return entry !== undefined && entry[0] === pc ? entry[1] : null;
+    };
+    const unread = links.flatMap(([userId, pc]) => {
+      const state = reads.some(([readId]) => readId === userId) ? null : known(userId, pc);
+      return state === null ? [] : [[userId, [pc, state]] as const];
     });
-    halfOpen = next;
+    const probed = reads.map(([userId, pc, read]) => {
+      const step = stepHalfOpen(known(userId, pc) ?? INITIAL_HALF_OPEN, { at: read.at, inbound: read.received, outbound: read.sent, connected: pc.connectionState === 'connected', peerSilent: deps.peerSilent?.(userId) === true });
+      if (step.outcome === 'heal') deps.heal?.(userId);
+      return [userId, [pc, step.state]] as const;
+    });
+    halfOpen = new Map([...unread, ...probed]);
   };
 
   const measure = async ([userId, pc]: readonly [string, RTCPeerConnection]): Promise<readonly [string, RTCPeerConnection, StatsRead, MediaQuality] | null> => {
@@ -139,9 +144,10 @@ export function createQualityLoop(deps: QualityLoopDeps): QualityLoop {
   let inFlight = false;
 
   const measureAll = async (): Promise<QualityTick | null> => {
-    const reads = (await Promise.all(deps.links().map(measure))).filter((entry): entry is readonly [string, RTCPeerConnection, StatsRead, MediaQuality] => entry !== null);
+    const links = deps.links();
+    const reads = (await Promise.all(links.map(measure))).filter((entry): entry is readonly [string, RTCPeerConnection, StatsRead, MediaQuality] => entry !== null);
     const rates = reads.map(([userId, pc, read]) => [userId, pc, peerRate(read, previous.get(userId) ?? null), read] as const);
-    superviseHalfOpen(reads);
+    superviseHalfOpen(links, reads);
     previous = new Map(reads.map(([userId, , read]) => [userId, read]));
     const total = aggregateQuality(rates.map(([, , rate]) => rate));
     if (total === null) return null;
