@@ -335,19 +335,32 @@ extension OutboxDispatcher {
     /// like/unlike does), but we still send the cmid header so a future
     /// gateway upgrade picks it up for free.
     /// 404 = comment gone, accept as success.
+    ///
+    /// **Le corps porte l'emoji** (#24817). Il partait `nil`, et les deux sens
+    /// se trompaient alors en SILENCE : à la pose, la passerelle appliquait le
+    /// défaut `'❤️'` de `LikeSchema` — un 🤣 rejoué s'écrivait en cœur — et au
+    /// retrait, `UnlikeSchema` étant sans défaut, elle retirait la réaction la
+    /// PLUS RÉCENTE de l'appelant, donc peut-être une autre que celle touchée.
+    /// Rien ne rougissait : la réaction s'écrivait, elle n'était pas la bonne.
+    ///
+    /// Le `postId` se lit dans le payload, puis dans l'ancre de la ligne : les
+    /// lignes gravées avant #24817 ne le portaient que là.
     func dispatchToggleLikeComment(_ record: OutboxRecord) async throws {
         let payload = try decodePayload(record, as: ToggleLikeCommentPayload.self)
-        let postId = record.conversationId
-        guard postId != OfflineQueue.globalConversationSentinel else {
-            logger.error("toggleLikeComment record \(record.id, privacy: .public) missing postId in conversationId field — dropping")
+        let anchored = record.conversationId == OfflineQueue.globalConversationSentinel
+            ? nil
+            : record.conversationId
+        guard let postId = payload.postId ?? anchored else {
+            logger.error("toggleLikeComment record \(record.id, privacy: .public) missing postId in payload and conversationId field — dropping")
             return
         }
         let method = payload.liked ? "POST" : "DELETE"
+        let body = try ToggleLikeCommentBody.encoded(for: payload)
         do {
             let _: APIResponse<[String: AnyCodable]> = try await APIClient.shared.requestWithHeaders(
                 PostsEndpoint.byPostIdCommentsByCommentIdLike(postId: postId, commentId: payload.commentId),
                 method: method,
-                body: nil,
+                body: body,
                 queryItems: nil,
                 headers: ["X-Client-Mutation-Id": payload.clientMutationId]
             )

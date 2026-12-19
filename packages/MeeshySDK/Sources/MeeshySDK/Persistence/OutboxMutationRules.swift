@@ -4,6 +4,47 @@ import Foundation
 /// coalescent, comment fusionner deux reçus de lecture, comment lire le cmid
 /// d'un payload encodé. Ne lit que ses entrées.
 enum OutboxMutationRules {
+
+    /// **Ce qu'une nouvelle intention REMPLACE** — l'identité sous laquelle
+    /// deux lignes de même genre sont « la même chose à jour ».
+    ///
+    /// L'ancre (`OutboxRecord.conversationId`) ne suffit pas toujours à la
+    /// dire. Une réaction de commentaire a pour ancre le `postId` : coalescer
+    /// par l'ancre seule ferait qu'un 🤣 posé sur un commentaire écraserait le
+    /// 👍 posé sur un AUTRE commentaire du même post, et un retrait de 👍
+    /// écraserait la pose de 🤣 sur le même commentaire. Le discriminant est
+    /// alors dans le PAYLOAD, pas dans la ligne.
+    ///
+    /// > Un `.none` est un choix, pas un oubli : `toggleLikePost` ne coalesce
+    /// > pas, parce que deux réactions de story au même post sont deux gestes
+    /// > distincts que la passerelle compte séparément.
+    enum CoalescingScope: Equatable {
+        /// Rien ne remplace rien : chaque intention garde sa ligne.
+        case none
+        /// Même genre, même ancre ⇒ la nouvelle remplace les périmées.
+        case anchor
+        /// Même genre, même ancre **et** mêmes valeurs pour ces clés du
+        /// payload JSON. Une clé ABSENTE des deux côtés vaut égalité — une
+        /// ligne gravée avant que la clé existe reste comparable.
+        case anchorAndPayloadKeys([String])
+    }
+
+    /// La portée de coalescence d'un genre. Projetée par `coalescesByAnchor`,
+    /// qui ne répond qu'à « y en a-t-il une ? ».
+    static func coalescingScope(kind: OutboxKind) -> CoalescingScope {
+        switch kind {
+        case .toggleLikeComment:
+            // #24817 — l'ancre est le postId, donc elle NOMME trop de monde :
+            // le geste se reconnaît au (commentId, emoji). Réagir puis retirer
+            // la MÊME réaction hors ligne ne doit pas empiler deux lignes qui
+            // se contredisent ; réagir à deux commentaires, ou de deux emojis,
+            // doit en garder deux.
+            return .anchorAndPayloadKeys(["commentId", "emoji"])
+        default:
+            return coalescesByAnchor(kind: kind) ? .anchor : .none
+        }
+    }
+
     /// Whether the given `OutboxKind` should coalesce-on-enqueue: every new
     /// row for the same conversationId anchor supersedes earlier
     /// `.pending` / `.failed` rows of the same kind. Reserved for kinds
@@ -85,5 +126,21 @@ enum OutboxMutationRules {
             return nil
         }
         return ClientMutationId.isValid(cmid) ? cmid : nil
+    }
+
+    /// Deux charges désignent-elles le MÊME geste au regard de `keys` ?
+    ///
+    /// Lecture tolérante, comme `extractClientMutationId` : une charge
+    /// indécodable ne remplace personne (`false`) plutôt que de faire échouer
+    /// l'enfilage. Une clé absente des deux côtés vaut égalité — c'est ce qui
+    /// rend une ligne gravée avant l'arrivée de la clé encore comparable.
+    static func payloadsDesignateSameGesture(_ lhs: Data, _ rhs: Data, keys: [String]) -> Bool {
+        guard let left = try? JSONSerialization.jsonObject(with: lhs) as? [String: Any],
+              let right = try? JSONSerialization.jsonObject(with: rhs) as? [String: Any] else {
+            return false
+        }
+        return keys.allSatisfy { key in
+            (left[key] as? String) == (right[key] as? String)
+        }
     }
 }

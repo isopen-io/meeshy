@@ -20,6 +20,29 @@ nonisolated struct ToggleLikePostBody: Encodable {
     }
 }
 
+// MARK: - toggleLikeComment wire body
+
+/// Corps de `POST|DELETE /posts/:postId/comments/:commentId/like` : `{ emoji }`,
+/// la forme que `LikeSchema` / `UnlikeSchema` lisent côté gateway et que le
+/// chemin direct émet déjà (`PostService.likeComment` / `.unlikeComment`,
+/// #24722).
+///
+/// **Il n'a pas de variante sans emoji, et c'est la différence avec
+/// `ToggleLikePostBody`** (#24817). Là-bas, un like SIMPLE n'a pas d'emoji et
+/// garde son corps vide ; ici, toute réaction en a un — le repli d'une ligne
+/// gravée avant le champ est ÉCRIT (`ToggleLikeCommentPayload.servedEmoji`),
+/// jamais laissé au défaut de la passerelle, qui pose un cœur à la place d'un
+/// 🤣 et retire au retrait la réaction la plus RÉCENTE.
+nonisolated struct ToggleLikeCommentBody: Encodable {
+    let emoji: String
+
+    /// SEUL site qui traduit un `ToggleLikeCommentPayload` persisté en octets
+    /// HTTP. Toujours un corps : il n'y a pas de réaction sans emoji.
+    static func encoded(for payload: ToggleLikeCommentPayload) throws -> Data {
+        try JSONEncoder().encode(ToggleLikeCommentBody(emoji: payload.servedEmoji))
+    }
+}
+
 // MARK: - createComment wire body
 
 /// Corps de `POST /posts/:postId/comments` — la forme que `CreateCommentSchema`
