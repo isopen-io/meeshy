@@ -132,6 +132,44 @@ final class StoryImagerTests: XCTestCase {
         XCTAssertNil(PostSaveAction.imagerAction(for: post, coordinator: MediaSaveCoordinator(exitGate: .open)))
     }
 
+    func test_imagerAction_offered_buildsItsRequestOnlyWhenTouched() throws {
+        let workshop = Workshop()
+        var built = 0
+        let post = FeedPost(author: "alice", authorUsername: "alice", type: "POST", content: "Un texte simple")
+
+        let action = try XCTUnwrap(PostSaveAction.imagerAction(
+            for: post, coordinator: MediaSaveCoordinator(exitGate: .open),
+            build: { post, quick in
+                built += 1
+                return ImagerCardRequest.post(post, quick: quick, viewer: Self.viewer, preferredLanguages: ["fr"])
+            },
+            present: { workshop.presented.append($0) }))
+
+        XCTAssertEqual(built, 0, "une carte du fil se dessine sans construire sa requête Imager")
+        action()
+        XCTAssertEqual(built, 1)
+        XCTAssertEqual(workshop.presented.first?.subject.reply.text, "Un texte simple")
+    }
+
+    func test_imagerAction_storyWithoutScene_offersNothing() {
+        let post = FeedPost(author: "alice", type: "STORY", content: "Une story sans scène")
+        XCTAssertNil(PostSaveAction.imagerAction(for: post, coordinator: MediaSaveCoordinator(exitGate: .open)))
+    }
+
+    func test_offers_agreesWithTheRequest_forTextPhotoEmptyStoryAndScene() {
+        let photo = FeedMedia(id: "p1", type: .image, url: "https://staging.meeshy.me/p1.jpg", width: 1200, height: 800)
+        let posts = [FeedPost(author: "alice", type: "POST", content: "texte"),
+                     FeedPost(author: "alice", type: "POST", content: "", media: [photo]),
+                     FeedPost(author: "alice", type: "POST", content: "   "),
+                     FeedPost(author: "alice", type: "STORY", content: "story"),
+                     composedPost()]
+        for post in posts {
+            XCTAssertEqual(ImagerCardRequest.offers(post),
+                           ImagerCardRequest.post(post, viewer: Self.viewer, preferredLanguages: ["fr"]) != nil,
+                           "type \(post.type ?? "") contenu « \(post.content) »")
+        }
+    }
+
     func test_postRequest_originalBelowRankOne_imagesTheServedLanguage() throws {
         let post = FeedPost(author: "alice", type: "POST", content: "Hello", originalLanguage: "en",
                             translations: ["fr": PostTranslation(text: "Bonjour")])
@@ -228,7 +266,7 @@ final class StoryImagerTests: XCTestCase {
         XCTAssertEqual(callers, [], "« Imager » n'ouvre que l'atelier de carte")
         let rules = MyStoriesSourceCorpus.strippingComments(
             try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelPlaybackRules.swift"))
-        XCTAssertTrue(rules.contains("ImagerCardRequest.post(post, quick: quick, service: service)"))
+        XCTAssertTrue(rules.contains("ImagerCardRequest.post($0, quick: $1, service: service)"))
     }
 
     func test_storyRail_imagesThroughTheCardWorkshop() throws {
