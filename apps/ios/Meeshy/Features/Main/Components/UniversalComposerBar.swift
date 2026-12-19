@@ -494,6 +494,10 @@ struct UniversalComposerBar: View {
         if let mode { return !mode.showEffectsSheet }
         return hideEffects
     }
+    var resolvedScalesText: Bool {
+        if let mode { return mode.scalesText }
+        return !hideEffects
+    }
     var resolvedShowPermanentEffects: Bool {
         mode?.showPermanentEffects ?? false
     }

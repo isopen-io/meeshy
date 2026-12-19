@@ -72,11 +72,26 @@ struct CommentLanguageFlag: View {
     }
 }
 
-/// **The reactions of a comment** — four tight emojis (#24713), one control
-/// for the post sheet, the post detail and the story viewer. A reaction of mine
-/// wears the accent; one nobody used stays discreet. The heart keeps the like's
-/// vocabulary: the ACTION is its name ("Like" / "Unlike"), the COUNT its value.
-/// A reaction locks while its tap is in flight; only the look follows the surface.
+/// **La taille du texte d'un commentaire** (#24744, #24745) — une loi pour la
+/// feuille, le détail et le lecteur de story. Le palier de taille posé à l'envoi
+/// s'applique à DEMI-ÉCART (`MessageTextScale.commentFactor`), et des emojis seuls
+/// (quatre au plus) grossissent moitié moins que dans une bulle de message.
+enum CommentTextLaw {
+    static func fontSize(base: CGFloat, text: String, effectFlags: Int) -> CGFloat {
+        let step = MessageEffectFlags(rawValue: UInt32(clamping: max(0, effectFlags))).textScaleStep
+        let factor = CGFloat(MessageTextScale.commentFactor(step))
+        let emojiSize = EmojiDetector.analyze(text).fontSize.map { max(base, $0 / 2) }
+        return (emojiSize ?? base) * factor
+    }
+}
+
+/// **The reactions of a comment** — four tight reactions (#24713), drawn as
+/// GLYPHS (#24746), one control for the post sheet, the post detail and the
+/// story viewer. A reaction of mine wears the accent and a FILLED glyph; one
+/// nobody used stays discreet. The value that travels is still the emoji. The
+/// heart keeps the like's vocabulary: the ACTION is its name ("Like" /
+/// "Unlike"), the COUNT its value. A reaction locks while its tap is in flight,
+/// and bounces when tapped; only the look follows the surface.
 struct CommentReactionBar: View {
     struct Look {
         let accentColor: String
@@ -92,33 +107,58 @@ struct CommentReactionBar: View {
     let reactions: CommentReactionTally
     let look: Look
     let onReact: (String) -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(reactions.entries) { entry in
-                chip(entry)
+                CommentReactionChip(entry: entry, look: look, onReact: onReact)
             }
         }
         .fixedSize()
     }
+}
 
-    private func chip(_ entry: CommentReactionTally.Entry) -> some View {
-        let accentColor = look.accentColor
-        let accent = Color(hex: accentColor)
+/// **Quel glyphe dessine une réaction de commentaire** (#24746, directive porteur
+/// du 2026-12-19) : un SF Symbol, plein quand la réaction est la mienne — la
+/// forme change, pas seulement la couleur. `nil` : une réaction hors des quatre
+/// garde son emoji.
+enum CommentReactionGlyph {
+    private static let symbols: [String: (outline: String, filled: String)] = [
+        MeeshyQuickReactions.heart: ("heart", "heart.fill"),
+        "🤣": ("face.smiling", "face.smiling.inverse"),
+        "👍": ("hand.thumbsup", "hand.thumbsup.fill"),
+        "👎": ("hand.thumbsdown", "hand.thumbsdown.fill"),
+    ]
+
+    static func symbol(for emoji: String, isMine: Bool) -> String? {
+        symbols[emoji].map { isMine ? $0.filled : $0.outline }
+    }
+
+    /// L'échelle au sommet du rebond qui suit un toucher ; aucune sous « Réduire les animations ».
+    static func bouncePeak(reduceMotion: Bool) -> CGFloat { reduceMotion ? 1 : 1.4 }
+}
+
+/// Une réaction : son glyphe, son compte, et le rebond qui répond au doigt.
+private struct CommentReactionChip: View {
+    let entry: CommentReactionTally.Entry
+    let look: CommentReactionBar.Look
+    let onReact: (String) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var bounceScale: CGFloat = 1
+
+    var body: some View {
+        let accent = Color(hex: look.accentColor)
         let isHeart = entry.emoji == MeeshyQuickReactions.heart
-        return Button {
-            withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.6)) { onReact(entry.emoji) }
-        } label: {
+        return Button(action: react) {
             HStack(spacing: MeeshySpacing.xxs) {
-                Text(entry.emoji)
-                    .font(MeeshyFont.relative(look.glyphSize))
-                    .scaleEffect(entry.isMine ? 1.1 : 1.0)
+                glyph(accent: accent)
+                    .scaleEffect(bounceScale * (entry.isMine ? 1.1 : 1.0))
                 if entry.count > 0 {
                     Text(LocalizedNumber.exact(entry.count))
                         .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
                         .monospacedDigit()
                         .foregroundColor(entry.isMine ? accent : look.countColor)
+                        .contentTransition(.numericText())
                 }
             }
             .padding(.horizontal, MeeshySpacing.xs)
@@ -141,5 +181,27 @@ struct CommentReactionBar: View {
             : entry.emoji)
         .accessibilityValue(LocalizedNumber.exact(entry.count))
         .accessibilityHint(isHeart ? String(localized: "a11y.comment.like.hint", defaultValue: "Aimer ce commentaire", bundle: .main) : "")
+    }
+
+    @ViewBuilder
+    private func glyph(accent: Color) -> some View {
+        if let symbol = CommentReactionGlyph.symbol(for: entry.emoji, isMine: entry.isMine) {
+            Image(systemName: symbol)
+                .font(MeeshyFont.relative(look.glyphSize, weight: .semibold))
+                .foregroundColor(entry.isMine ? accent : look.countColor)
+        } else {
+            Text(entry.emoji)
+                .font(MeeshyFont.relative(look.glyphSize))
+        }
+    }
+
+    private func react() {
+        let peak = CommentReactionGlyph.bouncePeak(reduceMotion: reduceMotion)
+        withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.6)) { onReact(entry.emoji) }
+        guard peak > 1 else { return }
+        withAnimation(.spring(response: 0.16, dampingFraction: 0.5)) { bounceScale = peak }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.45)) { bounceScale = 1 }
+        }
     }
 }

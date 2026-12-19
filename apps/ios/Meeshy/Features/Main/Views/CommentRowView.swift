@@ -226,7 +226,8 @@ struct CommentRowView: View, Equatable {
                     // garde le Dynamic Type. Un commentaire-sticker sans texte n'a pas de ligne.
                     MessageTextRenderer.render(
                         effectiveCommentContent,
-                        fontSize: contentFont,
+                        fontSize: CommentTextLaw.fontSize(base: contentFont, text: effectiveCommentContent,
+                                                          effectFlags: comment.effectFlags),
                         color: theme.textPrimary,
                         mentionColor: MeeshyColors.mentionColor(isDark: theme.mode.isDark),
                         hashtagColor: MeeshyColors.hashtagColor(isDark: theme.mode.isDark),
