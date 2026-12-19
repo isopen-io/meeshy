@@ -193,7 +193,7 @@ private struct ShareMyLocationRecipientTile: View, Equatable {
                 gesture("paperplane", label: ShareMyLocationRecipientTileCopy.send(person.name), id: "send", tint: tint,
                         action: onSend)
                 Spacer(minLength: 0)
-                gesture("chevron.right", label: ShareMyLocationRecipientTileCopy.openProfile(person.name),
+                gesture("chevron.forward", label: ShareMyLocationRecipientTileCopy.openProfile(person.name),
                         id: "profile", tint: Color.secondary, action: onOpenProfile)
             }
         }

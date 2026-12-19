@@ -550,7 +550,7 @@ struct ShareMyLocationNotedToggle<Row: View>: View {
                     .transition(.opacity)
             }
         }
-        .accessibilityAction(.escape) {
+        .dismissOnEscape {
             openNoteID = MeeshyInfoNote.closed(open: openNoteID, closing: note.id)
         }
     }

@@ -454,8 +454,10 @@ final class MessagePieceTargetTests: XCTestCase {
 
     func test_footerAvatar_claimsThePress() throws {
         let footer = try source("Meeshy/Features/Main/Views/Bubble/BubbleFooter.swift")
-        XCTAssertTrue(footer.contains(".modifier(MessageAvatarPressClaim(hasMenu: avatarMenu(sender: sender) != nil))"),
+        XCTAssertTrue(footer.contains(".modifier(MessageAvatarPressClaim(hasMenu: claimsAvatarPress(sender: sender)))"),
                       "un avatar sans menu ne retient pas la pression de la rangée")
+        XCTAssertTrue(footer.contains("PersonAvatarMenu.claimsLongPress("),
+                      "la rangée ne réclame la pression que si la loi du menu d'avatar en offre un (#24911)")
     }
 
     func test_quotedAuthor_prefersStoreThenReference_andNeverOpensWithoutAnId() {
