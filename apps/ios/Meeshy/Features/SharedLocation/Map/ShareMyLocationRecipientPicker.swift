@@ -105,8 +105,8 @@ private struct ShareMyLocationRecipientRail: View {
 }
 
 /// **Les personnes en deux colonnes** (#24877), comme nos conversations en commun dans le profil (#24853) : on parcourt
-/// deux fois plus de monde par écran. Chaque tuile porte trois gestes : ○ choisir, ✈ envoyer ma position en direct dans
-/// notre conversation privée, › ouvrir son profil, par-dessus la feuille.
+/// deux fois plus de monde par écran. Toucher la tuile la choisit (son contour prend la couleur du profil, #24948) ; elle
+/// porte deux gestes de plus : ✈ envoyer ma position en direct dans notre conversation privée, › ouvrir son profil.
 private struct ShareMyLocationRecipientList: View {
     static let columns = 2
 
@@ -158,9 +158,12 @@ private struct ShareMyLocationRecipientTile: View, Equatable {
         lhs.person == rhs.person && lhs.isChosen == rhs.isChosen
     }
 
-    private var accent: Color { MeeshyColors.indigo500 }
+    /// La couleur du profil de la personne : chaque tuile a la sienne (#24948).
+    private var accentColor: String { ShareRecipientDetails.accentHex(of: person) }
 
     var body: some View {
+        let tint = Color(hex: accentColor)
+        let shape = RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous)
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
             Button(action: onToggle) {
                 HStack(spacing: MeeshySpacing.sm) {
@@ -168,10 +171,9 @@ private struct ShareMyLocationRecipientTile: View, Equatable {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(person.name)
                             .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                            .foregroundStyle(Color.primary)
+                            .foregroundStyle(isChosen ? tint : Color.primary)
                             .lineLimit(2)
-                        if let detail = ShareRecipientDetails.line(username: person.username,
-                                                                   circleTitle: person.circle.map { CircleLevelNames.title(of: $0) }) {
+                        if let detail = ShareRecipientDetails.line(username: person.username, circleTitle: nil) {
                             Text(detail)
                                 .meeshyScaledFont(MeeshyFont.captionSize)
                                 .foregroundStyle(Color.secondary)
@@ -183,32 +185,34 @@ private struct ShareMyLocationRecipientTile: View, Equatable {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(ShareMyLocationRecipientTileCopy.choose(person.name))
             .accessibilityAddTraits(isChosen ? .isSelected : [])
             .accessibilityHint(isChosen ? ShareMyLocationCopy.rowChosen : "")
+            .accessibilityIdentifier(ShareMyLocationRecipientPickerID.root + ".choose." + person.userId)
             HStack(spacing: 0) {
-                gesture(isChosen ? "checkmark.circle.fill" : "circle", label: ShareMyLocationRecipientTileCopy.choose(person.name),
-                        id: "choose", action: onToggle)
-                gesture("paperplane", label: ShareMyLocationRecipientTileCopy.send(person.name), id: "send", action: onSend)
+                gesture("paperplane", label: ShareMyLocationRecipientTileCopy.send(person.name), id: "send", tint: tint,
+                        action: onSend)
                 Spacer(minLength: 0)
                 gesture("chevron.right", label: ShareMyLocationRecipientTileCopy.openProfile(person.name),
-                        id: "profile", action: onOpenProfile)
+                        id: "profile", tint: Color.secondary, action: onOpenProfile)
             }
         }
         .padding(MeeshySpacing.sm)
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
+        .background(shape.fill(tint.opacity(isChosen ? ShareRecipientTileLaw.chosenWash : 0)))
+        .meeshyGlass(in: shape, isInteractive: true)
         .overlay(
-            RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous)
-                .strokeBorder(isChosen ? accent : Color.clear, lineWidth: 1.5)
+            shape.strokeBorder(tint.opacity(ShareRecipientTileLaw.borderOpacity(isChosen: isChosen)),
+                               lineWidth: ShareRecipientTileLaw.borderWidth(isChosen: isChosen))
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(ShareMyLocationRecipientPickerID.root + ".row." + person.userId)
     }
 
-    private func gesture(_ symbol: String, label: String, id: String, action: @escaping () -> Void) -> some View {
+    private func gesture(_ symbol: String, label: String, id: String, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                .foregroundStyle(symbol == "chevron.right" ? Color.secondary : accent)
+                .foregroundStyle(tint)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -216,6 +220,16 @@ private struct ShareMyLocationRecipientTile: View, Equatable {
         .accessibilityLabel(label)
         .accessibilityIdentifier(ShareMyLocationRecipientPickerID.root + "." + id + "." + person.userId)
     }
+}
+
+/// **Ce qui dit qu'une tuile est choisie** (#24948) : son contour, à la couleur du profil — un filet discret au repos,
+/// un trait franc une fois choisie, sur un voile de la même couleur. Aucune pastille à cocher.
+nonisolated enum ShareRecipientTileLaw {
+    static let chosenWash = 0.12
+
+    static func borderWidth(isChosen: Bool) -> CGFloat { isChosen ? 2.5 : 1 }
+
+    static func borderOpacity(isChosen: Bool) -> Double { isChosen ? 1 : 0.3 }
 }
 
 /// Les mots et les passages de la tuile.
