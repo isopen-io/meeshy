@@ -1,4 +1,5 @@
 import Combine
+import CoreGraphics
 import Foundation
 import MeeshySDK
 import MeeshyUI
@@ -13,20 +14,30 @@ final class LiveProfileMoods: ProfileMoodProviding {
     nonisolated deinit {}
 
     private var read: (String) -> String? = { _ in nil }
+    private var tap: (String) -> ((CGPoint) -> Void)? = { _ in nil }
     private let sources = CurrentValueSubject<AnyPublisher<Void, Never>, Never>(Empty().eraseToAnyPublisher())
 
     func follow(_ status: StatusViewModel) {
         follow(mood: { [weak status] userId in status?.statusForUser(userId: userId)?.moodEmoji },
+               tap: { [weak status] userId in status?.moodTapHandler(for: userId) },
                changes: status.$statuses.dropFirst().map { _ in () }.eraseToAnyPublisher())
     }
 
-    func follow(mood: @escaping (String) -> String?, changes: AnyPublisher<Void, Never>) {
+    func follow(mood: @escaping (String) -> String?,
+                tap: @escaping (String) -> ((CGPoint) -> Void)? = { _ in nil },
+                changes: AnyPublisher<Void, Never>) {
         read = mood
+        self.tap = tap
         sources.send(changes)
     }
 
     func mood(of userId: String) -> String? {
         read(userId)
+    }
+
+    /// Le toucher de l'humeur, tel que la racine le sert partout ailleurs ; rien quand la personne n'a pas d'humeur.
+    func moodTap(of userId: String) -> ((CGPoint) -> Void)? {
+        tap(userId)
     }
 
     func moodChanges() -> AnyPublisher<Void, Never> {
