@@ -9,9 +9,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
@@ -22,7 +24,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import me.meeshy.feature.chat.R
@@ -318,6 +323,31 @@ class ComposerRecordingBarTest {
         assertThat(take.finished).isEqualTo(0)
         compose.onNodeWithContentDescription(string(UiR.string.composer_recording_stop)).assertIsDisplayed()
         mic.assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `I2 a hardware keyboard reaches the mic, and Enter records hands-free`() {
+        val take = ScriptedTake(startsAt = 0.0)
+        compose.setContent { Composer(take) }
+
+        mic.requestFocus().performKeyInput { pressKey(Key.Enter) }
+        recordHandsFree(take)
+
+        assertThat(take.finished).isEqualTo(0)
+        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_stop)).assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `I2 the centre of a D-pad on the focused mic records hands-free`() {
+        val take = ScriptedTake(startsAt = 0.0)
+        compose.setContent { Composer(take) }
+
+        mic.requestFocus().performKeyInput { pressKey(Key.DirectionCenter) }
+        recordHandsFree(take)
+
+        assertThat(take.session.isRecording).isTrue()
     }
 
     @Test
