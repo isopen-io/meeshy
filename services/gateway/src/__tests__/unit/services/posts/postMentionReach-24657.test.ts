@@ -16,12 +16,18 @@
 
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 
-jest.mock('../../../../services/profile-discoverability', () => ({
-  undiscoverableAmong: jest.fn(),
+// La VRAIE loi de découvrabilité s'exerce : seules ses deux lectures sont
+// doublées. Doubler la loi elle-même cacherait son repli « tous cachés » en
+// panne, qui ferait d'une édition une destruction de mentions (revue #24657).
+jest.mock('../../../../services/preferences/privacy-cache', () => ({
+  loadPrivacyPreferencesCached: jest.fn(),
+}));
+jest.mock('../../../../services/friendship', () => ({
+  amisAcceptesParmi: jest.fn(async () => new Set<string>()),
 }));
 
 import { resolvePostMentions, reconcilePostMentions } from '../../../../services/posts/postMentions';
-import { undiscoverableAmong } from '../../../../services/profile-discoverability';
+import { loadPrivacyPreferencesCached } from '../../../../services/preferences/privacy-cache';
 
 const AUTHOR = '000000000000000000000001';
 const BLOCKED_ME = '000000000000000000000002';
@@ -115,9 +121,9 @@ function notifier() {
 const post = (visibility = 'PUBLIC') => ({ id: POST_ID, authorId: AUTHOR, type: 'POST' as const, visibility });
 
 beforeEach(() => {
-  jest.mocked(undiscoverableAmong).mockReset();
-  jest.mocked(undiscoverableAmong).mockImplementation(async (_prisma, _viewer, ids) =>
-    new Set([...ids].filter((id) => HIDING.has(id)))
+  jest.mocked(loadPrivacyPreferencesCached).mockReset();
+  jest.mocked(loadPrivacyPreferencesCached).mockImplementation(async (_prisma, ids) =>
+    new Map(ids.map((id) => [id, HIDING.has(id) ? { hideProfileFromSearch: true } : {}] as const))
   );
 });
 
@@ -179,10 +185,16 @@ describe('#24657 — la mention d\'un post suit la loi de la recherche', () => {
     expect([...result.mentionedUserIds].sort()).toEqual([HIDDEN_COMMENTER, HIDDEN_REACTOR].sort());
   });
 
-  it('la découvrabilité est jugée du point de vue de l\'AUTEUR', async () => {
-    await create('salut @cache');
+  it('un ami accepté de l\'auteur reste mentionnable même caché', async () => {
+    const { amisAcceptesParmi } = jest.requireMock<{ amisAcceptesParmi: jest.Mock }>(
+      '../../../../services/friendship'
+    );
+    amisAcceptesParmi.mockImplementationOnce(async (_prisma: unknown, viewer: unknown) =>
+      new Set(viewer === AUTHOR ? [HIDDEN] : [])
+    );
+    const { result } = await create('salut @cache');
 
-    expect(jest.mocked(undiscoverableAmong)).toHaveBeenCalledWith(expect.anything(), AUTHOR, [HIDDEN]);
+    expect(result.mentionedUserIds).toEqual([HIDDEN]);
   });
 
   it('une référence DÉCLARÉE sur le canevas obéit à la même loi', async () => {
@@ -216,7 +228,7 @@ describe('#24657 — la mention d\'un post suit la loi de la recherche', () => {
     const { prisma } = await create('bonjour tout le monde');
 
     expect(prisma.user.findMany).not.toHaveBeenCalled();
-    expect(jest.mocked(undiscoverableAmong)).not.toHaveBeenCalled();
+    expect(jest.mocked(loadPrivacyPreferencesCached)).not.toHaveBeenCalled();
   });
 
   it('à l\'édition, un nouveau pseudo d\'un compte qui m\'a bloqué n\'entre pas', async () => {
@@ -234,5 +246,37 @@ describe('#24657 — la mention d\'un post suit la loi de la recherche', () => {
     expect(result.mentionedUserIds).toEqual([STRANGER]);
     expect(result.newlyMentionedUserIds).toEqual([]);
     expect(notifiedIn(notifications)).toEqual([]);
+  });
+
+  it('à l\'édition, une lecture de découvrabilité en échec ne détruit AUCUNE mention vivante', async () => {
+    jest.mocked(loadPrivacyPreferencesCached).mockRejectedValue(new Error('mongo down'));
+    const notifications = notifier();
+    const prisma = fakePrisma({ previous: [STRANGER] });
+    const result = await reconcilePostMentions({
+      prisma: prisma as never,
+      mentionService: mentionService(),
+      notificationService: notifications,
+      post: post(),
+      content: 'salut @inconnu, bienvenue @cache',
+    });
+
+    expect(result.reconciled).toBe(false);
+    expect(prisma.postMention.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.notification.deleteMany).not.toHaveBeenCalled();
+    expect(notifiedIn(notifications)).toEqual([]);
+  });
+
+  it('à l\'édition, une personne DÉJÀ nommée qui a depuis bloqué l\'auteur n\'est pas retirée par une correction de frappe', async () => {
+    const prisma = fakePrisma({ previous: [BLOCKED_ME] });
+    const result = await reconcilePostMentions({
+      prisma: prisma as never,
+      mentionService: mentionService(),
+      notificationService: notifier(),
+      post: post(),
+      content: 'salut @mabloque !',
+    });
+
+    expect(result.mentionedUserIds).toEqual([BLOCKED_ME]);
+    expect(prisma.postMention.deleteMany).not.toHaveBeenCalled();
   });
 });

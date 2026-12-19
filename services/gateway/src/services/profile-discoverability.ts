@@ -67,18 +67,35 @@ export async function undiscoverableAmong(
   if (others.length === 0) return new Set();
 
   try {
-    const stored = await loadPrivacyPreferencesCached(prisma as PrismaClient, others);
-    const hiding = others.filter((id) => stored.get(id)?.hideProfileFromSearch === true);
-    if (hiding.length === 0) return new Set();
-
-    const friends = await acceptedFriendsAmong(prisma, viewerId, hiding);
-    return new Set(
-      hiding.filter((id) => !isDiscoverableBy({ hidesFromSearch: true, isSelf: false, areFriends: friends.has(id) }))
-    );
+    return await undiscoverableAmongOrThrow(prisma, viewerId, others);
   } catch (error) {
     logger.error('discoverability resolution failed — failing closed', { count: others.length, error });
     return new Set(others);
   }
+}
+
+/**
+ * La même loi, sans repli : une lecture en échec LÈVE. Pour l'appelant dont le
+ * repli « tous cachés » DÉTRUIRAIT quelque chose — une réconciliation qui
+ * prendrait chaque candidat pour un partant (#24657) — et qui préfère
+ * s'abstenir.
+ */
+export async function undiscoverableAmongOrThrow(
+  prisma: DiscoverabilityPrisma,
+  viewerId: string,
+  candidateIds: readonly string[]
+): Promise<ReadonlySet<string>> {
+  const others = [...new Set(candidateIds)].filter((id) => id && id !== viewerId);
+  if (others.length === 0) return new Set();
+
+  const stored = await loadPrivacyPreferencesCached(prisma as PrismaClient, others);
+  const hiding = others.filter((id) => stored.get(id)?.hideProfileFromSearch === true);
+  if (hiding.length === 0) return new Set();
+
+  const friends = await acceptedFriendsAmong(prisma, viewerId, hiding);
+  return new Set(
+    hiding.filter((id) => !isDiscoverableBy({ hidesFromSearch: true, isSelf: false, areFriends: friends.has(id) }))
+  );
 }
 
 /** Filtre une liste de lignes portant un `id` de compte. */

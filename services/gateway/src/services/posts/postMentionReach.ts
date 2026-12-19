@@ -1,7 +1,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 import { getBlockedUserIdsAmong } from '../../utils/blocking';
-import { undiscoverableAmong } from '../profile-discoverability';
+import { undiscoverableAmongOrThrow } from '../profile-discoverability';
 import { unsetOrNull } from '../../utils/prisma-unset';
 
 /**
@@ -17,9 +17,10 @@ import { unsetOrNull } from '../../utils/prisma-unset';
  *    alors dans le contexte, et une suggestion n'est jamais refusée (#7852).
  *
  * Le refus est silencieux et identique pour bloqué, caché et inconnu : rien ne
- * s'écrit, rien ne se notifie. Une lecture de blocage ou de contexte en échec
- * LÈVE — l'appelant s'abstient et ne nomme personne ; la découvrabilité, elle,
- * se ferme d'elle-même (`undiscoverableAmong`).
+ * s'écrit, rien ne se notifie. TOUTE lecture en échec LÈVE, découvrabilité
+ * comprise (`undiscoverableAmongOrThrow`, jamais le repli « tous cachés ») :
+ * l'appelant s'abstient. À l'édition, le repli ferait de chaque mention vivante
+ * un partant, ligne supprimée et notification rétractée.
  */
 export type PostMentionReachPrisma = Pick<
   PrismaClient,
@@ -36,7 +37,7 @@ export async function reachablePostMentions(
 
   const [blocked, hidden] = await Promise.all([
     getBlockedUserIdsAmong(prisma, authorId, candidates),
-    undiscoverableAmong(prisma, authorId, candidates),
+    undiscoverableAmongOrThrow(prisma, authorId, candidates),
   ]);
   const hiddenOutsideBlock = [...hidden].filter((id) => !blocked.has(id));
   const inContext = await participantsAmong(prisma, postId, hiddenOutsideBlock);
