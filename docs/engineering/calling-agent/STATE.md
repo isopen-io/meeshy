@@ -5027,3 +5027,29 @@ socket jusqu'au client.
 3. #23569 et #23558 attendent une décision produit.
 4. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
 5. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 154 — 2026-12-19 (#24795 et #24796 : les 50 témoins de l'API du traducteur s'exécutent, et un texte vide rend 400)
+
+- **Base** : `origin/dev` @ `4e9b345d1`. **Branche** : `claude/determined-volta-s5qoza`. `lot-libre.mjs 24796` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 153 (#24929) est fusionnée et #24815 est fermée. `dev-verte` est ROUGE (`c5edf22c`) sur les gardes du dépôt (catalogue d'entrées mortes `e2Ee.*LiveLocation*`) et `route-registration-table` : c'est le lot E2EE de partage de position #24660 (PR #24956 ouverte), hors appels.
+- **Livré** :
+  - `translation_api.py` : `except HTTPException: raise` avant `except Exception` dans `POST /translate`. Un texte de seuls espaces rend `400 {"detail": "Text cannot be empty"}` au lieu de `500 {"detail": "Translation failed"}`.
+  - `test_23_translation_api.py` : les fixtures montent le vrai `health_router` (les huit `MagicMock` faisaient refuser le montage par FastAPI) et un vrai `APIRouter()` pour l'audio. Le témoin 23.12b, qui acceptait `[400, 500]`, exige 400 et son detail.
+  - `test_translate_blank_text_is_a_client_error.py` : 5 témoins (400 exact, pas de journal de panne, la 500 garde son detail fixe, forme par élément de `/translate/batch`, vrai routeur de santé servi).
+- **Tests** : sur `dev`, `test_23` rend `7 failed, 6 passed, 37 errors`. Sur la branche, `50 passed`, et `66 passed` avec le nouveau fichier et la garde #24668. Les témoins de la branche joués sur la source de `dev` rendent `3 failed, 52 passed`. Rouge `155271c27`, vert `7257114d6`. Rejoué par l'orchestrateur.
+- **QA** (`qa-regression`) : **favorable avec réserves**. 8 mutations sur 8 tuées (M4, journal de la 500, par la suite #24668). Ordre inversé et mélangé : 66 verts. Suites voisines : mêmes 2 rouges que sur la base (#24958 et numpy absent du venv). Le seul appelant HTTP, la diffusion admin de la passerelle, traite 400 et 500 par le même `catch` axios.
+- **Issues ouvertes** :
+  - **#24957** : la passerelle lit la réponse de `/translate/batch` comme un tableau, alors que le traducteur rend `{results}`. Chaque diffusion admin part non traduite, sans erreur.
+  - **#24958** : le témoin des routes `/debug` ne voit pas les `_IncludedRouter` de fastapi 0.162.
+  - **#24959** : réserve QA. Toute `HTTPException` du service traverserait désormais `/translate`. Il faut valider avant le `try`.
+- **Environnement** : venv Python 3.10 avec `uv pip install --no-config` (sans `--no-config`, uv suit l'index pytorch, que le proxy refuse). Il faut aussi `prometheus-client` et `langdetect`.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR de ce cycle et la fermeture de #24795 et #24796.
+1. #24959 (petit, même fichier), #24958, puis #24957 (passerelle, diffusions admin).
+2. #24899 (mesure sous réseau lent), #24898.
+3. #23569 et #23558 attendent une décision produit.
+4. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+5. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).

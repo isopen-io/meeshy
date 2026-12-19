@@ -288,8 +288,10 @@ final class MessageArrivalAnimatorTests: XCTestCase {
     func test_controller_playsTheArrivalOnTheCellAboutToBeDisplayed() throws {
         let text = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/MessageListViewController+ScrollDelegate.swift")
         let willDisplay = try XCTUnwrap(text.range(of: "willDisplay cell: UICollectionViewCell"))
-        let play = try XCTUnwrap(text.range(of: "arrivalMotion.play(on: cell, item: dataSource.itemIdentifier(for: indexPath))"),
+        let play = try XCTUnwrap(text.range(of: "arrivalMotion.play(on: cell, item: dataSource.itemIdentifier(for: indexPath),"),
             "willDisplay doit jouer l'arrivée armée sur la cellule réalisée")
         XCTAssertLessThan(willDisplay.lowerBound, play.lowerBound)
+        XCTAssertTrue(text.contains("escorting: arrivalEscort(above: indexPath, in: collectionView))"),
+                      "les rangées déjà là escortent l'arrivée (#24827)")
     }
 }
