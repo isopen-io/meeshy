@@ -28,6 +28,8 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
+TRANSLATION_FAILED_DETAIL = "Translation failed"
+
 # ===== MODÈLES PYDANTIC =====
 
 class DetectLanguageRequest(BaseModel):
@@ -242,13 +244,8 @@ class TranslationAPI:
                 )
                 
             except Exception as e:
-                logger.error(f"[TRANSLATOR] ❌ Erreur traduction API: {e}")
-                import traceback
-                traceback.print_exc()
-                raise HTTPException(
-                    status_code=500, 
-                    detail=f"Translation failed: {str(e)}"
-                )
+                logger.error(f"[TRANSLATOR] ❌ Erreur traduction API: {type(e).__name__}")
+                raise HTTPException(status_code=500, detail=TRANSLATION_FAILED_DETAIL)
         
         @self.app.post("/translate/batch")
         async def translate_batch(requests: List[TranslationRequest]):
@@ -262,9 +259,9 @@ class TranslationAPI:
                     # Réutiliser la route individuelle
                     result = await translate_text(req)
                     results.append(result)
-                except Exception as e:
+                except Exception:
                     results.append({
-                        "error": str(e),
+                        "error": TRANSLATION_FAILED_DETAIL,
                         "original_text": req.text
                     })
             
