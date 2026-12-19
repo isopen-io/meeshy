@@ -3,6 +3,7 @@ import XCTest
 
 /// Le geste de taille du texte s'offre au message et au commentaire (#24745),
 /// jamais à ce qui se compose sur une scène ou en légende.
+@MainActor
 final class ComposerModeTextScaleTests: XCTestCase {
 
     func test_scalesText_messageAndComment_only() {
