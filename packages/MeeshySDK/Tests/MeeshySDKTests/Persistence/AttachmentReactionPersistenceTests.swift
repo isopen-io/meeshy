@@ -34,7 +34,9 @@ final class AttachmentReactionPersistenceTests: XCTestCase {
     /// Le décodeur est celui de la PRODUCTION (`MeeshyCoders.decoder(.api)`) :
     /// un `.iso8601` nu refuserait les fractions de seconde du gateway — un
     /// témoin qui fabrique son décodeur mesure le RUNTIME, pas la règle.
-    private func makeAPIMessage(reactions: [String: Int]?, mine: [String]?) throws -> APIMessage {
+    private func makeAPIMessage(
+        reactions: [String: Int]?, mine: [String]?, encryptionMode: String? = nil
+    ) throws -> APIMessage {
         var piece: [String: Any] = [
             "id": "att_1",
             "fileName": "photo.jpg",
@@ -46,7 +48,7 @@ final class AttachmentReactionPersistenceTests: XCTestCase {
         if let reactions { piece["reactionSummary"] = reactions }
         if let mine { piece["currentUserReactions"] = mine }
 
-        let json: [String: Any] = [
+        var json: [String: Any] = [
             "id": "srv_react",
             "conversationId": "conv_react",
             "senderId": "sender_1",
@@ -55,6 +57,10 @@ final class AttachmentReactionPersistenceTests: XCTestCase {
             "updatedAt": "2026-09-16T08:00:00.000Z",
             "attachments": [piece],
         ]
+        if let encryptionMode {
+            json["isEncrypted"] = true
+            json["encryptionMode"] = encryptionMode
+        }
         let data = try JSONSerialization.data(withJSONObject: json)
         return try MeeshyCoders.decoder(.api).decode(APIMessage.self, from: data)
     }
@@ -93,6 +99,23 @@ final class AttachmentReactionPersistenceTests: XCTestCase {
         XCTAssertNil(piece.currentUserReactions)
     }
 
+    /// **Une pièce d'un message chiffré de bout en bout ne relit AUCUNE
+    /// réaction servie** (#24408, #24596). La passerelle ne voit pas ces
+    /// réactions : elles voyagent en signaux chiffrés. Un résumé servi sur une
+    /// telle pièce ne vient d'aucun membre, et le cache ne doit pas le graver.
+    func test_upsertFromAPIMessages_sealedRow_carriesNoServedAttachmentReactions() async throws {
+        let api = try makeAPIMessage(reactions: ["🔥": 2], mine: ["🔥"], encryptionMode: "e2ee")
+
+        try await actor.upsertFromAPIMessages([api])
+
+        let row = try XCTUnwrap(
+            try actor.messages(for: "conv_react", limit: 10).first { $0.serverId == "srv_react" }
+        )
+        let piece = try XCTUnwrap(row.toMessage(currentUserId: "user_me").attachments.first)
+        XCTAssertNil(piece.reactionSummary)
+        XCTAssertNil(piece.currentUserReactions)
+    }
+
     // MARK: - Le chemin DIRECT — `APIMessage.toMessage`, sans passer par GRDB
 
     /// La seconde projection, celle que le socket et le chemin REST direct
@@ -110,7 +133,8 @@ final class AttachmentReactionPersistenceTests: XCTestCase {
 
     // MARK: - L'inventaire des projections
 
-    /// **Les TROIS projections d'une pièce d'API portent ses réactions.**
+    /// **Les TROIS projections d'une pièce d'API portent ses réactions, et
+    /// celles d'un MESSAGE les taisent quand la ligne est scellée.**
     ///
     /// Une garde d'inventaire, et c'est la seule forme qui morde ici : chaque
     /// projection, prise seule, compile et se tient. Ce qui manquait était un
@@ -118,10 +142,19 @@ final class AttachmentReactionPersistenceTests: XCTestCase {
     /// rend juste une pièce muette sur une surface qu'aucun témoin de cette
     /// projection ne regarde.
     ///
-    /// La liste NOMME les trois sites plutôt que de les chercher : un
-    /// quatrième naîtra un jour, et le prix à payer pour l'ajouter ici — se
-    /// demander s'il porte les réactions — est exactement le prix qu'on veut
-    /// qu'il coûte.
+    /// Depuis #24408, les deux projections d'un message passent les réactions
+    /// servies par `ServedSignalAdmission.sealsRow` : en bout en bout, elles
+    /// voyagent en signaux chiffrés et la passerelle n'en sait rien. La garde
+    /// dit donc les DEUX règles (#24596) : la réaction vient de la pièce
+    /// servie, et une projection qui juge le scellement la tait sur une ligne
+    /// scellée. Le comportement est prouvé par les témoins ci-dessus et par
+    /// `ServedSignalAdmissionTests` ; la garde dit seulement qu'aucune
+    /// projection n'a oublié l'une ou l'autre.
+    ///
+    /// La liste NOMME les sites plutôt que de les chercher : un quatrième
+    /// naîtra un jour, et le prix à payer pour l'ajouter ici — se demander s'il
+    /// porte les réactions, et s'il juge le scellement — est exactement le prix
+    /// qu'on veut qu'il coûte.
     func test_everyApiAttachmentProjection_carriesTheReactions() throws {
         let sources = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()   // Persistence
@@ -130,18 +163,23 @@ final class AttachmentReactionPersistenceTests: XCTestCase {
             .deletingLastPathComponent()   // MeeshySDK
             .appendingPathComponent("Sources/MeeshySDK")
 
-        let projections = [
-            "Models/APIMessage+MeeshyMessage.swift", // APIMessage.toMessage — socket et REST direct
-            "Models/ConversationModels.swift",   // dernier message de la liste de conversations
-            "Persistence/APIMessageUpsert+Attachments.swift", // REST → GRDB, ce que la bulle relit
+        let projections: [(chemin: String, jugeLeScellement: Bool)] = [
+            ("Models/APIMessage+MeeshyMessage.swift", true),          // APIMessage.toMessage — socket et REST direct
+            ("Persistence/APIMessageUpsert+Attachments.swift", true), // REST → GRDB, ce que la bulle relit
+            ("Models/ConversationModels.swift", false),               // dernier message de la liste de conversations
         ]
 
-        for chemin in projections {
+        for (chemin, jugeLeScellement) in projections {
             let code = try String(contentsOf: sources.appendingPathComponent(chemin), encoding: .utf8)
-            XCTAssertTrue(code.contains("reactionSummary: apiAtt.reactionSummary"),
-                          "\(chemin) projette une pièce SANS son résumé de réactions")
-            XCTAssertTrue(code.contains("currentUserReactions: apiAtt.currentUserReactions"),
-                          "\(chemin) projette une pièce sans dire si le lecteur y a réagi")
+            let garde = jugeLeScellement ? "sealed ? nil : " : ""
+            XCTAssertTrue(code.contains("reactionSummary: \(garde)apiAtt.reactionSummary"),
+                          "\(chemin) projette une pièce SANS son résumé de réactions, ou sans juger le scellement")
+            XCTAssertTrue(code.contains("currentUserReactions: \(garde)apiAtt.currentUserReactions"),
+                          "\(chemin) projette une pièce sans dire si le lecteur y a réagi, ou sans juger le scellement")
+            if jugeLeScellement {
+                XCTAssertTrue(code.contains("let sealed = ServedSignalAdmission.sealsRow("),
+                              "\(chemin) doit tirer le scellement du prédicat unique `ServedSignalAdmission`")
+            }
         }
     }
 }
