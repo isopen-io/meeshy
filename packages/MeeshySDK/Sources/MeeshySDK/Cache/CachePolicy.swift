@@ -140,6 +140,10 @@ extension CachePolicy {
     /// only. 30 days and 200 calls bound it: a journal serves the call's detail
     /// sheet, not an archive. `staleTTL == ttl` keeps every read `.fresh`.
     public static let callNetworkJournals = CachePolicy(ttl: .days(30), staleTTL: .days(30), maxItemCount: 200, storageLocation: .grdb)
+    /// #24912 — the positions people share with me, kept between launches. 8 h is the longest a share can live
+    /// (`SharedLocationContract`), so no row outlives a share; each row still carries its own deadline, which
+    /// `SharedLocationsLive` honours on read. `staleTTL == ttl` keeps every read `.fresh`.
+    public static let sharedLocations = CachePolicy(ttl: .hours(8), staleTTL: .hours(8), maxItemCount: 8, storageLocation: .grdb)
 }
 
 // MARK: - TimeInterval Helpers

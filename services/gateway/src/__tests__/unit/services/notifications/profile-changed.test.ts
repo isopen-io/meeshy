@@ -28,6 +28,13 @@ jest.mock('../../../../utils/blocking', () => ({
   getBlockRelatedUserIds: (prisma: unknown, userId: string) => mockBlocked(prisma, userId),
 }));
 
+type PushDeps = { readonly signal: (readerId: string) => void };
+const mockPushFiche = jest.fn<(deps: PushDeps, params: { userId: string; readers: readonly string[] }) => Promise<void>>();
+jest.mock('../../../../services/notifications/profile-fiche-push', () => ({
+  emitProfileFicheToReaders: (deps: PushDeps, params: { userId: string; readers: readonly string[] }) => mockPushFiche(deps, params),
+  routeFicheComposer: () => async () => ({}),
+}));
+
 import {
   announceProfileChanged,
   emitProfileChanged,
@@ -56,6 +63,9 @@ const given = (opts: {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockPushFiche.mockImplementation(async (deps, params) => {
+    params.readers.forEach((readerId) => deps.signal(readerId));
+  });
 });
 
 describe('profileChangedAudience — qui revalide la fiche', () => {
@@ -140,6 +150,39 @@ describe('announceProfileChanged — canal latéral, jamais bloquant', () => {
     const { io } = makeIO();
     const fastify = { prisma, log: { warn: jest.fn(), error: jest.fn() }, socketIOHandler: { io } } as never;
     await expect(announceProfileChanged(fastify, { userId: SUBJECT })).resolves.toBeUndefined();
+  });
+
+  it('confie à la poussée la fiche ET le signal de chaque lecteur de l’audience : le signal suit SA fiche (#24912)', async () => {
+    given({ liens: [{ id: 'ami', niveau: 'FRIEND' }, { id: 'communaute', niveau: 'COMMUNITY' }], partenaires: ['partenaire'], bloques: ['partenaire'] });
+    const { io, to, emit } = makeIO();
+    const fastify = { prisma, log: { warn: jest.fn(), error: jest.fn() }, socketIOHandler: { io } } as never;
+
+    await announceProfileChanged(fastify, { userId: SUBJECT });
+
+    expect(mockPushFiche).toHaveBeenCalledWith(expect.anything(), { userId: SUBJECT, readers: ['ami'] });
+    expect(to.mock.calls.map(([room]) => room)).toEqual([ROOMS.user('ami')]);
+    expect(emit.mock.calls).toEqual([[SERVER_EVENTS.USER_PROFILE_CHANGED, { userId: SUBJECT }]]);
+  });
+
+  it('une poussée qui échoue en route n’éteint le signal de personne : ceux qu’elle n’a pas servis le reçoivent, une fois', async () => {
+    given({ liens: [{ id: 'ami', niveau: 'FRIEND' }, { id: 'proche', niveau: 'CLOSE' }] });
+    mockPushFiche.mockImplementation(async (deps) => {
+      deps.signal('ami');
+      throw new Error('mongo down');
+    });
+    const { io, to } = makeIO();
+    const fastify = { prisma, log: { warn: jest.fn(), error: jest.fn() }, socketIOHandler: { io } } as never;
+    await announceProfileChanged(fastify, { userId: SUBJECT });
+    expect(to.mock.calls.map(([room]) => room).sort()).toEqual([ROOMS.user('ami'), ROOMS.user('proche')]);
+  });
+
+  it('sans fiche à pousser (un album réordonné), seul le signal part — la fiche n’est pas recomposée pour chaque lecteur', async () => {
+    given({ liens: [{ id: 'ami', niveau: 'FRIEND' }] });
+    const { io, emit } = makeIO();
+    const fastify = { prisma, log: { warn: jest.fn(), error: jest.fn() }, socketIOHandler: { io } } as never;
+    await announceProfileChanged(fastify, { userId: SUBJECT, pushFiche: false });
+    expect(mockPushFiche).not.toHaveBeenCalled();
+    expect(emit.mock.calls).toEqual([[SERVER_EVENTS.USER_PROFILE_CHANGED, { userId: SUBJECT }]]);
   });
 
   it('émet par la couche Socket.IO de l’instance', async () => {
