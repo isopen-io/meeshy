@@ -59,17 +59,21 @@ extension UnifiedMapStyle {
 struct LocationMapCanvas: UIViewRepresentable {
     let focus: LocationMapFocus?
     var style: UnifiedMapStyle = .standard
+    /// L'image satellite sans noms (le réglage « Satellite » du sélecteur de lieu, #24906).
+    var hidesLabels = false
     var allowsRotation = false
     var northToken = 0
     var animatesNorth = true
     let onViewport: (LocationMapViewport) -> Void
     var onRegionSettled: ((LocationMapViewport) -> Void)? = nil
+    /// La carte bouge (`true`) puis se pose (`false`) : l'épingle centrale de la forme « choix » se soulève (#24906).
+    var onMovingChange: ((Bool) -> Void)? = nil
 
     func makeUIView(context: Context) -> MKMapView {
         let map = MKMapView()
         map.delegate = context.coordinator
-        map.preferredConfiguration = style.mapConfiguration
-        context.coordinator.appliedStyle = style
+        map.preferredConfiguration = Self.configuration(style, hidesLabels: hidesLabels)
+        context.coordinator.appliedStyle = Self.Background(style: style, hidesLabels: hidesLabels)
         map.showsCompass = false
         map.isRotateEnabled = allowsRotation
         map.isPitchEnabled = false
@@ -81,9 +85,11 @@ struct LocationMapCanvas: UIViewRepresentable {
     func updateUIView(_ map: MKMapView, context: Context) {
         context.coordinator.onViewport = onViewport
         context.coordinator.onRegionSettled = onRegionSettled
-        if context.coordinator.appliedStyle != style {
-            context.coordinator.appliedStyle = style
-            map.preferredConfiguration = style.mapConfiguration
+        context.coordinator.onMovingChange = onMovingChange
+        let background = Self.Background(style: style, hidesLabels: hidesLabels)
+        if context.coordinator.appliedStyle != background {
+            context.coordinator.appliedStyle = background
+            map.preferredConfiguration = Self.configuration(style, hidesLabels: hidesLabels)
         }
         if map.isRotateEnabled != allowsRotation { map.isRotateEnabled = allowsRotation }
         context.coordinator.apply(focus, to: map)
@@ -94,11 +100,22 @@ struct LocationMapCanvas: UIViewRepresentable {
         Coordinator(onViewport: onViewport)
     }
 
+    struct Background: Equatable {
+        let style: UnifiedMapStyle
+        let hidesLabels: Bool
+    }
+
+    static func configuration(_ style: UnifiedMapStyle, hidesLabels: Bool) -> MKMapConfiguration {
+        guard hidesLabels, style == .satellite else { return style.mapConfiguration }
+        return MKImageryMapConfiguration(elevationStyle: .flat)
+    }
+
     final class Coordinator: NSObject, MKMapViewDelegate {
         nonisolated deinit {}
         var onViewport: (LocationMapViewport) -> Void
         var onRegionSettled: ((LocationMapViewport) -> Void)?
-        var appliedStyle: UnifiedMapStyle?
+        var appliedStyle: Background?
+        var onMovingChange: ((Bool) -> Void)?
         private var appliedToken: Int?
         private var appliedNorthToken = 0
 
@@ -149,7 +166,12 @@ struct LocationMapCanvas: UIViewRepresentable {
             publish(mapView)
         }
 
+        func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
+            onMovingChange?(true)
+        }
+
         func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+            onMovingChange?(false)
             publish(mapView)
             if let viewport = Self.viewport(of: mapView) { onRegionSettled?(viewport) }
         }
