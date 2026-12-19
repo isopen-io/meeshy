@@ -20,7 +20,7 @@ final class MapEngineSourceGuardTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Views/FeedPostsMapView.swift":
             "publications du fil sur la carte — migration #24904",
         "packages/MeeshySDK/Sources/MeeshyUI/Compatibility/AdaptiveMap.swift":
-            "carte du sélecteur de lieu, deux chemins iOS 16 / iOS 17 — migration #24906",
+            "plus aucun hôte dans l'app depuis #24906 (le sélecteur dessine sur la base) ; son retrait du SDK revient à la plateforme partagée",
         "packages/MeeshySDK/Sources/MeeshyUI/Location/LocationFullscreenView.swift":
             "plus aucun hôte dans l'app depuis #24907 (LocationPlaceMapScreen) ; son retrait du SDK revient à la plateforme partagée",
         "packages/MeeshySDK/Sources/MeeshyUI/Location/LocationMapThumbnailProvider.swift":

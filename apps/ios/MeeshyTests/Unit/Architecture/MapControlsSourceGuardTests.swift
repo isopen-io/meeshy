@@ -14,7 +14,7 @@ final class MapControlsSourceGuardTests: XCTestCase {
     /// « choix » de la base.
     private static let exemptions: [String: String] = [
         "packages/MeeshySDK/Sources/MeeshyUI/Compatibility/AdaptiveMap.swift":
-            "contrôles système de la carte SwiftUI du sélecteur de lieu — migration #24906",
+            "contrôles système de l'ancienne carte SwiftUI du sélecteur, sans hôte depuis #24906 ; son retrait du SDK revient à la plateforme partagée",
     ]
 
     private static let scannedRoots = ["apps/ios/Meeshy", "packages/MeeshySDK/Sources"]
