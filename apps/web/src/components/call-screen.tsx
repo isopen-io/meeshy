@@ -8,9 +8,8 @@ import { CallLiveFrameStatusSlot, CallLiveFrameSurfaceSlot, liveFrameHold, liveF
 import { PeerSpeechRing } from '@/components/call-camera-off';
 import { Portrait } from '@/components/call-portrait';
 import { CallControlFeedbackSlot, CallModerationSlot } from '@/components/call-control-slots';
-import { someoneCaptures } from '@/components/call-quality';
 import { StreamAudio, StreamVideo } from '@/components/call-media-elements';
-import { CallClock, CallScreenHeader } from '@/components/call-screen-header';
+import { CallClock, callQualityChipView, CallScreenHeader } from '@/components/call-screen-header';
 import { CallStage, callGridView, duoCornerView, screenZoomSurfaceView, selfPreviewMirrored, type SelfView } from '@/components/call-stage';
 import { GlyphSvg } from '@/components/glyph';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
@@ -30,7 +29,7 @@ import { SELF_SPEAKER_COLOR, speakerColor } from '@/lib/calls/call-speaker-color
 import { autoSharer, resolveSpotlight, type FullScreenLevel } from '@/lib/calls/call-spotlight';
 import type { CallCaption } from '@/lib/calls/call-captions';
 import { formatCallClock, type ActiveCall } from '@/lib/calls/call-store';
-import { groupStageTop, headerFloatsOverGroupStage, orderedTopBanners, RECORDING_CARD_MAX_WIDTH, recordingBannerPresent, recordingSlotHeight, selfTileClearance, TOP_BANNER_LANDSCAPE_MIN, topBannerNeighborOf, topBannerSpan, topBannerStackMaxWidth, type PresentBanners, type TopBanner } from '@/lib/calls/call-top-banners';
+import { groupStageTop, headerFloatsOverGroupStage, orderedTopBanners, someoneCaptures, RECORDING_CARD_MAX_WIDTH, recordingBannerPresent, recordingSlotHeight, selfTileClearance, TOP_BANNER_LANDSCAPE_MIN, topBannerNeighborOf, topBannerSpan, topBannerStackMaxWidth, type PresentBanners, type TopBanner } from '@/lib/calls/call-top-banners';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import type { CallLiveFrameState } from '@/lib/calls/call-live-frame-store';
 import { audioAvatarSize, audioStageCompact, callLayout, callStatusHintKey, callStatusKey, selfCameraShown, type PlainCallKey, canShareScreen, hasVideo, isCompactHeight, membersInArrival, orderedMembers, screenSharer } from '@/lib/calls/call-view';
@@ -122,7 +121,7 @@ const endedControls = preloadedView(() => import('./call-ring-and-end').then((mo
 const CallEndedControls = endedControls.View;
 
 /** Tout ce que l'écran charge à part pour un PREMIER rendu selon l'appel — la sonnerie, la grille d'un groupe, l'écran reçu, ma vignette du duo, la capture déjà en cours, la fin. */
-export const loadColdCallViews = (): Promise<unknown> => Promise.all([incomingAnswer.load(), callGridView.load(), screenZoomSurfaceView.load(), duoCornerView.load(), serviceBanners.load(), peerAlerts.load(), stateIconRow.load(), endedControls.load()]);
+export const loadColdCallViews = (): Promise<unknown> => Promise.all([incomingAnswer.load(), callGridView.load(), screenZoomSurfaceView.load(), duoCornerView.load(), serviceBanners.load(), peerAlerts.load(), stateIconRow.load(), callQualityChipView.load(), endedControls.load()]);
 
 /** La couleur STABLE d'une personne, remise aux vues chargées à part — `null` : moi sans identifiant, le liseré neutre. */
 const personColor = (userId: string | null): string => (userId === null ? SELF_SPEAKER_COLOR : speakerColor(userId));
@@ -490,6 +489,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
     void loadRails().catch(() => undefined);
     void loadFloatingPill().catch(() => undefined);
     void stateIconRow.load().catch(() => undefined);
+    void callQualityChipView.load().catch(() => undefined);
     return whenIdle(prefetchCallChunks);
   }, [live]);
 

@@ -1,3 +1,5 @@
+import type { CallMember } from './call-store';
+
 /**
  * **LA PILE DES BANDEAUX DU HAUT** (P16.7, #17746 ; `CallTopBannerStack.ordered` d'iOS) — le partage
  * d'écran, l'enregistrement, la capture, les pastilles de service (« En attente », « Vidéo réduite »,
@@ -112,3 +114,12 @@ export const RECORDING_CARD_MAX_WIDTH = 448;
 /** Ma vignette telle que la pile la voit : dans un coin du HAUT seulement, sa largeur et sa distance au bord physique de son coin. */
 export const topBannerNeighborOf = (tile: { readonly corner: string; readonly x: number; readonly width: number } | null, windowWidth: number): TopBannerNeighbor | null =>
   tile === null || !tile.corner.startsWith('top') ? null : { width: tile.width, edgeDistance: tile.corner.endsWith('right') ? windowWidth - tile.x - tile.width : tile.x };
+
+/**
+ * Quelqu'un capture l'écran : la capsule de capture (R1, loi 13) prend sa place
+ * dans CETTE pile ; elle vit avec le bandeau de partage (`call-share-banner.tsx`,
+ * chunk `call_top_banners`). Une loi PURE sur les membres, posée là où la pile se
+ * décide — elle vivait dans la vue de la capsule de qualité (#24776), qui a son
+ * chunk depuis, et ces deux lignes l'y retenaient tout entière.
+ */
+export const someoneCaptures = (members: Readonly<Record<string, CallMember>>): boolean => Object.values(members).some((member) => member.capturing);

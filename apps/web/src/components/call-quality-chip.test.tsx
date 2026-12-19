@@ -6,7 +6,7 @@ import type { ActiveCall, CallMember, CallQuality } from '@/lib/calls/call-store
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 
-import { CallQualityChip } from './call-quality';
+import { CallQualityChip } from './call-quality-chip';
 import { CallQualityDetail } from './call-quality-detail';
 import { CallScreen, loadColdCallViews } from './call-screen';
 import { CallCaptureAlerts, CallPeerAlerts } from './call-share-banner';

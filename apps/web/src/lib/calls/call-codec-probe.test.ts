@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
-import { createVideoCodecProbe, PROBED_VIDEO_CODECS, type EncodingInfoQuery, type VideoCodecFamily } from './call-codec-probe';
+import { lazyVideoCodecProbe, type EncodingInfoQuery, type VideoCodecFamily, type VideoCodecProbe } from './call-codec-probe';
+import { createVideoCodecProbe, PROBED_VIDEO_CODECS } from './call-codec-probe-engine';
 
 /**
  * LE CODEC ENCODÉ EN MATÉRIEL (#19777) — `mediaCapabilities.encodingInfo`
@@ -72,5 +73,60 @@ describe('la sonde des codecs vidéo', () => {
     expect(probe.current()?.has('vp8')).toBe(false);
     expect(probe.current()?.has('vp9')).toBe(true);
     expect(elapsed.length).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * **LA SONDE SE CHARGE À LA DEMANDE** (#24776) — son corps a quitté le chunk du
+ * moteur d'appel. Ce qui compte n'est pas qu'elle se charge, mais que
+ * l'ABSENCE du chunk rende l'état que l'appel sait déjà traverser : `null`,
+ * l'ordre statique des codecs — le même qu'un navigateur sans
+ * `mediaCapabilities`, et le même que les 1,5 premières secondes de la sonde.
+ */
+describe('la sonde de la page, chargée à la demande', () => {
+  const probeStub = (families: readonly VideoCodecFamily[]): VideoCodecProbe => {
+    let primed = 0;
+    return { prime: () => void (primed += 1), current: () => (primed > 0 ? new Set(families) : null) };
+  };
+
+  test('avant que le chunk arrive, elle ne promet rien : `current()` rend `null`', () => {
+    const probe = lazyVideoCodecProbe(() => new Promise(() => undefined));
+    probe.prime();
+    expect(probe.current()).toBeNull();
+  });
+
+  test('le chunk arrivé, elle rend ce que la sonde de la page a conclu, amorcée UNE fois', async () => {
+    let loads = 0;
+    const pageVideoCodecProbe = probeStub(['h264-high']);
+    const probe = lazyVideoCodecProbe(async () => {
+      loads += 1;
+      return { pageVideoCodecProbe };
+    });
+
+    probe.prime();
+    probe.prime();
+    await flush();
+    probe.prime();
+
+    expect(loads).toBe(1);
+    expect(probe.current()).toEqual(new Set(['h264-high']));
+  });
+
+  test('un chunk qui ne charge pas laisse l’ordre statique, et un `prime()` suivant retente', async () => {
+    let attempts = 0;
+    const probe = lazyVideoCodecProbe(async () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error('réseau');
+      return { pageVideoCodecProbe: probeStub(['vp9']) };
+    });
+
+    probe.prime();
+    await flush();
+    expect(probe.current()).toBeNull();
+
+    probe.prime();
+    await flush();
+    expect(probe.current()).toEqual(new Set(['vp9']));
+    expect(attempts).toBe(2);
   });
 });

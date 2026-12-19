@@ -4,7 +4,7 @@ import { lazy, Suspense, useState } from 'react';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
 import type { CallHeaderCapsule } from '@/lib/calls/call-header';
-import type { CallMember, CallQuality } from '@/lib/calls/call-store';
+import type { CallQuality } from '@/lib/calls/call-store';
 import { useGlassToneRef } from '@/lib/calls/use-pill-motion';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -137,6 +137,3 @@ export function CallQualityChip({ capsule, clock, reconnecting, quality, languag
     </div>
   );
 }
-
-/** Quelqu'un capture l'écran : la capsule de capture (R1, loi 13) prend sa place dans la pile des bandeaux ; elle vit avec le bandeau de partage (`call-share-banner.tsx`, chunk `call_top_banners`). */
-export const someoneCaptures = (members: Readonly<Record<string, CallMember>>): boolean => Object.values(members).some((member) => member.capturing);

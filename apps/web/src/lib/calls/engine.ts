@@ -46,7 +46,7 @@ import type { playCue, primeTones, startTone, stopTone } from './call-tones';
 import { listenCallEvents, type CallTransport } from './call-transport';
 import { callNoticeStore, callReactionStore, showNotice, type CallNoticeStoreApi, type CallReactionStoreApi } from './call-control-state';
 import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
-import { createEngineDepartures } from './engine-departures';
+import { lazyDepartures } from './engine-departures-lazy';
 import { createEngineQuality } from './engine-quality';
 import { createEngineReconnect } from './engine-reconnect';
 import { createEngineRing } from './engine-ring';
@@ -539,7 +539,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     return true;
   };
 
-  const departures = createEngineDepartures(request);
+  const departures = lazyDepartures(request);
 
   /**
    * **LE SEUL SITE QUI ÉMET `call:join`** (#23459), et c'est ce qui fait tenir #22196 :

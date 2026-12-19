@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 
 import { useStore } from 'zustand/react';
 
 import { CallButton } from '@/components/call-glass-button';
-import { CallQualityChip } from '@/components/call-quality';
 import { GlyphSvg } from '@/components/glyph';
 import { GLYPHS } from '@/components/glyphs';
 import { CALL_DEVICES_GLYPHS } from '@/components/glyphs-call-devices';
@@ -15,6 +14,7 @@ import { cachedCallNames } from '@/lib/calls/call-header-names';
 import { browserPipSupport, pipOpenStore, requestCallPip, requestCallPipExit, shouldOfferPip } from '@/lib/calls/call-pip';
 import { elapsedSeconds, formatCallClock, type ActiveCall } from '@/lib/calls/call-store';
 import { callLayout } from '@/lib/calls/call-view';
+import { preloadedView } from '@/lib/calls/preloaded-view';
 import { HeldSwap } from '@/lib/calls/use-pill-motion';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -73,6 +73,19 @@ type HeaderProps = {
 
 const CAPSULE_LAYOUT: Readonly<Record<ReturnType<typeof callLayout>, CallHeaderCapsuleLayout>> = { portrait: 'audio', 'video-duo': 'video', screen: 'video', grid: 'group' };
 
+/**
+ * **LA CAPSULE DE QUALITÉ A SON CHUNK** (#24776) — la puce (quatre barres, la
+ * durée, « Reconnexion… », et l'`import()` de son détail) quitte
+ * `call_overlay`, qui était à 70 octets de son plafond quand #24232 y a posé la
+ * teinte de reconnexion. Même forme que la rangée des icônes d'état (#18528),
+ * dans le même chunk-frère : `preloadedView`, chargée dès que l'appel VIT
+ * (`call-screen.tsx`), donc là bien avant « connecté » — un réseau perdu plus
+ * tard ne la chargerait plus. Pas encore là, la capsule ne peint rien, et
+ * `HeldSwap` exprime déjà son entrée.
+ */
+export const callQualityChipView = preloadedView(() => import('./call-quality-chip').then((module) => module.CallQualityChip));
+const CallQualityChipView = callQualityChipView.View;
+
 export function CallScreenHeader({ call, language, joined, prominent }: HeaderProps) {
   const live = call.phase.kind !== 'ended' && call.phase.kind !== 'incoming';
   const ticking = useCallClock(call, live && joined);
@@ -126,7 +139,11 @@ export function CallScreenHeader({ call, language, joined, prominent }: HeaderPr
       {/* LA CAPSULE ENTRE ET SORT PAR UNE MISE À L'ÉCHELLE ANCRÉE À DROITE (P9.8, #17509) : celle que
           décide `call-header.ts` reste à sa place le temps de son départ, inerte, puis se démonte. */}
       <HeldSwap value={capsule} data-call-capsule="">
-        {(held) => <CallQualityChip capsule={held} clock={clock} reconnecting={call.phase.kind === 'reconnecting'} quality={call.quality} language={language} prominent={prominent} />}
+        {(held) => (
+          <Suspense fallback={null}>
+            <CallQualityChipView capsule={held} clock={clock} reconnecting={call.phase.kind === 'reconnecting'} quality={call.quality} language={language} prominent={prominent} />
+          </Suspense>
+        )}
       </HeldSwap>
     </div>
   );
