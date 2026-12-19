@@ -3871,3 +3871,7 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   couleurs d'accent, vertes.
 - Prochain : #24709 émetteur (feuille « Jusqu'à l'arrivée », `MKDirections`, envoi sur `acceptsArrival`), puis sa
   Live Activity et le push APNs `liveactivity` ; #24710 Android ; #23359 attend sa décision d'échéance.
+
+## 2026-12-19 — réveil de 09 h 13 UTC (repris à 10 h 23 à la demande de Jacques) : iOS partage « jusqu'à l'arrivée » (#24709)
+
+- Réservé : moitié ÉMETTEUR de #24709 (feuille, ETA sur l'appareil, envoi de `arrival`). En cours.
