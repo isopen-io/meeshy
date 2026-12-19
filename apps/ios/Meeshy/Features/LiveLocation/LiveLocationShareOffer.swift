@@ -28,13 +28,15 @@ struct LiveLocationShareOffer {
     static func inConversation(
         _ conversationId: String, isGuest: Bool, isEndToEnd: @escaping () -> Bool,
         sharer: @escaping () -> ConversationLiveLocationSharing = { ConversationLiveLocationSharer.shared },
-        toasts: @escaping () -> FeedbackToastSurfacing = { FeedbackToastManager.shared }
+        toasts: @escaping () -> FeedbackToastSurfacing = { FeedbackToastManager.shared },
+        postCard: @escaping (SharedPlace) -> Void = { _ in }
     ) -> LiveLocationShareOffer? {
         guard !isGuest, isOffered(conversationId: conversationId, isEndToEnd: isEndToEnd()) else { return nil }
         return LiveLocationShareOffer { minutes in
             Task {
                 await LiveLocationShareStart.run(conversationId: conversationId, durationMinutes: minutes,
-                                                 isEndToEnd: isEndToEnd(), sharer: sharer(), toasts: toasts())
+                                                 isEndToEnd: isEndToEnd(), sharer: sharer(), toasts: toasts(),
+                                                 postCard: postCard)
             }
         }
     }
@@ -83,14 +85,44 @@ enum LiveLocationShareFeedback: Equatable {
 enum LiveLocationShareStart {
     static func run(conversationId: String, durationMinutes: Int, isEndToEnd: Bool,
                     sharer: ConversationLiveLocationSharing, toasts: FeedbackToastSurfacing,
+                    postCard: (SharedPlace) -> Void = { _ in },
                     openSettings: @escaping () -> Void = { MediaPermissionCoordinator.openSettings() }) async {
         let outcome = await sharer.start(conversationId: conversationId, durationMinutes: durationMinutes,
                                          isEndToEnd: isEndToEnd)
         switch LiveLocationShareFeedback.of(outcome, durationMinutes: durationMinutes) {
-        case .started(let message): toasts.showSuccess(message)
+        case .started(let message):
+            if let card = sharer.shares[conversationId].map { LiveLocationCard.place(for: $0) } { postCard(card) }
+            toasts.showSuccess(message)
         case .failed(let message): toasts.showError(message)
         case .needsSettings(let message): toasts.showError(message, tapAction: openSettings)
         case nil: break
+        }
+    }
+}
+
+// MARK: - La carte du fil
+
+/// **La carte qu'un partage démarré poste dans le fil** (#24831) : le premier point publié, au grain du partage, et sa
+/// fenêtre. La passerelle écrit seule l'échéance servie ; celle-ci ne sert qu'à la bulle optimiste.
+enum LiveLocationCard {
+    static func place(for share: ConversationLiveLocationShare) -> SharedPlace {
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return SharedPlace(latitude: share.origin.latitude, longitude: share.origin.longitude,
+                           live: SharedPlaceLive(durationMinutes: share.durationMinutes,
+                                                 startedAt: iso.string(from: share.startedAt),
+                                                 expiresAt: iso.string(from: share.expiresAt)))
+    }
+
+    /// La carte part comme un lieu : la file hors ligne, la bulle optimiste et l'accusé sont ceux de tout message.
+    static func poster(into viewModel: ConversationViewModel) -> (SharedPlace) -> Void {
+        { [weak viewModel] card in
+            guard let viewModel else { return }
+            Task {
+                _ = await viewModel.send(OutgoingMessage(conversationId: ConversationID(viewModel.conversationId),
+                                                         content: "", relation: .none, attachments: .none,
+                                                         location: card))
+            }
         }
     }
 }
