@@ -1205,6 +1205,85 @@
       }
     },
     {
+      "name": "stop-carrying-a-foreign-seq",
+      "description": "Un arrêt qui porte un `seq` et un `startedAt` mal typés : ce sont des champs d'un autre genre, donc des clés étrangères, et l'arrêt reste admis.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"kind\":\"live-location-stop\",\"s\":1,\"sentAt\":1790000000000,\"seq\":\"x\",\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":\"y\"}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJraW5kIjoibGl2ZS1sb2NhdGlvbi1zdG9wIiwicyI6MSwic2VudEF0IjoxNzkwMDAwMDAwMDAwLCJzZXEiOiJ4Iiwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQVEiLCJzdGFydGVkQXQiOiJ5In0=",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "admitted",
+        "signal": {
+          "s": 1,
+          "conversationId": "64f0c0ffee00000000000c01",
+          "sentAt": 1790000000000,
+          "authorUserId": "64f0c0ffee0000000000aaaa",
+          "authorDeviceId": 3,
+          "kind": "live-location-stop",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ"
+        }
+      }
+    },
+    {
+      "name": "point-carrying-a-foreign-epoch",
+      "description": "Un point qui porte une `epoch` négative et une `distribution` numérique : des champs de la clé, étrangers au point.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"distribution\":5,\"epoch\":-1,\"expiresAt\":1790003600000,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJkaXN0cmlidXRpb24iOjUsImVwb2NoIjotMSwiZXhwaXJlc0F0IjoxNzkwMDAzNjAwMDAwLCJraW5kIjoibGl2ZS1sb2NhdGlvbi1wb2ludCIsImxhdGl0dWRlIjotMzMuODY4OCwibG9uZ2l0dWRlIjoxNTEuMjA5MywicyI6MSwic2VudEF0IjoxNzkwMDAwMDAwMDAwLCJzZXEiOjAsInNoYXJlSWQiOiJxMXcyZTNyNHQ1eTZ1N2k4bzlwMEFRIiwic3RhcnRlZEF0IjoxNzkwMDAwMDAwMDAwfQ==",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "admitted",
+        "signal": {
+          "s": 1,
+          "conversationId": "64f0c0ffee00000000000c01",
+          "sentAt": 1790000000000,
+          "authorUserId": "64f0c0ffee0000000000aaaa",
+          "authorDeviceId": 3,
+          "kind": "live-location-point",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+          "startedAt": 1790000000000,
+          "expiresAt": 1790003600000,
+          "seq": 0,
+          "latitude": -33.8688,
+          "longitude": 151.2093
+        }
+      }
+    },
+    {
+      "name": "key-carrying-a-foreign-seq",
+      "description": "Une clé qui porte un `seq` et une `latitude` mal typés : des champs du point, étrangers à la clé.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"distribution\":\"MwoQfR9aLDtOTG2ejwobLD1OXxDhs5rdARgAIiD6KUiK1HYEfVW0VM0dUDIGrWGnRs2utVRQe9qBclKmciohBfYDzWTuPGHC7rovO94bveR/Y/F33ZI4vtVGCM7MJ0VR\",\"distributionId\":\"7d1f5a2c-3b4e-4c6d-9e8f-0a1b2c3d4e5f\",\"epoch\":0,\"expiresAt\":1790003600000,\"kind\":\"live-location-key\",\"latitude\":\"nord\",\"s\":1,\"sentAt\":1790000000000,\"seq\":\"x\",\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJkaXN0cmlidXRpb24iOiJNd29RZlI5YUxEdE9URzJlandvYkxEMU9YeERoczVyZEFSZ0FJaUQ2S1VpSzFIWUVmVlcwVk0wZFVESUdyV0duUnMydXRWUlFlOXFCY2xLbWNpb2hCZllEeldUdVBHSEM3cm92Tzk0YnZlUi9ZL0YzM1pJNHZ0VkdDTTdNSjBWUiIsImRpc3RyaWJ1dGlvbklkIjoiN2QxZjVhMmMtM2I0ZS00YzZkLTllOGYtMGExYjJjM2Q0ZTVmIiwiZXBvY2giOjAsImV4cGlyZXNBdCI6MTc5MDAwMzYwMDAwMCwia2luZCI6ImxpdmUtbG9jYXRpb24ta2V5IiwibGF0aXR1ZGUiOiJub3JkIiwicyI6MSwic2VudEF0IjoxNzkwMDAwMDAwMDAwLCJzZXEiOiJ4Iiwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQVEiLCJzdGFydGVkQXQiOjE3OTAwMDAwMDAwMDB9",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "admitted",
+        "signal": {
+          "s": 1,
+          "conversationId": "64f0c0ffee00000000000c01",
+          "sentAt": 1790000000000,
+          "authorUserId": "64f0c0ffee0000000000aaaa",
+          "authorDeviceId": 3,
+          "kind": "live-location-key",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+          "startedAt": 1790000000000,
+          "expiresAt": 1790003600000,
+          "distributionId": "7d1f5a2c-3b4e-4c6d-9e8f-0a1b2c3d4e5f",
+          "epoch": 0,
+          "distribution": "MwoQfR9aLDtOTG2ejwobLD1OXxDhs5rdARgAIiD6KUiK1HYEfVW0VM0dUDIGrWGnRs2utVRQe9qBclKmciohBfYDzWTuPGHC7rovO94bveR/Y/F33ZI4vtVGCM7MJ0VR"
+        }
+      }
+    },
+    {
       "name": "key-foreign-author",
       "description": "Une clé signée d'un autre compte que l'enveloppe par paire : l'ouverture ordinaire la refuse.",
       "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000bbbb\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"distribution\":\"MwoQfR9aLDtOTG2ejwobLD1OXxDhs5rdARgAIiD6KUiK1HYEfVW0VM0dUDIGrWGnRs2utVRQe9qBclKmciohBfYDzWTuPGHC7rovO94bveR/Y/F33ZI4vtVGCM7MJ0VR\",\"distributionId\":\"7d1f5a2c-3b4e-4c6d-9e8f-0a1b2c3d4e5f\",\"epoch\":0,\"expiresAt\":1790003600000,\"kind\":\"live-location-key\",\"s\":1,\"sentAt\":1790000000000,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",

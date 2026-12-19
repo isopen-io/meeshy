@@ -3941,3 +3941,25 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   111/111, relations 382/382, tsc passerelle vert, cliquets transverses : seuls rouges = binaires absents (ExifStrip,
   avif-variants).
 - Prochain : #24876 (courses à la milliseconde) ; #24881 Live Activity ; #23359 attend sa décision d'échéance.
+
+## 2026-12-19 — réveil de 17 h 14 UTC (verrou) : les courses à la milliseconde de la marque de silence du Bring (#24876)
+
+- Verrou `claude/cercles-verrou` pris (« libre » depuis 170 min). Aucune PR de la routine ouverte ; #24876 libre
+  (`lot-libre.mjs` : 0). Serveur seul.
+- Les trois courses de l'issue, chacune en ordonnancement forcé, rendent désormais les statuts et la charge entière
+  de `bring:stopped` d'un Bring ordinaire : « a sonné » ne se réécrit que sur la marque encore « n'a pas sonné »
+  (advanceStrict), une annulation qui perd la phase contre un blocage devient l'annulation d'un Bring arrêté en
+  silence, et la marque se PREND par advanceStrict vers une forme « prise » (`{ taken: … }`), reprise si « a sonné »
+  s'est posé entre la lecture et la prise.
+- Deux passes d'audit adversarial (FAIL puis FAIL), sept constats fermés dans le lot : phase « arrêté en silence »
+  (`stoppe-tu`) pour que le perdant sache si l'arrêt décidé a été annoncé ; `CacheStore.swapUnlessStrict` (Lua) pour
+  qu'un perdant ne réécrive jamais la décision ; marque et paire silencieuse posées une fois (setnx) ; forme prise
+  illisible par une passerelle d'avant (retour arrière ⇒ 404) ; l'expéditeur qui bloque pendant la promotion reçoit
+  l'arrêt. La forme et la prise de la marque vivent dans `bringSilenceMark.ts` (bringService.ts à 961 lignes).
+- Reste connu (issue de suivi) : une passerelle d'AVANT ce lot lit `stoppe-tu` comme « a sonné » — fenêtre de deux
+  minutes par Bring, seulement pendant un retour arrière ou un déploiement à plusieurs versions.
+- Témoins : `bring-courses-silence-24876.test.ts` (12), `CacheStore.phase*` (+2, dont un sur vrai Redis). Suites
+  bring/relation/CacheStore 1103/1103 sur l'arbre fusionné, tsc passerelle vert, cliquets transverses : seuls rouges =
+  binaires absents (ExifStrip, avif-variants).
+- Prochain : #24881 (Live Activity) ; #23359 attend sa décision d'échéance ; #24709 (arrêt du partage entier à
+  l'arrivée ?) attend la réponse de Jacques.
