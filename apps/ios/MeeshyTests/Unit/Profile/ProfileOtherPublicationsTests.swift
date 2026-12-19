@@ -163,12 +163,39 @@ final class ProfileOtherPublicationsTests: XCTestCase {
     func test_otherPublications_areMadeOfTheKit_chipsGridStateBlocksAndRail() throws {
         let grid = try code("Meeshy/Features/Profile/Views/ProfileOtherPublicationsGrid.swift")
         XCTAssertTrue(grid.contains("MeeshyChipRow("), "les genres sont la rangée de puces K04")
-        XCTAssertTrue(grid.contains("MeeshyMediaGrid("), "la grille est K49")
+        XCTAssertTrue(grid.contains("MeeshyMediaTile("), "chaque vignette est la tuile du kit K49")
+        XCTAssertTrue(grid.contains("LazyHGrid("), "deux rangées qui défilent de côté (#24854), jamais une colonne sans fin")
+        XCTAssertTrue(grid.contains("ScrollView(.horizontal"), "les publications défilent de côté, la fiche reste un seul défilement vertical")
+        XCTAssertFalse(grid.contains("layout: .masonry"), "la maçonnerie verticale allongeait la fiche d'une ligne par paire")
         XCTAssertTrue(grid.contains("MeeshyStateBlock(kind: .success"), "« Tu as tout vu » est le bloc d'état K38")
         XCTAssertTrue(grid.contains("MeeshyAvatarGroup(count: highlights.count, layout: .rail"), "« À la une » est K48")
         XCTAssertFalse(grid.contains("6366F1"), "aucun accent codé en dur : celui de la fiche")
         let list = try code("Meeshy/Features/Profile/Views/ProfileUserPostsList.swift")
         XCTAssertTrue(list.contains("if showsGrid {"), "la fiche d'un autre se lit en grille, ma liste garde ses cartes")
         XCTAssertTrue(list.contains("@Environment(\\.meeshyProfileAccent)"))
+    }
+
+    // MARK: - Deux rangées qui défilent de côté (#24854)
+
+    func test_strip_holdsTwoRowsAndShowsTwoColumnsAndAHalf() {
+        XCTAssertEqual(ProfilePublicationsStrip.rows, 2)
+        let side = ProfilePublicationsStrip.tileSide(width: 350, spacing: 8)
+        XCTAssertEqual(side, (350 - 16) / 2.5, accuracy: 0.001)
+        XCTAssertEqual(ProfilePublicationsStrip.height(side: side, spacing: 8), 2 * side + 8, accuracy: 0.001)
+    }
+
+    func test_strip_beforeAnyMeasure_usesTheEstimateAndNeverFallsUnderATapTarget() {
+        XCTAssertEqual(ProfilePublicationsStrip.tileSide(width: 0, spacing: 8), ProfilePublicationsStrip.estimatedSide)
+        XCTAssertGreaterThanOrEqual(ProfilePublicationsStrip.tileSide(width: 60, spacing: 8), 44)
+    }
+
+    func test_strip_asksForTheNextPageNearTheRightEdge_oncePerPage() {
+        let count = 20
+        XCTAssertNil(MeeshyMediaGridRecipe.reachEndRequest(index: 3, count: count, columns: ProfilePublicationsStrip.rows,
+                                                           lastRequestedCount: nil))
+        XCTAssertEqual(MeeshyMediaGridRecipe.reachEndRequest(index: count - 1, count: count,
+                                                             columns: ProfilePublicationsStrip.rows, lastRequestedCount: nil), count)
+        XCTAssertNil(MeeshyMediaGridRecipe.reachEndRequest(index: count - 1, count: count,
+                                                           columns: ProfilePublicationsStrip.rows, lastRequestedCount: count))
     }
 }
