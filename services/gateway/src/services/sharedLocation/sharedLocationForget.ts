@@ -8,9 +8,12 @@
  * - un blocage, dans un sens ou dans l'autre : les deux oublient ;
  * - une baisse de cercle : les deux oublient, puis le serveur ressert ce que le nouveau niveau permet.
  *
- * QUI oublie : seulement qui détient une trace. Chaque partage qui sert un lecteur le note parmi les
- * détenteurs de l'émetteur (sept jours, empreintes HMAC, jamais d'identifiant en clair) ; l'oubli le
- * retire de cet ensemble. Un ami qui ne tenait rien n'apprend donc rien, et un fantôme répété ne se
+ * QUI oublie : seulement qui détient une trace. Tout service d'une position (diffusion, rattrapage,
+ * `reconcile`, rejeu d'une paire — tous passent par `markSharedLocationSeen`) note son lecteur parmi
+ * les détenteurs de l'émetteur, daté de l'instant du service (ensemble trié, empreintes HMAC, jamais
+ * d'identifiant en clair) ; un détenteur cesse de l'être sept jours après son dernier service, comme
+ * la trace sur son appareil, et l'oubli le retire de l'ensemble. L'oubli porte pour `at` l'instant de
+ * ce dernier service, jamais celui du geste. Un ami qui ne tenait rien n'apprend donc rien, et un fantôme répété ne se
  * lit qu'une fois par partage servi : l'oubli ne dit à un lecteur que ce que la règle du porteur lui
  * fait déjà voir — une trace qui disparaît (#13937, RG-07 : arbitrage écrit dans #24979).
  *
@@ -33,7 +36,7 @@ import { readerKeySecret } from '../posts/readerKey';
 import type { SharedLocationKv } from './sharedLocationKv';
 import type { SharedLocationIo } from './sharedLocationRelay';
 
-export type SharedLocationForgetStore = Pick<SharedLocationKv, 'markSeen' | 'seenAmong' | 'unmarkSeen' | 'members'>;
+export type SharedLocationForgetStore = Pick<SharedLocationKv, 'markSeen' | 'unmarkSeen' | 'members' | 'heldAt' | 'unhold'>;
 
 export type SharedLocationForgetDeps = {
   readonly store: SharedLocationForgetStore;
@@ -53,11 +56,18 @@ const heldKeyOf = (emitterId: string): string => `shared-location-held:{${lower(
 const heldMemberOf = (emitterId: string, readerId: string): string =>
   createHmac('sha256', readerKeySecret()).update(`shared-location-held:${lower(emitterId)}:${lower(readerId)}`).digest('hex');
 
-/** Un partage a servi `readerIds` : ils détiennent désormais une trace de `emitterId`, sept jours. */
-export async function noteSharedLocationHeld(store: Pick<SharedLocationKv, 'markSeen'>, emitterId: string, readerIds: readonly string[]): Promise<void> {
+/**
+ * Un service vient d'atteindre `readerIds` à `now` : ils détiennent une trace de `emitterId` datée de
+ * cet instant, et cessent d'être détenteurs sept jours après, comme la trace sur leur appareil.
+ */
+export async function noteSharedLocationHeld(store: Pick<SharedLocationKv, 'hold'>, emitterId: string, readerIds: readonly string[], now: number): Promise<void> {
   const readers = [...new Set(readerIds.map(lower))].filter((id) => id !== lower(emitterId));
   if (readers.length === 0) return;
-  await store.markSeen(heldKeyOf(emitterId), readers.map((readerId) => heldMemberOf(emitterId, readerId)), SHARED_LOCATION_LAST_SEEN_KEPT_SECONDS);
+  await store.hold(heldKeyOf(emitterId), readers.map((readerId) => heldMemberOf(emitterId, readerId)), {
+    at: now,
+    keptFrom: now - KEPT_MS,
+    ttlSeconds: SHARED_LOCATION_LAST_SEEN_KEPT_SECONDS,
+  });
 }
 
 /** La purge du compte : ceux qui détenaient sa trace et les oublis rangés chez lui partent avec lui. */
@@ -66,16 +76,21 @@ export async function purgeSharedLocationForgetKeys(store: Pick<SharedLocationKv
   await store.del(forgottenKeyOf(accountId));
 }
 
-/** Parmi `candidates`, ceux qui détiennent une trace de `emitterId`. */
-async function holdersAmong(store: SharedLocationForgetStore, emitterId: string, candidates: readonly string[]): Promise<readonly string[]> {
+type Holder = { readonly readerId: string; readonly servedAt: number };
+
+/** Parmi `candidates`, ceux qui détiennent une trace de `emitterId` servie dans les sept derniers jours, avec l'instant de ce service. */
+async function holdersAmong(store: SharedLocationForgetStore, emitterId: string, candidates: readonly string[], now: number): Promise<readonly Holder[]> {
   if (candidates.length === 0) return [];
-  const flags = await store.seenAmong(heldKeyOf(emitterId), candidates.map((readerId) => heldMemberOf(emitterId, readerId)));
-  return candidates.filter((_, index) => flags[index] === true);
+  const served = await store.heldAt(heldKeyOf(emitterId), candidates.map((readerId) => heldMemberOf(emitterId, readerId)));
+  return candidates.flatMap((readerId, index) => {
+    const servedAt = served[index];
+    return servedAt !== null && servedAt !== undefined && now - servedAt < KEPT_MS ? [{ readerId, servedAt }] : [];
+  });
 }
 
 async function remember(deps: SharedLocationForgetDeps, readerId: string, data: Forgotten): Promise<void> {
   await deps.store.markSeen(forgottenKeyOf(readerId), [sealSecret(JSON.stringify(data), forgottenContextOf(readerId))], SHARED_LOCATION_LAST_SEEN_KEPT_SECONDS);
-  await deps.store.unmarkSeen(heldKeyOf(data.userId), [heldMemberOf(data.userId, readerId)]);
+  await deps.store.unhold(heldKeyOf(data.userId), [heldMemberOf(data.userId, readerId)]);
 }
 
 const tell = (io: SharedLocationIo | undefined, readerId: string, data: Forgotten): void => {
@@ -93,11 +108,11 @@ type ForgetParams = {
   readonly live?: boolean;
 };
 
-async function readersToForget(deps: SharedLocationForgetDeps, params: ForgetParams): Promise<readonly string[]> {
+async function readersToForget(deps: SharedLocationForgetDeps, params: ForgetParams, now: number): Promise<readonly Holder[]> {
   const named = [...new Set(params.readerIds.map(lower))].filter((id) => id !== lower(params.emitterId));
-  if (params.live) return named;
+  if (params.live) return named.map((readerId) => ({ readerId, servedAt: now }));
   try {
-    return await holdersAmong(deps.store, params.emitterId, named);
+    return await holdersAmong(deps.store, params.emitterId, named, now);
   } catch (error) {
     deps.report(error);
     return [];
@@ -105,14 +120,16 @@ async function readersToForget(deps: SharedLocationForgetDeps, params: ForgetPar
 }
 
 /**
- * Chaque lecteur nommé qui détient une trace de `emitterId` l'oublie jusqu'à maintenant ; avec `live`,
- * chaque lecteur nommé (l'auteur du geste) oublie et l'apprend en direct. Ne lève jamais.
+ * Chaque lecteur nommé qui détient une trace de `emitterId` l'oublie jusqu'à l'instant de son dernier
+ * service — qu'il connaît déjà : l'oubli ne lui apprend pas QUAND le geste a eu lieu (#13937, RG-07).
+ * Avec `live`, chaque lecteur nommé (l'auteur du geste) oublie jusqu'à maintenant et l'apprend en
+ * direct. Ne lève jamais.
  */
 export async function forgetSharedLocationFor(deps: SharedLocationForgetDeps, params: ForgetParams): Promise<void> {
-  const data: Forgotten = { userId: params.emitterId, at: new Date(deps.now()).toISOString() };
-  const readers = await readersToForget(deps, params);
+  const readers = await readersToForget(deps, params, deps.now());
   await Promise.all(
-    readers.map(async (readerId) => {
+    readers.map(async ({ readerId, servedAt }) => {
+      const data: Forgotten = { userId: params.emitterId, at: new Date(servedAt).toISOString() };
       try {
         await remember(deps, readerId, data);
       } catch (error) {

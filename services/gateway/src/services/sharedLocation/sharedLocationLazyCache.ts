@@ -30,4 +30,7 @@ export const lazySharedLocationCache: SharedLocationCache = {
   seenAmong: (key, members) => kv().seenAmong(key, members),
   unmarkSeen: (key, members) => kv().unmarkSeen(key, members),
   members: (key) => kv().members(key),
+  hold: (key, members, args) => kv().hold(key, members, args),
+  heldAt: (key, members) => kv().heldAt(key, members),
+  unhold: (key, members) => kv().unhold(key, members),
 };

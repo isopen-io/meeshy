@@ -78,7 +78,7 @@ import {
 } from './sharedLocationStore';
 import { claimListOnly, claimPositionStart, type StartRefusal } from './sharedLocationStartClaim';
 import { deadlineOf, liveRecipients, recipientOf } from './sharedLocationRecipients';
-import { noteSharedLocationHeld, purgeSharedLocationForgetKeys } from './sharedLocationForget';
+import { purgeSharedLocationForgetKeys } from './sharedLocationForget';
 import { forgetSharedLocationEnds, noteSharedLocationReaderServed, noteSharedLocationReadersServed, noteSharedLocationServed, noteSharedLocationStopped, sharedLocationEndsFor } from './sharedLocationEnds';
 
 export type SharedLocationDb = PairAccessDb;
@@ -627,7 +627,6 @@ async function noteServedEnds(deps: SharedLocationRelayDeps, emitterId: string, 
     return precision ? [{ userId: readerId.toLowerCase(), endsAt: deadlineOf(state, readerId), precision }] : [];
   });
   await noteSharedLocationServed(deps.cache, emitterId, ends, deps.now()).catch(() => undefined);
-  await noteSharedLocationHeld(deps.cache, emitterId, served).catch(() => undefined);
 }
 
 /**
@@ -640,7 +639,6 @@ async function noteFreshEnds(deps: SharedLocationRelayDeps, emitterId: string, s
     const precision = recipientOf(state, readerId)?.precision;
     return precision ? [{ userId: readerId.toLowerCase(), endsAt: deadlineOf(state, readerId), precision }] : [];
   });
-  await noteSharedLocationHeld(deps.cache, emitterId, fresh).catch(() => undefined);
   if (ends.length === 0) return;
   await noteSharedLocationReadersServed(deps.cache, emitterId, ends, deps.now()).catch(() => undefined);
 }
@@ -670,7 +668,6 @@ async function notifyNewcomers(
 
 /** Un lecteur servi en cours de partage (#19202) : sa fin lui sera dite comme aux autres. Jamais bloquant. */
 async function noteReaderServedEnd(deps: SharedLocationRelayDeps, emitterId: string, state: SharedLocationState, readerId: string): Promise<void> {
-  await noteSharedLocationHeld(deps.cache, emitterId, [readerId]).catch(() => undefined);
   const precision = recipientOf(state, readerId)?.precision;
   if (!precision) return;
   await noteSharedLocationReaderServed(deps.cache, emitterId, { userId: readerId.toLowerCase(), endsAt: deadlineOf(state, readerId), precision }, deps.now()).catch(() => undefined);

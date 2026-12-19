@@ -25,6 +25,7 @@ import { lazySharedLocationCache as lazyCache } from './sharedLocationLazyCache'
 import { refreshBatteryForReaders } from '../battery/batteryDeps';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { amisAcceptes } from '../friendship';
+import { teamPeerCandidates } from '../relations/teamPeers';
 import { forgetSharedLocationBetween, forgetSharedLocationFor, type SharedLocationForgetDeps } from './sharedLocationForget';
 import {
   captureSharedLocationAccess,
@@ -185,9 +186,11 @@ export async function exportSharedLocationEndsOf(userId: string, report: (error:
  * lèvent jamais après l'écriture du compte (`setLocationGhost`).
  */
 export async function setLocationGhostAfter(params: RefreshParams, userId: string, ghost: boolean): Promise<LocationGhostState> {
-  // #24979 — à l'entrée, chaque ami qui détient une trace l'oublie ; la sortie ne la rend pas.
-  const forgotten = async (emitterId: string): Promise<void> =>
-    forgetSharedLocationFor(sharedLocationForgetDepsOf(params), { emitterId, readerIds: await amisAcceptes(params.prisma, emitterId) });
+  // #24979 — à l'entrée, chaque ami ou collègue de l'équipe (#24988) qui détient une trace l'oublie ; la sortie ne la rend pas.
+  const forgotten = async (emitterId: string): Promise<void> => {
+    const [friends, colleagues] = await Promise.all([amisAcceptes(params.prisma, emitterId), teamPeerCandidates(params.prisma, emitterId)]);
+    await forgetSharedLocationFor(sharedLocationForgetDepsOf(params), { emitterId, readerIds: [...friends, ...colleagues] });
+  };
   const state = await setLocationGhost({ db: params.prisma, relay: sharedLocationRelayDepsOf(params), report: params.report, forgotten }, userId, ghost);
   // #23174 — l'entrée en fantôme efface les dernières positions connues laissées : la sortie ne les fait pas revenir.
   if (state.ghost) await forgetKnownPositionsAfterGhostOf(params, userId);

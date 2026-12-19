@@ -60,6 +60,15 @@ export type SharedLocationKv = {
   unmarkSeen(key: string, members: readonly string[]): Promise<void>;
   /** Tous les membres d'un ensemble. */
   members(key: string): Promise<readonly string[]>;
+  /**
+   * Un ensemble TRIÉ par instant : chaque membre prend `at` pour note, ceux notés avant `keptFrom`
+   * sortent, et la clé prend `ttlSeconds` — tout en un bloc.
+   */
+  hold(key: string, members: readonly string[], args: { readonly at: number; readonly keptFrom: number; readonly ttlSeconds: number }): Promise<void>;
+  /** La note de chaque membre, `null` pour un absent. */
+  heldAt(key: string, members: readonly string[]): Promise<readonly (number | null)[]>;
+  /** Retire des membres d'un ensemble trié. */
+  unhold(key: string, members: readonly string[]): Promise<void>;
 };
 
 const CLAIM = `
@@ -138,6 +147,21 @@ export function redisSharedLocationKv(redis: Redis): SharedLocationKv {
       if (members.length > 0) await redis.srem(key, ...members);
     },
     members: (key) => redis.smembers(key),
+    hold: async (key, members, args) => {
+      if (members.length === 0) return;
+      const scored = members.flatMap((member) => [args.at, member]);
+      const result = await redis.multi().zadd(key, ...scored).zremrangebyscore(key, '-inf', `(${args.keptFrom}`).expire(key, args.ttlSeconds).exec();
+      const failure = result?.find(([error]) => error !== null)?.[0];
+      if (!result || failure) throw failure ?? new Error('shared location held set not written');
+    },
+    heldAt: async (key, members) => {
+      if (members.length === 0) return [];
+      const scores = await redis.zmscore(key, ...members);
+      return scores.map((score) => (score === null ? null : Number(score)));
+    },
+    unhold: async (key, members) => {
+      if (members.length > 0) await redis.zrem(key, ...members);
+    },
   };
 }
 
@@ -157,4 +181,7 @@ export const UNAVAILABLE_SHARED_LOCATION_KV: SharedLocationKv = {
   seenAmong: () => Promise.reject(new Error('shared location store unavailable')),
   unmarkSeen: () => Promise.reject(new Error('shared location store unavailable')),
   members: () => Promise.reject(new Error('shared location store unavailable')),
+  hold: () => Promise.reject(new Error('shared location store unavailable')),
+  heldAt: () => Promise.reject(new Error('shared location store unavailable')),
+  unhold: () => Promise.reject(new Error('shared location store unavailable')),
 };
