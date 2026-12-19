@@ -5,6 +5,11 @@ import org.junit.Test
 
 class StoryCommentsReducerTest {
 
+    private companion object {
+        const val LAUGH = "\uD83E\uDD23"
+        const val UP = "\uD83D\uDC4D"
+    }
+
     private fun base() = StoryCommentsReducer.rootsPage(
         StoryCommentsState(),
         storyPage(storyComment("r1", replyCount = 1), storyComment("r2"), next = "r2"),
@@ -65,7 +70,7 @@ class StoryCommentsReducerTest {
 
     @Test
     fun `une edition remplace la ligne en place sans perdre le coeur`() {
-        val liked = StoryCommentsReducer.beginLike(withThread(), "p1")!!
+        val liked = StoryCommentsReducer.beginReaction(withThread(), "p1", STORY_COMMENT_HEART)!!
         val next = StoryCommentsReducer.replaced(liked, storyComment("p1", parentId = "r1", content = "corrige"))
         val row = next.repliesOf("r1").single()
         assertThat(row.content).isEqualTo("corrige")
@@ -80,27 +85,68 @@ class StoryCommentsReducerTest {
 
     @Test
     fun `le coeur optimiste change le compte et refuse le double tap`() {
-        val liked = StoryCommentsReducer.beginLike(base(), "r2")!!
+        val liked = StoryCommentsReducer.beginReaction(base(), "r2", STORY_COMMENT_HEART)!!
         assertThat(liked.find("r2")!!.likedByMe).isTrue()
-        assertThat(liked.find("r2")!!.likeCount).isEqualTo(1)
-        assertThat(StoryCommentsReducer.beginLike(liked, "r2")).isNull()
-        assertThat(StoryCommentsReducer.rollbackLike(liked, "r2").find("r2")!!.likeCount).isEqualTo(0)
-        assertThat(StoryCommentsReducer.settleLike(liked, "r2").likesInFlight).isEmpty()
+        assertThat(liked.find("r2")!!.reactionCount(STORY_COMMENT_HEART)).isEqualTo(1)
+        assertThat(StoryCommentsReducer.beginReaction(liked, "r2", STORY_COMMENT_HEART)).isNull()
+        assertThat(StoryCommentsReducer.rollbackReaction(liked, "r2", STORY_COMMENT_HEART).find("r2")!!.reactionCount(STORY_COMMENT_HEART)).isEqualTo(0)
+        assertThat(StoryCommentsReducer.settleReaction(liked, "r2", STORY_COMMENT_HEART).reactionsInFlight).isEmpty()
+    }
+
+    @Test
+    fun `chaque emoji se bascule seul et se verrouille seul`() {
+        val laughed = StoryCommentsReducer.beginReaction(base(), "r2", LAUGH)!!
+        val both = StoryCommentsReducer.beginReaction(laughed, "r2", STORY_COMMENT_HEART)!!
+        val row = both.find("r2")!!
+        assertThat(row.myReactions).containsExactly(LAUGH, STORY_COMMENT_HEART)
+        assertThat(row.reactionCount(LAUGH)).isEqualTo(1)
+        assertThat(StoryCommentsReducer.beginReaction(both, "r2", LAUGH)).isNull()
+        val undone = StoryCommentsReducer.rollbackReaction(both, "r2", LAUGH)
+        assertThat(undone.find("r2")!!.myReactions).containsExactly(STORY_COMMENT_HEART)
+        assertThat(undone.find("r2")!!.reactionCount(LAUGH)).isEqualTo(0)
+        assertThat(undone.reactionsInFlight).containsExactly(StoryCommentReactionMark("r2", STORY_COMMENT_HEART))
+    }
+
+    @Test
+    fun `retirer sa reaction la retire du resume a zero`() {
+        val state = StoryCommentsReducer.rootsPage(
+            StoryCommentsState(),
+            storyPage(storyComment("r", reactions = mapOf(LAUGH to 1, STORY_COMMENT_HEART to 2), mine = setOf(LAUGH))),
+        )
+        val next = StoryCommentsReducer.beginReaction(state, "r", LAUGH)!!.find("r")!!
+        assertThat(next.reactions).containsExactly(STORY_COMMENT_HEART, 2)
+        assertThat(next.myReactions).isEmpty()
     }
 
     @Test
     fun `l'agregat du socket fait foi pour le compte sans toucher mon coeur`() {
-        val next = StoryCommentsReducer.reaction(base(), "r2", absoluteCount = 7, actorId = "autre", myId = "moi", added = true)
-        assertThat(next.find("r2")!!.likeCount).isEqualTo(7)
+        val next = StoryCommentsReducer.reaction(base(), "r2", STORY_COMMENT_HEART, absoluteCount = 7, actorId = "autre", myId = "moi", added = true)
+        assertThat(next.find("r2")!!.reactionCount(STORY_COMMENT_HEART)).isEqualTo(7)
         assertThat(next.find("r2")!!.likedByMe).isFalse()
     }
 
     @Test
+    fun `l'agregat d'un autre emoji ne touche que son compte`() {
+        val hearts = StoryCommentsReducer.reaction(base(), "r2", STORY_COMMENT_HEART, absoluteCount = 2, actorId = "autre", myId = "moi", added = true)
+        val next = StoryCommentsReducer.reaction(hearts, "r2", UP, absoluteCount = 3, actorId = "moi", myId = "moi", added = true)
+        val row = next.find("r2")!!
+        assertThat(row.reactionCount(UP)).isEqualTo(3)
+        assertThat(row.reactionCount(STORY_COMMENT_HEART)).isEqualTo(2)
+        assertThat(row.myReactions).containsExactly(UP)
+    }
+
+    @Test
     fun `ma propre reaction retiree par un autre appareil eteint mon coeur`() {
-        val liked = StoryCommentsReducer.settleLike(StoryCommentsReducer.beginLike(base(), "r2")!!, "r2")
-        val next = StoryCommentsReducer.reaction(liked, "r2", absoluteCount = 0, actorId = "moi", myId = "moi", added = false)
+        val liked = StoryCommentsReducer.settleReaction(StoryCommentsReducer.beginReaction(base(), "r2", STORY_COMMENT_HEART)!!, "r2", STORY_COMMENT_HEART)
+        val next = StoryCommentsReducer.reaction(liked, "r2", STORY_COMMENT_HEART, absoluteCount = 0, actorId = "moi", myId = "moi", added = false)
         assertThat(next.find("r2")!!.likedByMe).isFalse()
-        assertThat(next.find("r2")!!.likeCount).isEqualTo(0)
+        assertThat(next.find("r2")!!.reactionCount(STORY_COMMENT_HEART)).isEqualTo(0)
+    }
+
+    @Test
+    fun `supprimer un commentaire libere ses reactions en vol`() {
+        val pending = StoryCommentsReducer.beginReaction(base(), "r2", LAUGH)!!
+        assertThat(StoryCommentsReducer.removed(pending, "r2").reactionsInFlight).isEmpty()
     }
 
     @Test

@@ -47,7 +47,7 @@ import { listenCallEvents, type CallTransport } from './call-transport';
 import { callNoticeStore, callReactionStore, showNotice, type CallNoticeStoreApi, type CallReactionStoreApi } from './call-control-state';
 import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
 import { createEngineDepartures } from './engine-departures';
-import { createEngineQuality } from './engine-quality';
+import type { EngineQuality, EngineQualityDeps } from './engine-quality';
 import { createEngineReconnect } from './engine-reconnect';
 import { createEngineRing } from './engine-ring';
 import { armOutgoingRing, outgoingAnswered } from './engine-outgoing-ring';
@@ -88,7 +88,6 @@ export type AcceptOptions = { readonly audioOnly?: boolean; readonly micMuted?: 
 export const HEARTBEAT_INTERVAL_MS = 10_000;
 export const ENDED_SCREEN_MS = 2_500;
 export const ENDED_RETRY_SCREEN_MS = 8_000;
-export { QUALITY_INTERVAL_MS, QUALITY_REPORT_MS } from './engine-quality';
 /** Un duo dont le lien est perdu attend le retour du pair le temps de la grâce du serveur, plus une marge (#9111). */
 export const REJOIN_GIVE_UP_MS = CALL_REJOIN_GRACE_MS + 15_000;
 
@@ -150,6 +149,8 @@ export type CallEngineDeps = {
   readonly random?: () => number;
   /** Les contrôles et alertes d'un appel en cours (#24454) — un chunk à part, chargé à la demande par le navigateur. */
   readonly createExtras: (deps: EngineExtrasDeps) => EngineExtras;
+  /** La boucle de relevés d'un appel connecté, l'écoute du réseau et la reprise (#8047) — un chunk à part, chargé dès que le moteur se construit. */
+  readonly createQuality: (ctx: EngineQualityDeps) => EngineQuality;
   /** Les sous-titres d'un appel (#8048) — un chunk à part, chargé au premier besoin. */
   readonly createCaptions: (ctx: CaptionsContext) => CaptionsPort;
   /** Les effets de ma vidéo (#8442) — la caméra passe par eux avant de partir. */
@@ -481,7 +482,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     finish(reason);
   };
 
-  const quality = createEngineQuality({ deps, read, update, emit, session: () => session, stream: () => localStream });
+  const quality = deps.createQuality({ deps, read, update, emit, session: () => session, stream: () => localStream });
   const startQuality = quality.start;
 
   /** Le contrôleur des sous-titres de CET appel (#8048), construit au premier besoin : un segment, le bouton, un canal de données. */

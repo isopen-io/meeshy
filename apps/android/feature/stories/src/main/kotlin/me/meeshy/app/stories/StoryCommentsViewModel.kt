@@ -12,9 +12,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.lang.ReaderPrism
 import me.meeshy.sdk.model.ContentRemovalReason
 import me.meeshy.sdk.model.PostCommentSettings
-import me.meeshy.sdk.model.STORY_COMMENT_HEART
 import me.meeshy.sdk.model.SocketCommentReactionUpdateData
 import me.meeshy.sdk.model.StoryCommentChase
 import me.meeshy.sdk.model.StoryCommentChaseOutcome
@@ -63,6 +63,8 @@ data class StoryCommentsUiState(
     val viewerRole: String? = null,
     /** Le fil de la story est fermé (#16930) : l'hôte le pose depuis le fil épinglé ; l'auteur n'y modifie plus. */
     val commentsClosed: Boolean = false,
+    /** Le Prisme du lecteur : la piste d'un vocal de commentaire s'élit dans sa langue (#24744). */
+    val readerLanguages: List<String> = emptyList(),
 )
 
 /**
@@ -144,6 +146,7 @@ class StoryCommentsViewModel @Inject constructor(
             comments = StoryCommentsState(count = payloadCount),
             viewerId = viewer?.id,
             viewerRole = viewer?.role,
+            readerLanguages = ReaderPrism.resolve(prefs),
         )
         val id = storyId ?: return
         socialSocket.joinPostRoom(id)
@@ -172,7 +175,7 @@ class StoryCommentsViewModel @Inject constructor(
         if (page.hasMore) null else page.comments.size + page.comments.sumOf { it.replyCount }
 
     private fun List<me.meeshy.sdk.model.StoryComment>.keepLocalHearts(previous: StoryCommentsState) =
-        map { row -> previous.find(row.id)?.let { row.copy(likedByMe = row.likedByMe || it.likedByMe) } ?: row }
+        map { row -> previous.find(row.id)?.let { row.copy(myReactions = row.myReactions + it.myReactions) } ?: row }
 
     fun loadMoreRoots() {
         val id = storyId ?: return
@@ -211,17 +214,20 @@ class StoryCommentsViewModel @Inject constructor(
         }
     }
 
-    /** Cœur optimiste, anti double-tap ; le retour arrière n'a lieu que si le serveur a refusé. */
-    fun toggleLike(commentId: String) {
+    /**
+     * Une des quatre réactions (#24721), optimiste, anti double-tap PAR emoji ; le retour arrière n'a lieu que si le
+     * serveur a refusé. L'emoji voyage tel quel : le contrat `reactionSummary` ne change pas.
+     */
+    fun react(commentId: String, emoji: String) {
         val id = storyId ?: return
         var started: StoryCommentsState? = null
-        update { current -> StoryCommentsReducer.beginLike(current, commentId)?.also { started = it } ?: current }
-        val liked = started?.find(commentId)?.likedByMe ?: return
+        update { current -> StoryCommentsReducer.beginReaction(current, commentId, emoji)?.also { started = it } ?: current }
+        val mine = started?.find(commentId)?.let { emoji in it.myReactions } ?: return
         viewModelScope.launch {
-            val result = guarded { if (liked) repository.like(id, commentId) else repository.unlike(id, commentId) }
+            val result = guarded { if (mine) repository.like(id, commentId, emoji) else repository.unlike(id, commentId, emoji) }
             update {
-                if (result is NetworkResult.Success) StoryCommentsReducer.settleLike(it, commentId)
-                else StoryCommentsReducer.rollbackLike(it, commentId)
+                if (result is NetworkResult.Success) StoryCommentsReducer.settleReaction(it, commentId, emoji)
+                else StoryCommentsReducer.rollbackReaction(it, commentId, emoji)
             }
         }
     }
@@ -468,10 +474,10 @@ class StoryCommentsViewModel @Inject constructor(
     }
 
     private fun onReaction(event: SocketCommentReactionUpdateData, added: Boolean) {
-        if (!isViewing(event.postId) || event.emoji != STORY_COMMENT_HEART) return
+        if (!isViewing(event.postId)) return
         val count = event.aggregation?.count ?: return
         val me = sessionRepository.currentUser.value?.id
-        update { StoryCommentsReducer.reaction(it, event.commentId, count, event.userId, me, added) }
+        update { StoryCommentsReducer.reaction(it, event.commentId, event.emoji, count, event.userId, me, added) }
     }
 
     override fun onCleared() {

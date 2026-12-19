@@ -55,7 +55,11 @@ extension FocalRow {
             // message précis du groupe reste possible via la magnification
             // (`focusStrip`, `onSetActiveDisplayLanguage`) ou le long-press.
             if let translation = content.translation, !content.requiresVeil, input.carriesGroupLanguageFlags {
-                plainLanguageFlags(translation)
+                HStack(spacing: MeeshySpacing.xs) {
+                    plainLanguageFlags(translation)
+                    translationDoor
+                }
+                .padding(.vertical, -FocalMetrics.Row.flagLineTuck)
             }
             if mountsReactions {
                 BubbleReactionsOverlay(
@@ -110,6 +114,24 @@ extension FocalRow {
         let kept = Array(ordered.prefix(limit))
         guard !kept.contains(where: { $0.lowercased() == activeLangCode.lowercased() }) else { return kept }
         return [activeLangCode] + kept.dropLast()
+    }
+
+    /// Les drapeaux, puis l'icône « traduire » (#24725).
+    ///
+    /// L'icône n'a PAS d'horloge à elle : elle passe par `FocalRevealedDetail`,
+    /// la fenêtre qui montre déjà l'heure et les coches pendant le défilement et
+    /// les efface `lingerMs` après. Elle paraît et s'efface donc exactement avec
+    /// elles, et au repos elle ne se touche pas. Son toucher ouvre la vue Langue,
+    /// comme l'icône de la bande du message magnifié.
+    ///
+    /// Le groupe se pose sur la hauteur du dessin (`flagLineTuck`) : la cible de
+    /// 22 pt des drapeaux déborde dans les marges de la rangée, sans en sortir.
+    @ViewBuilder
+    private var translationDoor: some View {
+        if let showTranslation = actions.onShowTranslationDetail {
+            let messageId = content.messageId
+            FocalRevealedDetail { FocalTranslationDoor(accentColor: input.accentHex) { showTranslation(messageId) } }
+        }
     }
 
     /// Les drapeaux d'une rangée ORDINAIRE — trois au plus.

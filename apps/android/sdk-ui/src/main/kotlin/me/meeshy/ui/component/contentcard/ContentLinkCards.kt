@@ -58,6 +58,12 @@ public interface ContentLinkCards {
     public fun viewsOpenViewers(card: ContentCard): Boolean = false
 
     /**
+     * Le lecteur est l'AUTEUR du contenu lié : lui seul voit son nombre de vues sur la carte (#24747). Par défaut non —
+     * un hôte qui ne sait pas qui lit ne le montre à personne.
+     */
+    public fun showsViews(card: ContentCard): Boolean = false
+
+    /**
      * « Envoyer » (#21338) : la vue d'envoi Meeshy du contenu, d'où l'on partage aussi hors de Meeshy, enregistre et
      * copie. La carte n'a plus de bouton copier.
      */
@@ -131,7 +137,8 @@ private fun LiveContentLinkCard(
     val memory by cards.gestures.collectAsStateWithLifecycle()
     var showsViewers by rememberSaveable(card.postId) { mutableStateOf(false) }
     val viewersSheet = LocalContentCardViewersSheet.current
-    val opensViewers = viewersSheet != null && cards.viewsOpenViewers(card)
+    val showsViews = cards.showsViews(card)
+    val opensViewers = showsViews && viewersSheet != null && cards.viewsOpenViewers(card)
     ContentLinkCardView(
         card = card,
         onOpen = { cards.open(card, target) },
@@ -145,6 +152,7 @@ private fun LiveContentLinkCard(
         onToggleLike = { cards.toggleLike(card) },
         onToggleBookmark = { cards.toggleBookmark(card) },
         onSend = { cards.send(card) },
+        showsViews = showsViews,
     )
     if (showsViewers && viewersSheet != null) viewersSheet(card, accentHex) { showsViewers = false }
 }

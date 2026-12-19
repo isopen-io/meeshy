@@ -540,6 +540,10 @@ struct FocalRowActions {
     /// affordance supplémentaire vers le menu existant, jamais une seconde
     /// liste d'actions.
     var onMore: ((String) -> Void)?
+    /// La baguette en face de l'auteur (#24725) : Imager, Répondre, Transférer,
+    /// tels que le menu du message les offre (`FocalAuthorWand.entries`). Vide
+    /// hors tête de groupe et hors fil : la baguette ne se monte pas.
+    var wandActions: [MessageEditMenuAction] = []
     var onViewStory: ((String) -> Void)?
     var onCallBack: ((String) -> Void)?
     var onLongPressCallDetail: ((String) -> Void)?
