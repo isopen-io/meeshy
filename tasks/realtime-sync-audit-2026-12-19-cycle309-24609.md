@@ -127,6 +127,33 @@ de 30 s — pour cette seule ligne, les deux autres remplacements restant verts.
 Ce qui a tranché « mon lot » contre « l'arbre » : le rejeu de la version de `dev`
 du **même fichier**, en une commande.
 
+**Et la CI m'a attrapé une SECONDE fois, sur la même erreur, après que la leçon
+était écrite.** `check-join-first-screen` est vert en local (54 invariants) et
+rouge en CI — *« l'action primaire fait au moins 44 px (obtenu 43) »* — pour le
+même remplacement de délai. La leçon avait une moitié manquante, que seule la CI
+pouvait dire : **une machine de CI est plus lente que nos conteneurs**, donc un
+délai suffisant ici peut être court là-bas. Un remplacement de délai vérifié en
+local n'est pas vérifié.
+
+### Ce que le verdict a rendu, et à qui chaque rouge appartient
+
+`PR_CI_GEL` étant à `true`, aucun événement `pull_request` ne produit de verdict
+dans ce dépôt depuis le 2026-12-18 21:26 — **tous les runs de PR sont `skipped`**,
+« Verdict CI » compris, et `pr-verte.mjs` rend donc `3` sur chacune. Le verdict de
+ce lot vient d'un `workflow_dispatch` (run 50425149112), qui n'est pas un
+`pull_request` et démarre.
+
+| rouge | à qui |
+|---|---|
+| `check-join-first-screen` (tranche 3) | **à ce lot** — corrigé par `be90d56ca` |
+| `Qualité TS` : `call_engine 16.19 > 16`, `call_overlay 21.03 > 21` | **hérité** — ce lot ne touche aucun fichier hors `apps/web/scripts/` et `tasks/`, et la mesure locale rend les mêmes deux dépassements sur l'arbre fusionné ⇒ **#24755** |
+| tranches 1 et 3 : *« l'appel se connecte au pair »* rompu | **hérité** — les cinq gardes d'appel sont verts en local (182, 408, 132, 20, 231) ⇒ **#24759** |
+| tranche 4 : longues images, frappe, recalculs de style | **hérité** — aucun code d'application dans ce lot |
+
+**Cette PR ne peut donc pas rendre un vert complet avant #24755 et #24759.** Elle
+reste ouverte ; je ne fusionne pas sur un verdict partiel, le soir même où
+j'écris la leçon de ce que coûte une fusion sans verdict.
+
 ### Preuve
 
 | mesure | résultat |

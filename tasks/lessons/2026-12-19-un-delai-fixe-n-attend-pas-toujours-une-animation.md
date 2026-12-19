@@ -45,6 +45,23 @@ L'ordre importe : l'ajout ne peut rien casser (la mise au repos ne fait
 qu'attendre), le retrait le peut. Dans ce lot, l'ajout seul aurait suffi aux
 trois, et seul le gate rejoué a distingué les cas.
 
+### La moitié que seule la CI pouvait dire
+
+Le remède ci-dessus a été écrit après `check-feed-disc`, puis **la CI a attrapé le
+même défaut une seconde fois**, dans le même lot : `check-join-first-screen` est
+vert en local (54 invariants) et rouge en CI — *« l'action primaire fait au moins
+44 px (obtenu 43) »* — pour un `waitForTimeout(350)` remplacé.
+
+> **Une machine de CI est plus lente que nos conteneurs**, donc un délai
+> suffisant en local peut être court là-bas. **Un remplacement de délai vérifié
+> en local n'est pas vérifié.** Le gate rejoué chez soi ne tranche que le sens
+> « j'ai cassé quelque chose de visible ici » ; il ne dit rien du sens
+> « j'ai retiré une marge dont une machine plus lente avait besoin ».
+
+C'est pourquoi la règle se lit « AJOUTER », sans exception praticable : la
+condition qui autoriserait le retrait — *savoir ce que le délai attendait
+d'autre* — ne se vérifie pas sur la machine qui a le plus de marge.
+
 ### Ce qui l'a attrapé
 
 Le gate lui-même, joué dans un vrai navigateur, **et le rejeu de la version de
