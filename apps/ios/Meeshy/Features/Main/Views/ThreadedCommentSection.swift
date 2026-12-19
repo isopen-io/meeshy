@@ -35,15 +35,14 @@ struct ThreadedCommentSection: View {
     /// Édite un commentaire (contenu + effets visuels). Même règle
     /// d'éligibilité que la suppression : auteur uniquement.
     var onEditComment: ((FeedComment) -> Void)? = nil
-    /// Demande la traduction d'un commentaire vers la langue préférée du
-    /// lecteur — câblé par l'hôte (sheet / détail) vers le endpoint on-demand.
-    var onRequestTranslation: ((FeedComment) -> Void)? = nil
+    /// Demande la traduction d'un commentaire vers la langue choisie dans sa
+    /// feuille des traductions — câblé par l'hôte (sheet / détail) vers le
+    /// endpoint on-demand.
+    var onRequestTranslation: ((FeedComment, String) -> Void)? = nil
     var moodEmoji: String? = nil
     var storyState: StoryRingState = .none
-    var presenceState: PresenceState? = nil
     var replyMoodResolver: ((String) -> String?)? = nil
     var replyStoryResolver: ((String) -> StoryRingState)? = nil
-    var replyPresenceResolver: ((String) -> PresenceState?)? = nil
     /// Vrai quand le serveur a d'autres pages de réponses au-delà de celles
     /// chargées (le endpoint replies est paginé à 20). Affiche le bouton
     /// « Voir plus de réponses » en bas du fil déplié.
@@ -92,10 +91,9 @@ struct ThreadedCommentSection: View {
             onDeleteComment: deleteHandler(for: reply),
             onRemoveComment: removeHandler(for: reply),
             onEditComment: editHandler(for: reply), commentsClosed: commentsClosed,
-            onRequestTranslation: onRequestTranslation.map { handler in { handler(reply) } },
+            onRequestTranslation: onRequestTranslation.map { handler in { handler(reply, $0) } },
             moodEmoji: replyMoodResolver?(reply.authorId),
             storyState: replyStoryResolver?(reply.authorId) ?? .none,
-            presenceState: replyPresenceResolver?(reply.authorId) ?? nil,
             threadRoot: comment,
             threadReplies: replies,
             post: post
@@ -132,12 +130,11 @@ struct ThreadedCommentSection: View {
                 onDeleteComment: deleteHandler(for: comment),
                 onRemoveComment: removeHandler(for: comment),
                 onEditComment: editHandler(for: comment), commentsClosed: commentsClosed,
-                onRequestTranslation: onRequestTranslation.map { handler in { handler(comment) } },
+                onRequestTranslation: onRequestTranslation.map { handler in { handler(comment, $0) } },
                 showSeeReplies: showSeeReplies,
                 onSeeReplies: { onToggleThread() },
                 moodEmoji: moodEmoji,
                 storyState: storyState,
-                presenceState: presenceState,
                 threadReplies: replies,
                 post: post
             )

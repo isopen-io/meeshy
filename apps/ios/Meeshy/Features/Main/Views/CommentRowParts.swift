@@ -2,48 +2,27 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// **The header of a comment row** — author, translation, time — one layout
-/// for the post sheet, the post detail and the story viewer (#13133). A served
-/// translation shows the original / translated chip pair; otherwise the host
-/// may offer "Translate". Only the look (author styling, separators, time
-/// format) follows the surface.
-struct CommentAuthorHeader<Author: View, Offer: View, Time: View>: View {
-    let comment: FeedComment
-    let readerLanguages: [String]
-    @Binding var showOriginal: Bool
-    let metrics: LanguageFlagChip.Metrics
+/// **The author tier of a comment row** (#24936) — the avatar, then the name
+/// with « … » at the trailing edge of the same line, and the meta line (time ·
+/// flags · translate) under the name. One layout for the post sheet, the post
+/// detail and the story viewer; only the look follows the surface.
+struct CommentIdentityLine<Avatar: View, Slot: View, Meta: View>: View {
     let spacing: CGFloat
-    let separatorFont: Font
-    let separatorColor: Color
-    let time: Time
-    /// La ligne ne prend que la hauteur de son texte (#24713) : les puces de
-    /// langue et « Traduire » gardent leur zone de toucher, qui déborde sans
-    /// pousser le texte du commentaire.
-    var hugsText = false
-    /// Les langues suivent l'auteur (défaut). La rangée du fil les pose AVANT
-    /// les réactions (#24827) et passe `false` : l'en-tête ne garde alors que
-    /// l'auteur et l'heure.
-    var showsLanguages = true
-    @ViewBuilder let author: () -> Author
-    @ViewBuilder let translationOffer: () -> Offer
+    @ViewBuilder let avatar: () -> Avatar
+    @ViewBuilder let slot: (CommentRowAnatomy.Slot) -> Slot
+    @ViewBuilder let meta: () -> Meta
 
     var body: some View {
-        HStack(spacing: spacing) {
-            author()
-            if showsLanguages {
-                CommentLanguageBlock(comment: comment, readerLanguages: readerLanguages, showOriginal: $showOriginal,
-                                     metrics: metrics, hugsText: hugsText,
-                                     leadingSeparator: { separator }, translationOffer: translationOffer)
+        HStack(alignment: .center, spacing: spacing) {
+            avatar()
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: MeeshySpacing.xs) {
+                    ForEach(CommentRowAnatomy.nameLine, id: \.self) { slot($0) }
+                }
+                meta()
             }
-            separator
-            time
         }
     }
-
-    private var separator: some View {
-        MetaSeparator().font(separatorFont).foregroundStyle(separatorColor)
-    }
-
 }
 
 /// La ligne fine d'un commentaire (#24713) : ce qu'une zone de toucher de
@@ -55,35 +34,136 @@ enum CommentLine {
     }
 }
 
-/// **Le bloc des langues d'un commentaire** (#13133, #24827) — la paire de
-/// puces quand une traduction est servie, sinon le drapeau d'origine et
-/// « Traduire ». UNE loi, que l'en-tête pose après l'auteur et que la rangée du
-/// fil pose juste avant les réactions.
-struct CommentLanguageBlock<Separator: View, Offer: View>: View {
+/// **The meta line of a comment** (#24936) — the time, a dot, the language
+/// flags drawn close together, then the translate icon LAST, which opens the
+/// comment's translation sheet. The flags still switch between the original
+/// and the translation in one touch; the sheet picks any other language or
+/// asks for it.
+struct CommentMetaLine<Time: View>: View {
     let comment: FeedComment
     let readerLanguages: [String]
     @Binding var showOriginal: Bool
+    @Binding var chosenLanguage: String?
     let metrics: LanguageFlagChip.Metrics
-    var hugsText = false
-    @ViewBuilder let leadingSeparator: () -> Separator
-    @ViewBuilder let translationOffer: () -> Offer
+    let separatorFont: Font
+    let separatorColor: Color
+    let time: Time
+    let onOpenTranslations: (() -> Void)?
+
+    /// Deux drapeaux resserrés : la zone sensible garde sa hauteur, sa largeur
+    /// suit le glyphe.
+    static var flagHitWidth: CGFloat { 24 }
 
     var body: some View {
-        if comment.hasServedTranslation {
-            leadingSeparator()
-            HStack(spacing: MeeshySpacing.xs) {
-                CommentTranslationToggle(comment: comment, readerLanguages: readerLanguages,
-                                         showOriginal: $showOriginal, metrics: metrics)
+        let origin = comment.originalLanguage.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+        HStack(spacing: MeeshySpacing.xs) {
+            ForEach(CommentRowAnatomy.metaLine(showsFlags: origin != nil, showsTranslate: onOpenTranslations != nil),
+                    id: \.self) { slot in
+                switch slot {
+                case .time: time
+                case .dot: MetaSeparator().font(separatorFont).foregroundStyle(separatorColor)
+                case .flags: origin.map { flags(origin: $0) }
+                case .translate: translateIcon
+                default: EmptyView()
+                }
             }
-            .padding(.vertical, hugsText ? -CommentLine.trim(forHitSide: metrics.hitSide) : 0)
-        } else {
-            if let origin = comment.originalLanguage, !origin.isEmpty {
-                leadingSeparator()
+        }
+    }
+
+    @ViewBuilder
+    private func flags(origin: String) -> some View {
+        let translated = CommentTranslationChoice.translatedLanguage(of: comment, chosen: chosenLanguage,
+                                                                      readerLanguages: readerLanguages)
+        HStack(spacing: 0) {
+            if let translated {
+                LanguageFlagChip(code: origin, isActive: showOriginal, metrics: metrics,
+                                 hitWidth: Self.flagHitWidth) { select(original: true) }
+                LanguageFlagChip(code: translated, isActive: !showOriginal, metrics: metrics,
+                                 hitWidth: Self.flagHitWidth) { select(original: false) }
+            } else {
                 CommentLanguageFlag(code: origin, metrics: metrics)
             }
-            translationOffer()
-                .padding(.vertical, hugsText ? -CommentLine.trim(forHitSide: MeeshyControlSize.tapTarget) : 0)
         }
+        .padding(.vertical, -CommentLine.trim(forHitSide: metrics.hitSide))
+    }
+
+    private var translateIcon: some View {
+        TranslationsBadge(metrics: metrics, action: onOpenTranslations)
+            .padding(.vertical, -CommentLine.trim(forHitSide: metrics.hitSide))
+    }
+
+    private func select(original: Bool) {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { showOriginal = original }
+    }
+}
+
+/// **The action tier of a comment** (#24936) — the reactions on the leading
+/// edge; Reply with its legend, « See » when replies are hidden, then the wand
+/// on the trailing edge. At accessibility text sizes the trailing group moves
+/// under the reactions instead of squeezing them.
+struct CommentActionLine<Slot: View>: View {
+    let showsSeeReplies: Bool
+    @ViewBuilder let slot: (CommentRowAnatomy.Slot) -> Slot
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 0) {
+                leading
+                trailing
+            }
+        } else {
+            HStack(spacing: MeeshySpacing.xs) {
+                leading
+                Spacer(minLength: MeeshySpacing.xs)
+                trailing
+            }
+        }
+    }
+
+    private var leading: some View {
+        HStack(spacing: 0) {
+            ForEach(CommentRowAnatomy.leadingActions, id: \.self) { slot($0) }
+        }
+    }
+
+    private var trailing: some View {
+        HStack(spacing: MeeshySpacing.xs) {
+            ForEach(CommentRowAnatomy.trailingActions(showsSeeReplies: showsSeeReplies), id: \.self) { slot($0) }
+        }
+    }
+}
+
+/// **Reply, with its legend** (#24936) — the arrow, the word, and for a root
+/// the count of its replies. The host gives the spoken words: a post comment
+/// and a story comment do not say it the same way.
+struct CommentReplyButton: View {
+    let legend: String
+    let count: Int?
+    let tint: Color
+    let glyphSize: CGFloat
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: MeeshySpacing.xxs) {
+                Image(systemName: "arrowshape.turn.up.left")
+                    .font(MeeshyFont.relative(glyphSize))
+                Text(legend)
+                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
+                    .lineLimit(1)
+                if let count, count > 0 {
+                    Text(LocalizedNumber.exact(count))
+                        .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
+                        .monospacedDigit()
+                }
+            }
+            .fixedSize()
+            .foregroundStyle(tint)
+            .frame(minHeight: 44)
+            .meeshyTouchMargin(horizontal: MeeshySpacing.sm)
+        }
+        .buttonStyle(.plain)
     }
 }
 

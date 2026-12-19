@@ -57,7 +57,7 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
     /// Les lignes de commentaire nomment la langue SERVIE (#11875) — l'aperçu
     /// du fil directement, les lignes de post et de story par la bascule
     /// partagée (#13133), dont `FeedCommentTranslationDisplayTests` prouve la règle.
-    /// Les deux lignes montent l'en-tête commun `CommentAuthorHeader`, qui porte la bascule.
+    /// Les deux lignes montent la ligne méta commune `CommentMetaLine`, qui porte la bascule (#24936).
     private static let commentChips = ["Main/Views/FeedPostCard+CommentsPreview.swift"]
     private static let sharedToggleRows = ["Stories/Views/StoryCommentRowView.swift", "Main/Views/CommentRowView.swift"]
     private static let sharedCommentHeader = "Main/Views/CommentRowParts.swift"
@@ -123,13 +123,13 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
                            "\(path) : une seule langue ne descend pas le Prisme")
         }
         for path in Self.sharedToggleRows {
-            XCTAssertTrue(try source(path).contains("CommentAuthorHeader("),
-                          "\(path) : la ligne monte l'en-tête commun qui porte la bascule")
+            XCTAssertTrue(try source(path).contains("CommentMetaLine("),
+                          "\(path) : la ligne monte la ligne méta commune qui porte la bascule")
         }
-        XCTAssertTrue(try source(Self.sharedCommentHeader).contains("CommentTranslationToggle("),
-                      "\(Self.sharedCommentHeader) : la puce passe par la bascule partagée")
-        XCTAssertTrue(try source("Main/Components/LanguageFlagChip.swift").contains("translatedChipLanguage(readerLanguages:"),
-                      "la bascule partagée nomme la langue servie")
+        XCTAssertTrue(try source(Self.sharedCommentHeader).contains("CommentTranslationChoice.translatedLanguage("),
+                      "\(Self.sharedCommentHeader) : la puce passe par la loi partagée")
+        XCTAssertTrue(try source("Main/Views/CommentRowAnatomy.swift").contains("translatedChipLanguage(readerLanguages:"),
+                      "la loi partagée nomme la langue servie")
     }
 
     /// Aucun site de l'app, hors composition déclarée, ne lit les défauts de

@@ -119,8 +119,9 @@ final class AvatarContextTests: XCTestCase {
         XCTAssertFalse(AvatarContext.storyViewer.showsStoryRing)
     }
 
-    func test_showsStoryRing_falseForPostComment() {
-        XCTAssertFalse(AvatarContext.postComment.showsStoryRing)
+    /// #24936 — l'auteur d'un commentaire porte son anneau comme partout ailleurs.
+    func test_showsStoryRing_trueForPostComment() {
+        XCTAssertTrue(AvatarContext.postComment.showsStoryRing)
     }
 
     func test_showsStoryRing_falseForPostReaction() {
@@ -149,8 +150,9 @@ final class AvatarContextTests: XCTestCase {
         XCTAssertTrue(AvatarContext.recentParticipant.showsMoodBadge)
     }
 
-    func test_showsMoodBadge_falseForPostComment() {
-        XCTAssertFalse(AvatarContext.postComment.showsMoodBadge)
+    /// #24936 — l'auteur d'un commentaire porte son humeur comme partout ailleurs.
+    func test_showsMoodBadge_trueForPostComment() {
+        XCTAssertTrue(AvatarContext.postComment.showsMoodBadge)
     }
 
     func test_showsMoodBadge_falseForUserListItem() {
