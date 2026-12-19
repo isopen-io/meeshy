@@ -37,6 +37,7 @@ import { SystemNotice } from './system-notice';
 import { linkRenderingOf } from '@/lib/view/sender-links';
 import { callNoticeTarget } from '@/lib/calls/call-notice';
 import { carriesExternalOrigin } from '@/lib/view/content-origin';
+import { messageTextScaleStyle } from '@/lib/view/message-text-scale';
 import {
   Badges,
   Check,
@@ -472,6 +473,7 @@ export function Bubble({
               text={text}
               lang={rendered.language}
               className="text-bubble leading-[1.35] whitespace-pre-wrap"
+              style={messageTextScaleStyle(message.effectFlags)}
               mentions={message.validatedMentions}
               trackingLinks={message.trackingLinks}
               links={links}

@@ -26,7 +26,9 @@ import { copiedStickerPick } from '@/lib/stickers/copied-sticker';
 import type { CameraEngine } from '@/lib/stories/studio-camera-engine';
 import type { StudioRetouchDeps } from '@/lib/stories/studio-retouch';
 import type { MentionSource } from '@/lib/view/mention-source';
+import { commentFieldScaleStyle } from '@/lib/view/comment-text-scale';
 import { useMentionField } from '@/lib/view/use-mention-field';
+import { useSendScalePress } from '@/lib/view/use-send-scale-press';
 import { recordingSupported, useRecorder, type RecorderEngine, type RecorderStatus } from '@/lib/view/use-recorder';
 
 /**
@@ -130,11 +132,14 @@ const MIC_NOTICE: Readonly<Partial<Record<RecorderStatus, InterfaceCatalogKey>>>
   unsupported: 'composer.mic.unavailable',
 };
 
+/** Le palier de taille choisi par le glissé sur Envoyer (#23153) — 0 : la taille du lecteur. */
+export type CommentSendScale = { readonly textScaleStep: number };
+
 export type CommentComposerProps = {
   readonly language: InterfaceLanguage;
   /** Le texte, et les photos, GIF, vidéos et sons joints — vocal compris (#9167, #9318) — l'hôte les téléverse
    * (`uploadContext: comment`) avant de les envoyer dans `attachmentIds`. */
-  readonly onSend: (content: string, pending: readonly PendingAttachment[], report: CommentUploadReport) => Promise<CommentComposerResult>;
+  readonly onSend: (content: string, pending: readonly PendingAttachment[], report: CommentUploadReport, sent?: CommentSendScale) => Promise<CommentComposerResult>;
   /** Absent ⇒ le composeur laisse place à une invitation à se connecter :
    * `POST /posts/:postId/comments` exige un `registeredUser` (`comments.ts:184`),
    * donc un champ offert à un visiteur anonyme serait un contrôle qui ment. */
@@ -303,7 +308,10 @@ export function CommentComposer({
      ajoute À LA VOLÉE (#9318, miroir `sendRecordingNow` du fil) : il part avec
      le texte et le plateau, d'un seul geste. */
   const [sentCount, setSentCount] = useState(0);
-  const submit = useCallback(async (recorded: PendingAttachment | null = null) => {
+  /* L'APERÇU DE LA TAILLE (#23153) : le glissé sur Envoyer la prévisualise dans le champ, au facteur DEMI d'un
+     commentaire — ce qui se lira dans la rangée. */
+  const [scaleStep, setScaleStep] = useState(0);
+  const submit = useCallback(async (recorded: PendingAttachment | null = null, textScaleStep = 0) => {
     const content = text.trim();
     const base = pending;
     const pieces = recorded === null ? base : withCommentPiece(base, recorded);
@@ -315,8 +323,12 @@ export function CommentComposer({
        donc le brouillon RESTE, en vol, jusqu'à l'issue. */
     if (pieces.length === 0) setText('');
     else setUploading(new Map(pieces.map((piece) => [piece.localId, 0])));
-    const result = await onSend(content, pieces, (localId, fraction) =>
-      setUploading((current) => (current === null ? current : new Map(current).set(localId, Math.min(1, Math.max(0, fraction))))),
+    setScaleStep(0);
+    const result = await onSend(
+      content,
+      pieces,
+      (localId, fraction) => setUploading((current) => (current === null ? current : new Map(current).set(localId, Math.min(1, Math.max(0, fraction))))),
+      { textScaleStep },
     );
     setUploading(null);
     if (result.ok) {
@@ -403,6 +415,16 @@ export function CommentComposer({
     setPending(accepted.list);
     setNotice(accepted.refusal === undefined ? null : { text: refusalText(language, accepted.refusal), issue: 'refused' });
   };
+
+  /* LE GESTE D'ENVOYER (#23153, iOS `ComposerSendButton` en `mode: .comment`) — le même que celui du fil : toucher
+     envoie, appui bref puis glissé vertical règle la taille, lâcher envoie. */
+  const sendPress = useSendScalePress({
+    scales: text.trim() !== '' && !sending,
+    keepsFieldFocus: false,
+    hint: translate(language, 'composer.line.send.scale'),
+    onPreview: setScaleStep,
+    onSend: (step) => void submit(null, step ?? 0),
+  });
 
   if (!canWrite) {
     return (
@@ -593,6 +615,7 @@ export function CommentComposer({
           background: 'var(--color-ios-card)',
           color: 'var(--color-ios-ink)',
           outlineColor: 'var(--color-ios-brand)',
+          ...commentFieldScaleStyle(scaleStep),
         }}
       />
       </div>
@@ -600,12 +623,15 @@ export function CommentComposer({
         type="submit"
         data-comment-send
         disabled={vide || sending}
+        {...sendPress.handlers}
         aria-label={translate(language, 'comments.send')}
+        {...sendPress.aria}
         className="relative grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{
           backgroundColor: 'var(--color-ios-card)',
           width: 44,
           height: 44,
+          touchAction: 'none',
           color: vide || sending ? 'var(--color-ios-ink-3)' : 'var(--color-ios-on-brand)',
           outlineColor: 'var(--color-ios-brand)',
         }}
