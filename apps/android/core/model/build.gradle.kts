@@ -5,6 +5,7 @@ plugins {
 }
 
 apply(from = rootProject.file("gradle/call-frames-catalogue.gradle.kts"))
+apply(from = rootProject.file("gradle/source-guard-inputs.gradle.kts"))
 
 android {
     namespace = "me.meeshy.core.model"

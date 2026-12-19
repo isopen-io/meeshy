@@ -1,16 +1,40 @@
 import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import { LARGE_TITLE_SLOT, LargeTitle } from './large-title';
 import { LIST_HEADER_DOORS, LIST_TITLE } from './list-header';
-import { RailTitleSlot } from './rail-title-slot';
-import type { StoryRailProps } from './story-rail';
 
-/* Le rail n'est monté qu'épinglé : au repos, ses props ne sont jamais lues. */
-const UNREAD_RAIL = {} as StoryRailProps;
+/**
+ * **LE GRAND TITRE NE CÈDE SA PLACE À RIEN** (#24573, directive porteur du
+ * 2026-12-18 : « la barre header où on lit Chats et Feeds avec les boutons à
+ * droite doit toujours rester visible »). Ce composant n'a plus d'état : il ne
+ * reçoit ni `pinned` ni le corpus du rail, donc il ne peut ni s'effacer ni
+ * quitter l'arbre d'accessibilité. La bande compacte a sa rangée
+ * (`pinned-rail-band.tsx`).
+ */
+describe('le grand titre reste lisible et annoncé (#24573)', () => {
+  test('ni opacité, ni aria-hidden, ni inert : rien ne l’efface', () => {
+    const html = renderToStaticMarkup(<LargeTitle title="Chats" />);
+    expect(html).toMatch(/<h1[^>]*>Chats<\/h1>/);
+    expect(html).not.toContain('aria-hidden');
+    expect(html).not.toContain('inert');
+    expect(html).not.toContain('opacity');
+  });
+
+  test('aucun rail dans le créneau du titre', () => {
+    const html = renderToStaticMarkup(<LargeTitle title="Chats" />);
+    expect(html).not.toContain('data-rail');
+  });
+
+  test('le créneau garde la hauteur des portes : la rangée d’en-tête ne change pas de hauteur', () => {
+    expect(LARGE_TITLE_SLOT).toBe(44);
+    expect(renderToStaticMarkup(<LargeTitle title="Chats" />)).toMatch(new RegExp(`data-title-slot[^>]*min-height:${LARGE_TITLE_SLOT}px`));
+  });
+});
 
 describe('le grand titre rétrécit plutôt que de se couper (#9221)', () => {
   test('comme `minimumScaleFactor(0.55)` iOS : la taille suit la place et la longueur du titre, de 55 % à 100 % du grand titre', () => {
-    const html = renderToStaticMarkup(<RailTitleSlot title="Meeshy Chats" pinned={false} railProps={UNREAD_RAIL} />);
+    const html = renderToStaticMarkup(<LargeTitle title="Meeshy Chats" />);
     expect(html).toMatch(/data-title-slot[^>]*container-type:inline-size/);
     expect(html).toContain('--title-chars:12');
     expect(html).toContain(
@@ -27,7 +51,7 @@ describe('le grand titre rétrécit plutôt que de se couper (#9221)', () => {
      plus large mesuré. */
   test('la chasse estimée couvre le gras le plus large mesuré : le titre rétrécit au lieu de se couper', () => {
     const MEASURED_BOLD_EM_PER_CHAR = 0.582;
-    const html = renderToStaticMarkup(<RailTitleSlot title="Meeshy Chats" pinned={false} railProps={UNREAD_RAIL} />);
+    const html = renderToStaticMarkup(<LargeTitle title="Meeshy Chats" />);
     const estimate = Number(/var\(--title-chars\) \* ([\d.]+)\)/.exec(html)?.[1]);
     expect(estimate).toBeGreaterThanOrEqual(MEASURED_BOLD_EM_PER_CHAR);
   });
@@ -55,7 +79,7 @@ describe('« Chats » tient à côté des quatre portes de l’en-tête (#21315,
   const fontSize = (slot: number, title: string, estimate: number): number =>
     Math.min(LARGE_TITLE_PX, Math.max(LARGE_TITLE_PX * 0.55, slot / (title.length * estimate)));
   const estimateOf = (title: string): number => {
-    const html = renderToStaticMarkup(<RailTitleSlot title={title} pinned={false} railProps={UNREAD_RAIL} />);
+    const html = renderToStaticMarkup(<LargeTitle title={title} />);
     expect(html).toContain(`--title-chars:${title.length}`);
     return Number(/var\(--title-chars\) \* ([\d.]+)\)/.exec(html)?.[1]);
   };

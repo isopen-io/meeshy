@@ -154,13 +154,25 @@ final class AvatarPresenceDotTests: XCTestCase {
         XCTAssertEqual(AvatarPresenceDot.presence(.online).diameter(avatarSize: 44) / 44, 0.26, accuracy: 0.001)
     }
 
-    func test_centerOffset_withoutRing_putsTheDotCentreOnTheCircleAt45Degrees() {
-        assertCentreOnCircle(avatarSize: 44, frameSize: 44, dot: AvatarPresenceDot.here.diameter(avatarSize: 44))
-        assertCentreOnCircle(avatarSize: 28, frameSize: 28, dot: AvatarPresenceDot.presence(.online).diameter(avatarSize: 28))
+    func test_presenceCentre_isOnTheFootprintCircleAt45Degrees_whateverTheDot() {
+        assertCentreOnCircle(footprint: 44)
+        assertCentreOnCircle(footprint: 28)
+        assertCentreOnCircle(footprint: 88)
     }
 
-    func test_centerOffset_withStoryRing_putsTheDotCentreOnTheCircleAt45Degrees() {
-        assertCentreOnCircle(avatarSize: 44, frameSize: 50, dot: AvatarPresenceDot.here.diameter(avatarSize: 44))
+    /// Le point se pose dans une boîte du côté de l'EMPREINTE, centrée sur l'avatar (#22622) : l'anneau de story, qui
+    /// élargit le cadre de l'avatar, ne le déplace pas, et le cadre équipé ne le recouvre pas — la couche des badges
+    /// se monte APRÈS lui.
+    func test_presenceAndMood_areLaidOnTheFootprint_aboveTheDecoration() throws {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/MeeshyUI/Primitives/MeeshyAvatar.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(source.contains(".avatarBadge(centeredAt: layout.presenceCenter, footprint: layout.footprint)"))
+        XCTAssertTrue(source.contains(".avatarBadge(centeredAt: layout.moodCenter, footprint: layout.footprint)"))
+        let ring = try XCTUnwrap(source.range(of: ".avatarRing("), "l'avatar ne pose plus son cadre")
+        let badges = try XCTUnwrap(source.range(of: ".overlay { presenceBadge }"), "la couche des badges a disparu")
+        XCTAssertLessThan(ring.lowerBound, badges.lowerBound, "les badges se posent au-dessus du cadre")
     }
 
     // MARK: - Le contour du mood (#9065)
@@ -194,9 +206,14 @@ final class AvatarPresenceDotTests: XCTestCase {
         XCTAssertEqual(MeeshyAvatar.moodPulseIntensity(.focused), MeeshyMoodBadge.hushedScale - 1, accuracy: 0.0001)
     }
 
-    func test_moodOutlineWidth_scalesWithTheBadge_neverHairline() {
-        XCTAssertEqual(MeeshyMoodBadge.outlineWidth(diameter: 10), 1.5, accuracy: 0.001)
-        XCTAssertEqual(MeeshyMoodBadge.outlineWidth(diameter: 32), 32 * 0.07, accuracy: 0.001)
+    /// Le contour du mood est le liseré de la loi des badges : jamais un filet, jamais plus de 3 pt.
+    func test_moodOutlineWidth_isTheLawRim_neverHairline() {
+        let small = MeeshyMoodBadge(emoji: "🎉", layout: AvatarBadgeLayout(footprint: 20), animates: false)
+        let list = MeeshyMoodBadge(emoji: "🎉", layout: AvatarBadgeLayout(footprint: 44), animates: false)
+        let rail = MeeshyMoodBadge(emoji: "🎉", layout: AvatarBadgeLayout(footprint: 88), animates: false)
+        XCTAssertEqual(small.outlineWidth, 1.5, accuracy: 0.001)
+        XCTAssertEqual(list.outlineWidth, 2, accuracy: 0.001)
+        XCTAssertEqual(rail.outlineWidth, 3, accuracy: 0.001)
     }
 
     /// #21707 — un point de présence sans action ne doit pas avaler le toucher de l'avatar (la fiche s'ouvre).
@@ -210,12 +227,10 @@ final class AvatarPresenceDotTests: XCTestCase {
         XCTAssertTrue(body.contains(".allowsHitTesting(onOnlineTap != nil)"))
     }
 
-    private func assertCentreOnCircle(avatarSize: CGFloat, frameSize: CGFloat, dot: CGFloat, line: UInt = #line) {
-        let offset = AvatarPresenceDot.centerOffset(avatarSize: avatarSize, frameSize: frameSize, dotDiameter: dot)
-        let centreX = frameSize - dot / 2 + offset.width
-        let centreY = frameSize - dot / 2 + offset.height
-        let onCircle = frameSize / 2 + avatarSize / 2 * cos(.pi / 4)
-        XCTAssertEqual(centreX, onCircle, accuracy: 0.001, line: line)
-        XCTAssertEqual(centreY, onCircle, accuracy: 0.001, line: line)
+    private func assertCentreOnCircle(footprint: CGFloat, line: UInt = #line) {
+        let centre = AvatarBadgeLayout(footprint: footprint).presenceCenter
+        let onCircle = footprint / 2 + footprint / 2 * cos(.pi / 4)
+        XCTAssertEqual(centre.x, onCircle, accuracy: 0.001, line: line)
+        XCTAssertEqual(centre.y, onCircle, accuracy: 0.001, line: line)
     }
 }

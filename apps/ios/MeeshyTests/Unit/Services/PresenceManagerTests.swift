@@ -121,6 +121,7 @@ final class PresenceManagerTests: XCTestCase {
         "Onboarding/OnboardingCards.swift": "décor, illustration ou son — aucune personne",
         "Onboarding/OnboardingIllustrations.swift": "décor, illustration ou son — aucune personne",
         "MeeshyUI/Profile/FullscreenImageView.swift": "décor, illustration ou son — aucune personne",
+        "MeeshyUI/Conversation/ConversationScrollControlsView.swift": "la pastille « qui écrit » — l'avatar reste nu, les points disent déjà que la personne est là (#24679)",
         "MeeshyUI/Story/Controls/SoundDetailView.swift": "décor, illustration ou son — aucune personne",
         "MeeshyUI/Story/Controls/SoundLibraryPicker.swift": "décor, illustration ou son — aucune personne",
         "Composer/ComposerQuotedPublicationCard.swift": "la passerelle ne sert aucune présence à cette charge (non-amis, visiteur, auteur de publication)",

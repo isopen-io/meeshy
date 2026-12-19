@@ -190,6 +190,7 @@ export const commentsPreviewInclude = Prisma.validator<Prisma.Post$commentsArgs>
     originalLanguage: true,
     translations: true,
     likeCount: true,
+    reactionSummary: true,
     replyCount: true,
     createdAt: true,
     // #6578 — `postId` est REQUIS par le service de la citation : la re-lecture

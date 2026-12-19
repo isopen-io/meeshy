@@ -18,13 +18,14 @@
     <string name="bubble_burned_a11y">تمت مشاهدة الرسالة وحذفها</string>
     <string name="emoji_react_with">تفاعل بـ %1$s</string>
     <string name="language_strip_select">القراءة بـ %1$s</string>
-    <string name="time_relative_now">الآن</string>
     <string name="time_relative_seconds">%1$d ث</string>
     <string name="time_relative_minutes">%1$d د</string>
     <string name="time_relative_hours">%1$d س</string>
     <string name="time_relative_days">%1$d ي</string>
     <string name="time_relative_weeks">%1$d أ</string>
     <string name="time_relative_months">%1$d ش</string>
+    <string name="time_relative_year">%1$d سنة</string>
+    <string name="time_relative_years">%1$d سنة</string>
     <string name="time_relative_long_now">الآن</string>
     <string name="time_relative_long_yesterday">أمس</string>
     <string name="time_relative_long_seconds">منذ %1$d ث</string>

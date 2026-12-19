@@ -18,8 +18,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
@@ -39,7 +37,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
@@ -52,10 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
-import kotlin.math.PI
-import kotlin.math.cos
 import coil.ImageLoader
 import coil.decode.DataSource
 import coil.imageLoader
@@ -68,6 +62,7 @@ import me.meeshy.sdk.model.avatar.AvatarAccessibilityLabel
 import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.model.appearance.AvatarRingDesign
 import me.meeshy.sdk.model.appearance.AvatarRingChoice
+import me.meeshy.sdk.model.avatar.AvatarBadgeLayout
 import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.model.avatar.AvatarCornerBadge
 import me.meeshy.sdk.model.avatar.AvatarDotTone
@@ -75,12 +70,21 @@ import me.meeshy.sdk.model.avatar.AvatarPresenceDot
 import me.meeshy.sdk.model.avatar.AvatarPresenceTransition
 import me.meeshy.sdk.model.avatar.ConversationHere
 import me.meeshy.sdk.model.avatar.PresenceHereWave
+import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.appearance.AvatarRingLayer
 import me.meeshy.ui.appearance.rememberAvatarRing
-import me.meeshy.sdk.model.avatar.AvatarCircleBadge
+import me.meeshy.ui.component.avatar.AvatarBadgeLayer
+import me.meeshy.ui.component.avatar.AvatarBadgeScope
 import me.meeshy.ui.component.avatar.AvatarCircleBadgeGlyph
+import me.meeshy.ui.component.avatar.AvatarListeningOrbit
+import me.meeshy.ui.component.avatar.avatarBadge
+import me.meeshy.ui.component.avatar.avatarCornerBadge
+import me.meeshy.ui.component.avatar.avatarPaintedRadius
+import me.meeshy.ui.component.avatar.listeningOrbitText
+import me.meeshy.ui.component.avatar.listeningSpoken
+import me.meeshy.ui.component.avatar.rememberListening
 import me.meeshy.ui.component.avatar.AvatarGestureHost
 import me.meeshy.ui.component.avatar.avatarCircleSpoken
 import me.meeshy.ui.component.avatar.rememberAvatarCircle
@@ -92,7 +96,6 @@ import me.meeshy.ui.component.media.rememberThumbHashPainter
 import me.meeshy.ui.motion.pulse
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
-import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.NunitoFontFamily
 
 /** Story-ring affordance (parity plan §4.3 — port of iOS `StoryRingState`). */
@@ -130,6 +133,11 @@ public fun meeshyPresenceDotColor(presence: PresenceState?): Color? = when (pres
  * loads or if it fails, and are removed once it shows — never layered under it (#12569).
  *
  * [here] : le pair a l'ecran de CETTE conversation ouvert ; son point « ici » prime sur la presence.
+ *
+ * Cette écriture par [size] est un ADAPTATEUR de l'écriture par contexte : la même scène ([AvatarScene]), la même
+ * couche de badges, lue sur l'EMPREINTE [size] par la loi des ornements — point à 45° sur le cercle, humeur qui le
+ * remplace, liseré de la loi. Elle n'a ni geste, ni chrome social, ni pulsation. [badges] pose ce que l'hôte ajoute
+ * (batterie, orbite…) dans la couche de l'avatar, au-dessus de sa décoration.
  */
 @Composable
 public fun MeeshyAvatar(
@@ -145,76 +153,49 @@ public fun MeeshyAvatar(
     imageUrl: String? = null,
     here: ConversationHere = ConversationHere.ABSENT,
     decorRing: ServedProfileDecorItem? = null,
+    badges: (@Composable AvatarBadgeScope.() -> Unit)? = null,
 ) {
-    val equippedRing = rememberAvatarRing(decorRing)
-    val density = LocalDensity.current
-    val textSize = with(density) { (size * 0.38f).toSp() }
-    val fallbackDescription = stringResource(R.string.avatar_fallback)
-
-    val ringExtra = 6.dp
-    val ringWidth = if (size <= 32.dp) 1.5.dp else 2.5.dp
+    val context = AvatarContext.Custom(size.value)
     val hasRing = storyRing != StoryRingState.None
-    val boxSize = if (hasRing) size + ringExtra else size
-    val gradientEnd = secondaryColor ?: containerColor.copy(alpha = 0.6f)
-    val dotColor = meeshyPresenceDotColor(presence)
-    val dotBorderColor = MeeshyTheme.tokens.backgroundPrimary
-    val apiBaseUrl = LocalMediaBaseUrl.current
-    val face = remember(name, imageUrl, apiBaseUrl) { AvatarFace.resolve(name, imageUrl, apiBaseUrl) }
-
-    Box(modifier = modifier.size(boxSize), contentAlignment = Alignment.Center) {
-        AvatarRingLayer(equippedRing, footprint = size, storyRingSize = if (hasRing) boxSize else null) {
-            when (storyRing) {
-                StoryRingState.Unread -> Box(
-                    Modifier.size(size + ringExtra)
-                        .border(ringWidth * 2, MeeshyPalette.Indigo500, CircleShape),
-                )
-                StoryRingState.Read -> Box(
-                    Modifier.size(size + ringExtra)
-                        .border(ringWidth, containerColor.copy(alpha = 0.3f), CircleShape),
-                )
-                StoryRingState.None -> Unit
-            }
-
-            AvatarDisc(
-                face = face,
-                size = size,
-                brush = Brush.linearGradient(listOf(containerColor, gradientEnd)),
-                contentColor = contentColor,
-                fontSize = textSize,
-                modifier = Modifier.semantics { contentDescription = name.ifBlank { fallbackDescription } },
-            )
-        }
-
-        if (!moodEmoji.isNullOrEmpty()) {
-            Text(
-                text = moodEmoji,
-                fontSize = with(density) { (size * 0.4f).toSp() },
-                modifier = Modifier.align(Alignment.BottomEnd),
-            )
-        } else if (here.isHere) {
-            AvatarPresenceDot(
-                presence = presence,
-                avatarSize = size.value,
-                modifier = Modifier.align(Alignment.BottomEnd),
-                isHere = true,
-                here = here,
-                frameSize = boxSize.value,
-            )
-        } else if (dotColor != null) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .testTag(presenceDotTag(presence))
-                    .size(size * 0.26f + 4.dp)
-                    .clip(CircleShape)
-                    .background(dotBorderColor)
-                    .padding(2.dp)
-                    .clip(CircleShape)
-                    .background(dotColor),
-            )
-        }
+    val frame = if (hasRing) context.ringSize.dp else size
+    AvatarScene(
+        name = name,
+        context = context,
+        frame = frame,
+        modifier = modifier.size(frame),
+        ring = rememberAvatarRing(decorRing),
+        containerColor = containerColor,
+        secondaryColor = secondaryColor,
+        contentColor = contentColor,
+        imageUrl = imageUrl,
+        thumbHash = null,
+        presence = presence,
+        here = here,
+        moodEmoji = moodEmoji,
+        isUser = true,
+        enablePulse = false,
+        hasStoryRing = hasRing,
+        circle = null,
+        onMoodTap = null,
+        onDotTap = null,
+        listenedUserId = null,
+        badges = badges,
+    ) {
+        AvatarStillStoryRing(state = storyRing, frame = frame, width = context.ringWidth.dp, accent = containerColor)
     }
 }
+
+/** L'anneau de story de l'écriture par taille : un trait plein, immobile (non lue : la marque, doublée ; lue : l'accent estompé). */
+@Composable
+private fun AvatarStillStoryRing(state: StoryRingState, frame: Dp, width: Dp, accent: Color) {
+    when (state) {
+        StoryRingState.Unread -> Box(Modifier.size(frame).border(width * 2, MeeshyPalette.Indigo500, CircleShape))
+        StoryRingState.Read -> Box(Modifier.size(frame).border(width, accent.copy(alpha = READ_RING_ALPHA), CircleShape))
+        StoryRingState.None -> Unit
+    }
+}
+
+private const val READ_RING_ALPHA = 0.3f
 
 /** Repère de test du point de présence d'un avatar : `presence-dot-ONLINE`, `-AWAY` ou `-IDLE` ; absent = aucun point. */
 public fun presenceDotTag(presence: PresenceState?): String = "presence-dot-${presence?.name}"
@@ -245,7 +226,15 @@ public fun meeshyDotToneColor(tone: AvatarDotTone): Color = when (tone) {
  * Le contour est décoratif : ni toucher, ni TalkBack.
  * [circleUserId] = la personne dont la pastille de cercle se peint EN BAS À GAUCHE (#20178, iOS `circleUserId`), lue dans
  * [me.meeshy.ui.component.avatar.LocalAvatarCircleStore] ; par défaut [userId]. Hors cercle, entité ou avatar de moins de
- * 28 dp : aucune pastille. TalkBack dit le cercle juste après le nom.
+ * 28 dp : aucune pastille. TalkBack dit le cercle juste après le nom, même quand la pastille ne se peint pas.
+ * [listenedUserId] = la personne dont l'écoute tourne EN ORBITE autour de l'avatar (#19854, iOS `listenedUserId`), lue
+ * dans [me.meeshy.ui.component.avatar.LocalListeningStore] ; `null` = aucune orbite. Sous 40 dp elle ne se dessine
+ * pas ; TalkBack dit toujours ce qui s'écoute, à la fin du libellé.
+ * [badges] = ce que l'hôte pose EN PLUS dans la couche de badges de l'avatar (batterie ou téléphone injoignable en
+ * haut côté début…), aux tailles et aux ancres de la loi des ornements.
+ *
+ * Tout ce que l'avatar porte se dimensionne et se place par la loi des ornements, lue sur l'EMPREINTE `context.size` :
+ * identique avec ou sans story, contour, cadre fixe ou animé, et toujours AU-DESSUS de la décoration.
  */
 @Composable
 public fun MeeshyAvatar(
@@ -270,42 +259,17 @@ public fun MeeshyAvatar(
     gestures: AvatarGestures? = null,
     decorRing: ServedProfileDecorItem? = null,
     circleUserId: String? = userId,
+    listenedUserId: String? = null,
+    badges: (@Composable AvatarBadgeScope.() -> Unit)? = null,
 ) {
     val social = LocalSocialChrome.current
-    val servedCircle = rememberAvatarCircle(circleUserId)
-    val circle = servedCircle.takeIf { isUser && AvatarCircleBadge.isDrawn(context.size) }
+    val circle = rememberAvatarCircle(circleUserId).takeIf { isUser }
     val posedRing = AvatarRingChoice.effective(ring, rememberAvatarRing(decorRing), isUser)
     val reduceMotion = LocalReduceMotion.current
-    val apiBaseUrl = LocalMediaBaseUrl.current
-    val face = remember(name, imageUrl, apiBaseUrl) { AvatarFace.resolve(name, imageUrl, apiBaseUrl) }
-    val density = LocalDensity.current
-    val size = context.size.dp
     val servedRing = if (storyRing != StoryRingState.None) storyRing else social.ringFor(userId)
     val effectiveRing = if (isUser && context.showsStoryRing) servedRing else StoryRingState.None
     val hasRing = effectiveRing != StoryRingState.None
-    val servedMood = moodEmoji ?: social.moodFor(userId)
-    val servedMoodTap = onMoodTap ?: social.moodTapFor(userId)
-    val frame = if (hasRing) context.ringSize.dp else size
-    val gradientEnd = secondaryColor ?: containerColor.copy(alpha = 0.6f)
-    val dot = AvatarPresenceDot.resolve(presence, isHere = here.isHere)
-    val corner = AvatarCornerBadge.resolve(
-        context = context, isUser = isUser, moodEmoji = servedMood, dot = dot, here = here,
-        enablePulse = enablePulse, hasStoryRing = hasRing, reduceMotion = reduceMotion,
-    )
-    val resources = LocalContext.current.resources
-    val hereLabel = stringResource(R.string.presence_here)
-    val fallback = stringResource(R.string.avatar_fallback)
-    val spokenName = AvatarAccessibilityLabel.spokenName(
-        name = name,
-        moodEmoji = (corner as? AvatarCornerBadge.Mood)?.emoji,
-        isHere = dot == AvatarPresenceDot.Here,
-        moodLabel = { resources.getString(R.string.avatar_a11y_mood, it) },
-        hereLabel = hereLabel,
-        fallbackName = fallback,
-        circleLabel = circle?.let { avatarCircleSpoken(it) },
-    )
-    var transition by remember { mutableStateOf(AvatarPresenceTransition.initial(dot)) }
-    LaunchedEffect(dot?.transitionKey) { transition = transition.observe(dot) }
+    val frame = if (hasRing) context.ringSize.dp else context.size.dp
 
     val hosted = gestures?.let {
         AvatarGestures(
@@ -323,42 +287,172 @@ public fun MeeshyAvatar(
         hasStory = effectiveRing != StoryRingState.None,
         modifier = modifier.size(frame),
     ) {
-        Box(modifier = Modifier.size(frame), contentAlignment = Alignment.Center) {
-            AvatarRingLayer(posedRing, footprint = size, storyRingSize = if (hasRing) frame else null) {
-                AvatarStoryRing(
-                    state = effectiveRing,
-                    frame = frame,
-                    width = context.ringWidth.dp,
-                    accent = containerColor,
-                    rotates = storyRingRotates(effectiveRing, context.animatesStoryRing, reduceMotion),
-                )
-                AvatarDisc(
-                    face = face,
-                    size = size,
-                    brush = Brush.linearGradient(listOf(containerColor, gradientEnd)),
-                    contentColor = contentColor,
-                    fontSize = with(density) { context.initialFont.dp.toSp() },
-                    thumbHash = thumbHash,
-                    modifier = Modifier.semantics { contentDescription = spokenName },
-                )
-            }
-            AvatarCorner(
-                corner = corner,
-                context = context,
+        AvatarScene(
+            name = name,
+            context = context,
+            frame = frame,
+            modifier = Modifier.size(frame),
+            ring = posedRing,
+            containerColor = containerColor,
+            secondaryColor = secondaryColor,
+            contentColor = contentColor,
+            imageUrl = imageUrl,
+            thumbHash = thumbHash,
+            presence = presence,
+            here = here,
+            moodEmoji = moodEmoji ?: social.moodFor(userId),
+            isUser = isUser,
+            enablePulse = enablePulse,
+            hasStoryRing = hasRing,
+            circle = circle,
+            onMoodTap = onMoodTap ?: social.moodTapFor(userId),
+            onDotTap = onDotTap,
+            listenedUserId = listenedUserId,
+            badges = badges,
+        ) {
+            AvatarStoryRing(
+                state = effectiveRing,
                 frame = frame,
-                transition = transition,
-                here = here,
-                reduceMotion = reduceMotion,
-                onMoodTap = servedMoodTap,
-                modifier = Modifier.align(Alignment.BottomEnd),
+                width = context.ringWidth.dp,
+                accent = containerColor,
+                rotates = storyRingRotates(effectiveRing, context.animatesStoryRing, reduceMotion),
             )
-            if (circle != null) {
-                AvatarCircleBadgeGlyph(circle, context.size, frame.value, Modifier.align(Alignment.BottomStart))
-            }
-            if (onDotTap != null && corner is AvatarCornerBadge.Dot) {
-                AvatarDotTouchZone(corner.dot, context.size, frame.value, onDotTap, Modifier.align(Alignment.BottomEnd))
-            }
         }
+    }
+}
+
+/**
+ * LA SCÈNE D'UN AVATAR, la même pour ses deux écritures : la décoration ([ring], l'anneau de story peint par
+ * [storyRing]) et le visage dans [AvatarRingLayer], puis — AU-DESSUS, mesurée sur l'EMPREINTE `context.size` et jamais
+ * sur le visage tel qu'il est peint — la couche de badges ([AvatarBadges]). Le coin bas-fin est résolu par
+ * [AvatarCornerBadge] ; TalkBack lit le nom, le cercle, l'humeur, « dans la conversation » puis ce qui s'écoute, que
+ * le badge se dessine ou non.
+ */
+@Composable
+private fun AvatarScene(
+    name: String,
+    context: AvatarContext,
+    frame: Dp,
+    modifier: Modifier,
+    ring: AvatarRingDesign?,
+    containerColor: Color,
+    secondaryColor: Color?,
+    contentColor: Color,
+    imageUrl: String?,
+    thumbHash: String?,
+    presence: PresenceState?,
+    here: ConversationHere,
+    moodEmoji: String?,
+    isUser: Boolean,
+    enablePulse: Boolean,
+    hasStoryRing: Boolean,
+    circle: RelationLevel?,
+    onMoodTap: (() -> Unit)?,
+    onDotTap: (() -> Unit)?,
+    listenedUserId: String?,
+    badges: (@Composable AvatarBadgeScope.() -> Unit)?,
+    storyRing: @Composable () -> Unit,
+) {
+    val reduceMotion = LocalReduceMotion.current
+    val apiBaseUrl = LocalMediaBaseUrl.current
+    val face = remember(name, imageUrl, apiBaseUrl) { AvatarFace.resolve(name, imageUrl, apiBaseUrl) }
+    val density = LocalDensity.current
+    val size = context.size.dp
+    val gradientEnd = secondaryColor ?: containerColor.copy(alpha = GRADIENT_END_ALPHA)
+    val dot = AvatarPresenceDot.resolve(presence, isHere = here.isHere)
+    val corner = AvatarCornerBadge.resolve(
+        context = context, isUser = isUser, moodEmoji = moodEmoji, dot = dot, here = here,
+        enablePulse = enablePulse, hasStoryRing = hasStoryRing, reduceMotion = reduceMotion,
+    )
+    val listening = rememberListening(listenedUserId)
+    val orbitText = listening?.let { listeningOrbitText(it) }?.takeIf { it.isNotEmpty() }
+    val listeningLabel = listening?.let { listeningSpoken(it) }?.takeIf { it.isNotEmpty() }
+    val resources = LocalContext.current.resources
+    val hereLabel = stringResource(R.string.presence_here)
+    val fallback = stringResource(R.string.avatar_fallback)
+    val circleLabel = circle?.let { avatarCircleSpoken(it) }
+    val spokenName = AvatarAccessibilityLabel.spokenName(
+        name = name,
+        moodEmoji = (corner as? AvatarCornerBadge.Mood)?.emoji,
+        isHere = dot == AvatarPresenceDot.Here,
+        moodLabel = { resources.getString(R.string.avatar_a11y_mood, it) },
+        hereLabel = hereLabel,
+        fallbackName = fallback,
+        circleLabel = circleLabel,
+        listeningLabel = listeningLabel,
+    )
+    var transition by remember { mutableStateOf(AvatarPresenceTransition.initial(dot)) }
+    LaunchedEffect(dot?.transitionKey) { transition = transition.observe(dot) }
+    val storyRingSize = if (hasStoryRing) frame else null
+    val painted = avatarPaintedRadius(ring, size, storyRingSize)
+
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        AvatarRingLayer(ring, footprint = size, storyRingSize = storyRingSize) {
+            storyRing()
+            AvatarDisc(
+                face = face,
+                size = size,
+                brush = Brush.linearGradient(listOf(containerColor, gradientEnd)),
+                contentColor = contentColor,
+                fontSize = with(density) { context.initialFont.dp.toSp() },
+                thumbHash = thumbHash,
+                modifier = Modifier.semantics { contentDescription = spokenName },
+            )
+        }
+        AvatarBadges(
+            footprint = size,
+            outerRadius = painted,
+            corner = corner,
+            transition = transition,
+            here = here,
+            reduceMotion = reduceMotion,
+            circle = circle,
+            orbitText = orbitText,
+            onMoodTap = onMoodTap,
+            onDotTap = onDotTap,
+            badges = badges,
+        )
+    }
+}
+
+private const val GRADIENT_END_ALPHA = 0.6f
+
+/**
+ * LA COUCHE DE BADGES D'UN AVATAR (#22623), au-dessus de sa décoration et mesurée sur son EMPREINTE : l'orbite d'écoute
+ * autour, le point ou l'humeur en bas côté fin, la pastille de cercle en bas côté début, la zone tactile du point, puis
+ * ce que l'hôte ajoute ([badges] : batterie ou téléphone injoignable en haut côté début). Chaque taille et chaque ancre
+ * vient de la loi des ornements ([AvatarBadgeLayout]).
+ */
+@Composable
+private fun AvatarBadges(
+    footprint: Dp,
+    outerRadius: Dp?,
+    corner: AvatarCornerBadge,
+    transition: AvatarPresenceTransition,
+    here: ConversationHere,
+    reduceMotion: Boolean,
+    circle: RelationLevel?,
+    orbitText: String?,
+    onMoodTap: (() -> Unit)?,
+    onDotTap: (() -> Unit)?,
+    badges: (@Composable AvatarBadgeScope.() -> Unit)?,
+) {
+    AvatarBadgeLayer(footprint = footprint, outerRadius = outerRadius) {
+        if (orbitText != null && layout.orbit != null) {
+            AvatarListeningOrbit(text = orbitText, avatarSize = footprint, outerRadius = outerRadius)
+        }
+        AvatarCorner(
+            corner = corner,
+            layout = layout,
+            transition = transition,
+            here = here,
+            reduceMotion = reduceMotion,
+            onMoodTap = onMoodTap,
+            modifier = Modifier.atBottomEnd(),
+        )
+        if (circle != null) AvatarCircleBadgeGlyph(circle, layout)
+        if (onDotTap != null && corner is AvatarCornerBadge.Dot) AvatarDotTouchZone(layout, onDotTap)
+        if (badges != null) badges(this)
     }
 }
 
@@ -372,18 +466,8 @@ public val DOT_TOUCH_ZONE: Dp = 32.dp
 private const val DOT_TOUCH_CENTER_CLEARANCE = 2f
 
 @Composable
-private fun AvatarDotTouchZone(
-    dot: AvatarPresenceDot,
-    avatarSize: Float,
-    frameSize: Float,
-    onTap: () -> Unit,
-    modifier: Modifier,
-) {
-    val diameter = dot.diameter(avatarSize)
-    val fromCentre = avatarSize / 2f * cos(PI / 4).toFloat()
-    val side = minOf(DOT_TOUCH_ZONE.value, 2f * (fromCentre - DOT_TOUCH_CENTER_CLEARANCE))
-    val shift = AvatarPresenceDot.centerOffset(avatarSize, frameSize, diameter) + (side - diameter) / 2f
-    val directed = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -shift else shift
+private fun AvatarDotTouchZone(layout: AvatarBadgeLayout, onTap: () -> Unit) {
+    val zone = layout.presenceTouchZone(maximum = DOT_TOUCH_ZONE.value, centerClearance = DOT_TOUCH_CENTER_CLEARANCE)
     // Compose elargit toute cible plus petite que 48 dp : ici elle recouvrirait le centre de l'avatar, que son hote garde.
     val base = LocalViewConfiguration.current
     val exact = remember(base) {
@@ -393,9 +477,8 @@ private fun AvatarDotTouchZone(
     }
     CompositionLocalProvider(LocalViewConfiguration provides exact) {
         Box(
-            modifier = modifier
-                .offset(directed.dp, shift.dp)
-                .size(side.dp)
+            modifier = Modifier
+                .avatarBadge(zone)
                 .testTag(AvatarPresenceDotTouchTestTag)
                 .pointerInput(onTap) { detectTapGestures(onTap = { onTap() }) },
         )
@@ -483,11 +566,14 @@ private fun AsyncImagePainter.State.toPhotoState(): AvatarPhotoState = when (thi
     else -> AvatarPhotoState.Loading
 }
 
+/**
+ * Le coin bas-FIN de l'avatar : l'humeur, ou le point qu'elle remplace, chacun au rectangle que la loi lui donne sur
+ * l'empreinte. Un VRAI changement remplace l'un par l'autre (le sortant diminue, l'entrant rebondit), ancrés au même coin.
+ */
 @Composable
 private fun AvatarCorner(
     corner: AvatarCornerBadge,
-    context: AvatarContext,
-    frame: Dp,
+    layout: AvatarBadgeLayout,
     transition: AvatarPresenceTransition,
     here: ConversationHere,
     reduceMotion: Boolean,
@@ -501,6 +587,7 @@ private fun AvatarCorner(
     rememberTransition(transitionState, label = "avatarCorner").AnimatedContent(
         modifier = modifier,
         transitionSpec = { presenceReplacement(reduceMotion) },
+        contentAlignment = Alignment.BottomEnd,
         contentKey = {
             when (it) {
                 AvatarCornerBadge.None -> "none"
@@ -512,14 +599,15 @@ private fun AvatarCorner(
         when (shown) {
             AvatarCornerBadge.None -> Unit
             is AvatarCornerBadge.Mood -> {
-                val badge = context.badgeSize.dp
-                Box(contentAlignment = Alignment.Center) {
+                val frame = layout.mood
+                val side = frame.width.dp
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.avatarCornerBadge(frame, layout.nominal)) {
                     if (shown.outline == AvatarDotTone.HERE && transition.showsArrivalRipple(AvatarPresenceDot.Here, reduceMotion)) {
-                        PresenceArrivalRipple(meeshyDotToneColor(AvatarDotTone.HERE), badge)
+                        PresenceArrivalRipple(meeshyDotToneColor(AvatarDotTone.HERE), side)
                     }
                     MeeshyMoodBadge(
                         emoji = shown.emoji,
-                        diameter = badge,
+                        diameter = side,
                         animates = shown.animates,
                         outline = shown.outline?.let(::meeshyDotToneColor),
                         hushed = shown.hushed,
@@ -530,12 +618,12 @@ private fun AvatarCorner(
             }
             is AvatarCornerBadge.Dot -> AvatarPresenceDotGlyph(
                 dot = shown.dot,
-                avatarSize = context.size,
-                frameSize = frame.value,
+                layout = layout,
                 pulses = shown.pulses,
                 wave = PresenceHereWave.forHere(here),
                 arrives = transition.showsArrivalRipple(shown.dot, reduceMotion),
                 reduceMotion = reduceMotion,
+                modifier = Modifier.avatarCornerBadge(layout.presence(here = shown.dot == AvatarPresenceDot.Here), layout.nominal),
             )
         }
     }

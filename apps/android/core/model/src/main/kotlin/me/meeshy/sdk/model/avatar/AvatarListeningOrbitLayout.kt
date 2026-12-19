@@ -3,17 +3,16 @@ package me.meeshy.sdk.model.avatar
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.max
-import kotlin.math.roundToInt
 
 /**
  * Ce qu'une personne écoute, en ORBITE autour de son avatar (#19854, port d'`AvatarListeningOrbitLayout` iOS) : le texte
- * suit un cercle posé au-delà de l'anneau de story, sans rien recouvrir, et le cercle tourne lentement. Les valeurs
- * sont en dp ; le dessin (Canvas Compose) les lit ici et ne décide rien.
+ * suit un cercle posé au-delà de l'anneau de story et de ce que la décoration peint, sans rien recouvrir, et le cercle
+ * tourne lentement. Les valeurs sont en dp ; la police, le rayon, le carré et la portée sont ceux de la loi des
+ * ornements ([AvatarAdornments], [AvatarBadgeLayout.orbitGeometry]) — le dessin (Canvas Compose) les lit et ne décide rien.
+ *
+ * `outerRadius` est le rayon de ce qu'une décoration (contour, cadre illustré) peint au-delà de l'EMPREINTE `avatarSize`.
  */
 public object AvatarListeningOrbitLayout {
-    /** L'écart entre le bord extérieur de l'anneau de story et le pied des lettres. */
-    public const val GAP: Float = 1.5f
-
     /** Un tour complet, en millisecondes : assez lent pour se lire en suivant. */
     public const val TURN_DURATION_MILLIS: Int = 14_000
 
@@ -23,37 +22,41 @@ public object AvatarListeningOrbitLayout {
     /** Le caractère qui termine un texte trop long pour le tour. */
     public const val ELLIPSIS: String = "…"
 
-    /** Le bord extérieur de l'anneau de story d'un avatar (`ringSize = size + 6`, trait doublé jusqu'à 5). */
-    public fun storyRingOuterRadius(avatarSize: Float): Float = avatarSize / 2f + 3f + 2.5f
+    /** Sous le seuil de la loi, l'orbite ne se dessine pas : TalkBack dit encore ce qui s'écoute. */
+    public fun isDrawn(avatarSize: Float): Boolean = AvatarBadgeLayout(avatarSize).orbit != null
 
-    /** La taille des lettres : 17 % du diamètre, arrondie, jamais sous 8. */
-    public fun fontSize(avatarSize: Float): Float = max(8f, (avatarSize * 0.17f).roundToInt().toFloat())
+    /** La taille des lettres, réglée sur l'échelle perçue de l'avatar. */
+    public fun fontSize(avatarSize: Float): Float = AvatarBadgeLayout(avatarSize).orbitGeometry.fontSize
 
-    /** Le rayon où se centrent les lettres : leur pied passe au-delà de l'anneau de story. */
-    public fun radius(avatarSize: Float): Float = storyRingOuterRadius(avatarSize) + GAP + fontSize(avatarSize) / 2f
+    /** Le rayon où se centrent les lettres : leur pied passe au-delà de l'anneau de story et de la décoration. */
+    public fun radius(avatarSize: Float, outerRadius: Float? = null): Float =
+        AvatarBadgeLayout(avatarSize, outerRadius).orbitGeometry.radius
 
     /** Le côté du carré qui contient l'orbite et le haut de ses lettres. */
-    public fun side(avatarSize: Float): Float = 2f * (radius(avatarSize) + fontSize(avatarSize))
+    public fun side(avatarSize: Float, outerRadius: Float? = null): Float =
+        AvatarBadgeLayout(avatarSize, outerRadius).orbitGeometry.side
 
-    /** Ce que le carré de l'orbite déborde du cercle de l'avatar, de chaque côté. */
-    public fun overflow(avatarSize: Float): Float = (side(avatarSize) - avatarSize) / 2f
+    /** Ce que le carré de l'orbite déborde de l'empreinte, de chaque côté. */
+    public fun overflow(avatarSize: Float, outerRadius: Float? = null): Float = (side(avatarSize, outerRadius) - avatarSize) / 2f
 
     /**
-     * Ce que l'orbite déborde VRAIMENT du cercle : jusqu'au haut de ses lettres (iso `FriendRowLayout.orbitReach` iOS).
-     * Plus court que [overflow], dont le carré garde une police entière de marge.
+     * Ce que l'orbite déborde VRAIMENT de l'empreinte : jusqu'au haut de ses lettres (iso `FriendRowLayout.orbitReach`
+     * iOS). Plus court que [overflow], dont le carré garde une police entière de marge.
      */
-    public fun reach(avatarSize: Float): Float = radius(avatarSize) + fontSize(avatarSize) / 2f - avatarSize / 2f
+    public fun reach(avatarSize: Float, outerRadius: Float? = null): Float =
+        AvatarBadgeLayout(avatarSize, outerRadius).orbitGeometry.reach
 
     /**
      * La marge qu'un côté de l'avatar réserve pour que l'orbite garde [clearance] avant ce qui le borde, quand ce côté en
      * donne déjà [given] (la marge de la ligne, l'écart avant le nom). Réservée qu'une écoute tourne ou non, elle garde
      * le nom immobile quand l'orbite paraît ; jamais négative.
      */
-    public fun room(avatarSize: Float, given: Float, clearance: Float): Float =
-        max(0f, ceil(reach(avatarSize) + clearance) - given)
+    public fun room(avatarSize: Float, given: Float, clearance: Float, outerRadius: Float? = null): Float =
+        max(0f, ceil(reach(avatarSize, outerRadius) + clearance) - given)
 
     /** La circonférence où courent les lettres. */
-    public fun circumference(avatarSize: Float): Float = 2f * PI.toFloat() * radius(avatarSize)
+    public fun circumference(avatarSize: Float, outerRadius: Float? = null): Float =
+        2f * PI.toFloat() * radius(avatarSize, outerRadius)
 
     /**
      * Les caractères qui tiennent sur le tour, la fin laissée vide ([CLOSING_GAP]) ; un texte trop long garde ce qui

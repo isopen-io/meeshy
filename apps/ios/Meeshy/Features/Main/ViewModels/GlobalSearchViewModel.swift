@@ -167,6 +167,11 @@ nonisolated struct GlobalSearchLeg<Item: Sendable>: Sendable {
     static func failed(_ reason: String) -> GlobalSearchLeg<Item> {
         GlobalSearchLeg(items: [], failure: reason)
     }
+
+    /// Le volet en échec qui garde ce qu'il a pu servir sans le réseau (#24697).
+    static func failed(_ reason: String, keeping items: [Item]) -> GlobalSearchLeg<Item> {
+        GlobalSearchLeg(items: items, failure: reason)
+    }
 }
 
 /// La jambe « personnes » et l'identifiant que la passerelle a servi pour
@@ -488,7 +493,7 @@ final class GlobalSearchViewModel: ObservableObject {
                 .map(GlobalSearchCommunityResult.init(served:))
             return .served(mine + served)
         } catch {
-            return GlobalSearchLeg(items: mine, failure: Self.remoteFailureMessage)
+            return .failed(Self.remoteFailureMessage, keeping: mine)
         }
     }
 

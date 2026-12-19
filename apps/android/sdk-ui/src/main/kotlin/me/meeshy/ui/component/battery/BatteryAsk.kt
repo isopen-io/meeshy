@@ -1,12 +1,9 @@
 package me.meeshy.ui.component.battery
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
@@ -24,21 +21,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,72 +43,8 @@ import me.meeshy.ui.component.MeeshyAvatar
 val LocalBatteryAsk = staticCompositionLocalOf<BatteryAskGateway?> { null }
 
 private val MinTouch = 48.dp
+private val AskerAvatar = 72.dp
 private const val SNACKBAR_MILLIS = 4_000L
-private const val NUB_RATIO = 0.09f
-private const val STROKE_RATIO = 0.11f
-private const val CORNER_RATIO = 0.3f
-
-/**
- * La pile posée sur un avatar : un fond sombre pour le contraste, le remplissage à la teinte du niveau, le contour, et le
- * niveau écrit DANS l'icône en encre claire cernée d'ombre — jamais à côté, jamais de « % ». En charge, l'éclair se
- * dessine d'abord, le chiffre par-dessus. Sans chiffre ([BatteryAvatarGlyph.number] nul, sous la taille minimale), le
- * remplissage seul. Le dessin ne se mire pas en RTL (les coordonnées du canevas sont absolues). Décoratif : l'hôte porte
- * le libellé accessible.
- */
-@Composable
-fun BatteryLevelGlyph(glyph: BatteryAvatarGlyph, width: Dp, modifier: Modifier = Modifier) {
-    val height = width * BatteryAvatarGlyph.HEIGHT_RATIO
-    val tint = glyph.tone.color()
-    val numberSize = with(LocalDensity.current) { (height * BatteryAvatarGlyph.NUMBER_HEIGHT_RATIO).toSp() }
-    Box(modifier.size(width, height), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(width, height)) {
-            val stroke = size.height * STROKE_RATIO
-            val nub = size.width * NUB_RATIO
-            val body = Size(size.width - nub - stroke, size.height - stroke)
-            val origin = Offset(stroke / 2, stroke / 2)
-            val radius = CornerRadius(size.height * CORNER_RATIO)
-            drawRoundRect(Color.Black.copy(alpha = 0.6f), origin, body, radius)
-            val inner = stroke * 1.3f
-            val innerWidth = (body.width - 2 * inner).coerceAtLeast(0f) * glyph.fill.coerceIn(0f, 1f)
-            if (innerWidth > 0f) {
-                drawRoundRect(tint, Offset(origin.x + inner, origin.y + inner), Size(innerWidth, body.height - 2 * inner), CornerRadius(radius.x / 2))
-            }
-            drawRoundRect(Color.White, origin, body, radius, style = Stroke(width = stroke))
-            drawRect(Color.White, Offset(size.width - nub, size.height * 0.32f), Size(nub, size.height * 0.36f))
-            if (glyph.bolt) {
-                val cx = origin.x + body.width / 2
-                val top = origin.y + body.height * 0.12f
-                val bottom = origin.y + body.height * 0.88f
-                val half = body.height * 0.32f
-                val bolt = Path().apply {
-                    moveTo(cx + half * 0.35f, top)
-                    lineTo(cx - half, (top + bottom) / 2 + body.height * 0.06f)
-                    lineTo(cx, (top + bottom) / 2 + body.height * 0.06f)
-                    lineTo(cx - half * 0.35f, bottom)
-                    lineTo(cx + half, (top + bottom) / 2 - body.height * 0.06f)
-                    lineTo(cx, (top + bottom) / 2 - body.height * 0.06f)
-                    close()
-                }
-                drawPath(bolt, Color.White.copy(alpha = if (glyph.number == null) 0.95f else 0.5f))
-            }
-        }
-        glyph.number?.let { number ->
-            Text(
-                text = number,
-                color = Color.White,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                style = TextStyle(
-                    fontSize = numberSize,
-                    lineHeight = numberSize,
-                    fontWeight = FontWeight.Black,
-                    shadow = Shadow(Color.Black, blurRadius = 3f),
-                ),
-                modifier = Modifier.offset(x = -(width * NUB_RATIO / 2)),
-            )
-        }
-    }
-}
 
 /** « Tu as la charge ? », au Sang : mon niveau part avec la demande ; l'issue que la passerelle rend se dit dessous. */
 @Composable
@@ -204,27 +126,31 @@ private fun BatteryAskDialog(ask: BatteryAsk, onAnswer: (BatteryAskAnswer) -> Un
     )
 }
 
-/** L'avatar du demandeur et, en haut à gauche par-dessus, le glyphe de SON niveau quand il l'a joint. */
+/**
+ * L'avatar du demandeur et, en haut côté début, dans SA couche de badges, le glyphe de SON niveau quand il l'a joint :
+ * la pile prend la taille et le débord que la loi des ornements donne à l'empreinte de l'avatar.
+ */
 @Composable
 private fun AskerFace(ask: BatteryAsk) {
-    val avatar = 72.dp
-    val glyphWidth = BatteryAvatarGlyph.widthFor(avatar.value).dp
-    Box(Modifier.size(avatar)) {
-        MeeshyAvatar(name = ask.asker.name, size = avatar, imageUrl = ask.asker.avatar)
-        ask.askerBattery?.let { level ->
-            val description = if (level.charging) {
-                stringResource(R.string.battery_a11y_charging, ask.asker.name, level.level)
-            } else {
-                stringResource(R.string.battery_a11y, ask.asker.name, level.level)
-            }
-            BatteryLevelGlyph(
-                glyph = BatteryAvatarGlyph.of(level, glyphWidth.value),
-                width = glyphWidth,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset(x = -(glyphWidth * 0.12f), y = -(glyphWidth * 0.08f))
-                    .clearAndSetSemantics { contentDescription = description },
-            )
+    val level = ask.askerBattery
+    val description = level?.let {
+        if (it.charging) {
+            stringResource(R.string.battery_a11y_charging, ask.asker.name, it.level)
+        } else {
+            stringResource(R.string.battery_a11y, ask.asker.name, it.level)
         }
     }
+    MeeshyAvatar(
+        name = ask.asker.name,
+        size = AskerAvatar,
+        imageUrl = ask.asker.avatar,
+        badges = {
+            if (level != null && description != null) {
+                BatteryLevelGlyph(
+                    glyph = BatteryAvatarGlyph.of(level, layout.nominal),
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+                )
+            }
+        },
+    )
 }

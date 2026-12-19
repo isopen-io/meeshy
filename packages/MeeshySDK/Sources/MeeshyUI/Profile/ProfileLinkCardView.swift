@@ -115,7 +115,7 @@ struct ProfileLinkCardBanner: View {
             Circle().fill(accent.opacity(0.8)).frame(width: 80, height: 80).blur(radius: 18)
                 .offset(x: 110, y: 12)
         }
-        .frame(height: 62)
+        .entityBanner(.link)
         .clipped()
         .accessibilityHidden(true)
     }
