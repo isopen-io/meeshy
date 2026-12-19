@@ -1,8 +1,8 @@
-# Un 500 ne sert jamais le texte d'une exception interne
+## Un 500 ne sert jamais le texte d'une exception interne
 
 **Date** : 2026-12-19 · **Issue** : #24770 · **Dimension** : 1 (Sécurité)
 
-## Contexte
+### Contexte
 
 Un 500 dit « je ne m'attendais pas à ça ». Par construction, le `message` de
 l'exception qui l'a provoqué n'a donc pas été écrit pour un client : c'est un
@@ -13,7 +13,7 @@ HTTP que n'importe quel appelant lit.
 Vingt-huit sites de la passerelle le faisaient, relevés par le balayage de ce
 lot. Le côté translator avait déjà fermé sa moitié (QA de #18692).
 
-## Décision
+### Décision
 
 **Le texte servi sous un 500 est un libellé FIXE. Le détail reste au journal.**
 
@@ -42,7 +42,7 @@ error.status, error.message)` et la branche `AudioTranslateError`
 d'`errorResponse` restent inchangés. La ligne de partage est le STATUT, pas la
 provenance du texte.
 
-## Alternatives écartées
+### Alternatives écartées
 
 - **Faire refuser `sendInternalError` au type.** Un paramètre typé en union de
   littéraux casserait ses 639 appels, et trois gardes partagées lui passent
@@ -53,7 +53,7 @@ provenance du texte.
   vingt-huit sites. Une liste NOIRE porte la seconde affirmation que personne
   ne vérifie : « ce sont LES formes qui fuient ».
 
-## Conséquences
+### Conséquences
 
 - `__tests__/security/internal-error-text-sweep.ts` exige une forme SÛRE — un
   littéral, ou un gabarit sans interpolation — et rapporte tout le reste, y
@@ -92,7 +92,7 @@ provenance du texte.
   ou une table ». Le client s'était protégé de ce que le serveur lui envoyait ;
   ce lot ferme la source.
 
-## Ce qui reste
+### Ce qui reste
 
 `attachments/translation.ts` et les deux gardes partagées de
 `routes/admin/game-seasons.ts` et `packs-registry.ts` servent un texte résolu

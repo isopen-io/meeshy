@@ -1,8 +1,8 @@
-# Un relevé ancré sur le NOM DU PRODUCTEUR ne voit qu'une des portes
+## Un relevé ancré sur le NOM DU PRODUCTEUR ne voit qu'une des portes
 
 **Date** : 2026-12-19 · **Lot** : #24770 · **Mesuré** : 9 annoncés, 28 trouvés.
 
-## Ce qui s'est passé
+### Ce qui s'est passé
 
 L'issue #24770 portait un relevé exemplaire : une commande, une date, un SHA.
 
@@ -23,7 +23,7 @@ vingt-huit**, et les dix-neuf manquants ne se cachaient nulle part : ils
 | `reply.status(500).send({ … })` à la main | 2 | ne passe par AUCUN producteur, donc par aucun nom |
 | l'échange `isDev ? err.message : '…'` | 2 | le nom du producteur y est, le motif d'ancrage non |
 
-## La leçon
+### La leçon
 
 Un relevé s'ancre sur ce qu'on sait déjà nommer. Ici, l'ancre était le NOM DU
 PRODUCTEUR (`sendInternalError`) — et le nom d'un producteur ne dit ni combien
@@ -42,7 +42,7 @@ onze fuites sur vingt-huit voyageaient par le second — dont une sous un `error
 parfaitement fixe (`'METADATA_FETCH_FAILED'`), c'est-à-dire sous l'apparence
 d'un site déjà corrigé.
 
-## Le remède, et sa polarité
+### Le remède, et sa polarité
 
 Le cliquet qui remplace le relevé ne cherche pas les formes fautives : il exige
 une forme SÛRE — un littéral de chaîne, ou un gabarit sans interpolation — et
@@ -55,7 +55,7 @@ les juger portent chacun leur résolution écrite — et aucun ne porte d'issue,
 parce qu'un inventaire de RÔLES et un report de DETTE ne sont pas la même
 phrase.
 
-## Et le lot a trouvé sa propre limite en l'écrivant
+### Et le lot a trouvé sa propre limite en l'écrivant
 
 Le premier jet du cliquet énumérait « les DEUX producteurs de 500 du paquet ».
 C'était une énumération, donc elle portait sa seconde affirmation — fausse : la
