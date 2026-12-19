@@ -238,7 +238,7 @@ enum ShareMyLocationRecipientTileCopy {
 
     static var sendMessage: String {
         String(localized: "sharedLocation.share.tile.sendMessage",
-               defaultValue: "La carte part dans votre conversation privée et suit votre position pendant la durée choisie.",
+               defaultValue: "Votre position part en direct dans la conversation, le temps choisi.",
                bundle: .main)
     }
 

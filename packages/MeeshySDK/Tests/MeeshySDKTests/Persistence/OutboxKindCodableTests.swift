@@ -313,7 +313,9 @@ final class OutboxKindCodableTests: XCTestCase {
         let p = ToggleLikeCommentPayload(
             clientMutationId: "cmid_tlc",
             commentId: "c1",
-            liked: false
+            liked: false,
+            postId: "p1",
+            emoji: "🤣"
         )
         let d = try roundTrip(p)
         XCTAssertFalse(d.liked)

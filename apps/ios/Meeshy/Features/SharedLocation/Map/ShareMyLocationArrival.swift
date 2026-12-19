@@ -26,13 +26,12 @@ enum ShareMyLocationArrivalChip {
     static func chip(destination: SharedLocationJourney?) -> MeeshyChip<String> {
         guard let destination else {
             return MeeshyChip(id: id, title: ShareMyLocationArrivalCopy.title, systemImage: "flag.checkered",
-                              kind: .action, hint: ShareMyLocationArrivalCopy.chooseHint,
+                              kind: .action,
                               accessibilityIdentifier: "sharedLocation.share.arrival")
         }
         let title = ShareMyLocationArrivalCopy.to(destination.name ?? ShareMyLocationArrivalCopy.destination)
         return MeeshyChip(id: id, title: title, systemImage: "flag.checkered", trailing: .remove, kind: .action,
                           tint: MeeshyColors.brandPrimary, accessibilityLabel: title,
-                          hint: ShareMyLocationArrivalCopy.removeHint,
                           accessibilityIdentifier: "sharedLocation.share.arrival")
     }
 }
@@ -46,13 +45,6 @@ enum ShareMyLocationArrivalCopy {
     }
     static var destination: String {
         String(localized: "locationMap.share.arrival.destination", defaultValue: "destination", bundle: .main)
-    }
-    static var chooseHint: String {
-        String(localized: "locationMap.share.arrival.chooseHint",
-               defaultValue: "Choisis où tu vas : ton partage s'arrête à ton arrivée", bundle: .main)
-    }
-    static var removeHint: String {
-        String(localized: "locationMap.share.arrival.removeHint", defaultValue: "Retire la destination", bundle: .main)
     }
     static var exactOnly: String {
         String(localized: "locationMap.share.arrival.exactOnly",
