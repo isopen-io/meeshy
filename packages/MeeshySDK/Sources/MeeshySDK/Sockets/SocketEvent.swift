@@ -133,6 +133,7 @@ public enum SocketEvent: String, CaseIterable, Sendable {
     case conversationUnreadUpdated = "conversation:unread-updated"
     case conversationUpdated = "conversation:updated"
     case e2eeEnvelope = "e2ee:envelope"
+    case e2eeLiveLocationPoint = "e2ee:live-location-point"
     case engagementConversationUpdated = "engagement:conversation-updated"
     case engagementPostUpdated = "engagement:post-updated"
     case fallCleared = "fall:cleared"

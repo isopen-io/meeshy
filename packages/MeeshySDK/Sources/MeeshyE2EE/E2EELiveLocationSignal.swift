@@ -15,6 +15,8 @@ public enum E2EELiveLocationContract {
     public static let stopKind = "live-location-stop"
     public static let keyKind = "live-location-key"
     public static let kinds = [pointKind, stopKind, keyKind]
+    /// La capacité qu'un appareil déclare à l'annuaire pour recevoir des points (`E2EE_LIVE_LOCATION_CAPABILITY`).
+    public static let capability = "live-location-v1"
 
     /// La plus longue fenêtre d'un partage : 480 minutes, celle de la position en direct en clair.
     public static let maxWindowMs: Int64 = 480 * 60_000

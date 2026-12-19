@@ -160,6 +160,14 @@ const ASYMETRIES: readonly {
     events: ['e2ee:envelope'],
   },
   {
+    absents: ['web', 'android'],
+    raison:
+      "la position en direct chiffrée (#24660) : le SDK iOS porte le lot 3b-2 et lit le point scellé par Sender Key ; "
+      + "le web et Android le liront avec leur lot 5, sous la même issue. La passerelle n'émet ce point qu'aux "
+      + "générations qui ont déclaré `live-location-v1`, donc aucun client sans lecteur n'en reçoit.",
+    events: ['e2ee:live-location-point'],
+  },
+  {
     absents: ['android'],
     raison:
       "feature dont le miroir Kotlin n'a pas encore sa moitié : la sonnerie de Bring. Le dégel du Kotlin "

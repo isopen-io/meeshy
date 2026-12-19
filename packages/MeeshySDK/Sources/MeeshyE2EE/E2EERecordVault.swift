@@ -43,6 +43,10 @@ public enum E2EERecordKind: String, CaseIterable, Sendable {
     /// été COMPARÉ par QR sur cet appareil (#12520), par adresse d'appareil. Ne
     /// vaut que pour cette clé : remplacée, la marque part avec elle.
     case verifiedPeerIdentity
+    /// Le bail d'une Sender Key de position en direct (#24660, lot 3b-2), sous
+    /// la clé de sa ligne `senderKey` : son auteur, son partage, son époque et
+    /// l'instant LOCAL où elle s'efface (`E2EELiveLocationSenderKeys`).
+    case liveLocationKeyLease
 }
 
 /// La transaction d'une OUVERTURE : le chiffreur la passe à libsignal comme
