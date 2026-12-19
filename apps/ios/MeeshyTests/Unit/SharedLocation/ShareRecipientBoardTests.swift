@@ -236,7 +236,9 @@ final class ShareRecipientBoardTests: XCTestCase {
         let keys = ["locationMap.share.search", "locationMap.share.search.prompt", "locationMap.share.search.none",
                     "locationMap.share.rail.label", "locationMap.share.section.recents", "locationMap.share.section.blood",
                     "locationMap.share.section.close", "locationMap.share.section.friend",
-                    "locationMap.share.section.acquaintance", "locationMap.share.row.chosen"]
+                    "locationMap.share.section.acquaintance", "locationMap.share.row.chosen",
+                    "locationMap.share.precision.question", "locationMap.share.notify.question",
+                    "locationMap.share.battery.question"]
         for key in keys {
             let entry = try XCTUnwrap(strings[key] as? [String: Any], key)
             let localizations = try XCTUnwrap(entry["localizations"] as? [String: Any], key)
