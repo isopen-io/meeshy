@@ -28,6 +28,16 @@ class DeepLinkParserTest {
     }
 
     @Test
+    fun `the short profile address opens the profile, over https and the app scheme`() {
+        assertThat(parse("https://meeshy.me/@aissa")).isEqualTo(D.UserProfile("aissa"))
+        assertThat(parse("https://www.meeshy.me/@leo.m")).isEqualTo(D.UserProfile("leo.m"))
+        assertThat(parse("meeshy://@aissa")).isEqualTo(D.UserProfile("aissa"))
+        assertExternal("https://meeshy.me/@")
+        assertExternal("https://meeshy.me/@aissa/posts")
+        assertExternal("meeshy://@aissa/posts")
+    }
+
+    @Test
     fun `conversation aliases agree on both schemes`() {
         listOf("c", "conversation").forEach { alias ->
             assertThat(parse("meeshy://$alias/conv_$alias")).isEqualTo(D.Conversation("conv_$alias"))
