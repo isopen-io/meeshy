@@ -118,7 +118,7 @@ final class LentilleRowChromeTests: XCTestCase {
         let spacer = try XCTUnwrap(date.range(of: "Spacer(minLength: 0)"))
         let stamp = try XCTUnwrap(date.range(of: "timestampText"))
         XCTAssertLessThan(spacer.lowerBound, stamp.lowerBound, "la date est poussée à DROITE de sa ligne")
-        XCTAssertTrue(code.contains("headerLine\n                line2\n                dateLine"), "ordre : nom, message, date")
+        XCTAssertTrue(code.contains("headerLine\n            line2\n            dateLine"), "ordre : nom, message, date")
     }
 
     /// « La date gardera cette place même en magnificence » — désormais

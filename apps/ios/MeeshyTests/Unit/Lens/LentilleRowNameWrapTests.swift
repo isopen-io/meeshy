@@ -71,10 +71,16 @@ final class LentilleRowNameWrapTests: XCTestCase {
         XCTAssertEqual(LentilleRowLayoutLaw.nameLineLimit, 2)
     }
 
-    func test_nameExtraHeight_isWhatTheWrappedHeaderAddsToASingleLine() {
-        XCTAssertEqual(LentilleRowLayoutLaw.nameExtraHeight(wrapped: 41, singleLine: 20.5), 20.5)
-        XCTAssertEqual(LentilleRowLayoutLaw.nameExtraHeight(wrapped: 20.5, singleLine: 20.5), 0)
-        XCTAssertEqual(LentilleRowLayoutLaw.nameExtraHeight(wrapped: 18, singleLine: 20.5), 0, "jamais négative")
+    func test_nameExtraHeight_isExactlyOneNameLine_wheneverTheHeaderWraps() {
+        XCTAssertEqual(LentilleRowLayoutLaw.nameExtraHeight(wrapped: 41, singleLine: 20.5, nameLineHeight: 20.5), 20.5)
+        XCTAssertEqual(
+            LentilleRowLayoutLaw.nameExtraHeight(wrapped: 40, singleLine: 24.33, nameLineHeight: 20),
+            20,
+            "un badge plus haut que le texte n'ampute pas la seconde ligne : la hauteur ne dépend pas des tags"
+        )
+        XCTAssertEqual(LentilleRowLayoutLaw.nameExtraHeight(wrapped: 20.5, singleLine: 20.5, nameLineHeight: 20.5), 0)
+        XCTAssertEqual(LentilleRowLayoutLaw.nameExtraHeight(wrapped: 20.8, singleLine: 20.5, nameLineHeight: 20.5), 0, "un arrondi n'est pas une ligne")
+        XCTAssertEqual(LentilleRowLayoutLaw.nameExtraHeight(wrapped: 18, singleLine: 20.5, nameLineHeight: 20.5), 0, "jamais négative")
     }
 
     func test_layoutHeight_isTheScaledRowPlusTheExtraNameLine() {
@@ -87,13 +93,21 @@ final class LentilleRowNameWrapTests: XCTestCase {
         XCTAssertEqual(LentilleRowLayoutLaw.layoutHeight(for: .large, nameExtraHeight: -4), LentilleMetrics.Row.height)
     }
 
-    func test_columnWidth_leavesThePaddingTheAvatarAndItsGap() {
+    func test_columnWidth_leavesTheAvatarAndItsGap() {
         let avatar: CGFloat = 47
+        let content = 375 - 2 * LentilleMetrics.Row.paddingHorizontal
         XCTAssertEqual(
-            LentilleRowLayoutLaw.columnWidth(rowWidth: 375, avatarWidth: avatar),
-            375 - 2 * LentilleMetrics.Row.paddingHorizontal - avatar - MeeshySpacing.md
+            LentilleRowLayoutLaw.columnWidth(contentWidth: content, avatarWidth: avatar),
+            content - avatar - MeeshySpacing.md
         )
-        XCTAssertEqual(LentilleRowLayoutLaw.columnWidth(rowWidth: 40, avatarWidth: avatar), 0, "jamais négative")
+        XCTAssertEqual(LentilleRowLayoutLaw.columnWidth(contentWidth: 40, avatarWidth: avatar), 0, "jamais négative")
+    }
+
+    func test_contentHeight_isTheLayoutHeightInsideTheVerticalPadding() {
+        XCTAssertEqual(
+            LentilleRowLayoutLaw.contentHeight(for: .large, nameExtraHeight: 20),
+            LentilleMetrics.Row.height + 20 - 2 * LentilleMetrics.Row.paddingVertical
+        )
     }
 
     // MARK: - La rangée réelle, mesurée
@@ -151,8 +165,11 @@ final class LentilleRowNameWrapTests: XCTestCase {
 
     private func headerLine(_ code: String) throws -> Substring {
         let start = try XCTUnwrap(code.range(of: "private var headerLine: some View {"))
-        let end = try XCTUnwrap(code.range(of: "\n    private var ", range: start.upperBound..<code.endIndex))
-        return code[start.lowerBound..<end.lowerBound]
+        let rest = start.upperBound..<code.endIndex
+        let end = try XCTUnwrap(
+            ["\n    private func ", "\n    private var "].compactMap { code.range(of: $0, range: rest)?.lowerBound }.min()
+        )
+        return code[start.lowerBound..<end]
     }
 
     func test_name_wrapsOnTwoLines_andNoLongerOutranksTheTags() throws {
@@ -162,14 +179,18 @@ final class LentilleRowNameWrapTests: XCTestCase {
     }
 
     func test_everyTagOfTheNameLine_keepsItsIdealSize() throws {
-        let header = try headerLine(try rowCode())
-        let glyphs = header.components(separatedBy: ".font(MeeshyFont.relative(LentilleMetrics.Tags.emojiSize))").count - 1
-        let fixedGlyphs = header.components(separatedBy: ".font(MeeshyFont.relative(LentilleMetrics.Tags.emojiSize))\n                    .fixedSize()").count - 1
-        XCTAssertEqual(glyphs, 3, "épingle, sourdine, favori")
-        XCTAssertEqual(fixedGlyphs, glyphs, "chaque glyphe garde sa taille idéale : c'est le nom qui cède")
+        let code = try rowCode()
+        let header = try headerLine(code)
+        XCTAssertEqual(header.components(separatedBy: "tagGlyph(").count - 1, 3, "épingle, sourdine, favori")
+        XCTAssertTrue(
+            code.contains("Text(glyph)\n            .font(MeeshyFont.relative(LentilleMetrics.Tags.emojiSize))\n            .fixedSize()"),
+            "chaque glyphe garde sa taille idéale : c'est le nom qui cède"
+        )
         XCTAssertTrue(header.contains("tagPastilles\n                .fixedSize()"))
-        XCTAssertTrue(header.contains("LentilleLiveCallBadge(liveCall: liveCall, accentColorHex: accentColorHex)\n                    .fixedSize()"))
-        XCTAssertTrue(header.contains("joinLiveCallButton\n                        .fixedSize()"))
+        XCTAssertTrue(code.contains("LentilleLiveCallBadge(liveCall: liveCall, accentColorHex: accentColorHex)\n            .fixedSize()"))
+        XCTAssertTrue(code.contains("joinLiveCallButton\n                .fixedSize()"))
+        XCTAssertTrue(header.contains("UnreadCountBadge(count: conversation.userState.unreadCount, isDark: isDark)\n                        .fixedSize()"))
+        XCTAssertFalse(code.contains(".layoutPriority("), "aucune priorité ne fait passer le nom devant ses tags")
     }
 
     func test_row_isSizedByTheLaw_notByAFixedFrame() throws {

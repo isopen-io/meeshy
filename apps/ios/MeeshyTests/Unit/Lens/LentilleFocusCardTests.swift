@@ -296,12 +296,18 @@ final class LentilleFocusCardTests: XCTestCase {
     /// changement d'élu, en pleine inertie de défilement.
     @MainActor
     func test_magnification_neverChangesTheLayoutHeight_soTheListNeverJumps() throws {
-        let row = try rowSource("LentilleConversationRow.swift")
+        let row = normalizedCode(try rowSource("LentilleConversationRow.swift"))
+        let law = normalizedCode(try rowSource("LentilleRowLayout.swift"))
         XCTAssertTrue(
-            row.contains(".frame(height: isMagnified ? LentilleMetrics.FocusInline.height : LentilleMetrics.Row.height)\n        .frame(height: LentilleMetrics.Row.height(for: dynamicTypeSize))"),
-            "DEUX cadres : hauteur VISUELLE (100 magnifié / 84 au repos) puis hauteur de LAYOUT " +
-            "constante. Le second est ce qui interdit le relayout (R2)."
+            row.contains("LentilleRowLayout(dynamicTypeSize: dynamicTypeSize) {"),
+            "La hauteur de LAYOUT vient de la loi de la rangée (#24919), qui ne reçoit pas " +
+            "l'état de magnification : c'est ce qui interdit le relayout (R2)."
         )
+        XCTAssertTrue(
+            law.contains("static func layoutHeight(for size: DynamicTypeSize, nameExtraHeight: CGFloat) -> CGFloat {"),
+            "La loi ne connaît que la taille de texte et la seconde ligne du nom — jamais la loupe."
+        )
+        XCTAssertFalse(law.contains("isMagnified"), "aucune entrée de magnification dans la loi de hauteur")
         XCTAssertEqual(
             LentilleMetrics.FocusInline.height,
             LentilleMetrics.Row.height + 2 * LentilleMetrics.Row.marginVertical,

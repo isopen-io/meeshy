@@ -124,48 +124,41 @@ struct LentilleConversationRow: View {
     private var isMagnified: Bool { magnification != nil }
 
     var body: some View {
-        HStack(alignment: .center, spacing: MeeshySpacing.md) {
+        // La hauteur vient de la LOI (#24919) : `Row.height(for:)`, plus la
+        // seconde ligne du nom quand il en faut une — mesurée sur la ligne du
+        // nom elle-même, jamais estimée. Chaque ligne est posée à sa hauteur
+        // naturelle : rien n'est comprimé, donc rien n'est rogné.
+        //
+        // La magnification ne change toujours PAS la hauteur de layout (R2,
+        // « zéro relayout ») : la loi ne la reçoit pas, et la ligne du nom
+        // garde la même composition sous la loupe. Ce qu'elle ajoute (la
+        // ligne des étiquettes, la seconde ligne d'aperçu) déborde de la
+        // rangée de part et d'autre, dans les marges que la respiration
+        // (`FocusCard.breathing`) ouvre entre l'élue et ses voisines.
+        LentilleRowLayout(dynamicTypeSize: dynamicTypeSize) {
             avatarView
 
-            VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                if let magnification {
-                    // Chips ENTIÈRES (#10835) : la ligne prend sa largeur
-                    // idéale et, quand la colonne est trop étroite (Split
-                    // View, Slide Over, barre latérale de l'iPad), elle défile
-                    // au lieu de comprimer — puis couper — ses pastilles.
-                    LentilleWholeChipsLine {
-                        LentilleMagnifiedTopLine(
-                            conversation: conversation,
-                            magnification: magnification,
-                            isDark: isDark
-                        )
-                    }
+            nameLineUnit
+
+            if let magnification {
+                // Chips ENTIÈRES (#10835) : la ligne prend sa largeur
+                // idéale et, quand la colonne est trop étroite (Split
+                // View, Slide Over, barre latérale de l'iPad), elle défile
+                // au lieu de comprimer — puis couper — ses pastilles.
+                LentilleWholeChipsLine {
+                    LentilleMagnifiedTopLine(
+                        conversation: conversation,
+                        magnification: magnification,
+                        isDark: isDark
+                    )
                 }
-                headerLine
-                line2
-                dateLine
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            headerLine
+            line2
+            dateLine
         }
         .padding(.horizontal, LentilleMetrics.Row.paddingHorizontal)
         .padding(.vertical, LentilleMetrics.Row.paddingVertical)
-        // DEUX hauteurs, et c'est la clé du « zéro relayout » (R2).
-        //
-        // 1. Hauteur VISUELLE — 100 en magnification, 84 au repos. C'est la
-        //    place que le contenu occupe à l'écran : la 4ᵉ ligne (catégorie +
-        //    étiquettes) et l'aperçu qui coule sur deux lignes ont besoin des
-        //    16 pt de plus.
-        // 2. Hauteur de LAYOUT — `Row.height`, TOUJOURS. C'est elle que la
-        //    `LazyVStack` mesure. Sans ce second cadre, magnifier une rangée
-        //    poussait de 16 pt tout ce qui la suit, à chaque changement d'élu,
-        //    en pleine inertie de défilement : la liste sautait sous le doigt.
-        //
-        // SwiftUI ne rogne pas un enfant plus grand que son cadre : la
-        // magnification déborde donc de 8 pt de chaque côté, exactement dans
-        // les marges que la respiration (`FocusCard.breathing`, la même valeur)
-        // vient d'ouvrir entre l'élue et ses voisines.
-        .frame(height: isMagnified ? LentilleMetrics.FocusInline.height : LentilleMetrics.Row.height)
-        .frame(height: LentilleMetrics.Row.height(for: dynamicTypeSize))
         .opacity(rowOpacity)
         .scaleEffect(isDragging ? 1.02 : 1.0)
         .animation(.easeOut(duration: 0.15), value: isDragging)
@@ -255,52 +248,55 @@ struct LentilleConversationRow: View {
                 avatarRoute: avatarRoute
             )
         }
+        .layoutValue(key: LentilleRowRoleKey.self, value: .avatar)
     }
 
     // MARK: - `Nom · heure`
 
+    /// Le nom passe sur une ou DEUX lignes (#24919) et c'est LUI qui cède :
+    /// chaque glyphe et chaque pastille garde sa taille idéale
+    /// (`fixedSize`), le nom prend ce qui reste. Alignés sur la première
+    /// ligne de texte, les glyphes restent à côté du début du nom quand il
+    /// passe sur deux lignes.
     private var headerLine: some View {
-        HStack(spacing: MeeshySpacing.xs) {
+        HStack(alignment: .firstTextBaseline, spacing: MeeshySpacing.xs) {
             // behaviour-matrix:L07 — « l'épingle ajoute un glyphe 📌 avant
             // le nom » (vol.5 §5.3, re-preuve ligne 296/361 du document
             // normatif : « 📌/🔒 avant le nom »). Décorative — annoncée par
             // `accessibilityLabel` (même clé « accessibility.pinned » que
             // le rang historique).
             if conversation.userState.isPinned {
-                Text("📌")
-                    .font(MeeshyFont.relative(LentilleMetrics.Tags.emojiSize))
-                    .accessibilityHidden(true)
+                tagGlyph("📌")
             }
 
             Text(conversation.displayName)
                 .font(LentilleMetrics.Name.font)
                 .foregroundStyle(textPrimary)
-                .lineLimit(1)
-                .layoutPriority(1)
+                .lineLimit(LentilleRowLayoutLaw.nameLineLimit)
+                .fixedSize(horizontal: false, vertical: true)
 
             // Sourdine — 🔕 après le nom (affordance manquante à l'audit,
             // contrat §4.3 « muted »). Annoncée par `accessibilityLabel`
             // ci-dessus (même clé que le rang historique) : décorative ici.
             if conversation.userState.isMuted {
-                Text("🔕")
-                    .font(MeeshyFont.relative(LentilleMetrics.Tags.emojiSize))
-                    .accessibilityHidden(true)
+                tagGlyph("🔕")
             }
 
             // Favori — même émoji de classification que le rang historique
             // (`userState.reaction`), taille du token `Tags.emojiSize`.
             if let reaction = conversation.userState.reaction, !reaction.isEmpty {
-                Text(reaction)
-                    .font(MeeshyFont.relative(LentilleMetrics.Tags.emojiSize))
-                    .accessibilityHidden(true)
+                tagGlyph(reaction)
             }
 
             // Au repos, les étiquettes sont des points colorés ici. En
             // magnification elles montent NOMMÉES sur la ligne du haut : les
-            // peindre deux fois dirait deux fois la même chose.
-            if !isMagnified {
-                tagPastilles
-            }
+            // peindre deux fois dirait deux fois la même chose. Elles gardent
+            // pourtant leur PLACE (#24919) : la ligne du nom a la même largeur
+            // sous la loupe, donc le nom y passe sur le même nombre de lignes
+            // et la rangée garde sa hauteur de layout.
+            tagPastilles
+                .fixedSize()
+                .opacity(isMagnified ? 0 : 1)
 
             // behaviour-matrix:L13 — appel en cours (Scène) : « … remplace
             // toute autre info à droite » (contrat §3.3). `liveCall == nil`
@@ -308,11 +304,7 @@ struct LentilleConversationRow: View {
             // zéro donnée fabriquée quand l'appelant ne branche rien
             // (contrat LWS-2bis, « un appel inconnu n'est pas affiché »).
             if let liveCall {
-                Spacer(minLength: 0)
-                LentilleLiveCallBadge(liveCall: liveCall, accentColorHex: accentColorHex)
-                if !liveCall.joined {
-                    joinLiveCallButton
-                }
+                liveCallTrailing(liveCall)
             } else {
                 // La date a QUITTÉ cette ligne: elle vit seule,
                 // en bas à droite (`dateLine`). Le nom possède donc toute la
@@ -339,9 +331,42 @@ struct LentilleConversationRow: View {
                 if conversation.userState.unreadCount > 0 {
                     UnreadCountBadge(count: conversation.userState.unreadCount, isDark: isDark)
                         .fixedSize()
-                        .layoutPriority(1)
                 }
             }
+        }
+        .layoutValue(key: LentilleRowRoleKey.self, value: .nameLine)
+    }
+
+    /// Une ligne de la police du nom, jamais affichée : `LentilleRowLayout` y
+    /// lit ce qu'ajoute la seconde ligne d'un nom long (#24919).
+    private var nameLineUnit: some View {
+        Text(verbatim: "M")
+            .font(LentilleMetrics.Name.font)
+            .lineLimit(1)
+            .hidden()
+            .accessibilityHidden(true)
+            .layoutValue(key: LentilleRowRoleKey.self, value: .nameLineUnit)
+    }
+
+    /// Un glyphe de la ligne du nom : taille idéale TOUJOURS (#24919) — le
+    /// nom cède, jamais lui. Décoratif : `accessibilityLabel` l'annonce.
+    private func tagGlyph(_ glyph: String) -> some View {
+        Text(glyph)
+            .font(MeeshyFont.relative(LentilleMetrics.Tags.emojiSize))
+            .fixedSize()
+            .accessibilityHidden(true)
+    }
+
+    /// La queue de la ligne du nom pendant un appel : le badge, puis
+    /// « Rejoindre » tant qu'on n'y est pas — à leur taille idéale (#24919).
+    @ViewBuilder
+    private func liveCallTrailing(_ liveCall: ConversationLiveCall) -> some View {
+        Spacer(minLength: 0)
+        LentilleLiveCallBadge(liveCall: liveCall, accentColorHex: accentColorHex)
+            .fixedSize()
+        if !liveCall.joined {
+            joinLiveCallButton
+                .fixedSize()
         }
     }
 

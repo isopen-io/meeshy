@@ -54,10 +54,26 @@ final class LentilleSkeletonRowTests: XCTestCase {
             code.contains(expected),
             "LentilleSkeletonRow doit fixer sa hauteur de layout avec LentilleMetrics.Row.height(for: dynamicTypeSize) — même référence que LentilleConversationRow, Dynamic Type compris, aucun littéral recopié"
         )
+        // Le rang réel tient sa hauteur de sa loi (#24919) : la MÊME cote,
+        // plus la seule seconde ligne d'un nom long.
         XCTAssertTrue(
-            normalizedCode(try realRowSource()).contains(expected),
+            normalizedCode(try realRowSource()).contains("LentilleRowLayout(dynamicTypeSize: dynamicTypeSize)"),
+            "LentilleConversationRow doit poser sa hauteur de layout par LentilleRowLayout, à la taille de texte courante"
+        )
+        XCTAssertTrue(
+            normalizedCode(try rowLayoutSource()).contains("LentilleMetrics.Row.height(for: size) + max(0, nameExtraHeight)"),
             "LentilleConversationRow doit poser la même hauteur de layout que son squelette"
         )
+    }
+
+    private func rowLayoutSource() throws -> String {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Lens/Row/LentilleRowLayout.swift")
+        return try String(contentsOf: url, encoding: .utf8)
     }
 
     /// L'avatar squelette doit avoir EXACTEMENT le diamètre de l'avatar réel

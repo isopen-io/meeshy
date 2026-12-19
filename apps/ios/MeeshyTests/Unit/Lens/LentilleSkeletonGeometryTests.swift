@@ -86,14 +86,24 @@ final class LentilleSkeletonGeometryTests: XCTestCase {
         ]
     }
 
+    /// Le squelette fixe `Row.height(for:)` ; la rangée réelle la tient de sa
+    /// loi (#24919), qui y ajoute la seule seconde ligne d'un nom long. Les deux
+    /// côtés suivent donc la taille de texte par la MÊME cote.
     func test_bothRowAndSkeleton_useRowHeightMetric() throws {
-        for (name, code) in try rowAndSkeletonSources() {
-            XCTAssertTrue(
-                normalizedCode(code).contains("frame(height: LentilleMetrics.Row.height(for: dynamicTypeSize))"),
-                "\(name) doit fixer sa hauteur de layout avec LentilleMetrics.Row.height(for:) — une hauteur " +
-                "qui ne suivrait la taille du texte que d'un seul côté produirait un saut visible à l'hydratation (contrat §LWS-7)."
-            )
-        }
+        XCTAssertTrue(
+            normalizedCode(try skeletonSource()).contains("frame(height: LentilleMetrics.Row.height(for: dynamicTypeSize))"),
+            "LentilleSkeletonRow.swift doit fixer sa hauteur de layout avec LentilleMetrics.Row.height(for:) — une hauteur " +
+            "qui ne suivrait la taille du texte que d'un seul côté produirait un saut visible à l'hydratation (contrat §LWS-7)."
+        )
+        XCTAssertTrue(
+            normalizedCode(try realRowSource()).contains("LentilleRowLayout(dynamicTypeSize: dynamicTypeSize)"),
+            "LentilleConversationRow.swift tient sa hauteur de layout de LentilleRowLayout, à la taille de texte courante."
+        )
+        XCTAssertTrue(
+            normalizedCode(try source(at: "Meeshy/Features/Lens/Row/LentilleRowLayout.swift"))
+                .contains("LentilleMetrics.Row.height(for: size) + max(0, nameExtraHeight)"),
+            "La loi de la rangée part de LentilleMetrics.Row.height(for:) — la même cote que le squelette."
+        )
     }
 
     func test_bothRowAndSkeleton_useRowPaddingMetrics() throws {

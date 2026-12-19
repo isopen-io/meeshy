@@ -305,7 +305,7 @@ final class LentilleRowSourceGuardTests: XCTestCase {
         }
         let code = normalizedCode(source.code)
         XCTAssertTrue(
-            code.contains(#"if conversation.userState.isMuted { Text("🔕")"#),
+            code.contains(#"if conversation.userState.isMuted { tagGlyph("🔕")"#),
             "LentilleConversationRow.swift doit afficher 🔕 immédiatement gated par " +
             "`conversation.userState.isMuted` (behaviour-matrix.json L07 : « la sourdine " +
             "passe enfin visible — rang à 0.55 + 🔕 », affordance manquante relevée à l'audit)."

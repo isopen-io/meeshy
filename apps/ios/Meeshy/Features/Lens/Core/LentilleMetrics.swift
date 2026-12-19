@@ -247,6 +247,10 @@ nonisolated public enum LentilleMetrics {
         /// coule sur deux lignes), jamais assez pour mordre une voisine : la
         /// respiration (`FocusCard.breathing`, la même marge) les écarte
         /// d'autant pendant la scène.
+        ///
+        /// Ce n'est plus un cadre (#24919) : la rangée pose chaque ligne à sa
+        /// hauteur naturelle (`LentilleRowLayout`) et la loupe DÉBORDE de sa
+        /// hauteur de layout. Cette cote reste le budget de ce débordement.
         public static let height: CGFloat = Row.height + 2 * Row.marginVertical
 
         /// Le MÊME padding vertical que la rangée : ce qui déborde déborde de
