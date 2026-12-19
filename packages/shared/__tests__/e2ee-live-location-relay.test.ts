@@ -60,6 +60,8 @@ describe('un point de position chiffré', () => {
   it("refuse un base64 mal formé et tient la borne de caractères au-dessus du plus long corps scellé", () => {
     expect(e2eeLiveLocationPointRequestSchema.safeParse(request({ body: 'pas du base64!' })).success).toBe(false);
     expect(e2eeLiveLocationPointRequestSchema.safeParse(request({ body: sealed().slice(0, -1) })).success).toBe(false);
+    expect(sealed().endsWith('==')).toBe(true);
+    expect(e2eeLiveLocationPointRequestSchema.safeParse(request({ body: `${sealed().slice(0, -3)}===` })).success).toBe(false);
     expect(sealed(E2EE_LIVE_LOCATION_POINT_SEALED_BYTES.max).length).toBeLessThanOrEqual(E2EE_LIVE_LOCATION_POINT_BODY_MAX);
   });
 

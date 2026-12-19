@@ -310,7 +310,10 @@ describe('ROUTE_TABLE (#4278)', () => {
     // 111 : #24173 ajoute `admin-rate-limits` — la remise à zéro des limites de débit d'un compte
     // ou de toute l'application (`POST /api/v1/admin/rate-limits/users/:userId/reset`,
     // `POST /api/v1/admin/rate-limits/reset`). Aucun alias, aucune route retirée ni renommée.
-    expect(ROUTE_TABLE.length).toBe(111);
+    // 112 : #24660 ajoute `e2ee-live-location` — le relais sans stockage des points de position scellés
+    // (`POST /api/v1/e2ee/conversations/:conversationId/live-location/points`) et la sonde de capacité
+    // (`GET /api/v1/e2ee/relay-features`). Aucun alias, aucune route retirée ni renommée.
+    expect(ROUTE_TABLE.length).toBe(112);
   });
 });
 

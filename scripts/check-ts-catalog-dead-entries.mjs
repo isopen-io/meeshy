@@ -652,6 +652,10 @@ const PENDING_CLIENT_ENTRIES = {
   // les lots clients de la spécification (§ 10 : web lot 6, iOS lots 3-4, Android lot 5), portés par #18906.
   'e2Ee.devicesSelfVerifications': { issue: 18906, reason: 'POST|GET /e2ee/devices/self/verifications — déposer et relire les messages de comparaison, appelés par le lot web de la confirmation par code' },
   'e2Ee.devicesSelfVerificationsAck': { issue: 18906, reason: 'POST /e2ee/devices/self/verifications/ack — accuser les messages de comparaison lus, même lot web' },
+  // Le partage de position en direct chiffré (#24660) : la passerelle relaie les points scellés et annonce sa
+  // capacité avant que le web ne parle libsignal (lot 5 de #24660).
+  'e2Ee.conversationsByConversationIdLiveLocationPoints': { issue: 24660, reason: 'POST /e2ee/conversations/:conversationId/live-location/points — le relais sans stockage des points de position scellés par Sender Key' },
+  'e2Ee.relayFeatures': { issue: 24660, reason: 'GET /e2ee/relay-features — la sonde qui dit au client si la passerelle relaie les points de position chiffrés' },
   // « Mes adresses » (serveur-mes-adresses, chantier #18857) : la passerelle sert la lecture, l'écriture et l'ordre des
   // adresses personnelles avant la face Liens web (#18880), qui les appellera.
   'users.meAddressesById': { issue: 18880, reason: 'PATCH|DELETE /users/me/addresses/:id — modifier et retirer une adresse, face Liens web' },
