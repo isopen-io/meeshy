@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import Meeshy
 
 /// Focal (2026-08-21) — le message EN FOCUS porte ses détails en PERMANENCE :
@@ -228,13 +229,14 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
     /// vide ouvrirait les détails de lecture d'un message qu'on ne voit pas.
     func test_theReveal_alsoCutsTheTouch_notJustTheOpacity() throws {
         let reveal = try normalized("Meeshy/Features/Focal/Chrome/FocalTimestampRevealState.swift")
-        XCTAssertTrue(reveal.contains(".allowsHitTesting(reveal.isRevealed)"), "invisible ⇒ intouchable")
+        XCTAssertTrue(reveal.contains(".opacity(isShown ? 1 : 0) .allowsHitTesting(isShown)"), "invisible ⇒ intouchable")
+        XCTAssertFalse(FocalRevealedDetail<EmptyView>.isShown(revealed: false, held: false), "au repos, ni vu ni touché")
         XCTAssertTrue(reveal.contains("struct FocalRevealedDetail"), "un seul enrobage, deux consommateurs")
     }
 
     func test_theGuardAbove_wouldCatchARevealThatOnlyFadesOut() {
-        let opacityOnly = "content().opacity(reveal.isRevealed ? 1 : 0)"
-        XCTAssertFalse(opacityOnly.contains(".allowsHitTesting(reveal.isRevealed)"))
+        let opacityOnly = "content().opacity(isShown ? 1 : 0)"
+        XCTAssertFalse(opacityOnly.contains(".opacity(isShown ? 1 : 0) .allowsHitTesting(isShown)"))
     }
 
     /// **Directive 2026-08-24 — plus de CADRE en mode focal.** Le fond garde

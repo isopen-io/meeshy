@@ -89,7 +89,7 @@ struct BubbleCallNoticeView: View, Equatable {
             // d'appel sont désormais atteignables (`PrimaryAction.callDetail`).
             // VoiceOver n'a ni double tap ni appui long : les DEUX
             // destinations lui sont offertes explicitement ci-dessous.
-            VStack(alignment: isOutgoing ? .trailing : .leading, spacing: MeeshySpacing.xsPlus) {
+            VStack(alignment: isOutgoing ? .trailing : .leading, spacing: CallNoticeCardLayout.journalGap) {
                 card
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) {
@@ -120,45 +120,63 @@ struct BubbleCallNoticeView: View, Equatable {
             if !isOutgoing { Spacer(minLength: 48) }
         }
         .padding(.horizontal, MeeshySpacing.lg)
-        .padding(.vertical, MeeshySpacing.xs)
+        .padding(.vertical, CallNoticeCardLayout.rowVerticalPadding)
         .task(id: notice.summary.callId) {
             guard notice.summary.isLive else { return }
             liveness = await CallNoticeLivenessChecker.shared.liveness(callId: notice.summary.callId)
         }
     }
 
+    /// L'heure ne prend plus de ligne à elle (#24725) : elle suit la ligne de
+    /// détail (durée · taille, ou l'appel en cours), sinon le titre — une carte
+    /// d'appel manqué tient sur une ligne.
     private var card: some View {
-        VStack(alignment: .trailing, spacing: MeeshySpacing.xxs) {
-            HStack(spacing: MeeshySpacing.smPlus) {
-                leadingGlyph
-                VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
+        HStack(spacing: MeeshySpacing.smPlus) {
+            leadingGlyph
+            VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
+                line(carriesTime: timeLine == .title) {
                     Text(title)
                         .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
                         .foregroundStyle(ThemeManager.shared.textPrimary)
                         .lineLimit(1)
-                    if let participants = participantsLine {
-                        Text(participants)
-                            .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .medium))
-                            .foregroundStyle(ThemeManager.shared.textSecondary)
-                            .lineLimit(1)
-                    }
-                    if let liveSubtitle = presentation.liveSubtitle {
-                        liveRow(subtitle: liveSubtitle)
-                    } else {
-                        metricsRow
-                    }
+                }
+                if let participants = participantsLine {
+                    Text(participants)
+                        .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .medium))
+                        .foregroundStyle(ThemeManager.shared.textSecondary)
+                        .lineLimit(1)
+                }
+                if let liveSubtitle = presentation.liveSubtitle {
+                    line(carriesTime: true) { liveRow(subtitle: liveSubtitle) }
+                } else if hasMetrics {
+                    line(carriesTime: true) { metricsRow }
                 }
             }
-            Text(notice.timeString)
-                .font(MeeshyFont.relative(MeeshyFont.captionSize - 1, weight: .medium))
-                .foregroundStyle(ThemeManager.shared.textMuted)
-                .accessibilityHidden(true)
         }
         .padding(.horizontal, MeeshySpacing.md)
-        .padding(.vertical, MeeshySpacing.sm)
+        .padding(.vertical, CallNoticeCardLayout.cardVerticalPadding)
         .frame(minHeight: 44)
         .background(simpleContour)
         .contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
+    }
+
+    private var hasMetrics: Bool { durationLabel != nil || summary.dataSpentLabel != nil }
+
+    private var timeLine: CallNoticeCardLayout.TimeLine {
+        CallNoticeCardLayout.timeLine(hasDetailLine: presentation.liveSubtitle != nil || hasMetrics)
+    }
+
+    private func line<Content: View>(carriesTime: Bool, @ViewBuilder _ content: () -> Content) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: MeeshySpacing.sm) {
+            content()
+            if carriesTime {
+                Text(notice.timeString)
+                    .font(MeeshyFont.relative(MeeshyFont.captionSize - 1, weight: .medium))
+                    .foregroundStyle(ThemeManager.shared.textMuted)
+                    .lineLimit(1)
+                    .accessibilityHidden(true)
+            }
+        }
     }
 
     // MARK: - Metrics row (glyphed duration + data spent)
@@ -304,6 +322,27 @@ struct BubbleCallNoticeView: View, Equatable {
         if let data = summary.dataSpentLabel { parts.append(data) }
         return Text(parts.joined(separator: ", "))
     }
+}
+
+// MARK: - Card layout
+
+/// Les mesures d'une carte d'appel dans le fil, resserrées par #24725. La
+/// cible de 44 pt reste tenue par une zone de toucher plus grande que le
+/// dessin (`frame(minHeight: 44)` de la carte, débord du lien du journal),
+/// jamais par de l'espace vide.
+enum CallNoticeCardLayout {
+    enum TimeLine: Equatable { case title, detail }
+
+    /// Écart entre la carte et ce qui se déplie dessous (enregistrement, lien
+    /// du journal). Repli : `6` avant #24725.
+    static let journalGap: CGFloat = MeeshySpacing.xxs
+    /// Marge haute et basse de la rangée. Repli : `4` avant #24725.
+    static let rowVerticalPadding: CGFloat = MeeshySpacing.xxs
+    /// Remplissage vertical de la carte. Repli : `8` avant #24725.
+    static let cardVerticalPadding: CGFloat = MeeshySpacing.xsPlus
+
+    /// L'heure suit la ligne de détail quand elle existe, sinon le titre.
+    static func timeLine(hasDetailLine: Bool) -> TimeLine { hasDetailLine ? .detail : .title }
 }
 
 // MARK: - Shared presentation
