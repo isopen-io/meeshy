@@ -68,8 +68,8 @@ internal fun rememberComposerHold(isRecording: Boolean): ComposerHoldState {
 }
 
 /** Le micro ne porte aucun geste lui-même : il dit où il est (iOS `ComposerMicHoldDoor`). */
-internal fun Modifier.composerMicHoldDoor(state: ComposerHoldState?): Modifier =
-    if (state == null) this else onGloballyPositioned { state.micBounds = it.boundsInWindow() }
+internal fun Modifier.composerMicHoldDoor(state: ComposerHoldState): Modifier =
+    onGloballyPositioned { state.micBounds = it.boundsInWindow() }
 
 /**
  * **La zone de maintien** (iOS `ComposerRecordingHoldArea`) : posée sur le CONTENEUR de la rangée, jamais sur le micro —

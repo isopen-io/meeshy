@@ -89,12 +89,10 @@ internal fun ComposerInputCapsule(
 @Composable
 private fun ComposerMicDoor(iconTint: Color, onRequestVoice: () -> Unit, holdState: ComposerHoldState?) {
     val micLabel = stringResource(R.string.chat_record_voice)
-    if (holdState != null) {
-        DisposableEffect(holdState) { onDispose { holdState.micBounds = null } }
-    }
     val gesture = if (holdState == null) {
         Modifier.clickable(role = Role.Button, onClick = onRequestVoice)
     } else {
+        DisposableEffect(holdState) { onDispose { holdState.micBounds = null } }
         Modifier.composerMicHoldDoor(holdState).semantics {
             role = Role.Button
             onClick { onRequestVoice(); true }

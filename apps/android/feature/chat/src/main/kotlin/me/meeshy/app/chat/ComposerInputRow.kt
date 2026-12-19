@@ -122,8 +122,7 @@ internal fun ComposerInputRow(
 ) {
     val wand: @Composable () -> Unit = { ComposerWandButton(wandCount, iconTint, wandOpen, actions.onWand) }
     val mention: @Composable () -> Unit = { ComposerMentionDoor(accentColor, actions.onMention) }
-    val photoDoor = photoDoorAction(recording, actions)
-    val hasCamera = photoDoor != null
+    val hasPhotoDoor = photoDoorAction(recording, actions) != null
     val cancels = ComposerVoiceBandLaw.plusCancels(recording)
     val languagePillDp = rememberComposerLanguagePillWidthDp(languageCode)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -133,8 +132,8 @@ internal fun ComposerInputRow(
             trailing = trailing.isNotEmpty() || counter is ComposerCounterState.Visible,
             languagePillDp = languagePillDp,
         )
-        val drawn = remember(placement, room, hasCamera) {
-            val offered = if (placement.fieldEnd == ComposerOneLineLayout.FieldEnd.PHOTO && !hasCamera) {
+        val drawn = remember(placement, room, hasPhotoDoor) {
+            val offered = if (placement.fieldEnd == ComposerOneLineLayout.FieldEnd.PHOTO && !hasPhotoDoor) {
                 placement.copy(fieldEnd = ComposerOneLineLayout.FieldEnd.NONE)
             } else {
                 placement
@@ -229,10 +228,7 @@ private fun fieldTrailing(
     mention: @Composable () -> Unit,
     recording: Boolean,
 ): (@Composable () -> Unit)? {
-    val camera = actions.onCamera
-    val photo = photoDoorAction(recording, actions)
-    val end = placement.fieldEnd.takeUnless { it == ComposerOneLineLayout.FieldEnd.PHOTO && photo == null }
-        ?: ComposerOneLineLayout.FieldEnd.NONE
+    val end = placement.fieldEnd
     val hasAny = placement.emoji || placement.mention == ComposerOneLineLayout.Spot.FIELD ||
         end != ComposerOneLineLayout.FieldEnd.NONE
     if (!hasAny) return null
@@ -250,9 +246,11 @@ private fun fieldTrailing(
             }
             if (placement.mention == ComposerOneLineLayout.Spot.FIELD) mention()
             when (end) {
-                ComposerOneLineLayout.FieldEnd.PHOTO -> when {
-                    recording -> actions.onLibrary?.let { ComposerLibraryDoor(iconTint, it) }
-                    else -> camera?.let { ComposerCameraDoor(iconTint, it, actions.onLibrary) }
+                ComposerOneLineLayout.FieldEnd.PHOTO -> when (ComposerVoiceBandLaw.photoDoor(recording)) {
+                    ComposerVoiceBandLaw.PhotoDoor.LIBRARY -> actions.onLibrary?.let { ComposerLibraryDoor(iconTint, it) }
+                    ComposerVoiceBandLaw.PhotoDoor.CAMERA -> actions.onCamera?.let {
+                        ComposerCameraDoor(iconTint, it, actions.onLibrary)
+                    }
                 }
                 ComposerOneLineLayout.FieldEnd.LANGUAGE -> Box(Modifier.padding(end = LANGUAGE_PILL_END_MARGIN)) {
                     ComposerLanguagePill(
