@@ -378,7 +378,7 @@ describe('routes /sounds — compteurs affichés', () => {
    * attendrait 0 passerait aussi bien sur du code cassé.
    */
   function prismaWithUsages(sound: Record<string, unknown>, usages: Array<{ soundId: string; postId: string }>,
-                            posts: Array<{ id: string; authorId: string; viewCount: number }>) {
+                            posts: Array<{ id: string; viewCount: number }>) {
     return {
       sound: {
         findUnique: jest.fn<() => Promise<unknown>>().mockResolvedValue(sound),
@@ -394,7 +394,7 @@ describe('routes /sounds — compteurs affichés', () => {
     const prisma = prismaWithUsages(
       { ...base, uploaderId: 'user-abc', isPublic: true, mutedAt: null },
       [{ soundId: ID, postId: 'p1' }, { soundId: ID, postId: 'p2' }],
-      [{ id: 'p1', authorId: 'user-abc', viewCount: 120 }, { id: 'p2', authorId: 'user-abc', viewCount: 30 }],
+      [{ id: 'p1', viewCount: 120 }, { id: 'p2', viewCount: 30 }],
     );
     const res = await (await buildApp(prisma)).inject({ method: 'GET', url: `/sounds/${ID}` });
 
@@ -403,27 +403,13 @@ describe('routes /sounds — compteurs affichés', () => {
     expect(res.json().data.playCount).toBe(150);
   });
 
-  it('test_getSound_lecteurNonAuteur_neLitPasLesVuesDAutrui (#24840)', async () => {
-    // La somme d'un son à usage unique ÉTAIT le viewCount exact du réel
-    // source : un autre lecteur n'en lit rien, le nombre de publications reste.
-    const prisma = prismaWithUsages(
-      { ...base, uploaderId: 'user-abc', isPublic: true, mutedAt: null },
-      [{ soundId: ID, postId: 'p1' }, { soundId: ID, postId: 'p2' }],
-      [{ id: 'p1', authorId: 'user-abc', viewCount: 120 }, { id: 'p2', authorId: 'user-abc', viewCount: 30 }],
-    );
-    const res = await (await buildApp(prisma, 'autrui')).inject({ method: 'GET', url: `/sounds/${ID}` });
-
-    expect(res.statusCode).toBe(200);
-    expect(res.json().data).toMatchObject({ postCount: 2, playCount: 0 });
-  });
-
   it('test_getSound_publicationMultiPistes_neCompteQuUneFois', async () => {
     // La régression que le dédoublonnage empêche, vue depuis la route : une
     // story qui pose le son sur trois diapositives ne vaut PAS 3 × 120 vues.
     const prisma = prismaWithUsages(
       { ...base, uploaderId: 'user-abc', isPublic: true, mutedAt: null },
       [{ soundId: ID, postId: 'p1' }, { soundId: ID, postId: 'p1' }, { soundId: ID, postId: 'p1' }],
-      [{ id: 'p1', authorId: 'user-abc', viewCount: 120 }],
+      [{ id: 'p1', viewCount: 120 }],
     );
     const res = await (await buildApp(prisma)).inject({ method: 'GET', url: `/sounds/${ID}` });
 
@@ -433,7 +419,7 @@ describe('routes /sounds — compteurs affichés', () => {
   it('test_getMine_chargeLesCompteursEnUneSeuleRequete', async () => {
     const prisma = prismaWithUsages(
       { ...base, createdAt: new Date(), uploaderId: 'user-abc', isPublic: true, mutedAt: null },
-      [{ soundId: ID, postId: 'p1' }], [{ id: 'p1', authorId: 'user-abc', viewCount: 9 }],
+      [{ soundId: ID, postId: 'p1' }], [{ id: 'p1', viewCount: 9 }],
     );
     const res = await (await buildApp(prisma)).inject({ method: 'GET', url: '/sounds/mine' });
 
@@ -448,7 +434,7 @@ describe('routes /sounds — compteurs affichés', () => {
     // compteurs ferait retomber la ligne à 0/0 juste après le renommage.
     const prisma = prismaWithUsages(
       { ...base, uploaderId: 'user-abc', isPublic: true, mutedAt: null },
-      [{ soundId: ID, postId: 'p1' }], [{ id: 'p1', authorId: 'user-abc', viewCount: 77 }],
+      [{ soundId: ID, postId: 'p1' }], [{ id: 'p1', viewCount: 77 }],
     );
     const res = await (await buildApp(prisma)).inject({
       method: 'PATCH', url: `/sounds/${ID}`, payload: { title: 'Nommé' } });

@@ -531,4 +531,79 @@ final class MentionContactsFirstTests: XCTestCase {
 
         await waitUntil { sut.suggestions.map(\.username) == ["mila"] }
     }
+
+    // MARK: - #24604 — le salon d'une communauté OUVERTE propose mes contacts
+
+    private func salon(communityId: String? = "k1", openCommunity: Bool? = nil) -> ConversationMentionTarget {
+        ConversationMentionTarget(conversationId: "conv-1", conversationType: "group", interlocutorId: nil,
+                                  isMember: true, isGuest: false, communityId: communityId, openCommunity: openCommunity)
+    }
+
+    func test_scope_salonOfAnOpenCommunity_offersAContactOutsideTheMembers() async {
+        let (sut, _, _) = makeSUT(contacts: MockMentionContacts(snapshot: [person("m1", "mila"), person("c1", "zoe")]))
+        sut.scope(to: salon(openCommunity: true), servedMembers: { _ in ["moi", "m1"] })
+
+        sut.handleQuery(in: "@")
+
+        await waitUntil { sut.suggestions.map(\.username).contains("zoe") }
+    }
+
+    func test_scope_salonOfAPrivateCommunity_staysOnItsMembers() async {
+        let (sut, _, _) = makeSUT(contacts: MockMentionContacts(snapshot: [person("m1", "mila"), person("c1", "zoe")]))
+        sut.scope(to: salon(openCommunity: false), servedMembers: { _ in ["moi", "m1"] },
+                  servedOpenness: { _ in true })
+
+        sut.handleQuery(in: "@")
+
+        await waitUntil { sut.suggestions.map(\.username) == ["mila"] }
+        await settle()
+        XCTAssertEqual(sut.suggestions.map(\.username), ["mila"], "l'ouverture servie par la ligne n'est pas relue")
+    }
+
+    func test_scope_salonWithoutServedOpenness_readsItAtTheFirstAt() async {
+        let (sut, _, _) = makeSUT(contacts: MockMentionContacts(snapshot: [person("m1", "mila"), person("c1", "zoe")]))
+        sut.scope(to: salon(), servedMembers: { _ in ["moi", "m1"] }, servedOpenness: { _ in true })
+
+        sut.handleQuery(in: "@")
+
+        await waitUntil { sut.suggestions.map(\.username).contains("zoe") }
+    }
+
+    func test_scope_opennessUnreadable_staysOnTheMembers() async {
+        let (sut, _, _) = makeSUT(contacts: MockMentionContacts(snapshot: [person("m1", "mila"), person("c1", "zoe")]))
+        sut.scope(to: salon(), servedMembers: { _ in ["moi", "m1"] }, servedOpenness: { _ in nil })
+
+        sut.handleQuery(in: "@")
+
+        await waitUntil { sut.suggestions.map(\.username) == ["mila"] }
+        await settle()
+        XCTAssertEqual(sut.suggestions.map(\.username), ["mila"])
+    }
+
+    func test_scope_groupOutsideACommunity_neverAsksTheOpenness() async {
+        let (sut, _, _) = makeSUT(contacts: MockMentionContacts(snapshot: [person("m1", "mila"), person("c1", "zoe")]))
+        sut.scope(to: salon(communityId: nil), servedMembers: { _ in ["moi", "m1"] },
+                  servedOpenness: { _ in true })
+
+        sut.handleQuery(in: "@")
+
+        await waitUntil { sut.suggestions.map(\.username) == ["mila"] }
+        await settle()
+        XCTAssertEqual(sut.suggestions.map(\.username), ["mila"], "un groupe hors communauté n'a pas d'ouverture")
+    }
+
+    func test_target_readsTheOpennessCarriedByTheConversation() {
+        var conversation = MeeshyConversation(
+            id: "conv-1", identifier: "salon", type: .group, communityId: "k1",
+            lastMessageAt: Date(timeIntervalSince1970: 1_700_000_000),
+            createdAt: Date(timeIntervalSince1970: 1_700_000_000),
+            updatedAt: Date(timeIntervalSince1970: 1_700_000_000), currentUserRole: "member"
+        )
+        conversation.openCommunity = true
+
+        let target = ConversationMentionScope.target(for: conversation, anonymousSession: nil)
+
+        XCTAssertEqual(target.communityId, "k1")
+        XCTAssertEqual(target.openCommunity, true)
+    }
 }

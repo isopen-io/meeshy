@@ -877,7 +877,7 @@ export function registerFeedRoutes(
           if (!SOUND_ID_PATTERN.test(q.soundId)) {
             return sendBadRequest(reply, 'Invalid sound id', { code: 'VALIDATION_ERROR' });
           }
-          const resultat = await chargerPostsParSon(prisma, q.soundId, { cursor: q.cursor, limit: q.limit, viewerId });
+          const resultat = await chargerPostsParSon(prisma, q.soundId, { cursor: q.cursor, limit: q.limit });
           const page = rankedListingPage(resultat, 'sound');
           return await sendSurfaceSuccess(fastify, request, reply, 'feed', page.data, { pagination: page.pagination, meta: page.meta });
         }

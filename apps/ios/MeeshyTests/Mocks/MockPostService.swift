@@ -113,9 +113,14 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
     var likeCommentCallCount = 0
     var lastLikeCommentPostId: String?
     var lastLikeCommentCommentId: String?
+    /// #24722 — l'emoji que le repli REST a nommé. `nil` tant qu'aucun appel.
+    var lastLikeCommentEmoji: String?
     var unlikeCommentCallCount = 0
     var lastUnlikeCommentPostId: String?
     var lastUnlikeCommentCommentId: String?
+    /// #24722 — idem au retrait, où l'absence d'emoji retirerait la réaction la
+    /// PLUS RÉCENTE côté passerelle.
+    var lastUnlikeCommentEmoji: String?
     var deleteCommentCallCount = 0
     var lastDeleteCommentPostId: String?
     var lastDeleteCommentCommentId: String?
@@ -465,17 +470,19 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
                                     attachmentIds: nil, mobileTranscription: nil, originalLanguage: nil)
     }
 
-    func likeComment(postId: String, commentId: String) async throws {
+    func likeComment(postId: String, commentId: String, emoji: String) async throws {
         likeCommentCallCount += 1
         lastLikeCommentPostId = postId
         lastLikeCommentCommentId = commentId
+        lastLikeCommentEmoji = emoji
         try likeCommentResult.get()
     }
 
-    func unlikeComment(postId: String, commentId: String) async throws {
+    func unlikeComment(postId: String, commentId: String, emoji: String) async throws {
         unlikeCommentCallCount += 1
         lastUnlikeCommentPostId = postId
         lastUnlikeCommentCommentId = commentId
+        lastUnlikeCommentEmoji = emoji
         try unlikeCommentResult.get()
     }
 

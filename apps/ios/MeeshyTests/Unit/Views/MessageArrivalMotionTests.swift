@@ -208,6 +208,26 @@ final class MessageArrivalAnimatorTests: XCTestCase {
         XCTAssertNotNil(entrance(on: target))
     }
 
+    func test_play_realtimeArrival_escortsTheOlderRows_fromTheirFormerPlace() throws {
+        var animator = armed(previous: history, next: [arrival] + history)
+        let target = cell()
+        let neighbor = cell()
+        animator.play(on: target, item: arrival, escorting: [neighbor, target], now: now)
+        let escort = try XCTUnwrap(neighbor.layer.animation(forKey: MessageArrivalAnimator.escortKey) as? CABasicAnimation,
+                                   "la voisine poussée glisse, elle ne saute pas (#24827)")
+        XCTAssertEqual(escort.keyPath, "transform.translation.y")
+        XCTAssertTrue(escort.isAdditive, "une pose de layout en plein vol ne coupe pas l'escorte")
+        XCTAssertEqual(escort.fromValue as? CGFloat, -target.bounds.height, "elle repart de sa place d'avant")
+        XCTAssertNil(target.layer.animation(forKey: MessageArrivalAnimator.escortKey), "le message qui entre ne s'escorte pas lui-même")
+    }
+
+    func test_play_withoutArrival_escortsNothing() {
+        var animator = armed(previous: history, next: history)
+        let neighbor = cell()
+        animator.play(on: cell(), item: history[0], escorting: [neighbor], now: now)
+        XCTAssertNil(neighbor.layer.animation(forKey: MessageArrivalAnimator.escortKey))
+    }
+
     func test_play_isPlayedOnce_aReusedCellDoesNotReplayIt() {
         var animator = armed(previous: history, next: [arrival] + history)
         animator.play(on: cell(), item: arrival, now: now)

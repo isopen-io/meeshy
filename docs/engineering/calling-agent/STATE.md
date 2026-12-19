@@ -4935,3 +4935,43 @@ socket jusqu'au client.
 3. #23569 et #23558 attendent une décision produit.
 4. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
 5. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 151 — 2026-12-19 (#24668, sites ZMQ : le pool de traduction et le `health_check` du serveur ZMQ ne portent plus le texte d'une exception)
+
+- **Base** : `origin/dev` @ `0702c5b2d`, refusionnée avant la PR (`190cda98f`, merge `6de024975`). **Branche** : `claude/determined-volta-357m86`. `lot-libre.mjs 24668` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 150 (#24797) est fusionnée. `dev-verte` est VERT (`13d79396`).
+- **Livré** :
+  - `translation_processor.py` : les trois sites d'échec (tâche directe, lot, `_translate_single_language`) portent `TRANSLATION_FAILED_ERROR`. Avant, ils portaient `str(e)`, ou `shown(str(e))` dans la charge du lot (un réducteur de journal utilisé à tort comme contenu).
+  - `zmq_server_core.py` : `health_check` rend `ZMQ_SERVER_HEALTH_CHECK_FAILED` et ne journalise que le type d'exception.
+  - Les journaux du pool gardent `shown()` (régime #16682 : un message ordinaire garde son diagnostic, un sous-titre ne laisse que sa longueur). Clés et forme des charges inchangées.
+- **Portée réelle : défense en profondeur.** Mesuré par l'agent et par la QA : `TranslationHandler._publish_translation_result` écarte tout résultat qui porte `error` (`_is_valid_translation`) et ne recopie pas la clé. `ZMQTranslationServer.health_check` n'a aucun appelant en production. Ce texte n'atteignait donc ni la passerelle, ni un client, ni la base. La source est fermée pour qu'un futur relais ne l'expose pas.
+- **Tests** :
+  - `tests/test_zmq_translation_error_detail.py` : 9 témoins avec la sentinelle `SENTINELLE-24668-ZMQ`, qui cite une phrase de sous-titre. Chacun est joué avec un id ordinaire et avec un id `call-caption:`.
+  - `tests/test_zmq_translation_error_detail_wire_qa.py` (QA) : 6 témoins sur les octets émis par le vrai publieur.
+  - `test_20` et `test_34` affirmaient la fuite : ils exigent maintenant le libellé.
+  - Rouge `b026cf01d`, vert `c8849a5a5`, QA `41aad55ef`.
+  - Rejoué par l'orchestrateur : 9 rouges sur les sources de `dev`, 213 passed sur l'arbre fusionné.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - Mutations : 23 tuées sur 24, la 24e est équivalente.
+  - Suites voisines : rouges identiques à la base (`python-multipart` absent du venv, `TRANSCRIPTION_SERVICE_AVAILABLE` dans `test_zmq_integration_gateway_translator`).
+  - Les journaux bruts `{e}` de `zmq_pool_manager.py:269/303/365` deviennent **#24815**.
+  - La réserve « l'issue a d'autres sites » est écartée : ces sites ont été livrés aux cycles 148 et 150. **#24668 se ferme par ce lot.**
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+- **P1 trouvé en cours de cycle : `dev` rouge sur un chunk d'appel.**
+  - Depuis le run 50466141557 (`190cda98f`), le job « Qualité TS (bun) » échoue sur `call_overlay` : 21.01 Ko pour un plafond de 21 Ko. Ce rouge bloquait #24816.
+  - Cause : l'`import()` de la feuille de refus avec message, écrit dans `call-screen.tsx`, laissait dans `call_overlay` la liste de préchargement de tout le chemin d'envoi. #24766 a ajouté deux chunks à ce chemin, sans changer une ligne d'appel.
+  - Correctif : un relais, `call-decline-relay.ts`. `call_overlay` mesure 20.37 Ko, le plafond n'est pas relevé. Le témoin `call-screen-cold-views` est rouge sans le correctif (5/1) et vert avec (6/0).
+  - Issue #24824, PR #24825, fusionnée en `8052c90a1` (run 50469088974 vert).
+  - QA favorable avec réserves : la marge n'est que de 0,63 Ko et les autres `import()` du chunk la menacent. Reporté dans **#24828**.
+  - La branche distante `claude/web-call-overlay-budget` n'a pas pu être supprimée : le proxy refuse `DELETE git/refs`.
+- **Agents (total)** : 4 (`ingenieur-application` ×2, `qa-regression` ×2).
+
+### Cycle suivant : par où reprendre (cycle 151)
+
+0. Vérifier la fusion de #24816 et la fermeture de #24668.
+1. bis. #24828 (marge du chunk `call_overlay`) : P2 de performance, à prendre tôt, car le prochain découpage du composeur fera rerougir `dev`.
+1. #24815 (journaux du pool ZMQ), #24796 (texte vide sur `/translate` : 400 au lieu de 500), #24795 (fixture de `test_23`), puis #24770 (même fuite côté passerelle).
+2. #23569 et #23558 attendent une décision produit.
+3. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).

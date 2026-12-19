@@ -1,11 +1,10 @@
 import SwiftUI
-import UIKit
 import MeeshySDK
 import MeeshyUI
 
 /// **La baguette en face de l'auteur** (#24725) — sur la ligne du nom d'une tête
-/// de groupe, après un « · ». Elle ouvre un menu système qui offre Imager,
-/// Répondre et Transférer, comme la baguette de la barre de saisie ouvre le sien.
+/// de groupe, après un « · ». La baguette lance « Picture it » d'un toucher, et
+/// Répondre et Transférer se posent à sa droite (#24827).
 ///
 /// Elle ne DÉCIDE de rien : ses entrées sont celles du menu système du double
 /// toucher (`MessageEditMenuAction.primaires`), elles-mêmes lues dans la loi du
@@ -51,24 +50,23 @@ extension FocalRowActions {
     }
 }
 
-/// « · » et la baguette, qui paraissent PENDANT le défilement et s'effacent avec
-/// l'heure, les coches et l'icône « traduire » : la même fenêtre,
-/// `FocalRevealedDetail`, jamais une horloge à elle.
+/// « · », la baguette, puis Répondre et Transférer (#24827), qui paraissent
+/// PENDANT le défilement et s'effacent avec l'heure, les coches et l'icône
+/// « traduire » : la même fenêtre, `FocalRevealedDetail`, jamais une horloge à
+/// elle.
 ///
-/// Son menu ouvert la RETIENT (`isHeld`) : la fenêtre peut se refermer pendant
-/// qu'on choisit, la baguette ne disparaît pas sous le doigt. Le menu refermé,
-/// elle suit de nouveau la fenêtre.
+/// Chaque glyphe agit d'UN toucher : la baguette lance « Picture it » (l'entrée
+/// `imagine`), les deux flèches répondent et transfèrent. Plus de menu à ouvrir.
+/// Une entrée que la loi refuse n'a pas de glyphe.
 ///
-/// Sa cible fait 44 × 44 pt sans pousser l'en-tête au-delà de sa réserve de
-/// 34 pt : le surplus déborde dans les marges de la rangée. L'appui long sur
-/// la baguette la RÉCLAME, et le menu du message ne s'ouvre pas avec le sien.
+/// Chaque cible fait 44 × 44 pt sans pousser l'en-tête au-delà de sa réserve de
+/// 34 pt : le surplus déborde dans les marges de la rangée. L'appui long y est
+/// RÉCLAMÉ, et le menu du message ne s'ouvre pas sous le doigt.
 struct FocalAuthorWandMenu: View {
     let actions: [MessageEditMenuAction]
     let accentColor: String
     let isDark: Bool
     let nameSize: CGFloat
-
-    @State private var isMenuOpen = false
 
     private var overflow: CGFloat {
         max(0, (FocalAuthorWand.hitSide - FocalMetrics.Focus.avatarSize) / 2)
@@ -79,73 +77,51 @@ struct FocalAuthorWandMenu: View {
     }
 
     var body: some View {
-        FocalRevealedDetail(isHeld: isMenuOpen) {
-            HStack(spacing: 0) {
+        FocalRevealedDetail {
+            HStack(spacing: -FocalAuthorWand.glyphOverlap) {
                 Text(verbatim: "·")
                     .font(MeeshyFont.relative(nameSize, weight: FocalMetrics.Name.weight))
                     .foregroundStyle(separatorTint)
                     .accessibilityHidden(true)
-                FocalWandMenuButton(actions: actions, accentColor: accentColor) { isMenuOpen = $0 }
-                    .frame(width: FocalAuthorWand.hitSide, height: FocalAuthorWand.hitSide)
-                    .padding(.vertical, -overflow)
-                    .modifier(MessageAvatarPressClaim(hasMenu: true, claimant: .wand))
+                    .padding(.trailing, FocalAuthorWand.glyphOverlap)
+                ForEach(actions) { action in
+                    FocalAuthorWandGlyph(action: action, accentColor: accentColor)
+                        .padding(.vertical, -overflow)
+                }
             }
         }
     }
 }
 
-/// Le bouton système qui porte le menu. UIKit, parce que lui seul DIT quand
-/// son menu s'ouvre et se ferme — c'est ce qui retient la baguette à l'écran.
-struct FocalWandMenuButton: UIViewRepresentable {
-    let actions: [MessageEditMenuAction]
-    let accentColor: String
-    let onMenuPresentationChange: (Bool) -> Void
+extension FocalAuthorWand {
+    /// Les cibles de 44 pt se chevauchent dans leur marge transparente : les
+    /// glyphes restent serrés, chaque toucher garde sa surface.
+    static let glyphOverlap: CGFloat = 18
 
-    func makeUIView(context: Context) -> FocalWandButton {
-        let button = FocalWandButton(type: .system)
-        button.showsMenuAsPrimaryAction = true
-        button.accessibilityIdentifier = "focal-author-wand"
-        apply(to: button)
-        return button
-    }
-
-    func updateUIView(_ button: FocalWandButton, context: Context) {
-        apply(to: button)
-    }
-
-    /// Réécrit à CHAQUE mise à jour : une cellule recyclée porte un autre
-    /// message, et un menu périmé agirait sur le mauvais.
-    private func apply(to button: FocalWandButton) {
-        let glyph = UIImage.SymbolConfiguration(textStyle: .subheadline)
-            .applying(UIImage.SymbolConfiguration(weight: .semibold))
-        button.setImage(UIImage(systemName: ComposerWandMenu.wandSymbol, withConfiguration: glyph), for: .normal)
-        button.tintColor = UIColor(Color(hex: accentColor))
-        button.menu = UIMenu(children: actions.map(EditMenuHostView.element))
-        button.onMenuPresentationChange = onMenuPresentationChange
-        button.accessibilityLabel = String(localized: "focal.row.author_wand", defaultValue: "Actions du message", bundle: .main)
+    /// Le glyphe d'une entrée : la baguette pour « Picture it », le symbole de
+    /// la table des verbes pour les autres.
+    static func symbol(of action: MessageEditMenuAction) -> String {
+        action.id == "imagine" ? ComposerWandMenu.wandSymbol : (action.systemImage ?? ComposerWandMenu.wandSymbol)
     }
 }
 
-/// `UIButton` qui relaie l'ouverture et la fermeture de son menu.
-final class FocalWandButton: UIButton {
-    // Deinit NON isolée : UIKit libère la vue au recyclage de cellule, hors
-    // d'une tâche (garde `MainActorDeinitSourceGuardTests`).
-    nonisolated deinit {}
+/// Un glyphe de la ligne d'auteur : plus petit que le nom, teinté de l'accent.
+struct FocalAuthorWandGlyph: View {
+    let action: MessageEditMenuAction
+    let accentColor: String
 
-    var onMenuPresentationChange: ((Bool) -> Void)?
-
-    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
-                                         willDisplayMenuFor configuration: UIContextMenuConfiguration,
-                                         animator: UIContextMenuInteractionAnimating?) {
-        super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
-        onMenuPresentationChange?(true)
-    }
-
-    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
-                                         willEndFor configuration: UIContextMenuConfiguration,
-                                         animator: UIContextMenuInteractionAnimating?) {
-        super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
-        onMenuPresentationChange?(false)
+    var body: some View {
+        Button(action: action.perform) {
+            Image(systemName: FocalAuthorWand.symbol(of: action))
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Color(hex: accentColor))
+                .frame(width: FocalAuthorWand.hitSide, height: FocalAuthorWand.hitSide)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(action.title)
+        .accessibilityIdentifier("focal-author-\(action.id)")
+        .modifier(MessageAvatarPressClaim(hasMenu: true, claimant: .wand))
     }
 }
 
@@ -155,7 +131,7 @@ final class FocalWandButton: UIButton {
 /// destination : la vue Langue. Elle ne porte pas d'horloge : l'hôte la pose dans
 /// `FocalRevealedDetail`, la fenêtre qui montre déjà l'heure et les coches.
 struct FocalTranslationDoor: View {
-    static let symbol = "character.bubble"
+    static let symbol = "translate"
 
     let accentColor: String
     let action: () -> Void

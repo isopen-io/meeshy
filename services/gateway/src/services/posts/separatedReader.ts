@@ -19,10 +19,6 @@ export type SeparatedReaderPrisma = Pick<PrismaClient, 'user'>;
  * Le lecteur d'une requête, avec ceux qu'un blocage sépare de lui. Sans compte,
  * personne. Une lecture qui échoue fait échouer la requête : on ne sert pas un
  * fil sans savoir ce qu'il doit taire.
- *
- * `viewerId` est celui pour qui la page est FILTRÉE : c'est lui qui décide aussi
- * des compteurs de lecture servis (#24775), jamais celui qu'un appelant aurait
- * posé sur le lecteur reçu.
  */
 export async function readerSeparatedFrom(
   prisma: SeparatedReaderPrisma,
@@ -30,8 +26,7 @@ export async function readerSeparatedFrom(
   reader: WireReader | undefined,
 ): Promise<WireReader> {
   const separated = viewerId ? await blockedIdsAroundViewer(prisma, viewerId) : [];
-  const { viewerId: _declaredByCaller, ...negotiated } = reader ?? {};
-  return { ...negotiated, ...(viewerId ? { viewerId } : {}), separatedUserIds: new Set(separated) };
+  return { ...(reader ?? {}), separatedUserIds: new Set(separated) };
 }
 
 /**

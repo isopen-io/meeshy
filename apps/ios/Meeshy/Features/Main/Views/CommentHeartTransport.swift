@@ -33,12 +33,19 @@ enum CommentHeartTransport {
             // → le like persiste. Mutuellement exclusif avec le socket (déclenché SEULEMENT
             // dans ce catch) : ce n'est PAS la double-écriture retirée. Miroir de
             // `FeedView.togglePostHeart` (post). Rollback uniquement si le REST échoue aussi.
-            guard emoji == StoryViewerView.heartEmoji else { return false }
+            //
+            // #24722 — le repli sert les QUATRE réactions, plus le seul cœur. Le garde
+            // `emoji == heartEmoji` qui vivait ici n'était pas une règle produit : il
+            // constatait que `likeComment`/`unlikeComment` du SDK n'avaient aucun moyen
+            // de nommer l'emoji, donc que la passerelle aurait écrit un cœur à la place
+            // (défaut `'❤️'` de `LikeSchema`) ou retiré une réaction au hasard (`UnlikeSchema`,
+            // sans défaut, retire la PLUS RÉCENTE). Les deux portent désormais l'emoji :
+            // une réaction 🤣 faite socket coupée est écrite, et c'est bien un 🤣.
             do {
                 if wasLiked {
-                    try await PostService.shared.unlikeComment(postId: postId, commentId: commentId)
+                    try await PostService.shared.unlikeComment(postId: postId, commentId: commentId, emoji: emoji)
                 } else {
-                    try await PostService.shared.likeComment(postId: postId, commentId: commentId)
+                    try await PostService.shared.likeComment(postId: postId, commentId: commentId, emoji: emoji)
                 }
                 return true
             } catch {
