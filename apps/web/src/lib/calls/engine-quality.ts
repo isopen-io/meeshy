@@ -53,6 +53,11 @@ export function createEngineQuality(ctx: EngineQualityDeps): { readonly start: (
       wantsVideo: () => (ctx.stream()?.getVideoTracks().length ?? 0) > 0,
       sharingScreen: () => read()?.screenSharing === true,
       now: deps.now,
+      peerSilent: (userId) => {
+        const member = read()?.members[userId];
+        return member !== undefined && member.micMuted && !member.cameraOn && !member.screenSharing;
+      },
+      heal: (userId) => ctx.session().links.get(userId)?.restartIce(),
     });
     const unwatchTelemetry = deps.watchNetwork(() => void (ctx.session().telemetry = markNetworkChange(ctx.session().telemetry)));
     const recover = createNetworkRecovery({ now: deps.now, reconnect: () => deps.transport()?.reconnect?.(), links: () => ctx.session().links.values() });

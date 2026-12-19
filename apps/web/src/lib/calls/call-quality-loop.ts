@@ -3,6 +3,7 @@ import type { MediaQuality } from './call-analytics-stats';
 import { audioBitrateFor, DATA_PROFILES, profiledEncoding, resolveDataProfile, type DataProfile, type PathProfile } from './call-data-profile';
 import { aggregateQuality, initialTierState, linkTier, peerRate, readStats, sentTier, stepTier, TIER_ENCODING, type MediaPath, type PeerQuality, type StatsRead, type TierEncoding, type TierState, type VideoTier } from './call-quality';
 import { bweLevel, effectiveLevel, initialJitterCap, stepJitterCap, type JitterCap } from './call-quality-ladder';
+import { armHalfOpen, stepHalfOpen, type HalfOpenState } from './call-half-open';
 import { initialSurvival, stepSurvival, type SurvivalStage, type SurvivalState } from './call-survival';
 
 /**
@@ -46,6 +47,10 @@ export type QualityLoopDeps = {
   readonly profile?: () => PathProfile;
   /** Je partage mon écran : la vidéo envoyée est un document, pas un visage (#19777). */
   readonly sharingScreen?: () => boolean;
+  /** #24463 — le pair a déclaré micro ET caméra coupés : son silence n'est pas une panne. */
+  readonly peerSilent?: (userId: string) => boolean;
+  /** #24463 — le soin d'un lien muet : une relance ICE de CE lien (`PeerLink.restartIce`). */
+  readonly heal?: (userId: string) => void;
 };
 
 const SCREEN_ENCODING: TierEncoding = { active: true, maxBitrate: 3_000_000, scaleResolutionDownBy: 1, maxFramerate: 15 };
@@ -86,6 +91,23 @@ export function createQualityLoop(deps: QualityLoopDeps): QualityLoop {
   let profileState: DataProfile = 'wifi';
   let jitterCap: JitterCap = initialJitterCap();
   let startedAt: number | null = null;
+  let halfOpen: ReadonlyMap<string, readonly [RTCPeerConnection, HalfOpenState]> = new Map();
+
+  /** La sonde du lien muet (iOS `superviseHalfOpen`) : une époque par connexion `connected`, une relance au plus par époque. */
+  const superviseHalfOpen = (reads: readonly (readonly [string, RTCPeerConnection, StatsRead, MediaQuality])[]): void => {
+    const next = new Map<string, readonly [RTCPeerConnection, HalfOpenState]>();
+    reads.forEach(([userId, pc, read]) => {
+      if (pc.connectionState !== 'connected') return;
+      const counts = { at: read.at, inbound: read.received, outbound: read.sent };
+      const known = halfOpen.get(userId);
+      const state = known !== undefined && known[0] === pc ? known[1] : armHalfOpen(counts);
+      if (deps.peerSilent?.(userId) === true) return void next.set(userId, [pc, armHalfOpen(counts)]);
+      const step = stepHalfOpen(state, counts);
+      next.set(userId, [pc, step.state]);
+      if (step.outcome === 'heal') deps.heal?.(userId);
+    });
+    halfOpen = next;
+  };
 
   const measure = async ([userId, pc]: readonly [string, RTCPeerConnection]): Promise<readonly [string, RTCPeerConnection, StatsRead, MediaQuality] | null> => {
     if (typeof pc.getStats !== 'function') return null;
@@ -119,6 +141,7 @@ export function createQualityLoop(deps: QualityLoopDeps): QualityLoop {
   const measureAll = async (): Promise<QualityTick | null> => {
     const reads = (await Promise.all(deps.links().map(measure))).filter((entry): entry is readonly [string, RTCPeerConnection, StatsRead, MediaQuality] => entry !== null);
     const rates = reads.map(([userId, pc, read]) => [userId, pc, peerRate(read, previous.get(userId) ?? null), read] as const);
+    superviseHalfOpen(reads);
     previous = new Map(reads.map(([userId, , read]) => [userId, read]));
     const total = aggregateQuality(rates.map(([, , rate]) => rate));
     if (total === null) return null;
