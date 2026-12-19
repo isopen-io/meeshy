@@ -4882,7 +4882,31 @@ socket jusqu'au client.
 3. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
 4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
 
-<<<<<<< ours
+## Cycle 149 — 2026-12-19 (#18692 : le handler de profil vocal du traducteur ne sert ni ne journalise le texte d'une exception)
+
+- **Base** : `origin/dev` @ `b1ac005af` (pas d'avance de `dev` à la fusion). **Branche** : `claude/determined-volta-267mn7`. `lot-libre.mjs` rendait LIBRE pour #18692.
+- Vérifié en ouverture : la PR du cycle 148 (#24714) est fusionnée et #18668 est fermée. `dev-verte` : ROUGE sur `b1ac005a`. Parmi les rouges, le budget des chunks d'appel web (`call_engine` 16,19 Ko > 16, `call_overlay` 21,03 Ko > 21, job « Qualité TS (bun) »), plus Playwright. La PR #24767 (`claude/web-appel-lien-muet-soigne`, active) modifie `budgets.json` et annonce « dev redevient vert » : ce cycle lui cède ce correctif.
+- **Livré** (`services/translator/src/services/voice_profile_handler.py`) : quatre libellés fixes (`INVALID_BASE64_AUDIO_ERROR`, `VOICE_PROFILE_ANALYZE_FAILED`, `VOICE_PROFILE_VERIFY_FAILED`, `FINGERPRINT_COMPARE_FAILED`) remplacent `str(e)` et `f'…: {e}'` dans les charges ; les 9 journaux d'exception ne portent plus que `type(e).__name__`, et `traceback.format_exc()` est retiré. Forme des charges inchangée.
+- **Tests** : `tests/test_voice_profile_handler_error_detail.py`, 12 témoins (sentinelle `SENTINELLE-18692 /secret/path`, journal, stdout/stderr et charge). `test_15::test_analyze_exception_handling` affirmait la fuite : il exige maintenant le libellé exact.
+  - Rouge : `d32d12e47`, 12/12. Vert : `2af8f66c5`, 12/12. Rejoué par l'orchestrateur : rouge sur l'ancien fichier (12 failed), vert sur la branche (32 passed avec `test_15`).
+  - Sélection `-k "voice_profile or handlers_exception or voice_api or voice_job"` : 373 passed, 1 failed, 2 errors, contre 361 passed et les mêmes rouges sur la base (`test_cache_behavior` sans librosa ; fixture `TRANSCRIPTION_SERVICE_AVAILABLE` absente de `zmq_server`).
+- **QA** (`qa-regression`) : **favorable avec réserves**. Contre-épreuve 13 rouges ; 13 mutations sur 13 tuées. La passerelle relaie le texte (`response.error || 'Analysis failed'`) sans le comparer.
+  - R1 : la même fuite côté passerelle (9 routes renvoient `error.message` dans un 500) : **#24770** ouverte.
+  - R2 : `f'Unknown message type: {message_type}'` recopie une entrée de requête (pas une exception), hors critère.
+  - R3 : la forme des charges d'analyze et de verify n'est attestée qu'indirectement (dataclasses non touchées).
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+- **Intégration** : PR #24771, **non fusionnée** en fin de cycle. Run 50433175183 (`workflow_dispatch`) : seul `Qualité TS (bun)` est rouge, sur les budgets `call_engine`/`call_overlay` hérités de `dev`. Les jobs du traducteur en dépendent et ont été sautés. Aucun workflow ne lance le traducteur seul. Le correctif (découpage `engine-quality`) appartient à #24767 : ce cycle ne le duplique pas. Le rouge est signalé sur la PR.
+
+### Cycle suivant : par où reprendre
+
+0. Si #24767 est fusionnée, fusionner `dev` dans `claude/determined-volta-267mn7`, relancer `ci.yml` par `workflow_dispatch`, et fusionner #24771 si les jobs du traducteur sont verts. Vérifier ensuite la fermeture de #18692 et la fermeture de #18692. Relancer `dev-verte` : si les budgets `call_engine`/`call_overlay` rougissent encore et que #24767 n'est plus active, c'est le lot P1 du cycle.
+1. Reste de #24668 : `translation_processor.py:166/493`, `translation_api.py:250/267`, `health.py` (5 sites). Puis #24770 (passerelle).
+2. #23569 et #23558 attendent une décision produit.
+3. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+- **Suite (cycle 150)** : `dev` fusionnée dans la branche (`c89cbe85c`), run 50449619496 vert (jobs Traducteur verts), #24771 fusionnée dans `dev` (`a7631a91f`), #18692 fermée.
+
 ## Cycle 150 — 2026-12-19 (#24668 sites HTTP : `translation_api.py` et `health.py` ne servent plus le texte d'une exception)
 
 - **Base** : `origin/dev` @ `321d52449`, refusionnée avant la PR. **Branche** : `claude/determined-volta-hhbo79`. `lot-libre.mjs 24668` rendait LIBRE.
@@ -4911,27 +4935,3 @@ socket jusqu'au client.
 3. #23569 et #23558 attendent une décision produit.
 4. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
 5. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
-=======
-## Cycle 149 — 2026-12-19 (#18692 : le handler de profil vocal du traducteur ne sert ni ne journalise le texte d'une exception)
-
-- **Base** : `origin/dev` @ `b1ac005af` (pas d'avance de `dev` à la fusion). **Branche** : `claude/determined-volta-267mn7`. `lot-libre.mjs` rendait LIBRE pour #18692.
-- Vérifié en ouverture : la PR du cycle 148 (#24714) est fusionnée et #18668 est fermée. `dev-verte` : ROUGE sur `b1ac005a`. Parmi les rouges, le budget des chunks d'appel web (`call_engine` 16,19 Ko > 16, `call_overlay` 21,03 Ko > 21, job « Qualité TS (bun) »), plus Playwright. La PR #24767 (`claude/web-appel-lien-muet-soigne`, active) modifie `budgets.json` et annonce « dev redevient vert » : ce cycle lui cède ce correctif.
-- **Livré** (`services/translator/src/services/voice_profile_handler.py`) : quatre libellés fixes (`INVALID_BASE64_AUDIO_ERROR`, `VOICE_PROFILE_ANALYZE_FAILED`, `VOICE_PROFILE_VERIFY_FAILED`, `FINGERPRINT_COMPARE_FAILED`) remplacent `str(e)` et `f'…: {e}'` dans les charges ; les 9 journaux d'exception ne portent plus que `type(e).__name__`, et `traceback.format_exc()` est retiré. Forme des charges inchangée.
-- **Tests** : `tests/test_voice_profile_handler_error_detail.py`, 12 témoins (sentinelle `SENTINELLE-18692 /secret/path`, journal, stdout/stderr et charge). `test_15::test_analyze_exception_handling` affirmait la fuite : il exige maintenant le libellé exact.
-  - Rouge : `d32d12e47`, 12/12. Vert : `2af8f66c5`, 12/12. Rejoué par l'orchestrateur : rouge sur l'ancien fichier (12 failed), vert sur la branche (32 passed avec `test_15`).
-  - Sélection `-k "voice_profile or handlers_exception or voice_api or voice_job"` : 373 passed, 1 failed, 2 errors, contre 361 passed et les mêmes rouges sur la base (`test_cache_behavior` sans librosa ; fixture `TRANSCRIPTION_SERVICE_AVAILABLE` absente de `zmq_server`).
-- **QA** (`qa-regression`) : **favorable avec réserves**. Contre-épreuve 13 rouges ; 13 mutations sur 13 tuées. La passerelle relaie le texte (`response.error || 'Analysis failed'`) sans le comparer.
-  - R1 : la même fuite côté passerelle (9 routes renvoient `error.message` dans un 500) : **#24770** ouverte.
-  - R2 : `f'Unknown message type: {message_type}'` recopie une entrée de requête (pas une exception), hors critère.
-  - R3 : la forme des charges d'analyze et de verify n'est attestée qu'indirectement (dataclasses non touchées).
-- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
-- **Intégration** : PR #24771, **non fusionnée** en fin de cycle. Run 50433175183 (`workflow_dispatch`) : seul `Qualité TS (bun)` est rouge, sur les budgets `call_engine`/`call_overlay` hérités de `dev`. Les jobs du traducteur en dépendent et ont été sautés. Aucun workflow ne lance le traducteur seul. Le correctif (découpage `engine-quality`) appartient à #24767 : ce cycle ne le duplique pas. Le rouge est signalé sur la PR.
-
-### Cycle suivant : par où reprendre
-
-0. Si #24767 est fusionnée, fusionner `dev` dans `claude/determined-volta-267mn7`, relancer `ci.yml` par `workflow_dispatch`, et fusionner #24771 si les jobs du traducteur sont verts. Vérifier ensuite la fermeture de #18692 et la fermeture de #18692. Relancer `dev-verte` : si les budgets `call_engine`/`call_overlay` rougissent encore et que #24767 n'est plus active, c'est le lot P1 du cycle.
-1. Reste de #24668 : `translation_processor.py:166/493`, `translation_api.py:250/267`, `health.py` (5 sites). Puis #24770 (passerelle).
-2. #23569 et #23558 attendent une décision produit.
-3. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
-4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
->>>>>>> theirs
