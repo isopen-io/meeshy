@@ -105,13 +105,14 @@ struct BubbleFooter: View, Equatable {
                     isHere: sender.isHere,
                     ring: sender.ring,
                     circleUserId: sender.userId,
+                    personId: sender.personId,
                     enablePulse: false,
                     onTap: actions.onSenderTap,
-                    onViewStory: actions.onViewStory,
-                    onMoodTap: senderMoodTap,
-                    contextMenuItems: avatarMenu(sender: sender)
+                    onViewProfile: actions.onSenderTap,
+                    onViewStory: sender.storyRing == .none ? nil : actions.onViewStory,
+                    onMoodTap: senderMoodTap
                 )
-                .modifier(MessageAvatarPressClaim(hasMenu: avatarMenu(sender: sender) != nil))
+                .modifier(MessageAvatarPressClaim(hasMenu: claimsAvatarPress(sender: sender)))
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                     HStack(spacing: MeeshySpacing.xs) {
                         // Nom borné à 16 caractères:
@@ -318,15 +319,11 @@ struct BubbleFooter: View, Equatable {
         }
     }
 
-    /// Le menu de la personne, le même dans tous les modes du fil (#24679) : la
-    /// photo, la story, le profil. La story est l'entrée que l'avatar pose lui-même.
-    private func avatarMenu(sender: SenderIdentity) -> [AvatarContextMenuItem]? {
-        let items = PersonAvatarMenu.items(
-            viewPhoto: PersonAvatarMenu.photoOpener(url: sender.avatarURL, name: sender.name, accentHex: sender.accentColor),
-            viewStory: sender.storyRing == .none ? nil : actions.onViewStory,
-            viewProfile: actions.onSenderTap
-        )
-        return items.isEmpty ? nil : items
+    /// Le menu de la personne est celui de tous ses avatars (#24911) : l'avatar le compose depuis `personId`. Il
+    /// réclame l'appui long dès qu'il en a un, pour que le menu du message ne s'ouvre pas avec le sien.
+    private func claimsAvatarPress(sender: SenderIdentity) -> Bool {
+        PersonAvatarMenu.claimsLongPress(personId: sender.personId, hasProfile: actions.onSenderTap != nil,
+                                         hasStory: sender.storyRing != .none && actions.onViewStory != nil)
     }
 
     private var metaColor: Color {

@@ -44,7 +44,7 @@ struct RootRouteDestination: View {
             // restait sur A. `.id` force le teardown (flush du
             // brouillon de A via onDisappear) + une vue neuve pour B.
             .reportsConversationViewing(conv.id)
-            .id(conv.id)
+            .id(conv.id).avatarPersonIn(conversation: conv)
             .navigationBarHidden(true)
             .onAppear {
                 if router.pendingReplyContext != nil { router.pendingReplyContext = nil } // #24171 : une écriture à vide réévalue toute la racine
