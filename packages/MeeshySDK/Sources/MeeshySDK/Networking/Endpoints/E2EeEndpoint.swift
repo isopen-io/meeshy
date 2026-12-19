@@ -12,6 +12,7 @@
 import Foundation
 
 public enum E2EeEndpoint: MeeshyEndpoint, Sendable {
+    case conversationsByConversationIdLiveLocationPoints(conversationId: String)
     case conversationsByConversationIdSignals(conversationId: String)
     case devices
     case devicesByDeviceId(deviceId: String)
@@ -23,9 +24,11 @@ public enum E2EeEndpoint: MeeshyEndpoint, Sendable {
     case envelopesAck
     case keysByUserId(userId: String)
     case keysByUserIdDevices(userId: String)
+    case relayFeatures
 
     public var path: String {
         switch self {
+        case .conversationsByConversationIdLiveLocationPoints(let conversationId): return "/api/v1/e2ee/conversations/\(conversationId)/live-location/points"
         case .conversationsByConversationIdSignals(let conversationId): return "/api/v1/e2ee/conversations/\(conversationId)/signals"
         case .devices: return "/api/v1/e2ee/devices"
         case .devicesByDeviceId(let deviceId): return "/api/v1/e2ee/devices/\(deviceId)"
@@ -37,6 +40,7 @@ public enum E2EeEndpoint: MeeshyEndpoint, Sendable {
         case .envelopesAck: return "/api/v1/e2ee/envelopes/ack"
         case .keysByUserId(let userId): return "/api/v1/e2ee/keys/\(userId)"
         case .keysByUserIdDevices(let userId): return "/api/v1/e2ee/keys/\(userId)/devices"
+        case .relayFeatures: return "/api/v1/e2ee/relay-features"
         }
     }
 }
