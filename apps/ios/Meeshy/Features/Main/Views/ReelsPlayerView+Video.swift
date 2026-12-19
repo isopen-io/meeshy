@@ -108,7 +108,7 @@ struct ReelVideoView: View {
         return CGFloat(w) / CGFloat(h)
     }
 
-    /// Remplir ou ajuster ce réel (`ReelVideoFill`, décision porteur 2026-12-19).
+    /// Remplir ou ajuster ce réel (`ReelVideoFill`, décision porteur, #24944).
     private var fill: ReelVideoFill { ReelVideoFill.mode(width: media.width, height: media.height) }
 
     /// La boîte du poster : toute la page quand la vidéo la remplit, sinon la
@@ -144,8 +144,8 @@ struct ReelVideoView: View {
                 ReelImageBackdrop(media: media).equatable()
 
                 // **Une vidéo proche du 9:16 remplit la page, bord à bord ; tout
-                // autre format reste ajusté sur son fond** (décision porteur du
-                // 2026-12-19, #24944, `ReelVideoFill`). Poster et surface suivent
+                // autre format reste ajusté sur son fond** (décision porteur,
+                // #24944, `ReelVideoFill`). Poster et surface suivent
                 // la MÊME loi : sans quoi la première image sauterait du cadre
                 // ajusté au cadre rempli.
                 //

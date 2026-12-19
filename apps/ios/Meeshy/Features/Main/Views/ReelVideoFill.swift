@@ -2,9 +2,9 @@ import CoreGraphics
 
 /// **Une vidéo verticale proche du 9:16 remplit la page du lecteur de réels,
 /// bord à bord ; tout autre format garde l'ajustement sur son fond**
-/// (décision porteur du 2026-12-19, #24944 : « la vidéo 9:16 doit remplir
-/// l'écran bord à bord »). Elle remplace, pour ce point, les directives du
-/// 2026-08-30 et du 2026-09-17, qui ajustaient tout réel.
+/// (décision porteur, #24944 : « la vidéo 9:16 doit remplir l'écran bord à
+/// bord »). Elle remplace, pour ce point, les directives antérieures qui
+/// ajustaient tout réel.
 ///
 /// Lecteur de réels uniquement : les scènes composées restent ajustées.
 nonisolated enum ReelVideoFill: Equatable {
