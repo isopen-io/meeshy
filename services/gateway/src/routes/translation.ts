@@ -554,6 +554,11 @@ export async function translationRoutes(fastify: FastifyInstance) {
       });
 
     } catch (error: unknown) {
+      // Ce `catch` n'a JAMAIS journalisé : il servait le texte de l'exception,
+      // et c'était sa seule trace. #24770 la retire de la charge, donc la ligne
+      // de journal n'est pas un ornement — c'est ce qui empêche le lot
+      // d'échanger une fuite contre une exception invisible.
+      logError(_request.log, '[Translation] Service test error', error);
       return sendError(reply, 500, 'TEST_FAILED', { message: 'Translation service test failed' });
     }
   });
