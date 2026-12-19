@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:contacts": {
+      "resDir": "feature/contacts/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "locationMap.arrival.in",
+          "androidName": "location_map_arrival_in",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "locationMap.arrival.now",
+          "androidName": "location_map_arrival_now",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "locationMap.arrival.nowShort",
+          "androidName": "location_map_arrival_now_short",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "locationMap.remainingShort.minutes",
+          "androidName": "location_map_remaining_short_minutes",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "locationMap.remainingShort.hours",
+          "androidName": "location_map_remaining_short_hours",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

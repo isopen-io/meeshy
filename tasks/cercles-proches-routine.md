@@ -3872,6 +3872,18 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Prochain : #24709 émetteur (feuille « Jusqu'à l'arrivée », `MKDirections`, envoi sur `acceptsArrival`), puis sa
   Live Activity et le push APNs `liveactivity` ; #24710 Android ; #23359 attend sa décision d'échéance.
 
+## 2026-12-19 — 10 h 30 UTC, à la demande de Jacques : Android lit l'heure d'arrivée d'un proche (#24710, moitié lecteur)
+
+- Moitié LECTEUR de #24710 sur Android, iso de #24806 iOS. L'émetteur iOS (#24709) est mené par une autre session.
+- `:core:model` : `SharedLocationArrival` (bornée comme la passerelle, lue depuis un `JsonElement` brut pour qu'une
+  arrivée illisible ne fasse jamais tomber la position) et sa règle `shown` (minute entamée, jamais négative, rien sur
+  une position de cinq minutes ou plus). Le magasin remplace l'entrée entière : un envoi sans `arrival` l'efface.
+- Fiche de la carte : pastille « 12 min » (ou « Arrive ») après le temps restant ; TalkBack lit « Arrive dans 12 min ·
+  850 m » sur la fiche et sur l'épingle. Cinq clés iOS adoptées, sept langues.
+- Témoins : `SharedLocationArrivalTest` (5) et trois cas de `PersonLocationCardTest` (Robolectric, prouvés par la CI).
+  `jvm-check` relation : 224 témoins, 0 échec.
+- Reste de #24710 : l'émetteur (« Jusqu'à l'arrivée », ETA sur l'appareil) et le Live Update Android 16.
+
 ## 2026-12-19 — réveil de 09 h 13 UTC (repris à 10 h 23 à la demande de Jacques) : iOS partage « jusqu'à l'arrivée » (#24709)
 
 - Reprise : #24823 (garde SDK qui ne connaissait pas `arrival`) fusionnée à 10 h 14 par une autre session. Lot pris

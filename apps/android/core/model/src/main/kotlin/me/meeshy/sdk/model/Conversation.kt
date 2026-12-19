@@ -91,6 +91,11 @@ data class ApiConversation(
     /** Vrai quand [serverMemberCount] arrive plafonné à 199 (lecteur non admin) : afficher « 199+ ». */
     val memberCountCapped: Boolean? = null,
     val communityId: String? = null,
+    /**
+     * #24605 — le salon appartient à une communauté NON PRIVÉE et vivante : sa portée de mention est l'annuaire
+     * (`mentionableScope`, #24377). Servi par `GET /conversations/:id` seul ; `null` = serveur antérieur ou liste.
+     */
+    val openCommunity: Boolean? = null,
     /** Vignette (ThumbHash) de la bannière, pour le flou d'attente. `null` sur une ligne plus ancienne. */
     val bannerThumbHash: String? = null,
     /** Étiquettes du lecteur posées à la racine ; les étiquettes de préférences restent dans [preferences]. */
