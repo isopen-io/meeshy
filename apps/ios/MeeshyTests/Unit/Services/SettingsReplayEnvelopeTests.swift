@@ -8,10 +8,12 @@ import XCTest
 
  ## Ce qui était cassé
 
- `SettingsActionQueue` persiste une modification de profil faite hors-ligne et
- la rejoue au retour du réseau (`MeeshyApp.swift`, `setFlushHandler`). Le
+ `SettingsActionQueue` persistait une modification de profil faite hors-ligne et
+ la rejouait au retour du réseau (`MeeshyApp.swift`, `setFlushHandler`). Le
  gestionnaire décodait la réponse en `APIResponse<MeeshyUser>`, c'est-à-dire
- `{ success, data: <utilisateur> }`.
+ `{ success, data: <utilisateur> }`. (Cette file a été réunie dans
+ l'`OfflineQueue` par #24933 ; la propriété, elle, a suivi le geste — voir le
+ dernier témoin de ce fichier.)
 
  Or `PATCH /users/me` ne sert PAS cette forme. Son schéma de réponse
  (`services/gateway/src/routes/users/profile-updates.ts`) déclare
@@ -104,20 +106,26 @@ final class SettingsReplayEnvelopeTests: XCTestCase {
     }
 
     /**
-     LE SITE, pas seulement le type. Le gestionnaire est une fermeture en ligne
-     dans le bloc `.task` de `MeeshyApp` : aucun test ne peut l'invoquer (même
-     contrainte que `MeeshyAppOutboxHygieneTests`, qui épingle le même corps).
-     On mesure donc ce qu'on peut mesurer — qu'il ne redemande pas l'utilisateur.
+     LE SITE, pas seulement le type — et il a DÉMÉNAGÉ avec #24933.
+
+     Le rejeu générique (`SettingsActionQueue.setFlushHandler`) est parti avec la
+     file qu'il servait : une édition de profil hors ligne entre désormais dans
+     l'`OfflineQueue`, et c'est `OutboxDispatcher.dispatchUpdateProfile` qui
+     envoie son corps. La forme fautive est la même, le site est autre — et une
+     garde qui serait restée braquée sur un site disparu aurait cessé de garder
+     sans cesser d'être verte.
+
+     Le dispatcher décode `APIResponse<[String: AnyCodable]>` : il ne demande
+     rien du CONTENU de `data`, donc aucun changement de la route ne peut le
+     casser. C'est la propriété, pas le type exact.
      */
-    func test_leRejeuDeMeeshyApp_neDecodePlusLUtilisateur() throws {
-        let source = try AppSourceGuard.unit("Meeshy/MeeshyApp.swift")
-        guard let debut = source.range(of: "await SettingsActionQueue.shared.setFlushHandler") else {
-            return XCTFail("Corps de setFlushHandler introuvable dans l'unité MeeshyApp")
+    func test_leDispatchDUneEditionDeProfil_neDecodePasLUtilisateur() throws {
+        let source = try AppSourceGuard.unit("Meeshy/Features/Main/Services/OutboxDispatcher.swift")
+        guard let debut = source.range(of: "func dispatchUpdateProfile(") else {
+            return XCTFail("`dispatchUpdateProfile` introuvable dans l'unité OutboxDispatcher")
         }
-        let debutDeLigne = source[..<debut.lowerBound].lastIndex(of: "\n").map { source.index(after: $0) } ?? source.startIndex
-        let indentation = String(source[debutDeLigne...].prefix { $0 == " " })
-        guard let fin = source.range(of: "\n\(indentation)}\n", range: debut.upperBound..<source.endIndex) else {
-            return XCTFail("Fin de setFlushHandler introuvable dans l'unité MeeshyApp")
+        guard let fin = source.range(of: "\n    }\n", range: debut.upperBound..<source.endIndex) else {
+            return XCTFail("Fin de `dispatchUpdateProfile` introuvable")
         }
         // Les COMMENTAIRES sont retirés avant la mesure : celui qui explique ce
         // correctif NOMME la forme fautive, et un test qui lit le fichier brut
@@ -131,11 +139,11 @@ final class SettingsReplayEnvelopeTests: XCTestCase {
         XCTAssertFalse(
             corps.contains("APIResponse<MeeshyUser>"),
             "PATCH /users/me sert `data: { user, message }` — exiger `data: <utilisateur>` "
-            + "fait échouer CHAQUE rejeu et laisse l'action en file pour toujours."
+            + "fait échouer CHAQUE envoi et laisse la ligne en file jusqu'à épuisement."
         )
         XCTAssertTrue(
-            corps.contains("SimpleAPIResponse"),
-            "Un rejeu de chemin persisté ne doit exiger aucune forme de `data`."
+            corps.contains("APIResponse<[String: AnyCodable]>"),
+            "Le dispatch d'un corps persisté ne doit exiger aucune forme du CONTENU de `data`."
         )
     }
 }

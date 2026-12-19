@@ -8,6 +8,8 @@ import MeeshyUI
 /// Le bandeau des réglages en attente, monté par les DEUX racines (l'iPad ne le montrait pas : un réglage en file
 /// hors ligne n'y laissait aucune trace). Une story en attente n'a pas de bandeau : elle se lit à l'horloge de
 /// l'anneau du tray et de « File » (#15223, décision du porteur #14879).
+///
+/// Sa source est la file durable UNIQUE depuis #24933 (`OutboxKind.userSettingsRawValues`).
 struct RootPendingBanners: View {
     var body: some View {
         VStack(spacing: MeeshySpacing.xs + 2) {
@@ -68,8 +70,25 @@ private struct PendingSettingsBannerInline: View {
         }
         .meeshyAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, value: pendingCount)
         .task {
-            pendingCount = await SettingsActionQueue.shared.count
-            subscription = SettingsActionQueue.shared.pendingCountChanged.publisher
+            // #24933 — la file unique, filtrée aux genres qui portent un
+            // RÉGLAGE. Le bandeau lisait `SettingsActionQueue`, une seconde file
+            // durable partie avec ce lot ; il lit maintenant la même source que
+            // la pastille de synchro, ce qui lui fait voir en plus les réglages
+            // de préférences (`.updateSettings`), déjà enfilés et jusqu'ici
+            // invisibles ici.
+            //
+            // Le flux rend sa valeur COURANTE à l'abonnement (sémantique
+            // `CurrentValueSubject`) : aucune lecture initiale à part, donc
+            // aucune fenêtre où le bandeau dirait zéro alors que la file porte
+            // déjà quelque chose.
+            subscription = OfflineQueue.shared.pendingUIItemsPublisher
+                .map { items in
+                    items.filter { item in
+                        guard case .other(let rawKind) = item.kind else { return false }
+                        return OutboxKind.userSettingsRawValues.contains(rawKind)
+                    }.count
+                }
+                .removeDuplicates()
                 .receive(on: DispatchQueue.main)
                 .sink { count in
                     pendingCount = count
