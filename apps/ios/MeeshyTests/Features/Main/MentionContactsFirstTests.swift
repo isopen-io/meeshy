@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Meeshy
 import MeeshySDK
@@ -29,7 +30,9 @@ final class MentionContactsFirstTests: XCTestCase {
         servedMembers: ServedMembersLoader? = nil,
         cachedMembers: CachedMembersReader? = nil,
         remote: [MentionSuggestion] = [],
-        directory: [UserSearchResult] = []
+        directory: [UserSearchResult] = [],
+        communityUpdates: AnyPublisher<CommunityUpdatedEvent, Never> = Empty().eraseToAnyPublisher(),
+        communityDeletions: AnyPublisher<String, Never> = Empty().eraseToAnyPublisher()
     ) -> (sut: MentionComposerController, service: MockMentionService, annuaire: MockUserDirectorySearch) {
         let service = MockMentionService()
         service.suggestionsResult = .success(remote)
@@ -42,7 +45,9 @@ final class MentionContactsFirstTests: XCTestCase {
             directory: annuaire,
             contacts: contacts,
             currentUserId: "moi",
-            debounceNanoseconds: 20_000_000
+            debounceNanoseconds: 20_000_000,
+            communityUpdates: communityUpdates,
+            communityDeletions: communityDeletions
         )
         if let conversationType {
             sut.scope(to: ConversationMentionTarget(conversationId: "conv-1", conversationType: conversationType,
@@ -605,5 +610,70 @@ final class MentionContactsFirstTests: XCTestCase {
 
         XCTAssertEqual(target.communityId, "k1")
         XCTAssertEqual(target.openCommunity, true)
+    }
+
+    // MARK: - #24810 — la communauté qui change relit la portée du salon ouvert
+
+    private func communityUpdated(_ communityId: String = "k1", isPrivate: Bool) -> CommunityUpdatedEvent {
+        CommunityUpdatedEvent(communityId: communityId, identifier: "mshy_club", name: "Club", description: nil,
+                              avatar: nil, banner: nil, isPrivate: isPrivate, memberCount: 5,
+                              updatedAt: "2026-12-19T10:00:00.000Z")
+    }
+
+    func test_communityMadePrivate_whileTheThreadIsOpen_bringsTheListBackToTheMembers() async {
+        let updates = PassthroughSubject<CommunityUpdatedEvent, Never>()
+        let (sut, _, _) = makeSUT(contacts: MockMentionContacts(snapshot: [person("m1", "mila"), person("c1", "zoe")]),
+                                  communityUpdates: updates.eraseToAnyPublisher())
+        sut.scope(to: salon(openCommunity: true), servedMembers: { _ in ["moi", "m1"] })
+        sut.handleQuery(in: "@")
+        await waitUntil { sut.suggestions.map(\.username).contains("zoe") }
+
+        updates.send(communityUpdated(isPrivate: true))
+
+        await waitUntil { sut.suggestions.map(\.username) == ["mila"] }
+    }
+
+    func test_communityDeletedOrDeactivated_closesTheReachOfItsOpenSalon() async {
+        let deletions = PassthroughSubject<String, Never>()
+        let (sut, _, _) = makeSUT(contacts: MockMentionContacts(snapshot: [person("m1", "mila"), person("c1", "zoe")]),
+                                  communityDeletions: deletions.eraseToAnyPublisher())
+        sut.scope(to: salon(openCommunity: true), servedMembers: { _ in ["moi", "m1"] })
+        sut.handleQuery(in: "@")
+        await waitUntil { sut.suggestions.map(\.username).contains("zoe") }
+
+        deletions.send("k1")
+
+        await waitUntil { sut.suggestions.map(\.username) == ["mila"] }
+    }
+
+    func test_anotherCommunityChanging_leavesTheOpenSalonAlone() async {
+        let updates = PassthroughSubject<CommunityUpdatedEvent, Never>()
+        let deletions = PassthroughSubject<String, Never>()
+        let (sut, _, _) = makeSUT(contacts: MockMentionContacts(snapshot: [person("m1", "mila"), person("c1", "zoe")]),
+                                  communityUpdates: updates.eraseToAnyPublisher(),
+                                  communityDeletions: deletions.eraseToAnyPublisher())
+        sut.scope(to: salon(openCommunity: true), servedMembers: { _ in ["moi", "m1"] })
+        sut.handleQuery(in: "@")
+        await waitUntil { sut.suggestions.map(\.username).contains("zoe") }
+
+        updates.send(communityUpdated("k2", isPrivate: true))
+        deletions.send("k2")
+        await settle()
+
+        XCTAssertTrue(sut.suggestions.map(\.username).contains("zoe"))
+    }
+
+    func test_communityMadePublic_rereadsTheOpennessOfTheClosedSalon() async {
+        let updates = PassthroughSubject<CommunityUpdatedEvent, Never>()
+        let (sut, _, _) = makeSUT(contacts: MockMentionContacts(snapshot: [person("m1", "mila"), person("c1", "zoe")]),
+                                  communityUpdates: updates.eraseToAnyPublisher())
+        sut.scope(to: salon(openCommunity: false), servedMembers: { _ in ["moi", "m1"] },
+                  servedOpenness: { _ in true })
+        sut.handleQuery(in: "@")
+        await waitUntil { sut.suggestions.map(\.username) == ["mila"] }
+
+        updates.send(communityUpdated(isPrivate: false))
+
+        await waitUntil { sut.suggestions.map(\.username).contains("zoe") }
     }
 }

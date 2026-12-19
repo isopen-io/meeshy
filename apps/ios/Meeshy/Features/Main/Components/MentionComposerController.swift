@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import MeeshySDK
 import MeeshyUI
@@ -96,6 +97,9 @@ public final class MentionComposerController: ObservableObject {
     private var othersQuery: String?
     private var debounceTask: Task<Void, Never>?
     private var warmTask: Task<Void, Never>?
+    /// `community:updated` et `community:deleted` (#24810) : la portée du salon
+    /// ouvert suit la vie de sa communauté sans rouvrir le fil.
+    private var communityLive: Set<AnyCancellable> = []
 
     public static let defaultDebounceNanoseconds: UInt64 = 300_000_000
     /// Même plafond que `MentionSuggestionsModel` (SDK), qui interroge le même
@@ -116,7 +120,9 @@ public final class MentionComposerController: ObservableObject {
         directory: AudienceUserSearching = UserService.shared,
         contacts: MentionContactsProviding = MentionContactsStore.shared,
         currentUserId: String? = AuthManager.shared.currentUser?.id,
-        debounceNanoseconds: UInt64 = MentionComposerController.defaultDebounceNanoseconds
+        debounceNanoseconds: UInt64 = MentionComposerController.defaultDebounceNanoseconds,
+        communityUpdates: AnyPublisher<CommunityUpdatedEvent, Never> = CommunityUpdateChannel.live,
+        communityDeletions: AnyPublisher<String, Never> = CommunityDeletedChannel.live
     ) {
         self.context = context
         self.participants = participants
@@ -125,6 +131,16 @@ public final class MentionComposerController: ObservableObject {
         self.contacts = contacts
         self.currentUserId = currentUserId
         self.debounceNanoseconds = debounceNanoseconds
+        communityUpdates
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] event in
+                if event.isPrivate { self?.closeCommunity(event.communityId) } else { self?.reopenCommunity(event.communityId) }
+            }
+            .store(in: &communityLive)
+        communityDeletions
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] communityId in self?.closeCommunity(communityId) }
+            .store(in: &communityLive)
     }
 
     // MARK: - Public API
@@ -169,6 +185,7 @@ public final class MentionComposerController: ObservableObject {
             servedOpenCommunity = nil
             opennessTask?.cancel()
             opennessLoading = nil
+            liveOpenness = nil
             servedMemberIds = []
             servedMembersConversationId = nil
             staleMemberIds = []
@@ -192,9 +209,16 @@ public final class MentionComposerController: ObservableObject {
     private var opennessTask: Task<Void, Never>?
     private var opennessLoading: String?
 
-    /// L'ouverture que la ligne ouverte portait, sinon celle lue au détail.
+    /// Ce que le temps réel a dit de la communauté du salon (#24810) : fermée
+    /// (`false`) ou à relire (`nil`). Il prime sur la conversation que l'hôte
+    /// repasse, qui peut porter l'ouverture d'avant.
+    private var liveOpenness: (communityId: String, open: Bool?)?
+
+    /// L'ouverture dite par le temps réel, sinon celle que la ligne ouverte
+    /// portait, sinon celle lue au détail.
     private var openCommunity: Bool? {
-        target?.openCommunity ?? servedOpenCommunity
+        if let live = liveOpenness, live.communityId == target?.communityId { return live.open ?? servedOpenCommunity }
+        return target?.openCommunity ?? servedOpenCommunity
     }
 
     /// Seul un salon de communauté dont l'ouverture n'est pas encore connue la
@@ -212,6 +236,27 @@ public final class MentionComposerController: ObservableObject {
             self.servedOpenCommunity = open
             self.recompute()
         }
+    }
+
+    /// La communauté du salon ouvert devient privée, est supprimée ou
+    /// désactivée (#24810) : fermer est CERTAIN, la portée revient aux membres
+    /// sans réseau. La passerelle reste seule juge à l'envoi.
+    private func closeCommunity(_ communityId: String) {
+        guard target?.communityId == communityId, openCommunity != false else { return }
+        opennessTask?.cancel()
+        opennessLoading = nil
+        liveOpenness = (communityId, false)
+        recompute()
+    }
+
+    /// Rouvrir ne l'est pas : seule la passerelle sait si la communauté est
+    /// vivante. L'ouverture oubliée se relit au détail, tout de suite si un `@`
+    /// est ouvert, sinon au prochain.
+    private func reopenCommunity(_ communityId: String) {
+        guard target?.communityId == communityId, openCommunity == false else { return }
+        liveOpenness = (communityId, nil)
+        servedOpenCommunity = nil
+        if activeQuery != nil { loadServedOpenness() }
     }
 
     /// Les membres d'une page de participants PÉRIMÉE : ils rangent la rangée
