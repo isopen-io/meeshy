@@ -297,32 +297,27 @@ final class CommentHeartLedgerTests: XCTestCase {
         XCTAssertNil(CommentReactionGlyph.symbol(for: "🦄", isMine: false))
     }
 
-    func test_bounce_peaksAboveRest_andIsSilentUnderReduceMotion() {
-        XCTAssertGreaterThan(CommentReactionGlyph.bouncePeak(reduceMotion: false), 1.2)
-        XCTAssertEqual(CommentReactionGlyph.bouncePeak(reduceMotion: true), 1)
-    }
-
     // MARK: - La taille d'un commentaire (#24744, #24745)
 
     private let base: CGFloat = 13.5
 
-    func test_textSize_withoutStep_isTheBase() {
+    @MainActor func test_textSize_withoutStep_isTheBase() {
         XCTAssertEqual(CommentTextLaw.fontSize(base: base, text: "Salut", effectFlags: 0), base, accuracy: 0.001)
     }
 
-    func test_textSize_followsTheStep_atHalfTheMessageDistance() {
+    @MainActor func test_textSize_followsTheStep_atHalfTheMessageDistance() {
         XCTAssertEqual(CommentTextLaw.fontSize(base: base, text: "Grand", effectFlags: 6 << 20), base * 1.75, accuracy: 0.001)
         XCTAssertEqual(CommentTextLaw.fontSize(base: base, text: "Petit", effectFlags: 1 << 20), base * 0.9, accuracy: 0.001)
     }
 
-    func test_textSize_emojisAlone_areEnlarged_halfAsMuchAsInABubble() {
+    @MainActor func test_textSize_emojisAlone_areEnlarged_halfAsMuchAsInABubble() {
         XCTAssertEqual(CommentTextLaw.fontSize(base: base, text: "😂", effectFlags: 0), 34, accuracy: 0.001)
         XCTAssertEqual(CommentTextLaw.fontSize(base: base, text: "🔥🔥🔥", effectFlags: 0), 25.5, accuracy: 0.001)
         XCTAssertEqual(CommentTextLaw.fontSize(base: base, text: "🎉🥳🎊💃🕺🎈🍾✨", effectFlags: 0), base, accuracy: 0.001,
                        "au-delà de quatre, les emojis se lisent comme du texte")
     }
 
-    func test_textSize_emojisAlone_alsoFollowTheStep() {
+    @MainActor func test_textSize_emojisAlone_alsoFollowTheStep() {
         XCTAssertEqual(CommentTextLaw.fontSize(base: base, text: "😂", effectFlags: 6 << 20), 34 * 1.75, accuracy: 0.001)
     }
 }

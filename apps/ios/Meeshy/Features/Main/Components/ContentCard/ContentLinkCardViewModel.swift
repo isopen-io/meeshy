@@ -146,7 +146,7 @@ final class ContentLinkCardViewModel: ObservableObject {
     }
 
     /// Le nombre de vues d'une story, d'un post ou d'un réel partagé ne se montre
-    /// qu'à son AUTEUR (#24747, directive porteur du 2026-12-19) — ni à un
+    /// qu'à son AUTEUR (#24747, directive porteur) — ni à un
     /// lecteur, ni à l'administration : sur la carte, c'est une donnée de l'auteur.
     static func showsViewCount(card: ContentCard, viewerId: String?) -> Bool {
         guard let viewerId, !viewerId.isEmpty else { return false }

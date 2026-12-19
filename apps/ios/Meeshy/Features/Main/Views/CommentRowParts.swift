@@ -91,7 +91,7 @@ enum CommentTextLaw {
 /// nobody used stays discreet. The value that travels is still the emoji. The
 /// heart keeps the like's vocabulary: the ACTION is its name ("Like" /
 /// "Unlike"), the COUNT its value. A reaction locks while its tap is in flight,
-/// and bounces when tapped; only the look follows the surface.
+/// and its glyph bounces when tapped; only the look follows the surface.
 struct CommentReactionBar: View {
     struct Look {
         let accentColor: String
@@ -118,11 +118,11 @@ struct CommentReactionBar: View {
     }
 }
 
-/// **Quel glyphe dessine une réaction de commentaire** (#24746, directive porteur
-/// du 2026-12-19) : un SF Symbol, plein quand la réaction est la mienne — la
+/// **Quel glyphe dessine une réaction de commentaire** (#24746, directive
+/// porteur) : un SF Symbol, plein quand la réaction est la mienne — la
 /// forme change, pas seulement la couleur. `nil` : une réaction hors des quatre
 /// garde son emoji.
-enum CommentReactionGlyph {
+nonisolated enum CommentReactionGlyph {
     private static let symbols: [String: (outline: String, filled: String)] = [
         MeeshyQuickReactions.heart: ("heart", "heart.fill"),
         "🤣": ("face.smiling", "face.smiling.inverse"),
@@ -133,9 +133,6 @@ enum CommentReactionGlyph {
     static func symbol(for emoji: String, isMine: Bool) -> String? {
         symbols[emoji].map { isMine ? $0.filled : $0.outline }
     }
-
-    /// L'échelle au sommet du rebond qui suit un toucher ; aucune sous « Réduire les animations ».
-    static func bouncePeak(reduceMotion: Bool) -> CGFloat { reduceMotion ? 1 : 1.4 }
 }
 
 /// Une réaction : son glyphe, son compte, et le rebond qui répond au doigt.
@@ -144,7 +141,8 @@ private struct CommentReactionChip: View {
     let look: CommentReactionBar.Look
     let onReact: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var bounceScale: CGFloat = 1
+    /// Chaque toucher fait rebondir le glyphe une fois — l'effet de symbole se tait seul sous « Réduire les animations ».
+    @State private var taps = 0
 
     var body: some View {
         let accent = Color(hex: look.accentColor)
@@ -152,7 +150,7 @@ private struct CommentReactionChip: View {
         return Button(action: react) {
             HStack(spacing: MeeshySpacing.xxs) {
                 glyph(accent: accent)
-                    .scaleEffect(bounceScale * (entry.isMine ? 1.1 : 1.0))
+                    .scaleEffect(entry.isMine ? 1.1 : 1.0)
                 if entry.count > 0 {
                     Text(LocalizedNumber.exact(entry.count))
                         .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
@@ -188,7 +186,8 @@ private struct CommentReactionChip: View {
         if let symbol = CommentReactionGlyph.symbol(for: entry.emoji, isMine: entry.isMine) {
             Image(systemName: symbol)
                 .font(MeeshyFont.relative(look.glyphSize, weight: .semibold))
-                .foregroundColor(entry.isMine ? accent : look.countColor)
+                .foregroundStyle(entry.isMine ? accent : look.countColor)
+                .adaptiveSymbolBounce(value: taps)
         } else {
             Text(entry.emoji)
                 .font(MeeshyFont.relative(look.glyphSize))
@@ -196,12 +195,7 @@ private struct CommentReactionChip: View {
     }
 
     private func react() {
-        let peak = CommentReactionGlyph.bouncePeak(reduceMotion: reduceMotion)
+        taps += 1
         withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.6)) { onReact(entry.emoji) }
-        guard peak > 1 else { return }
-        withAnimation(.spring(response: 0.16, dampingFraction: 0.5)) { bounceScale = peak }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.45)) { bounceScale = 1 }
-        }
     }
 }
