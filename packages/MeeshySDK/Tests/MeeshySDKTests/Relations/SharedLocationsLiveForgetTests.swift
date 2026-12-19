@@ -132,7 +132,8 @@ final class SharedLocationsLiveForgetTests: XCTestCase {
         first.receive(live())
         first.end(SharedLocationEnded(userId: "awa", reason: .stopped))
         await first.settled()
-        XCTAssertEqual(await keeper.lastSeen.map(\.id), ["awa"])
+        let kept = await keeper.lastSeen
+        XCTAssertEqual(kept.map(\.id), ["awa"])
 
         first.forget(forgotten(at: 600))
         await first.settled()
