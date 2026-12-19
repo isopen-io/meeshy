@@ -1,8 +1,8 @@
-# Un critère de fin qui dit « comme X » affirme que X le fait
+## Un critère de fin qui dit « comme X » affirme que X le fait
 
 **Date** : 2026-12-19 · **Lot** : #24722 (cycle 310) · **Suivi ouvert** : #24817
 
-## Ce qui s'est passé
+### Ce qui s'est passé
 
 Le troisième critère de fin de #24722 disait :
 
@@ -26,7 +26,7 @@ grep -rn "enqueue(\s*\.toggleLikeComment\|\.toggleLikeComment," --include=*.swif
 Un lot qui aurait cru la phrase aurait cherché, pendant un moment, le branchement
 du cœur à copier.
 
-## La forme générale
+### La forme générale
 
 C'est la **leçon 261** — *une énumération porte deux affirmations : « ces sites
 appliquent la règle » (vérifiable) et « ce sont les sites où elle s'applique »
@@ -42,7 +42,7 @@ rédaction, alors que chacune affirme quelque chose de X.
 > comparaison a l'air solide, moins on va le vérifier — et c'est exactement ce qui
 > en fait un bon porteur d'erreur.
 
-## Ce qui l'attrape
+### Ce qui l'attrape
 
 Avant d'écrire ou de suivre un critère en « comme X », poser la commande :
 
@@ -58,7 +58,7 @@ doit être MONTÉ »), un schéma de réponse (`services/gateway/CLAUDE.md` : «
 forme écrite dans du CODE MORT n'est pas maintenue, et se propage »). La règle est
 la même ; seul le substrat change.
 
-## Et le corollaire qui a doublé la valeur du relevé
+### Et le corollaire qui a doublé la valeur du relevé
 
 Un chemin mort n'est pas neutre : il est **armé**. `dispatchToggleLikeComment`
 envoie `body: nil` et son payload ne porte ni emoji ni `postId`. Le jour où

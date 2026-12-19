@@ -676,10 +676,8 @@ export interface LanguageCode {
   translateText: string;
 }
 
-
 // TranslationModel is now exported from message-types.ts (via conversation.ts)
 // MessageType is now exported from socketio-events.ts
-
 
 // ===== TYPES POUR MISE À JOUR UTILISATEUR =====
 
