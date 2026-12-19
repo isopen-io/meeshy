@@ -1,5 +1,6 @@
 import SwiftUI
 import MeeshySDK
+import MeeshyUI
 
 // MARK: - Les lois pures de la conversation (mesure du composeur, chrome au défilement, mode de lecture)
 //
@@ -28,41 +29,26 @@ enum ConversationViewRules {
         return contentHeight + safeAreaBottom
     }
 
-    /// Ancrage vertical du bouton « redescendre en bas ».
-    ///
-    /// Le bouton était posé sur `composerHeight`, qui grandit d'une ligne à
-    /// chaque retour à la ligne du champ de saisie : écrire un message faisait
-    /// donc REMONTER le bouton sous le doigt, et ce déplacement se lisait comme
-    /// un retour au bas de la conversation alors que l'utilisateur était en
-    /// train de relire son historique.
-    ///
-    /// Pendant la rédaction, l'ancrage reste donc celui d'avant la première
-    /// frappe. Il se réaligne dès que le champ redevient vide — à l'envoi, ou
-    /// quand l'utilisateur efface — c'est-à-dire aux seuls moments où plus
-    /// aucune position de lecture n'est en jeu. Les autres causes de
-    /// redimensionnement du composer (ouverture des options, barre de réponse)
-    /// continuent de le déplacer : elles ne sont pas « écrire ».
-    static func resolvedScrollButtonAnchor(
-        current: CGFloat,
-        composerHeight: CGFloat,
-        isComposing: Bool
-    ) -> CGFloat {
-        isComposing ? current : composerHeight
-    }
+    /// L'écart entre la bulle « ⌄ » et le haut de la barre de saisie (#24961).
+    static let scrollButtonGap: CGFloat = MeeshySpacing.xs
 
-    /// Hauteur du composeur À L'INSTANT, clavier levé compris (la marge basse
-    /// de la fenêtre n'existe plus sous un clavier). Elle ne sert qu'à garder
-    /// le bouton « ⌄ » hors du composeur — jamais à `composerHeight`.
-    static func liveComposerHeight(contentHeight: CGFloat, keyboardHeight: CGFloat, safeAreaBottom: CGFloat) -> CGFloat {
-        contentHeight + (keyboardHeight == 0 ? safeAreaBottom : 0)
-    }
-
-    /// **Le bouton « ⌄ » ne recouvre jamais le composeur.** L'ancrage gelé
-    /// pendant la rédaction tient tant que le composeur reste dessous ; quand
-    /// la bande au-dessus de la barre le fait grandir, le bouton se pose
-    /// au-dessus d'elle.
-    static func scrollButtonClearance(anchor: CGFloat, liveComposerHeight: CGFloat) -> CGFloat {
-        max(anchor, liveComposerHeight)
+    /// **La bulle « revenir en bas » se pose SUR la barre de saisie** (#24961,
+    /// demande du porteur du 2026-12-19) : `scrollButtonGap` au-dessus de la
+    /// hauteur VIVANTE de la barre, qu'elle suit — texte multiligne, réponse
+    /// citée, bande de mentions, clavier levé ou baissé.
+    ///
+    /// La barre et la bulle partagent un repère : le bord bas du conteneur,
+    /// zone sûre comprise (`ignoresSafeArea(.container, edges: .bottom)` des
+    /// deux côtés), le clavier restant respecté. La hauteur mesurée de la
+    /// barre porte déjà l'air qu'elle laisse sous elle
+    /// (`ComposerBottomClearance`) : y ajouter la zone sûre la comptait deux
+    /// fois, et la bulle flottait ~70 pt au-dessus de la barre.
+    ///
+    /// L'ancrage n'est plus gelé pendant la rédaction : la bulle n'est plus
+    /// montée au repos (`ScrollToBottomPresenceLaw`), donc elle ne remonte
+    /// plus sous le doigt d'un lecteur immobile.
+    static func scrollButtonBottom(composerContentHeight: CGFloat) -> CGFloat {
+        composerContentHeight + scrollButtonGap
     }
 
     /// Loi commune (`ScrollMotion`) : une vue en mouvement ne montre pas ses
@@ -178,23 +164,16 @@ enum ConversationViewRules {
         Dictionary(uniqueKeysWithValues: ConversationSection.allSections.map { ($0.id, $0) })
 }
 
-/// L'ancrage du bouton « ⌄ » : `resting` gelé pendant la rédaction
-/// (`resolvedScrollButtonAnchor`), `live` la hauteur du composeur à l'instant.
-/// Le bouton se pose sur le plus haut des deux — jamais sur la bande.
+/// L'ancrage de la bulle « ⌄ » : la hauteur vivante de la barre de saisie,
+/// dans le repère qu'elles partagent (`scrollButtonBottom`).
 struct ConversationScrollButtonAnchor: Equatable {
-    var resting: CGFloat = 130
-    var live: CGFloat = 0
+    private(set) var composerContentHeight: CGFloat = 0
 
     var bottom: CGFloat {
-        ConversationViewRules.scrollButtonClearance(anchor: resting, liveComposerHeight: live)
+        ConversationViewRules.scrollButtonBottom(composerContentHeight: composerContentHeight)
     }
 
-    mutating func measure(contentHeight: CGFloat, keyboardHeight: CGFloat, safeAreaBottom: CGFloat, isComposing: Bool) {
-        live = ConversationViewRules.liveComposerHeight(
-            contentHeight: contentHeight, keyboardHeight: keyboardHeight, safeAreaBottom: safeAreaBottom)
-        guard let height = ConversationViewRules.resolvedComposerHeight(
-            contentHeight: contentHeight, keyboardHeight: keyboardHeight, safeAreaBottom: safeAreaBottom) else { return }
-        resting = ConversationViewRules.resolvedScrollButtonAnchor(
-            current: resting, composerHeight: height, isComposing: isComposing)
+    mutating func measure(contentHeight: CGFloat) {
+        composerContentHeight = contentHeight
     }
 }

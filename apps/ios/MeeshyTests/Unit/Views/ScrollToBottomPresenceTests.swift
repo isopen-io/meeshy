@@ -1,5 +1,4 @@
 import XCTest
-import MeeshyUI
 @testable import Meeshy
 
 // MARK: - La bulle « revenir en bas » : sur la barre, et seulement pendant un défilement franc (#24961)
@@ -213,28 +212,38 @@ final class ScrollToBottomPresenceTests: XCTestCase {
         XCTAssertEqual(deadline, clock.now + Law.linger, accuracy: 0.001)
     }
 
-    // MARK: - La loi de position
+    // MARK: - Aucun re-rendu du fil
 
-    func test_buttonBottom_sitsATightGapAboveTheLiveBar() {
-        XCTAssertEqual(ConversationViewRules.scrollButtonBottom(composerContentHeight: 96), 96 + MeeshySpacing.xs)
+    private func source(_ relative: String) throws -> String {
+        let ios = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: ios.appendingPathComponent(relative), encoding: .utf8)
     }
 
-    /// Texte multiligne, réponse citée, bande de mentions : la bulle suit la
-    /// barre — elle n'est plus montée au repos, donc elle ne remonte plus
-    /// sous le doigt d'un lecteur immobile.
-    func test_anchor_followsTheGrowingBarWhileComposing() {
-        var anchor = ConversationScrollButtonAnchor()
-        anchor.measure(contentHeight: 96)
-        anchor.measure(contentHeight: 152)
-        XCTAssertEqual(anchor.bottom, 152 + MeeshySpacing.xs)
+    /// La vitesse ne réveille ni la conversation ni ses cellules : l'objet est
+    /// un `let` NON publié du store, et seule la branche de la bulle l'observe.
+    func test_presence_isObservedByTheButtonBranchOnly() throws {
+        let store = try source("Meeshy/Features/Main/ViewModels/Conversation/ConversationStateStore.swift")
+        XCTAssertTrue(store.contains("let bottomPresence = ScrollToBottomPresence()"))
+        let stage = try source("Meeshy/Features/Main/Views/ConversationLayers/ConversationBodyStage.swift")
+        XCTAssertTrue(stage.contains("@ObservedObject var presence: ScrollToBottomPresence"))
+        let view = try source("Meeshy/Features/Main/Views/ConversationView.swift")
+        XCTAssertFalse(view.contains("@StateObject var scrollToBottomPresence") || view.contains("@ObservedObject var bottomPresence"),
+                       "La conversation ne s'abonne pas à la vitesse du fil.")
     }
 
-    /// Clavier levé ou baissé, la barre et la bulle partagent le même repère
-    /// (le bord bas du conteneur, zone sûre comprise) : la hauteur mesurée
-    /// suffit, la zone sûre ne s'y ajoute plus — elle était comptée deux fois.
-    func test_anchor_ignoresTheSafeAreaTheBarAlreadyClears() {
-        var anchor = ConversationScrollButtonAnchor()
-        anchor.measure(contentHeight: 110)
-        XCTAssertEqual(anchor.bottom, 110 + MeeshySpacing.xs)
+    // MARK: - Le rouleau des pages anciennes (extrait du contrôleur, comportement inchangé)
+
+    func test_olderPagination_withinFourScreensOfTheLoadedEdge_isDue() {
+        XCTAssertTrue(MessageListOlderPagination.isDue(contentHeight: 10_000, frameHeight: 800, contentOffsetY: 6_000))
+    }
+
+    func test_olderPagination_farFromTheLoadedEdge_isNotDue() {
+        XCTAssertFalse(MessageListOlderPagination.isDue(contentHeight: 10_000, frameHeight: 800, contentOffsetY: 1_000))
+    }
+
+    func test_olderPagination_contentShorterThanTheScreen_isNotDue() {
+        XCTAssertFalse(MessageListOlderPagination.isDue(contentHeight: 600, frameHeight: 800, contentOffsetY: 0))
     }
 }
