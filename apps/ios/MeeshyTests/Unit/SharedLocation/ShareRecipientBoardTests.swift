@@ -219,10 +219,31 @@ final class ShareRecipientBoardTests: XCTestCase {
         XCTAssertFalse(sheet.contains("colorForName("))
         XCTAssertFalse(picker.contains("colorForName("))
         XCTAssertTrue(sheet.contains("ShareMyLocationRecipientPicker("))
-        XCTAssertTrue(picker.contains("LazyVStack"))
+        XCTAssertTrue(picker.contains("LazyVGrid"))
         XCTAssertTrue(picker.contains("input: .search"))
         XCTAssertTrue(picker.contains("MeeshyChipRow("))
-        XCTAssertTrue(picker.contains("MeeshyPersonRow("))
+        XCTAssertTrue(picker.contains("ShareMyLocationRecipientTile("))
+    }
+
+    /// #24877 — deux colonnes, comme nos conversations en commun du profil ; chaque tuile choisit, envoie dans notre
+    /// conversation privée et ouvre le profil.
+    func test_picker_listsPeopleInTwoColumns_withChooseSendAndProfileGestures() throws {
+        let picker = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/SharedLocation/Map/ShareMyLocationRecipientPicker.swift"))
+
+        XCTAssertTrue(picker.contains("static let columns = 2"))
+        XCTAssertFalse(picker.contains("LazyVStack"), "une seule colonne ne parcourt pas plus vite")
+        XCTAssertTrue(picker.contains("\"paperplane\""))
+        XCTAssertTrue(picker.contains("\"chevron.right\""))
+        XCTAssertTrue(picker.contains("LiveLocationDirectSend.run("))
+        XCTAssertTrue(picker.contains(".profileCover(item:"))
+    }
+
+    func test_tileWords_nameThePerson_andDifferPerGesture() {
+        let words = [ShareMyLocationRecipientTileCopy.choose("Léa"), ShareMyLocationRecipientTileCopy.send("Léa"),
+                     ShareMyLocationRecipientTileCopy.openProfile("Léa")]
+        XCTAssertEqual(Set(words).count, 3)
+        XCTAssertTrue(words.allSatisfy { $0.contains("Léa") })
     }
 
     private static let languages = ["ar", "de", "en", "es", "fr", "it", "pt-BR"]
@@ -238,7 +259,9 @@ final class ShareRecipientBoardTests: XCTestCase {
                     "locationMap.share.section.close", "locationMap.share.section.friend",
                     "locationMap.share.section.acquaintance", "locationMap.share.row.chosen",
                     "locationMap.share.precision.question", "locationMap.share.notify.question",
-                    "locationMap.share.battery.question"]
+                    "locationMap.share.battery.question", "sharedLocation.share.tile.choose",
+                    "sharedLocation.share.tile.send", "sharedLocation.share.tile.profile",
+                    "sharedLocation.share.tile.sendMessage", "location.live.card.notPosted"]
         for key in keys {
             let entry = try XCTUnwrap(strings[key] as? [String: Any], key)
             let localizations = try XCTUnwrap(entry["localizations"] as? [String: Any], key)
