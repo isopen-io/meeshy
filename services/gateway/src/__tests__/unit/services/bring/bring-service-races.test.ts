@@ -151,7 +151,10 @@ describe('#14441 — le Bring sous concurrence et en panne', () => {
 
       expect(emits).toEqual([`user:${AUTRE}:bring:stopped`]);
       expect(pushes.length).toBeGreaterThan(0);
-      expect([...cache.store.entries()]).toEqual([[expect.stringMatching(/^bring:phase:/), 'stoppe']]);
+      expect([...cache.store.entries()]).toEqual([
+        [expect.stringMatching(/^bring:phase:/), 'stoppe'],
+        [expect.stringMatching(/^bring:silence:/), JSON.stringify({ fromUserId: MOI, toUserId: AUTRE, rang: true })],
+      ]);
     });
 
     it('couper « Recevoir des Bring » avant la sonnerie n’envoie aucun arrêt', async () => {
