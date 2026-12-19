@@ -361,9 +361,6 @@ struct UnifiedMapStageView: View {
     private var selfHandlers: UnifiedMapSelfHandlers {
         UnifiedMapSelfHandlers(
             onManage: { openSharing() },
-            onViewer: { viewerId in
-                actions.sheet = .shareMine(viewerRecipients.filter { $0.userId.lowercased() == viewerId.lowercased() })
-            },
             onStopAll: { stopSharingWithEveryone() },
             onSettings: { actions.sheet = .settings },
             onFold: { foldCardRow() },
@@ -430,7 +427,7 @@ struct UnifiedMapStageView: View {
     private func presented(_ sheet: UnifiedMapScreenSheet) -> some View {
         switch sheet {
         case .shareMine(let recipients):
-            ShareMyLocationSheet(recipients: recipients)
+            ShareMyLocationSheet(recipients: recipients, isGhost: ghost.isGhost)
         case .history(let userId, let name):
             BloodLocationScreen(userId: userId, displayName: name)
         case .settings:

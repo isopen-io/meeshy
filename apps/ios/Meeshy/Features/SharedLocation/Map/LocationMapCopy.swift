@@ -69,7 +69,11 @@ enum LocationMapCopy {
     }
 
     static func remaining(_ window: SharedLocationWindow) -> String {
-        let minutes = window.remainingMinutes
+        remaining(minutes: window.remainingMinutes)
+    }
+
+    /// « encore 42 min », « encore 1 h 05 ».
+    static func remaining(minutes: Int) -> String {
         guard minutes >= 60 else {
             return String(format: String(localized: "locationMap.remaining.minutes", defaultValue: "encore %lld min", bundle: .main), minutes)
         }

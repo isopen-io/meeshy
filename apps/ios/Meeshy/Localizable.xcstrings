@@ -391184,43 +391184,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "يتلقى إشعارًا"
+            "value": "يتلقى إشعارًا عند بدء المشاركة، وليس عند كل تحرك."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erhält eine Benachrichtigung"
+            "value": "Erhält eine Benachrichtigung zu Beginn, nicht bei jeder Bewegung."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "They get a notification"
+            "value": "They get one notification when sharing starts, not each time you move."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recibe una notificación"
+            "value": "Recibe una notificación al empezar, no en cada desplazamiento."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il reçoit une notification"
+            "value": "Il reçoit une notification au début du partage, pas à chaque déplacement."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Riceve una notifica"
+            "value": "Riceve una notifica all'inizio, non a ogni spostamento."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recebe uma notificação"
+            "value": "Recebe uma notificação no início, não a cada deslocamento."
           }
         }
       }
@@ -391231,43 +391231,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "يتلقى كلٌّ منهم إشعارًا"
+            "value": "يتلقى كلٌّ منهم إشعارًا عند بدء المشاركة، وليس عند كل تحرك."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jede Person erhält eine Benachrichtigung"
+            "value": "Jede Person erhält eine Benachrichtigung zu Beginn, nicht bei jeder Bewegung."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Each gets a notification"
+            "value": "Each gets one notification when sharing starts, not each time you move."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cada uno recibe una notificación"
+            "value": "Cada uno recibe una notificación al empezar, no en cada desplazamiento."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chacun reçoit une notification"
+            "value": "Chacun reçoit une notification au début du partage, pas à chaque déplacement."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ognuno riceve una notifica"
+            "value": "Ognuno riceve una notifica all'inizio, non a ogni spostamento."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cada um recebe uma notificação"
+            "value": "Cada um recebe uma notificação no início, não a cada deslocamento."
           }
         }
       }
@@ -391372,43 +391372,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "البطاقة المباشرة طوال المدة المختارة، إلا في المحادثات المشفرة."
+            "value": "تصل البطاقة المباشرة إلى محادثاتكم، إلا إذا كانت مشفرة."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Live-Karte für die gewählte Dauer, außer in verschlüsselten Chats."
+            "value": "Die Live-Karte erscheint in euren Chats, außer wenn sie verschlüsselt sind."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The live map card, for the chosen time, except in encrypted chats."
+            "value": "The live map card arrives in your chats, unless they are encrypted."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La tarjeta en directo, durante el tiempo elegido, salvo en chats cifrados."
+            "value": "La tarjeta en directo llega a vuestros chats, salvo si están cifrados."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La carte en direct, pour la durée choisie, sauf en conversation chiffrée."
+            "value": "La carte en direct arrive dans vos conversations, sauf si elles sont chiffrées."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "La scheda in diretta, per la durata scelta, tranne nelle chat cifrate."
+            "value": "La scheda in diretta arriva nelle vostre chat, a meno che siano cifrate."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O cartão ao vivo, pelo tempo escolhido, exceto em conversas criptografadas."
+            "value": "O cartão ao vivo chega às suas conversas, exceto se forem criptografadas."
           }
         }
       }
@@ -391466,43 +391466,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "أثناء المشاركة فقط"
+            "value": "يُرسل مستوى بطاريتك مع موقعك ويتوقف مع المشاركة."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur während des Teilens"
+            "value": "Dein Akkustand wird mit dem Standort gesendet und endet mit dem Teilen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only while sharing"
+            "value": "Your battery level goes with your location and stops when sharing stops."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo mientras compartes"
+            "value": "Tu nivel de batería va con tu ubicación y se detiene al dejar de compartir."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pendant le partage seulement"
+            "value": "Ton niveau de batterie part avec ta position et s'arrête avec le partage."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo durante la condivisione"
+            "value": "Il livello della batteria parte con la posizione e si ferma con la condivisione."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Só durante o compartilhamento"
+            "value": "O nível da bateria vai com a localização e para junto com o compartilhamento."
           }
         }
       }
@@ -410857,53 +410857,6 @@
         }
       }
     },
-    "unifiedMap.self.viewers": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "من يراني"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wer mich sieht"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Who can see me"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quién me ve"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Qui me voit"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chi mi vede"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quem me vê"
-          }
-        }
-      }
-    },
     "unifiedMap.self.shown": {
       "extractionState": "manual",
       "localizations": {
@@ -424295,6 +424248,429 @@
           "stringUnit": {
             "state": "translated",
             "value": "Encaminhar: %@"
+          }
+        }
+      }
+    },
+    "locationMap.share.tab.label": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الأشخاص"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "People"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personnes à montrer"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Persone"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pessoas"
+          }
+        }
+      }
+    },
+    "locationMap.share.tab.all": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الكل"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutti"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos"
+          }
+        }
+      }
+    },
+    "locationMap.share.tab.seeing": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يرونني"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sehen mich"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seeing you"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Me ven"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Me voient"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mi vedono"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Me veem"
+          }
+        }
+      }
+    },
+    "locationMap.share.seeing.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا أحد يرى موقعك حاليًا."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niemand sieht gerade deinen Standort."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nobody sees your location right now."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nadie ve tu ubicación por ahora."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personne ne voit ta position pour l'instant."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessuno vede la tua posizione per ora."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguém vê sua localização no momento."
+          }
+        }
+      }
+    },
+    "locationMap.share.seeing.ghost": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "في وضع الشبح، لا أحد يرى موقعك."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Geistmodus sieht niemand deinen Standort."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In ghost mode, nobody sees your location."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En modo fantasma, nadie ve tu ubicación."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En fantôme, personne ne voit ta position."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In modalità fantasma nessuno vede la tua posizione."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No modo fantasma, ninguém vê sua localização."
+          }
+        }
+      }
+    },
+    "locationMap.share.seeing.blood": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مباشر، بلا مدة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live, ohne Ende"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live, with no end"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En directo, sin fin"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En direct, sans terme"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In diretta, senza termine"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ao vivo, sem prazo"
+          }
+        }
+      }
+    },
+    "locationMap.share.seeing.untilStopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حتى الإيقاف"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bis zum Stopp"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "until you stop"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hasta que pares"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "jusqu'à l'arrêt"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fino allo stop"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "até você parar"
+          }
+        }
+      }
+    },
+    "locationMap.share.seeing.since": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "منذ %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seit %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Since %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desde %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depuis %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dalle %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desde %@"
+          }
+        }
+      }
+    },
+    "locationMap.share.seeing.stop": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إيقاف المشاركة مع %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilen mit %@ beenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop sharing with %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dejar de compartir con %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêter le partage avec %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interrompi la condivisione con %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parar de compartilhar com %@"
           }
         }
       }
