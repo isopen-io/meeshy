@@ -304,6 +304,22 @@ final class LiveLocationAlsoInConversationsTests: XCTestCase {
         XCTAssertEqual(decision, .skip(.nobodyReached))
     }
 
+    /// Une personne trouvée sur la plateforme, hors de mes cercles, ne reçoit ma position QUE dans notre conversation :
+    /// l'option coupée ne la retient pas (#25032).
+    func test_decision_conversationOnly_isSentEvenWithTheOptionOff_afterThoseReached() {
+        let decision = LiveLocationAlsoInConversations.decision(reached: ["a"], term: .bounded(.oneHour),
+                                                                isOn: false, isFixedPoint: false,
+                                                                conversationOnly: ["p", "p"])
+        XCTAssertEqual(decision, .send(.init(userIds: ["p"], durationMinutes: 60)))
+    }
+
+    func test_decision_conversationOnly_followsThoseReachedWhenTheOptionIsOn() {
+        let decision = LiveLocationAlsoInConversations.decision(reached: ["a"], term: .untilStopped,
+                                                                isOn: true, isFixedPoint: false,
+                                                                conversationOnly: ["p", "a"])
+        XCTAssertEqual(decision, .send(.init(userIds: ["a", "p"], durationMinutes: 480)))
+    }
+
     func test_option_isOnByDefault() {
         XCTAssertTrue(LiveLocationAlsoInConversations.isOnByDefault)
     }

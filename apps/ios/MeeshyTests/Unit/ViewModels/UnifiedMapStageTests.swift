@@ -474,14 +474,30 @@ final class UnifiedMapStageTests: XCTestCase {
         XCTAssertEqual(candidates.map(\.circle), [.blood, .friend])
     }
 
-    func test_shareCandidates_someoneToOffer_keepsThem() {
+    /// « Gérer » offre TOUJOURS tous mes amis, même quand quelqu'un me voit déjà (retour porteur 2026-12-19, #25032) :
+    /// ceux qui me voient restent, mes amis s'y ajoutent, une seule fois chacun.
+    func test_shareCandidates_someoneSeesMe_stillOffersAllMyFriends_once() {
         let recipients = [ShareMyLocationRecipient(userId: "lina", name: "Lina", circle: .close)]
+        let links = [RelationLink(userId: "awa", effectiveLevel: .friend, grantedByMe: .friend),
+                     RelationLink(userId: "lina", effectiveLevel: .close, grantedByMe: .close)]
+        let directory = ["awa": CirclePerson(id: "awa", name: "Awa", username: nil, avatarURL: nil),
+                         "lina": CirclePerson(id: "lina", name: "Lina B.", username: nil, avatarURL: nil)]
 
-        let candidates = UnifiedMapShareCandidates.make(
-            recipients: recipients, links: [RelationLink(userId: "awa", effectiveLevel: .friend, grantedByMe: .friend)],
-            directory: [:])
+        let candidates = UnifiedMapShareCandidates.make(recipients: recipients, links: links, directory: directory)
 
-        XCTAssertEqual(candidates.map(\.userId), ["lina"])
+        XCTAssertEqual(candidates.map(\.userId), ["lina", "awa"])
+        XCTAssertEqual(candidates.first?.name, "Lina", "qui est déjà proposé garde son nom")
+    }
+
+    /// L'œil ouvre ceux qui me voient ; « Gérer », tout le monde (#25032).
+    func test_sharingDoor_eyeOpensWhoSeesMe_manageOpensEveryone() {
+        XCTAssertEqual(UnifiedMapSharingDoor.viewers.tab, .seeing)
+        XCTAssertEqual(UnifiedMapSharingDoor.manage.tab, .all)
+    }
+
+    func test_sharingDoor_manageSearchesThePlatform_theEyeDoesNot() {
+        XCTAssertTrue(UnifiedMapSharingDoor.manage.searchesPlatform)
+        XCTAssertFalse(UnifiedMapSharingDoor.viewers.searchesPlatform)
     }
 
     func test_opening_sharing_centresOnMe_andOpensTheShareSheet() {

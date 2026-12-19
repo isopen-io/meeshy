@@ -25,9 +25,37 @@ final class ShareRecipientBoardTests: XCTestCase {
         _ recipients: [ShareMyLocationRecipient]? = nil,
         recents: [String] = [],
         requested: MeeshySectionRailItem<ShareRecipientSection> = .all,
-        query: String = ""
+        query: String = "",
+        found: [ShareMyLocationRecipient] = []
     ) -> ShareRecipientBoard {
-        ShareRecipientBoard(recipients: recipients ?? everyone, recents: recents, requested: requested, query: query)
+        ShareRecipientBoard(recipients: recipients ?? everyone, recents: recents, requested: requested, query: query,
+                            found: found)
+    }
+
+    // MARK: La plateforme (#25032)
+
+    private func platform(_ id: String, _ name: String, username: String) -> ShareMyLocationRecipient {
+        ShareMyLocationRecipient(userId: id, name: name, circle: nil, username: username, reach: .conversation)
+    }
+
+    func test_board_searching_listsMyMatchesFirst_thenThePlatform_withoutDuplicates() {
+        let sut = board(query: "zo", found: [platform("u-zoe", "Zoé", username: "zoe.b"),
+                                             platform("u-zora", "Zora", username: "zora")])
+
+        XCTAssertEqual(sut.people.map(\.userId), ["u-zoe", "u-zora"])
+        XCTAssertEqual(sut.people.map(\.reach), [.map, .conversation], "qui est dans mes cercles garde la carte")
+    }
+
+    func test_board_notSearching_ignoresWhatThePlatformFound() {
+        let sut = board(found: [platform("u-zora", "Zora", username: "zora")])
+
+        XCTAssertFalse(sut.people.contains { $0.userId == "u-zora" })
+    }
+
+    func test_board_searching_noLocalMatch_stillListsThePlatform() {
+        let sut = board(query: "kofi", found: [platform("u-kofi", "Kofi", username: "kofi")])
+
+        XCTAssertEqual(sut.people.map(\.userId), ["u-kofi"])
     }
 
     func test_board_allByDefault_listsEveryoneFromTheClosestCircleThenByName() {
