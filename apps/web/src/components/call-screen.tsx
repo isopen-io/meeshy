@@ -303,11 +303,7 @@ function useCameraSwitch(cameraOn: boolean): CameraSwitch {
   return cameraSwitch;
 }
 
-const CallDeclineSheet = lazy(() =>
-  import('./call-decline-entry').then((module) => ({
-    default: module.ConnectedCallDeclineSheet,
-  })),
-);
+const CallDeclineSheet = lazy(() => import('./call-decline-relay').then((relay) => relay.loadConnectedCallDeclineSheet()));
 
 const browserCanShare = (): boolean => typeof navigator !== 'undefined' && canShareScreen(navigator.mediaDevices);
 

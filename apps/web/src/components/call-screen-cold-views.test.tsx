@@ -127,6 +127,19 @@ const COLD_VIEWS = [
   'components/call-state-icon-row.tsx',
 ] as const;
 
+/** Les cibles des `import()` écrits dans les fichiers donnés — ceux de `call_overlay` (atteints par l'écran, hors du socle de `main.tsx`) : chacune y laisse sa liste de préchargement. */
+function dynamicTargets(files: readonly string[]): readonly string[] {
+  return files.flatMap((file) =>
+    [...stripComments(readFileSync(join(SRC, file), 'utf8')).matchAll(/import\(\s*'([^']+)'\s*\)/g)]
+      .map((match) => resolveImport(join(SRC, file), match[1] ?? ''))
+      .filter((target): target is string => target !== null)
+      .map((target) => relative(SRC, target)),
+  );
+}
+
+/** Le chemin d'envoi d'un message (outbox, bulle optimiste, file hors ligne) : sa topologie de chunks change avec le composeur, jamais avec l'appel. */
+const SEND_PIPELINE = 'lib/api/query.ts';
+
 const camera = { kind: 'video', readyState: 'live', getCapabilities: () => ({}), getSettings: () => ({}), applyConstraints: async () => undefined };
 const liveVideo = (): MediaStream => Object.assign(Object.create(MediaStream.prototype) as MediaStream, { getVideoTracks: () => [camera], getAudioTracks: () => [], getTracks: () => [camera] });
 
@@ -136,6 +149,18 @@ describe('le code froid de l’écran d’appel', () => {
   test('l’écran d’appel n’atteint aucune vue froide par un import statique : elles ne pèsent pas sur call_overlay', () => {
     const reached = new Set(reachable(join(SRC, 'components/call-overlay.tsx')));
     expect(COLD_VIEWS.filter((view) => reached.has(view))).toEqual([]);
+  });
+
+  /**
+   * Un `import()` laisse dans le chunk qui l'écrit la liste de TOUS les chunks que sa cible atteint. Le refus
+   * avec message atteint le chemin d'envoi : importé directement par l'écran, `call_overlay` grossissait de chaque
+   * découpage du composeur (21,01 Ko au run 50466141557 sans une ligne d'appel changée). Il passe par un relais.
+   */
+  test('l’écran d’appel n’importe à la demande aucun module qui atteint le chemin d’envoi : sa liste de préchargement vit hors de call_overlay', () => {
+    const socle = new Set(reachable(join(SRC, 'main.tsx')));
+    const targets = dynamicTargets(reachable(join(SRC, 'components/call-overlay.tsx')).filter((file) => !socle.has(file)));
+    expect(targets.length).toBeGreaterThan(0);
+    expect(targets.filter((target) => reachable(join(SRC, target)).includes(SEND_PIPELINE))).toEqual([]);
   });
 
   test('un duo qui sonne encore précharge l’écran qu’un pair partagera : connecté, il est là au premier rendu, plein écran compris', async () => {
