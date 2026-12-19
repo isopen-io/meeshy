@@ -420,6 +420,7 @@ export function CommentComposer({
      envoie, appui bref puis glissé vertical règle la taille, lâcher envoie. */
   const sendPress = useSendScalePress({
     scales: text.trim() !== '' && !sending,
+    keepsFieldFocus: false,
     hint: translate(language, 'composer.line.send.scale'),
     onPreview: setScaleStep,
     onSend: (step) => void submit(null, step ?? 0),

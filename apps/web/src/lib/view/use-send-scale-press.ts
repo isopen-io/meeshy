@@ -45,6 +45,9 @@ const SCALE_KEYS: Readonly<Record<string, number>> = { ArrowUp: SEND_BIGGER_STEP
 export function useSendScalePress(input: {
   readonly scales: boolean;
   readonly hint?: string;
+  /** Faux : le pointeur posé prend le focus comme un bouton ordinaire (le commentaire) ; vrai par défaut, le champ le
+   * garde et le clavier ne se ferme pas sous le doigt (le fil). */
+  readonly keepsFieldFocus?: boolean;
   readonly onPreview: (step: number) => void;
   readonly onSend: (step: number | null) => void;
 }): SendScalePress {
@@ -55,7 +58,7 @@ export function useSendScalePress(input: {
 
   const handlers: SendScalePress['handlers'] = {
     onPointerDown: (event) => {
-      event.preventDefault();
+      if (latest.current.keepsFieldFocus !== false) event.preventDefault();
       if (event.button !== 0) return;
       try {
         event.currentTarget.setPointerCapture(event.pointerId);
