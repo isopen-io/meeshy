@@ -23,6 +23,12 @@ type CommentedPost = Pick<Post, 'authorId' | 'type' | 'createdAt' | 'expiresAt' 
 export async function notifyCommentAdded(params: {
   readonly fastify: FastifyInstance;
   readonly mentionService: MentionService;
+  /**
+   * #24762 — qui l'auteur du commentaire a le droit de NOMMER sous ce post
+   * (`reachablePostMentions`, la loi des posts). Requise : l'oublier rouvrirait
+   * la mention d'un compte bloqué ou caché sans qu'aucun témoin ne rougisse.
+   */
+  readonly mentionReach: (candidateIds: readonly string[]) => Promise<ReadonlySet<string>>;
   readonly commenterId: string;
   readonly commentId: string;
   readonly postId: string;
@@ -32,8 +38,8 @@ export async function notifyCommentAdded(params: {
   readonly audience?: ThreadAudience;
   /** #23325 — le sticker RANGÉ du commentaire : chaque bannière dit « Sticker ». */
   readonly sticker?: MessageSticker | null;
-}): Promise<void> {
-  const { fastify, mentionService, commenterId, commentId, postId, post, content, parentId } = params;
+}): Promise<{ readonly mentionedUsernames: readonly string[] }> {
+  const { fastify, mentionService, mentionReach, commenterId, commentId, postId, post, content, parentId } = params;
   const commentSticker = params.sticker ?? null;
   const audience = params.audience ?? null;
   const mayReceive = async (recipientId: string): Promise<boolean> => audience === null || audience(recipientId);
@@ -46,6 +52,7 @@ export async function notifyCommentAdded(params: {
   // répondre à un commentaire EN mentionnant son auteur lui envoyait DEUX
   // notifications (user_mentioned + comment_reply) au lieu de la seule mention.
   let mentionedUserIds: string[] = [];
+  let mentionedUsernames: readonly string[] = [];
   // Le commentaire parent est lu AVANT les mentions : son auteur est prévenu de
   // cette réponse quoi qu'il arrive, le nommer n'est donc pas pousser une
   // notification à un inconnu (#14168).
@@ -58,12 +65,20 @@ export async function notifyCommentAdded(params: {
   // ne peut pas établir qui a le droit d'être prévenu — donc on ne prévient
   // personne, plutôt que de pousser un extrait à l'aveugle.
   if (content && notifService && post) {
-    const mentionedUsernames = mentionService.extractMentions(content);
-    if (mentionedUsernames.length > 0) {
-      const resolvedUsers = await mentionService.resolveUsernames(mentionedUsernames);
-      const named = Array.from(resolvedUsers.values()).map(u => u.id);
-      const admitted = await Promise.all(named.map((id) => mayReceive(id)));
-      mentionedUserIds = named.filter((_id, index) => admitted[index]);
+    const typedHandles = mentionService.extractMentions(content);
+    if (typedHandles.length > 0) {
+      const resolvedUsers = Array.from((await mentionService.resolveUsernames(typedHandles)).values());
+      const named = resolvedUsers.map(u => u.id);
+      const reachable = await mentionReach(named).catch((err: unknown) => {
+        enhancedLogger.warn('comment mention reach unreadable — abstaining', { err });
+        return new Set<string>();
+      });
+      const inReach = named.filter((id) => reachable.has(id));
+      const admitted = await Promise.all(inReach.map((id) => mayReceive(id)));
+      mentionedUserIds = inReach.filter((_id, index) => admitted[index]);
+      mentionedUsernames = resolvedUsers
+        .filter((user) => mentionedUserIds.includes(user.id))
+        .map((user) => user.username);
 
       if (mentionedUserIds.length > 0) {
         mentionService.createCommentMentions(commentId, mentionedUserIds)
@@ -160,4 +175,6 @@ export async function notifyCommentAdded(params: {
       communityId: post.communityId ?? null,
     }).catch(err => enhancedLogger.error('story comment notification fan-out failed', err));
   }
+
+  return { mentionedUsernames };
 }

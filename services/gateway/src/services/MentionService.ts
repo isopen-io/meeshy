@@ -683,18 +683,15 @@ export class MentionService {
  * (`Message.validatedMentions`) : sans lui, taper « @pseudo » servait id, nom
  * et avatar de tout compte actif, caché ou en relation de blocage compris —
  * un oracle d'existence et de nom (#24656). Les messages passent leur liste ;
- * les commentaires de publication n'en ont pas encore (#24762).
+ * les commentaires de publication, celle de leurs mentions ÉCRITES (#24762,
+ * `commentMentionScope`).
  */
 /**
- * Ce que `resolveMentionedUsers` a le droit de décrire. Obligatoire : un appelant
- * qui l'oublierait rouvrirait l'oracle sans qu'aucun témoin ne rougisse.
- * `UNVALIDATED_POST_TEXT` est la dette nommée des commentaires (#24762).
+ * Ce que `resolveMentionedUsers` a le droit de décrire. Obligatoire, et sans
+ * variante « texte brut » : un appelant qui l'oublierait rouvrirait l'oracle
+ * sans qu'aucun témoin ne rougisse.
  */
-export type MentionedUsersScope =
-  | { readonly validated: readonly string[] }
-  | { readonly unvalidatedText: 'comments-24762' };
-
-export const UNVALIDATED_POST_TEXT: MentionedUsersScope = { unvalidatedText: 'comments-24762' };
+export type MentionedUsersScope = { readonly validated: readonly string[] };
 
 export async function resolveMentionedUsers(
   prisma: PrismaClient,
@@ -716,10 +713,8 @@ export async function resolveMentionedUsers(
     }
   }
 
-  const allowed = 'validated' in scope
-    ? new Set(scope.validated.map((username) => username.toLowerCase()))
-    : null;
-  const handles = allowed === null ? [...usernames] : [...usernames].filter((username) => allowed.has(username));
+  const allowed = new Set(scope.validated.map((username) => username.toLowerCase()));
+  const handles = [...usernames].filter((username) => allowed.has(username));
 
   if (handles.length === 0) return [];
 

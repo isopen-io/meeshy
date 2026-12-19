@@ -20,7 +20,9 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { safeBroadcast } from '../../socketio/serverEmit';
 import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendForbidden, sendInternalError, sendConflict } from '../../utils/response';
 import { ConflictError } from '../../errors/custom-errors';
-import { resolveMentionedUsers, MentionService, UNVALIDATED_POST_TEXT } from '../../services/MentionService';
+import { resolveMentionedUsers, MentionService } from '../../services/MentionService';
+import { commentMentionScope } from '../../services/posts/commentMentionScope';
+import { reachablePostMentions } from '../../services/posts/postMentionReach';
 import { createPostRouteRateLimitConfig } from '../../middleware/rate-limiter';
 import { createSocialTranslateRateLimitConfig } from './socialRateLimit';
 import { withMutationLog, withMutationVerdict } from '../../utils/withMutationLog';
@@ -117,7 +119,7 @@ export function registerCommentRoutes(
         .map((c: any) => c.content as string)
         .filter(Boolean);
       const mentionedUsers = commentContents.length > 0
-        ? await resolveMentionedUsers(prisma, commentContents, UNVALIDATED_POST_TEXT)
+        ? await resolveMentionedUsers(prisma, commentContents, await commentMentionScope(prisma, result.items.map((c) => c.id)))
         : [];
 
       reply.header('Cache-Control', 'private, no-cache');
@@ -174,7 +176,7 @@ export function registerCommentRoutes(
         .map((c: any) => c.content as string)
         .filter(Boolean);
       const replyMentionedUsers = replyContents.length > 0
-        ? await resolveMentionedUsers(prisma, replyContents, UNVALIDATED_POST_TEXT)
+        ? await resolveMentionedUsers(prisma, replyContents, await commentMentionScope(prisma, result.items.map((r) => r.id)))
         : [];
 
       reply.header('Cache-Control', 'private, no-cache');
@@ -348,7 +350,7 @@ export function registerCommentRoutes(
       if (replayed) {
         return sendSuccess(reply, commentCite, {
           statusCode: 201,
-          meta: { mentionedUsers: written.content ? await resolveMentionedUsers(prisma, [written.content], UNVALIDATED_POST_TEXT) : [] },
+          meta: { mentionedUsers: written.content ? await resolveMentionedUsers(prisma, [written.content], await commentMentionScope(prisma, [comment.id])) : [] },
         });
       }
 
@@ -372,9 +374,14 @@ export function registerCommentRoutes(
         }, post.authorId, audience.visibility, audience.visibilityUserIds).catch((err) => enhancedLogger.warn('[POST /posts/:postId/comments]: broadcast comment added failed', { err }));
       }
 
-      await notifyCommentAdded({
+      const { mentionedUsernames } = await notifyCommentAdded({
         fastify,
         mentionService,
+        mentionReach: (candidateIds) => reachablePostMentions(prisma, {
+          postId: targetPostId,
+          authorId: authContext.registeredUser.id,
+          candidateIds,
+        }),
         commenterId: authContext.registeredUser.id,
         commentId: comment.id,
         postId: targetPostId,
@@ -461,7 +468,7 @@ export function registerCommentRoutes(
       }).catch((err) => enhancedLogger.warn('[POST /posts/:postId/comments]: comment game facts failed', { err }));
 
       const newCommentMentionedUsers = written.content
-        ? await resolveMentionedUsers(prisma, [written.content], UNVALIDATED_POST_TEXT)
+        ? await resolveMentionedUsers(prisma, [written.content], { validated: mentionedUsernames })
         : [];
 
       return sendSuccess(reply, commentCite, { statusCode: 201, meta: { mentionedUsers: newCommentMentionedUsers } });

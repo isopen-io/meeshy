@@ -19,6 +19,13 @@ const mockResolveUsernames = jest.fn<() => Promise<Map<string, { id: string }>>>
 const mockCreateCommentMentions = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
 const mockResolveMentionedUsers = jest.fn<() => Promise<unknown[]>>().mockResolvedValue([]);
 
+// #24762 — la loi de portée des posts a ses propres témoins
+// (`comment-mention-reach-24762`, `postMentionReach`) ; ici elle admet tout
+// nommé, pour que ces cas jugent ce qu'ils nomment (audience, priorité).
+jest.mock('../../../services/posts/postMentionReach', () => ({
+  reachablePostMentions: async (_prisma: unknown, params: { candidateIds: readonly string[] }) => new Set(params.candidateIds),
+}));
+
 jest.mock('../../../services/PostCommentService', () => ({
   PostCommentService: jest.fn().mockImplementation(() => ({
     getComments: jest.fn<() => Promise<unknown>>().mockResolvedValue({ items: [], hasMore: false }),
