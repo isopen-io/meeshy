@@ -30,6 +30,15 @@ final class StoryEntryMetricsTests: XCTestCase {
         XCTAssertEqual(StoryTrayView.trayHeight, StoryEntryMetrics.height)
     }
 
+    /// La bande ÉPOUSE son contenu, au moins `trayHeight` (#24812) : à 120 pt fixes, un libellé agrandi par
+    /// Dynamic Type poussait le contenu au-delà, et le défilement rognait le haut du cadre d'un auteur.
+    func test_theTray_growsWithItsContentInsteadOfClippingAFrame() throws {
+        let code = try feedTray
+        XCTAssertTrue(code.contains(".fixedSize(horizontal: false, vertical: true)"), "la bande prend la hauteur de son contenu")
+        XCTAssertTrue(code.contains(".frame(minHeight: Self.trayHeight)"), "et jamais moins que la réserve des bulles flottantes")
+        XCTAssertFalse(code.contains(".frame(height: Self.trayHeight"), "une hauteur fixe rogne les cadres")
+    }
+
     func test_theFeedTray_readsTheSharedMetrics() throws {
         let code = try feedTray
         for mesure in ["StoryEntryMetrics.labelWidth", "StoryEntryMetrics.labelFontSize",
