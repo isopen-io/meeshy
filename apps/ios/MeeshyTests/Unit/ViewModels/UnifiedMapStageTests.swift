@@ -309,6 +309,34 @@ final class UnifiedMapStageTests: XCTestCase {
         XCTAssertNil(faces["awa"]?.ring)
     }
 
+    // MARK: - Moi et mes amis habillés sur toute carte (#24950)
+
+    func test_mine_portsMyPhotoMyNameAndTheDecorIWear() {
+        let ring = ServedProfileDecorItem(pack: "pack", item: "aurore", origin: .builtin)
+        let user = MeeshyUser(id: "moi", username: "carla", displayName: "Carla", avatar: "https://a/b.jpg",
+                              profileDecor: ServedProfileDecor(avatarRing: ring))
+
+        let face = UnifiedMapPersonFace.mine(user, storyState: .unread)
+
+        XCTAssertEqual(face?.name, "Carla")
+        XCTAssertEqual(face?.avatarURL, "https://a/b.jpg")
+        XCTAssertEqual(face?.ring, ring)
+        XCTAssertEqual(face?.storyState, .unread)
+        XCTAssertNil(UnifiedMapPersonFace.mine(nil))
+    }
+
+    func test_servedDress_prefersTheDecorServedWithThePin() {
+        let ring = ServedProfileDecorItem(pack: "pack", item: "aurore", origin: .builtin)
+        var decorated = pin("lina-\(UUID().uuidString)", "Lina")
+        decorated.ring = ring
+
+        let dress = LocationMapPinDress.served([decorated])
+
+        XCTAssertEqual(dress.ring(decorated.id), ring)
+        XCTAssertEqual(dress.storyState(decorated.id), .none)
+        XCTAssertNil(dress.ring("inconnu-\(UUID().uuidString)"))
+    }
+
     // MARK: - Le clavier sur grand écran et la phrase du rail (#22642)
 
     func test_keys_digitsChooseTheDisplay() {

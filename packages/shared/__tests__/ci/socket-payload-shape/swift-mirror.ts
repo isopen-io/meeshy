@@ -109,7 +109,8 @@ export const MINIMUM_SWIFT_ROUTES = 120;
 // 196 le 2026-12-06 : `battery:asked` et `battery:ask-answered` (« Tu as la charge ? »), iOS lit la demande et la réponse.
 // 198 le 2026-12-10 : `location:asked` et `location:ask-answered` (« Tu es où ? », #23175), iOS lit la demande et la réponse.
 // 199 le 2026-12-11 : `user:identity-updated` (#23310), iOS relit l'identité d'un interlocuteur à sa nouvelle version.
-export const SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE = 199;
+// 200 le 2026-12-19 : `location:share-forgotten` (#24979), iOS oublie la position d'une personne passée en fantôme, bloquée ou baissée.
+export const SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE = 200;
 
 export type SwiftProperty = {
   /** La clé du FIL : le `CodingKeys` s'il existe, sinon le nom Swift. */

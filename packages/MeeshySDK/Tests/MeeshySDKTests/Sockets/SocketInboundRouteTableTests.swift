@@ -44,7 +44,7 @@ final class SocketInboundRouteTableTests: XCTestCase {
         "engagement:post-updated", "fall:cleared", "fall:detected", "friend-request:cancelled", "friend-request:rejected", "game:missions-updated", "game:updated", "group-challenge:progressed",
         "heartbeat:ack", "inactivity:alert", "inactivity:cleared", "local-time:cleared", "local-time:updated", "location:ask-answered", "location:asked", "location:live-started", "location:live-stopped", "location:live-updated",
         "kernel:state",
-        "location:share-changed", "location:share-ended", "location:share-own-changed",
+        "location:share-changed", "location:share-ended", "location:share-forgotten", "location:share-own-changed",
         "mention:created", "message:attachment-updated", "message:cited-post-withdrawn", "message:consumed",
         "message:countdown-started", "message:deleted", "message:edited", "message:expired", "message:hidden-for-me",
         "message:new", "message:pending-delivered", "message:pinned", "message:restored-for-me", "message:starred",

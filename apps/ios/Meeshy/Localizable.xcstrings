@@ -54991,43 +54991,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "يمكنك الإيقاف في أي وقت. لا يُحفظ شيء بعد ذلك."
+            "value": "أوقفه متى شئت. يبقى آخر موقع لك على خريطتهم 7 أيام."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Du kannst jederzeit aufhören. Danach wird nichts gespeichert."
+            "value": "Jederzeit beendbar. Dein letzter Standort bleibt 7 Tage auf ihrer Karte."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can stop at any time. Nothing is kept afterwards."
+            "value": "Stop whenever you like. Your last location stays on their map for 7 days."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puedes detenerlo cuando quieras. No se guarda nada después."
+            "value": "Detenlo cuando quieras. Tu última ubicación queda 7 días en su mapa."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tu peux arrêter à tout moment. Rien n'est gardé après."
+            "value": "Arrête quand tu veux. Ta dernière position reste 7 jours sur leur carte."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puoi interrompere in qualsiasi momento. Dopo non resta nulla."
+            "value": "Interrompi quando vuoi. La tua ultima posizione resta 7 giorni sulla loro mappa."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Você pode parar a qualquer momento. Nada é guardado depois."
+            "value": "Pare quando quiser. Sua última localização fica 7 dias no mapa deles."
           }
         }
       }
@@ -166468,43 +166468,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "آخر تحديث: 15 ديسمبر 2026"
+            "value": "آخر تحديث: 19 ديسمبر 2026"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zuletzt aktualisiert: 15. Dezember 2026"
+            "value": "Zuletzt aktualisiert: 19. Dezember 2026"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last updated: December 15, 2026"
+            "value": "Last updated: December 19, 2026"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Última actualización: 15 de diciembre de 2026"
+            "value": "Última actualización: 19 de diciembre de 2026"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dernière mise à jour : 15 décembre 2026"
+            "value": "Dernière mise à jour : 19 décembre 2026"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ultimo aggiornamento: 15 dicembre 2026"
+            "value": "Ultimo aggiornamento: 19 dicembre 2026"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Última atualização: 15 de dezembro de 2026"
+            "value": "Última atualização: 19 de dezembro de 2026"
           }
         }
       }
@@ -166515,43 +166515,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "آخر تحديث: 15 ديسمبر 2026"
+            "value": "آخر تحديث: 19 ديسمبر 2026"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zuletzt aktualisiert: 15. Dezember 2026"
+            "value": "Zuletzt aktualisiert: 19. Dezember 2026"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last updated: December 15, 2026"
+            "value": "Last updated: December 19, 2026"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Última actualización: 15 de diciembre de 2026"
+            "value": "Última actualización: 19 de diciembre de 2026"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dernière mise à jour : 15 décembre 2026"
+            "value": "Dernière mise à jour : 19 décembre 2026"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ultimo aggiornamento: 15 dicembre 2026"
+            "value": "Ultimo aggiornamento: 19 dicembre 2026"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Última atualização: 15 de dezembro de 2026"
+            "value": "Última atualização: 19 de dezembro de 2026"
           }
         }
       }

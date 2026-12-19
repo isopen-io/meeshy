@@ -89,11 +89,12 @@ public final class RelationsService: RelationsProviding, Sendable {
         return response.data
     }
 
-    /// L'emprise quand la carte en montre une, et toujours `include=known` : la dernière position connue (#23175). Un
-    /// serveur antérieur ignore le mot (`parseSharedLocationIncludes`), et la réponse reste celle d'avant.
+    /// L'emprise quand la carte en montre une, et toujours `include=known,forgotten` : la dernière position connue
+    /// (#23175) et ce qui est à oublier (#24979). Un serveur antérieur ignore les mots (`parseSharedLocationIncludes`),
+    /// et la réponse reste celle d'avant.
     static func sharedLocationsQuery(within bounds: SharedLocationBounds?) -> [URLQueryItem] {
         let bbox = bounds.map { [URLQueryItem(name: "bbox", value: $0.queryValue)] } ?? []
-        return bbox + [URLQueryItem(name: "include", value: "known")]
+        return bbox + [URLQueryItem(name: "include", value: "known,forgotten")]
     }
 
     public func ownSharedLocation() async throws -> SharedLocationOwnSnapshot {

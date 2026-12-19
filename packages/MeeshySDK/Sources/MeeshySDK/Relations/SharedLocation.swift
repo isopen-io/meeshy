@@ -106,12 +106,28 @@ public enum SharedLocationCircle {
 }
 
 /// `location:share-ended` — le partage de cette personne s'arrête chez moi (arrêt, baisse sous Ami, blocage, retrait).
+/// `reason` (#24976), ADDITIF : `.stopped` quand elle a ARRÊTÉ son partage, seule fin dont je garde le dernier point.
+/// Absente ou inconnue : `nil`, et rien n'est gardé.
 public struct SharedLocationEnded: Decodable, Sendable, Equatable {
     public let userId: String
+    public let reason: SharedLocationEndReason?
 
-    public init(userId: String) {
+    public init(userId: String, reason: SharedLocationEndReason? = nil) {
         self.userId = userId
+        self.reason = reason
     }
+
+    private enum CodingKeys: String, CodingKey { case userId, reason }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        userId = try c.decode(String.self, forKey: .userId)
+        reason = (try? c.decodeIfPresent(String.self, forKey: .reason)).flatMap(SharedLocationEndReason.init(rawValue:))
+    }
+}
+
+public enum SharedLocationEndReason: String, Sendable, Equatable {
+    case stopped
 }
 
 /// Une personne qui me partageait sa position et l'a mise EN PAUSE par son mode fantôme (#19562, chaîne serveur
@@ -156,22 +172,36 @@ public struct SharedLocationSnapshot: Decodable, Sendable, Equatable {
     /// `include=known` (« Tu es où ? », #23175) : la dernière position connue de chacun, sans celles des personnes
     /// déjà servies en direct ou en fantôme. Vide quand la passerelle ne la sert pas (client ou serveur antérieur).
     public let known: [LocationKnownPosition]
+    /// `include=forgotten` (#24979) : ce que j'ai à oublier de chacun (fantôme, blocage, baisse de cercle). Il n'efface
+    /// jamais `items` : une position servie en direct vient d'un partage postérieur. Vide d'un serveur antérieur.
+    public let forgotten: [SharedLocationForgotten]
 
-    public init(items: [SharedLocationChanged], ghosts: [SharedLocationGhost] = [], known: [LocationKnownPosition] = []) {
+    public init(items: [SharedLocationChanged], ghosts: [SharedLocationGhost] = [], known: [LocationKnownPosition] = [],
+                forgotten: [SharedLocationForgotten] = []) {
         let paused = Set(ghosts.map(\.userId))
         self.items = items.filter { !paused.contains($0.userId) }
         self.ghosts = ghosts
         self.known = LocationKnownPosition.shown(known, excluding: paused.union(items.map(\.userId)))
+        self.forgotten = forgotten
     }
 
-    private enum CodingKeys: String, CodingKey { case items, known }
+    private enum CodingKeys: String, CodingKey { case items, known, forgotten }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let lenient = (try? c.decodeIfPresent([Lenient].self, forKey: .items)) ?? nil
         let known = (try? c.decodeIfPresent([LenientKnown].self, forKey: .known)) ?? nil
+        let forgotten = (try? c.decodeIfPresent([LenientForgotten].self, forKey: .forgotten)) ?? nil
         self.init(items: (lenient ?? []).compactMap(\.position), ghosts: (lenient ?? []).compactMap(\.ghost),
-                  known: (known ?? []).compactMap(\.position))
+                  known: (known ?? []).compactMap(\.position), forgotten: (forgotten ?? []).compactMap(\.entry))
+    }
+
+    private struct LenientForgotten: Decodable {
+        let entry: SharedLocationForgotten?
+
+        init(from decoder: Decoder) throws {
+            entry = try? SharedLocationForgotten(from: decoder)
+        }
     }
 
     private struct LenientKnown: Decodable {

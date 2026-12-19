@@ -27,6 +27,7 @@ struct TermsOfServiceView: View {
     /// l'app ne répète pas au moment de l'usage : ce qu'un service tiers comme KLIPY reçoit (#23190).
     /// La section « Inscription et connexion » porte de même ce que les écrans d'inscription et de connexion
     /// ne disent plus : le numéro, la preuve de l'adresse, le mot de passe facultatif, la session gardée (#24003).
+    /// La section « Position partagée avec vos amis » dit ce que garde l'appareil d'un ami après un partage (#24976).
     static let sections: [String: [(title: String, content: String)]] = [
         "fr": [
             ("Acceptation des conditions",
@@ -41,6 +42,8 @@ struct TermsOfServiceView: View {
              "Vous vous engagez a ne pas utiliser Meeshy pour envoyer du spam, du contenu illegal, harcelant ou portant atteinte aux droits d'autrui. Tout abus sera sanctionne par la suspension ou la fermeture de votre compte."),
             ("Contenu",
              "Vous conservez la propriete de votre contenu. En utilisant Meeshy, vous nous accordez une licence limitee pour transmettre et stocker votre contenu afin de fournir nos services. En contrepartie, nous nous engageons a crediter l'auteur de tout contenu publie, y compris lorsqu'il est transfere ou republie, partout ou son origine peut etre tracee. Cet engagement est de moyens : la mention peut etre absente ou incomplete si nos systemes ne conservent pas ce lien, ou si les reglages de confidentialite des personnes concernees, y compris ceux de l'auteur, s'y opposent."),
+            ("Position partagée avec vos amis",
+             "Quand vous partagez votre position en direct avec des amis puis arrêtez le partage, chacun d'eux garde sur sa carte la dernière position qu'il a reçue de vous, à la précision que vous lui aviez donnée. Elle reste sur son appareil seulement, pendant la durée de son cache local, soit 7 jours, puis disparaît ; Meeshy ne la garde pas sur ses serveurs. Rien n'est gardé si vous retirez la personne du partage ou passez en mode fantôme, et la position disparaît de sa carte si vous n'êtes plus amis."),
             ("Services tiers intégrés",
              "Certaines fonctionnalités affichent un contenu que votre appareil va chercher directement chez un service tiers, qui reçoit alors l'adresse IP de votre appareil et la requête faite, et applique ses propres conditions. C'est le cas des GIF et des stickers animés de KLIPY : quand vous en cherchez, en envoyez ou en affichez un, KLIPY reçoit votre adresse IP, votre recherche, le média demandé et un identifiant tiré au hasard qui ne permet pas de vous identifier, y compris dans une conversation chiffrée de bout en bout, où vos messages restent chiffrés. Cette information vaut pour chaque utilisation : l'application ne la répète pas au moment de l'usage."),
             ("Resiliation du compte",
@@ -67,6 +70,8 @@ struct TermsOfServiceView: View {
              "You agree not to use Meeshy to send spam, illegal content, harassment, or content that infringes on others' rights. Any abuse will result in account suspension or termination."),
             ("Content",
              "You retain ownership of your content. By using Meeshy, you grant us a limited license to transmit and store your content to provide our services. In return, we undertake to credit the author of any published content, including content that is forwarded or reshared, wherever its origin can be traced. This is a best-efforts commitment: the credit may be missing or incomplete where our systems do not retain that link, or where the privacy settings of the people concerned, including the author's, prevent it."),
+            ("Location Shared with Your Friends",
+             "When you share your live location with friends and then stop sharing, each of them keeps on their map the last location they received from you, at the precision you gave them. It stays on their device only, for the duration of its local cache, that is 7 days, and then disappears; Meeshy does not keep it on its servers. Nothing is kept if you remove the person from the share or switch to ghost mode, and the location disappears from their map if you are no longer friends."),
             ("Integrated Third-Party Services",
              "Some features display content that your device fetches directly from a third-party service, which then receives your device's IP address and the request made, and applies its own terms. This is the case for KLIPY GIFs and animated stickers: when you search for, send or display one, KLIPY receives your IP address, your search, the requested media and a random identifier that cannot identify you, including in an end-to-end encrypted conversation, where your messages stay encrypted. This information applies to every use: the app does not repeat it at the moment of use."),
             ("Account Termination",
@@ -131,7 +136,7 @@ struct TermsOfServiceView: View {
     // MARK: - Last Updated
 
     private var lastUpdated: some View {
-        Text(selectedLanguage == "fr" ? String(localized: "legal.terms.lastUpdated.fr", defaultValue: "Dernière mise à jour : 15 décembre 2026", bundle: .main) : String(localized: "legal.terms.lastUpdated.en", defaultValue: "Dernière mise à jour : 15 décembre 2026", bundle: .main))
+        Text(selectedLanguage == "fr" ? String(localized: "legal.terms.lastUpdated.fr", defaultValue: "Dernière mise à jour : 19 décembre 2026", bundle: .main) : String(localized: "legal.terms.lastUpdated.en", defaultValue: "Dernière mise à jour : 19 décembre 2026", bundle: .main))
             .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
             .foregroundStyle(theme.textMuted)
             .frame(maxWidth: .infinity, alignment: .leading)
