@@ -29,13 +29,32 @@ const conversationIdParam = z.string().regex(/^[a-f0-9]{24}$/);
  * La frappe et les accusés sont regroupés côté client (cadence bornée, lots) :
  * 240 signaux par minute et par compte couvrent une conversation vive sans
  * laisser un appareil inonder ses correspondants.
+ *
+ * Un signal TRANSITOIRE (#24660, un point de position en direct chiffré) a son
+ * propre seau, plus étroit : 120 par minute, soit deux points par seconde
+ * quand on partage dans plusieurs conversations à la fois. Un partage ne vide
+ * donc jamais le seau des réactions et des accusés, et l'inverse non plus. La
+ * clé lit le corps parce que `preHandler` vient après son analyse ; un corps
+ * illisible tombe dans le seau ordinaire, puis dans le refus de validation.
  */
-const signalRateLimit = {
-  max: 240,
+const SIGNAL_RATE_LIMIT_MAX = 240;
+const TRANSIENT_SIGNAL_RATE_LIMIT_MAX = 120;
+
+const isTransientRequest = (request: FastifyRequest): boolean => {
+  const body = request.body;
+  return typeof body === 'object' && body !== null && (body as { delivery?: unknown }).delivery === 'transient';
+};
+
+const signalCaller = (request: FastifyRequest): string =>
+  (request as UnifiedAuthRequest).authContext?.userId ?? `ip:${request.ip}`;
+
+export const signalRateLimit = {
+  max: (request: FastifyRequest): number => (isTransientRequest(request) ? TRANSIENT_SIGNAL_RATE_LIMIT_MAX : SIGNAL_RATE_LIMIT_MAX),
   timeWindow: '1 minute',
   hook: 'preHandler' as const,
   skipOnError: false,
-  keyGenerator: (request: FastifyRequest) => `e2ee:signals:${(request as UnifiedAuthRequest).authContext?.userId ?? `ip:${request.ip}`}`,
+  keyGenerator: (request: FastifyRequest): string =>
+    isTransientRequest(request) ? `e2ee:signals:transient:${signalCaller(request)}` : `e2ee:signals:${signalCaller(request)}`,
   errorResponseBuilder: () => ({ success: false, error: 'Trop de signaux chiffrés. Patientez avant de réessayer.', statusCode: 429 }),
 };
 

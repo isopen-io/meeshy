@@ -8,7 +8,7 @@
  */
 import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { containsPrivateKeyField, E2EE_ERROR_CODES } from '@meeshy/shared/types/e2ee-directory';
-import { e2eeSignalSocketPayloadSchema, type E2EESignalAck } from '@meeshy/shared/types/e2ee-signals';
+import { e2eeSignalSocketPayloadSchema, type E2EESignalAck, type E2EESignalDelivery } from '@meeshy/shared/types/e2ee-signals';
 import { E2eeRelayRefusedError } from '../../services/e2ee/e2ee-relay-errors';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { createE2EESignalRelay, type E2EESignalRelay } from '../../services/e2ee/E2EESignalRelay';
@@ -25,10 +25,21 @@ export type SignalCaller = { readonly userId: string; readonly isAnonymous: bool
 /** La même cadence que la route : 240 signaux par minute et par compte. */
 export const E2EE_SIGNAL_SOCKET_RATE_LIMIT = { maxRequests: 240, windowMs: 60_000, keyPrefix: 'socket:e2ee:signal' } as const;
 
+/**
+ * Le seau des signaux TRANSITOIRES (#24660), le même que celui de la route :
+ * 120 par minute, à part, pour qu'un partage de position ne vide jamais le
+ * seau des réactions et des accusés.
+ */
+export const E2EE_TRANSIENT_SIGNAL_SOCKET_RATE_LIMIT = {
+  maxRequests: 120,
+  windowMs: 60_000,
+  keyPrefix: 'socket:e2ee:signal-transient',
+} as const;
+
 export type E2EESignalHandlerDeps = {
   readonly signals: E2EESignalRelay;
   readonly callerOf: (socketId: string) => SignalCaller;
-  readonly withinRate?: (userId: string) => Promise<boolean>;
+  readonly withinRate?: (userId: string, delivery: E2EESignalDelivery) => Promise<boolean>;
 };
 
 type SignalSocket = {
@@ -39,6 +50,10 @@ type SignalSocket = {
 
 const refused = (error: string, code: string): E2EESignalAck => ({ success: false, error, code });
 
+/** Le seau se choisit AVANT l'analyse (une charge invalide coûte aussi) : ce qui n'est pas lisible compte comme rangé. */
+const deliveryOf = (data: unknown): E2EESignalDelivery =>
+  typeof data === 'object' && data !== null && (data as { delivery?: unknown }).delivery === 'transient' ? 'transient' : 'stored';
+
 const sessionOf = (socket: SignalSocket): string | null => {
   const sessionId = (socket.data as Record<string, unknown> | undefined)?.[SOCKET_SESSION_ID];
   return typeof sessionId === 'string' && sessionId.length > 0 ? sessionId : null;
@@ -47,7 +62,7 @@ const sessionOf = (socket: SignalSocket): string | null => {
 export async function handleE2EESignal(socket: SignalSocket, data: unknown, deps: E2EESignalHandlerDeps): Promise<E2EESignalAck> {
   const caller = deps.callerOf(socket.id);
   if (!caller || caller.isAnonymous) return refused('Un compte inscrit est requis', E2EE_ERROR_CODES.DEVICE_NOT_BOUND);
-  if (deps.withinRate && !(await deps.withinRate(caller.userId))) {
+  if (deps.withinRate && !(await deps.withinRate(caller.userId, deliveryOf(data)))) {
     return refused('Trop de signaux chiffrés. Patientez avant de réessayer.', 'RATE_LIMIT_EXCEEDED');
   }
   if (containsPrivateKeyField(data)) return refused('Le serveur ne reçoit jamais de clé privée', E2EE_ERROR_CODES.ENVELOPES_INVALID);
@@ -89,6 +104,10 @@ export function e2eeSignalHandlerDeps(params: {
       const user = userId ? params.connectedUsers.get(userId) : undefined;
       return userId && user ? { userId, isAnonymous: user.isAnonymous } : null;
     },
-    withinRate: (userId) => getSocketRateLimiter().checkLimit(userId, E2EE_SIGNAL_SOCKET_RATE_LIMIT),
+    withinRate: (userId, delivery) =>
+      getSocketRateLimiter().checkLimit(
+        userId,
+        delivery === 'transient' ? E2EE_TRANSIENT_SIGNAL_SOCKET_RATE_LIMIT : E2EE_SIGNAL_SOCKET_RATE_LIMIT,
+      ),
   };
 }

@@ -6,7 +6,7 @@
  */
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { E2EE_ERROR_CODES, LIBSIGNAL_PROTOCOL } from '@meeshy/shared/types/e2ee-directory';
-import { registerE2EESignalRoutes } from '../e2ee-signals';
+import { registerE2EESignalRoutes, signalRateLimit } from '../e2ee-signals';
 import { createE2EESignalRelay } from '../../services/e2ee/E2EESignalRelay';
 import { createFakeE2EEStore } from '../../services/e2ee/__tests__/fake-e2ee-store';
 
@@ -90,5 +90,33 @@ describe('POST /e2ee/conversations/:conversationId/signals', () => {
 
     expect(res.statusCode).toBe(409);
     expect(res.json().code).toBe(E2EE_ERROR_CODES.DEVICES_MISMATCH);
+  });
+
+  it('remet un signal transitoire sans le ranger, et dit sa remise', async () => {
+    const { app, store } = await buildApp();
+
+    const res = await app.inject({
+      method: 'POST', url: `/e2ee/conversations/${CONVERSATION}/signals`, headers: { 'x-test-user': 'alice' }, payload: signal({ delivery: 'transient' }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ success: true, data: { envelopes: 1, delivery: 'transient' } });
+    expect(store.collections.MessageEnvelope.rows).toHaveLength(0);
+  });
+});
+
+describe('la cadence des signaux chiffrés', () => {
+  const requestOf = (body: unknown) =>
+    ({ authContext: { userId: ALICE }, ip: '10.0.0.1', body }) as unknown as FastifyRequest;
+
+  it('compte un signal transitoire dans un seau à lui, plus étroit, sans entamer celui des signaux rangés', () => {
+    const transient = requestOf(signal({ delivery: 'transient' }));
+    const stored = requestOf(signal());
+    const unreadable = requestOf('pas un objet');
+
+    expect(signalRateLimit.keyGenerator(transient)).toBe(`e2ee:signals:transient:${ALICE}`);
+    expect(signalRateLimit.keyGenerator(stored)).toBe(`e2ee:signals:${ALICE}`);
+    expect(signalRateLimit.keyGenerator(unreadable)).toBe(`e2ee:signals:${ALICE}`);
+    expect([signalRateLimit.max(transient), signalRateLimit.max(stored)]).toEqual([120, 240]);
   });
 });
