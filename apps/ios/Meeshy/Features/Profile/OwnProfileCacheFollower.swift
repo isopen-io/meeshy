@@ -10,7 +10,7 @@ enum OwnProfileCacheFollower {
 
     static func followAccounts() {
         accountWatch = watch(AuthManager.shared.$currentUser.eraseToAnyPublisher()) { me in
-            await CacheCoordinator.shared.profiles.repaintEverywhere { $0.carryingOwnEdits(from: me) }
+            await LiveProfileLoading.repaintOwnEdits(from: me)
         }
     }
 
