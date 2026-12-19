@@ -51,7 +51,10 @@ final class NearbyDiscoverModeSourceGuardTests: XCTestCase {
             let friends = try XCTUnwrap(actions.range(of: "FriendsHeaderButton("), "\(file) : le bouton Amis (#21316).")
             XCTAssertTrue(reels.lowerBound < map.lowerBound, "\(file) : Réels puis la carte.")
             XCTAssertTrue(map.lowerBound < friends.lowerBound, "\(file) : la carte puis les Amis.")
-            XCTAssertTrue(actions.contains(".hiddenWhileScrolling()"), "\(file) : les actions s'effacent pendant le défilement.")
+            XCTAssertFalse(
+                actions.contains(".hiddenWhileScrolling()"),
+                "\(file) : les actions de l'en-tête restent visibles pendant le défilement (#24573)."
+            )
 
             for forbidden in ["postsMapButton", "feed.header.map", "FeedPostsMapView(", "showPostsMap", "nearbyButton"] {
                 XCTAssertFalse(

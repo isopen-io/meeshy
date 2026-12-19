@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 
+import { PINNED_BAND_HEIGHT } from '@/lib/lens/pinned-rail';
 import {
+  MIN_TOUCH_TARGET,
   RAIL_TILE_COMPACT,
   RAIL_TILE_GRANDE,
-  RAIL_TITLE_SLOT,
   railCellWidth,
   railHitPad,
   railRingBox,
@@ -42,11 +43,13 @@ describe('les deux cotes du plateau sont celles de MeeshyAvatar.swift (#6133)', 
     expect(railCellWidth(RAIL_TILE_COMPACT, false)).toBe(42);
   });
 
-  /** Contrainte de #6103 : la bande est `absolute` DANS la fente du titre, elle
-   * ne pousse rien — une bande plus haute que sa fente déborderait. */
-  test('la bande épinglée tient dans la fente du titre de l’en-tête', () => {
-    expect(RAIL_TITLE_SLOT).toBe(44);
-    expect(railRingBox(RAIL_TILE_COMPACT)).toBeLessThanOrEqual(RAIL_TITLE_SLOT);
+  /** La bande a sa rangée sous celle du titre (#24573) : sa hauteur est
+   * déclarée par la loi, et l'anneau comme sa cible tactile doivent y tenir —
+   * un `<ul>` qui déborde d'un pixel devient défilant sur l'axe vertical
+   * (#6103). */
+  test('la bande épinglée tient dans sa rangée, anneau et cible tactile compris', () => {
+    expect(railRingBox(RAIL_TILE_COMPACT)).toBeLessThanOrEqual(PINNED_BAND_HEIGHT);
+    expect(MIN_TOUCH_TARGET).toBeLessThanOrEqual(PINNED_BAND_HEIGHT);
   });
 });
 

@@ -738,7 +738,7 @@ final class FixedFontSizeGuardTests: XCTestCase {
                   marker: ".font(MeeshyFont.emoji(MeeshyFont.titleSize))"),
         EmojiSite(file: "Features/Stories/Views/StoryTrayView.swift",
                   head: #"Text("\u{1F4AD}")"#,
-                  marker: ".font(MeeshyFont.emoji(MeeshyFont.title3Size))")
+                  marker: ".font(MeeshyFont.emoji(Self.badges.moodGlyph))")
     ]
 
     private static func headIsFollowedByMarker(_ site: EmojiSite, in source: String) -> Bool {

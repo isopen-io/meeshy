@@ -234,9 +234,15 @@ describe('StoryRail — le bout du grand rail reste hors du couloir des disques 
     expect(voile?.style.width).toBe(`${FLOATING_BUTTON + FLOATING_SIDE + 16}px`);
   });
 
-  test('la bande épinglée n’a ni réserve ni voile', () => {
+  /* La bande a sa rangée pleine largeur sous l'en-tête (#24573) : au-dessus du
+     couloir des disques, elle ne passe plus sous aucun bouton. Sa marge est
+     celle du grand plateau, symétrique. */
+  test('la bande épinglée n’a ni réserve de fin ni voile : la marge du plateau, des deux côtés', () => {
     const el = mount({ variant: 'pinned', groups: [group('a1', 'Awa')] });
     expect(el.querySelector('[data-rail-veil]')).toBeNull();
+    const rail = el.querySelector<HTMLElement>('ul[data-rail="pinned"]');
+    expect(rail?.style.paddingInline).toBe('16px');
+    expect(rail?.style.paddingInlineEnd).toBe('');
   });
 });
 
@@ -272,7 +278,7 @@ describe('StoryRail — `inert` retire le grand rail du clavier et de l’access
     expect(ul.getAttribute('aria-label')).toBeNull();
   });
 
-  test('`pinned` n’est JAMAIS inerte — la bande qui remplace le titre reste, elle, atteignable', () => {
+  test('`pinned` n’est JAMAIS inerte — la bande révélée sous l’en-tête reste, elle, atteignable', () => {
     const el = mount({ variant: 'pinned', groups: [group('u-amina', 'Amina Diallo')] });
     const ul = el.querySelector('ul[data-rail="pinned"]') as HTMLElement;
     expect(ul.hasAttribute('inert')).toBe(false);

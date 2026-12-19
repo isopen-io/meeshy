@@ -125,10 +125,10 @@ final class ProfileScreensPhotoTests: XCTestCase {
                     MeeshyAvatar(name: user.shownName, context: FriendRowLayout.avatarContext,
                                  accentColor: DynamicColorGenerator.colorForName(user.shownName),
                                  presenceState: .offline, circleUserId: user.id)
-                        .overlay(alignment: .topLeading) {
-                            BatteryGlyph(state: servedBattery(), size: BatteryGlyph.size(onAvatar: FriendRowLayout.avatarSize))
+                        .overlay {
+                            BatteryGlyph(state: servedBattery(), layout: FriendRowLayout.badgeLayout)
                                 .equatable()
-                                .modifier(AvatarBatteryPlacement(avatarSize: FriendRowLayout.avatarSize))
+                                .avatarBadge(in: .topLeading, of: FriendRowLayout.badgeLayout)
                         }
                     VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                         HStack(spacing: MeeshySpacing.xs) {

@@ -58,6 +58,6 @@ final class AvatarDecorEverywhereTests: XCTestCase {
         XCTAssertEqual(AvatarPresenceDot.presence(.online).diameter(avatarSize: 20), 6)
         XCTAssertEqual(AvatarPresenceDot.presence(.away).diameter(avatarSize: 24), 6.24, accuracy: 0.001)
         XCTAssertEqual(AvatarPresenceDot.here.diameter(avatarSize: 16), 6)
-        XCTAssertEqual(AvatarPresenceDot.minimumDiameter, 6)
+        XCTAssertEqual(AvatarAdornments.Law.presenceMinDiameter, 6)
     }
 }

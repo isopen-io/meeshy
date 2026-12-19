@@ -3,6 +3,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { PINNED_BAND_INSET } from '@/lib/lens/pinned-rail';
+import { HIDDEN_CHROME_EASE_OUT_MS } from '@/lib/reading-mode/metrics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { FeedNewPostsBanner } from './feed-new-posts-banner';
@@ -142,6 +144,32 @@ describe('et elle a un EFFET (loi 4)', () => {
 
     expect(couche?.className).toContain('pointer-events-none');
     expect(bouton(host)?.className).toContain('pointer-events-auto');
+  });
+});
+
+/**
+ * ELLE SE POSE SOUS LE CHROME COLLANT, BANDE COMPRISE (#24573). L'en-tête ne
+ * cède plus sa rangée : le rail compact se révèle SOUS lui, et la pilule, qui
+ * flottait à cet endroit précis, passerait sur ses anneaux. Elle descend donc
+ * de la hauteur que l'écran publie (`--pinned-band-inset`), par `translate` —
+ * jamais par `top`, qui recalculerait la mise en page à chaque image.
+ */
+describe('elle descend sous la bande du rail quand elle est révélée (#24573)', () => {
+  test('sa cote reste celle de l’hôte, et son décalage lit la variable du chrome collant', async () => {
+    const host = await monter({ count: 2 });
+    const couche = host.firstElementChild as HTMLElement;
+
+    expect(couche.style.top).toBe('72px');
+    expect(couche.style.translate).toBe(`0 ${PINNED_BAND_INSET}`);
+  });
+
+  test('le décalage glisse sur la durée du chrome, et ne glisse pas sous « Réduire les animations »', async () => {
+    const host = await monter({ count: 2 });
+    const couche = host.firstElementChild as HTMLElement;
+
+    const classes = couche.className.split(' ');
+    ['transition-[translate]', 'motion-reduce:transition-none'].forEach((classe) => expect(classes).toContain(classe));
+    expect(couche.style.transitionDuration).toBe(`${HIDDEN_CHROME_EASE_OUT_MS}ms`);
   });
 });
 

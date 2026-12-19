@@ -1,1188 +1,138 @@
 {
   "law": "packages/shared/utils/avatar-adornments.ts",
-  "units": "px = pt = dp ; origine : coin haut, côté début de ligne, de l’empreinte ; valeurs arrondies à 1e-4",
+  "generator": "packages/shared/scripts/generate-avatar-adornments-mirrors.ts",
+  "units": "px = pt = dp ; origine : coin haut, côté début de ligne, de l'empreinte ; valeurs arrondies à 1e-4",
   "cases": [
-    {
-      "name": "nu 20",
-      "input": {
-        "nominal": 20
-      },
-      "expected": {
-        "rim": 1.5,
-        "presence": {
-          "diameter": 6,
-          "center": {
-            "x": 17.0711,
-            "y": 17.0711
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 12,
-          "glyph": 7.8,
-          "overhang": 1.2
-        },
-        "circle": {
-          "drawn": false,
-          "diameter": 14,
-          "glyph": 8.4,
-          "center": {
-            "x": 2.9289,
-            "y": 17.0711
-          }
-        },
-        "battery": {
-          "drawn": false,
-          "iconWidth": 18,
-          "iconHeight": 8.5714,
-          "showsLevel": false,
-          "offset": {
-            "x": -1.6,
-            "y": -0.8
-          }
-        },
-        "phone": {
-          "drawn": false,
-          "glyph": 12,
-          "offset": {
-            "x": -1.6,
-            "y": -0.8
-          }
-        },
-        "orbit": {
-          "drawn": false,
-          "fontSize": 8,
-          "radius": 21,
-          "side": 58,
-          "reach": 15
-        }
-      }
-    },
-    {
-      "name": "nu 24",
-      "input": {
-        "nominal": 24
-      },
-      "expected": {
-        "rim": 1.5,
-        "presence": {
-          "diameter": 6.24,
-          "center": {
-            "x": 20.4853,
-            "y": 20.4853
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 12,
-          "glyph": 7.8,
-          "overhang": 1.44
-        },
-        "circle": {
-          "drawn": false,
-          "diameter": 14,
-          "glyph": 8.4,
-          "center": {
-            "x": 3.5147,
-            "y": 20.4853
-          }
-        },
-        "battery": {
-          "drawn": false,
-          "iconWidth": 18,
-          "iconHeight": 8.5714,
-          "showsLevel": false,
-          "offset": {
-            "x": -1.92,
-            "y": -0.96
-          }
-        },
-        "phone": {
-          "drawn": false,
-          "glyph": 12,
-          "offset": {
-            "x": -1.92,
-            "y": -0.96
-          }
-        },
-        "orbit": {
-          "drawn": false,
-          "fontSize": 8,
-          "radius": 23,
-          "side": 62,
-          "reach": 15
-        }
-      }
-    },
-    {
-      "name": "nu 28",
-      "input": {
-        "nominal": 28
-      },
-      "expected": {
-        "rim": 1.5,
-        "presence": {
-          "diameter": 7.28,
-          "center": {
-            "x": 23.8995,
-            "y": 23.8995
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 14,
-          "glyph": 9.1,
-          "overhang": 1.68
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 14,
-          "glyph": 8.4,
-          "center": {
-            "x": 4.1005,
-            "y": 23.8995
-          }
-        },
-        "battery": {
-          "drawn": false,
-          "iconWidth": 18,
-          "iconHeight": 8.5714,
-          "showsLevel": false,
-          "offset": {
-            "x": -2.24,
-            "y": -1.12
-          }
-        },
-        "phone": {
-          "drawn": false,
-          "glyph": 12,
-          "offset": {
-            "x": -2.24,
-            "y": -1.12
-          }
-        },
-        "orbit": {
-          "drawn": false,
-          "fontSize": 8,
-          "radius": 25,
-          "side": 66,
-          "reach": 15
-        }
-      }
-    },
-    {
-      "name": "nu 32",
-      "input": {
-        "nominal": 32
-      },
-      "expected": {
-        "rim": 1.5,
-        "presence": {
-          "diameter": 8.32,
-          "center": {
-            "x": 27.3137,
-            "y": 27.3137
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 14,
-          "glyph": 9.1,
-          "overhang": 1.92
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 14,
-          "glyph": 8.4,
-          "center": {
-            "x": 4.6863,
-            "y": 27.3137
-          }
-        },
-        "battery": {
-          "drawn": false,
-          "iconWidth": 18,
-          "iconHeight": 8.5714,
-          "showsLevel": false,
-          "offset": {
-            "x": -2.56,
-            "y": -1.28
-          }
-        },
-        "phone": {
-          "drawn": false,
-          "glyph": 12,
-          "offset": {
-            "x": -2.56,
-            "y": -1.28
-          }
-        },
-        "orbit": {
-          "drawn": false,
-          "fontSize": 8,
-          "radius": 27,
-          "side": 70,
-          "reach": 15
-        }
-      }
-    },
-    {
-      "name": "nu 36",
-      "input": {
-        "nominal": 36
-      },
-      "expected": {
-        "rim": 1.5,
-        "presence": {
-          "diameter": 9.36,
-          "center": {
-            "x": 30.7279,
-            "y": 30.7279
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 15.12,
-          "glyph": 9.828,
-          "overhang": 2.16
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 14,
-          "glyph": 8.4,
-          "center": {
-            "x": 5.2721,
-            "y": 30.7279
-          }
-        },
-        "battery": {
-          "drawn": true,
-          "iconWidth": 18,
-          "iconHeight": 8.5714,
-          "showsLevel": false,
-          "offset": {
-            "x": -2.88,
-            "y": -1.44
-          }
-        },
-        "phone": {
-          "drawn": true,
-          "glyph": 12,
-          "offset": {
-            "x": -2.88,
-            "y": -1.44
-          }
-        },
-        "orbit": {
-          "drawn": false,
-          "fontSize": 8,
-          "radius": 29,
-          "side": 74,
-          "reach": 15
-        }
-      }
-    },
-    {
-      "name": "nu 40",
-      "input": {
-        "nominal": 40
-      },
-      "expected": {
-        "rim": 2,
-        "presence": {
-          "diameter": 10.4,
-          "center": {
-            "x": 34.1421,
-            "y": 34.1421
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 16.8,
-          "glyph": 10.92,
-          "overhang": 2.4
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 14.4,
-          "glyph": 8.64,
-          "center": {
-            "x": 5.8579,
-            "y": 34.1421
-          }
-        },
-        "battery": {
-          "drawn": true,
-          "iconWidth": 18.4,
-          "iconHeight": 8.7619,
-          "showsLevel": false,
-          "offset": {
-            "x": -3.2,
-            "y": -1.6
-          }
-        },
-        "phone": {
-          "drawn": true,
-          "glyph": 12,
-          "offset": {
-            "x": -3.2,
-            "y": -1.6
-          }
-        },
-        "orbit": {
-          "drawn": true,
-          "fontSize": 8,
-          "radius": 31,
-          "side": 78,
-          "reach": 15
-        }
-      }
-    },
-    {
-      "name": "nu 44",
-      "input": {
-        "nominal": 44
-      },
-      "expected": {
-        "rim": 2,
-        "presence": {
-          "diameter": 11.44,
-          "center": {
-            "x": 37.5563,
-            "y": 37.5563
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 18.48,
-          "glyph": 12.012,
-          "overhang": 2.64
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 15.84,
-          "glyph": 9.504,
-          "center": {
-            "x": 6.4437,
-            "y": 37.5563
-          }
-        },
-        "battery": {
-          "drawn": true,
-          "iconWidth": 20.24,
-          "iconHeight": 9.6381,
-          "showsLevel": false,
-          "offset": {
-            "x": -3.52,
-            "y": -1.76
-          }
-        },
-        "phone": {
-          "drawn": true,
-          "glyph": 13.2,
-          "offset": {
-            "x": -3.52,
-            "y": -1.76
-          }
-        },
-        "orbit": {
-          "drawn": true,
-          "fontSize": 8,
-          "radius": 33,
-          "side": 82,
-          "reach": 15
-        }
-      }
-    },
-    {
-      "name": "nu 52",
-      "input": {
-        "nominal": 52
-      },
-      "expected": {
-        "rim": 2.5,
-        "presence": {
-          "diameter": 13.52,
-          "center": {
-            "x": 44.3848,
-            "y": 44.3848
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 21.84,
-          "glyph": 14.196,
-          "overhang": 3.12
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 18.72,
-          "glyph": 11.232,
-          "center": {
-            "x": 7.6152,
-            "y": 44.3848
-          }
-        },
-        "battery": {
-          "drawn": true,
-          "iconWidth": 23.92,
-          "iconHeight": 11.3905,
-          "showsLevel": true,
-          "offset": {
-            "x": -4.16,
-            "y": -2.08
-          }
-        },
-        "phone": {
-          "drawn": true,
-          "glyph": 15.6,
-          "offset": {
-            "x": -4.16,
-            "y": -2.08
-          }
-        },
-        "orbit": {
-          "drawn": true,
-          "fontSize": 9,
-          "radius": 37.5,
-          "side": 93,
-          "reach": 16
-        }
-      }
-    },
-    {
-      "name": "nu 56",
-      "input": {
-        "nominal": 56
-      },
-      "expected": {
-        "rim": 2.5,
-        "presence": {
-          "diameter": 14.56,
-          "center": {
-            "x": 47.799,
-            "y": 47.799
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 23.52,
-          "glyph": 15.288,
-          "overhang": 3.36
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 20.16,
-          "glyph": 12.096,
-          "center": {
-            "x": 8.201,
-            "y": 47.799
-          }
-        },
-        "battery": {
-          "drawn": true,
-          "iconWidth": 25.76,
-          "iconHeight": 12.2667,
-          "showsLevel": true,
-          "offset": {
-            "x": -4.48,
-            "y": -2.24
-          }
-        },
-        "phone": {
-          "drawn": true,
-          "glyph": 16.8,
-          "offset": {
-            "x": -4.48,
-            "y": -2.24
-          }
-        },
-        "orbit": {
-          "drawn": true,
-          "fontSize": 10,
-          "radius": 40,
-          "side": 100,
-          "reach": 17
-        }
-      }
-    },
-    {
-      "name": "nu 72",
-      "input": {
-        "nominal": 72
-      },
-      "expected": {
-        "rim": 3,
-        "presence": {
-          "diameter": 16.432,
-          "center": {
-            "x": 61.4558,
-            "y": 61.4558
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 26.544,
-          "glyph": 17.2536,
-          "overhang": 3.792
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 22.752,
-          "glyph": 13.6512,
-          "center": {
-            "x": 10.5442,
-            "y": 61.4558
-          }
-        },
-        "battery": {
-          "drawn": true,
-          "iconWidth": 29.072,
-          "iconHeight": 13.8438,
-          "showsLevel": true,
-          "offset": {
-            "x": -5.056,
-            "y": -2.528
-          }
-        },
-        "phone": {
-          "drawn": true,
-          "glyph": 18.96,
-          "offset": {
-            "x": -5.056,
-            "y": -2.528
-          }
-        },
-        "orbit": {
-          "drawn": true,
-          "fontSize": 11,
-          "radius": 48.5,
-          "side": 119,
-          "reach": 18
-        }
-      }
-    },
-    {
-      "name": "nu 80",
-      "input": {
-        "nominal": 80
-      },
-      "expected": {
-        "rim": 3,
-        "presence": {
-          "diameter": 17.368,
-          "center": {
-            "x": 68.2843,
-            "y": 68.2843
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 28.056,
-          "glyph": 18.2364,
-          "overhang": 4.008
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 24.048,
-          "glyph": 14.4288,
-          "center": {
-            "x": 11.7157,
-            "y": 68.2843
-          }
-        },
-        "battery": {
-          "drawn": true,
-          "iconWidth": 30.728,
-          "iconHeight": 14.6324,
-          "showsLevel": true,
-          "offset": {
-            "x": -5.344,
-            "y": -2.672
-          }
-        },
-        "phone": {
-          "drawn": true,
-          "glyph": 20.04,
-          "offset": {
-            "x": -5.344,
-            "y": -2.672
-          }
-        },
-        "orbit": {
-          "drawn": true,
-          "fontSize": 11,
-          "radius": 52.5,
-          "side": 127,
-          "reach": 18
-        }
-      }
-    },
-    {
-      "name": "nu 88",
-      "input": {
-        "nominal": 88
-      },
-      "expected": {
-        "rim": 3,
-        "presence": {
-          "diameter": 18.304,
-          "center": {
-            "x": 75.1127,
-            "y": 75.1127
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 29.568,
-          "glyph": 19.2192,
-          "overhang": 4.224
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 25.344,
-          "glyph": 15.2064,
-          "center": {
-            "x": 12.8873,
-            "y": 75.1127
-          }
-        },
-        "battery": {
-          "drawn": true,
-          "iconWidth": 32.384,
-          "iconHeight": 15.421,
-          "showsLevel": true,
-          "offset": {
-            "x": -5.632,
-            "y": -2.816
-          }
-        },
-        "phone": {
-          "drawn": true,
-          "glyph": 21.12,
-          "offset": {
-            "x": -5.632,
-            "y": -2.816
-          }
-        },
-        "orbit": {
-          "drawn": true,
-          "fontSize": 12,
-          "radius": 57,
-          "side": 138,
-          "reach": 19
-        }
-      }
-    },
-    {
-      "name": "nu 90",
-      "input": {
-        "nominal": 90
-      },
-      "expected": {
-        "rim": 3,
-        "presence": {
-          "diameter": 18.538,
-          "center": {
-            "x": 76.8198,
-            "y": 76.8198
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 29.946,
-          "glyph": 19.4649,
-          "overhang": 4.278
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 25.668,
-          "glyph": 15.4008,
-          "center": {
-            "x": 13.1802,
-            "y": 76.8198
-          }
-        },
-        "battery": {
-          "drawn": true,
-          "iconWidth": 32.798,
-          "iconHeight": 15.6181,
-          "showsLevel": true,
-          "offset": {
-            "x": -5.704,
-            "y": -2.852
-          }
-        },
-        "phone": {
-          "drawn": true,
-          "glyph": 21.39,
-          "offset": {
-            "x": -5.704,
-            "y": -2.852
-          }
-        },
-        "orbit": {
-          "drawn": true,
-          "fontSize": 12,
-          "radius": 58,
-          "side": 140,
-          "reach": 19
-        }
-      }
-    },
-    {
-      "name": "nu 112",
-      "input": {
-        "nominal": 112
-      },
-      "expected": {
-        "rim": 3,
-        "presence": {
-          "diameter": 21.112,
-          "center": {
-            "x": 95.598,
-            "y": 95.598
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 34.104,
-          "glyph": 22.1676,
-          "overhang": 4.872
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 29.232,
-          "glyph": 17.5392,
-          "center": {
-            "x": 16.402,
-            "y": 95.598
-          }
-        },
-        "battery": {
-          "drawn": true,
-          "iconWidth": 34,
-          "iconHeight": 16.1905,
-          "showsLevel": true,
-          "offset": {
-            "x": -6.496,
-            "y": -3.248
-          }
-        },
-        "phone": {
-          "drawn": true,
-          "glyph": 22,
-          "offset": {
-            "x": -6.496,
-            "y": -3.248
-          }
-        },
-        "orbit": {
-          "drawn": true,
-          "fontSize": 14,
-          "radius": 70,
-          "side": 168,
-          "reach": 21
-        }
-      }
-    },
-    {
-      "name": "décoration qui déborde 44",
-      "input": {
-        "nominal": 44,
-        "outerRadius": 36.5
-      },
-      "expected": {
-        "rim": 2,
-        "presence": {
-          "diameter": 11.44,
-          "center": {
-            "x": 37.5563,
-            "y": 37.5563
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 18.48,
-          "glyph": 12.012,
-          "overhang": 2.64
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 15.84,
-          "glyph": 9.504,
-          "center": {
-            "x": 6.4437,
-            "y": 37.5563
-          }
-        },
-        "battery": {
-          "drawn": true,
-          "iconWidth": 20.24,
-          "iconHeight": 9.6381,
-          "showsLevel": false,
-          "offset": {
-            "x": -3.52,
-            "y": -1.76
-          }
-        },
-        "phone": {
-          "drawn": true,
-          "glyph": 13.2,
-          "offset": {
-            "x": -3.52,
-            "y": -1.76
-          }
-        },
-        "orbit": {
-          "drawn": true,
-          "fontSize": 8,
-          "radius": 42,
-          "side": 100,
-          "reach": 24
-        }
-      }
-    },
-    {
-      "name": "décoration qui déborde 88",
-      "input": {
-        "nominal": 88,
-        "outerRadius": 73.5
-      },
-      "expected": {
-        "rim": 3,
-        "presence": {
-          "diameter": 18.304,
-          "center": {
-            "x": 75.1127,
-            "y": 75.1127
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 29.568,
-          "glyph": 19.2192,
-          "overhang": 4.224
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 25.344,
-          "glyph": 15.2064,
-          "center": {
-            "x": 12.8873,
-            "y": 75.1127
-          }
-        },
-        "battery": {
-          "drawn": true,
-          "iconWidth": 32.384,
-          "iconHeight": 15.421,
-          "showsLevel": true,
-          "offset": {
-            "x": -5.632,
-            "y": -2.816
-          }
-        },
-        "phone": {
-          "drawn": true,
-          "glyph": 21.12,
-          "offset": {
-            "x": -5.632,
-            "y": -2.816
-          }
-        },
-        "orbit": {
-          "drawn": true,
-          "fontSize": 12,
-          "radius": 81,
-          "side": 186,
-          "reach": 43
-        }
-      }
-    },
-    {
-      "name": "décoration qui déborde 112",
-      "input": {
-        "nominal": 112,
-        "outerRadius": 93.5
-      },
-      "expected": {
-        "rim": 3,
-        "presence": {
-          "diameter": 21.112,
-          "center": {
-            "x": 95.598,
-            "y": 95.598
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 34.104,
-          "glyph": 22.1676,
-          "overhang": 4.872
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 29.232,
-          "glyph": 17.5392,
-          "center": {
-            "x": 16.402,
-            "y": 95.598
-          }
-        },
-        "battery": {
-          "drawn": true,
-          "iconWidth": 34,
-          "iconHeight": 16.1905,
-          "showsLevel": true,
-          "offset": {
-            "x": -6.496,
-            "y": -3.248
-          }
-        },
-        "phone": {
-          "drawn": true,
-          "glyph": 22,
-          "offset": {
-            "x": -6.496,
-            "y": -3.248
-          }
-        },
-        "orbit": {
-          "drawn": true,
-          "fontSize": 14,
-          "radius": 102,
-          "side": 232,
-          "reach": 53
-        }
-      }
-    },
-    {
-      "name": "ici 20",
-      "input": {
-        "nominal": 20,
-        "here": true
-      },
-      "expected": {
-        "rim": 1.5,
-        "presence": {
-          "diameter": 6,
-          "center": {
-            "x": 17.0711,
-            "y": 17.0711
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 12,
-          "glyph": 7.8,
-          "overhang": 1.2
-        },
-        "circle": {
-          "drawn": false,
-          "diameter": 14,
-          "glyph": 8.4,
-          "center": {
-            "x": 2.9289,
-            "y": 17.0711
-          }
-        },
-        "battery": {
-          "drawn": false,
-          "iconWidth": 18,
-          "iconHeight": 8.5714,
-          "showsLevel": false,
-          "offset": {
-            "x": -1.6,
-            "y": -0.8
-          }
-        },
-        "phone": {
-          "drawn": false,
-          "glyph": 12,
-          "offset": {
-            "x": -1.6,
-            "y": -0.8
-          }
-        },
-        "orbit": {
-          "drawn": false,
-          "fontSize": 8,
-          "radius": 21,
-          "side": 58,
-          "reach": 15
-        }
-      }
-    },
-    {
-      "name": "ici 44",
-      "input": {
-        "nominal": 44,
-        "here": true
-      },
-      "expected": {
-        "rim": 2,
-        "presence": {
-          "diameter": 13.2,
-          "center": {
-            "x": 37.5563,
-            "y": 37.5563
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 18.48,
-          "glyph": 12.012,
-          "overhang": 2.64
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 15.84,
-          "glyph": 9.504,
-          "center": {
-            "x": 6.4437,
-            "y": 37.5563
-          }
-        },
-        "battery": {
-          "drawn": true,
-          "iconWidth": 20.24,
-          "iconHeight": 9.6381,
-          "showsLevel": false,
-          "offset": {
-            "x": -3.52,
-            "y": -1.76
-          }
-        },
-        "phone": {
-          "drawn": true,
-          "glyph": 13.2,
-          "offset": {
-            "x": -3.52,
-            "y": -1.76
-          }
-        },
-        "orbit": {
-          "drawn": true,
-          "fontSize": 8,
-          "radius": 33,
-          "side": 82,
-          "reach": 15
-        }
-      }
-    },
-    {
-      "name": "ici 112",
-      "input": {
-        "nominal": 112,
-        "here": true
-      },
-      "expected": {
-        "rim": 3,
-        "presence": {
-          "diameter": 24.36,
-          "center": {
-            "x": 95.598,
-            "y": 95.598
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 34.104,
-          "glyph": 22.1676,
-          "overhang": 4.872
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 29.232,
-          "glyph": 17.5392,
-          "center": {
-            "x": 16.402,
-            "y": 95.598
-          }
-        },
-        "battery": {
-          "drawn": true,
-          "iconWidth": 34,
-          "iconHeight": 16.1905,
-          "showsLevel": true,
-          "offset": {
-            "x": -6.496,
-            "y": -3.248
-          }
-        },
-        "phone": {
-          "drawn": true,
-          "glyph": 22,
-          "offset": {
-            "x": -6.496,
-            "y": -3.248
-          }
-        },
-        "orbit": {
-          "drawn": true,
-          "fontSize": 14,
-          "radius": 70,
-          "side": 168,
-          "reach": 21
-        }
-      }
-    },
-    {
-      "name": "taille nulle",
-      "input": {
-        "nominal": 0
-      },
-      "expected": {
-        "rim": 0,
-        "presence": {
-          "diameter": 0,
-          "center": {
-            "x": 0,
-            "y": 0
-          }
-        },
-        "mood": {
-          "drawn": false,
-          "side": 0,
-          "glyph": 0,
-          "overhang": 0
-        },
-        "circle": {
-          "drawn": false,
-          "diameter": 0,
-          "glyph": 0,
-          "center": {
-            "x": 0,
-            "y": 0
-          }
-        },
-        "battery": {
-          "drawn": false,
-          "iconWidth": 0,
-          "iconHeight": 0,
-          "showsLevel": false,
-          "offset": {
-            "x": 0,
-            "y": 0
-          }
-        },
-        "phone": {
-          "drawn": false,
-          "glyph": 0,
-          "offset": {
-            "x": 0,
-            "y": 0
-          }
-        },
-        "orbit": {
-          "drawn": false,
-          "fontSize": 0,
-          "radius": 0,
-          "side": 0,
-          "reach": 0
-        }
-      }
-    }
+    {"name":"nu 1","input":{"nominal":1},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":0.8536,"y":0.8536}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":0.06},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":0.1464,"y":0.8536}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-0.08,"y":-0.04}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-0.08,"y":-0.04}},"orbit":{"drawn":false,"fontSize":8,"radius":11.5,"side":39,"reach":15}}},
+    {"name":"nu 2","input":{"nominal":2},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":1.7071,"y":1.7071}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":0.12},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":0.2929,"y":1.7071}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-0.16,"y":-0.08}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-0.16,"y":-0.08}},"orbit":{"drawn":false,"fontSize":8,"radius":12,"side":40,"reach":15}}},
+    {"name":"nu 3","input":{"nominal":3},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":2.5607,"y":2.5607}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":0.18},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":0.4393,"y":2.5607}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-0.24,"y":-0.12}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-0.24,"y":-0.12}},"orbit":{"drawn":false,"fontSize":8,"radius":12.5,"side":41,"reach":15}}},
+    {"name":"nu 4","input":{"nominal":4},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":3.4142,"y":3.4142}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":0.24},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":0.5858,"y":3.4142}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-0.32,"y":-0.16}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-0.32,"y":-0.16}},"orbit":{"drawn":false,"fontSize":8,"radius":13,"side":42,"reach":15}}},
+    {"name":"nu 5","input":{"nominal":5},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":4.2678,"y":4.2678}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":0.3},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":0.7322,"y":4.2678}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-0.4,"y":-0.2}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-0.4,"y":-0.2}},"orbit":{"drawn":false,"fontSize":8,"radius":13.5,"side":43,"reach":15}}},
+    {"name":"nu 6","input":{"nominal":6},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":5.1213,"y":5.1213}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":0.36},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":0.8787,"y":5.1213}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-0.48,"y":-0.24}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-0.48,"y":-0.24}},"orbit":{"drawn":false,"fontSize":8,"radius":14,"side":44,"reach":15}}},
+    {"name":"nu 7","input":{"nominal":7},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":5.9749,"y":5.9749}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":0.42},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":1.0251,"y":5.9749}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-0.56,"y":-0.28}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-0.56,"y":-0.28}},"orbit":{"drawn":false,"fontSize":8,"radius":14.5,"side":45,"reach":15}}},
+    {"name":"nu 8","input":{"nominal":8},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":6.8284,"y":6.8284}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":0.48},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":1.1716,"y":6.8284}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-0.64,"y":-0.32}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-0.64,"y":-0.32}},"orbit":{"drawn":false,"fontSize":8,"radius":15,"side":46,"reach":15}}},
+    {"name":"nu 9","input":{"nominal":9},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":7.682,"y":7.682}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":0.54},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":1.318,"y":7.682}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-0.72,"y":-0.36}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-0.72,"y":-0.36}},"orbit":{"drawn":false,"fontSize":8,"radius":15.5,"side":47,"reach":15}}},
+    {"name":"nu 10","input":{"nominal":10},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":8.5355,"y":8.5355}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":0.6},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":1.4645,"y":8.5355}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-0.8,"y":-0.4}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-0.8,"y":-0.4}},"orbit":{"drawn":false,"fontSize":8,"radius":16,"side":48,"reach":15}}},
+    {"name":"nu 11","input":{"nominal":11},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":9.3891,"y":9.3891}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":0.66},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":1.6109,"y":9.3891}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-0.88,"y":-0.44}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-0.88,"y":-0.44}},"orbit":{"drawn":false,"fontSize":8,"radius":16.5,"side":49,"reach":15}}},
+    {"name":"nu 12","input":{"nominal":12},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":10.2426,"y":10.2426}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":0.72},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":1.7574,"y":10.2426}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-0.96,"y":-0.48}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-0.96,"y":-0.48}},"orbit":{"drawn":false,"fontSize":8,"radius":17,"side":50,"reach":15}}},
+    {"name":"nu 13","input":{"nominal":13},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":11.0962,"y":11.0962}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":0.78},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":1.9038,"y":11.0962}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-1.04,"y":-0.52}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-1.04,"y":-0.52}},"orbit":{"drawn":false,"fontSize":8,"radius":17.5,"side":51,"reach":15}}},
+    {"name":"nu 14","input":{"nominal":14},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":11.9497,"y":11.9497}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":0.84},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":2.0503,"y":11.9497}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-1.12,"y":-0.56}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-1.12,"y":-0.56}},"orbit":{"drawn":false,"fontSize":8,"radius":18,"side":52,"reach":15}}},
+    {"name":"nu 15","input":{"nominal":15},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":12.8033,"y":12.8033}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":0.9},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":2.1967,"y":12.8033}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-1.2,"y":-0.6}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-1.2,"y":-0.6}},"orbit":{"drawn":false,"fontSize":8,"radius":18.5,"side":53,"reach":15}}},
+    {"name":"nu 16","input":{"nominal":16},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":13.6569,"y":13.6569}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":0.96},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":2.3431,"y":13.6569}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-1.28,"y":-0.64}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-1.28,"y":-0.64}},"orbit":{"drawn":false,"fontSize":8,"radius":19,"side":54,"reach":15}}},
+    {"name":"nu 17","input":{"nominal":17},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":14.5104,"y":14.5104}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":1.02},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":2.4896,"y":14.5104}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-1.36,"y":-0.68}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-1.36,"y":-0.68}},"orbit":{"drawn":false,"fontSize":8,"radius":19.5,"side":55,"reach":15}}},
+    {"name":"nu 18","input":{"nominal":18},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":15.364,"y":15.364}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":1.08},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":2.636,"y":15.364}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-1.44,"y":-0.72}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-1.44,"y":-0.72}},"orbit":{"drawn":false,"fontSize":8,"radius":20,"side":56,"reach":15}}},
+    {"name":"nu 19","input":{"nominal":19},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":16.2175,"y":16.2175}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":1.14},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":2.7825,"y":16.2175}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-1.52,"y":-0.76}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-1.52,"y":-0.76}},"orbit":{"drawn":false,"fontSize":8,"radius":20.5,"side":57,"reach":15}}},
+    {"name":"nu 20","input":{"nominal":20},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":17.0711,"y":17.0711}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":1.2},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":2.9289,"y":17.0711}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-1.6,"y":-0.8}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-1.6,"y":-0.8}},"orbit":{"drawn":false,"fontSize":8,"radius":21,"side":58,"reach":15}}},
+    {"name":"nu 21","input":{"nominal":21},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":17.9246,"y":17.9246}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":1.26},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":3.0754,"y":17.9246}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-1.68,"y":-0.84}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-1.68,"y":-0.84}},"orbit":{"drawn":false,"fontSize":8,"radius":21.5,"side":59,"reach":15}}},
+    {"name":"nu 22","input":{"nominal":22},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":18.7782,"y":18.7782}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":1.32},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":3.2218,"y":18.7782}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-1.76,"y":-0.88}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-1.76,"y":-0.88}},"orbit":{"drawn":false,"fontSize":8,"radius":22,"side":60,"reach":15}}},
+    {"name":"nu 23","input":{"nominal":23},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":19.6317,"y":19.6317}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":1.38},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":3.3683,"y":19.6317}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-1.84,"y":-0.92}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-1.84,"y":-0.92}},"orbit":{"drawn":false,"fontSize":8,"radius":22.5,"side":61,"reach":15}}},
+    {"name":"nu 24","input":{"nominal":24},"expected":{"rim":1.5,"presence":{"diameter":6.24,"center":{"x":20.4853,"y":20.4853}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":1.44},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":3.5147,"y":20.4853}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-1.92,"y":-0.96}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-1.92,"y":-0.96}},"orbit":{"drawn":false,"fontSize":8,"radius":23,"side":62,"reach":15}}},
+    {"name":"nu 25","input":{"nominal":25},"expected":{"rim":1.5,"presence":{"diameter":6.5,"center":{"x":21.3388,"y":21.3388}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":1.5},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":3.6612,"y":21.3388}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-2,"y":-1}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-2,"y":-1}},"orbit":{"drawn":false,"fontSize":8,"radius":23.5,"side":63,"reach":15}}},
+    {"name":"nu 26","input":{"nominal":26},"expected":{"rim":1.5,"presence":{"diameter":6.76,"center":{"x":22.1924,"y":22.1924}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":1.56},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":3.8076,"y":22.1924}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-2.08,"y":-1.04}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-2.08,"y":-1.04}},"orbit":{"drawn":false,"fontSize":8,"radius":24,"side":64,"reach":15}}},
+    {"name":"nu 27","input":{"nominal":27},"expected":{"rim":1.5,"presence":{"diameter":7.02,"center":{"x":23.0459,"y":23.0459}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":1.62},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":3.9541,"y":23.0459}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-2.16,"y":-1.08}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-2.16,"y":-1.08}},"orbit":{"drawn":false,"fontSize":8,"radius":24.5,"side":65,"reach":15}}},
+    {"name":"nu 28","input":{"nominal":28},"expected":{"rim":1.5,"presence":{"diameter":7.28,"center":{"x":23.8995,"y":23.8995}},"mood":{"drawn":true,"side":14,"glyph":9.1,"overhang":1.68},"circle":{"drawn":true,"diameter":14,"glyph":8.4,"center":{"x":4.1005,"y":23.8995}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-2.24,"y":-1.12}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-2.24,"y":-1.12}},"orbit":{"drawn":false,"fontSize":8,"radius":25,"side":66,"reach":15}}},
+    {"name":"nu 29","input":{"nominal":29},"expected":{"rim":1.5,"presence":{"diameter":7.54,"center":{"x":24.753,"y":24.753}},"mood":{"drawn":true,"side":14,"glyph":9.1,"overhang":1.74},"circle":{"drawn":true,"diameter":14,"glyph":8.4,"center":{"x":4.247,"y":24.753}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-2.32,"y":-1.16}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-2.32,"y":-1.16}},"orbit":{"drawn":false,"fontSize":8,"radius":25.5,"side":67,"reach":15}}},
+    {"name":"nu 30","input":{"nominal":30},"expected":{"rim":1.5,"presence":{"diameter":7.8,"center":{"x":25.6066,"y":25.6066}},"mood":{"drawn":true,"side":14,"glyph":9.1,"overhang":1.8},"circle":{"drawn":true,"diameter":14,"glyph":8.4,"center":{"x":4.3934,"y":25.6066}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-2.4,"y":-1.2}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-2.4,"y":-1.2}},"orbit":{"drawn":false,"fontSize":8,"radius":26,"side":68,"reach":15}}},
+    {"name":"nu 31","input":{"nominal":31},"expected":{"rim":1.5,"presence":{"diameter":8.06,"center":{"x":26.4602,"y":26.4602}},"mood":{"drawn":true,"side":14,"glyph":9.1,"overhang":1.86},"circle":{"drawn":true,"diameter":14,"glyph":8.4,"center":{"x":4.5398,"y":26.4602}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-2.48,"y":-1.24}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-2.48,"y":-1.24}},"orbit":{"drawn":false,"fontSize":8,"radius":26.5,"side":69,"reach":15}}},
+    {"name":"nu 32","input":{"nominal":32},"expected":{"rim":1.5,"presence":{"diameter":8.32,"center":{"x":27.3137,"y":27.3137}},"mood":{"drawn":true,"side":14,"glyph":9.1,"overhang":1.92},"circle":{"drawn":true,"diameter":14,"glyph":8.4,"center":{"x":4.6863,"y":27.3137}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-2.56,"y":-1.28}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-2.56,"y":-1.28}},"orbit":{"drawn":false,"fontSize":8,"radius":27,"side":70,"reach":15}}},
+    {"name":"nu 33","input":{"nominal":33},"expected":{"rim":1.5,"presence":{"diameter":8.58,"center":{"x":28.1673,"y":28.1673}},"mood":{"drawn":true,"side":14,"glyph":9.1,"overhang":1.98},"circle":{"drawn":true,"diameter":14,"glyph":8.4,"center":{"x":4.8327,"y":28.1673}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-2.64,"y":-1.32}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-2.64,"y":-1.32}},"orbit":{"drawn":false,"fontSize":8,"radius":27.5,"side":71,"reach":15}}},
+    {"name":"nu 34","input":{"nominal":34},"expected":{"rim":1.5,"presence":{"diameter":8.84,"center":{"x":29.0208,"y":29.0208}},"mood":{"drawn":true,"side":14.28,"glyph":9.282,"overhang":2.04},"circle":{"drawn":true,"diameter":14,"glyph":8.4,"center":{"x":4.9792,"y":29.0208}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-2.72,"y":-1.36}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-2.72,"y":-1.36}},"orbit":{"drawn":false,"fontSize":8,"radius":28,"side":72,"reach":15}}},
+    {"name":"nu 35","input":{"nominal":35},"expected":{"rim":1.5,"presence":{"diameter":9.1,"center":{"x":29.8744,"y":29.8744}},"mood":{"drawn":true,"side":14.7,"glyph":9.555,"overhang":2.1},"circle":{"drawn":true,"diameter":14,"glyph":8.4,"center":{"x":5.1256,"y":29.8744}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-2.8,"y":-1.4}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-2.8,"y":-1.4}},"orbit":{"drawn":false,"fontSize":8,"radius":28.5,"side":73,"reach":15}}},
+    {"name":"nu 36","input":{"nominal":36},"expected":{"rim":1.5,"presence":{"diameter":9.36,"center":{"x":30.7279,"y":30.7279}},"mood":{"drawn":true,"side":15.12,"glyph":9.828,"overhang":2.16},"circle":{"drawn":true,"diameter":14,"glyph":8.4,"center":{"x":5.2721,"y":30.7279}},"battery":{"drawn":true,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-2.88,"y":-1.44}},"phone":{"drawn":true,"glyph":12,"offset":{"x":-2.88,"y":-1.44}},"orbit":{"drawn":false,"fontSize":8,"radius":29,"side":74,"reach":15}}},
+    {"name":"nu 37","input":{"nominal":37},"expected":{"rim":1.5,"presence":{"diameter":9.62,"center":{"x":31.5815,"y":31.5815}},"mood":{"drawn":true,"side":15.54,"glyph":10.101,"overhang":2.22},"circle":{"drawn":true,"diameter":14,"glyph":8.4,"center":{"x":5.4185,"y":31.5815}},"battery":{"drawn":true,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-2.96,"y":-1.48}},"phone":{"drawn":true,"glyph":12,"offset":{"x":-2.96,"y":-1.48}},"orbit":{"drawn":false,"fontSize":8,"radius":29.5,"side":75,"reach":15}}},
+    {"name":"nu 38","input":{"nominal":38},"expected":{"rim":1.5,"presence":{"diameter":9.88,"center":{"x":32.435,"y":32.435}},"mood":{"drawn":true,"side":15.96,"glyph":10.374,"overhang":2.28},"circle":{"drawn":true,"diameter":14,"glyph":8.4,"center":{"x":5.565,"y":32.435}},"battery":{"drawn":true,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-3.04,"y":-1.52}},"phone":{"drawn":true,"glyph":12,"offset":{"x":-3.04,"y":-1.52}},"orbit":{"drawn":false,"fontSize":8,"radius":30,"side":76,"reach":15}}},
+    {"name":"nu 39","input":{"nominal":39},"expected":{"rim":2,"presence":{"diameter":10.14,"center":{"x":33.2886,"y":33.2886}},"mood":{"drawn":true,"side":16.38,"glyph":10.647,"overhang":2.34},"circle":{"drawn":true,"diameter":14.04,"glyph":8.424,"center":{"x":5.7114,"y":33.2886}},"battery":{"drawn":true,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-3.12,"y":-1.56}},"phone":{"drawn":true,"glyph":12,"offset":{"x":-3.12,"y":-1.56}},"orbit":{"drawn":false,"fontSize":8,"radius":30.5,"side":77,"reach":15}}},
+    {"name":"nu 40","input":{"nominal":40},"expected":{"rim":2,"presence":{"diameter":10.4,"center":{"x":34.1421,"y":34.1421}},"mood":{"drawn":true,"side":16.8,"glyph":10.92,"overhang":2.4},"circle":{"drawn":true,"diameter":14.4,"glyph":8.64,"center":{"x":5.8579,"y":34.1421}},"battery":{"drawn":true,"iconWidth":18.4,"iconHeight":8.7619,"showsLevel":false,"offset":{"x":-3.2,"y":-1.6}},"phone":{"drawn":true,"glyph":12,"offset":{"x":-3.2,"y":-1.6}},"orbit":{"drawn":true,"fontSize":8,"radius":31,"side":78,"reach":15}}},
+    {"name":"nu 41","input":{"nominal":41},"expected":{"rim":2,"presence":{"diameter":10.66,"center":{"x":34.9957,"y":34.9957}},"mood":{"drawn":true,"side":17.22,"glyph":11.193,"overhang":2.46},"circle":{"drawn":true,"diameter":14.76,"glyph":8.856,"center":{"x":6.0043,"y":34.9957}},"battery":{"drawn":true,"iconWidth":18.86,"iconHeight":8.981,"showsLevel":false,"offset":{"x":-3.28,"y":-1.64}},"phone":{"drawn":true,"glyph":12.3,"offset":{"x":-3.28,"y":-1.64}},"orbit":{"drawn":true,"fontSize":8,"radius":31.5,"side":79,"reach":15}}},
+    {"name":"nu 42","input":{"nominal":42},"expected":{"rim":2,"presence":{"diameter":10.92,"center":{"x":35.8492,"y":35.8492}},"mood":{"drawn":true,"side":17.64,"glyph":11.466,"overhang":2.52},"circle":{"drawn":true,"diameter":15.12,"glyph":9.072,"center":{"x":6.1508,"y":35.8492}},"battery":{"drawn":true,"iconWidth":19.32,"iconHeight":9.2,"showsLevel":false,"offset":{"x":-3.36,"y":-1.68}},"phone":{"drawn":true,"glyph":12.6,"offset":{"x":-3.36,"y":-1.68}},"orbit":{"drawn":true,"fontSize":8,"radius":32,"side":80,"reach":15}}},
+    {"name":"nu 43","input":{"nominal":43},"expected":{"rim":2,"presence":{"diameter":11.18,"center":{"x":36.7028,"y":36.7028}},"mood":{"drawn":true,"side":18.06,"glyph":11.739,"overhang":2.58},"circle":{"drawn":true,"diameter":15.48,"glyph":9.288,"center":{"x":6.2972,"y":36.7028}},"battery":{"drawn":true,"iconWidth":19.78,"iconHeight":9.419,"showsLevel":false,"offset":{"x":-3.44,"y":-1.72}},"phone":{"drawn":true,"glyph":12.9,"offset":{"x":-3.44,"y":-1.72}},"orbit":{"drawn":true,"fontSize":8,"radius":32.5,"side":81,"reach":15}}},
+    {"name":"nu 44","input":{"nominal":44},"expected":{"rim":2,"presence":{"diameter":11.44,"center":{"x":37.5563,"y":37.5563}},"mood":{"drawn":true,"side":18.48,"glyph":12.012,"overhang":2.64},"circle":{"drawn":true,"diameter":15.84,"glyph":9.504,"center":{"x":6.4437,"y":37.5563}},"battery":{"drawn":true,"iconWidth":20.24,"iconHeight":9.6381,"showsLevel":false,"offset":{"x":-3.52,"y":-1.76}},"phone":{"drawn":true,"glyph":13.2,"offset":{"x":-3.52,"y":-1.76}},"orbit":{"drawn":true,"fontSize":8,"radius":33,"side":82,"reach":15}}},
+    {"name":"nu 45","input":{"nominal":45},"expected":{"rim":2,"presence":{"diameter":11.7,"center":{"x":38.4099,"y":38.4099}},"mood":{"drawn":true,"side":18.9,"glyph":12.285,"overhang":2.7},"circle":{"drawn":true,"diameter":16.2,"glyph":9.72,"center":{"x":6.5901,"y":38.4099}},"battery":{"drawn":true,"iconWidth":20.7,"iconHeight":9.8571,"showsLevel":false,"offset":{"x":-3.6,"y":-1.8}},"phone":{"drawn":true,"glyph":13.5,"offset":{"x":-3.6,"y":-1.8}},"orbit":{"drawn":true,"fontSize":8,"radius":33.5,"side":83,"reach":15}}},
+    {"name":"nu 46","input":{"nominal":46},"expected":{"rim":2,"presence":{"diameter":11.96,"center":{"x":39.2635,"y":39.2635}},"mood":{"drawn":true,"side":19.32,"glyph":12.558,"overhang":2.76},"circle":{"drawn":true,"diameter":16.56,"glyph":9.936,"center":{"x":6.7365,"y":39.2635}},"battery":{"drawn":true,"iconWidth":21.16,"iconHeight":10.0762,"showsLevel":false,"offset":{"x":-3.68,"y":-1.84}},"phone":{"drawn":true,"glyph":13.8,"offset":{"x":-3.68,"y":-1.84}},"orbit":{"drawn":true,"fontSize":8,"radius":34,"side":84,"reach":15}}},
+    {"name":"nu 47","input":{"nominal":47},"expected":{"rim":2,"presence":{"diameter":12.22,"center":{"x":40.117,"y":40.117}},"mood":{"drawn":true,"side":19.74,"glyph":12.831,"overhang":2.82},"circle":{"drawn":true,"diameter":16.92,"glyph":10.152,"center":{"x":6.883,"y":40.117}},"battery":{"drawn":true,"iconWidth":21.62,"iconHeight":10.2952,"showsLevel":false,"offset":{"x":-3.76,"y":-1.88}},"phone":{"drawn":true,"glyph":14.1,"offset":{"x":-3.76,"y":-1.88}},"orbit":{"drawn":true,"fontSize":8,"radius":34.5,"side":85,"reach":15}}},
+    {"name":"nu 48","input":{"nominal":48},"expected":{"rim":2,"presence":{"diameter":12.48,"center":{"x":40.9706,"y":40.9706}},"mood":{"drawn":true,"side":20.16,"glyph":13.104,"overhang":2.88},"circle":{"drawn":true,"diameter":17.28,"glyph":10.368,"center":{"x":7.0294,"y":40.9706}},"battery":{"drawn":true,"iconWidth":22.08,"iconHeight":10.5143,"showsLevel":true,"offset":{"x":-3.84,"y":-1.92}},"phone":{"drawn":true,"glyph":14.4,"offset":{"x":-3.84,"y":-1.92}},"orbit":{"drawn":true,"fontSize":8,"radius":35,"side":86,"reach":15}}},
+    {"name":"nu 49","input":{"nominal":49},"expected":{"rim":2,"presence":{"diameter":12.74,"center":{"x":41.8241,"y":41.8241}},"mood":{"drawn":true,"side":20.58,"glyph":13.377,"overhang":2.94},"circle":{"drawn":true,"diameter":17.64,"glyph":10.584,"center":{"x":7.1759,"y":41.8241}},"battery":{"drawn":true,"iconWidth":22.54,"iconHeight":10.7333,"showsLevel":true,"offset":{"x":-3.92,"y":-1.96}},"phone":{"drawn":true,"glyph":14.7,"offset":{"x":-3.92,"y":-1.96}},"orbit":{"drawn":true,"fontSize":8,"radius":35.5,"side":87,"reach":15}}},
+    {"name":"nu 50","input":{"nominal":50},"expected":{"rim":2.5,"presence":{"diameter":13,"center":{"x":42.6777,"y":42.6777}},"mood":{"drawn":true,"side":21,"glyph":13.65,"overhang":3},"circle":{"drawn":true,"diameter":18,"glyph":10.8,"center":{"x":7.3223,"y":42.6777}},"battery":{"drawn":true,"iconWidth":23,"iconHeight":10.9524,"showsLevel":true,"offset":{"x":-4,"y":-2}},"phone":{"drawn":true,"glyph":15,"offset":{"x":-4,"y":-2}},"orbit":{"drawn":true,"fontSize":9,"radius":36.5,"side":91,"reach":16}}},
+    {"name":"nu 51","input":{"nominal":51},"expected":{"rim":2.5,"presence":{"diameter":13.26,"center":{"x":43.5312,"y":43.5312}},"mood":{"drawn":true,"side":21.42,"glyph":13.923,"overhang":3.06},"circle":{"drawn":true,"diameter":18.36,"glyph":11.016,"center":{"x":7.4688,"y":43.5312}},"battery":{"drawn":true,"iconWidth":23.46,"iconHeight":11.1714,"showsLevel":true,"offset":{"x":-4.08,"y":-2.04}},"phone":{"drawn":true,"glyph":15.3,"offset":{"x":-4.08,"y":-2.04}},"orbit":{"drawn":true,"fontSize":9,"radius":37,"side":92,"reach":16}}},
+    {"name":"nu 52","input":{"nominal":52},"expected":{"rim":2.5,"presence":{"diameter":13.52,"center":{"x":44.3848,"y":44.3848}},"mood":{"drawn":true,"side":21.84,"glyph":14.196,"overhang":3.12},"circle":{"drawn":true,"diameter":18.72,"glyph":11.232,"center":{"x":7.6152,"y":44.3848}},"battery":{"drawn":true,"iconWidth":23.92,"iconHeight":11.3905,"showsLevel":true,"offset":{"x":-4.16,"y":-2.08}},"phone":{"drawn":true,"glyph":15.6,"offset":{"x":-4.16,"y":-2.08}},"orbit":{"drawn":true,"fontSize":9,"radius":37.5,"side":93,"reach":16}}},
+    {"name":"nu 53","input":{"nominal":53},"expected":{"rim":2.5,"presence":{"diameter":13.78,"center":{"x":45.2383,"y":45.2383}},"mood":{"drawn":true,"side":22.26,"glyph":14.469,"overhang":3.18},"circle":{"drawn":true,"diameter":19.08,"glyph":11.448,"center":{"x":7.7617,"y":45.2383}},"battery":{"drawn":true,"iconWidth":24.38,"iconHeight":11.6095,"showsLevel":true,"offset":{"x":-4.24,"y":-2.12}},"phone":{"drawn":true,"glyph":15.9,"offset":{"x":-4.24,"y":-2.12}},"orbit":{"drawn":true,"fontSize":9,"radius":38,"side":94,"reach":16}}},
+    {"name":"nu 54","input":{"nominal":54},"expected":{"rim":2.5,"presence":{"diameter":14.04,"center":{"x":46.0919,"y":46.0919}},"mood":{"drawn":true,"side":22.68,"glyph":14.742,"overhang":3.24},"circle":{"drawn":true,"diameter":19.44,"glyph":11.664,"center":{"x":7.9081,"y":46.0919}},"battery":{"drawn":true,"iconWidth":24.84,"iconHeight":11.8286,"showsLevel":true,"offset":{"x":-4.32,"y":-2.16}},"phone":{"drawn":true,"glyph":16.2,"offset":{"x":-4.32,"y":-2.16}},"orbit":{"drawn":true,"fontSize":9,"radius":38.5,"side":95,"reach":16}}},
+    {"name":"nu 55","input":{"nominal":55},"expected":{"rim":2.5,"presence":{"diameter":14.3,"center":{"x":46.9454,"y":46.9454}},"mood":{"drawn":true,"side":23.1,"glyph":15.015,"overhang":3.3},"circle":{"drawn":true,"diameter":19.8,"glyph":11.88,"center":{"x":8.0546,"y":46.9454}},"battery":{"drawn":true,"iconWidth":25.3,"iconHeight":12.0476,"showsLevel":true,"offset":{"x":-4.4,"y":-2.2}},"phone":{"drawn":true,"glyph":16.5,"offset":{"x":-4.4,"y":-2.2}},"orbit":{"drawn":true,"fontSize":9,"radius":39,"side":96,"reach":16}}},
+    {"name":"nu 56","input":{"nominal":56},"expected":{"rim":2.5,"presence":{"diameter":14.56,"center":{"x":47.799,"y":47.799}},"mood":{"drawn":true,"side":23.52,"glyph":15.288,"overhang":3.36},"circle":{"drawn":true,"diameter":20.16,"glyph":12.096,"center":{"x":8.201,"y":47.799}},"battery":{"drawn":true,"iconWidth":25.76,"iconHeight":12.2667,"showsLevel":true,"offset":{"x":-4.48,"y":-2.24}},"phone":{"drawn":true,"glyph":16.8,"offset":{"x":-4.48,"y":-2.24}},"orbit":{"drawn":true,"fontSize":10,"radius":40,"side":100,"reach":17}}},
+    {"name":"nu 57","input":{"nominal":57},"expected":{"rim":2.5,"presence":{"diameter":14.677,"center":{"x":48.6525,"y":48.6525}},"mood":{"drawn":true,"side":23.709,"glyph":15.4109,"overhang":3.387},"circle":{"drawn":true,"diameter":20.322,"glyph":12.1932,"center":{"x":8.3475,"y":48.6525}},"battery":{"drawn":true,"iconWidth":25.967,"iconHeight":12.3652,"showsLevel":true,"offset":{"x":-4.516,"y":-2.258}},"phone":{"drawn":true,"glyph":16.935,"offset":{"x":-4.516,"y":-2.258}},"orbit":{"drawn":true,"fontSize":10,"radius":40.5,"side":101,"reach":17}}},
+    {"name":"nu 58","input":{"nominal":58},"expected":{"rim":2.5,"presence":{"diameter":14.794,"center":{"x":49.5061,"y":49.5061}},"mood":{"drawn":true,"side":23.898,"glyph":15.5337,"overhang":3.414},"circle":{"drawn":true,"diameter":20.484,"glyph":12.2904,"center":{"x":8.4939,"y":49.5061}},"battery":{"drawn":true,"iconWidth":26.174,"iconHeight":12.4638,"showsLevel":true,"offset":{"x":-4.552,"y":-2.276}},"phone":{"drawn":true,"glyph":17.07,"offset":{"x":-4.552,"y":-2.276}},"orbit":{"drawn":true,"fontSize":10,"radius":41,"side":102,"reach":17}}},
+    {"name":"nu 59","input":{"nominal":59},"expected":{"rim":2.5,"presence":{"diameter":14.911,"center":{"x":50.3597,"y":50.3597}},"mood":{"drawn":true,"side":24.087,"glyph":15.6566,"overhang":3.441},"circle":{"drawn":true,"diameter":20.646,"glyph":12.3876,"center":{"x":8.6403,"y":50.3597}},"battery":{"drawn":true,"iconWidth":26.381,"iconHeight":12.5624,"showsLevel":true,"offset":{"x":-4.588,"y":-2.294}},"phone":{"drawn":true,"glyph":17.205,"offset":{"x":-4.588,"y":-2.294}},"orbit":{"drawn":true,"fontSize":10,"radius":41.5,"side":103,"reach":17}}},
+    {"name":"nu 60","input":{"nominal":60},"expected":{"rim":2.5,"presence":{"diameter":15.028,"center":{"x":51.2132,"y":51.2132}},"mood":{"drawn":true,"side":24.276,"glyph":15.7794,"overhang":3.468},"circle":{"drawn":true,"diameter":20.808,"glyph":12.4848,"center":{"x":8.7868,"y":51.2132}},"battery":{"drawn":true,"iconWidth":26.588,"iconHeight":12.661,"showsLevel":true,"offset":{"x":-4.624,"y":-2.312}},"phone":{"drawn":true,"glyph":17.34,"offset":{"x":-4.624,"y":-2.312}},"orbit":{"drawn":true,"fontSize":10,"radius":42,"side":104,"reach":17}}},
+    {"name":"nu 61","input":{"nominal":61},"expected":{"rim":2.5,"presence":{"diameter":15.145,"center":{"x":52.0668,"y":52.0668}},"mood":{"drawn":true,"side":24.465,"glyph":15.9023,"overhang":3.495},"circle":{"drawn":true,"diameter":20.97,"glyph":12.582,"center":{"x":8.9332,"y":52.0668}},"battery":{"drawn":true,"iconWidth":26.795,"iconHeight":12.7595,"showsLevel":true,"offset":{"x":-4.66,"y":-2.33}},"phone":{"drawn":true,"glyph":17.475,"offset":{"x":-4.66,"y":-2.33}},"orbit":{"drawn":true,"fontSize":10,"radius":42.5,"side":105,"reach":17}}},
+    {"name":"nu 62","input":{"nominal":62},"expected":{"rim":2.5,"presence":{"diameter":15.262,"center":{"x":52.9203,"y":52.9203}},"mood":{"drawn":true,"side":24.654,"glyph":16.0251,"overhang":3.522},"circle":{"drawn":true,"diameter":21.132,"glyph":12.6792,"center":{"x":9.0797,"y":52.9203}},"battery":{"drawn":true,"iconWidth":27.002,"iconHeight":12.8581,"showsLevel":true,"offset":{"x":-4.696,"y":-2.348}},"phone":{"drawn":true,"glyph":17.61,"offset":{"x":-4.696,"y":-2.348}},"orbit":{"drawn":true,"fontSize":10,"radius":43,"side":106,"reach":17}}},
+    {"name":"nu 63","input":{"nominal":63},"expected":{"rim":2.5,"presence":{"diameter":15.379,"center":{"x":53.7739,"y":53.7739}},"mood":{"drawn":true,"side":24.843,"glyph":16.148,"overhang":3.549},"circle":{"drawn":true,"diameter":21.294,"glyph":12.7764,"center":{"x":9.2261,"y":53.7739}},"battery":{"drawn":true,"iconWidth":27.209,"iconHeight":12.9567,"showsLevel":true,"offset":{"x":-4.732,"y":-2.366}},"phone":{"drawn":true,"glyph":17.745,"offset":{"x":-4.732,"y":-2.366}},"orbit":{"drawn":true,"fontSize":10,"radius":43.5,"side":107,"reach":17}}},
+    {"name":"nu 64","input":{"nominal":64},"expected":{"rim":2.5,"presence":{"diameter":15.496,"center":{"x":54.6274,"y":54.6274}},"mood":{"drawn":true,"side":25.032,"glyph":16.2708,"overhang":3.576},"circle":{"drawn":true,"diameter":21.456,"glyph":12.8736,"center":{"x":9.3726,"y":54.6274}},"battery":{"drawn":true,"iconWidth":27.416,"iconHeight":13.0552,"showsLevel":true,"offset":{"x":-4.768,"y":-2.384}},"phone":{"drawn":true,"glyph":17.88,"offset":{"x":-4.768,"y":-2.384}},"orbit":{"drawn":true,"fontSize":10,"radius":44,"side":108,"reach":17}}},
+    {"name":"nu 65","input":{"nominal":65},"expected":{"rim":2.5,"presence":{"diameter":15.613,"center":{"x":55.481,"y":55.481}},"mood":{"drawn":true,"side":25.221,"glyph":16.3936,"overhang":3.603},"circle":{"drawn":true,"diameter":21.618,"glyph":12.9708,"center":{"x":9.519,"y":55.481}},"battery":{"drawn":true,"iconWidth":27.623,"iconHeight":13.1538,"showsLevel":true,"offset":{"x":-4.804,"y":-2.402}},"phone":{"drawn":true,"glyph":18.015,"offset":{"x":-4.804,"y":-2.402}},"orbit":{"drawn":true,"fontSize":10,"radius":44.5,"side":109,"reach":17}}},
+    {"name":"nu 66","input":{"nominal":66},"expected":{"rim":2.5,"presence":{"diameter":15.73,"center":{"x":56.3345,"y":56.3345}},"mood":{"drawn":true,"side":25.41,"glyph":16.5165,"overhang":3.63},"circle":{"drawn":true,"diameter":21.78,"glyph":13.068,"center":{"x":9.6655,"y":56.3345}},"battery":{"drawn":true,"iconWidth":27.83,"iconHeight":13.2524,"showsLevel":true,"offset":{"x":-4.84,"y":-2.42}},"phone":{"drawn":true,"glyph":18.15,"offset":{"x":-4.84,"y":-2.42}},"orbit":{"drawn":true,"fontSize":10,"radius":45,"side":110,"reach":17}}},
+    {"name":"nu 67","input":{"nominal":67},"expected":{"rim":2.5,"presence":{"diameter":15.847,"center":{"x":57.1881,"y":57.1881}},"mood":{"drawn":true,"side":25.599,"glyph":16.6394,"overhang":3.657},"circle":{"drawn":true,"diameter":21.942,"glyph":13.1652,"center":{"x":9.8119,"y":57.1881}},"battery":{"drawn":true,"iconWidth":28.037,"iconHeight":13.351,"showsLevel":true,"offset":{"x":-4.876,"y":-2.438}},"phone":{"drawn":true,"glyph":18.285,"offset":{"x":-4.876,"y":-2.438}},"orbit":{"drawn":true,"fontSize":10,"radius":45.5,"side":111,"reach":17}}},
+    {"name":"nu 68","input":{"nominal":68},"expected":{"rim":3,"presence":{"diameter":15.964,"center":{"x":58.0416,"y":58.0416}},"mood":{"drawn":true,"side":25.788,"glyph":16.7622,"overhang":3.684},"circle":{"drawn":true,"diameter":22.104,"glyph":13.2624,"center":{"x":9.9584,"y":58.0416}},"battery":{"drawn":true,"iconWidth":28.244,"iconHeight":13.4495,"showsLevel":true,"offset":{"x":-4.912,"y":-2.456}},"phone":{"drawn":true,"glyph":18.42,"offset":{"x":-4.912,"y":-2.456}},"orbit":{"drawn":true,"fontSize":10,"radius":46,"side":112,"reach":17}}},
+    {"name":"nu 69","input":{"nominal":69},"expected":{"rim":3,"presence":{"diameter":16.081,"center":{"x":58.8952,"y":58.8952}},"mood":{"drawn":true,"side":25.977,"glyph":16.8851,"overhang":3.711},"circle":{"drawn":true,"diameter":22.266,"glyph":13.3596,"center":{"x":10.1048,"y":58.8952}},"battery":{"drawn":true,"iconWidth":28.451,"iconHeight":13.5481,"showsLevel":true,"offset":{"x":-4.948,"y":-2.474}},"phone":{"drawn":true,"glyph":18.555,"offset":{"x":-4.948,"y":-2.474}},"orbit":{"drawn":true,"fontSize":11,"radius":47,"side":116,"reach":18}}},
+    {"name":"nu 70","input":{"nominal":70},"expected":{"rim":3,"presence":{"diameter":16.198,"center":{"x":59.7487,"y":59.7487}},"mood":{"drawn":true,"side":26.166,"glyph":17.0079,"overhang":3.738},"circle":{"drawn":true,"diameter":22.428,"glyph":13.4568,"center":{"x":10.2513,"y":59.7487}},"battery":{"drawn":true,"iconWidth":28.658,"iconHeight":13.6467,"showsLevel":true,"offset":{"x":-4.984,"y":-2.492}},"phone":{"drawn":true,"glyph":18.69,"offset":{"x":-4.984,"y":-2.492}},"orbit":{"drawn":true,"fontSize":11,"radius":47.5,"side":117,"reach":18}}},
+    {"name":"nu 71","input":{"nominal":71},"expected":{"rim":3,"presence":{"diameter":16.315,"center":{"x":60.6023,"y":60.6023}},"mood":{"drawn":true,"side":26.355,"glyph":17.1308,"overhang":3.765},"circle":{"drawn":true,"diameter":22.59,"glyph":13.554,"center":{"x":10.3977,"y":60.6023}},"battery":{"drawn":true,"iconWidth":28.865,"iconHeight":13.7452,"showsLevel":true,"offset":{"x":-5.02,"y":-2.51}},"phone":{"drawn":true,"glyph":18.825,"offset":{"x":-5.02,"y":-2.51}},"orbit":{"drawn":true,"fontSize":11,"radius":48,"side":118,"reach":18}}},
+    {"name":"nu 72","input":{"nominal":72},"expected":{"rim":3,"presence":{"diameter":16.432,"center":{"x":61.4558,"y":61.4558}},"mood":{"drawn":true,"side":26.544,"glyph":17.2536,"overhang":3.792},"circle":{"drawn":true,"diameter":22.752,"glyph":13.6512,"center":{"x":10.5442,"y":61.4558}},"battery":{"drawn":true,"iconWidth":29.072,"iconHeight":13.8438,"showsLevel":true,"offset":{"x":-5.056,"y":-2.528}},"phone":{"drawn":true,"glyph":18.96,"offset":{"x":-5.056,"y":-2.528}},"orbit":{"drawn":true,"fontSize":11,"radius":48.5,"side":119,"reach":18}}},
+    {"name":"nu 76","input":{"nominal":76},"expected":{"rim":3,"presence":{"diameter":16.9,"center":{"x":64.8701,"y":64.8701}},"mood":{"drawn":true,"side":27.3,"glyph":17.745,"overhang":3.9},"circle":{"drawn":true,"diameter":23.4,"glyph":14.04,"center":{"x":11.1299,"y":64.8701}},"battery":{"drawn":true,"iconWidth":29.9,"iconHeight":14.2381,"showsLevel":true,"offset":{"x":-5.2,"y":-2.6}},"phone":{"drawn":true,"glyph":19.5,"offset":{"x":-5.2,"y":-2.6}},"orbit":{"drawn":true,"fontSize":11,"radius":50.5,"side":123,"reach":18}}},
+    {"name":"nu 80","input":{"nominal":80},"expected":{"rim":3,"presence":{"diameter":17.368,"center":{"x":68.2843,"y":68.2843}},"mood":{"drawn":true,"side":28.056,"glyph":18.2364,"overhang":4.008},"circle":{"drawn":true,"diameter":24.048,"glyph":14.4288,"center":{"x":11.7157,"y":68.2843}},"battery":{"drawn":true,"iconWidth":30.728,"iconHeight":14.6324,"showsLevel":true,"offset":{"x":-5.344,"y":-2.672}},"phone":{"drawn":true,"glyph":20.04,"offset":{"x":-5.344,"y":-2.672}},"orbit":{"drawn":true,"fontSize":11,"radius":52.5,"side":127,"reach":18}}},
+    {"name":"nu 84","input":{"nominal":84},"expected":{"rim":3,"presence":{"diameter":17.836,"center":{"x":71.6985,"y":71.6985}},"mood":{"drawn":true,"side":28.812,"glyph":18.7278,"overhang":4.116},"circle":{"drawn":true,"diameter":24.696,"glyph":14.8176,"center":{"x":12.3015,"y":71.6985}},"battery":{"drawn":true,"iconWidth":31.556,"iconHeight":15.0267,"showsLevel":true,"offset":{"x":-5.488,"y":-2.744}},"phone":{"drawn":true,"glyph":20.58,"offset":{"x":-5.488,"y":-2.744}},"orbit":{"drawn":true,"fontSize":12,"radius":55,"side":134,"reach":19}}},
+    {"name":"nu 88","input":{"nominal":88},"expected":{"rim":3,"presence":{"diameter":18.304,"center":{"x":75.1127,"y":75.1127}},"mood":{"drawn":true,"side":29.568,"glyph":19.2192,"overhang":4.224},"circle":{"drawn":true,"diameter":25.344,"glyph":15.2064,"center":{"x":12.8873,"y":75.1127}},"battery":{"drawn":true,"iconWidth":32.384,"iconHeight":15.421,"showsLevel":true,"offset":{"x":-5.632,"y":-2.816}},"phone":{"drawn":true,"glyph":21.12,"offset":{"x":-5.632,"y":-2.816}},"orbit":{"drawn":true,"fontSize":12,"radius":57,"side":138,"reach":19}}},
+    {"name":"nu 92","input":{"nominal":92},"expected":{"rim":3,"presence":{"diameter":18.772,"center":{"x":78.5269,"y":78.5269}},"mood":{"drawn":true,"side":30.324,"glyph":19.7106,"overhang":4.332},"circle":{"drawn":true,"diameter":25.992,"glyph":15.5952,"center":{"x":13.4731,"y":78.5269}},"battery":{"drawn":true,"iconWidth":33.212,"iconHeight":15.8152,"showsLevel":true,"offset":{"x":-5.776,"y":-2.888}},"phone":{"drawn":true,"glyph":21.66,"offset":{"x":-5.776,"y":-2.888}},"orbit":{"drawn":true,"fontSize":12,"radius":59,"side":142,"reach":19}}},
+    {"name":"nu 96","input":{"nominal":96},"expected":{"rim":3,"presence":{"diameter":19.24,"center":{"x":81.9411,"y":81.9411}},"mood":{"drawn":true,"side":31.08,"glyph":20.202,"overhang":4.44},"circle":{"drawn":true,"diameter":26.64,"glyph":15.984,"center":{"x":14.0589,"y":81.9411}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-5.92,"y":-2.96}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-5.92,"y":-2.96}},"orbit":{"drawn":true,"fontSize":13,"radius":61.5,"side":149,"reach":20}}},
+    {"name":"nu 100","input":{"nominal":100},"expected":{"rim":3,"presence":{"diameter":19.708,"center":{"x":85.3553,"y":85.3553}},"mood":{"drawn":true,"side":31.836,"glyph":20.6934,"overhang":4.548},"circle":{"drawn":true,"diameter":27.288,"glyph":16.3728,"center":{"x":14.6447,"y":85.3553}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-6.064,"y":-3.032}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-6.064,"y":-3.032}},"orbit":{"drawn":true,"fontSize":13,"radius":63.5,"side":153,"reach":20}}},
+    {"name":"nu 104","input":{"nominal":104},"expected":{"rim":3,"presence":{"diameter":20.176,"center":{"x":88.7696,"y":88.7696}},"mood":{"drawn":true,"side":32.592,"glyph":21.1848,"overhang":4.656},"circle":{"drawn":true,"diameter":27.936,"glyph":16.7616,"center":{"x":15.2304,"y":88.7696}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-6.208,"y":-3.104}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-6.208,"y":-3.104}},"orbit":{"drawn":true,"fontSize":13,"radius":65.5,"side":157,"reach":20}}},
+    {"name":"nu 108","input":{"nominal":108},"expected":{"rim":3,"presence":{"diameter":20.644,"center":{"x":92.1838,"y":92.1838}},"mood":{"drawn":true,"side":33.348,"glyph":21.6762,"overhang":4.764},"circle":{"drawn":true,"diameter":28.584,"glyph":17.1504,"center":{"x":15.8162,"y":92.1838}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-6.352,"y":-3.176}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-6.352,"y":-3.176}},"orbit":{"drawn":true,"fontSize":13,"radius":67.5,"side":161,"reach":20}}},
+    {"name":"nu 112","input":{"nominal":112},"expected":{"rim":3,"presence":{"diameter":21.112,"center":{"x":95.598,"y":95.598}},"mood":{"drawn":true,"side":34.104,"glyph":22.1676,"overhang":4.872},"circle":{"drawn":true,"diameter":29.232,"glyph":17.5392,"center":{"x":16.402,"y":95.598}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-6.496,"y":-3.248}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-6.496,"y":-3.248}},"orbit":{"drawn":true,"fontSize":14,"radius":70,"side":168,"reach":21}}},
+    {"name":"nu 116","input":{"nominal":116},"expected":{"rim":3,"presence":{"diameter":21.58,"center":{"x":99.0122,"y":99.0122}},"mood":{"drawn":true,"side":34.86,"glyph":22.659,"overhang":4.98},"circle":{"drawn":true,"diameter":29.88,"glyph":17.928,"center":{"x":16.9878,"y":99.0122}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-6.64,"y":-3.32}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-6.64,"y":-3.32}},"orbit":{"drawn":true,"fontSize":14,"radius":72,"side":172,"reach":21}}},
+    {"name":"nu 120","input":{"nominal":120},"expected":{"rim":3,"presence":{"diameter":22.048,"center":{"x":102.4264,"y":102.4264}},"mood":{"drawn":true,"side":35.616,"glyph":23.1504,"overhang":5.088},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":17.5736,"y":102.4264}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-6.784,"y":-3.392}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-6.784,"y":-3.392}},"orbit":{"drawn":true,"fontSize":14,"radius":74,"side":176,"reach":21}}},
+    {"name":"nu 124","input":{"nominal":124},"expected":{"rim":3,"presence":{"diameter":22.516,"center":{"x":105.8406,"y":105.8406}},"mood":{"drawn":true,"side":36.372,"glyph":23.6418,"overhang":5.196},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":18.1594,"y":105.8406}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-6.928,"y":-3.464}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-6.928,"y":-3.464}},"orbit":{"drawn":true,"fontSize":14,"radius":76,"side":180,"reach":21}}},
+    {"name":"nu 128","input":{"nominal":128},"expected":{"rim":3,"presence":{"diameter":22.984,"center":{"x":109.2548,"y":109.2548}},"mood":{"drawn":true,"side":37.128,"glyph":24.1332,"overhang":5.304},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":18.7452,"y":109.2548}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-7.072,"y":-3.536}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-7.072,"y":-3.536}},"orbit":{"drawn":true,"fontSize":14,"radius":78,"side":184,"reach":21}}},
+    {"name":"nu 132","input":{"nominal":132},"expected":{"rim":3,"presence":{"diameter":23.452,"center":{"x":112.669,"y":112.669}},"mood":{"drawn":true,"side":37.884,"glyph":24.6246,"overhang":5.412},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":19.331,"y":112.669}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-7.216,"y":-3.608}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-7.216,"y":-3.608}},"orbit":{"drawn":true,"fontSize":14,"radius":80,"side":188,"reach":21}}},
+    {"name":"nu 136","input":{"nominal":136},"expected":{"rim":3,"presence":{"diameter":23.92,"center":{"x":116.0833,"y":116.0833}},"mood":{"drawn":true,"side":38.64,"glyph":25.116,"overhang":5.52},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":19.9167,"y":116.0833}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-7.36,"y":-3.68}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-7.36,"y":-3.68}},"orbit":{"drawn":true,"fontSize":14,"radius":82,"side":192,"reach":21}}},
+    {"name":"nu 140","input":{"nominal":140},"expected":{"rim":3,"presence":{"diameter":24.388,"center":{"x":119.4975,"y":119.4975}},"mood":{"drawn":true,"side":39.396,"glyph":25.6074,"overhang":5.628},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":20.5025,"y":119.4975}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-7.504,"y":-3.752}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-7.504,"y":-3.752}},"orbit":{"drawn":true,"fontSize":14,"radius":84,"side":196,"reach":21}}},
+    {"name":"nu 144","input":{"nominal":144},"expected":{"rim":3,"presence":{"diameter":24.856,"center":{"x":122.9117,"y":122.9117}},"mood":{"drawn":true,"side":40.152,"glyph":26.0988,"overhang":5.736},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":21.0883,"y":122.9117}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-7.648,"y":-3.824}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-7.648,"y":-3.824}},"orbit":{"drawn":true,"fontSize":14,"radius":86,"side":200,"reach":21}}},
+    {"name":"nu 148","input":{"nominal":148},"expected":{"rim":3,"presence":{"diameter":25.324,"center":{"x":126.3259,"y":126.3259}},"mood":{"drawn":true,"side":40.908,"glyph":26.5902,"overhang":5.844},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":21.6741,"y":126.3259}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-7.792,"y":-3.896}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-7.792,"y":-3.896}},"orbit":{"drawn":true,"fontSize":14,"radius":88,"side":204,"reach":21}}},
+    {"name":"nu 152","input":{"nominal":152},"expected":{"rim":3,"presence":{"diameter":25.792,"center":{"x":129.7401,"y":129.7401}},"mood":{"drawn":true,"side":41.664,"glyph":27.0816,"overhang":5.952},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":22.2599,"y":129.7401}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-7.936,"y":-3.968}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-7.936,"y":-3.968}},"orbit":{"drawn":true,"fontSize":14,"radius":90,"side":208,"reach":21}}},
+    {"name":"nu 156","input":{"nominal":156},"expected":{"rim":3,"presence":{"diameter":26.26,"center":{"x":133.1543,"y":133.1543}},"mood":{"drawn":true,"side":42.42,"glyph":27.573,"overhang":6.06},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":22.8457,"y":133.1543}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-8.08,"y":-4.04}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-8.08,"y":-4.04}},"orbit":{"drawn":true,"fontSize":14,"radius":92,"side":212,"reach":21}}},
+    {"name":"nu 160","input":{"nominal":160},"expected":{"rim":3,"presence":{"diameter":26.728,"center":{"x":136.5685,"y":136.5685}},"mood":{"drawn":true,"side":43.176,"glyph":28.0644,"overhang":6.168},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":23.4315,"y":136.5685}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-8.224,"y":-4.112}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-8.224,"y":-4.112}},"orbit":{"drawn":true,"fontSize":14,"radius":94,"side":216,"reach":21}}},
+    {"name":"nu 176","input":{"nominal":176},"expected":{"rim":3,"presence":{"diameter":28.6,"center":{"x":150.2254,"y":150.2254}},"mood":{"drawn":true,"side":46.2,"glyph":30.03,"overhang":6.6},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":25.7746,"y":150.2254}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-8.8,"y":-4.4}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-8.8,"y":-4.4}},"orbit":{"drawn":true,"fontSize":14,"radius":102,"side":232,"reach":21}}},
+    {"name":"nu 192","input":{"nominal":192},"expected":{"rim":3,"presence":{"diameter":30.472,"center":{"x":163.8823,"y":163.8823}},"mood":{"drawn":true,"side":49.224,"glyph":31.9956,"overhang":7.032},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":28.1177,"y":163.8823}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-9.376,"y":-4.688}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-9.376,"y":-4.688}},"orbit":{"drawn":true,"fontSize":14,"radius":110,"side":248,"reach":21}}},
+    {"name":"nu 200","input":{"nominal":200},"expected":{"rim":3,"presence":{"diameter":31.408,"center":{"x":170.7107,"y":170.7107}},"mood":{"drawn":true,"side":50.736,"glyph":32.9784,"overhang":7.248},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":29.2893,"y":170.7107}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-9.664,"y":-4.832}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-9.664,"y":-4.832}},"orbit":{"drawn":true,"fontSize":14,"radius":114,"side":256,"reach":21}}},
+    {"name":"nu 240","input":{"nominal":240},"expected":{"rim":3,"presence":{"diameter":36.088,"center":{"x":204.8528,"y":204.8528}},"mood":{"drawn":true,"side":58.296,"glyph":37.8924,"overhang":8.328},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":35.1472,"y":204.8528}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-11.104,"y":-5.552}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-11.104,"y":-5.552}},"orbit":{"drawn":true,"fontSize":14,"radius":134,"side":296,"reach":21}}},
+    {"name":"nu 256","input":{"nominal":256},"expected":{"rim":3,"presence":{"diameter":37.96,"center":{"x":218.5097,"y":218.5097}},"mood":{"drawn":true,"side":61.32,"glyph":39.858,"overhang":8.76},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":37.4903,"y":218.5097}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-11.68,"y":-5.84}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-11.68,"y":-5.84}},"orbit":{"drawn":true,"fontSize":14,"radius":142,"side":312,"reach":21}}},
+    {"name":"nu 320","input":{"nominal":320},"expected":{"rim":3,"presence":{"diameter":45.448,"center":{"x":273.1371,"y":273.1371}},"mood":{"drawn":true,"side":73.416,"glyph":47.7204,"overhang":10.488},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":46.8629,"y":273.1371}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-13.984,"y":-6.992}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-13.984,"y":-6.992}},"orbit":{"drawn":true,"fontSize":14,"radius":174,"side":376,"reach":21}}},
+    {"name":"nu 21.5","input":{"nominal":21.5},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":18.3514,"y":18.3514}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":1.29},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":3.1486,"y":18.3514}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-1.72,"y":-0.86}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-1.72,"y":-0.86}},"orbit":{"drawn":false,"fontSize":8,"radius":21.75,"side":59.5,"reach":15}}},
+    {"name":"nu 27.9","input":{"nominal":27.9},"expected":{"rim":1.5,"presence":{"diameter":7.254,"center":{"x":23.8141,"y":23.8141}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":1.674},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":4.0859,"y":23.8141}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-2.232,"y":-1.116}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-2.232,"y":-1.116}},"orbit":{"drawn":false,"fontSize":8,"radius":24.95,"side":65.9,"reach":15}}},
+    {"name":"nu 28.1","input":{"nominal":28.1},"expected":{"rim":1.5,"presence":{"diameter":7.306,"center":{"x":23.9849,"y":23.9849}},"mood":{"drawn":true,"side":14,"glyph":9.1,"overhang":1.686},"circle":{"drawn":true,"diameter":14,"glyph":8.4,"center":{"x":4.1151,"y":23.9849}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-2.248,"y":-1.124}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-2.248,"y":-1.124}},"orbit":{"drawn":false,"fontSize":8,"radius":25.05,"side":66.1,"reach":15}}},
+    {"name":"nu 35.5","input":{"nominal":35.5},"expected":{"rim":1.5,"presence":{"diameter":9.23,"center":{"x":30.3011,"y":30.3011}},"mood":{"drawn":true,"side":14.91,"glyph":9.6915,"overhang":2.13},"circle":{"drawn":true,"diameter":14,"glyph":8.4,"center":{"x":5.1989,"y":30.3011}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-2.84,"y":-1.42}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-2.84,"y":-1.42}},"orbit":{"drawn":false,"fontSize":8,"radius":28.75,"side":73.5,"reach":15}}},
+    {"name":"nu 43.5","input":{"nominal":43.5},"expected":{"rim":2,"presence":{"diameter":11.31,"center":{"x":37.1296,"y":37.1296}},"mood":{"drawn":true,"side":18.27,"glyph":11.8755,"overhang":2.61},"circle":{"drawn":true,"diameter":15.66,"glyph":9.396,"center":{"x":6.3704,"y":37.1296}},"battery":{"drawn":true,"iconWidth":20.01,"iconHeight":9.5286,"showsLevel":false,"offset":{"x":-3.48,"y":-1.74}},"phone":{"drawn":true,"glyph":13.05,"offset":{"x":-3.48,"y":-1.74}},"orbit":{"drawn":true,"fontSize":8,"radius":32.75,"side":81.5,"reach":15}}},
+    {"name":"nu 55.9","input":{"nominal":55.9},"expected":{"rim":2.5,"presence":{"diameter":14.534,"center":{"x":47.7136,"y":47.7136}},"mood":{"drawn":true,"side":23.478,"glyph":15.2607,"overhang":3.354},"circle":{"drawn":true,"diameter":20.124,"glyph":12.0744,"center":{"x":8.1864,"y":47.7136}},"battery":{"drawn":true,"iconWidth":25.714,"iconHeight":12.2448,"showsLevel":true,"offset":{"x":-4.472,"y":-2.236}},"phone":{"drawn":true,"glyph":16.77,"offset":{"x":-4.472,"y":-2.236}},"orbit":{"drawn":true,"fontSize":10,"radius":39.95,"side":99.9,"reach":17}}},
+    {"name":"nu 56.1","input":{"nominal":56.1},"expected":{"rim":2.5,"presence":{"diameter":14.5717,"center":{"x":47.8843,"y":47.8843}},"mood":{"drawn":true,"side":23.5389,"glyph":15.3003,"overhang":3.3627},"circle":{"drawn":true,"diameter":20.1762,"glyph":12.1057,"center":{"x":8.2157,"y":47.8843}},"battery":{"drawn":true,"iconWidth":25.7807,"iconHeight":12.2765,"showsLevel":true,"offset":{"x":-4.4836,"y":-2.2418}},"phone":{"drawn":true,"glyph":16.8135,"offset":{"x":-4.4836,"y":-2.2418}},"orbit":{"drawn":true,"fontSize":10,"radius":40.05,"side":100.1,"reach":17}}},
+    {"name":"nu 63.75","input":{"nominal":63.75},"expected":{"rim":2.5,"presence":{"diameter":15.4668,"center":{"x":54.414,"y":54.414}},"mood":{"drawn":true,"side":24.9847,"glyph":16.2401,"overhang":3.5693},"circle":{"drawn":true,"diameter":21.4155,"glyph":12.8493,"center":{"x":9.336,"y":54.414}},"battery":{"drawn":true,"iconWidth":27.3643,"iconHeight":13.0306,"showsLevel":true,"offset":{"x":-4.759,"y":-2.3795}},"phone":{"drawn":true,"glyph":17.8462,"offset":{"x":-4.759,"y":-2.3795}},"orbit":{"drawn":true,"fontSize":10,"radius":43.875,"side":107.75,"reach":17}}},
+    {"name":"décoration qui déborde 40 × 1.2","input":{"nominal":40,"outerRadius":28.57},"expected":{"rim":2,"presence":{"diameter":10.4,"center":{"x":34.1421,"y":34.1421}},"mood":{"drawn":true,"side":16.8,"glyph":10.92,"overhang":2.4},"circle":{"drawn":true,"diameter":14.4,"glyph":8.64,"center":{"x":5.8579,"y":34.1421}},"battery":{"drawn":true,"iconWidth":18.4,"iconHeight":8.7619,"showsLevel":false,"offset":{"x":-3.2,"y":-1.6}},"phone":{"drawn":true,"glyph":12,"offset":{"x":-3.2,"y":-1.6}},"orbit":{"drawn":true,"fontSize":8,"radius":34.07,"side":84.14,"reach":18.07}}},
+    {"name":"décoration qui déborde 40 × 1.4","input":{"nominal":40,"outerRadius":33.33},"expected":{"rim":2,"presence":{"diameter":10.4,"center":{"x":34.1421,"y":34.1421}},"mood":{"drawn":true,"side":16.8,"glyph":10.92,"overhang":2.4},"circle":{"drawn":true,"diameter":14.4,"glyph":8.64,"center":{"x":5.8579,"y":34.1421}},"battery":{"drawn":true,"iconWidth":18.4,"iconHeight":8.7619,"showsLevel":false,"offset":{"x":-3.2,"y":-1.6}},"phone":{"drawn":true,"glyph":12,"offset":{"x":-3.2,"y":-1.6}},"orbit":{"drawn":true,"fontSize":8,"radius":38.83,"side":93.66,"reach":22.83}}},
+    {"name":"décoration qui déborde 44 × 1.2","input":{"nominal":44,"outerRadius":31.43},"expected":{"rim":2,"presence":{"diameter":11.44,"center":{"x":37.5563,"y":37.5563}},"mood":{"drawn":true,"side":18.48,"glyph":12.012,"overhang":2.64},"circle":{"drawn":true,"diameter":15.84,"glyph":9.504,"center":{"x":6.4437,"y":37.5563}},"battery":{"drawn":true,"iconWidth":20.24,"iconHeight":9.6381,"showsLevel":false,"offset":{"x":-3.52,"y":-1.76}},"phone":{"drawn":true,"glyph":13.2,"offset":{"x":-3.52,"y":-1.76}},"orbit":{"drawn":true,"fontSize":8,"radius":36.93,"side":89.86,"reach":18.93}}},
+    {"name":"décoration qui déborde 44 × 1.4","input":{"nominal":44,"outerRadius":36.67},"expected":{"rim":2,"presence":{"diameter":11.44,"center":{"x":37.5563,"y":37.5563}},"mood":{"drawn":true,"side":18.48,"glyph":12.012,"overhang":2.64},"circle":{"drawn":true,"diameter":15.84,"glyph":9.504,"center":{"x":6.4437,"y":37.5563}},"battery":{"drawn":true,"iconWidth":20.24,"iconHeight":9.6381,"showsLevel":false,"offset":{"x":-3.52,"y":-1.76}},"phone":{"drawn":true,"glyph":13.2,"offset":{"x":-3.52,"y":-1.76}},"orbit":{"drawn":true,"fontSize":8,"radius":42.17,"side":100.34,"reach":24.17}}},
+    {"name":"décoration qui déborde 56 × 1.2","input":{"nominal":56,"outerRadius":40},"expected":{"rim":2.5,"presence":{"diameter":14.56,"center":{"x":47.799,"y":47.799}},"mood":{"drawn":true,"side":23.52,"glyph":15.288,"overhang":3.36},"circle":{"drawn":true,"diameter":20.16,"glyph":12.096,"center":{"x":8.201,"y":47.799}},"battery":{"drawn":true,"iconWidth":25.76,"iconHeight":12.2667,"showsLevel":true,"offset":{"x":-4.48,"y":-2.24}},"phone":{"drawn":true,"glyph":16.8,"offset":{"x":-4.48,"y":-2.24}},"orbit":{"drawn":true,"fontSize":10,"radius":46.5,"side":113,"reach":23.5}}},
+    {"name":"décoration qui déborde 56 × 1.4","input":{"nominal":56,"outerRadius":46.67},"expected":{"rim":2.5,"presence":{"diameter":14.56,"center":{"x":47.799,"y":47.799}},"mood":{"drawn":true,"side":23.52,"glyph":15.288,"overhang":3.36},"circle":{"drawn":true,"diameter":20.16,"glyph":12.096,"center":{"x":8.201,"y":47.799}},"battery":{"drawn":true,"iconWidth":25.76,"iconHeight":12.2667,"showsLevel":true,"offset":{"x":-4.48,"y":-2.24}},"phone":{"drawn":true,"glyph":16.8,"offset":{"x":-4.48,"y":-2.24}},"orbit":{"drawn":true,"fontSize":10,"radius":53.17,"side":126.34,"reach":30.17}}},
+    {"name":"décoration qui déborde 88 × 1.2","input":{"nominal":88,"outerRadius":62.86},"expected":{"rim":3,"presence":{"diameter":18.304,"center":{"x":75.1127,"y":75.1127}},"mood":{"drawn":true,"side":29.568,"glyph":19.2192,"overhang":4.224},"circle":{"drawn":true,"diameter":25.344,"glyph":15.2064,"center":{"x":12.8873,"y":75.1127}},"battery":{"drawn":true,"iconWidth":32.384,"iconHeight":15.421,"showsLevel":true,"offset":{"x":-5.632,"y":-2.816}},"phone":{"drawn":true,"glyph":21.12,"offset":{"x":-5.632,"y":-2.816}},"orbit":{"drawn":true,"fontSize":12,"radius":70.36,"side":164.72,"reach":32.36}}},
+    {"name":"décoration qui déborde 88 × 1.4","input":{"nominal":88,"outerRadius":73.33},"expected":{"rim":3,"presence":{"diameter":18.304,"center":{"x":75.1127,"y":75.1127}},"mood":{"drawn":true,"side":29.568,"glyph":19.2192,"overhang":4.224},"circle":{"drawn":true,"diameter":25.344,"glyph":15.2064,"center":{"x":12.8873,"y":75.1127}},"battery":{"drawn":true,"iconWidth":32.384,"iconHeight":15.421,"showsLevel":true,"offset":{"x":-5.632,"y":-2.816}},"phone":{"drawn":true,"glyph":21.12,"offset":{"x":-5.632,"y":-2.816}},"orbit":{"drawn":true,"fontSize":12,"radius":80.83,"side":185.66,"reach":42.83}}},
+    {"name":"décoration qui déborde 112 × 1.2","input":{"nominal":112,"outerRadius":80},"expected":{"rim":3,"presence":{"diameter":21.112,"center":{"x":95.598,"y":95.598}},"mood":{"drawn":true,"side":34.104,"glyph":22.1676,"overhang":4.872},"circle":{"drawn":true,"diameter":29.232,"glyph":17.5392,"center":{"x":16.402,"y":95.598}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-6.496,"y":-3.248}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-6.496,"y":-3.248}},"orbit":{"drawn":true,"fontSize":14,"radius":88.5,"side":205,"reach":39.5}}},
+    {"name":"décoration qui déborde 112 × 1.4","input":{"nominal":112,"outerRadius":93.33},"expected":{"rim":3,"presence":{"diameter":21.112,"center":{"x":95.598,"y":95.598}},"mood":{"drawn":true,"side":34.104,"glyph":22.1676,"overhang":4.872},"circle":{"drawn":true,"diameter":29.232,"glyph":17.5392,"center":{"x":16.402,"y":95.598}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-6.496,"y":-3.248}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-6.496,"y":-3.248}},"orbit":{"drawn":true,"fontSize":14,"radius":101.83,"side":231.66,"reach":52.83}}},
+    {"name":"décoration qui déborde 160 × 1.2","input":{"nominal":160,"outerRadius":114.29},"expected":{"rim":3,"presence":{"diameter":26.728,"center":{"x":136.5685,"y":136.5685}},"mood":{"drawn":true,"side":43.176,"glyph":28.0644,"overhang":6.168},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":23.4315,"y":136.5685}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-8.224,"y":-4.112}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-8.224,"y":-4.112}},"orbit":{"drawn":true,"fontSize":14,"radius":122.79,"side":273.58,"reach":49.79}}},
+    {"name":"décoration qui déborde 160 × 1.4","input":{"nominal":160,"outerRadius":133.33},"expected":{"rim":3,"presence":{"diameter":26.728,"center":{"x":136.5685,"y":136.5685}},"mood":{"drawn":true,"side":43.176,"glyph":28.0644,"overhang":6.168},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":23.4315,"y":136.5685}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-8.224,"y":-4.112}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-8.224,"y":-4.112}},"orbit":{"drawn":true,"fontSize":14,"radius":141.83,"side":311.66,"reach":68.83}}},
+    {"name":"ici 20","input":{"nominal":20,"here":true},"expected":{"rim":1.5,"presence":{"diameter":6,"center":{"x":17.0711,"y":17.0711}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":1.2},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":2.9289,"y":17.0711}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-1.6,"y":-0.8}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-1.6,"y":-0.8}},"orbit":{"drawn":false,"fontSize":8,"radius":21,"side":58,"reach":15}}},
+    {"name":"ici 24","input":{"nominal":24,"here":true},"expected":{"rim":1.5,"presence":{"diameter":7.2,"center":{"x":20.4853,"y":20.4853}},"mood":{"drawn":true,"side":12,"glyph":7.8,"overhang":1.44},"circle":{"drawn":false,"diameter":14,"glyph":8.4,"center":{"x":3.5147,"y":20.4853}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-1.92,"y":-0.96}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-1.92,"y":-0.96}},"orbit":{"drawn":false,"fontSize":8,"radius":23,"side":62,"reach":15}}},
+    {"name":"ici 32","input":{"nominal":32,"here":true},"expected":{"rim":1.5,"presence":{"diameter":9.6,"center":{"x":27.3137,"y":27.3137}},"mood":{"drawn":true,"side":14,"glyph":9.1,"overhang":1.92},"circle":{"drawn":true,"diameter":14,"glyph":8.4,"center":{"x":4.6863,"y":27.3137}},"battery":{"drawn":false,"iconWidth":18,"iconHeight":8.5714,"showsLevel":false,"offset":{"x":-2.56,"y":-1.28}},"phone":{"drawn":false,"glyph":12,"offset":{"x":-2.56,"y":-1.28}},"orbit":{"drawn":false,"fontSize":8,"radius":27,"side":70,"reach":15}}},
+    {"name":"ici 44","input":{"nominal":44,"here":true},"expected":{"rim":2,"presence":{"diameter":13.2,"center":{"x":37.5563,"y":37.5563}},"mood":{"drawn":true,"side":18.48,"glyph":12.012,"overhang":2.64},"circle":{"drawn":true,"diameter":15.84,"glyph":9.504,"center":{"x":6.4437,"y":37.5563}},"battery":{"drawn":true,"iconWidth":20.24,"iconHeight":9.6381,"showsLevel":false,"offset":{"x":-3.52,"y":-1.76}},"phone":{"drawn":true,"glyph":13.2,"offset":{"x":-3.52,"y":-1.76}},"orbit":{"drawn":true,"fontSize":8,"radius":33,"side":82,"reach":15}}},
+    {"name":"ici 56","input":{"nominal":56,"here":true},"expected":{"rim":2.5,"presence":{"diameter":16.8,"center":{"x":47.799,"y":47.799}},"mood":{"drawn":true,"side":23.52,"glyph":15.288,"overhang":3.36},"circle":{"drawn":true,"diameter":20.16,"glyph":12.096,"center":{"x":8.201,"y":47.799}},"battery":{"drawn":true,"iconWidth":25.76,"iconHeight":12.2667,"showsLevel":true,"offset":{"x":-4.48,"y":-2.24}},"phone":{"drawn":true,"glyph":16.8,"offset":{"x":-4.48,"y":-2.24}},"orbit":{"drawn":true,"fontSize":10,"radius":40,"side":100,"reach":17}}},
+    {"name":"ici 72","input":{"nominal":72,"here":true},"expected":{"rim":3,"presence":{"diameter":18.96,"center":{"x":61.4558,"y":61.4558}},"mood":{"drawn":true,"side":26.544,"glyph":17.2536,"overhang":3.792},"circle":{"drawn":true,"diameter":22.752,"glyph":13.6512,"center":{"x":10.5442,"y":61.4558}},"battery":{"drawn":true,"iconWidth":29.072,"iconHeight":13.8438,"showsLevel":true,"offset":{"x":-5.056,"y":-2.528}},"phone":{"drawn":true,"glyph":18.96,"offset":{"x":-5.056,"y":-2.528}},"orbit":{"drawn":true,"fontSize":11,"radius":48.5,"side":119,"reach":18}}},
+    {"name":"ici 88","input":{"nominal":88,"here":true},"expected":{"rim":3,"presence":{"diameter":21.12,"center":{"x":75.1127,"y":75.1127}},"mood":{"drawn":true,"side":29.568,"glyph":19.2192,"overhang":4.224},"circle":{"drawn":true,"diameter":25.344,"glyph":15.2064,"center":{"x":12.8873,"y":75.1127}},"battery":{"drawn":true,"iconWidth":32.384,"iconHeight":15.421,"showsLevel":true,"offset":{"x":-5.632,"y":-2.816}},"phone":{"drawn":true,"glyph":21.12,"offset":{"x":-5.632,"y":-2.816}},"orbit":{"drawn":true,"fontSize":12,"radius":57,"side":138,"reach":19}}},
+    {"name":"ici 112","input":{"nominal":112,"here":true},"expected":{"rim":3,"presence":{"diameter":24.36,"center":{"x":95.598,"y":95.598}},"mood":{"drawn":true,"side":34.104,"glyph":22.1676,"overhang":4.872},"circle":{"drawn":true,"diameter":29.232,"glyph":17.5392,"center":{"x":16.402,"y":95.598}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-6.496,"y":-3.248}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-6.496,"y":-3.248}},"orbit":{"drawn":true,"fontSize":14,"radius":70,"side":168,"reach":21}}},
+    {"name":"ici 160","input":{"nominal":160,"here":true},"expected":{"rim":3,"presence":{"diameter":30.84,"center":{"x":136.5685,"y":136.5685}},"mood":{"drawn":true,"side":43.176,"glyph":28.0644,"overhang":6.168},"circle":{"drawn":true,"diameter":30,"glyph":18,"center":{"x":23.4315,"y":136.5685}},"battery":{"drawn":true,"iconWidth":34,"iconHeight":16.1905,"showsLevel":true,"offset":{"x":-8.224,"y":-4.112}},"phone":{"drawn":true,"glyph":22,"offset":{"x":-8.224,"y":-4.112}},"orbit":{"drawn":true,"fontSize":14,"radius":94,"side":216,"reach":21}}},
+    {"name":"taille invalide 0","input":{"nominal":0},"expected":{"rim":0,"presence":{"diameter":0,"center":{"x":0,"y":0}},"mood":{"drawn":false,"side":0,"glyph":0,"overhang":0},"circle":{"drawn":false,"diameter":0,"glyph":0,"center":{"x":0,"y":0}},"battery":{"drawn":false,"iconWidth":0,"iconHeight":0,"showsLevel":false,"offset":{"x":0,"y":0}},"phone":{"drawn":false,"glyph":0,"offset":{"x":0,"y":0}},"orbit":{"drawn":false,"fontSize":0,"radius":0,"side":0,"reach":0}}},
+    {"name":"taille invalide -4","input":{"nominal":-4},"expected":{"rim":0,"presence":{"diameter":0,"center":{"x":0,"y":0}},"mood":{"drawn":false,"side":0,"glyph":0,"overhang":0},"circle":{"drawn":false,"diameter":0,"glyph":0,"center":{"x":0,"y":0}},"battery":{"drawn":false,"iconWidth":0,"iconHeight":0,"showsLevel":false,"offset":{"x":0,"y":0}},"phone":{"drawn":false,"glyph":0,"offset":{"x":0,"y":0}},"orbit":{"drawn":false,"fontSize":0,"radius":0,"side":0,"reach":0}}}
   ]
 }

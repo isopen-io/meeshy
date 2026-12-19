@@ -2,6 +2,7 @@ package me.meeshy.ui.component.skeleton
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import me.meeshy.sdk.model.banner.EntityBannerSurface
 
 /** Dimensions des squelettes, 1:1 avec `Skeletons/\*.swift` (iOS) : le passage au contenu reel ne saute pas. */
 public object SkeletonGeometry {
@@ -25,7 +26,8 @@ public object SkeletonGeometry {
     }
 
     public object ProfileHeader {
-        public val banner: Dp = 120.dp
+        /** La bannière est celle d'une fiche : sa hauteur vient de la loi des bannières, pour la largeur du squelette. */
+        public val bannerSurface: EntityBannerSurface = EntityBannerSurface.CARD
         public val bannerRadius: Dp = 16.dp
         public val avatar: Dp = 90.dp
         public val avatarRing: Dp = 4.dp

@@ -1,9 +1,11 @@
 import CoreGraphics
 import UIKit
+import MeeshySDK
 
 /// **Le format d'une image d'identité** (#17251) : l'avatar est un rond 1:1, la
-/// bannière un bandeau 3:1. L'éditeur cadre à ce format, et le recadrage final
-/// le garantit quel que soit ce que l'éditeur a rendu.
+/// bannière un bandeau au rapport de la loi des bannières (`EntityBannerLayout.aspect`,
+/// #22624). L'éditeur cadre à ce format, et le recadrage final le garantit quel
+/// que soit ce que l'éditeur a rendu.
 public nonisolated enum EntityImageFormat: Equatable, Hashable, Sendable {
     case avatar
     case banner
@@ -11,7 +13,7 @@ public nonisolated enum EntityImageFormat: Equatable, Hashable, Sendable {
     public var aspect: CGFloat {
         switch self {
         case .avatar: return 1
-        case .banner: return 3
+        case .banner: return EntityBannerLayout.aspect
         }
     }
 

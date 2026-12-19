@@ -40,4 +40,19 @@ class AvatarAccessibilityLabelTest {
         )
         assertThat(label).isEqualTo("Ada, cercle Proche, humeur 😀, Dans la conversation")
     }
+
+    @Test
+    fun `ce qui s'ecoute se dit en dernier, meme quand l'orbite ne se dessine pas`() {
+        val label = AvatarAccessibilityLabel.spokenName(
+            name = "Ada",
+            moodEmoji = null,
+            isHere = false,
+            moodLabel = { "humeur $it" },
+            hereLabel = "Dans la conversation",
+            circleLabel = "cercle Proche",
+            listeningLabel = "En ce moment : Flowers · Spotify",
+        )
+        assertThat(label).isEqualTo("Ada, cercle Proche, En ce moment : Flowers · Spotify")
+        assertThat(AvatarAccessibilityLabel.spokenName("Ada", null, false, { it }, "", listeningLabel = " ")).isEqualTo("Ada")
+    }
 }

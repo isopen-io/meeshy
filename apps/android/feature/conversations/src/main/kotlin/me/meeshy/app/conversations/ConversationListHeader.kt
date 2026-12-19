@@ -41,10 +41,14 @@ private val ACTION_DIAMETER = ConversationHeaderMetrics.ACTION_DIAMETER_DP.dp
 private val ACTION_ICON = ConversationHeaderMetrics.ACTION_ICON_DP.dp
 private val ACTION_GAP = ConversationHeaderMetrics.ACTION_GAP_DP.dp
 
+/**
+ * L'en-tête de la liste des conversations. Sa rangée ne cède rien au défilement : « Chats » et ses trois boutons
+ * restent visibles, lus par TalkBack et touchables ; [pinnedBand], le rail de stories réduit, a sa rangée sous elle
+ * (#24573).
+ */
 @Composable
 internal fun ConversationListHeader(
     scrollProgress: Float,
-    actionsVisible: Boolean,
     onOpenShareLinkPicker: () -> Unit,
     onNewConversation: () -> Unit,
     scrollOffsetDp: Float? = null,
@@ -56,9 +60,8 @@ internal fun ConversationListHeader(
     CollapsibleHeader(
         title = stringResource(R.string.conversations_title),
         scrollProgress = scrollProgress,
-        actionsVisible = actionsVisible,
         scrollOffsetDp = scrollOffsetDp,
-        titleAccessory = pinnedBand,
+        pinnedBand = pinnedBand,
         titleView = { ChatsTitle(stringResource(R.string.conversations_title)) },
     ) {
         Row(
@@ -71,7 +74,6 @@ internal fun ConversationListHeader(
                         icon = MeeshyIcons.Location, // le pin 📍 (iOS `mappin.and.ellipse`), et non plus le plan replié
                         contentDescription = stringResource(R.string.conversations_header_friends_map),
                         onClick = onOpenFriendsMap,
-                        enabled = actionsVisible,
                         diameter = ACTION_DIAMETER,
                         iconSize = ACTION_ICON,
                         hapticOnClick = true,
@@ -79,12 +81,10 @@ internal fun ConversationListHeader(
                     ConversationHeaderAction.FRIENDS -> FriendsHeaderButton(
                         attention = friendsAttention,
                         onClick = onOpenFriends,
-                        enabled = actionsVisible,
                     )
                     ConversationHeaderAction.NEW_CONVERSATION -> NewConversationHeaderButton(
                         onNewConversation = onNewConversation,
                         onCreateShareLink = onOpenShareLinkPicker,
-                        enabled = actionsVisible,
                     )
                 }
             }
@@ -114,7 +114,7 @@ private fun ChatsTitle(title: String) {
  * et de l'invitation en duo, et, dans le coin, l'icône du cercle qui m'attend. Aucune flamme.
  */
 @Composable
-internal fun FriendsHeaderButton(attention: FriendsAttention, onClick: () -> Unit, enabled: Boolean = true) {
+internal fun FriendsHeaderButton(attention: FriendsAttention, onClick: () -> Unit) {
     val base = if (attention.requests <= 0) {
         stringResource(R.string.conversations_header_friends)
     } else {
@@ -130,7 +130,6 @@ internal fun FriendsHeaderButton(attention: FriendsAttention, onClick: () -> Uni
             icon = Icons.Filled.People,
             contentDescription = label,
             onClick = onClick,
-            enabled = enabled,
             diameter = ACTION_DIAMETER,
             iconSize = ACTION_ICON,
             hapticOnClick = true,
@@ -147,7 +146,6 @@ internal fun FriendsHeaderButton(attention: FriendsAttention, onClick: () -> Uni
 internal fun NewConversationHeaderButton(
     onNewConversation: () -> Unit,
     onCreateShareLink: () -> Unit,
-    enabled: Boolean = true,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val createShareLink = stringResource(R.string.conversations_create_share_link)
@@ -156,7 +154,6 @@ internal fun NewConversationHeaderButton(
             icon = Icons.Filled.Add,
             contentDescription = stringResource(R.string.conversations_new),
             onClick = onNewConversation,
-            enabled = enabled,
             diameter = ACTION_DIAMETER,
             iconSize = ACTION_ICON,
             hapticOnClick = true,
