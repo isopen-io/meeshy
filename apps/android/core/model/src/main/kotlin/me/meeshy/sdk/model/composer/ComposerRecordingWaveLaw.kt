@@ -13,7 +13,6 @@ object ComposerRecordingWaveLaw {
     const val BAR_WIDTH_DP: Float = 3f
     const val BAR_SPACING_DP: Float = 3f
     const val FLOOR_HEIGHT_DP: Float = 4f
-    const val PLATE_HEIGHT_DP: Float = 72f
 
     fun barCount(widthDp: Float): Int = max(1, ((widthDp + BAR_SPACING_DP) / (BAR_WIDTH_DP + BAR_SPACING_DP)).toInt())
 

@@ -4,6 +4,8 @@ import java.util.IdentityHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -80,8 +82,11 @@ class KernelBackgroundKeep @Inject constructor(
 
     /**
      * Garde [items] à partir de [from] sous [vault], déjà lisible. Un coffre déjà en garde n'en reçoit pas une seconde.
-     * [retry] rouvre la feuille sur ce qui reste, sous les MÊMES instances. Appelée sur le fil principal.
+     * [retry] rouvre la feuille sur ce qui reste, sous les MÊMES instances. Appelée sur le fil principal. La garde démarre
+     * atomiquement : coupée avant même sa première instruction (l'app passe en arrière-plan aussitôt), elle passe quand
+     * même par sa fin — elle sort du Kernel, le dit, et rend le coffre.
      */
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun keep(items: List<KernelIncoming>, from: Int, vault: KernelVault, retry: (List<KernelIncoming>) -> Unit): Job {
         watchForeground()
         val run = synchronized(lock) {
@@ -90,7 +95,7 @@ class KernelBackgroundKeep @Inject constructor(
         }
         vault.narrowKeys(items.map { it.category }.toSet())
         vault.clearError()
-        val job = appScope.launch {
+        val job = appScope.launch(start = CoroutineStart.ATOMIC) {
             var kept = from
             try {
                 KernelKeepRun.resume(items, from) { item ->
