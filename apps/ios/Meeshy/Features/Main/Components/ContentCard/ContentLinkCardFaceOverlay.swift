@@ -105,7 +105,8 @@ struct ContentLinkCardAuthorBand: View {
 /// chiffre ne prend aucune couleur. Plus de compteur de commentaires (décision du
 /// porteur sur la planche).
 struct ContentLinkCardStatsBand: View {
-    let views: Int
+    /// `nil` : le lecteur n'est pas l'auteur, le compteur de vues n'est pas peint (#24747).
+    let views: Int?
     let isViewed: Bool
     let engagement: ContentLinkCardEngagement
     let ring: Color
@@ -134,6 +135,11 @@ struct ContentLinkCardStatsBand: View {
 
     @ViewBuilder
     private var viewsStat: some View {
+        if let views { viewsFigure(views) }
+    }
+
+    @ViewBuilder
+    private func viewsFigure(_ views: Int) -> some View {
         let figure = ContentLinkCardStatFigure(symbol: "eye.fill", count: views, isOn: isViewed, ring: ring, pulses: 0)
             .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
         if let onOpenViewers {

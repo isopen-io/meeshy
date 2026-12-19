@@ -13,7 +13,8 @@ object FocalMetrics {
     object Row {
         const val PADDING_VERTICAL: Double = 3.0
         const val PADDING_HORIZONTAL: Double = 16.0
-        const val GROUP_TOP_PADDING: Double = 8.0
+        /** `4` et non plus `8`, comme iOS (#24725, « trop d'espace vertical ») : l'en-tête du groupe suffit à la frontière. */
+        const val GROUP_TOP_PADDING: Double = 4.0
         const val CONTENT_INDENT: Double = Text.INDENT
     }
 

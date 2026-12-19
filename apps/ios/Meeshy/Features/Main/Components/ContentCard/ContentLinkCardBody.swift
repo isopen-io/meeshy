@@ -25,6 +25,8 @@ struct ContentLinkCardBody: View, Equatable {
     var chosenLanguage: String? = nil
     var engagement: ContentLinkCardEngagement
     var viewsOpenViewers = false
+    /// Le nombre de vues ne se montre qu'à l'auteur (#24747).
+    var showsViews = false
     var onOpen: () -> Void = {}
     var onSend: () -> Void = {}
     var onOpenProfile: () -> Void = {}
@@ -37,6 +39,7 @@ struct ContentLinkCardBody: View, Equatable {
             && lhs.preferredLanguages == rhs.preferredLanguages && lhs.chosenLanguage == rhs.chosenLanguage
             && lhs.engagement == rhs.engagement
             && lhs.viewsOpenViewers == rhs.viewsOpenViewers
+            && lhs.showsViews == rhs.showsViews
     }
 
     /// Le liseré de mon état : l'accent de la conversation, assombri jusqu'à 3:1 contre le blanc.
@@ -55,7 +58,7 @@ struct ContentLinkCardBody: View, Equatable {
                     ContentLinkCardAuthorBand(card: card, accentColor: accentColor, onOpenProfile: onOpenProfile)
                 }
                 .overlay(alignment: .bottom) {
-                    ContentLinkCardStatsBand(views: card.stats.views, isViewed: card.isViewedByMe == true,
+                    ContentLinkCardStatsBand(views: showsViews ? card.stats.views : nil, isViewed: card.isViewedByMe == true,
                                              engagement: engagement, ring: ring,
                                              onOpenViewers: viewsOpenViewers ? onOpenViewers : nil,
                                              onToggleLike: onToggleLike, onSend: onSend,
@@ -76,7 +79,7 @@ struct ContentLinkCardBody: View, Equatable {
         switch card.visual {
         case .slideshow:
             ContentLinkCardVisual(card: card, accentColor: accentColor, preferredLanguages: preferredLanguages,
-                                  onOpen: onOpen, accessibilityPrefix: ContentLinkCardCopy.accessibilityLabel(for: card))
+                                  onOpen: onOpen, accessibilityPrefix: ContentLinkCardCopy.accessibilityLabel(for: card, showsViews: showsViews))
                 .equatable()
                 .accessibilityAction(named: Text(ContentLinkCardCopy.viewProfile), onOpenProfile)
                 .accessibilityAction(named: Text(ContentLinkCardCopy.send), onSend)
@@ -104,7 +107,7 @@ struct ContentLinkCardBody: View, Equatable {
     private func cardElement<Face: View>(_ base: Face) -> some View {
         base
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(ContentLinkCardCopy.accessibilityLabel(for: card))
+            .accessibilityLabel(ContentLinkCardCopy.accessibilityLabel(for: card, showsViews: showsViews))
             .accessibilityHint(ContentLinkCardCopy.opensHint)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { onOpen() }
