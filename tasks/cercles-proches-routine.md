@@ -3883,6 +3883,10 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   un tiers gardent 404 ; une marque illisible se sert comme son absence (404) ; un arrêt annoncé ne la pose pas.
 - Point 2 : une lecture de « Recevoir des Bring » en panne ferme toujours, et se journalise
   (`Bring reception preferences unreadable`).
-- Serveur seul : les trois clients traitent déjà 200 et 404 de la même façon. Témoins : 6 cas
+- Serveur seul : les trois clients traitent déjà 200 et 404 de la même façon. Témoins : 9 cas
   (`bring-arret-silencieux-22460.test.ts`), deux suites voisines nomment la marque au lieu de la taire.
-- Prochain : #24709 / #24710 si leurs branches se taisent ; #23359 attend sa décision d'échéance.
+- Audit adversarial : deux oracles trouvés et fermés dans le lot — la marque se CONSOMME (une seconde annulation
+  rend 404 comme à l'ordinaire) et porte « a sonné » (les appareils de l'expéditeur reçoivent le même `bring:stopped`
+  qu'à l'ordinaire) ; posée AVANT l'effacement de l'état, jamais sur un Bring échu. Hors lot : le renvoi révèle encore
+  le blocage (#24869).
+- Prochain : #24869 ; #24709 / #24710 si leurs branches se taisent ; #23359 attend sa décision d'échéance.

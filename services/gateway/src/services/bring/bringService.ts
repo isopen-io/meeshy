@@ -164,7 +164,7 @@ const pairKey = (fromUserId: string, toUserId: string) => `bring:pair:${fromUser
 const rangKey = (bringId: string) => `bring:rang:${bringId}`;
 /** La phase d'un Bring (#23346) : `attente` tant qu'il n'a pas pu sonner, `sonne` dès qu'il le peut. */
 const phaseKey = (bringId: string) => `bring:phase:${bringId}`;
-/** L'expéditeur tenu dans le silence (#22460) : son annulation rend 200 jusqu'à `expiresAt`, sans rien lui apprendre. */
+/** L'expéditeur tenu dans le silence (#22460) : sa première annulation rend 200 jusqu'à `expiresAt`, sans rien lui apprendre. */
 const silenceKey = (bringId: string) => `bring:silence:${bringId}`;
 const PHASE_WAITING = 'attente';
 const PHASE_RUNG = 'sonne';
@@ -622,12 +622,14 @@ async function swapToStopped(deps: BringDeps, state: BringState): Promise<{ ok: 
  * l'index de paire est effacé AVANT de lire la marque, donc l'envoi en cours ne sonne plus.
  */
 async function settle(deps: BringDeps, state: BringState, reason: BringStopReason, audience: 'both' | { readonly blockerId: string }): Promise<void> {
+  const silence = audience !== 'both' && audience.blockerId !== state.fromUserId ? silenceSeconds(deps, state) : 0;
+  if (silence > 0) await keepSenderInSilence(deps, state, false, silence);
   await deps.cache.del(stateKey(state.bringId));
   if ((await inFlight(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
-  if (audience !== 'both' && audience.blockerId !== state.fromUserId) await keepSenderInSilence(deps, state);
   const verdict = await mayHaveRungBeforeStop(deps, state, audience);
+  if (silence > 0 && verdict.rang) await keepSenderInSilence(deps, state, true, silence);
   await deps.cache.del(rangKey(state.bringId));
   await deps.recipients.unpin(state.toUserId, state.fromUserId, state.bringId).catch((error: unknown) => deps.report('Bring pin not removed', error));
   if (!verdict.rang) return;
@@ -643,26 +645,56 @@ async function settle(deps: BringDeps, state: BringState, reason: BringStopReaso
   throw verdict.unsealed;
 }
 
-async function keepSenderInSilence(deps: BringDeps, state: BringState): Promise<void> {
+/**
+ * L'expéditeur tenu dans le silence (#22460) : la marque est posée AVANT d'effacer l'état, donc aucune annulation
+ * ne tombe entre les deux. Elle dit si le Bring avait sonné, pour que ses appareils voient le même arrêt qu'à
+ * l'ordinaire. Échu ⇒ pas de marque. Une marque non écrite se journalise et l'annulation retombe sur 404 (assumé).
+ */
+type Silence = { readonly fromUserId: string; readonly toUserId: string; readonly rang: boolean };
+
+function silenceSeconds(deps: BringDeps, state: BringState): number {
   const seconds = Math.ceil((Date.parse(state.expiresAt) - deps.now().getTime()) / 1000);
-  await deps.cache.set(silenceKey(state.bringId), state.fromUserId, Number.isFinite(seconds) && seconds > 0 ? seconds : WINDOW_SECONDS)
+  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, WINDOW_SECONDS) : 0;
+}
+
+async function keepSenderInSilence(deps: BringDeps, state: BringState, rang: boolean, seconds: number): Promise<void> {
+  const silence: Silence = { fromUserId: state.fromUserId, toUserId: state.toUserId, rang };
+  await deps.cache.set(silenceKey(state.bringId), JSON.stringify(silence), seconds)
     .catch((error: unknown) => deps.report('Bring silence not kept', error));
 }
 
-/** Lu seulement quand l'état manque : une marque illisible se sert comme son absence, donc 404. */
-async function silencedSender(deps: BringDeps, bringId: string): Promise<string | null> {
+/** Consommée au premier usage : une seconde annulation rend 404, comme à l'ordinaire. Illisible ⇒ absente. */
+async function takeSilence(deps: BringDeps, bringId: string, actorId: string): Promise<Silence | null> {
   try {
-    return await deps.cache.get(silenceKey(bringId));
+    const raw = await deps.cache.get(silenceKey(bringId));
+    const silence = raw ? (JSON.parse(raw) as Partial<Silence>) : null;
+    if (silence?.fromUserId !== actorId || typeof silence.toUserId !== 'string') return null;
+    await deps.cache.del(silenceKey(bringId));
+    return { fromUserId: silence.fromUserId, toUserId: silence.toUserId, rang: silence.rang === true };
   } catch {
     return null;
   }
+}
+
+/** L'annulation d'un Bring arrêté en silence : ce que ses appareils auraient vu, rien de plus, rien vers l'autre. */
+function cancelInSilence(deps: BringDeps, bringId: string, silence: Silence): BringOutcome<{ bringId: string; stopped: true }> {
+  if (silence.rang) {
+    const stopped: BringStoppedEventData = {
+      bringId, fromUserId: silence.fromUserId, toUserId: silence.toUserId, reason: 'sender', stoppedAt: deps.now().toISOString(),
+    };
+    safely(() => deps.io?.to(ROOMS.user(silence.fromUserId)).emit(SERVER_EVENTS.BRING_STOPPED, stopped));
+  }
+  return { ok: true, status: 200, data: { bringId, stopped: true } };
 }
 
 /** Arrêter : le destinataire (un geste) ou l'expéditeur (une annulation). Tout autre ⇒ 404, comme un id inconnu. */
 export async function stopBring(deps: BringDeps, actorId: string, bringId: string): Promise<BringOutcome<{ bringId: string; stopped: true }>> {
   if (!BRING_ID.test(bringId)) return NOT_FOUND;
   const state = parseState(await deps.cache.get(stateKey(bringId)));
-  if (!state) return (await silencedSender(deps, bringId)) === actorId ? { ok: true, status: 200, data: { bringId, stopped: true } } : NOT_FOUND;
+  if (!state) {
+    const silence = await takeSilence(deps, bringId, actorId);
+    return silence ? cancelInSilence(deps, bringId, silence) : NOT_FOUND;
+  }
   if (actorId !== state.toUserId && actorId !== state.fromUserId) return NOT_FOUND;
 
   await settle(deps, state, actorId === state.toUserId ? 'recipient' : 'sender', 'both');

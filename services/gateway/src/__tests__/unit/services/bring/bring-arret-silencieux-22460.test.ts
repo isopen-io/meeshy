@@ -8,7 +8,7 @@
  */
 import { describe, it, expect } from '@jest/globals';
 import { sendBring, stopBring, stopBringsOnBlock, stopBringsOnReceptionCut } from '../../../../services/bring/bringService';
-import { AUTRE, MOI, TIERS } from '../../../helpers/relation-app';
+import { AUTRE, MOI, NOW, TIERS } from '../../../helpers/relation-app';
 import { world } from '../../../helpers/bring-world';
 
 async function ringing() {
@@ -26,7 +26,9 @@ const cutReception = (w: Awaited<ReturnType<typeof ringing>>) => ({
 });
 
 describe('#22460 — un Bring arrêté en silence', () => {
-  it('bloqué par le destinataire : l’annulation de l’expéditeur rend 200 et n’annonce rien', async () => {
+  it('bloqué par le destinataire : l’annulation de l’expéditeur rend 200, et ses appareils voient le même arrêt qu’à l’ordinaire', async () => {
+    const ordinary = await ringing();
+    await stopBring(ordinary.deps, MOI, ordinary.bringId);
     const w = await ringing();
     await stopBringsOnBlock(w.deps, { blockerId: AUTRE, blockedId: MOI, scope: 'user' });
     w.emits.length = 0;
@@ -35,8 +37,48 @@ describe('#22460 — un Bring arrêté en silence', () => {
     const cancelled = await stopBring(w.deps, MOI, w.bringId);
 
     expect(cancelled).toEqual({ ok: true, status: 200, data: { bringId: w.bringId, stopped: true } });
-    expect(w.emits).toEqual([]);
+    const toMe = (emits: string[]) => emits.filter((e) => e.startsWith(`user:${MOI}:`));
+    expect(toMe(w.emits)).toEqual(toMe(ordinary.emits));
+    expect(toMe(w.emits)).toEqual([`user:${MOI}:bring:stopped`]);
+    expect(w.emits.filter((e) => e.startsWith(`user:${AUTRE}:`))).toEqual([]);
     expect(w.pushes).toEqual([]);
+  });
+
+  it('annuler DEUX fois rend 200 puis 404, arrêté en silence comme à l’ordinaire', async () => {
+    const ordinary = await ringing();
+    const silenced = await ringing();
+    await stopBringsOnBlock(silenced.deps, { blockerId: AUTRE, blockedId: MOI, scope: 'user' });
+
+    const twice = async (w: Awaited<ReturnType<typeof ringing>>) => [
+      (await stopBring(w.deps, MOI, w.bringId)).status,
+      (await stopBring(w.deps, MOI, w.bringId)).status,
+    ];
+
+    expect(await twice(ordinary)).toEqual([200, 404]);
+    expect(await twice(silenced)).toEqual([200, 404]);
+  });
+
+  it('un Bring déjà échu au moment du blocage ne pose aucune marque : l’annulation rend le 404 d’un Bring échu', async () => {
+    const w = await ringing();
+    const late = { ...w.deps, now: () => new Date(NOW.getTime() + 24 * 3600 * 1000) };
+    await stopBringsOnBlock(late, { blockerId: AUTRE, blockedId: MOI, scope: 'user' });
+
+    expect([...w.cache.store.keys()].filter((k) => k.startsWith('bring:silence:'))).toEqual([]);
+    expect(await stopBring(late, MOI, w.bringId)).toMatchObject({ ok: false, status: 404 });
+  });
+
+  it('une marque qui ne s’écrit pas se journalise, et l’annulation retombe sur le 404 d’avant (assumé)', async () => {
+    const w = await ringing();
+    const reports: string[] = [];
+    const deps = {
+      ...w.deps,
+      report: (message: string) => { reports.push(message); },
+      cache: { ...w.deps.cache, set: async (k: string, v: string) => { if (k.startsWith('bring:silence:')) throw new Error('redis'); return w.cache.set(k, v); } },
+    };
+    await stopBringsOnBlock(deps, { blockerId: AUTRE, blockedId: MOI, scope: 'user' });
+
+    expect(reports).toContain('Bring silence not kept');
+    expect(await stopBring(deps, MOI, w.bringId)).toMatchObject({ ok: false, status: 404 });
   });
 
   it('réception coupée par le destinataire : l’annulation de l’expéditeur rend 200', async () => {
