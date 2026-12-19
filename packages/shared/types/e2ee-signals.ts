@@ -62,8 +62,40 @@ export const e2eePaddedLength = (length: number, recipients: number): number => 
 };
 
 /**
+ * Comment la passerelle remet un signal (#24660).
+ *
+ * - `stored` (défaut, et seul mode d'une passerelle ou d'un client antérieurs) :
+ *   une enveloppe RANGÉE par appareil, servie hors ligne, effacée à l'accusé.
+ * - `transient` : remise en temps réel SANS être rangée — aucun `createMany`, rien
+ *   à relire par `GET /e2ee/envelopes`. C'est le mode des points d'une position en
+ *   direct : persistés, ils feraient une trajectoire chiffrée de milliers
+ *   d'enveloppes gardées trente jours chez un appareil éteint. Un pair qui ouvre
+ *   plus tard reçoit le point suivant.
+ */
+export const E2EE_SIGNAL_DELIVERIES = ['stored', 'transient'] as const;
+
+export type E2EESignalDelivery = (typeof E2EE_SIGNAL_DELIVERIES)[number];
+
+/**
+ * Le plus long corps d'une enveloppe transitoire, en caractères base64 : un clair
+ * rempli au palier de 1 024 octets plus un message PreKey (≈ 1 761 octets) tient
+ * dessous. Un point de position fait moins de 450 octets canoniques.
+ */
+export const E2EE_TRANSIENT_SIGNAL_BODY_MAX = 4096;
+
+/**
+ * La capacité d'un appareil qui SAIT lire une position en direct chiffrée
+ * (#24660) : seul un tel appareil reçoit les enveloppes transitoires. Un client
+ * antérieur ne la déclare pas — il rangerait chaque point en signal inconnu et le
+ * garderait 37 jours sans jamais l'afficher —, et la passerelle les lui retient
+ * comme à un appareil hors ligne.
+ */
+export const E2EE_LIVE_LOCATION_CAPABILITY = 'live-location-v1' as const;
+
+/**
  * Un envoi de signal : les enveloppes libsignal, l'appareil émetteur, ceux de
- * mes appareils que je n'ai pas approuvés (Sesame), et l'indicateur de réveil.
+ * mes appareils que je n'ai pas approuvés (Sesame), l'indicateur de réveil et le
+ * mode de remise.
  */
 export const e2eeSignalRelayRequestSchema = z.object({
   protocol: z.literal(LIBSIGNAL_PROTOCOL),
@@ -72,7 +104,21 @@ export const e2eeSignalRelayRequestSchema = z.object({
   unapprovedOwnDevices: E2EE_SEND_SHAPE.unapprovedOwnDevices.default([]),
   /** L'expéditeur demande un réveil des appareils destinataires ; jamais le type du signal. */
   wake: z.boolean().default(false),
+  /** Absent : `stored`, comme avant #24660. */
+  delivery: z.enum(E2EE_SIGNAL_DELIVERIES).default('stored'),
 });
+
+/**
+ * Pourquoi un envoi TRANSITOIRE est refusé, ou `null`. Un signal qui ne se range
+ * pas ne réveille personne (un push pour un point déjà périmé à son arrivée), et
+ * son corps tient sous `E2EE_TRANSIENT_SIGNAL_BODY_MAX`. Hors du schéma, pour que
+ * la charge socket puisse encore l'étendre.
+ */
+export const transientSignalRefusal = (request: Pick<E2EESignalRelayRequest, 'delivery' | 'wake' | 'envelopes'>): 'wake' | 'body' | null => {
+  if (request.delivery !== 'transient') return null;
+  if (request.wake) return 'wake';
+  return request.envelopes.some((envelope) => envelope.body.length > E2EE_TRANSIENT_SIGNAL_BODY_MAX) ? 'body' : null;
+};
 
 export type E2EESignalRelayRequest = z.infer<typeof e2eeSignalRelayRequestSchema>;
 
@@ -83,10 +129,17 @@ export const e2eeSignalSocketPayloadSchema = e2eeSignalRelayRequestSchema.extend
 
 export type E2EESignalSocketPayload = z.infer<typeof e2eeSignalSocketPayloadSchema>;
 
-/** Ce que la route et l'accusé socket rendent : l'identifiant opaque du signal. */
+/**
+ * Ce que la route et l'accusé socket rendent : l'identifiant opaque du signal,
+ * le nombre d'enveloppes ADRESSÉES (jamais celui des remises : il dirait quels
+ * appareils déclarent quoi), et le mode de remise APPLIQUÉ. Une passerelle
+ * antérieure à #24660 ne renvoie pas `delivery` : elle a rangé un envoi demandé
+ * `transient`, et le client arrête alors le partage.
+ */
 export type E2EESignalRelayResponse = {
   readonly signalId: string;
   readonly envelopes: number;
+  readonly delivery?: E2EESignalDelivery;
 };
 
 /**
