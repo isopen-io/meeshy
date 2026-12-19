@@ -127,6 +127,47 @@ enum LiveLocationCard {
     }
 }
 
+// MARK: - Vers une personne, dans notre conversation privée (#24877)
+
+/// **✈ sur une personne de « Partager ma position »** : la conversation privée s'ouvre ou se crée, la position en direct
+/// y démarre pour la durée choisie, et la carte y est postée. C'est la position en direct d'une CONVERSATION : refusée,
+/// comme partout, dans une conversation chiffrée de bout en bout (#13365), et l'auteur l'apprend par le même toast.
+@MainActor
+enum LiveLocationDirectSend {
+    static func run(
+        to userId: String, durationMinutes: Int,
+        opener: (String) async -> Conversation? = { userId in
+            guard let me = AuthManager.shared.currentUser?.id else { return nil }
+            return await ConversationCreator().openDirectConversation(with: userId, currentUserId: me)
+        },
+        sharer: ConversationLiveLocationSharing = ConversationLiveLocationSharer.shared,
+        toasts: FeedbackToastSurfacing = FeedbackToastManager.shared,
+        post: (String, SharedPlace) async -> Void = { conversationId, card in
+            await postCard(card, to: conversationId)
+        }
+    ) async {
+        guard let conversation = await opener(userId) else { return }
+        let isEndToEnd = EndToEndSendGate.requiresSeal(conversationEncryptionModes: [conversation.encryptionMode])
+        let conversationId = conversation.id
+        var card: SharedPlace?
+        await LiveLocationShareStart.run(conversationId: conversationId, durationMinutes: durationMinutes,
+                                         isEndToEnd: isEndToEnd, sharer: sharer, toasts: toasts,
+                                         postCard: { card = $0 })
+        if let card { await post(conversationId, card) }
+    }
+
+    /// Hors de la conversation ouverte, la carte part par le service des messages : elle paraîtra dans le fil à
+    /// l'ouverture, servie par la passerelle avec son échéance.
+    static func postCard(_ card: SharedPlace, to conversationId: String) async {
+        let request = SendMessageRequest(content: nil, clientMessageId: ClientMessageId.generate(), location: card)
+        do {
+            _ = try await MessageService.shared.send(conversationId: conversationId, request: request)
+        } catch {
+            FeedbackToastManager.shared.showError(LiveLocationShareCopy.cardNotPosted)
+        }
+    }
+}
+
 // MARK: - Les mots
 
 enum LiveLocationShareCopy {
@@ -192,6 +233,11 @@ enum LiveLocationShareCopy {
         String(format: String(localized: "location.live.banner",
                               defaultValue: "Vous partagez votre position · encore %@", bundle: .main),
                duration(minutes: remainingMinutes, locale: locale))
+    }
+
+    static var cardNotPosted: String {
+        String(localized: "location.live.card.notPosted",
+               defaultValue: "La position est partagée, mais la carte n'a pas pu être envoyée", bundle: .main)
     }
 
     static var stop: String {

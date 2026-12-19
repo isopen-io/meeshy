@@ -104,43 +104,146 @@ private struct ShareMyLocationRecipientRail: View {
     }
 }
 
+/// **Les personnes en deux colonnes** (#24877), comme nos conversations en commun dans le profil (#24853) : on parcourt
+/// deux fois plus de monde par écran. Chaque tuile porte trois gestes : ○ choisir, ✈ envoyer ma position en direct dans
+/// notre conversation privée, › ouvrir son profil, par-dessus la feuille.
 private struct ShareMyLocationRecipientList: View {
+    static let columns = 2
+
     let people: [ShareMyLocationRecipient]
     let chosen: Set<String>
     let onToggle: (String) -> Void
 
+    @State private var sendingTo: ShareMyLocationRecipient?
+    @State private var profileUser: ProfileSheetUser?
+
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: MeeshySpacing.sm, alignment: .top),
+                                 count: Self.columns),
+                  alignment: .leading, spacing: MeeshySpacing.sm) {
             ForEach(people) { person in
-                ShareMyLocationRecipientRow(person: person, isChosen: chosen.contains(person.userId),
-                                            onToggle: { onToggle(person.userId) })
+                ShareMyLocationRecipientTile(person: person, isChosen: chosen.contains(person.userId),
+                                             onToggle: { onToggle(person.userId) },
+                                             onSend: { sendingTo = person },
+                                             onOpenProfile: { profileUser = ShareMyLocationRecipientTileCopy.profile(of: person) })
                     .equatable()
             }
         }
-        .padding(.horizontal, -CGFloat(MeeshyPersonRowRecipe.leadingMargin))
+        .confirmationDialog(sendingTo.map { ShareMyLocationRecipientTileCopy.sendTitle(name: $0.name) } ?? "",
+                            isPresented: Binding(get: { sendingTo != nil }, set: { if !$0 { sendingTo = nil } }),
+                            titleVisibility: .visible, presenting: sendingTo) { person in
+            ForEach(LiveLocationShareOffer.durations, id: \.self) { minutes in
+                Button(LiveLocationShareCopy.durationAccessibility(minutes: minutes)) {
+                    Task { await LiveLocationDirectSend.run(to: person.userId, durationMinutes: minutes) }
+                }
+            }
+        } message: { _ in
+            Text(ShareMyLocationRecipientTileCopy.sendMessage)
+        }
+        .profileCover(item: $profileUser) { user in
+            UserProfileSheet(user: user, presenceProvider: { PresenceManager.shared.knownPresenceState(for: $0) },
+                             postsContent: ProfilePostsOpener.postsContent { profileUser = nil }, dependencies: .live)
+        }
     }
 }
 
-private struct ShareMyLocationRecipientRow: View, Equatable {
+private struct ShareMyLocationRecipientTile: View, Equatable {
     let person: ShareMyLocationRecipient
     let isChosen: Bool
     let onToggle: () -> Void
+    let onSend: () -> Void
+    let onOpenProfile: () -> Void
 
-    nonisolated static func == (lhs: ShareMyLocationRecipientRow, rhs: ShareMyLocationRecipientRow) -> Bool {
+    nonisolated static func == (lhs: ShareMyLocationRecipientTile, rhs: ShareMyLocationRecipientTile) -> Bool {
         lhs.person == rhs.person && lhs.isChosen == rhs.isChosen
     }
 
+    private var accent: Color { MeeshyColors.indigo500 }
+
     var body: some View {
-        MeeshyPersonRow(
-            title: person.name,
-            subtitle: ShareRecipientDetails.line(username: person.username,
-                                                 circleTitle: person.circle.map { CircleLevelNames.title(of: $0) }),
-            subtitleImage: person.circle.map { PersonLocationCard.circleSymbol($0) },
-            selection: .multiple(isChosen),
-            selectedLabel: ShareMyLocationCopy.rowChosen,
-            onPress: onToggle,
-            avatar: { ShareMyLocationRecipientAvatar(recipient: person, side: CGFloat(MeeshyPersonRowRecipe.avatarSize(for: .regular))) }
+        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+            Button(action: onToggle) {
+                HStack(spacing: MeeshySpacing.sm) {
+                    ShareMyLocationRecipientAvatar(recipient: person, side: 36)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(person.name)
+                            .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
+                            .foregroundStyle(Color.primary)
+                            .lineLimit(2)
+                        if let detail = ShareRecipientDetails.line(username: person.username,
+                                                                   circleTitle: person.circle.map { CircleLevelNames.title(of: $0) }) {
+                            Text(detail)
+                                .meeshyScaledFont(MeeshyFont.captionSize)
+                                .foregroundStyle(Color.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isChosen ? .isSelected : [])
+            .accessibilityHint(isChosen ? ShareMyLocationCopy.rowChosen : "")
+            HStack(spacing: 0) {
+                gesture(isChosen ? "checkmark.circle.fill" : "circle", label: ShareMyLocationRecipientTileCopy.choose(person.name),
+                        id: "choose", action: onToggle)
+                gesture("paperplane", label: ShareMyLocationRecipientTileCopy.send(person.name), id: "send", action: onSend)
+                Spacer(minLength: 0)
+                gesture("chevron.right", label: ShareMyLocationRecipientTileCopy.openProfile(person.name),
+                        id: "profile", action: onOpenProfile)
+            }
+        }
+        .padding(MeeshySpacing.sm)
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous)
+                .strokeBorder(isChosen ? accent : Color.clear, lineWidth: 1.5)
         )
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier(ShareMyLocationRecipientPickerID.root + ".row." + person.userId)
+    }
+
+    private func gesture(_ symbol: String, label: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+                .foregroundStyle(symbol == "chevron.right" ? Color.secondary : accent)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(ShareMyLocationRecipientPickerID.root + "." + id + "." + person.userId)
+    }
+}
+
+/// Les mots et les passages de la tuile.
+enum ShareMyLocationRecipientTileCopy {
+    static func choose(_ name: String) -> String {
+        String(format: String(localized: "sharedLocation.share.tile.choose", defaultValue: "Choisir %@", bundle: .main), name)
+    }
+
+    static func send(_ name: String) -> String {
+        String(format: String(localized: "sharedLocation.share.tile.send",
+                              defaultValue: "Envoyer ma position en direct à %@", bundle: .main), name)
+    }
+
+    static func openProfile(_ name: String) -> String {
+        String(format: String(localized: "sharedLocation.share.tile.profile", defaultValue: "Voir le profil de %@",
+                              bundle: .main), name)
+    }
+
+    static func sendTitle(name: String) -> String { send(name) }
+
+    static var sendMessage: String {
+        String(localized: "sharedLocation.share.tile.sendMessage",
+               defaultValue: "La carte part dans votre conversation privée et suit votre position pendant la durée choisie.",
+               bundle: .main)
+    }
+
+    static func profile(of person: ShareMyLocationRecipient) -> ProfileSheetUser {
+        ProfileSheetUser(userId: person.userId, username: person.username ?? "", displayName: person.name,
+                         avatarURL: person.avatarURL)
     }
 }
