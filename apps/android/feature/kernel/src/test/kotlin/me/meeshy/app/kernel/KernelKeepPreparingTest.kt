@@ -9,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
@@ -125,6 +126,38 @@ class KernelKeepPreparingTest {
         parts.navigator.presented(KernelKeepNavigation.SHEET)
         assertThat(parts.navigator.navigation.value).isNull()
         assertThat(parts.coordinator.take()?.items?.map { it.name }).containsExactly("late.jpg")
+    }
+
+    /**
+     * Run 50413236329 : la PREMIÈRE lecture du compte — le même compte — jetait la feuille demandée avant elle ; seul un
+     * compte qui CHANGE l'emporte.
+     */
+    @Test
+    fun `the first reading of the same account keeps a sheet asked before it`() {
+        val paused = StandardTestDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + paused)
+        val parts = KeepParts(HostGateway(), scope)
+
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("early.jpg"))))
+        paused.scheduler.runCurrent()
+
+        assertThat(parts.coordinator.take()?.items?.map { it.name }).containsExactly("early.jpg")
+        scope.cancel()
+    }
+
+    @Test
+    fun `a sheet asked for one account is dropped when another account comes`() {
+        val paused = StandardTestDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + paused)
+        val parts = KeepParts(HostGateway(), scope)
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("early.jpg"))))
+        paused.scheduler.runCurrent()
+
+        parts.account.state.value = "someone-else"
+        paused.scheduler.runCurrent()
+
+        assertThat(parts.coordinator.take()).isNull()
+        scope.cancel()
     }
 
     @Test
