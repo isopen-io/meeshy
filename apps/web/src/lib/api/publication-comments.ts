@@ -400,6 +400,10 @@ const stickerRowOf = (send: CommentStickerSend | undefined, media?: readonly Pos
   };
 };
 
+/** Le palier de taille (#23153) : la clé `effectFlags` du corps et de la rangée provisoire, absente à 0. */
+const effectFlagsOf = (effectFlags: number | undefined): Pick<PostComment, 'effectFlags'> =>
+  effectFlags === undefined || effectFlags === 0 ? {} : { effectFlags };
+
 /**
  * `owner` — LA SESSION DE L'AUTEUR, OBLIGATOIRE (#9743, `owner-session.ts`) :
  * lue dans le tour de la requête, qui porte SON jeton ; relue au retour, avant
@@ -468,6 +472,8 @@ export async function performComment(params: {
   readonly media?: readonly PostMediaUploadResult[] | undefined;
   /** Les pièces d'ORIGINE de ces médias (#9743) — rendues au brouillon si un rejeu est refusé pour de bon. */
   readonly pieces?: readonly PendingAttachment[] | undefined;
+  /** Le palier de taille choisi par le glissé sur Envoyer (#23153), sur les bits 20 à 22 ; 0 ou absent ⇒ aucune clé. */
+  readonly effectFlags?: number | undefined;
   readonly deps: CommentSendDeps;
 }): Promise<CommentResult> {
   const { postId, author, deps } = params;
@@ -489,6 +495,7 @@ export async function performComment(params: {
     author,
     pending: true,
     ...(params.originalLanguage === undefined ? {} : { originalLanguage: params.originalLanguage }),
+    ...effectFlagsOf(params.effectFlags),
     ...stickerRowOf(params.sticker, params.media),
   };
 
@@ -499,6 +506,7 @@ export async function performComment(params: {
   const body = {
     content,
     ...(params.originalLanguage === undefined ? {} : { originalLanguage: params.originalLanguage }),
+    ...effectFlagsOf(params.effectFlags),
     ...stickerBodyOf(params.sticker, params.media),
   };
 
@@ -576,6 +584,7 @@ async function performReply(params: {
   readonly sticker?: CommentStickerSend | undefined;
   readonly media?: readonly PostMediaUploadResult[] | undefined;
   readonly pieces?: readonly PendingAttachment[] | undefined;
+  readonly effectFlags?: number | undefined;
   readonly deps: CommentSendDeps;
 }): Promise<CommentResult> {
   const { postId, content, parentId, author, deps } = params;
@@ -590,6 +599,7 @@ async function performReply(params: {
     parentId,
     pending: true,
     ...(params.originalLanguage === undefined ? {} : { originalLanguage: params.originalLanguage }),
+    ...effectFlagsOf(params.effectFlags),
     ...stickerRowOf(params.sticker, params.media),
   };
 
@@ -603,6 +613,7 @@ async function performReply(params: {
     content,
     parentId,
     ...(params.originalLanguage === undefined ? {} : { originalLanguage: params.originalLanguage }),
+    ...effectFlagsOf(params.effectFlags),
     ...stickerBodyOf(params.sticker, params.media),
   };
   const result = await sendComment(deps, { postId, body, clientMutationId: mutationIdOf(tempId), credential }).catch(() => null);

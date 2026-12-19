@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
+import { textScaleStepOf, withTextScaleStep } from '@meeshy/shared/types/message-text-scale';
 
 import {
   EPHEMERAL_AFTER_READ_SECONDS,
@@ -218,5 +219,31 @@ describe('characterCounterOf — les deux moitiés du seuil (UniversalComposerBa
 
   test('au-delà de la limite ⇒ toujours en surcharge', () => {
     expect(characterCounterOf({ text: 'x'.repeat(101), maxLength: 100 })).toEqual({ text: '101/100', overflow: true });
+  });
+});
+
+/**
+ * LE PALIER DE TAILLE PART SEUL (#23153, #23152) — il n'est pas un effet : il ne colore pas la barre et n'attend pas
+ * qu'un effet soit armé pour voyager. Il loge sur les bits 20 à 22 de `effectFlags`, à côté des protections.
+ */
+describe('protectionFieldsOf — le palier de taille du texte', () => {
+  test('un palier SEUL pose ses bits : le message part avec sa taille', () => {
+    expect(protectionFieldsOf({ textScaleStep: 2 }).effectFlags).toBe(withTextScaleStep(0, 2));
+    expect(textScaleStepOf(protectionFieldsOf({ textScaleStep: -2 }).effectFlags)).toBe(-2);
+  });
+
+  test('le palier se compose avec les protections et les effets, sans en effacer aucun', () => {
+    const fields = protectionFieldsOf({ textScaleStep: 4, blurred: true, effectFlags: MESSAGE_EFFECT_FLAGS.GLOW });
+    expect(textScaleStepOf(fields.effectFlags)).toBe(4);
+    expect(fields.effectFlags & MESSAGE_EFFECT_FLAGS.BLURRED).toBe(MESSAGE_EFFECT_FLAGS.BLURRED);
+    expect(fields.effectFlags & MESSAGE_EFFECT_FLAGS.GLOW).toBe(MESSAGE_EFFECT_FLAGS.GLOW);
+  });
+
+  test('le palier par défaut ne pose rien', () => {
+    expect(protectionFieldsOf({ textScaleStep: 0 }).effectFlags).toBe(0);
+  });
+
+  test('le palier ne colore pas la barre : ce n’est pas un effet', () => {
+    expect(composerAccentOf({ textScaleStep: 3 })).toBeNull();
   });
 });

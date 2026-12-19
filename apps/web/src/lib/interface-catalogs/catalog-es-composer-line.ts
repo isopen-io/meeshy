@@ -33,6 +33,7 @@ const esComposerLine = {
   'composer.line.plus.hold': 'Pulsación larga o Mayús+F10: la cámara',
   'composer.line.sticker': 'Emojis y stickers',
   'composer.line.sticker.hold': 'Pulsación larga o Mayús+F10: emojis a pantalla completa',
+  'composer.line.send.scale': 'Pulsa y desliza hacia arriba para enviar más grande o hacia abajo para más pequeño; con teclado, Mayús+↑ o Mayús+↓',
   'composer.line.mic.hold': 'Mantén para grabar, suelta para enviar, desliza para cancelar; toca para grabar sin sostener',
   'composer.line.recording.placeholder': 'Escribir…',
   'composer.line.pending': 'Un mensaje espera',

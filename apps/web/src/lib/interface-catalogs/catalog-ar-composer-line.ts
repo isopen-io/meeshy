@@ -33,6 +33,7 @@ const arComposerLine = {
   'composer.line.plus.hold': 'ضغطة مطوّلة أو Shift+F10: الكاميرا',
   'composer.line.sticker': 'الرموز التعبيرية والملصقات',
   'composer.line.sticker.hold': 'ضغطة مطوّلة أو Shift+F10: الرموز التعبيرية بالحجم الكبير',
+  'composer.line.send.scale': 'اضغط ثم اسحب لأعلى لإرسال نص أكبر أو لأسفل لنص أصغر؛ بلوحة المفاتيح: Shift+↑ أو Shift+↓',
   'composer.line.mic.hold': 'اضغط مطوّلًا للتسجيل، وأفلت للإرسال، واسحب بعيدًا للإلغاء؛ المس للتسجيل دون إمساك',
   'composer.line.recording.placeholder': 'اكتب…',
   'composer.line.pending': 'رسالة في الانتظار',

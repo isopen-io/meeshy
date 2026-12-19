@@ -585,6 +585,8 @@ export function commentAction(params: {
   readonly sticker?: CommentStickerSend | undefined;
   /** Les pièces d'origine des médias (#9743) — rendues au brouillon sur un refus au rejeu. */
   readonly pieces?: readonly PendingAttachment[] | undefined;
+  /** Le palier de taille du glissé sur Envoyer (#23153). */
+  readonly effectFlags?: number | undefined;
 }): Promise<CommentResult> {
   return performComment({
     postId: params.postId,
@@ -595,6 +597,7 @@ export function commentAction(params: {
     ...(params.media === undefined || params.media.length === 0 ? {} : { media: params.media }),
     ...(params.sticker === undefined ? {} : { sticker: params.sticker }),
     ...(params.pieces === undefined ? {} : { pieces: params.pieces }),
+    ...(params.effectFlags === undefined ? {} : { effectFlags: params.effectFlags }),
     /* L'auteur doit ÊTRE le lecteur connecté au moment où la requête part (#9743). */
     deps: { ...apiDeps, queryClient: appQueryClient, owner: currentOwnerCredential },
   }).then((result) => {
