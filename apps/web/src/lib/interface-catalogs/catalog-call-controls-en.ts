@@ -2,6 +2,7 @@ import type { CallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 
 const en = {
   'callControls.duration.a11y.label': 'Call duration',
+  'callControls.outgoing.waiting.hint': 'The other person hasn’t answered yet.',
   'callControls.invite': 'Add',
   'callControls.invite.label': 'Add people to the call',
   'callControls.react': 'React',

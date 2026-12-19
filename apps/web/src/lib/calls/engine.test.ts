@@ -39,6 +39,8 @@ describe('appel sortant', () => {
     h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina', displayName: 'Amina', isAudioEnabled: true, isVideoEnabled: false } });
     expect(h.links).toHaveLength(1);
     expect(h.links[0]?.offers).toBe(1);
+    expect(h.call()?.phase.kind).toBe('outgoing');
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'answer', from: PEER, to: ME, sdp: 'v=0', negotiationId: 1 } });
     expect(h.call()?.phase.kind).toBe('connecting');
     h.linkState(h.links[0] as FakeLink, 'connected');
     expect(h.call()?.phase.kind).toBe('connected');
@@ -50,9 +52,26 @@ describe('appel sortant', () => {
     const h = harness();
     await h.engine.start(DIRECT);
     h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina' } });
-    h.links[0]?.deps.send({ type: 'offer', sdp: 'v=0', negotiationId: 1 });
-    const signal = h.emitted.find(([event]) => event === CLIENT_EVENTS.CALL_SIGNAL);
+    const delivery = await h.links[0]?.deps.send({ type: 'offer', sdp: 'v=0', negotiationId: 1 });
+    const signal = h.requested.find(([event]) => event === CLIENT_EVENTS.CALL_SIGNAL);
     expect(signal?.[1]).toEqual({ callId: 'call-1', signal: { type: 'offer', sdp: 'v=0', negotiationId: 1, from: ME, to: PEER } });
+    expect(delivery).toBe('acked');
+    expect(h.emitted.some(([event]) => event === CLIENT_EVENTS.CALL_SIGNAL)).toBe(false);
+  });
+
+  test('une offre refusée net par la passerelle (pair sans socket) est rendue perdue : le lien la renverra', async () => {
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_SIGNAL]: { success: false, error: { code: 'TARGET_NOT_FOUND' } } } });
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina' } });
+    expect(await h.links[0]?.deps.send({ type: 'offer', sdp: 'v=0', negotiationId: 1 })).toBe('lost');
+  });
+
+  test('un candidat part par emit sans accusé', async () => {
+    const h = harness();
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina' } });
+    expect(h.links[0]?.deps.send({ type: 'ice-candidate', candidate: 'c', negotiationId: 1 })).toBeUndefined();
+    expect(h.emitted.filter(([event]) => event === CLIENT_EVENTS.CALL_SIGNAL)).toHaveLength(1);
   });
 
   test('sans réponse en 45 s, l’appel se termine « sans réponse » et le serveur l’apprend', async () => {

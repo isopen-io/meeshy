@@ -33,7 +33,7 @@ import { formatCallClock, type ActiveCall } from '@/lib/calls/call-store';
 import { groupStageTop, headerFloatsOverGroupStage, orderedTopBanners, RECORDING_CARD_MAX_WIDTH, recordingBannerPresent, recordingSlotHeight, selfTileClearance, TOP_BANNER_LANDSCAPE_MIN, topBannerNeighborOf, topBannerSpan, topBannerStackMaxWidth, type PresentBanners, type TopBanner } from '@/lib/calls/call-top-banners';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import type { CallLiveFrameState } from '@/lib/calls/call-live-frame-store';
-import { audioAvatarSize, audioStageCompact, callLayout, callStatusKey, selfCameraShown, type PlainCallKey, canShareScreen, hasVideo, isCompactHeight, membersInArrival, orderedMembers, screenSharer } from '@/lib/calls/call-view';
+import { audioAvatarSize, audioStageCompact, callLayout, callStatusHintKey, callStatusKey, selfCameraShown, type PlainCallKey, canShareScreen, hasVideo, isCompactHeight, membersInArrival, orderedMembers, screenSharer } from '@/lib/calls/call-view';
 import { useLocalZoom } from '@/lib/calls/self-zoom';
 import { useStageFlip } from '@/lib/calls/use-stage-flip';
 import { useCallViewport } from '@/lib/calls/use-call-viewport';
@@ -421,6 +421,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const declineLayer = useLayerPresence(declineOpen && phase === 'incoming' ? true : null);
   const joined = phase === 'connected' || phase === 'reconnecting';
   const statusKey = callStatusKey(call);
+  const hintKey = callStatusHintKey(call);
   const layout = joined ? callLayout(call) : 'portrait';
   const live = phase !== 'ended' && phase !== 'incoming';
   const rang = useRef(phase === 'incoming');
@@ -572,6 +573,11 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
               {clock}
             </span>
           )}
+        </p>
+      )}
+      {hintKey === null ? null : (
+        <p className="text-mini" style={{ color: INK_2 }} data-call-status-hint="">
+          {translateCallControls(language, hintKey)}
         </p>
       )}
       {videoRinging && call.preview !== null ? (
