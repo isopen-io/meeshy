@@ -9,6 +9,7 @@ nonisolated struct ShareMyLocationRecipient: Identifiable, Equatable, Sendable {
     let circle: RelationLevel?
     var avatarURL: String? = nil
     var username: String? = nil
+    var reach: ShareMyLocationReach = .map
 
     var id: String { userId }
 }
@@ -27,11 +28,15 @@ struct ShareMyLocationSheet: View {
 
     /// Le fantôme me masque à tous : « Me voient » le dit, plutôt que de lister des personnes qui ne voient rien.
     private let isGhost: Bool
+    /// « Gérer » de la carte unifiée : la liste s'ouvre toujours, et la recherche atteint la plateforme (#25032).
+    private let searchesPlatform: Bool
 
     @ObservedObject private var center: SharedLocationSharingCenter
     /// « Tous » pour ajouter une personne au partage, « Me voient » pour qui me voit, depuis quand, jusqu'à quand.
     @State private var tab: ShareMyLocationTab
     @State private var chosen: Set<String>
+    /// Les personnes de la plateforme que la recherche a rencontrées : on peut les choisir, puis chercher quelqu'un d'autre.
+    @State private var met: [ShareMyLocationRecipient] = []
     @State private var recents: [String]
     @State private var chosenTerm: SharedLocationShareTerm = .bounded(.oneHour)
     @State private var precision: SharedLocationPrecision
@@ -65,23 +70,42 @@ struct ShareMyLocationSheet: View {
     init(recipients: [ShareMyLocationRecipient], center: SharedLocationSharingCenter = SharedLocationSharingHolder.center(),
          recents: ShareRecentRecipientsProviding = ShareRecentRecipientsStore.current(),
          origin: SharedLocationShareOrigin = .spontaneous,
-         journeys: SharedLocationJourneyStore = SharedLocationSharingHolder.journeys(), isGhost: Bool = false) {
+         journeys: SharedLocationJourneyStore = SharedLocationSharingHolder.journeys(), isGhost: Bool = false,
+         opening: ShareMyLocationTab? = nil, searchesPlatform: Bool = false) {
         self.recipients = recipients
         self.isGhost = isGhost
-        _tab = State(initialValue: ShareMyLocationTab.opening(isSharing: center.roster.pruned(now: Date()).hasRecipients))
+        self.searchesPlatform = searchesPlatform
+        _tab = State(initialValue: opening
+            ?? ShareMyLocationTab.opening(isSharing: center.roster.pruned(now: Date()).hasRecipients))
         self.journeys = journeys
         _destination = State(initialValue: journeys.current)
         _precision = State(initialValue: origin.preselectedPrecision)
         self.recentStore = recents
-        _recents = State(initialValue: recipients.count > 1 ? recents.recent() : [])
+        _recents = State(initialValue: recipients.count > 1 || searchesPlatform ? recents.recent() : [])
         _center = ObservedObject(wrappedValue: center)
-        _chosen = State(initialValue: recipients.count == 1 ? Set(recipients.map(\.userId)) : [])
+        _chosen = State(initialValue: recipients.count == 1 && !searchesPlatform ? Set(recipients.map(\.userId)) : [])
         _battery = State(initialValue: center.roster.sharesBattery)
     }
 
     private var layout: ShareMyLocationSheetLayout {
         ShareMyLocationSheetLayout.of(recipientCount: recipients.count, isSharing: activeShare != nil,
-                                      isDenied: denial.isDenied, choosingPoint: choosingPoint)
+                                      isDenied: denial.isDenied, choosingPoint: choosingPoint,
+                                      searchesPlatform: searchesPlatform)
+    }
+
+    /// La personne seule : une feuille ouverte pour une personne, jamais celle de « Gérer ».
+    private var single: ShareMyLocationRecipient? {
+        recipients.count == 1 && !searchesPlatform ? recipients.first : nil
+    }
+
+    /// Tous ceux qu'on peut choisir : ceux que l'hôte propose, puis ceux que la recherche a trouvés sur la plateforme.
+    private var offered: [ShareMyLocationRecipient] {
+        let proposed = Set(recipients.map(\.userId))
+        return recipients + met.filter { !proposed.contains($0.userId) }
+    }
+
+    private var chosenPeople: [ShareMyLocationRecipient] {
+        offered.filter { chosen.contains($0.userId) }
     }
 
     var body: some View {
@@ -131,8 +155,11 @@ struct ShareMyLocationSheet: View {
                 .padding([.horizontal, .top], MeeshySpacing.xl)
                 switch tab {
                 case .all:
-                    ShareMyLocationRecipientPicker(recipients: recipients, recents: recents, chosen: chosen,
-                                                   onToggle: { chosen.formSymmetricDifference([$0]) }) {
+                    ShareMyLocationRecipientPicker(recipients: recipients + met.filter { chosen.contains($0.userId) },
+                                                   recents: recents, chosen: chosen,
+                                                   onToggle: { chosen.formSymmetricDifference([$0]) },
+                                                   searchesPlatform: searchesPlatform && !choosingPoint,
+                                                   onFound: meet) {
                         if choosingPoint { ShareMyLocationPointCard(precision: precision, viewport: $pointViewport) }
                         arrivalNote
                     }
@@ -201,7 +228,10 @@ struct ShareMyLocationSheet: View {
                 openURL(url)
             },
             secondary: offersMap
-                ? MeeshyStateBlockAction(title: ShareMyLocationCopy.chooseOnMap, systemImage: "map") { choosingPoint = true }
+                ? MeeshyStateBlockAction(title: ShareMyLocationCopy.chooseOnMap, systemImage: "map") {
+                    choosingPoint = true
+                    chosen.subtract(ShareMyLocationTargets.split(chosenPeople).conversation)
+                }
                 : nil,
             art: .none,
             systemImage: "location.slash"
@@ -218,7 +248,7 @@ struct ShareMyLocationSheet: View {
             } accessory: {
                 LocationTravelPill(me: me, places: places)
             }
-            if recipients.count == 1, let only = recipients.first {
+            if let only = single {
                 HStack(spacing: MeeshySpacing.sm) {
                     Text(ShareMyLocationCopy.with).foregroundStyle(theme.textSecondary)
                     MeeshyPersonRow(title: only.name, size: .inline, showsDivider: false,
@@ -245,7 +275,7 @@ struct ShareMyLocationSheet: View {
             opensUntilStopped: opensUntilStopped,
             summary: ShareMyLocationCopy.summary(ShareMyLocationSettingsSummary.parts(
                 precision: precision, notify: notify, battery: battery, offersOptions: offersOptions)),
-            shareTitle: ShareMyLocationCopy.send(count: recipients.count > 1 ? chosen.count : 0),
+            shareTitle: ShareMyLocationCopy.send(count: single == nil ? chosen.count : 0),
             isPending: center.isBusy,
             disabledReason: shareDisabledReason,
             arrival: offersArrival ? ShareMyLocationArrivalChip.chip(destination: destination) : nil,
@@ -276,7 +306,7 @@ struct ShareMyLocationSheet: View {
 
     private var opensUntilStopped: Bool {
         ShareMyLocationTermRule.opensUntilStopped(served: center.servesUntilStopped,
-                                                  circles: recipients.filter { chosen.contains($0.userId) }.map(\.circle))
+                                                  circles: chosenPeople.map(\.circle))
     }
 
     /// Les deux interrupteurs (K06) n'existent que tant que la passerelle n'a pas dit qu'elle ne les sert pas.
@@ -296,7 +326,7 @@ struct ShareMyLocationSheet: View {
     }
 
     private var activeShare: SharedLocationRoster.Entry? {
-        guard recipients.count == 1, let only = recipients.first else { return nil }
+        guard let only = single else { return nil }
         return center.entry(for: only.userId)
     }
 
@@ -311,7 +341,12 @@ struct ShareMyLocationSheet: View {
     }
 
     private var chosenNames: [String] {
-        recipients.filter { chosen.contains($0.userId) }.map(\.name)
+        chosenPeople.map(\.name)
+    }
+
+    private func meet(_ found: [ShareMyLocationRecipient]) {
+        let known = Set(met.map(\.userId))
+        met += found.filter { !known.contains($0.userId) }
     }
 
     private var asksToReplacePoint: Binding<Bool> {
@@ -321,11 +356,11 @@ struct ShareMyLocationSheet: View {
     private func share(replacing asked: SharedLocationPointReplacement? = nil) async {
         let previousJourney = journeys.current
         beginJourney()
-        let targets = recipients.filter { chosen.contains($0.userId) }
+        let reach = ShareMyLocationTargets.split(chosenPeople)
         let offers = center.servesShareOptions != false
         var sent: [String] = []
-        for target in targets {
-            if let problem = await center.share(with: target.userId, precision: precision, term: duration,
+        for target in reach.map {
+            if let problem = await center.share(with: target, precision: precision, term: duration,
                                                 notify: offers && notify, battery: offers ? battery : nil,
                                                 replacing: asked) {
                 restoreJourney(previousJourney)
@@ -341,10 +376,10 @@ struct ShareMyLocationSheet: View {
                 FeedbackToastManager.shared.showError(ShareLocationWording.problem(problem))
                 return
             }
-            sent.append(target.userId)
+            sent.append(target)
         }
         recentStore.record(sent)
-        postLiveCards(to: sent)
+        postLiveCards(to: sent, conversationOnly: reach.conversation)
         if offers, notify || battery, center.servesShareOptions == false {
             FeedbackToastManager.shared.showNotice(ShareMyLocationCopy.optionsUnavailable)
         } else {
@@ -354,10 +389,12 @@ struct ShareMyLocationSheet: View {
     }
 
     /// « Aussi dans nos conversations » (#24832) : chaque personne atteinte reçoit la carte en direct chez nous, après
-    /// la fermeture de la feuille — l'envoi n'attend pas l'ouverture des conversations.
-    private func postLiveCards(to reached: [String]) {
+    /// la fermeture de la feuille — l'envoi n'attend pas l'ouverture des conversations. Une personne de la plateforme,
+    /// que la carte n'atteint pas, la reçoit toujours : c'est son seul chemin (#25032).
+    private func postLiveCards(to reached: [String], conversationOnly: [String]) {
         let decision = LiveLocationAlsoInConversations.decision(reached: reached, term: duration,
-                                                                isOn: alsoInConversations, isFixedPoint: false)
+                                                                isOn: alsoInConversations, isFixedPoint: false,
+                                                                conversationOnly: conversationOnly)
         guard case .send(let plan) = decision else { return }
         Task { @MainActor in await LiveLocationAlsoInConversations.run(plan) }
     }
@@ -381,7 +418,7 @@ struct ShareMyLocationSheet: View {
     /// message. Aucun relevé n'est demandé à l'appareil.
     private func sharePoint() {
         guard let point = chosenPoint else { return }
-        let targets = recipients.filter { chosen.contains($0.userId) }.map(\.userId)
+        let targets = ShareMyLocationTargets.split(chosenPeople).map
         let offers = center.servesShareOptions != false
         let options = (notify: offers && notify, battery: offers ? battery : nil)
         let sharing = self.center

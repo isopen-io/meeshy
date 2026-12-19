@@ -13,10 +13,12 @@ nonisolated enum ShareMyLocationSheetLayout: Equatable, Sendable {
     /// Le formulaire : la liste à cocher (plusieurs personnes) ou la personne seule, sous la barre d'action.
     case form(listsPeople: Bool)
 
-    static func of(recipientCount: Int, isSharing: Bool, isDenied: Bool, choosingPoint: Bool) -> ShareMyLocationSheetLayout {
+    /// `searchesPlatform` (« Gérer », #25032) : la liste s'ouvre toujours, même sur une personne ou personne.
+    static func of(recipientCount: Int, isSharing: Bool, isDenied: Bool, choosingPoint: Bool,
+                   searchesPlatform: Bool = false) -> ShareMyLocationSheetLayout {
         if isSharing { return .sharing }
         if isDenied && !choosingPoint { return .denied }
-        return .form(listsPeople: recipientCount > 1)
+        return .form(listsPeople: recipientCount > 1 || searchesPlatform)
     }
 
     var pinsActionBar: Bool {

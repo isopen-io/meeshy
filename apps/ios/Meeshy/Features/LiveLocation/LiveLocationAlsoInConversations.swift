@@ -44,12 +44,15 @@ enum LiveLocationAlsoInConversations {
         }
     }
 
-    /// `reached` : les personnes à qui le partage est parti, dans l'ordre du geste.
-    static func decision(reached: [String], term: SharedLocationShareTerm, isOn: Bool, isFixedPoint: Bool) -> Decision {
-        guard isOn else { return .skip(.optionOff) }
+    /// `reached` : les personnes à qui le partage est parti, dans l'ordre du geste. `conversationOnly` : celles que la
+    /// carte n'atteint pas (la plateforme, hors de mes cercles, #25032) — la conversation est leur SEUL chemin, donc
+    /// l'option coupée ne les retient pas.
+    static func decision(reached: [String], term: SharedLocationShareTerm, isOn: Bool, isFixedPoint: Bool,
+                         conversationOnly: [String] = []) -> Decision {
+        guard isOn || !conversationOnly.isEmpty else { return .skip(.optionOff) }
         guard !isFixedPoint else { return .skip(.fixedPoint) }
         var seen = Set<String>()
-        let people = reached.filter { seen.insert($0).inserted }
+        let people = ((isOn ? reached : []) + conversationOnly).filter { seen.insert($0).inserted }
         guard !people.isEmpty else { return .skip(.nobodyReached) }
         return .send(Plan(userIds: people, durationMinutes: durationMinutes(for: term)))
     }
