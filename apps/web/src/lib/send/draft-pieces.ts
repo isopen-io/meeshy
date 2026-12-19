@@ -1,7 +1,7 @@
 import { AUDIO_KINDS, parseDeclaredOrigin, type AudioKind, type DeclarableOrigin } from '@meeshy/shared/types/content-origin';
 
 import { isEndToEndMode, mayPersistConversationContent } from '@/lib/end-to-end-regime-ledger';
-import { isStorageQuotaError } from '@/lib/storage';
+import { isStorageQuotaError } from '@/lib/storage-quota';
 
 import { pendingAttachmentOf, type PendingAttachment } from './attachments';
 import { isProtectedComposition, type ComposeProtection } from './compose-protection';

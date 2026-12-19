@@ -1,7 +1,7 @@
 import { photoTrackOf } from '@meeshy/shared/utils/game/photo-catch-up';
 
 import type { PhotoEnv as DevelopEnv } from '@/lib/media/photo-develop';
-import { isStorageQuotaError } from '@/lib/storage';
+import { isStorageQuotaError } from '@/lib/storage-quota';
 
 import type { PhotoEmblem, PhotoMoment } from './moments';
 
