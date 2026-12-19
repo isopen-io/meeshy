@@ -8,12 +8,13 @@
  * - un blocage, dans un sens ou dans l'autre : les deux oublient ;
  * - une baisse de cercle : les deux oublient, puis le serveur ressert ce que le nouveau niveau permet.
  *
- * QUI oublie : seulement qui détient une trace. Tout service d'une position (diffusion, rattrapage,
- * `reconcile`, rejeu d'une paire — tous passent par `markSharedLocationSeen`) note son lecteur parmi
- * les détenteurs de l'émetteur, daté de l'instant du service (ensemble trié, empreintes HMAC, jamais
- * d'identifiant en clair) ; un détenteur cesse de l'être sept jours après son dernier service, comme
- * la trace sur son appareil, et l'oubli le retire de l'ensemble. L'oubli porte pour `at` l'instant de
- * ce dernier service, jamais celui du geste. Un ami qui ne tenait rien n'apprend donc rien, et un fantôme répété ne se
+ * QUI oublie : seulement qui détient une trace. Toute position qui PART vers un lecteur (diffusion,
+ * rattrapage, `reconcile`, rejeu d'une paire, réponse à « Tu es où ? ») note ce lecteur parmi les
+ * détenteurs de l'émetteur, daté de l'heure qu'il a REÇUE (ensemble trié, empreintes HMAC, jamais
+ * d'identifiant en clair) ; un détenteur cesse de l'être sept jours après, comme la trace sur son
+ * appareil, et l'oubli le retire de l'ensemble. L'oubli porte pour `at` cette heure reçue : elle couvre
+ * ce que le lecteur tient, et ne lui apprend rien qu'il ne sache déjà — ni l'heure du geste, ni une
+ * horloge plus fine que la sienne pour un lecteur flouté. Un ami qui ne tenait rien n'apprend donc rien, et un fantôme répété ne se
  * lit qu'une fois par partage servi : l'oubli ne dit à un lecteur que ce que la règle du porteur lui
  * fait déjà voir — une trace qui disparaît (#13937, RG-07 : arbitrage écrit dans #24979).
  *
@@ -52,22 +53,25 @@ const KEPT_MS = SHARED_LOCATION_LAST_SEEN_KEPT_SECONDS * 1000;
 const lower = (id: string): string => id.toLowerCase();
 const forgottenKeyOf = (readerId: string): string => `shared-location-forgotten:{${lower(readerId)}}`;
 const forgottenContextOf = (readerId: string): string => `SharedLocation.forgotten:${lower(readerId)}`;
-const heldKeyOf = (emitterId: string): string => `shared-location-held:{${lower(emitterId)}}`;
+/** Ensemble TRIÉ : le nom diffère de l'ensemble simple de #24979, qu'un ZADD sur la même clé aurait rejeté sans fin (WRONGTYPE). */
+const heldKeyOf = (emitterId: string): string => `shared-location-holders:{${lower(emitterId)}}`;
 const heldMemberOf = (emitterId: string, readerId: string): string =>
   createHmac('sha256', readerKeySecret()).update(`shared-location-held:${lower(emitterId)}:${lower(readerId)}`).digest('hex');
 
+/** Une position PARTIE vers un lecteur, datée de l'heure que ce lecteur a reçue (arrondie pour un flouté). */
+export type SharedLocationHeldTrace = { readonly readerId: string; readonly servedAt: string };
+
 /**
- * Un service vient d'atteindre `readerIds` à `now` : ils détiennent une trace de `emitterId` datée de
- * cet instant, et cessent d'être détenteurs sept jours après, comme la trace sur leur appareil.
+ * Des positions viennent de PARTIR : chaque lecteur détient une trace de `emitterId` datée de l'heure
+ * qu'il a reçue — jamais plus fine —, et cesse d'être détenteur sept jours après, comme la trace sur son
+ * appareil. Une note ne recule jamais : un service plus ancien ne rajeunit pas la trace.
  */
-export async function noteSharedLocationHeld(store: Pick<SharedLocationKv, 'hold'>, emitterId: string, readerIds: readonly string[], now: number): Promise<void> {
-  const readers = [...new Set(readerIds.map(lower))].filter((id) => id !== lower(emitterId));
-  if (readers.length === 0) return;
-  await store.hold(heldKeyOf(emitterId), readers.map((readerId) => heldMemberOf(emitterId, readerId)), {
-    at: now,
-    keptFrom: now - KEPT_MS,
-    ttlSeconds: SHARED_LOCATION_LAST_SEEN_KEPT_SECONDS,
-  });
+export async function noteSharedLocationHeld(store: Pick<SharedLocationKv, 'hold'>, emitterId: string, traces: readonly SharedLocationHeldTrace[], now: number): Promise<void> {
+  const entries = traces
+    .filter((trace) => lower(trace.readerId) !== lower(emitterId) && Number.isFinite(Date.parse(trace.servedAt)))
+    .map((trace) => ({ member: heldMemberOf(emitterId, trace.readerId), at: Date.parse(trace.servedAt) }));
+  if (entries.length === 0) return;
+  await store.hold(heldKeyOf(emitterId), entries, { keptFrom: now - KEPT_MS, ttlSeconds: SHARED_LOCATION_LAST_SEEN_KEPT_SECONDS });
 }
 
 /** La purge du compte : ceux qui détenaient sa trace et les oublis rangés chez lui partent avec lui. */

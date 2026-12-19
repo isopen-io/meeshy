@@ -37,7 +37,7 @@ function makeWorld() {
     now: () => clock,
     report: (error) => reported.push(error),
   };
-  const held = (emitterId: string, ...readers: string[]) => noteSharedLocationHeld(store, emitterId, readers, clock);
+  const held = (emitterId: string, ...readers: string[]) => noteSharedLocationHeld(store, emitterId, readers.map((readerId) => ({ readerId, servedAt: new Date(clock).toISOString() })), clock);
   return { kv, deps, emitted, ttls, reported, held, advance: (ms: number) => (clock += ms) };
 }
 

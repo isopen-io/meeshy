@@ -125,11 +125,12 @@ export function sharedLocationKvEnMemoire(options: { readonly horloge?: () => nu
       panne();
       return [...(sets.get(key) ?? [])];
     },
-    hold: async (key, members, args) => {
+    hold: async (key, entries, args) => {
       panne();
-      if (members.length === 0) return;
-      const kept = [...(zsets.get(key) ?? new Map<string, number>()).entries(), ...members.map((member) => [member, args.at] as const)]
-        .filter(([, at]) => at >= args.keptFrom);
+      if (entries.length === 0) return;
+      const before = zsets.get(key) ?? new Map<string, number>();
+      const raised = entries.map((entry) => [entry.member, Math.max(entry.at, before.get(entry.member) ?? -Infinity)] as const);
+      const kept = [...before.entries(), ...raised].filter(([, at]) => at >= args.keptFrom);
       zsets.set(key, new Map(kept));
     },
     heldAt: async (key, members) => {

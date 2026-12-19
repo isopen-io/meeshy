@@ -61,10 +61,10 @@ export type SharedLocationKv = {
   /** Tous les membres d'un ensemble. */
   members(key: string): Promise<readonly string[]>;
   /**
-   * Un ensemble TRIÉ par instant : chaque membre prend `at` pour note, ceux notés avant `keptFrom`
-   * sortent, et la clé prend `ttlSeconds` — tout en un bloc.
+   * Un ensemble TRIÉ par instant : chaque membre prend son `at` pour note s'il dépasse la sienne,
+   * ceux notés avant `keptFrom` sortent, et la clé prend `ttlSeconds` — tout en un bloc.
    */
-  hold(key: string, members: readonly string[], args: { readonly at: number; readonly keptFrom: number; readonly ttlSeconds: number }): Promise<void>;
+  hold(key: string, entries: readonly { readonly member: string; readonly at: number }[], args: { readonly keptFrom: number; readonly ttlSeconds: number }): Promise<void>;
   /** La note de chaque membre, `null` pour un absent. */
   heldAt(key: string, members: readonly string[]): Promise<readonly (number | null)[]>;
   /** Retire des membres d'un ensemble trié. */
@@ -147,10 +147,10 @@ export function redisSharedLocationKv(redis: Redis): SharedLocationKv {
       if (members.length > 0) await redis.srem(key, ...members);
     },
     members: (key) => redis.smembers(key),
-    hold: async (key, members, args) => {
-      if (members.length === 0) return;
-      const scored = members.flatMap((member) => [args.at, member]);
-      const result = await redis.multi().zadd(key, ...scored).zremrangebyscore(key, '-inf', `(${args.keptFrom}`).expire(key, args.ttlSeconds).exec();
+    hold: async (key, entries, args) => {
+      if (entries.length === 0) return;
+      const scored = entries.flatMap((entry) => [entry.at, entry.member]);
+      const result = await redis.multi().zadd(key, 'GT', ...scored).zremrangebyscore(key, '-inf', `(${args.keptFrom}`).expire(key, args.ttlSeconds).exec();
       const failure = result?.find(([error]) => error !== null)?.[0];
       if (!result || failure) throw failure ?? new Error('shared location held set not written');
     },

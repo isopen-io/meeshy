@@ -80,6 +80,7 @@ export function sharedLocationRelayDepsOf(params: { readonly prisma: PrismaClien
     }),
     notifyStarted: (notices) => sharedLocationNoticesOf(noticesParams(params.prisma)).started(notices),
     refreshBattery: (emitterId, readerIds) => refreshBatteryForReaders({ ...params, report: reportBattery }, emitterId, readerIds),
+    report: (error) => logger.warn('[shared-location] holder not noted', { error: error instanceof Error ? error.message : 'unknown' }),
   };
 }
 

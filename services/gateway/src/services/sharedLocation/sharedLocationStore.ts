@@ -26,7 +26,6 @@ type SharedLocationArrival = NonNullable<SharedLocationPosition['arrival']>;
 import { createHmac } from 'node:crypto';
 import { RETIRING_TTL_SECONDS, type SharedLocationKv } from './sharedLocationKv';
 import { readerKeySecret } from '../posts/readerKey';
-import { noteSharedLocationHeld } from './sharedLocationForget';
 import { hasValidSecretsKey, isSealedSecret, openSecret, sealSecret } from '../../utils/secret-at-rest';
 
 /** Le centre de la maille que le lecteur flouté voit : retenu tant que l'émetteur ne s'en éloigne pas d'une marge. */
@@ -218,7 +217,6 @@ export async function forgetRetiredSharedLocationSession(cache: SharedLocationCa
 /** Note, AVANT de les servir, ceux qu'une session sert ; l'ensemble vit jusqu'au terme du partage. */
 export async function markSharedLocationSeen(cache: SharedLocationCache, userId: string, state: SharedLocationState, readerIds: readonly string[], now: number): Promise<void> {
   await cache.markSeen(seenKeyOf(userId, state.sessionId), readerIds.map((id) => seenMemberOf(state.sessionId, id)), ttlOf(state, now));
-  await noteSharedLocationHeld(cache, userId, readerIds, now);
 }
 
 /** Parmi `readerIds`, ceux que la session `sessionId` a servis (et à qui la fin n'est pas encore partie). */
