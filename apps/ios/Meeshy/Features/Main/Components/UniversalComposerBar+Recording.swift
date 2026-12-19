@@ -135,11 +135,10 @@ extension UniversalComposerBar {
 
     // MARK: - La bande du vocal (#24360)
 
-    /// L'onde en miroir et le compteur, dans la bande au-dessus du champ (I1, I2) ; ■ joint l'audio (I7).
+    /// Le spectre d'un bord à l'autre et le compteur par-dessus, dans la bande au-dessus du champ (I1, I2, #24717) ; ■ joint l'audio (I7).
     var voiceBand: some View {
         ComposerVoiceBand(duration: effectiveDuration, limit: recordingLimit, levels: externalAudioLevels,
-                          tint: style == .dark ? Color.white : servedAccent, textColor: textColor,
-                          reduceMotion: reduceMotion, onStop: stopRecordingToAttachment)
+                          textColor: textColor, reduceMotion: reduceMotion, onStop: stopRecordingToAttachment)
     }
 
     /// Le champ dit « Écrire… » pendant la prise : on y écrit en parlant (I4).
