@@ -119,7 +119,7 @@ final class MessageGroupFlagCarrierTests: XCTestCase {
         await store.refreshFromDB()
         let vc = makeVC(store: store)
 
-        XCTAssertEqual(vc.messageIdsInGroup(endingAt: "s2"), ["s2", "s1"],
+        XCTAssertEqual(vc.rowGroups.messageIds(inGroupEndingAt: "s2"), ["s2", "s1"],
                        "la rangée connaît son id serveur : le groupe se retrouve par lui")
     }
 

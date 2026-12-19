@@ -559,8 +559,8 @@ struct FeedPostCard: View {
         }
         .fullScreenCover(item: $fullscreenPlace) { item in
             // Même surface plein écran que la bulle de message : carte +
-            // « Ouvrir dans Plans » / « Itinéraire » (`LocationFullscreenView`).
-            LocationFullscreenView(
+            // « Ouvrir dans Plans » / « Itinéraire » (`LocationPlaceMapScreen`).
+            LocationPlaceMapScreen(
                 latitude: item.place.latitude,
                 longitude: item.place.longitude,
                 placeName: item.place.name,

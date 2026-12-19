@@ -106,12 +106,10 @@ enum LiveLocationShareStart {
 /// fenêtre. La passerelle écrit seule l'échéance servie ; celle-ci ne sert qu'à la bulle optimiste.
 enum LiveLocationCard {
     static func place(for share: ConversationLiveLocationShare) -> SharedPlace {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return SharedPlace(latitude: share.origin.latitude, longitude: share.origin.longitude,
-                           live: SharedPlaceLive(durationMinutes: share.durationMinutes,
-                                                 startedAt: iso.string(from: share.startedAt),
-                                                 expiresAt: iso.string(from: share.expiresAt)))
+        SharedPlace(latitude: share.origin.latitude, longitude: share.origin.longitude,
+                    live: SharedPlaceLive(durationMinutes: share.durationMinutes,
+                                          startedAt: WireDate.string(from: share.startedAt),
+                                          expiresAt: WireDate.string(from: share.expiresAt)))
     }
 
     /// La carte part comme un lieu : la file hors ligne, la bulle optimiste et l'accusé sont ceux de tout message.
@@ -132,8 +130,10 @@ enum LiveLocationCard {
 /// **✈ sur une personne de « Partager ma position »** : la conversation privée s'ouvre ou se crée, la position en direct
 /// y démarre pour la durée choisie, et la carte y est postée. C'est la position en direct d'une CONVERSATION : refusée,
 /// comme partout, dans une conversation chiffrée de bout en bout (#13365), et l'auteur l'apprend par le même toast.
+/// Rend la conversation où la carte est partie, `nil` si rien n'y a démarré.
 @MainActor
 enum LiveLocationDirectSend {
+    @discardableResult
     static func run(
         to userId: String, durationMinutes: Int,
         opener: (String) async -> Conversation? = { userId in
@@ -145,15 +145,17 @@ enum LiveLocationDirectSend {
         post: (String, SharedPlace) async -> Void = { conversationId, card in
             await postCard(card, to: conversationId)
         }
-    ) async {
-        guard let conversation = await opener(userId) else { return }
+    ) async -> String? {
+        guard let conversation = await opener(userId) else { return nil }
         let isEndToEnd = EndToEndSendGate.requiresSeal(conversationEncryptionModes: [conversation.encryptionMode])
         let conversationId = conversation.id
         var card: SharedPlace?
         await LiveLocationShareStart.run(conversationId: conversationId, durationMinutes: durationMinutes,
                                          isEndToEnd: isEndToEnd, sharer: sharer, toasts: toasts,
                                          postCard: { card = $0 })
-        if let card { await post(conversationId, card) }
+        guard let card else { return nil }
+        await post(conversationId, card)
+        return conversationId
     }
 
     /// Hors de la conversation ouverte, la carte part par le service des messages : elle paraîtra dans le fil à

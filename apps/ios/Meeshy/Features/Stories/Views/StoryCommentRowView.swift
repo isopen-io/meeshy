@@ -147,7 +147,7 @@ struct StoryCommentRowView: View, Equatable {
         .padding(.vertical, MeeshySpacing.xs)
         .padding(.trailing, MeeshySpacing.md)
         .fullScreenCover(item: $rowFullscreenPlace) { item in
-            LocationFullscreenView(
+            LocationPlaceMapScreen(
                 latitude: item.place.latitude,
                 longitude: item.place.longitude,
                 placeName: item.place.name,

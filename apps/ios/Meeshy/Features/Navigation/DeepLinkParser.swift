@@ -165,11 +165,15 @@ enum DeepLinkParser {
     // MARK: - Private
 
     // meeshy://me -> host="me", path="" ; meeshy://u/atabeth -> host="u",
-    // path="/atabeth". Le host est normalisé en minuscules : `meeshy://Join/X`
+    // path="/atabeth" ; meeshy://@atabeth -> user="", host="atabeth" (la fiche). Le host est normalisé en minuscules : `meeshy://Join/X`
     // (majuscule posée par un clavier) route comme `meeshy://join/X`.
     private static func parseCustomScheme(_ url: URL) -> DeepLinkDestination {
-        let host = (url.host ?? "").lowercased()
         let path = segments(of: url)
+        if url.user != nil, path.isEmpty, let handle = url.host {
+            return shortProfileHandle("@" + handle, alone: true)
+                .map { .userProfile(username: $0, face: profileFace(in: url)) } ?? .external(url)
+        }
+        let host = (url.host ?? "").lowercased()
         let components = host.isEmpty ? path : [host] + path
         return destination(for: components, url: url, customScheme: true) ?? .external(url)
     }

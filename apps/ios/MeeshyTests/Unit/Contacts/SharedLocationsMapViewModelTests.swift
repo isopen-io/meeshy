@@ -374,27 +374,33 @@ final class SharedLocationsMapViewModelTests: XCTestCase {
         XCTAssertEqual(LocationMapPinsLayer.spoken("Alice", freshness: .live, stamp: nil), "Alice")
     }
 
-    // MARK: - L'emprise d'une région
+    // MARK: - L'emprise d'une région : la section lit celle de la base (#24905)
 
     func test_regionBounds_matchTheVisibleRegion() {
-        let region = MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: 48.5, longitude: 2.5),
-            span: MKCoordinateSpan(latitudeDelta: 1, longitudeDelta: 1)
-        )
+        let viewport = LocationMapViewport(centerLatitude: 48.5, centerLongitude: 2.5, latitudeDelta: 1,
+                                           longitudeDelta: 1, width: 390, height: 240)
 
         XCTAssertEqual(
-            SharedLocationsMapRegion.bounds(of: region),
+            viewport.bounds,
             SharedLocationBounds(minLongitude: 2, minLatitude: 48, maxLongitude: 3, maxLatitude: 49)
         )
     }
 
     func test_regionBounds_acrossTheAntimeridian_fallBackToTheWorld() {
-        let region = MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: 0, longitude: 179.5),
-            span: MKCoordinateSpan(latitudeDelta: 1, longitudeDelta: 2)
-        )
+        let viewport = LocationMapViewport(centerLatitude: 0, centerLongitude: 179.5, latitudeDelta: 1,
+                                           longitudeDelta: 2, width: 390, height: 240)
 
-        XCTAssertNil(SharedLocationsMapRegion.bounds(of: region))
+        XCTAssertNil(viewport.bounds)
+    }
+
+    func test_section_drawsOnTheBase_withTheSharedLayers() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let code = AppSourceGuard.stripComments(try String(
+            contentsOf: root.appendingPathComponent("Meeshy/Features/Contacts/SharedLocationsMapSection.swift"), encoding: .utf8))
+        XCTAssertTrue(code.contains("LocationMapCanvas("), "la section dessine sur la base commune")
+        XCTAssertTrue(code.contains("LocationMapPinsLayer("), "avec les épingles et les disques de flou communs")
+        XCTAssertFalse(code.contains("MKCircle"), "plus aucun cercle MapKit à part")
     }
 }
 

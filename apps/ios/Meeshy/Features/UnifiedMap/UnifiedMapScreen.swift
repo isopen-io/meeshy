@@ -269,8 +269,9 @@ struct UnifiedMapStageView: View {
         VStack(spacing: MeeshySpacing.sm) {
             UnifiedMapViewportReader(holder: viewport) { shown in
                 UnifiedMapFloatingButtons(mode: model.publicationMode, style: model.style,
-                                          isLocationRefused: model.isLocationRefused,
-                                          isOnMe: UnifiedMapLocateGlyph.isOnMe(shown, me: model.myPosition),
+                                          locate: LocationMapLocateState.make(
+                                              isRefused: model.isLocationRefused, viewport: shown,
+                                              me: model.myPosition.map { ($0.latitude, $0.longitude) }),
                                           onCycleMode: { cyclePublicationMode() },
                                           onCycleStyle: { model.cycleStyle() }, onLocate: { locate() },
                                           modePresence: presence(.modeButton, isMoving: isMoving),

@@ -90,6 +90,10 @@ struct FocalRowInput: Equatable {
     /// dernier tout court : un groupe qui finit par un sticker ou un emoji garde ses drapeaux. Le fil, qui
     /// connaît les voisins, le pose depuis `MessageGroupFlagCarrier` ; l'aperçu, depuis sa fin de groupe.
     var carriesGroupLanguageFlags = true
+    /// Les messages du bloc que cette rangée coiffe, elle comprise (#24913) : au-delà d'un, Répondre et
+    /// Transférer de la ligne de l'auteur ouvrent un menu à l'appui long. Comparé : un message qui rejoint
+    /// le bloc redessine son en-tête.
+    var authorBlockSize = 1
     let senderId: String
     let senderDisplayName: String
     let senderUsername: String?
@@ -323,6 +327,7 @@ struct FocalRowInput: Equatable {
             && lhs.density == rhs.density
             && lhs.isFirstInGroup == rhs.isFirstInGroup
             && lhs.carriesGroupLanguageFlags == rhs.carriesGroupLanguageFlags
+            && lhs.authorBlockSize == rhs.authorBlockSize
             && lhs.audioHostMessage?.id == rhs.audioHostMessage?.id
             && lhs.audioHostMessage?.attachments.map(\.id) == rhs.audioHostMessage?.attachments.map(\.id)
             && lhs.senderId == rhs.senderId
@@ -559,6 +564,9 @@ struct FocalRowActions {
     /// tels que le menu du message les offre (`FocalAuthorWand.entries`). Vide
     /// hors tête de groupe et hors fil : la baguette ne se monte pas.
     var wandActions: [MessageEditMenuAction] = []
+    /// Le bloc que coiffe la ligne de l'auteur (#24913) : ce que Répondre et Transférer visent au toucher
+    /// et à l'appui long. `nil` hors tête de groupe.
+    var authorBlock: FocalAuthorBlockOffer?
     var onViewStory: ((String) -> Void)?
     var onCallBack: ((String) -> Void)?
 

@@ -79,16 +79,26 @@ final class FocalThreadTighteningTests: XCTestCase {
         XCTAssertEqual(calls, ["imager:m1", "reply:m1", "forward:m1"])
     }
 
-    /// #24827 : la baguette lance « Picture it » d'un toucher, et Répondre et
-    /// Transférer se posent à sa droite — chaque glyphe agit, aucun menu à ouvrir.
+    /// #24827 : la baguette lance « Picture it » d'un toucher. #24913 : Répondre
+    /// et Transférer se posent à sa droite, icône puis légende, séparés d'un point
+    /// central ; leur appui long ouvre le menu du BLOC, jamais celui du message.
     func test_wand_eachEntryIsAOneTapGlyph_thatClaimsTheLongPress() throws {
         let wand = try normalized("Meeshy/Features/Focal/Row/FocalAuthorWand.swift")
         XCTAssertFalse(wand.contains("showsMenuAsPrimaryAction"), "plus de menu : la baguette lance Picture it")
-        XCTAssertTrue(wand.contains("ForEach(actions) { action in"), "Répondre et Transférer à droite de la baguette")
+        XCTAssertTrue(wand.contains("ForEach(FocalAuthorWand.glyphs(of: actions)) { action in"), "la baguette, glyphe seul")
         XCTAssertTrue(wand.contains("Button(action: action.perform)"), "un toucher, une action")
+        XCTAssertTrue(wand.contains("FocalBlockVerbButton(verb: entry.verb, action: entry.action"),
+                      "Répondre et Transférer à droite de la baguette, avec leur légende")
+        XCTAssertTrue(wand.contains("if index > 0 { separator"), "un point central entre Répondre et Transférer")
         XCTAssertTrue(wand.contains("MessageAvatarPressClaim(hasMenu: true, claimant: .wand)"),
                       "l'appui long sur un glyphe n'ouvre pas le menu du message")
         XCTAssertFalse(wand.contains("HapticFeedback"), "aucune haptique au simple toucher")
+    }
+
+    func test_wand_splitsTheWandGlyphFromTheLabelledVerbs() {
+        let entries = FocalAuthorWand.entries(from: primaires(imager: true, reply: true, forward: true))
+        XCTAssertEqual(FocalAuthorWand.glyphs(of: entries).map(\.id), ["imagine"])
+        XCTAssertEqual(FocalAuthorWand.verbs(of: entries).map(\.verb), [.reply, .forward], "Répondre, puis Transférer")
     }
 
     func test_wand_drawsTheWandForPictureIt_andTheVerbSymbolsForTheOthers() {
@@ -101,7 +111,8 @@ final class FocalThreadTighteningTests: XCTestCase {
 
     func test_wand_isWrappedInTheSharedReveal() throws {
         let wand = try normalized("Meeshy/Features/Focal/Row/FocalAuthorWand.swift")
-        XCTAssertTrue(wand.contains("FocalRevealedDetail {"), "même fenêtre que l'heure, les coches et l'icône traduire")
+        XCTAssertTrue(wand.contains("FocalRevealedDetail(isHeld: isMenuOpen) {"),
+                      "même fenêtre que l'heure, les coches et l'icône traduire ; un menu ouvert la retient")
         XCTAssertFalse(wand.contains("ScrollTimePillLaw"), "aucune seconde horloge")
     }
 

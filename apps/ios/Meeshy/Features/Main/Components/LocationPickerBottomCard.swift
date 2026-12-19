@@ -53,7 +53,7 @@ struct LocationPickerBottomCard: View {
                 // `theme.textMuted` (indigo à 40 %) disparaissait sur une
                 // imagerie satellite sombre. `.primary`/`.secondary`
                 // s'adaptent à la vibrance du matériau — c'est déjà ce que
-                // fait `LocationFullscreenView` sur sa propre carte du bas.
+                // fait `LocationPlaceMapScreen` sur sa propre carte du bas.
                 if let title = title {
                     Text(title)
                         .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))

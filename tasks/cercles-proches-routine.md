@@ -3922,3 +3922,22 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   d'inscription vertes). Swift ne compile pas en conteneur : la preuve est `ios.yml` + `sdk-tests.yml` sur la PR.
 - Prochain : la Live Activity de #24709 (lecteur + push APNs `liveactivity`), issue de suivi ; #24710 Android chez
   l'autre branche ; #23359 attend sa décision d'échéance.
+
+## 2026-12-19 — réveil de 13 h 13 UTC (verrou) : un second Bring ne révèle plus au bloqué qu'il a été bloqué (#24869)
+
+- Verrou `claude/cercles-verrou` pris (absent). Aucune PR de la routine ouverte ; #24869 libre (`lot-libre.mjs` : 0).
+- Serveur seul. Après un arrêt silencieux, `settle` effaçait la paire : un second envoi rendait 403 là où un Bring
+  qui sonne rend le MÊME en 200. Une marque `bring:silence:pair:<de>:<vers>` (l'état du Bring, rien de plus que
+  `bring:pair`) est posée avec la marque d'annulation, avant l'effacement ; `sendBring` et `bringAvailability` la
+  servent à l'expéditeur seul jusqu'à `expiresAt`. Retirée si le Bring n'avait pas sonné.
+- Deux passes d'audit adversarial, cinq constats fermés dans le lot : annuler puis renvoyer rend un Bring FANTÔME
+  (201, quota décompté, rien ne sonne) qui réclame la marque d'un seul passage conditionnel (deux renvois concurrents
+  ⇒ 201 puis 200 le même ; un blocage qui l'efface l'emporte) ; l'expéditeur qui bloque à son tour voit l'arrêt
+  ordinaire puis 403 (même si une lecture du blocage tombe) ; la marque se relit sur Redis à l'annulation.
+- Choix fait, à confirmer par Jacques : un destinataire qui DÉBLOQUE dans la fenêtre reçoit le Bring suivant (201
+  neuf, faible signal accepté plutôt qu'une alarme avalée). Restent connus : la latence du fantôme (pas de second
+  jugement), l'horizon `expiresAt` (au-delà, 403), et la chaîne de fantômes sans plafond sous un niveau illimité.
+- Témoins : `bring-renvoi-silencieux-24869.test.ts` (16), un inventaire voisin nomme la nouvelle clé. Suites bring
+  111/111, relations 382/382, tsc passerelle vert, cliquets transverses : seuls rouges = binaires absents (ExifStrip,
+  avif-variants).
+- Prochain : #24876 (courses à la milliseconde) ; #24881 Live Activity ; #23359 attend sa décision d'échéance.

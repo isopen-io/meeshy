@@ -592,7 +592,7 @@ struct BubbleStandardLayout: View {
         }
         .fullScreenCover(item: $fullscreenLocationAttachment) { attachment in
             if let lat = attachment.latitude, let lon = attachment.longitude {
-                LocationFullscreenView(
+                LocationPlaceMapScreen(
                     latitude: lat,
                     longitude: lon,
                     placeName: attachment.originalName.isEmpty ? nil : attachment.originalName,
@@ -605,7 +605,7 @@ struct BubbleStandardLayout: View {
             // Plein écran du lieu `message.location` — mêmes primitives que la
             // branche par pièce jointe ci-dessus, mais avec le nom et
             // l'adresse portés par `SharedPlace`.
-            LocationFullscreenView(
+            LocationPlaceMapScreen(
                 latitude: item.place.latitude,
                 longitude: item.place.longitude,
                 placeName: item.place.name,
