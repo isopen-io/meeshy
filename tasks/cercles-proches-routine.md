@@ -3902,3 +3902,23 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Témoins : `SharedLocationArrivalTest` (5) et trois cas de `PersonLocationCardTest` (Robolectric, prouvés par la CI).
   `jvm-check` relation : 224 témoins, 0 échec.
 - Reste de #24710 : l'émetteur (« Jusqu'à l'arrivée », ETA sur l'appareil) et le Live Update Android 16.
+
+## 2026-12-19 — réveil de 09 h 13 UTC (repris à 10 h 23 à la demande de Jacques) : iOS partage « jusqu'à l'arrivée » (#24709)
+
+- Reprise : #24823 (garde SDK qui ne connaissait pas `arrival`) fusionnée à 10 h 14 par une autre session. Lot pris
+  à la demande de Jacques (« Complète et crée les PRs liées ») : la moitié ÉMETTEUR de #24709 ; #24710 (Android) est
+  tenu par une autre branche (`claude/cercles-arrivee-android`), cédé.
+- SDK : `SharedLocationArrivalEstimate` (entiers arrondis et plafonnés comme le schéma), porté par `SharedLocationFix`
+  et `SharedLocationStartRequest` ; `acceptsArrival` lu sur `/locations/mine`.
+- App : `SharedLocationArrivalTaggingEmitter`, posé devant l'émetteur du mouvement, joint l'ETA MapKit calculée sur
+  l'appareil ; `INVALID` ⇒ le relevé repart sans la clé ; arrivée vécue et précise (relevé vu hors du rayon, précision
+  sous 100 m) ⇒ chaque personne est arrêtée par « Arrêter » (retrait en attente rejoué hors ligne). Le trajet se clôt
+  dès que l'appareil cesse de suivre sa position. Feuille : puce « Jusqu'à l'arrivée » sur `acceptsArrival`, 8 h au
+  plus, note « position exacte seulement ». Sept clés, sept langues.
+- Audit adversarial : deux bloquants (trajet périmé réutilisé ; arrêt raté à l'arrivée jamais rejoué) et trois
+  constats (fausse arrivée, MapKit attendu sous le verrou, aucun recul après échec) corrigés dans le lot. Restent :
+  arrêter TOUT le partage à l'arrivée (lecture du critère de l'issue) et la destination envoyée à Apple par MapKit.
+- `ios-xcodegen-sync.yml` est désactivé : les quatre fichiers neufs sont inscrits au pbxproj à la main (gardes
+  d'inscription vertes). Swift ne compile pas en conteneur : la preuve est `ios.yml` + `sdk-tests.yml` sur la PR.
+- Prochain : la Live Activity de #24709 (lecteur + push APNs `liveactivity`), issue de suivi ; #24710 Android chez
+  l'autre branche ; #23359 attend sa décision d'échéance.
