@@ -26,18 +26,35 @@
  * > CONTIENT ce qu'il journalise ? »** — et elle se répond en lisant la sortie,
  * > jamais la présence de l'appel.
  *
- * Ce témoin mesure les quatre formes en présence, y compris les deux qui
- * PERDENT : les figer est ce qui empêche de les réintroduire en croyant
- * qu'elles marchent. Il ne garde que les formes, pas les sites — l'inventaire
- * des ~967 sites du paquet qui emploient une forme perdante est hors de ce lot
- * et porté par son issue.
+ * ## La réparation est allée à la RACINE, et c'est ce qui a décidé du témoin
+ *
+ * Le premier remède converti onze appels en `logError`. Il était faux sur trois
+ * plans, et l'audit adversarial les a mesurés : il laissait **484 autres appels
+ * muets**, il a **cassé quatre harnais** qui doublent `utils/logger` sans
+ * `logError` (3 suites, 14 témoins rouges — et une cinquième suite VERTE pour
+ * la mauvaise raison, parce qu'elle n'assertait que `statusCode`), et il
+ * **doublait** la ligne là où l'appelant journalise déjà.
+ *
+ * `MeeshyLogger.formatMessage` rend donc désormais une Error au lieu de
+ * `JSON.stringify`, ce qui répare les ~495 sites d'un coup, ne touche aucun
+ * site d'appel et ne casse aucun harnais.
+ *
+ * > **Un défaut qui se répète à N sites se répare à sa racine, ou pas.**
+ * > Corriger les sites qu'un lot touche laisse les autres muets ET fait croire
+ * > la classe fermée.
+ *
+ * Ce témoin mesure donc la forme de PRODUCTION (`logger.error(msg, error)`) en
+ * plus des formes de `logError` et de l'`enhancedLogger`, les deux qui PERDENT
+ * comprises — les figer est ce qui empêche de les réintroduire en croyant
+ * qu'elles marchent. Il garde des FORMES, pas des SITES : l'inventaire des
+ * sites du paquet est porté par #24803.
  *
  * @jest-environment node
  */
 
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 
-import { logError } from '../../utils/logger';
+import { logError, logger } from '../../utils/logger';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 
 const SENTINELLE = 'connect ECONNREFUSED 10.0.0.4:27017';
@@ -102,6 +119,58 @@ describe('ce que chaque forme de journal ÉCRIT vraiment d’une exception', () 
     // C'est le mécanisme exact de `MeeshyLogger.formatMessage`, et la raison
     // pour laquelle `logger.error('…', error)` écrit « {} ».
     expect(JSON.stringify(new Error(SENTINELLE))).toBe('{}');
+  });
+});
+
+describe('la forme de PRODUCTION — `logger.error(message, error)`', () => {
+  let capture: ReturnType<typeof captureLogs>;
+
+  beforeEach(() => {
+    capture = captureLogs();
+  });
+
+  afterEach(() => {
+    capture.restore();
+  });
+
+  /**
+   * C'est la forme que ~495 sites du paquet emploient, et celle que le premier
+   * jet de ce témoin NE MESURAIT PAS : il n'exerçait que `logError`, en lui
+   * passant `console` comme puits. Les deux chemins écrivant sur
+   * `console.error`, l'assertion passait quel que soit l'état de la forme de
+   * production — elle le laissait croire sans le prouver.
+   *
+   * > **Un témoin qui exerce une forme VOISINE de celle de la production
+   * > atteste la voisine.** La question n'est pas « ai-je couvert la fonction ? »
+   * > mais « ai-je appelé ce que le code appelle, comme il l'appelle ? ».
+   */
+  it('écrit le message de l’exception — la ligne que ~495 sites posent', () => {
+    logger.error('[Probe] boom', new Error(SENTINELLE));
+
+    const written = capture.lines();
+    expectSinkSpoke(written);
+    expect(written).toContain('[Probe] boom');
+    expect(written).toContain(SENTINELLE);
+  });
+
+  it('écrit aussi la PILE, pas seulement le message', () => {
+    logger.error('[Probe] boom', new Error(SENTINELLE));
+
+    expect(capture.lines()).toContain('internal-error-detail-reaches-the-log');
+  });
+
+  it('écrit le `code` d’une exception qui en porte un (Prisma, fs, réseau)', () => {
+    const cause = Object.assign(new Error(SENTINELLE), { code: 'P2002' });
+
+    logger.error('[Probe] boom', cause);
+
+    expect(capture.lines()).toContain('[code=P2002]');
+  });
+
+  it('n’a pas changé le rendu d’un objet ORDINAIRE — il reste du JSON', () => {
+    logger.error('[Probe] contexte', { conversationId: 'c-1' });
+
+    expect(capture.lines()).toContain('{"conversationId":"c-1"}');
   });
 });
 

@@ -5,7 +5,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { sendSuccess, sendUnauthorized, sendForbidden, sendBadRequest } from '../../utils/response';
 import { AudioTranslateService, AudioTranslateError } from '../../services/AudioTranslateService';
-import { logError, logger } from '../../utils/logger';
+import { logger } from '../../utils/logger';
 import {
   voiceAnalysisResultSchema,
   voiceComparisonResultSchema,
@@ -34,6 +34,12 @@ function errorResponse(reply: FastifyReply, error: unknown, statusCode: number =
   // est gardé par les SIX appelants, qui journalisent chacun avec le nom de
   // leur route (« [VoiceRoutes] Compare voices error », …). Ne pas en rajouter
   // une ici : ce serait une seconde ligne, moins précise, pour chaque exception.
+  //
+  // Cette phrase a été FAUSSE pendant deux commits : leurs lignes écrivaient
+  // « {} », `JSON.stringify` d'une Error ne rendant ni `message` ni `stack`. La
+  // réparation est allée à la RACINE (`MeeshyLogger.formatMessage`), donc la
+  // phrase est de nouveau vraie — et elle l'est pour les ~495 appels de cette
+  // forme dans le paquet, pas seulement pour ces six-ci.
   return reply.status(statusCode).send({
     success: false,
     error: 'INTERNAL_ERROR',
@@ -127,7 +133,7 @@ export function registerAnalysisRoutes(
 
       return sendSuccess(reply, result);
     } catch (error) {
-      logError(logger, '[VoiceRoutes] Analyze voice error:', error);
+      logger.error('[VoiceRoutes] Analyze voice error:', error);
       return errorResponse(reply, error);
     }
   });
@@ -203,7 +209,7 @@ export function registerAnalysisRoutes(
 
       return sendSuccess(reply, result);
     } catch (error) {
-      logError(logger, '[VoiceRoutes] Compare voices error:', error);
+      logger.error('[VoiceRoutes] Compare voices error:', error);
       return errorResponse(reply, error);
     }
   });
@@ -313,7 +319,7 @@ export function registerAnalysisRoutes(
 
       return sendSuccess(reply, result, { statusCode: 201 });
     } catch (error) {
-      logError(logger, '[VoiceRoutes] Submit feedback error:', error);
+      logger.error('[VoiceRoutes] Submit feedback error:', error);
       return errorResponse(reply, error);
     }
   });
@@ -410,7 +416,7 @@ export function registerAnalysisRoutes(
 
       return sendSuccess(reply, result);
     } catch (error) {
-      logError(logger, '[VoiceRoutes] Get history error:', error);
+      logger.error('[VoiceRoutes] Get history error:', error);
       return errorResponse(reply, error);
     }
   });
@@ -471,7 +477,7 @@ export function registerAnalysisRoutes(
       const result = await audioTranslateService.getSystemMetrics(userId);
       return sendSuccess(reply, result);
     } catch (error) {
-      logError(logger, '[VoiceRoutes] Get metrics error:', error);
+      logger.error('[VoiceRoutes] Get metrics error:', error);
       return errorResponse(reply, error);
     }
   });
@@ -522,7 +528,7 @@ export function registerAnalysisRoutes(
       const result = await audioTranslateService.getSupportedLanguages();
       return sendSuccess(reply, result);
     } catch (error) {
-      logError(logger, '[VoiceRoutes] Get languages error:', error);
+      logger.error('[VoiceRoutes] Get languages error:', error);
       return errorResponse(reply, error);
     }
   });

@@ -8,7 +8,7 @@ import { AudioTranslateService, AudioTranslateError } from '../../services/Audio
 import { MessageTranslationService } from '../../services/message-translation/MessageTranslationService';
 import { resolveAttachmentReadVerdict, denyAttachmentRead } from '../../services/attachments/attachmentReadVerdict';
 import { gatedVoiceClone } from '../../services/voice-cloning-gate';
-import { logError, logger } from '../../utils/logger';
+import { logger } from '../../utils/logger';
 import { sendSuccess, sendError, sendInternalError, sendNotFound, sendUnauthorized, sendBadRequest } from '../../utils/response';
 import { toServedJob, toCancelOutcome, isTranslatorNotFound } from './servedJob';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
@@ -81,11 +81,13 @@ function errorResponse(reply: FastifyReply, error: unknown) {
   // #24770 — la JUMELLE d'`errorResponse` de `routes/voice/analysis.ts`, même
   // nom, même rôle, même branche « exception inattendue », répertoire voisin.
   // Elle servait le texte de l'exception à CINQ routes authentifiées, et le
-  // premier jet du lot ne l'a pas vue : il a corrigé une des deux moitiés sans
-  // demander si l'autre existait. Le détail part au journal par `logError`,
-  // qui sérialise la cause en CHAÎNE — `logger.error(msg, error)` écrirait
-  // « {} », `JSON.stringify` d'une Error ne rendant ni `message` ni `stack`.
-  logError(logger, '[VoiceRoutes] Unexpected error', error);
+  // premier jet du lot ne l'a pas vue : il a corrigé une moitié sans demander
+  // si l'autre existait.
+  //
+  // Aucune ligne de journal ici : les cinq appelants en posent une, avec le nom
+  // de LEUR route, et elle porte le détail depuis que `formatMessage` rend une
+  // Error au lieu de « {} ». En ajouter une seconde, moins précise, est ce que
+  // le commentaire jumeau de `routes/voice/analysis.ts` interdit.
   return sendError(reply, 500, 'INTERNAL_ERROR', { message: 'Internal server error' });
 }
 
@@ -286,7 +288,7 @@ export function registerTranslationRoutes(
         translatedAudios: []
       });
     } catch (error) {
-      logError(logger, '[VoiceRoutes] Translate error:', error);
+      logger.error('[VoiceRoutes] Translate error:', error);
       return errorResponse(reply, error);
     }
   });
@@ -469,7 +471,7 @@ export function registerTranslationRoutes(
         attachment: result.attachment
       }, { statusCode: 202 });
     } catch (error) {
-      logError(logger, '[VoiceRoutes] Translate async error:', error);
+      logger.error('[VoiceRoutes] Translate async error:', error);
       return errorResponse(reply, error);
     }
   });
@@ -532,7 +534,7 @@ export function registerTranslationRoutes(
       const result = await audioTranslateService.getJobStatus(userId, jobId);
       return sendSuccess(reply, toServedJob(result, jobId));
     } catch (error) {
-      logError(logger, '[VoiceRoutes] Get job status error:', error);
+      logger.error('[VoiceRoutes] Get job status error:', error);
       return errorResponse(reply, error);
     }
   });
@@ -608,7 +610,7 @@ export function registerTranslationRoutes(
       }
       return sendSuccess(reply, outcome.served);
     } catch (error) {
-      logError(logger, '[VoiceRoutes] Cancel job error:', error);
+      logger.error('[VoiceRoutes] Cancel job error:', error);
       return errorResponse(reply, error);
     }
   });
@@ -815,7 +817,7 @@ export function registerTranslationRoutes(
         translatedAudios: []
       });
     } catch (error) {
-      logError(logger, '[VoiceRoutes] Transcribe error:', error);
+      logger.error('[VoiceRoutes] Transcribe error:', error);
       return errorResponse(reply, error);
     }
   });
