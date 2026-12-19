@@ -21,12 +21,20 @@ const ALICE = 'a1'.repeat(12);
 const BOB = 'b2'.repeat(12);
 const CONVERSATION = 'f6'.repeat(12);
 const CLEAR_CONVERSATION = 'f7'.repeat(12);
+const MALLORY = 'e5'.repeat(12);
 const ALICE_SESSION = 'c3'.repeat(12);
+const MALLORY_SESSION = 'ee'.repeat(12);
 const NOW = new Date('2026-12-19T12:00:00.000Z');
 
 type Device = { readonly userId: string; readonly deviceId: number; readonly registrationId: number; readonly capabilities?: readonly string[] };
 
 const CAPABLE = [E2EE_LIVE_LOCATION_CAPABILITY];
+
+const sessionOf = (userId: string, deviceId: number, registrationId: number): string => {
+  if (userId === ALICE && deviceId === 1) return ALICE_SESSION;
+  if (userId === MALLORY) return MALLORY_SESSION;
+  return `${deviceId}${registrationId}`.padEnd(24, '0');
+};
 
 function seeded(options: { readonly devices?: readonly Device[]; readonly blocked?: boolean } = {}) {
   const store = createFakeE2EEStore();
@@ -40,7 +48,7 @@ function seeded(options: { readonly devices?: readonly Device[]; readonly blocke
       userId,
       deviceId,
       registrationId,
-      sessionId: userId === ALICE && deviceId === 1 ? ALICE_SESSION : `${deviceId}${registrationId}`.padEnd(24, '0'),
+      sessionId: sessionOf(userId, deviceId, registrationId),
       identityKey: 'ik',
       platform: 'ios',
       ...(capabilities === undefined ? {} : { capabilities: [...capabilities] }),
@@ -203,5 +211,57 @@ describe('un signal transitoire', () => {
     expect(sesame.mismatch?.missing).toEqual([{ userId: ALICE, deviceId: 2 }]);
     expect([block.status, block.code]).toEqual([403, E2EE_ERROR_CODES.SIGNAL_FORBIDDEN]);
     expect([...clear.delivered, ...blocked.delivered]).toHaveLength(0);
+  });
+
+  it('refuse 403 un non-membre, même quand il adresse exactement les appareils des membres', async () => {
+    const { relay, delivered } = seeded({
+      devices: [
+        { userId: ALICE, deviceId: 1, registrationId: 101, capabilities: CAPABLE },
+        { userId: ALICE, deviceId: 2, registrationId: 102, capabilities: CAPABLE },
+        { userId: BOB, deviceId: 1, registrationId: 201, capabilities: CAPABLE },
+        { userId: MALLORY, deviceId: 1, registrationId: 301, capabilities: CAPABLE },
+      ],
+    });
+
+    const error = await refusalOf(
+      relay.relay({
+        conversationId: CONVERSATION,
+        senderUserId: MALLORY,
+        sessionId: MALLORY_SESSION,
+        request: transient({ envelopes: [envelope(ALICE, 1, 101), envelope(ALICE, 2, 102), envelope(BOB, 1, 201)] }),
+      }),
+    );
+
+    expect([error.status, error.code]).toEqual([403, E2EE_ERROR_CODES.SIGNAL_FORBIDDEN]);
+    expect(delivered).toHaveLength(0);
+  });
+
+  it('refuse 403 un point vers une conversation fermée', async () => {
+    const { store, relay, delivered } = seeded();
+    const conversation = store.collections.Conversation.rows.find((row) => row.id === CONVERSATION);
+    if (conversation) conversation.closedAt = new Date();
+
+    const error = await refusalOf(send(relay, transient()));
+
+    expect([error.status, error.code]).toEqual([403, E2EE_ERROR_CODES.SIGNAL_FORBIDDEN]);
+    expect(delivered).toHaveLength(0);
+  });
+
+  it('refuse 403 un appareil émetteur que la session ne lie pas', async () => {
+    const { relay, delivered } = seeded();
+
+    const error = await refusalOf(relay.relay({ conversationId: CONVERSATION, senderUserId: ALICE, sessionId: 'ab'.repeat(12), request: transient() }));
+
+    expect([error.status, error.code]).toEqual([403, E2EE_ERROR_CODES.DEVICE_NOT_BOUND]);
+    expect(delivered).toHaveLength(0);
+  });
+
+  it('un point admis ne réveille personne', async () => {
+    const { relay, delivered, woken } = seeded();
+
+    await send(relay, transient());
+
+    expect(delivered).toHaveLength(2);
+    expect(woken).toEqual([]);
   });
 });

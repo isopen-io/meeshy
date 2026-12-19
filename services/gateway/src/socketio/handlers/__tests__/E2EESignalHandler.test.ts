@@ -7,9 +7,11 @@ import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { E2EESignalAck } from '@meeshy/shared/types/e2ee-signals';
 import { createE2EESignalRelay } from '../../../services/e2ee/E2EESignalRelay';
 import { createFakeE2EEStore } from '../../../services/e2ee/__tests__/fake-e2ee-store';
+import { getSocketRateLimiter } from '../../../utils/socket-rate-limiter';
 import {
   E2EE_SIGNAL_SOCKET_RATE_LIMIT,
   E2EE_TRANSIENT_SIGNAL_SOCKET_RATE_LIMIT,
+  e2eeSignalHandlerDeps,
   handleE2EESignal,
   listenE2EESignals,
   type SignalCaller,
@@ -122,5 +124,21 @@ describe('e2ee:send-signal', () => {
 
     expect(ack).toMatchObject({ success: true, data: { envelopes: 1, delivery: 'transient' } });
     expect(store.collections.MessageEnvelope.rows).toHaveLength(0);
+  });
+
+  it('le câblage de production choisit le seau par la remise', async () => {
+    const { store } = seeded();
+    const limiter = getSocketRateLimiter();
+    const checkLimit = jest.spyOn(limiter, 'checkLimit').mockResolvedValue(true);
+    const deps = e2eeSignalHandlerDeps({ prisma: store.prisma as never, socketToUser: new Map(), connectedUsers: new Map() });
+
+    await deps.withinRate?.(ALICE, 'transient');
+    await deps.withinRate?.(ALICE, 'stored');
+
+    expect(checkLimit.mock.calls).toEqual([
+      [ALICE, E2EE_TRANSIENT_SIGNAL_SOCKET_RATE_LIMIT],
+      [ALICE, E2EE_SIGNAL_SOCKET_RATE_LIMIT],
+    ]);
+    checkLimit.mockRestore();
   });
 });
