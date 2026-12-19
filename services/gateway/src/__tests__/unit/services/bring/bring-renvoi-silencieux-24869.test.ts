@@ -45,6 +45,11 @@ async function silencedByBlock() {
 const withoutId = (outcome: Awaited<ReturnType<typeof sendBring>>, bringId: string) =>
   outcome.ok ? { ...outcome, data: { ...outcome.data, bringId: outcome.data.bringId === bringId ? 'LE-MÊME' : outcome.data.bringId } } : outcome;
 
+/** Une marque PRISE (`{ taken: … }`, #24876) est inerte : elle ne sert plus rien, à personne, et expire. */
+const liveSilence = (store: Map<string, string>) => [...store.entries()]
+  .filter(([k, v]) => k.startsWith('bring:silence:') && !('taken' in (JSON.parse(v) as object)))
+  .map(([k]) => k);
+
 describe('#24869 — un second envoi ne révèle pas le Bring arrêté en silence', () => {
   it('bloqué par le destinataire : le second envoi rend le MÊME Bring en 200, comme à l’ordinaire, sans resonner', async () => {
     const ordinary = await ringing();
@@ -142,7 +147,7 @@ describe('#24869 — un second envoi ne révèle pas le Bring arrêté en silenc
     };
 
     expect(await sendBring(racing, MOI, AUTRE)).toMatchObject({ ok: false, status: 403 });
-    expect([...w.cache.store.keys()].filter((k) => k.startsWith('bring:silence:'))).toEqual([]);
+    expect(liveSilence(w.cache.store)).toEqual([]);
   });
 
   it('un blocage dont une lecture tombe retire quand même les marques de celui qui bloque', async () => {
@@ -175,7 +180,7 @@ describe('#24869 — un second envoi ne révèle pas le Bring arrêté en silenc
     expect(toMe(silenced.emits)).toEqual(toMe(ordinary.emits));
     expect(toMe(silenced.emits)).toEqual([`user:${MOI}:bring:stopped`]);
     expect(await sendBring(silenced.deps, MOI, AUTRE)).toMatchObject({ ok: false, status: 403 });
-    expect([...silenced.cache.store.keys()].filter((k) => k.startsWith('bring:silence:'))).toEqual([]);
+    expect(liveSilence(silenced.cache.store)).toEqual([]);
   });
 
   it('un destinataire qui DÉBLOQUE dans la fenêtre reçoit le Bring suivant : une alarme ne s’avale pas en silence', async () => {
