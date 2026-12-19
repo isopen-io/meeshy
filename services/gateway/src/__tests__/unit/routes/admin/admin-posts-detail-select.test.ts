@@ -80,7 +80,7 @@ describe('GET /admin/posts/:postId — select explicite à la racine (#4166 crit
     await app.close();
   });
 
-  it('le select couvre les 42 colonnes scalaires ACTUELLES de Post — rien de servi ne disparaît', async () => {
+  it('le select couvre les colonnes scalaires de Post — sauf la liste des spectateurs `storyViews` (#24846)', async () => {
     const prisma = makeMockPrisma();
     const app = buildApp(prisma);
     await app.ready();
@@ -97,7 +97,6 @@ describe('GET /admin/posts/:postId — select explicite à la racine (#4166 crit
       translations: true,
       storyEffects: true,
       reactions: true,
-      storyViews: true,
       postOpenCount: true,
       qualifiedViewCount: true,
       playCount: true,
@@ -105,9 +104,10 @@ describe('GET /admin/posts/:postId — select explicite à la racine (#4166 crit
       contentEditedAt: true,
       updatedAt: true,
     });
+    expect(call.select).not.toHaveProperty('storyViews');
   });
 
-  it('les relations comments/views portent chacune leur propre take (bornées, comme avant #4166)', async () => {
+  it('comments porte son propre take ; la relation views n’est plus chargée (#24846 — elle a sa route auditée)', async () => {
     const prisma = makeMockPrisma();
     const app = buildApp(prisma);
     await app.ready();
@@ -115,10 +115,10 @@ describe('GET /admin/posts/:postId — select explicite à la racine (#4166 crit
     await app.inject({ method: 'GET', url: `/posts/${VALID_ID}` });
 
     const call = prisma.post.findUnique.mock.calls[0][0] as {
-      select: { comments: { take: number }; views: { take: number } };
+      select: { comments: { take: number } };
     };
     expect(call.select.comments.take).toBe(50);
-    expect(call.select.views.take).toBe(50);
+    expect(call.select).not.toHaveProperty('views');
   });
 
   it('media/author/repostOf/community/_count restent des relations SELECTionnées, identiques à avant', async () => {

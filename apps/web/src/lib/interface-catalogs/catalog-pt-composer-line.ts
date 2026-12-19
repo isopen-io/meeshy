@@ -33,6 +33,7 @@ const ptComposerLine = {
   'composer.line.plus.hold': 'Toque longo ou Shift+F10: a câmara',
   'composer.line.sticker': 'Emojis e stickers',
   'composer.line.sticker.hold': 'Toque longo ou Shift+F10: emojis em tamanho grande',
+  'composer.line.send.scale': 'Deslize para cima ou baixo: enviar maior ou menor (Shift+↑, Shift+↓)',
   'composer.line.mic.hold': 'Mantenha para gravar, solte para enviar, deslize para cancelar; toque para gravar sem segurar',
   'composer.line.recording.placeholder': 'Escrever…',
   'composer.line.pending': 'Uma mensagem à espera',

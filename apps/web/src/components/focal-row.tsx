@@ -58,6 +58,7 @@ import { linkRenderingOf } from '@/lib/view/sender-links';
 import { callNoticeTarget } from '@/lib/calls/call-notice';
 import { Badges, Check, EditedMark, ExternalOriginMark, Quote, reactionEntries, RowQuote } from './message-blocks';
 import { carriesExternalOrigin } from '@/lib/view/content-origin';
+import { messageTextScaleStyle } from '@/lib/view/message-text-scale';
 import { FailedSendBand } from './failed-send-band';
 
 const defaultNow = (): number => Date.now();
@@ -569,7 +570,7 @@ export const FocalRow = memo(function FocalRow({
               text={text}
               lang={rendered.language}
               className="text-bubble leading-[1.35] whitespace-pre-wrap"
-              style={{ color: 'var(--color-ios-ink)' }}
+              style={{ color: 'var(--color-ios-ink)', ...messageTextScaleStyle(message.effectFlags) }}
               mentions={message.validatedMentions}
               trackingLinks={message.trackingLinks}
               links={links}

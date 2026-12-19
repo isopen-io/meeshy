@@ -7,6 +7,7 @@ import { UnifiedAuthRequest } from '../../middleware/auth';
 import { createSoundRouteRateLimitConfig } from '../../middleware/rate-limiter';
 import { authorSelect, NOT_DELETED } from '../../services/posts/postIncludes';
 import { loadSoundStats, EMPTY_SOUND_STATS, type SoundStats } from '../../services/posts/soundStats';
+import { withViewStatsFor } from '../../services/posts/viewStats';
 import { NOT_MUTED_WHERE, NOT_DELETED_SOUND_WHERE } from '../../services/posts/soundFormats';
 import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendForbidden, sendError } from '../../utils/response';
 import { depreciee } from '../../utils/deprecation';
@@ -127,9 +128,9 @@ export type SoundPostsFeedResult = {
 export async function chargerPostsParSon(
   prisma: PrismaClient,
   soundId: string,
-  params: { cursor?: string; limit: number },
+  params: { cursor?: string; limit: number; readonly viewerId: string | undefined },
 ): Promise<SoundPostsFeedResult> {
-  const { cursor, limit } = params;
+  const { cursor, limit, viewerId } = params;
   if (await sonRetireDeLaBibliotheque(prisma, soundId)) {
     return { data: [], pagination: { limit, hasMore: false, nextCursor: null } };
   }
@@ -158,7 +159,7 @@ export async function chargerPostsParSon(
   const LOTS_MAX = 5;
   const now = new Date();
 
-  const servis: Array<{ readonly post: unknown; readonly usageCreatedAt: Date }> = [];
+  const servis: Array<{ readonly post: object; readonly usageCreatedAt: Date }> = [];
   const postsDejaVus = new Set<string>();
   let curseurCourant = cursor;
   let lotsLus = 0;
@@ -229,7 +230,9 @@ export async function chargerPostsParSon(
       : curseurCourant ?? null;
 
   return {
-    data: page.map((s) => s.post),
+    // #24775 — la page d'un son ne passe pas par `withMentions` : elle sert sa
+    // propre projection, et ses compteurs de lecture suivent la même loi.
+    data: page.map((s) => withViewStatsFor(s.post, viewerId)),
     pagination: { limit, hasMore, nextCursor },
   };
 }
@@ -327,7 +330,7 @@ export function registerSoundRoutes(fastify: FastifyInstance, prisma: PrismaClie
     // Deux requêtes pour TOUTE la page — cf. `soundStats.ts`. « Mes sons » en a
     // autant besoin que « Tendances » : sans titre, ces compteurs sont une part
     // de ce qui distingue deux lignes datées du même jour.
-    const stats = await loadSoundStats(prisma, page.map((s) => s.id));
+    const stats = await loadSoundStats(prisma, page.map((s) => s.id), { viewerId: ctx.registeredUser.id });
 
     return sendSuccess(reply, page.map((s) => toDTO(s as unknown as Record<string, unknown>, stats.get(s.id))), {
       pagination: { limit, hasMore, nextCursor: hasMore && last?.createdAt ? last.createdAt.toISOString() : null },
@@ -364,7 +367,7 @@ export function registerSoundRoutes(fastify: FastifyInstance, prisma: PrismaClie
     if ((sound as { deletedAt?: Date | null }).deletedAt) {
       return sendError(reply, 410, 'Sound was removed from the library', { code: 'SOUND_DELETED' });
     }
-    const stats = await loadSoundStats(prisma, [request.params.id]);
+    const stats = await loadSoundStats(prisma, [request.params.id], { viewerId: ctx.registeredUser.id });
     return sendSuccess(reply, toDTO(s, stats.get(request.params.id)));
   });
 
@@ -401,7 +404,7 @@ export function registerSoundRoutes(fastify: FastifyInstance, prisma: PrismaClie
     // Les compteurs repartent avec la réponse : le client remplace la ligne EN
     // PLACE après un renommage, donc un DTO sans eux ferait retomber « 12
     // utilisations · 340 lectures » à 0/0 sous les yeux de l'auteur.
-    const stats = await loadSoundStats(prisma, [request.params.id]);
+    const stats = await loadSoundStats(prisma, [request.params.id], { viewerId: ctx.registeredUser.id });
     return sendSuccess(reply, toDTO(updated as unknown as Record<string, unknown>, stats.get(request.params.id)));
   });
 
@@ -456,7 +459,7 @@ export function registerSoundRoutes(fastify: FastifyInstance, prisma: PrismaClie
       await completeModeratedSoundRemoval(prisma, { actorUserId: actor.id, authorUserId: sound.uploaderId, soundId: sound.id, reason: moderationReasonOf(request.body) });
     }
 
-    const stats = await loadSoundStats(prisma, [request.params.id]);
+    const stats = await loadSoundStats(prisma, [request.params.id], { viewerId: ctx.registeredUser.id });
     return sendSuccess(reply, {
       id: sound.id,
       deletedAt: deletedAt ? deletedAt.toISOString() : null,
@@ -491,7 +494,7 @@ export function registerSoundRoutes(fastify: FastifyInstance, prisma: PrismaClie
     if (!parsed.success) return sendBadRequest(reply, 'Invalid query parameters', { code: 'VALIDATION_ERROR' });
     const { cursor, limit } = parsed.data;
 
-    const resultat = await chargerPostsParSon(prisma, request.params.id, { cursor, limit });
+    const resultat = await chargerPostsParSon(prisma, request.params.id, { cursor, limit, viewerId: ctx.registeredUser.id });
     const page = rankedListingPage(resultat, 'sound');
     return await sendSurfaceSuccess(fastify, request, reply, 'feed', page.data, { pagination: page.pagination, meta: page.meta });
   });

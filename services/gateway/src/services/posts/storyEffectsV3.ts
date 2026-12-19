@@ -692,6 +692,8 @@ export type WireReader = {
   readonly broadcast?: boolean;
   /** #16894 — ceux qu'un blocage sépare du lecteur : leur contenu ne voyage pas dans un post servi (`separatedCompanions.ts`). */
   readonly separatedUserIds?: ReadonlySet<string>;
+  /** #24775 — le compte qui lit. Absent : personne, et les compteurs de lecture partent muets (`viewStats.ts`). */
+  readonly viewerId?: string;
 };
 
 export const WIRE_BROADCAST: WireReader = { broadcast: true };
@@ -730,11 +732,16 @@ export function parseCanvasCaps(header: unknown): number | undefined {
 
 export function wireReaderFromRequest(request: {
   readonly headers: { readonly [name: string]: unknown };
-  readonly authContext?: { readonly userLanguage?: string };
+  readonly authContext?: {
+    readonly userLanguage?: string;
+    readonly registeredUser?: { readonly id?: string } | null;
+  } | null;
 }): WireReader {
+  const viewerId = request.authContext?.registeredUser?.id;
   return {
     canvasCaps: parseCanvasCaps(request.headers['x-canvas-caps']),
     readerLanguage: request.authContext?.userLanguage,
+    ...(viewerId ? { viewerId } : {}),
   };
 }
 

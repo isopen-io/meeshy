@@ -741,3 +741,39 @@ describe('contexte de listing des scopes hashtag/sound/nearby et de leurs routes
     await app.close();
   });
 });
+
+// ─── #24775 — la page d'un son ne sert les vues qu'à leur auteur ─────────────
+
+describe('scope=sound — les compteurs de lecture ne partent qu’à l’auteur (#24775)', () => {
+  const SOUND_ID = 'dddddddddddddddddddddddd';
+  const MIEN_PUBLIC_ID = 'ffffffffffffffffffffffff';
+
+  // La projection réelle de la page d'un son ne lit PAS `authorId` : l'auteur
+  // s'y trouve par `author.id`. Les fixtures portent les deux, comme le double
+  // (qui ignore le `select`) les rendrait.
+  const posts = (): FakePost[] => [
+    { id: PUBLIC_POST_ID, authorId: OTHER_USER_ID, visibility: 'PUBLIC', type: 'REEL', deletedAt: null, content: 'à autrui', createdAt: NOW, likeCount: 3, viewCount: 41, author: { id: OTHER_USER_ID } } as FakePost,
+    { id: MIEN_PUBLIC_ID, authorId: VIEWER_ID, visibility: 'PUBLIC', type: 'REEL', deletedAt: null, content: 'à moi', createdAt: NOW, likeCount: 2, viewCount: 17, author: { id: VIEWER_ID } } as FakePost,
+  ];
+
+  it.each([
+    ['l’adresse du scope', `/social/posts?scope=sound&soundId=${SOUND_ID}`],
+    ['l’adresse historique', `/sounds/${SOUND_ID}/posts`],
+  ])('%s : le réel d’autrui part avec ses vues à zéro et ses j’aime intacts ; le sien, avec ses vues', async (_adresse, url) => {
+    const { app } = await buildApp({
+      posts: posts(),
+      usagesBySoundId: new Map([[SOUND_ID, [
+        { postId: PUBLIC_POST_ID, createdAt: NOW },
+        { postId: MIEN_PUBLIC_ID, createdAt: NOW },
+      ]]]),
+    });
+
+    const res = await app.inject({ method: 'GET', url });
+
+    expect(res.statusCode).toBe(200);
+    const parId = new Map(res.json().data.map((p: any) => [p.id, p]));
+    expect(parId.get(PUBLIC_POST_ID)).toMatchObject({ viewCount: 0, likeCount: 3 });
+    expect(parId.get(MIEN_PUBLIC_ID)).toMatchObject({ viewCount: 17, likeCount: 2 });
+    await app.close();
+  });
+});
