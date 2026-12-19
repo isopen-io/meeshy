@@ -617,10 +617,6 @@ const PENDING_CLIENT_ENTRIES = {
   // le SDK et l'app iOS (§ 10, lots 3 et 4), portés par #18906.
   'E2EeEndpoint.devicesSelfVerifications': { issue: 18906, reason: 'POST|GET /e2ee/devices/self/verifications — déposer et relire les messages de comparaison, appelés par le SDK iOS de la confirmation par code' },
   'E2EeEndpoint.devicesSelfVerificationsAck': { issue: 18906, reason: 'POST /e2ee/devices/self/verifications/ack — accuser les messages de comparaison lus, même lot iOS' },
-  // Le partage de position en direct chiffré (#24660) : la passerelle relaie les points scellés et annonce sa
-  // capacité avant que le SDK iOS ne scelle par Sender Key (lot 3b de #24660).
-  'E2EeEndpoint.conversationsByConversationIdLiveLocationPoints': { issue: 24660, reason: 'POST /e2ee/conversations/:conversationId/live-location/points — le relais sans stockage des points de position scellés par Sender Key' },
-  'E2EeEndpoint.relayFeatures': { issue: 24660, reason: 'GET /e2ee/relay-features — la sonde qui dit au SDK si la passerelle relaie les points de position chiffrés' },
   // Fermer une SÉLECTION de sessions (#21181, chapeau #21178) : la passerelle sert les deux routes avant le lot iOS
   // (#21185) ; la sélection d'un membre côté équipe vit d'abord à la console web (#21183).
   'AuthEndpoint.sessionsRevoke': { issue: 21185, reason: 'POST /auth/sessions/revoke — fermer les sessions cochées de son compte (iOS)' },
@@ -654,11 +650,7 @@ const PENDING_CLIENT_ENTRIES = {
   // (`apps/web/src/lib/api/admin-rate-limits.ts`), aucun écran iOS ne l'expose — même régime que les entrées
   // `AdminEndpoint` de la référence et que `AdminEndpoint.usersByUserIdSessionsRevoke` ci-dessus.
   'AdminEndpoint.rateLimitsReset': { issue: 24173, reason: 'POST /admin/rate-limits/reset — remettre à zéro les limites de toute l’application, console web seulement' },
-  'AdminEndpoint.rateLimitsUsersByUserIdReset': { issue: 24173, reason: 'POST /admin/rate-limits/users/:userId/reset — remettre à zéro les limites d’un compte, console web seulement' },  // La position en direct d'une conversation chiffrée de bout en bout (#24660, lot passerelle seul fusionné par
-  // #24946) : la passerelle relaie le point scellé et annonce ce qu'elle sait relayer ; l'appelant iOS arrive avec
-  // le lot client de la même issue.
-  'E2EeEndpoint.conversationsByConversationIdLiveLocationPoints': { issue: 24660, reason: 'POST /e2ee/conversations/:conversationId/live-location/points — le point scellé d’une position en direct, lot client iOS' },
-  'E2EeEndpoint.relayFeatures': { issue: 24660, reason: 'GET /e2ee/relay-features — ce que la passerelle sait relayer en chiffré, lot client iOS' },
+  'AdminEndpoint.rateLimitsUsersByUserIdReset': { issue: 24173, reason: 'POST /admin/rate-limits/users/:userId/reset — remettre à zéro les limites d’un compte, console web seulement' },
 };
 
 // 326 -> 325 (#20649) : `MeEndpoint.gamePhotoMomentsPresented` gagne son appelant iOS (l'accusé d'une invitation

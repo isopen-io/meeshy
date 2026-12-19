@@ -69,7 +69,6 @@ const SANS_LECTEUR: ReadonlyMap<string, string> = new Map([
   ['friend-request:updated', "ÉMIS — `FriendRequestMessageTranslationService` (via `friend-requests-core.ts`) vers la SEULE room du destinataire quand le mot d'une demande vient d'être traduit (#19361), sans contenu. Lecteurs : la liste des demandes reçues (#18857), qui relit la demande ; d'ici là la relecture manuelle suffit."],
   ['call:peer-reconnecting', "ÉMIS — `relayPeerReconnecting` (`socketio/call-peer-reconnection.ts`) vers la room de l'appel, émetteur exclu, quand un participant actif émet `call:reconnecting` et que le serveur admet la transition (#24471). Lecteurs : iOS d'abord (#24591, la référence), puis ses miroirs ; d'ici là chaque client attend la fin de la grâce comme avant."],
   ['call:peer-reconnected', "ÉMIS — `relayPeerReconnected` (`socketio/call-peer-reconnection.ts`), la fin du précédent, sur `call:reconnected` admis (#24471). Lecteurs : iOS d'abord (#24591), puis ses miroirs."],
-  ['e2ee:live-location-point', 'ÉMIS — `deliverLiveLocationPoints` (`envelope-delivery.ts`) vers la room de chaque génération CAPABLE (`live-location-v1`), sans rangement ni réveil (#24660). Lecteurs : lots clients 3 (SDK), 4 (iOS) et 5 (web, Android) de #24660 ; un client ne s\'abonne qu\'après avoir déclaré la capacité, donc rien n\'est émis vers lui avant.'],
   ['e2ee:own-device-retired', 'ÉMIS — `own-device-announcements.ts` au retrait d\'une génération (#19156). Lecteurs : lots clients 4, 5 et 6.'],
 ]);
 
