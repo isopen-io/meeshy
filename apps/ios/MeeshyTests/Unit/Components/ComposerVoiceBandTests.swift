@@ -255,6 +255,13 @@ final class ComposerVoiceBandTests: XCTestCase {
         XCTAssertTrue(band.contains("ComposerRecordingTimer("), "le compteur est au centre")
     }
 
+    func test_counter_hasOneBlinkingDot_andTheGaugeSpansTheBand() throws {
+        let band = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.bandPath))
+        XCTAssertTrue(band.contains("showsDot: false, showsGauge: false"), "le compteur ne porte plus un second point ni sa petite jauge")
+        XCTAssertTrue(band.contains(".repeatForever(autoreverses: true), value: dimmed)"), "le grand point rouge est celui qui clignote")
+        XCTAssertTrue(band.contains("ComposerVoiceProgress("), "la jauge du plafond court d'un bord à l'autre de la pastille")
+    }
+
     func test_bar_sendsTheTakeWithItsText_andRefusesUnderTheMinimum() throws {
         let send = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.sendPath))
         XCTAssertTrue(send.contains("ComposerVoiceBandLaw.outlasts(duration: effectiveDuration) ? sendRecording() : HapticFeedback.error()"),
