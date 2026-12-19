@@ -59,12 +59,6 @@ nonisolated enum ShareMyLocationDurationChips {
 
     static func title(of term: SharedLocationShareTerm, locale: Locale) -> String {
         guard case .bounded(let duration) = term else { return "∞" }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.locale = locale
-        let formatter = DateComponentsFormatter()
-        formatter.calendar = calendar
-        formatter.unitsStyle = .abbreviated
-        formatter.allowedUnits = [.hour]
-        return formatter.string(from: duration.interval) ?? String(duration.rawValue / 60)
+        return MediaFormat.duration(duration.interval, style: .approximateAbbreviated, locale: locale)
     }
 }
