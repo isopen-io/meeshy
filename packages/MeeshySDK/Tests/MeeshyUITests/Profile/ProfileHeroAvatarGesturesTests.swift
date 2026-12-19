@@ -60,13 +60,13 @@ final class ProfileHeroAvatarGesturesTests: XCTestCase {
         XCTAssertEqual(muted.menu, [])
     }
 
-    func test_menuNeverOffersTheStoryTwice() {
+    @MainActor func test_menuNeverOffersTheStoryTwice() {
         let menu = gestures(ring: .unread).menu
         XCTAssertEqual(menu.filter { $0 == .story }.count, 1)
         XCTAssertEqual(Set(menu.map(\.label)).count, menu.count)
     }
 
-    func test_storyEntry_sharesTheAvatarStoryLabel_soOneGestureHasOneWord() {
+    @MainActor func test_storyEntry_sharesTheAvatarStoryLabel_soOneGestureHasOneWord() {
         XCTAssertEqual(ProfileHeroAvatarGesture.story.label,
                        String(localized: "avatar.menu.view_story", defaultValue: "Voir la story", bundle: .module))
         XCTAssertNotEqual(ProfileHeroAvatarGesture.photo.label,

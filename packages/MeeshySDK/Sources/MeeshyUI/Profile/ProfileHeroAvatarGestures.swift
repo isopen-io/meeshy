@@ -6,12 +6,14 @@ public nonisolated enum ProfileHeroAvatarGesture: Hashable, Sendable {
     case story
 
     /// L'entrée story reprend le libellé de l'avatar partout ailleurs : un même geste, un même mot.
-    public var label: String {
+    @MainActor public var label: String { label(in: .module) }
+
+    nonisolated func label(in bundle: Bundle) -> String {
         switch self {
         case .photo:
-            String(localized: "profile.avatar.menu.view_photo", defaultValue: "Voir la photo de profil", bundle: .module)
+            String(localized: "profile.avatar.menu.view_photo", defaultValue: "Voir la photo de profil", bundle: bundle)
         case .story:
-            String(localized: "avatar.menu.view_story", defaultValue: "Voir la story", bundle: .module)
+            String(localized: "avatar.menu.view_story", defaultValue: "Voir la story", bundle: bundle)
         }
     }
 
@@ -23,12 +25,14 @@ public nonisolated enum ProfileHeroAvatarGesture: Hashable, Sendable {
     }
 
     /// Ce que VoiceOver annonce de l'action par défaut de l'avatar.
-    public var hint: String {
+    @MainActor public var hint: String { hint(in: .module) }
+
+    nonisolated func hint(in bundle: Bundle) -> String {
         switch self {
         case .photo:
             String(localized: "profile.avatar.viewFullscreen.a11y", defaultValue: "Ouvre la photo en plein écran",
-                   bundle: .module)
-        case .story: String(localized: "profile.avatar.viewStory.a11y", defaultValue: "Ouvre sa story", bundle: .module)
+                   bundle: bundle)
+        case .story: String(localized: "profile.avatar.viewStory.a11y", defaultValue: "Ouvre sa story", bundle: bundle)
         }
     }
 }

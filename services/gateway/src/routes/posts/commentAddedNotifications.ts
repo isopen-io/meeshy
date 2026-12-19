@@ -17,6 +17,7 @@ import type { MentionService } from '../../services/MentionService';
 import type { ThreadAudience } from '../../services/posts/commentHome';
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { admitCommentMentions } from '../../services/posts/commentMentions';
 
 type CommentedPost = Pick<Post, 'authorId' | 'type' | 'createdAt' | 'expiresAt' | 'visibility' | 'visibilityUserIds' | 'communityId'>;
 
@@ -61,12 +62,18 @@ export async function notifyCommentAdded(params: {
     const mentionedUsernames = mentionService.extractMentions(content);
     if (mentionedUsernames.length > 0) {
       const resolvedUsers = await mentionService.resolveUsernames(mentionedUsernames);
-      const named = Array.from(resolvedUsers.values()).map(u => u.id);
+      const named = await admitCommentMentions(fastify.prisma, {
+        postId,
+        commenterId,
+        candidateIds: Array.from(resolvedUsers.values()).map(u => u.id),
+      });
       const admitted = await Promise.all(named.map((id) => mayReceive(id)));
       mentionedUserIds = named.filter((_id, index) => admitted[index]);
 
       if (mentionedUserIds.length > 0) {
-        mentionService.createCommentMentions(commentId, mentionedUserIds)
+        // Écrite AVANT de rendre la main : la réponse de la route ne décrit que
+        // les mentions écrites (#24762).
+        await mentionService.createCommentMentions(commentId, mentionedUserIds)
           .catch(err => enhancedLogger.error('comment mention persistence failed', err));
 
         notifService.createCommentMentionNotificationsBatch({

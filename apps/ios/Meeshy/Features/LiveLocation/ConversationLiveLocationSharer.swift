@@ -13,6 +13,8 @@ struct ConversationLiveLocationShare: Equatable, Sendable {
     let expiresAt: Date
     /// La précision FIGÉE au démarrage : un réglage changé ensuite peut la resserrer, jamais la relâcher.
     let precision: LocationPrecision
+    /// Le premier point publié, au grain du partage : c'est lui que la carte du fil montre en premier (#24831).
+    let origin: SharedLocationFix
 
     /// Le même partage, au grain resserré : le resserrement reste acquis même si le réglage se relâche ensuite.
     func narrowed(to precision: LocationPrecision) -> ConversationLiveLocationShare {
@@ -21,7 +23,8 @@ struct ConversationLiveLocationShare: Equatable, Sendable {
             durationMinutes: durationMinutes,
             startedAt: startedAt,
             expiresAt: expiresAt,
-            precision: precision
+            precision: precision,
+            origin: origin
         )
     }
 }
@@ -336,7 +339,8 @@ final class ConversationLiveLocationSharer: ObservableObject, ConversationLiveLo
             durationMinutes: attempt.durationMinutes,
             startedAt: startedAt,
             expiresAt: startedAt.addingTimeInterval(TimeInterval(attempt.durationMinutes) * 60),
-            precision: chosen
+            precision: chosen,
+            origin: published
         )
         shares[id] = share
         armDeadline(for: share)
