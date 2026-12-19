@@ -3,6 +3,5 @@
     <string name="poll_tile">Encuesta</string>
     <string name="composer_drawer_tab_recents">Recientes</string>
     <string name="composer_drawer_tab_emoji">Emoji</string>
-    <string name="composer_drawer_tab_plus">Más</string>
     <string name="composer_drawer_tabs">Pestañas del cajón</string>
 </resources>
